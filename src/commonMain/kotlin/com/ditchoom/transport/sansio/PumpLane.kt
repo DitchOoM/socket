@@ -5,6 +5,7 @@ package com.ditchoom.transport.sansio
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence
@@ -278,7 +279,7 @@ internal class PumpLane(
         // Stopped: read on, dropping what comes, to see the peer finish.
         val atLeast =
             when (input) {
-                Input.Open -> if (holding == Holding.Held) return Grant.No else want.fold({ 1 }, { it }, { 1 }, { 1 })
+                Input.Open -> if (holding == Holding.Held) return Grant.No else want.fold({ 1 }, { it.toIntClamped() }, { 1 }, { 1 })
                 Input.Stopped -> 1
                 else -> return Grant.No
             }
@@ -371,7 +372,7 @@ internal class PumpLane(
             val markPending = input == Input.PeerFinished
             if (unread == 0 && !markPending) return
             if (input == Input.Stopped || input == Input.StoppedPeerDone) return
-            val wanted = want.fold({ fresh > 0 || reofferedAt != NO_REOFFER }, { unread >= it }, { true }, { false })
+            val wanted = want.fold({ fresh > 0 || reofferedAt != NO_REOFFER }, { unread >= it.toIntClamped() }, { true }, { false })
             if (!wanted && !markPending) return
             if (rx == null) {
                 // Nothing was ever read: the peer finished at once. Offer the mark on an empty view.
@@ -391,7 +392,7 @@ internal class PumpLane(
             want = answer
             answer.fold({ }, { }, { holding = Holding.Held }, { code -> stopReading(code) })
             val left = tail - head
-            val again = answer.fold({ false }, { it <= left }, { false }, { false })
+            val again = answer.fold({ false }, { it <= left.bytes }, { false }, { false })
             // Asked again for bytes it was just shown and took none of: wait for more rather than spin.
             if (!again || consumed == 0) return
         }

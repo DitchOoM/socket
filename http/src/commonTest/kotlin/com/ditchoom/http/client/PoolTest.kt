@@ -1,5 +1,6 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.readString
 import com.ditchoom.http.HttpRejected
 import com.ditchoom.http.HttpUnavailable
 import com.ditchoom.http.Later

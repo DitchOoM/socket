@@ -1,5 +1,6 @@
 package com.ditchoom.transport.trace
 
+import com.ditchoom.buffer.bytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -8,7 +9,14 @@ import kotlin.time.Duration.Companion.nanoseconds
 
 /** The `HANDOFF`, `SEND_GATE` and `WAKE` lines survive the text boundary a recording crosses, as observations. */
 class SendLinesCodecTests {
-    private val handOff = TraceEvent.HandOff(174_441_700L.nanoseconds, 286, "WouldBlock", 138_079_400L.nanoseconds, "e86b1d2a9c0f3e51")
+    private val handOff =
+        TraceEvent.HandOff(
+            174_441_700L.nanoseconds,
+            286.bytes,
+            "WouldBlock",
+            138_079_400L.nanoseconds,
+            "e86b1d2a9c0f3e51",
+        )
     private val gate = TraceEvent.SendGate(36_362_300L.nanoseconds, "Full", 2)
     private val wake = TraceEvent.Wake(174_405_400L.nanoseconds, "Writable", 137_900_000L.nanoseconds)
 

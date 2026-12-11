@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -35,9 +36,9 @@ class CoreServerMemoryTests {
         fun madeBytes(): Long = made.get()
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
-        ): PlatformBuffer = BufferFactory.Default.allocate(size, byteOrder).also { made.addAndGet(size.toLong()) }
+        ): PlatformBuffer = BufferFactory.Default.allocate(size, byteOrder).also { made.addAndGet(size.inWholeBytes) }
 
         override fun wrap(
             array: ByteArray,

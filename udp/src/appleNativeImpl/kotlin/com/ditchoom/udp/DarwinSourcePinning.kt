@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
@@ -83,8 +84,8 @@ internal class DarwinSourcePinning {
     fun sendFailure(
         errnoCode: Int,
         pin: SourcePin.Pinned,
-        attempted: Int,
-        limit: Int,
+        attempted: ByteCount,
+        limit: ByteCount,
     ): DatagramSendError =
         when (val locality = localityOf(pin)) {
             AddressLocality.Holds -> sendErrnoToError(errnoCode, attempted = attempted, limit = limit)

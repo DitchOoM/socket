@@ -3,7 +3,9 @@
 package com.ditchoom.transport.sansio
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
@@ -47,15 +49,16 @@ suspend fun pumpSession(
     session: Driven,
     clock: Clock,
     limits: Limits,
-    chunkBytes: Int,
+    chunkBytes: ByteCount,
 ): End {
+    val chunk = chunkBytes.toIntOrThrow()
     val bounds =
         PumpBounds(
-            chunkBytes = chunkBytes,
-            chunks = (limits.maxHeldBytes / chunkBytes).coerceIn(2L, ReceiveChunkPool.MAX_CAPACITY.toLong()).toInt(),
-            maxMessageBytes = minOf(limits.maxMessageBytes, Int.MAX_VALUE.toLong()),
+            chunkBytes = chunk,
+            chunks = (limits.maxHeldBytes.inWholeBytes / chunk).coerceIn(2L, ReceiveChunkPool.MAX_CAPACITY.toLong()).toInt(),
+            maxMessageBytes = minOf(limits.maxMessageBytes.inWholeBytes, Int.MAX_VALUE.toLong()),
             stagingBytes = STAGING_BYTES,
-            maxQueuedSendBytes = limits.maxQueuedSendBytes,
+            maxQueuedSendBytes = limits.maxQueuedSendBytes.inWholeBytes,
         )
     return Pump(link, session, clock, bounds).run()
 }
@@ -77,8 +80,8 @@ private class Pump(
     private val memory = FactoryChunkMemory(BufferFactory.Default)
     private val starved = StarveLatch(signal)
     private val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory, starved::recycled)
-    private val stagingA = BufferFactory.Default.allocate(bounds.stagingBytes)
-    private val stagingB = BufferFactory.Default.allocate(bounds.stagingBytes)
+    private val stagingA = BufferFactory.Default.allocate(bounds.stagingBytes.bytes)
+    private val stagingB = BufferFactory.Default.allocate(bounds.stagingBytes.bytes)
     private val wake = LaneWake { signal.post(PumpLane.WAKE) }
     private val lane = PumpLane(session, link, pool, memory, bounds, stagingA, stagingB, wake)
 

@@ -1,8 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -26,9 +28,9 @@ class DatagramMemoryMeasurement {
         val bytes = AtomicLong()
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
-        ): PlatformBuffer = real.allocate(size, byteOrder).also { bytes.addAndGet(size.toLong()) }
+        ): PlatformBuffer = real.allocate(size, byteOrder).also { bytes.addAndGet(size.inWholeBytes) }
     }
 
     @Test

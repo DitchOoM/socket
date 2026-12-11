@@ -2,6 +2,7 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HeadLimits
@@ -23,7 +24,7 @@ class H1AllocationTest {
     private var sink = 0L
 
     private fun wire(text: String): ReadBuffer {
-        val b = factory.allocate(text.length)
+        val b = factory.allocate(text.length.bytes)
         for (c in text) b.writeByte(c.code.toByte())
         b.resetForRead()
         return b
@@ -55,7 +56,7 @@ class H1AllocationTest {
                 request,
                 { -1L },
                 { head ->
-                    head.framing.fold({ 0L }, { it }, { 1L }, { 2L }, { 3L }) +
+                    head.framing.fold({ 0L }, { it.inWholeBytes }, { 1L }, { 2L }, { 3L }) +
                         head.fields.first(FieldNames.Cookie, { it.toLong() }, { -1L }) +
                         head.fields.first(FieldNames.of("x-request-id"), { it.toLong() }, { -1L }) +
                         head.method.token.length + head.persistence.ordinal

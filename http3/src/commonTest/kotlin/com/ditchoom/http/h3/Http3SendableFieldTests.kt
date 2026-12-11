@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.testkit.flight.recordedTest
@@ -76,7 +77,7 @@ class Http3SendableFieldTests {
                         uniSinks(*serverUniIds),
                         incoming = flow { for (s in listOf(H3Wire.control(2), peerStream(0, peer))) emit(s) },
                     )
-                Http3ServerConnection(this, QuicLink(connection, config), config, 0, onRequest = {
+                Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = {
                     for ((field, _) in bad) {
                         try {
                             response.sendHeaders(200, listOf(field))

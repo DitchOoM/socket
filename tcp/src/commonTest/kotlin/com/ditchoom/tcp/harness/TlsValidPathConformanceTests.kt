@@ -1,10 +1,12 @@
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.harnessHost
@@ -112,14 +114,14 @@ class TlsValidPathConformanceTests {
                     socket.writeString(
                         "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n",
                     )
-                    val writeBuffer = BufferFactory.Default.allocate(65536) as WriteBuffer
+                    val writeBuffer = BufferFactory.Default.allocate(65536.bytes) as WriteBuffer
                     val bytesRead = socket.readInto(writeBuffer, 5.seconds)
                     assertTrue(bytesRead > 0, "WriteBuffer read should return data")
 
                     val readBuffer = writeBuffer as PlatformBuffer
                     readBuffer.setLimit(readBuffer.position())
                     readBuffer.position(0)
-                    val text = readBuffer.readString(readBuffer.remaining(), Charset.UTF8)
+                    val text = readBuffer.readString(readBuffer.remaining())
                     assertTrue(
                         text.startsWith("HTTP/"),
                         "WriteBuffer path should return decrypted HTTP response, got: ${text.take(50)}",
@@ -162,13 +164,13 @@ class TlsValidPathConformanceTests {
                     ) {
                         val socket = this
                         socket.writeString(request)
-                        val writeBuffer = BufferFactory.Default.allocate(65536) as WriteBuffer
+                        val writeBuffer = BufferFactory.Default.allocate(65536.bytes) as WriteBuffer
                         val bytesRead = socket.readInto(writeBuffer, 5.seconds)
                         assertTrue(bytesRead > 0, "WriteBuffer read should return data")
                         val readBuffer = writeBuffer as PlatformBuffer
                         readBuffer.setLimit(readBuffer.position())
                         readBuffer.position(0)
-                        readBuffer.readString(readBuffer.remaining(), Charset.UTF8)
+                        readBuffer.readString(readBuffer.remaining())
                     }.orReturn { error("no connection: $it") }
 
             assertTrue(response1.startsWith("HTTP/"), "read(timeout) should return HTTP response")
@@ -209,7 +211,7 @@ class TlsValidPathConformanceTests {
                     var readCount = 0
                     while (socket.isOpen && readCount < 20) {
                         try {
-                            val buf = BufferFactory.Default.allocate(65536) as WriteBuffer
+                            val buf = BufferFactory.Default.allocate(65536.bytes) as WriteBuffer
                             val n = socket.readInto(buf, 5.seconds)
                             if (n <= 0) break
                             totalBytes += n
@@ -257,7 +259,7 @@ class TlsValidPathConformanceTests {
                     val response = socket.readBuffer(5.seconds)
                     val remaining = response.remaining()
                     assertTrue(remaining > 0, "first read should return data, not empty (NewSessionTicket)")
-                    val text = response.readString(remaining, Charset.UTF8)
+                    val text = response.readString(remaining)
                     assertTrue(text.startsWith("HTTP/"), "first read should be the HTTP response, got: ${text.take(40)}")
                 }.orReturn { error("no connection: $it") }
         }
@@ -335,7 +337,7 @@ class TlsValidPathConformanceTests {
                             val chunk = socket.readBuffer(5.seconds)
                             val remaining = chunk.remaining()
                             if (remaining <= 0) break
-                            collected.append(chunk.readString(remaining, Charset.UTF8))
+                            collected.append(chunk.readString(remaining))
                             readCount++
                         } catch (_: SocketClosedException) {
                             break

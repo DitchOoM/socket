@@ -1,7 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -64,7 +66,7 @@ class PinReadsTheLeafTests {
                 refusalOf(kept(PeerChain.Incomplete(ChainGap.TooLarge(length), LeafPart.TooLarge(length)))),
             )
         assertEquals<CertificateHashPinningFailure>(
-            CertificateHashPinningFailure.CertificateTooLarge(length, MAX_CERT_CAPACITY),
+            CertificateHashPinningFailure.CertificateTooLarge(length.bytes, MAX_CERT_CAPACITY.bytes),
             refusal.failure,
         )
     }
@@ -116,14 +118,14 @@ class PinReadsTheLeafTests {
     private fun sha256(der: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(der)
 
     private fun certificate(der: ByteArray) =
-        BufferFactory.deterministic().allocate(der.size).apply {
+        BufferFactory.deterministic().allocate(der.size.bytes).apply {
             writeBytes(der)
             resetForRead()
         }
 
     private fun zeroHash(): CertificateHash =
         CertificateHash(
-            BufferFactory.deterministic().allocate(32).apply {
+            BufferFactory.deterministic().allocate(32.bytes).apply {
                 repeat(32) { writeByte(0) }
                 resetForRead()
             },

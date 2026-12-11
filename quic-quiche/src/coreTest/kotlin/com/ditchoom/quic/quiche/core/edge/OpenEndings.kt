@@ -4,7 +4,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicReceiveStream
@@ -133,7 +135,7 @@ internal object OpenEndings {
         )
 
     private suspend fun OpenRun.legacy(stream: QuicByteStream) {
-        val request = BufferFactory.network().allocate(TEXT.length)
+        val request = BufferFactory.network().allocate(TEXT.length.bytes)
         request.writeString(TEXT)
         request.resetForRead()
         stream.write(request, 10.seconds)
@@ -264,7 +266,7 @@ internal object OpenEndings {
                 coroutineScope {
                     val sending =
                         launch(start = CoroutineStart.UNDISPATCHED) {
-                            val big = BufferFactory.network().allocate(BIG)
+                            val big = BufferFactory.network().allocate(BIG.bytes)
                             big.position(BIG)
                             big.resetForRead()
                             try {
@@ -281,7 +283,7 @@ internal object OpenEndings {
                 s.receive.stop(CODE)
                 meeting(s.id.id).complete(Unit)
             },
-            options = { it.copy(flowControl = it.flowControl.copy(initialMaxStreamDataBidiRemote = SMALL_WINDOW)) },
+            options = { it.copy(flowControl = it.flowControl.copy(initialMaxStreamDataBidiRemote = SMALL_WINDOW.bytes)) },
             allowance = allowance,
         )
 

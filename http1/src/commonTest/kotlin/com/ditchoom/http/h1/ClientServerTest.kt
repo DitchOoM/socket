@@ -1,6 +1,7 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.Method
@@ -218,7 +219,7 @@ class ClientServerTest {
             Pair(
                 H1ServerSettings.Default.withHeadLimits(
                     com.ditchoom.http.HeadLimits.Default
-                        .withMaxHeadBytes(64),
+                        .withMaxHeadBytes(64.bytes),
                 ),
             )
         val events = LoggedResponse(p.log)

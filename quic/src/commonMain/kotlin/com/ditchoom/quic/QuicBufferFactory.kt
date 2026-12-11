@@ -2,6 +2,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.nativeMemoryAccess
@@ -52,13 +53,13 @@ private val networkFactory: BufferFactory =
     BufferPool(
         threadingMode = ThreadingMode.MultiThreaded,
         maxPoolSize = NETWORK_POOL_BUFFERS,
-        defaultBufferSize = NETWORK_POOL_MIN_BUFFER,
+        defaultBufferSize = NETWORK_POOL_MIN_BUFFER.bytes,
         factory = nativeSeed(),
     )
 
 /** [BufferFactory.Default] where it allocates native memory, else [BufferFactory.deterministic] (Linux's Default is heap). */
 private fun nativeSeed(): BufferFactory {
-    val probe = BufferFactory.Default.allocate(1)
+    val probe = BufferFactory.Default.allocate(1.bytes)
     val native = probe.nativeMemoryAccess != null
     probe.freeIfNeeded()
     return if (native) BufferFactory.Default else BufferFactory.deterministic()
@@ -83,7 +84,7 @@ private const val NETWORK_POOL_MIN_BUFFER = 2048
  * to ask an opaque factory whether it backs its buffers with native memory.
  */
 @InternalQuicApi fun BufferFactory.requireNativeMemory(): BufferFactory {
-    val probe = allocate(1)
+    val probe = allocate(1.bytes)
     val isNative = probe.nativeMemoryAccess != null
     probe.freeIfNeeded()
     require(isNative) {

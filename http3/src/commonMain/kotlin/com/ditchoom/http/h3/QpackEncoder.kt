@@ -1,7 +1,9 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.InternalHttpApi
@@ -50,10 +52,10 @@ import com.ditchoom.http.InternalHttpApi
  */
 @InternalHttpApi
 public class QpackEncoder(
-    peerMaxCapacity: Long,
+    peerMaxCapacity: ByteCount,
     private val peerMaxBlockedStreams: Long,
 ) {
-    private val table = QpackDynamicTable(peerMaxCapacity)
+    private val table = QpackDynamicTable(peerMaxCapacity.inWholeBytes)
     private var knownReceivedCount = InsertCount.ZERO
 
     // Instructions the table already reflects and the peer has not been sent, oldest first: at most one section's.
@@ -127,11 +129,15 @@ public class QpackEncoder(
      * SETTINGS are known; a capacity of 0 leaves the encoder static-only. A capacity that would evict an entry that is not
      * evictable (RFC 9204 §2.1.1, §4.3.1) is not set: the table keeps the capacity it has.
      */
-    public fun setCapacity(capacity: Long) {
-        if (capacity == 0L || capacity > table.maxCapacity) return
-        if (capacity < table.capacity && !table.canShrinkTo(capacity) { isEvictable(it.absoluteIndex, emptyList()) }) return
-        if (!table.setCapacity(capacity)) return
-        unsent.addLast(QpackEncoderInstruction.SetCapacity(capacity))
+    public fun setCapacity(capacity: ByteCount) {
+        if (capacity == ByteCount.ZERO || capacity.inWholeBytes > table.maxCapacity) return
+        if (capacity.inWholeBytes < table.capacity &&
+            !table.canShrinkTo(capacity.inWholeBytes) { isEvictable(it.absoluteIndex, emptyList()) }
+        ) {
+            return
+        }
+        if (!table.setCapacity(capacity.inWholeBytes)) return
+        unsent.addLast(QpackEncoderInstruction.SetCapacity(capacity.inWholeBytes))
     }
 
     /**
@@ -163,7 +169,7 @@ public class QpackEncoder(
         val base = requiredInsertCount.value // all dynamic references are pre-Base (relative)
 
         val size = prefixUpperBound + ops.sumOf { it.maxSize(base) }
-        val buffer = pool.allocate(size)
+        val buffer = pool.allocate(size.bytes)
         QpackFieldSectionPrefix.encode(buffer, requiredInsertCount, base, table.maxEntries)
         for (op in ops) op.encode(buffer, base)
         buffer.resetForRead()

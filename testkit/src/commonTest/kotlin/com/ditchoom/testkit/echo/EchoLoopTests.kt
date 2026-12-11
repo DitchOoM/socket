@@ -1,5 +1,7 @@
 package com.ditchoom.testkit.echo
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,11 +21,11 @@ class EchoLoopTests {
     private data class Judged(
         val seq: Int,
         val roundTrip: Duration,
-        val owedBytes: Int,
+        val owedBytes: ByteCount,
         val readDeadline: Duration,
     ) {
         override fun toString(): String =
-            "seq=$seq rtt=${roundTrip.inWholeMilliseconds}ms owed=${owedBytes}B deadline=${readDeadline.inWholeMilliseconds}ms"
+            "seq=$seq rtt=${roundTrip.inWholeMilliseconds}ms owed=${owedBytes.inWholeBytes}B deadline=${readDeadline.inWholeMilliseconds}ms"
     }
 
     private class Run(
@@ -66,7 +68,7 @@ class EchoLoopTests {
             val run = walk(echoAfter = { write -> if (write == 3) 200.milliseconds else trueRoundTrip }, exchanges = 24)
 
             val later = run.judged.filter { it.seq >= 4 }
-            val skewed = later.filter { it.roundTrip != trueRoundTrip || it.owedBytes != 0 }
+            val skewed = later.filter { it.roundTrip != trueRoundTrip || it.owedBytes != 0.bytes }
             val deadlineAt20 = run.judged.firstOrNull { it.seq == 20 }?.readDeadline
             assertTrue(
                 later.size >= 17 && skewed.isEmpty() && deadlineAt20 != null && deadlineAt20 < 150.milliseconds,

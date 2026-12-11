@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -94,7 +95,7 @@ class CoreManyConnectionsAllocationTests {
     }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD).apply {
+        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

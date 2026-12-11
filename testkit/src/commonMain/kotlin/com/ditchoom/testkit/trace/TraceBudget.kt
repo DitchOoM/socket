@@ -1,5 +1,8 @@
 package com.ditchoom.testkit.trace
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.bytes
 import kotlin.time.Duration
 
 /**
@@ -13,17 +16,12 @@ import kotlin.time.Duration
  * cannot fill the device, which is what a budget is for.
  */
 public data class TraceBudget(
-    val bytes: Long,
+    val bytes: ByteCount,
     val plannedExchanges: Long,
     val lanes: Int,
 ) {
-    public val megabytes: Long get() = bytes / MEBIBYTE
-
     /** The log line, in the grammar the walk logs are grepped for. [plannedExchanges] counts every lane's. */
-    public val line: String get() = "TRACE-BUDGET mb=$megabytes plannedExchanges=$plannedExchanges lanes=$lanes"
-
-    /** The same plan with an operator-chosen ceiling, for a run that wants a different one. */
-    public fun withMegabytes(megabytes: Long): TraceBudget = copy(bytes = megabytes * MEBIBYTE)
+    public val line: String get() = "TRACE-BUDGET mb=${bytes.inWholeMiB} plannedExchanges=$plannedExchanges lanes=$lanes"
 
     public companion object {
         /**
@@ -34,7 +32,6 @@ public data class TraceBudget(
         public const val BYTES_PER_EXCHANGE: Long = 574L
         public const val FLOOR_MB: Long = 512L
         public const val CEILING_MB: Long = 4_096L
-        private const val MEBIBYTE: Long = 1024L * 1024L
 
         public fun forWalk(
             minutes: Int,
@@ -42,8 +39,9 @@ public data class TraceBudget(
             lanes: Int,
         ): TraceBudget {
             val plannedExchanges = minutes.toLong() * 60_000L / echoInterval.inWholeMilliseconds * lanes
-            val megabytes = (plannedExchanges * BYTES_PER_EXCHANGE * 2 / MEBIBYTE).coerceIn(FLOOR_MB, CEILING_MB)
-            return TraceBudget(bytes = megabytes * MEBIBYTE, plannedExchanges = plannedExchanges, lanes = lanes)
+            val bytes = (plannedExchanges * BYTES_PER_EXCHANGE * 2).bytes
+            val bounded = bytes.coerceAtLeast(FLOOR_MB.MiB).coerceAtMost(CEILING_MB.MiB)
+            return TraceBudget(bytes = bounded, plannedExchanges = plannedExchanges, lanes = lanes)
         }
     }
 }

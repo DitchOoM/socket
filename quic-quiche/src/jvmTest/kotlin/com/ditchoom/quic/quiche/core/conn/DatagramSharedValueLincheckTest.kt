@@ -4,8 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ManagedMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.LincheckBudget
@@ -144,7 +146,7 @@ class DatagramSharedValueLincheckTest {
         const val ROOM = 1200
 
         fun heap(bytes: ByteArray): PlatformBuffer =
-            BufferFactory.managed().allocate(bytes.size).apply {
+            BufferFactory.managed().allocate(bytes.size.bytes).apply {
                 writeBytes(bytes)
                 resetForRead()
             }

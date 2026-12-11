@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -104,7 +105,7 @@ class CoreConnectTimeoutTests {
                     connectQuicOnCore(peerOn(listener.port), options, TransportConfig.Default, TIMEOUT * 10) { client ->
                         client
                             .openStream { (send, receive) ->
-                                val out = client.bufferFactory.allocate(1)
+                                val out = client.bufferFactory.allocate(1.bytes)
                                 out.writeByte(7)
                                 out.resetForRead()
                                 send.seam.write(out)

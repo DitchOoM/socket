@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.jvmSendErrorOf
 import java.io.IOException
@@ -11,7 +12,7 @@ import java.nio.channels.ClosedChannelException
  * never the socket's, so an outage cannot count towards the socket's end.
  */
 internal fun udpErrorOf(e: IOException): UdpError =
-    when (val error = jvmSendErrorOf(e, attempted = 0, limit = 0)) {
+    when (val error = jvmSendErrorOf(e, attempted = 0.bytes, limit = 0.bytes)) {
         is DatagramSendError.PortUnreachable -> UdpError.PortUnreachable
         is DatagramSendError.Unreachable -> UdpError.NetworkUnreachable
         is DatagramSendError.TooLarge -> UdpError.MessageTooLarge

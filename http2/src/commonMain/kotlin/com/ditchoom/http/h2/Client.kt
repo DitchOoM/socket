@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
@@ -78,7 +79,7 @@ public class H2Client(
     private val factory: BufferFactory,
 ) : Machine,
     Probe {
-    private val decoder = HpackDecoder(settings.headerTableSize, settings.headLimits, factory)
+    private val decoder = HpackDecoder(settings.headerTableSize.toIntClamped(), settings.headLimits, factory)
     private val encoder = HpackEncoder(ENCODER_TABLE, factory)
     private val head = Head(decoder)
     private val endCancelled = End.WeReset(H2Code.Cancel)
@@ -111,7 +112,7 @@ public class H2Client(
     private var peerMaxFrame = H2Settings.MIN_FRAME
 
     // Flow control: what the server may still send us, what we may still send it.
-    private var connReceive = settings.connectionWindow.toLong()
+    private var connReceive = settings.connectionWindow.inWholeBytes
     private var connConsumed = 0L
     private var connSend = H2Settings.DEFAULT_WINDOW.toLong()
 
@@ -133,7 +134,13 @@ public class H2Client(
     private var padLeft = 0
     private var dataFlags = 0
     private var dataSlot: Slot = NoSlot
-    private var block: PlatformBuffer = factory.allocate(minOf(settings.maxFrameSize, settings.headLimits.maxHeadBytes) + 64)
+    private var block: PlatformBuffer =
+        factory.allocate(
+            (
+                minOf(settings.maxFrameSize.toIntClamped(), settings.headLimits.maxHeadBytes.toIntClamped()) +
+                    64
+            ).bytes,
+        )
     private var blockStream = 0
     private var blockFlags = 0
     private var inBlock = 0
@@ -179,7 +186,13 @@ public class H2Client(
         slot.reset = Owed.No
         slot.sendWindow = peerInitialWindow
         slot.receiveWindow =
-            if (ourAcked == Owed.Yes) settings.streamWindow.toLong() else maxOf(settings.streamWindow, H2Settings.DEFAULT_WINDOW).toLong()
+            if (ourAcked ==
+                Owed.Yes
+            ) {
+                settings.streamWindow.inWholeBytes
+            } else {
+                maxOf(settings.streamWindow.toIntClamped(), H2Settings.DEFAULT_WINDOW).toLong()
+            }
         slot.consumed = 0
         slot.flow.connection = ConnCredit.OnRelease
         slot.declared = declared
@@ -251,14 +264,14 @@ public class H2Client(
             }
             if (b.remaining() < FRAME_HEADER) {
                 if (mark == Mark.Finished) return peerFinishedAt(b.remaining().toLong(), FRAME_HEADER.toLong())
-                return if (b.remaining() == 0) Want.More else Want.atLeast(FRAME_HEADER)
+                return if (b.remaining() == 0) Want.More else Want.atLeast(FRAME_HEADER.bytes)
             }
             val at = b.position()
             val length = ((b[at].toInt() and 0xFF) shl 16) or ((b[at + 1].toInt() and 0xFF) shl 8) or (b[at + 2].toInt() and 0xFF)
             val type = b[at + 3].toInt() and 0xFF
             val flags = b[at + 4].toInt() and 0xFF
             val stream = b.getInt(at + 5) and 0x7FFF_FFFF
-            if (length > settings.maxFrameSize) return failNow(H2Violation.Frame.FrameTooLarge)
+            if (length > settings.maxFrameSize.toIntClamped()) return failNow(H2Violation.Frame.FrameTooLarge)
             if (peerSettings == Owed.No && type != SETTINGS) return failNow(H2Violation.Settings.PrefaceNotSettings)
             if (inBlock != 0 && (type != CONTINUATION || stream != blockStream)) {
                 return failNow(H2Violation.Frame.ExpectedContinuation)
@@ -267,14 +280,14 @@ public class H2Client(
                 val step = beginData(b, at, length, flags, stream)
                 if (step == STEP_MORE) {
                     if (mark == Mark.Finished) return peerFinishedAt(b.remaining().toLong(), FRAME_HEADER + length.toLong())
-                    return Want.atLeast(FRAME_HEADER + 1)
+                    return Want.atLeast((FRAME_HEADER + 1).bytes)
                 }
                 if (step == STEP_FAILED) return stopped()
                 continue
             }
             if (b.remaining() < FRAME_HEADER + length) {
                 if (mark == Mark.Finished) return peerFinishedAt(b.remaining().toLong(), FRAME_HEADER + length.toLong())
-                return Want.atLeast(FRAME_HEADER + length)
+                return Want.atLeast((FRAME_HEADER + length).bytes)
             }
             if (type == PING && flags and ACK == 0 && pongCount == PONGS) return Want.Hold
             val start = at + FRAME_HEADER
@@ -449,7 +462,7 @@ public class H2Client(
         val kind = if (slot !== NoSlot && slot.receive == Receive.Body) HpackDecoder.TRAILERS else HpackDecoder.RESPONSE
         val decoded = decoder.decode(b, from, to, kind)
         if (decoded == HpackDecoder.OVERRUN) {
-            return failBound(End.Overrun(HttpLimit.HeadBytes, settings.headLimits.maxHeadBytes.toLong()))
+            return failBound(End.Overrun(HttpLimit.HeadBytes, settings.headLimits.maxHeadBytes.inWholeBytes))
         }
         if (decoded != HpackDecoder.OK) return fail(Rule.violations[decoded])
         if (slot === NoSlot || slot.receive == Receive.Done) return STEP_ON
@@ -609,7 +622,7 @@ public class H2Client(
             if (length != 0) return fail(H2Violation.Settings.SettingsAckWithPayload)
             if (ourAcked == Owed.No) {
                 ourAcked = Owed.Yes
-                decoder.sizeLimit = settings.headerTableSize
+                decoder.sizeLimit = settings.headerTableSize.toIntClamped()
             }
             return STEP_ON
         }
@@ -722,23 +735,23 @@ public class H2Client(
     // ── frames out ───────────────────────────────────────────────────────────────────────────────────────────────
 
     private fun writePreface(out: Outlet): Boolean {
-        val update = settings.connectionWindow - H2Settings.DEFAULT_WINDOW
+        val update = settings.connectionWindow.toIntClamped() - H2Settings.DEFAULT_WINDOW
         val need = PREFACE.length + FRAME_HEADER + 6 * 5 + if (update > 0) FRAME_HEADER + 4 else 0
         val w = out.buffer()
         if (w.remaining() < need) return false
         for (c in PREFACE) w.writeByte(c.code.toByte())
         frameHeader(w, 6 * 5, SETTINGS, 0, 0)
         setting(w, SETTINGS_ENABLE_PUSH, 0)
-        setting(w, SETTINGS_INITIAL_WINDOW_SIZE, settings.streamWindow)
-        setting(w, SETTINGS_MAX_FRAME_SIZE, settings.maxFrameSize)
-        setting(w, SETTINGS_HEADER_TABLE_SIZE, settings.headerTableSize)
-        setting(w, SETTINGS_MAX_HEADER_LIST_SIZE, settings.headLimits.maxHeadBytes)
+        setting(w, SETTINGS_INITIAL_WINDOW_SIZE, settings.streamWindow.toIntClamped())
+        setting(w, SETTINGS_MAX_FRAME_SIZE, settings.maxFrameSize.toIntClamped())
+        setting(w, SETTINGS_HEADER_TABLE_SIZE, settings.headerTableSize.toIntClamped())
+        setting(w, SETTINGS_MAX_HEADER_LIST_SIZE, settings.headLimits.maxHeadBytes.toIntClamped())
         if (update > 0) {
             frameHeader(w, 4, WINDOW_UPDATE, 0, 0)
             w.writeInt(update)
         }
         // Until the server acknowledges, it may encode with the default table (RFC 7541 §4.2, RFC 9113 §6.5.3).
-        decoder.sizeLimit = maxOf(settings.headerTableSize, DEFAULT_TABLE)
+        decoder.sizeLimit = maxOf(settings.headerTableSize.toIntClamped(), DEFAULT_TABLE)
         return true
     }
 
@@ -773,7 +786,7 @@ public class H2Client(
         }
         // Half the window owed back, as usual; or, once held pieces pin part of the window, as much owed as the server has
         // left, so the part they pin never stops the other streams.
-        if (connConsumed > 0 && connConsumed >= minOf(settings.connectionWindow / 2L, connReceive)) {
+        if (connConsumed > 0 && connConsumed >= minOf(settings.connectionWindow.inWholeBytes / 2L, connReceive)) {
             val w = out.buffer()
             if (w.remaining() < FRAME_HEADER + 4) return false
             frameHeader(w, 4, WINDOW_UPDATE, 0, 0)
@@ -792,7 +805,7 @@ public class H2Client(
                 release(slot)
                 continue
             }
-            if (slot.receive == Receive.Body && slot.consumed >= settings.streamWindow / 2) {
+            if (slot.receive == Receive.Body && slot.consumed >= settings.streamWindow.inWholeBytes / 2) {
                 val w = out.buffer()
                 if (w.remaining() < FRAME_HEADER + 4) return false
                 frameHeader(w, 4, WINDOW_UPDATE, 0, slot.id)
@@ -1137,7 +1150,7 @@ public class H2Client(
         for (slot in slots) {
             if (slot.id == 0) continue
             val flow = slot.flow
-            val released = flow.credit.take()
+            val released = flow.credit.take().inWholeBytes
             if (released == 0L) continue
             flow.held -= released
             if (flow.connection == ConnCredit.OnRelease) connConsumed += released
@@ -1146,7 +1159,7 @@ public class H2Client(
         var i = 0
         while (i < heldFlows.size) {
             val flow = heldFlows[i]
-            val released = flow.credit.take()
+            val released = flow.credit.take().inWholeBytes
             flow.held -= released
             if (flow.connection == ConnCredit.OnRelease) connConsumed += released
             if (flow.held == 0L) {
@@ -1424,7 +1437,7 @@ private class Flow {
         connection = ConnCredit.Returned
         // Handed up and not yet credited: released and untaken, or still held.
         val owed = held
-        held -= credit.take()
+        held -= credit.take().inWholeBytes
         return owed
     }
 }

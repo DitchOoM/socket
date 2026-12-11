@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -263,7 +264,7 @@ class BatchedSendLanMeasurement {
         onChunk: (com.ditchoom.buffer.ReadBuffer) -> Unit = { it.position(it.limit()) },
     ) {
         val (send, receive) = connection.openStream().getOrElse { fail("no stream: $it") }
-        val request = connection.bufferFactory.allocate(5)
+        val request = connection.bufferFactory.allocate(5.bytes)
         try {
             request.writeByte(what.tag)
             request.writeInt(argument)
@@ -281,7 +282,7 @@ class BatchedSendLanMeasurement {
         send: QuicSendStream,
         value: Long,
     ) {
-        val buffer = connection.bufferFactory.allocate(8)
+        val buffer = connection.bufferFactory.allocate(8.bytes)
         try {
             buffer.writeLong(value)
             buffer.resetForRead()
@@ -297,7 +298,7 @@ class BatchedSendLanMeasurement {
         send: QuicSendStream,
         bytes: Long,
     ) {
-        val chunk = connection.bufferFactory.allocate(CHUNK)
+        val chunk = connection.bufferFactory.allocate(CHUNK.bytes)
         try {
             repeat(CHUNK) { chunk.writeByte((it * 7 + 3).toByte()) }
             var left = bytes
@@ -343,9 +344,9 @@ class BatchedSendLanMeasurement {
                 migration = MigrationPolicy.Forbidden,
                 flowControl =
                     FlowControl(
-                        initialMaxData = 64L * MIB,
-                        initialMaxStreamDataBidiLocal = 16L * MIB,
-                        initialMaxStreamDataBidiRemote = 16L * MIB,
+                        initialMaxData = (64L * MIB).bytes,
+                        initialMaxStreamDataBidiLocal = (16L * MIB).bytes,
+                        initialMaxStreamDataBidiRemote = (16L * MIB).bytes,
                     ),
                 incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
             )

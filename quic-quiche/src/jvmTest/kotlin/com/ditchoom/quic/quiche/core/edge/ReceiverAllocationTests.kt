@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicConnection
@@ -102,9 +103,16 @@ class ReceiverAllocationTests {
                 done.end.await()
             }
             repeat(NEW_WARM_UP) { one() }
-            val from = Counters(callerThread = Thread.currentThread().id)
-            repeat(NEW_STREAMS) { one() }
-            val row = from.per(NEW_STREAMS.toLong())
+            // A per-stream cost is paid in every round; a one-off charged to the thread inside one (a JIT compile request
+            // resolving its strings, a table growing) is paid in one. The gate takes each thread's smallest round.
+            val rounds =
+                List(NEW_ROUNDS) {
+                    val from = Counters(callerThread = Thread.currentThread().id)
+                    repeat(NEW_STREAMS / NEW_ROUNDS) { one() }
+                    from.per((NEW_STREAMS / NEW_ROUNDS).toLong())
+                }
+            rounds.forEach { report("new stream per echo, a receiver per stream, a round", it) }
+            val row = Row(rounds.minOf { it.caller }, rounds.minOf { it.lane }, rounds.minOf { it.loop })
             report("new stream per echo, a receiver per stream", row)
             row.gate(NEW_LANE_GATE, NEW_LOOP_GATE, NEW_CALLER_GATE)
         }
@@ -309,6 +317,7 @@ class ReceiverAllocationTests {
         const val MIN_MEASURED_READS = 100L
         const val NEW_WARM_UP = 500
         const val NEW_STREAMS = 2_000
+        const val NEW_ROUNDS = 4
         const val WAIT_SECONDS = 120L
 
         // Gates, a little over what JDK 21 on macOS measured: 0 B on every thread for the echo and the download; per new
@@ -330,13 +339,13 @@ class ReceiverAllocationTests {
                 .map { it.id }
 
         fun payloadOf(size: Int) =
-            BufferFactory.network().allocate(size).apply {
+            BufferFactory.network().allocate(size.bytes).apply {
                 repeat(size) { writeByte(it.toByte()) }
                 resetForRead()
             }
 
         fun byteOf(value: Byte) =
-            BufferFactory.network().allocate(1).apply {
+            BufferFactory.network().allocate(1.bytes).apply {
                 writeByte(value)
                 resetForRead()
             }

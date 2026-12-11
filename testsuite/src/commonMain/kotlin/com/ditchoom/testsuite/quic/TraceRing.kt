@@ -70,8 +70,8 @@ internal class TraceRing(
 
         fun render(event: TraceEvent): String =
             when (event) {
-                is TraceEvent.DgramOut -> "${event.at.inWholeMilliseconds}ms DGRAM_OUT ${event.len} ${pathOf(event.path)}"
-                is TraceEvent.DgramIn -> "${event.at.inWholeMilliseconds}ms DGRAM_IN ${event.len} ${pathOf(event.path)}"
+                is TraceEvent.DgramOut -> "${event.at.inWholeMilliseconds}ms DGRAM_OUT ${event.len.inWholeBytes} ${pathOf(event.path)}"
+                is TraceEvent.DgramIn -> "${event.at.inWholeMilliseconds}ms DGRAM_IN ${event.len.inWholeBytes} ${pathOf(event.path)}"
                 else -> event.toString().take(MAX_LINE)
             }
     }

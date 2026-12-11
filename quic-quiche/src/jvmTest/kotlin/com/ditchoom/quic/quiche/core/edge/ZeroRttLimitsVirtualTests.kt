@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -119,13 +120,13 @@ class ZeroRttLimitsVirtualTests {
     }
 
     private fun bytes() =
-        BufferFactory.Default.allocate(PAYLOAD).apply {
+        BufferFactory.Default.allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }
 
     private fun keyMaterial(seed: Int = 7): ReadBuffer {
-        val key = BufferFactory.managed().allocate(QuicSessionTicketKeys.Shared.KEY_BYTES)
+        val key = BufferFactory.managed().allocate(QuicSessionTicketKeys.Shared.KEY_BYTES.bytes)
         repeat(QuicSessionTicketKeys.Shared.KEY_BYTES) { key.writeByte((it * seed + 3).toByte()) }
         key.resetForRead()
         return key

@@ -3,6 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -30,7 +31,7 @@ class QpackDecoderTests {
         base: Long,
         writeLines: PlatformBuffer.() -> Unit,
     ): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate(256)
+        val buf = BufferFactory.Default.allocate(256.bytes)
         HandwrittenQpack.prefix(buf, requiredInsertCount, base)
         buf.writeLines()
         buf.resetForRead()

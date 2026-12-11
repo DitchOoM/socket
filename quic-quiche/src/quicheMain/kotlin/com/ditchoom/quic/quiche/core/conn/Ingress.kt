@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -189,7 +190,7 @@ internal class Ingress(
         from: PathKey,
         on: SocketTicket,
     ): Copy =
-        when (val fresh = NativeBytes.of(factory.allocate(length))) {
+        when (val fresh = NativeBytes.of(factory.allocate(length.bytes))) {
             is Addressed.Native -> {
                 fresh.bytes.copyFrom(bytes, 0, 0, length)
                 counts.datagramCopied()

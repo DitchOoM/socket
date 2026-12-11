@@ -4,6 +4,7 @@ package com.ditchoom.benchmark
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.deterministic
@@ -50,8 +51,8 @@ open class QpackFieldSection {
 
     @Setup(Level.Trial)
     fun setUp() {
-        encodeTarget = BufferFactory.deterministic().allocate(4096)
-        encoded = BufferFactory.deterministic().allocate(4096)
+        encodeTarget = BufferFactory.deterministic().allocate(4096.bytes)
+        encoded = BufferFactory.deterministic().allocate(4096.bytes)
         QpackFieldSectionCodec.encode(encoded, headers, EncodeContext.Empty)
         encoded.resetForRead()
     }
@@ -83,7 +84,7 @@ open class VarInt {
 
     @Setup(Level.Trial)
     fun setUp() {
-        buffer = BufferFactory.deterministic().allocate(64)
+        buffer = BufferFactory.deterministic().allocate(64.bytes)
     }
 
     @Benchmark

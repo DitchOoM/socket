@@ -1,5 +1,6 @@
 package com.ditchoom.http
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Evidenced
@@ -89,7 +90,7 @@ public class HeadTooLarge(
 /** The response's content passed [allowed] bytes, the most the call holds. */
 @ExperimentalHttpApi
 public class ContentTooLarge(
-    public val allowed: Long,
+    public val allowed: ByteCount,
 ) : HttpRejected {
     override fun toString(): String = "Failure/Rejected/Http/ContentTooLarge(allowed=$allowed)"
 }

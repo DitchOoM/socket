@@ -3,6 +3,7 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.transport.io.PackingWriter
 import com.ditchoom.transport.io.PendingWrite
@@ -151,7 +152,7 @@ abstract class SeatGathersCloseModel {
         val id: Int,
     ) : PendingWrite() {
         override val buffer =
-            BufferFactory.managed().allocate(2).also {
+            BufferFactory.managed().allocate(2.bytes).also {
                 it.writeByte(id.toByte())
                 it.writeByte(id.toByte())
                 it.resetForRead()

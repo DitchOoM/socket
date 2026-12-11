@@ -3,6 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.ServerSocket
@@ -124,7 +126,7 @@ internal class TlsCutProxy(
         to: ClientSocket,
         bytes: ByteArray,
     ) {
-        val buffer = BufferFactory.Default.allocate(bytes.size)
+        val buffer = BufferFactory.Default.allocate(bytes.size.bytes)
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         val whole: ReadBuffer = buffer

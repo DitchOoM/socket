@@ -2,6 +2,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.CompletableDeferred
@@ -161,11 +162,11 @@ internal enum class SendMode { Addressed, Connected }
 @OptIn(ExperimentalDatagramApi::class)
 private suspend fun ceilingFor(mode: SendMode): Int =
     when (mode) {
-        SendMode.Addressed -> UdpSocket.bind("127.0.0.1", 0).let { it.maxWritableSize.also { _ -> it.close() } }
+        SendMode.Addressed -> UdpSocket.bind("127.0.0.1", 0).let { it.maxWritableSize.toIntOrThrow().also { _ -> it.close() } }
         SendMode.Connected -> {
             val receiver = UdpSocket.bind("127.0.0.1", 0)
             val sender = UdpSocket.connect("127.0.0.1", receiver.localAddress.port)
-            sender.maxWritableSize.also {
+            sender.maxWritableSize.toIntOrThrow().also {
                 sender.close()
                 receiver.close()
             }
@@ -232,7 +233,7 @@ private suspend fun probeSend(
 }
 
 private fun filled(size: Int): ReadBuffer {
-    val payload = BufferFactory.deterministic().allocate(size)
+    val payload = BufferFactory.deterministic().allocate(size.bytes)
     repeat(size) { payload.writeByte(0x41) }
     payload.resetForRead()
     return payload

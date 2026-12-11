@@ -4,6 +4,8 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.network
@@ -124,7 +126,7 @@ class CoreResetOnAReusedAddressTests {
 
         suspend fun sendLastAgain() {
             val destination = checkNotNull(to) { "no short-header datagram was sent" }
-            val again = BufferFactory.network().allocate(last.size)
+            val again = BufferFactory.network().allocate(last.size.bytes)
             again.writeBytes(last)
             again.resetForRead()
             inner.send(again, destination, DatagramSendOptions.Default)

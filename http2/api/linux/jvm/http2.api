@@ -175,24 +175,24 @@ public final class com/ditchoom/http/h2/H2Open$Companion {
 public final class com/ditchoom/http/h2/H2Settings {
 	public static final field Companion Lcom/ditchoom/http/h2/H2Settings$Companion;
 	public final fun getCloseWait-UwyO8pc ()J
-	public final fun getConnectionWindow ()I
+	public final fun getConnectionWindow-6dmygjs ()J
 	public final fun getHeadLimits ()Lcom/ditchoom/http/HeadLimits;
-	public final fun getHeaderTableSize ()I
+	public final fun getHeaderTableSize-6dmygjs ()J
 	public final fun getMaxConcurrentStreams ()I
-	public final fun getMaxFrameSize ()I
+	public final fun getMaxFrameSize-6dmygjs ()J
 	public final fun getPingWait-UwyO8pc ()J
 	public final fun getSettingsWait-UwyO8pc ()J
-	public final fun getStreamWindow ()I
+	public final fun getStreamWindow-6dmygjs ()J
 	public fun toString ()Ljava/lang/String;
 	public final fun withCloseWait-LRDsOJo (J)Lcom/ditchoom/http/h2/H2Settings;
-	public final fun withConnectionWindow (I)Lcom/ditchoom/http/h2/H2Settings;
+	public final fun withConnectionWindow-LRkh7Os (J)Lcom/ditchoom/http/h2/H2Settings;
 	public final fun withHeadLimits (Lcom/ditchoom/http/HeadLimits;)Lcom/ditchoom/http/h2/H2Settings;
-	public final fun withHeaderTableSize (I)Lcom/ditchoom/http/h2/H2Settings;
+	public final fun withHeaderTableSize-LRkh7Os (J)Lcom/ditchoom/http/h2/H2Settings;
 	public final fun withMaxConcurrentStreams (I)Lcom/ditchoom/http/h2/H2Settings;
-	public final fun withMaxFrameSize (I)Lcom/ditchoom/http/h2/H2Settings;
+	public final fun withMaxFrameSize-LRkh7Os (J)Lcom/ditchoom/http/h2/H2Settings;
 	public final fun withPingWait-LRDsOJo (J)Lcom/ditchoom/http/h2/H2Settings;
 	public final fun withSettingsWait-LRDsOJo (J)Lcom/ditchoom/http/h2/H2Settings;
-	public final fun withStreamWindow (I)Lcom/ditchoom/http/h2/H2Settings;
+	public final fun withStreamWindow-LRkh7Os (J)Lcom/ditchoom/http/h2/H2Settings;
 }
 
 public final class com/ditchoom/http/h2/H2Settings$Companion {

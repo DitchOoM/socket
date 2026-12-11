@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.CoroutineStart
@@ -45,7 +46,7 @@ class ReceiveCancellationTests {
 
                     val sender = UdpSocket.bind(localHost = "127.0.0.1", bufferFactory = BufferFactory.deterministic())
                     try {
-                        val payload = BufferFactory.deterministic().allocate(4)
+                        val payload = BufferFactory.deterministic().allocate(4.bytes)
                         payload.writeInt(0x51554943)
                         payload.resetForRead()
                         sender.send(payload, UdpSocket.resolve("127.0.0.1", socket.localAddress.port))

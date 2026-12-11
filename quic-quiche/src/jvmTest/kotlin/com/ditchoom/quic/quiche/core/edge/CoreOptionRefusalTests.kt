@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioRefusal
@@ -49,7 +50,11 @@ class CoreOptionRefusalTests {
     /** The threads the application's trace factory ran on. */
     private val factoryThreads = CopyOnWriteArrayList<Thread>()
 
-    private val budgeted = QlogTarget.Budgeted(QlogDirectory("/qlog", QlogBudget.of(1L shl 20, 2, 1L shl 26, 4)) { }, "conn")
+    private val budgeted =
+        QlogTarget.Budgeted(
+            QlogDirectory("/qlog", QlogBudget.of((1L shl 20).bytes, 2, (1L shl 26).bytes, 4)) { },
+            "conn",
+        )
 
     private fun tracing(
         target: QlogTarget = QlogTarget.Off,
@@ -114,8 +119,8 @@ class CoreOptionRefusalTests {
 
     @Test
     fun aConnectAdvertisingAPayloadTheCoreCannotReceiveIsRefused() {
-        val refusal = refusedConnect(traced.copy(maxUdpPayloadSize = OVERSIZED))
-        assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(OVERSIZED, MAX_DATAGRAM), refusal)
+        val refusal = refusedConnect(traced.copy(maxUdpPayloadSize = OVERSIZED.bytes))
+        assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(OVERSIZED.bytes, MAX_DATAGRAM.bytes), refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
     }
 
@@ -123,16 +128,16 @@ class CoreOptionRefusalTests {
     fun aServeAdvertisingAPayloadTheCoreCannotReceiveIsRefusedBeforeItBinds() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.copy(maxUdpPayloadSize = OVERSIZED)) }
-                assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(OVERSIZED, MAX_DATAGRAM), e.refusal)
+                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.copy(maxUdpPayloadSize = OVERSIZED.bytes)) }
+                assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(OVERSIZED.bytes, MAX_DATAGRAM.bytes), e.refusal)
                 assertTrue(factoryThreads.isEmpty())
             }
         }
 
     @Test
     fun aConnectAdvertisingAPayloadBelowWhatEveryPathCarriesIsRefused() {
-        val refusal = refusedConnect(traced.copy(maxUdpPayloadSize = TINY))
-        assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooSmall(TINY, MIN_UDP_PAYLOAD), refusal)
+        val refusal = refusedConnect(traced.copy(maxUdpPayloadSize = TINY.bytes))
+        assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooSmall(TINY.bytes, MIN_UDP_PAYLOAD.bytes), refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
     }
 
@@ -140,8 +145,8 @@ class CoreOptionRefusalTests {
     fun aServeAdvertisingAPayloadBelowWhatEveryPathCarriesIsRefusedBeforeItBinds() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.copy(maxUdpPayloadSize = TINY)) }
-                assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooSmall(TINY, MIN_UDP_PAYLOAD), e.refusal)
+                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.copy(maxUdpPayloadSize = TINY.bytes)) }
+                assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooSmall(TINY.bytes, MIN_UDP_PAYLOAD.bytes), e.refusal)
                 assertTrue(factoryThreads.isEmpty())
             }
         }

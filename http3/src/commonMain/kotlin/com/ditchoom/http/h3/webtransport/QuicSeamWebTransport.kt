@@ -1,7 +1,9 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
@@ -93,7 +95,7 @@ internal suspend fun QuicLink.receiveDatagrams(each: (ReadBuffer) -> Unit): Data
 internal sealed interface PeerDatagramRoom {
     /** Both ends negotiated datagrams; one carries at most [maxBytes] now. */
     class Negotiated(
-        val maxBytes: Int,
+        val maxBytes: ByteCount,
     ) : PeerDatagramRoom
 
     /** This end or the peer offered none. */
@@ -115,8 +117,8 @@ internal fun QuicLink.peerDatagramRoom(): PeerDatagramRoom =
         Gone.NotNegotiated -> PeerDatagramRoom.NotNegotiated
         is Gone.ConnectionEnded -> PeerDatagramRoom.ConnectionEnded(sent.end)
         // Only a size check precedes the queue: a full queue means the channel is up.
-        is NotNow.QueueFull -> PeerDatagramRoom.Negotiated(Int.MAX_VALUE)
-        DatagramSend.Sent -> PeerDatagramRoom.Negotiated(Int.MAX_VALUE)
+        is NotNow.QueueFull -> PeerDatagramRoom.Negotiated(Int.MAX_VALUE.bytes)
+        DatagramSend.Sent -> PeerDatagramRoom.Negotiated(Int.MAX_VALUE.bytes)
     }
 
 // A value no datagram carries: its stated size is refused before it is encoded.

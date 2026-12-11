@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -249,7 +250,7 @@ class LeverMeasurement {
             }.distinct()
             .sortedWith(compareBy({ it.shard }, { it.payload }))
 
-    private fun optionsOf(payload: Int) = options.copy(maxUdpPayloadSize = payload)
+    private fun optionsOf(payload: Int) = options.copy(maxUdpPayloadSize = payload.bytes)
 
     @Test
     fun levers() {
@@ -683,7 +684,7 @@ class LeverMeasurement {
         what: Ask,
         argument: Long,
     ) {
-        val request = connection.bufferFactory.allocate(9)
+        val request = connection.bufferFactory.allocate(9.bytes)
         try {
             request.writeByte(what.tag)
             request.writeLong(argument)
@@ -710,7 +711,7 @@ class LeverMeasurement {
         values: LongArray,
     ) {
         val buffer =
-            BufferFactory.network().allocate(values.size * Long.SIZE_BYTES)
+            BufferFactory.network().allocate((values.size * Long.SIZE_BYTES).bytes)
         try {
             values.forEach { buffer.writeLong(it) }
             buffer.resetForRead()
@@ -744,7 +745,7 @@ class LeverMeasurement {
     private val chunks = ConcurrentLinkedQueue<PlatformBuffer>()
 
     private fun filledChunk(): PlatformBuffer {
-        val chunk = BufferFactory.network().allocate(CHUNK)
+        val chunk = BufferFactory.network().allocate(CHUNK.bytes)
         repeat(CHUNK / Long.SIZE_BYTES) { chunk.writeLong(it * 0x0101_0101_0101_0101L) }
         return chunk
     }
@@ -782,9 +783,9 @@ class LeverMeasurement {
                 earlyData = ServerEarlyData.Accepted,
                 flowControl =
                     FlowControl(
-                        initialMaxData = 64L * MIB,
-                        initialMaxStreamDataBidiLocal = 16L * MIB,
-                        initialMaxStreamDataBidiRemote = 16L * MIB,
+                        initialMaxData = (64L * MIB).bytes,
+                        initialMaxStreamDataBidiLocal = (16L * MIB).bytes,
+                        initialMaxStreamDataBidiRemote = (16L * MIB).bytes,
                     ),
                 incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
             )

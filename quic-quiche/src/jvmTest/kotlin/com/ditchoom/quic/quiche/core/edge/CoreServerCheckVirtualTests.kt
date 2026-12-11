@@ -1,9 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -263,7 +265,7 @@ class CoreServerCheckVirtualTests {
                         stream.markReplaySafe()
                         val out = StringBuilder()
                         while (true) {
-                            when (val chunk = stream.read(REPLAY_DEADLINE) { it.readString(it.remaining(), Charset.UTF8) }) {
+                            when (val chunk = stream.read(REPLAY_DEADLINE) { it.readString(it.remaining()) }) {
                                 is ScopedReadResult.Data -> out.append(chunk.value)
                                 ScopedReadResult.End, ScopedReadResult.Reset -> break
                             }
@@ -276,8 +278,8 @@ class CoreServerCheckVirtualTests {
     }
 
     private fun text(payload: String): ReadBuffer {
-        val out = BufferFactory.Default.allocate(payload.length)
-        out.writeString(payload, Charset.UTF8)
+        val out = BufferFactory.Default.allocate(payload.length.bytes)
+        out.writeString(payload)
         out.resetForRead()
         return out
     }

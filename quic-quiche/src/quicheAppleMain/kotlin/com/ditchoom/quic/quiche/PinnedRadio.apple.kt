@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.describe
@@ -27,7 +28,7 @@ internal val NetworkKind.Radio.nwRequirement: NwRequiredInterface
 internal fun pinnedTo(radio: NetworkKind.Radio): ConnectedUdpOpener {
     val requirement = radio.nwRequirement
     return ConnectedUdpOpener { remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory ->
-        UdpSocket.connect(remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory, requirement)
+        UdpSocket.connect(remoteHost, remotePort, localHost, localPort, receiveBufferSize.bytes, bufferFactory, requirement)
     }
 }
 

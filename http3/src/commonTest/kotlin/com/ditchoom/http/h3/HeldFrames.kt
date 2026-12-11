@@ -3,12 +3,13 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.transport.ByteStream
@@ -47,24 +48,26 @@ internal fun <T> frameAt(
     bound: Int,
 ): HeldFrame<T> {
     val held = bytes.remaining()
-    val peek =
+    val framed =
         try {
-            framing.peekFrameSize(HeldView(bytes))
+            framing.frameSize(HeldView(bytes))
         } catch (e: Exception) {
             return HeldFrame.Refused(QuicFrameFailure.Rejected(e))
         }
-    return when (peek) {
-        is PeekResult.Complete ->
+    return framed.foldTotal(
+        declared = { total ->
             when {
-                peek.bytes < 1 -> HeldFrame.Refused(QuicFrameFailure.Unframed)
-                peek.bytes > bound -> HeldFrame.Refused(QuicFrameFailure.Oversized(peek.bytes.toLong(), bound.toLong()))
-                peek.bytes > held -> HeldFrame.Partial(peek.bytes)
-                else -> decodedAt(bytes, decoder, peek.bytes)
+                total < 1 -> HeldFrame.Refused(QuicFrameFailure.Unframed)
+                total > bound -> HeldFrame.Refused(QuicFrameFailure.Oversized(total.bytes, bound.bytes))
+                total > held -> HeldFrame.Partial(total.toInt())
+                else -> decodedAt(bytes, decoder, total.toInt())
             }
-        PeekResult.NeedsMoreData ->
-            if (held >= bound) HeldFrame.Refused(QuicFrameFailure.Unsized(bound.toLong())) else HeldFrame.Partial(held + 1)
-        PeekResult.NoFraming -> HeldFrame.Refused(QuicFrameFailure.Unframed)
-    }
+        },
+        needsMoreData = {
+            if (held >= bound) HeldFrame.Refused(QuicFrameFailure.Unsized(bound.bytes)) else HeldFrame.Partial(held + 1)
+        },
+        unframed = { HeldFrame.Refused(QuicFrameFailure.Unframed) },
+    )
 }
 
 private fun <T> decodedAt(

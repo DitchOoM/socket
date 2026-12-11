@@ -1,8 +1,9 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.network
@@ -61,8 +62,8 @@ class JvmCallerClockTests {
         alpn.freeNativeMemory()
 
         val serverName = "localhost"
-        val serverNameBuf = bufferFactory.allocate(serverName.length + 1)
-        serverNameBuf.writeString(serverName, Charset.UTF8)
+        val serverNameBuf = bufferFactory.allocate((serverName.length + 1).bytes)
+        serverNameBuf.writeString(serverName)
         serverNameBuf.writeByte(0)
         serverNameBuf.resetForRead()
         val scid = testScid(bufferFactory, Random(42))
@@ -91,7 +92,7 @@ class JvmCallerClockTests {
         connectLocal.free()
 
         val sendInfo = api.sendInfoNew()
-        val out = bufferFactory.allocate(1350)
+        val out = bufferFactory.allocate(1350.bytes)
         try {
             // Flush the Initial (ClientHello) at virtual t0 → quiche arms its loss/idle timers off t0.
             val sent = api.connSend(conn, out.nativeMemoryAccess!!.nativeAddress, 1350, sendInfo)

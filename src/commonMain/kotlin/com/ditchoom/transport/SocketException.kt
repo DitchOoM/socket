@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.ByteCount
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -375,8 +376,8 @@ sealed interface ServerCertificateRejection {
 
     /** One certificate was larger than the [maxBytes] this client reads. */
     data class CertificateTooLarge(
-        val sizeBytes: Int,
-        val maxBytes: Int,
+        val sizeBytes: ByteCount,
+        val maxBytes: ByteCount,
     ) : ServerCertificateRejection {
         override val description get() = "A server certificate ($sizeBytes bytes) exceeds the $maxBytes-byte limit"
     }
@@ -631,8 +632,8 @@ sealed interface CertificateHashPinningFailure {
      * ([maxBytes]), so it could not be hashed. A fail-closed guard of the quiche backend.
      */
     data class CertificateTooLarge(
-        val sizeBytes: Int,
-        val maxBytes: Int,
+        val sizeBytes: ByteCount,
+        val maxBytes: ByteCount,
     ) : CertificateHashPinningFailure {
         override val description get() = "Peer leaf certificate ($sizeBytes bytes) exceeds the $maxBytes-byte limit for hash pinning"
     }

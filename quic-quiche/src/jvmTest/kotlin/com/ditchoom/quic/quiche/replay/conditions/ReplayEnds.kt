@@ -1,7 +1,8 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeString
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.LinkClass
@@ -204,8 +205,8 @@ internal fun replayClient(
     val peer = encoded(peerInet, factory)
     val localAddress = encoded(local, factory)
     val name =
-        factory.allocate(SERVER_NAME.length + 1).apply {
-            writeString(SERVER_NAME, Charset.UTF8)
+        factory.allocate((SERVER_NAME.length + 1).bytes).apply {
+            writeString(SERVER_NAME)
             writeByte(0)
             resetForRead()
         }

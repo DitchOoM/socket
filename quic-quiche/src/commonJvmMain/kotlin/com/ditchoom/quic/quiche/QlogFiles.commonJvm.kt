@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.trace.QlogFile
 import java.io.File
 
@@ -23,6 +24,6 @@ internal actual fun listQlogFiles(dir: String): List<QlogFile> =
         .orEmpty()
         .filter { it.isFile }
         // Each file's time is read once: a file written during the sort would otherwise compare inconsistently.
-        .map { it.lastModified() to QlogFile(it.path, it.length()) }
+        .map { it.lastModified() to QlogFile(it.path, it.length().bytes) }
         .sortedBy { it.first }
         .map { it.second }

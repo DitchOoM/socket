@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.quic.RangeWriter
@@ -31,7 +32,10 @@ internal class SlotWriter private constructor(
 ) : RangeWriter,
     WriteBuffer by writer,
     NativeMemoryAccess {
-    constructor(memory: NativeBytes) : this(PastEndWriter(memory.owner, memory.capacity), memory.address)
+    constructor(memory: NativeBytes, factory: BufferFactory) : this(
+        PastEndWriter(memory.owner, memory.capacity) { factory.allocate(it.bytes) },
+        memory.address,
+    )
 
     override val nativeSize: Long get() = writer.room().toLong()
 
@@ -63,7 +67,7 @@ internal fun DatagramSlot.ready(
         is MadeMemory.Made -> {
             if (held is SlotMemory.Made) held.bytes.free()
             val bytes = made.bytes
-            SlotMemory.Made(bytes, heapIntoOf(bytes.owner, bytes.address), SlotWriter(bytes)).also { holds(it) }
+            SlotMemory.Made(bytes, heapIntoOf(bytes.owner, bytes.address), SlotWriter(bytes, factory)).also { holds(it) }
         }
     }
 }

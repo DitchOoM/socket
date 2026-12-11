@@ -1,13 +1,15 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.Gone
@@ -178,7 +180,7 @@ abstract class QuicServerTestSuite {
                                 var heapBuffersSeen = 0
                                 for ((name, factory) in candidates) {
                                     val payload = "any-memory:$name"
-                                    val buf = factory.allocate(payload.length)
+                                    val buf = factory.allocate(payload.length.bytes)
                                     try {
                                         buf.writeText(payload, Utf8.Strict)
                                         buf.resetForRead()
@@ -313,7 +315,7 @@ abstract class QuicServerTestSuite {
                         val answered = assertIs<DatagramReadResult.Received>(withTimeout(5.seconds.scaled) { prober.receive() })
                         assertEquals(
                             "pong",
-                            answered.datagram.payload.readString(answered.datagram.payload.remaining(), Charset.UTF8),
+                            answered.datagram.payload.readString(answered.datagram.payload.remaining()),
                             "the reply came back from the shared port",
                         )
                         answered.datagram.payload.freeIfNeeded()
@@ -404,7 +406,7 @@ abstract class QuicServerTestSuite {
 
     /** A STUN-shaped datagram: first two bits zero (RFC 8489 / RFC 9443), the rest padding. */
     private fun stunProbe() =
-        BufferFactory.deterministic().allocate(8).apply {
+        BufferFactory.deterministic().allocate(8.bytes).apply {
             repeat(8) { writeByte(0) }
             resetForRead()
         }
@@ -539,7 +541,7 @@ abstract class QuicServerTestSuite {
     }
 
     private fun probePayload() =
-        BufferFactory.deterministic().allocate(4).also {
+        BufferFactory.deterministic().allocate(4.bytes).also {
             it.writeInt(PROBE_WORD)
             it.resetForRead()
         }

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NotNow
@@ -94,8 +95,8 @@ sealed interface WebTransportNeverThis {
      * the session's id. Nothing was taken.
      */
     data class TooLarge(
-        val neededBytes: Int,
-        val maxBytes: Int,
+        val neededBytes: ByteCount,
+        val maxBytes: ByteCount,
     ) : WebTransportNeverThis,
         WebTransportSend.NotSent,
         WebTransportWrite.NotWritten,

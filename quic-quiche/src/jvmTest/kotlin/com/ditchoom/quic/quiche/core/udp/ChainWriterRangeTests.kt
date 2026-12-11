@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,7 +19,7 @@ class ChainWriterRangeTests {
 
     private fun landsAcrossLinks(sourceMemory: BufferFactory) {
         val source = sourceOf(sourceMemory)
-        val writer = ChainWriter(ROOM, { BufferFactory.Default.allocate(it) }, {})
+        val writer = ChainWriter(ROOM, { BufferFactory.Default.allocate(it.bytes) }, {})
         writer.begun().links.beginFresh(FIRST_LINK)
         writer.writeByte(HEAD)
         writer.writeRange(source, OFFSET, LENGTH)
@@ -36,7 +37,7 @@ class ChainWriterRangeTests {
     }
 
     private fun sourceOf(memory: BufferFactory): ReadBuffer =
-        memory.allocate(OFFSET + LENGTH).apply {
+        memory.allocate((OFFSET + LENGTH).bytes).apply {
             repeat(OFFSET + LENGTH) { writeByte(it.toByte()) }
             resetForRead()
         }

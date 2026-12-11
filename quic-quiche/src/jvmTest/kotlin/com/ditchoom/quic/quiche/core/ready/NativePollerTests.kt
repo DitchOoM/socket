@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.ready
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.NetBinding
 import com.ditchoom.quic.quiche.SendTarget
@@ -187,5 +188,6 @@ class NativePollerTests {
             ),
         ).socket
 
-    private fun native(size: Int): NativeBytes = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(size))).bytes
+    private fun native(size: Int): NativeBytes =
+        assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(size.bytes))).bytes
 }

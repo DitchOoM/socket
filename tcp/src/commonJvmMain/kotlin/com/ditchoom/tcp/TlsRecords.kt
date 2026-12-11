@@ -5,6 +5,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.tcp.internal.seat.Whose
@@ -181,8 +182,8 @@ internal class TlsRecords(
             if (engine.isInboundDone) return EMPTY_BUFFER
             val plain =
                 when (whose) {
-                    Whose.Librarys -> plaintexts.takeRaw(engine.session.applicationBufferSize)
-                    Whose.Callers -> plaintexts.acquire(engine.session.applicationBufferSize)
+                    Whose.Librarys -> plaintexts.takeRaw(engine.session.applicationBufferSize.bytes)
+                    Whose.Callers -> plaintexts.acquire(engine.session.applicationBufferSize.bytes)
                 }
             val plainTextReadBuffer = plain.unwrapFully() as BaseJvmBuffer
             try {
@@ -299,7 +300,7 @@ internal class TlsRecords(
     /** What the connection's ciphertext buffer holds: [ciphertextBytes], or a whole record when that is more. */
     private fun readRoom(): Int = maxOf(engine.session.packetBufferSize, ciphertextBytes)
 
-    private fun allocateBuffer(size: Int): BaseJvmBuffer = bufferFactory.allocate(size).unwrapFully() as BaseJvmBuffer
+    private fun allocateBuffer(size: Int): BaseJvmBuffer = bufferFactory.allocate(size.bytes).unwrapFully() as BaseJvmBuffer
 
     /** [plain] in read mode; none at all when it holds nothing (the stream ended), [plain] then back in the pool. */
     private fun handOver(plain: PlatformBuffer): ReadBuffer {

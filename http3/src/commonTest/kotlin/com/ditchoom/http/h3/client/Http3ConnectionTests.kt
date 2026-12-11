@@ -1,11 +1,14 @@
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeQuicConnection
@@ -86,7 +89,7 @@ class Http3ConnectionTests {
     // --- bytes helpers ------------------------------------------------------
 
     private fun frameBytes(frame: Http3Frame): List<Int> {
-        val buf = BufferFactory.Default.allocate(256)
+        val buf = BufferFactory.Default.allocate(256.bytes)
         HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -101,7 +104,7 @@ class Http3ConnectionTests {
         )
 
     private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer> {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return Outcome.ok(buf)
@@ -319,7 +322,7 @@ class Http3ConnectionTests {
 
     /** Encodes one QPACK encoder instruction to the bytes a peer would put on the wire. */
     private fun encoderBytes(instruction: QpackEncoderInstruction): List<Int> {
-        val buf = BufferFactory.Default.allocate(256)
+        val buf = BufferFactory.Default.allocate(256.bytes)
         QpackEncoderInstructionCodec.encode(buf, instruction)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -915,7 +918,7 @@ class Http3ConnectionTests {
 
     /** Encodes one QPACK decoder instruction to the bytes a peer would put on the wire. */
     private fun decoderBytes(instruction: QpackDecoderInstruction): List<Int> {
-        val buf = BufferFactory.Default.allocate(256)
+        val buf = BufferFactory.Default.allocate(256.bytes)
         QpackDecoderInstructionCodec.encode(buf, instruction)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -969,7 +972,7 @@ class Http3ConnectionTests {
 
                 val settings = bootstrapClient(this, scope, TransportConfig.Default).peerSettings()
 
-                assertEquals(0L, settings.qpackMaxTableCapacity)
+                assertEquals(ByteCount.ZERO, settings.qpackMaxTableCapacity)
                 assertEquals(16384L, settings.maxFieldSectionSize)
                 assertTrue(settings.enableConnectProtocol, "ENABLE_CONNECT_PROTOCOL=1 should parse as true")
             }
@@ -1110,7 +1113,7 @@ class Http3ConnectionTests {
                     testScheduler.advanceUntilIdle()
                     try {
                         val text = response.readFullBody()
-                        text.readString(text.remaining(), Charset.UTF8)
+                        text.readString(text.remaining())
                     } finally {
                         response.close()
                     }
@@ -1150,7 +1153,7 @@ class Http3ConnectionTests {
                 // Control stream whose first frame is DATA — a protocol violation.
                 val data =
                     Http3Frame.Data(
-                        BufferFactory.Default.allocate(1).also {
+                        BufferFactory.Default.allocate(1.bytes).also {
                             it.writeByte(0x41)
                             it.resetForRead()
                         },
@@ -1197,7 +1200,7 @@ class Http3ConnectionTests {
 
     /** Encode one QPACK encoder-stream instruction (RFC 9204 §4.3) to its wire bytes. */
     private fun encoderInstructionBytes(instruction: QpackEncoderInstruction): List<Int> {
-        val buf = BufferFactory.Default.allocate(64)
+        val buf = BufferFactory.Default.allocate(64.bytes)
         QpackEncoderInstructionCodec.encode(buf, instruction)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -1414,22 +1417,22 @@ class Http3ConnectionTests {
     // --- request/response (RFC 9114 §4) -------------------------------------
 
     private fun encodedFieldSection(fields: List<QpackHeaderField>): ReadBuffer {
-        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
-        val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1))
+        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
+        val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1.bytes))
         QpackFieldSectionCodec.encode(buf, fields, EncodeContext.Empty)
         buf.resetForRead()
         return buf
     }
 
     private fun asciiBuffer(text: String): ReadBuffer {
-        val buf = BufferFactory.Default.allocate(text.length.coerceAtLeast(1))
-        buf.writeString(text, Charset.UTF8)
+        val buf = BufferFactory.Default.allocate((text.length.coerceAtLeast(1)).bytes)
+        buf.writeString(text)
         buf.resetForRead()
         return buf
     }
 
     private fun bufferOf(bytes: List<Int>): ReadBuffer {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return buf
@@ -1461,7 +1464,7 @@ class Http3ConnectionTests {
                 assertEquals(200, response.status)
                 assertEquals(listOf(QpackHeaderField("content-type", "text/plain")), response.headers)
                 val body = response.readFullBody()
-                assertEquals("hello", body.readString(body.remaining(), Charset.UTF8))
+                assertEquals("hello", body.readString(body.remaining()))
                 response.close()
 
                 // The request stream carried exactly a HEADERS frame whose field section is the
@@ -1508,7 +1511,7 @@ class Http3ConnectionTests {
                 assertTrue(HandwrittenHttp3FrameCodec.decode(written, DecodeContext.Empty) is Http3Frame.Headers)
                 val dataFrame = HandwrittenHttp3FrameCodec.decode(written, DecodeContext.Empty)
                 assertTrue(dataFrame is Http3Frame.Data)
-                assertEquals("body!", (dataFrame as Http3Frame.Data).payload.let { it.readString(it.remaining(), Charset.UTF8) })
+                assertEquals("body!", (dataFrame as Http3Frame.Data).payload.let { it.readString(it.remaining()) })
             }
         }
 
@@ -1557,7 +1560,7 @@ class Http3ConnectionTests {
                 val response = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
                 assertEquals(200, response.status)
                 val body = response.readFullBody()
-                assertEquals("hi", body.readString(body.remaining(), com.ditchoom.buffer.Charset.UTF8))
+                assertEquals("hi", body.readString(body.remaining()))
                 assertEquals(listOf(QpackHeaderField("x-trailer", "done")), response.trailers)
                 response.close()
             }
@@ -1614,8 +1617,8 @@ class Http3ConnectionTests {
                 val first = HandwrittenHttp3FrameCodec.decode(written, DecodeContext.Empty)
                 val second = HandwrittenHttp3FrameCodec.decode(written, DecodeContext.Empty)
                 assertTrue(first is Http3Frame.Data && second is Http3Frame.Data)
-                assertEquals("chunk-1", (first as Http3Frame.Data).payload.let { it.readString(it.remaining(), Charset.UTF8) })
-                assertEquals("chunk-2", (second as Http3Frame.Data).payload.let { it.readString(it.remaining(), Charset.UTF8) })
+                assertEquals("chunk-1", (first as Http3Frame.Data).payload.let { it.readString(it.remaining()) })
+                assertEquals("chunk-2", (second as Http3Frame.Data).payload.let { it.readString(it.remaining()) })
             }
         }
 
@@ -1821,13 +1824,13 @@ class Http3ConnectionTests {
 
                 val connection = bootstrapClient(this, scope, TransportConfig.Default)
                 val settings = withTimeout(5.seconds) { connection.peerSettings() }
-                assertEquals(0L, settings.qpackMaxTableCapacity, "GREASE frame ignored; SETTINGS parsed normally")
+                assertEquals(ByteCount.ZERO, settings.qpackMaxTableCapacity, "GREASE frame ignored; SETTINGS parsed normally")
             }
         }
 
     private fun responseHeadStream(): RecordingByteStream {
         val fields = listOf(QpackHeaderField(":status", "200"))
-        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
+        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
         val section = BufferFactory.Default.allocate(size)
         QpackFieldSectionCodec.encode(section, fields, EncodeContext.Empty)
         section.resetForRead()
@@ -1864,7 +1867,7 @@ class Http3ConnectionTests {
                     bidi = ArrayDeque(listOf(FakeStream(0, requestStream))),
                 )
             val connection = bootstrapClient(this, scope, TransportConfig.Default)
-            val body = BufferFactory.Default.allocate(5)
+            val body = BufferFactory.Default.allocate(5.bytes)
             repeat(5) { body.writeByte(7) }
             body.resetForRead()
 

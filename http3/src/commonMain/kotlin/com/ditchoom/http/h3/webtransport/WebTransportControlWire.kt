@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
@@ -100,8 +101,8 @@ internal class ControlWire(
 
     private suspend fun closeAndFinish(close: WebTransportClose): StreamWrite {
         val frame =
-            dataFrame(WebTransportWire.closeSessionCapsuleSize(close.reasonBytes)) {
-                WebTransportWire.writeCloseSessionCapsule(it, close.code.toInt(), close.reason, close.reasonBytes)
+            dataFrame(WebTransportWire.closeSessionCapsuleSize(close.reasonBytes.toIntClamped())) {
+                WebTransportWire.writeCloseSessionCapsule(it, close.code.toInt(), close.reason, close.reasonBytes.toIntClamped())
             }
         return try {
             connect.send.seam.write(frame, SendEnd.Finish, policy)
@@ -115,7 +116,7 @@ internal class ControlWire(
         capsule: (WriteBuffer) -> Unit,
     ) = pool
         .allocate(
-            VarIntCodec.encodedLength(Http3FrameType.DATA) + VarIntCodec.encodedLength(capsuleBytes.toLong()) + capsuleBytes,
+            (VarIntCodec.encodedLength(Http3FrameType.DATA) + VarIntCodec.encodedLength(capsuleBytes.toLong()) + capsuleBytes).bytes,
         ).also { frame ->
             VarIntCodec.encode(frame, Http3FrameType.DATA, EncodeContext.Empty)
             VarIntCodec.encode(frame, capsuleBytes.toLong(), EncodeContext.Empty)

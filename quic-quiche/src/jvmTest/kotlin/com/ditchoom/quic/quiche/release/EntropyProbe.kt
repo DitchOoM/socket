@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.release
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
@@ -99,7 +100,7 @@ internal object EntropyProbe {
                         wrapIo = { SendTap(it, fromClient) },
                     )
                 val stream = client.connection.openStream()
-                val payload = BufferFactory.network().allocate(PAYLOAD).apply { repeat(PAYLOAD) { writeByte(7) } }
+                val payload = BufferFactory.network().allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
                 payload.resetForRead()
                 stream.write(payload, 10.seconds)
                 val back = stream.read(10.seconds)

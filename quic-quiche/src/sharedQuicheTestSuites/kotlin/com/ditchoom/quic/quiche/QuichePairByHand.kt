@@ -1,10 +1,13 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
@@ -122,17 +125,17 @@ internal class QuichePairByHand private constructor(
     private val serverAddr = env.codec.encodeToNative(serverSocket, bufferFactory)
     private val clientCfg = api.configNew(QUICHE_V1)
     private val serverCfg = api.configNew(QUICHE_V1)
-    private val datagram = bufferFactory.allocate(MAX_DATAGRAM)
+    private val datagram = bufferFactory.allocate(MAX_DATAGRAM.bytes)
     private val clientRecvInfos =
         clientAddrs.map { api.recvInfoNew(serverAddr.address, serverAddr.length, it.address, it.length) }
     private val serverRecvInfos =
         clientAddrs.map { api.recvInfoNew(it.address, it.length, serverAddr.address, serverAddr.length) }
     private val sendInfo = api.sendInfoNew()
-    private val seqOut = bufferFactory.allocate(8)
-    private val eventLocal = bufferFactory.allocate(SOCKADDR_STORAGE_SIZE)
-    private val eventLocalLen = bufferFactory.allocate(4)
-    private val eventPeer = bufferFactory.allocate(SOCKADDR_STORAGE_SIZE)
-    private val eventPeerLen = bufferFactory.allocate(4)
+    private val seqOut = bufferFactory.allocate(8.bytes)
+    private val eventLocal = bufferFactory.allocate(SOCKADDR_STORAGE_SIZE.bytes)
+    private val eventLocalLen = bufferFactory.allocate(4.bytes)
+    private val eventPeer = bufferFactory.allocate(SOCKADDR_STORAGE_SIZE.bytes)
+    private val eventPeerLen = bufferFactory.allocate(4.bytes)
     private val cidRandom = Random(CID_SEED)
     private var now: Duration = Duration.ZERO
     val client: QuicheConn
@@ -451,7 +454,7 @@ internal class QuichePairByHand private constructor(
         retireIfNeeded: Boolean,
     ): Int {
         val scid = testScid(bufferFactory, cidRandom)
-        val token = bufferFactory.allocate(STATELESS_RESET_TOKEN_LEN)
+        val token = bufferFactory.allocate(STATELESS_RESET_TOKEN_LEN.bytes)
         repeat(STATELESS_RESET_TOKEN_LEN) { token.writeByte(cidRandom.nextInt(256).toByte()) }
         token.resetForRead()
         val rc =
@@ -533,7 +536,7 @@ internal class QuichePairByHand private constructor(
 
     /** The peer's CONNECTION_CLOSE as [conn]'s quiche read it, and its reason phrase decoded as UTF-8. */
     fun peerClose(conn: QuicheConn): Pair<QuichePeerClose, String> {
-        val buf: PlatformBuffer = bufferFactory.allocate(MAX_DATAGRAM)
+        val buf: PlatformBuffer = bufferFactory.allocate(MAX_DATAGRAM.bytes)
         try {
             val close = at(lead(conn)) { api.connPeerClose(conn, buf.nativeMemoryAccess!!.nativeAddress.toLong(), MAX_DATAGRAM) }
             val length =
@@ -543,7 +546,7 @@ internal class QuichePairByHand private constructor(
                     is QuichePeerClose.NotClosed -> 0
                 }
             buf.position(0)
-            return close to buf.readString(length, Charset.UTF8)
+            return close to buf.readString(length)
         } finally {
             buf.freeNativeMemory()
         }
@@ -573,7 +576,7 @@ internal class QuichePairByHand private constructor(
         conn: QuicheConn,
         length: Int,
     ): Int {
-        val buf = bufferFactory.allocate(length)
+        val buf = bufferFactory.allocate(length.bytes)
         return try {
             repeat(length) { buf.writeByte(it.toByte()) }
             at(lead(conn)) { api.connDgramSend(conn, buf.nativeMemoryAccess!!.nativeAddress.toLong(), length) }
@@ -584,7 +587,7 @@ internal class QuichePairByHand private constructor(
 
     /** The length of the DATAGRAM frame payload [conn] reads now; 0 when none arrived. */
     fun datagramReceived(conn: QuicheConn): Int {
-        val buf = bufferFactory.allocate(MAX_DATAGRAM)
+        val buf = bufferFactory.allocate(MAX_DATAGRAM.bytes)
         return try {
             when (val r = at(lead(conn)) { api.connDgramRecv(conn, buf.nativeMemoryAccess!!.nativeAddress.toLong(), MAX_DATAGRAM) }) {
                 is StreamRecvResult.Data -> r.bytesRead
@@ -620,7 +623,7 @@ internal class QuichePairByHand private constructor(
         text: String,
         fin: Boolean,
     ): Int {
-        val buf = bufferFactory.allocate(maxOf(text.length, 1))
+        val buf = bufferFactory.allocate((maxOf(text.length, 1)).bytes)
         return try {
             buf.writeText(text, Utf8.Strict)
             buf.resetForRead()
@@ -641,7 +644,7 @@ internal class QuichePairByHand private constructor(
         conn: QuicheConn,
         stream: QuicStreamId,
     ): Pair<String, Boolean> {
-        val buf: PlatformBuffer = bufferFactory.allocate(READ_CHUNK)
+        val buf: PlatformBuffer = bufferFactory.allocate(READ_CHUNK.bytes)
         try {
             val text = StringBuilder()
             while (true) {
@@ -654,7 +657,7 @@ internal class QuichePairByHand private constructor(
                 ) {
                     is StreamRecvResult.Data -> {
                         buf.position(0)
-                        text.append(buf.readString(r.bytesRead, Charset.UTF8))
+                        text.append(buf.readString(r.bytesRead))
                         if (r.fin) return text.toString() to true
                         if (r.bytesRead == 0) return text.toString() to false
                     }

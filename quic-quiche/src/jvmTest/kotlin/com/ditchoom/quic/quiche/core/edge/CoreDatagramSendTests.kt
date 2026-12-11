@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
@@ -71,8 +72,8 @@ class CoreDatagramSendTests {
             repeat(QUEUED) { assertSame(DatagramSend.Sent, channel.send(payload), "send $it") }
             val full = assertIs<NotNow.QueueFull>(channel.send(payload))
             assertSame(full, channel.send(payload), "a channel's QueueFull is made once")
-            val max = channel.maxWritableSize
-            assertEquals(NeverThis.TooLarge(max + 1, max), channel.send(payloadOf(max + 1)))
+            val max = channel.maxWritableSize.toIntOrThrow()
+            assertEquals(NeverThis.TooLarge((max + 1).bytes, max.bytes), channel.send(payloadOf(max + 1)))
             pair.runFor(100.milliseconds)
             assertSame(DatagramSend.Sent, channel.send(payload), "the queue drained into quiche")
             pair.client.connection.closeNow(QuicError.NoError)
@@ -358,13 +359,13 @@ class CoreDatagramSendTests {
         size: Int,
         seed: Int = 0,
     ): PlatformBuffer =
-        BufferFactory.network().allocate(maxOf(size, 1)).apply {
+        BufferFactory.network().allocate((maxOf(size, 1)).bytes).apply {
             repeat(size) { writeByte((it + seed).toByte()) }
             resetForRead()
         }
 
     private fun heapPayloadOf(size: Int): PlatformBuffer =
-        BufferFactory.managed().allocate(size).apply {
+        BufferFactory.managed().allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

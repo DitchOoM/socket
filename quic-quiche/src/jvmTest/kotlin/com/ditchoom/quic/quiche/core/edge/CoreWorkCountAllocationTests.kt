@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -143,7 +144,7 @@ class CoreWorkCountAllocationTests {
                     withEchoServer { port ->
                         withCountedClient(port, coreTestOptions, rule) { client, seams ->
                             val stream = client.connection.openStream()
-                            val chunk = BufferFactory.Default.allocate(CHUNK).apply { repeat(CHUNK) { writeByte(it.toByte()) } }
+                            val chunk = BufferFactory.Default.allocate(CHUNK.bytes).apply { repeat(CHUNK) { writeByte(it.toByte()) } }
                             // One operation is a mebibyte of a 16 MiB echo: the first transfer warms up, the second is counted, the third attributed.
                             var transfer = 0
                             onCallerThread {
@@ -200,7 +201,7 @@ class CoreWorkCountAllocationTests {
             BufferPool(
                 threadingMode = ThreadingMode.MultiThreaded,
                 maxPoolSize = POOL_BUFFERS,
-                defaultBufferSize = POOL_MIN_BUFFER,
+                defaultBufferSize = POOL_MIN_BUFFER.bytes,
                 factory = BufferFactory.Default,
             )
         val factory = CountingFactory(pool)
@@ -807,7 +808,7 @@ class CoreWorkCountAllocationTests {
 }
 
 private fun payloadOf(size: Int): PlatformBuffer =
-    BufferFactory.Default.allocate(size).apply {
+    BufferFactory.Default.allocate(size.bytes).apply {
         repeat(size) { writeByte(it.toByte()) }
         resetForRead()
     }

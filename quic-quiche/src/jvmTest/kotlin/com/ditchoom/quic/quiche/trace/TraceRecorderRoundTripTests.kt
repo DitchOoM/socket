@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.trace
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.BlockReason
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.MonitorCapability
@@ -29,8 +30,8 @@ class TraceRecorderRoundTripTests {
     fun every_input_event_type_roundtrips_through_the_line_format() {
         val events =
             listOf<TraceEvent>(
-                TraceEvent.DgramIn(0L.nanoseconds, 4, null, "c0ffee00"),
-                TraceEvent.DgramIn(1_000L.nanoseconds, 2, TracePath(4, 4433, 0L, 0x7f000001L), "beef"),
+                TraceEvent.DgramIn(0L.nanoseconds, 4.bytes, null, "c0ffee00"),
+                TraceEvent.DgramIn(1_000L.nanoseconds, 2.bytes, TracePath(4, 4433, 0L, 0x7f000001L), "beef"),
                 TraceEvent.Error(2_000L.nanoseconds, "SimIoException", "ENETDOWN: network is down"),
                 TraceEvent.Error(3_000L.nanoseconds, "QuicCloseException", ""),
                 // Every rung of the ladder, and every InternetAccess verdict, through the line format.
@@ -86,7 +87,7 @@ class TraceRecorderRoundTripTests {
         // Observation events round-trip too (tooling reads whole traces back).
         val observations =
             listOf<TraceEvent>(
-                TraceEvent.DgramOut(20_000L.nanoseconds, 3, null, "aabbcc"),
+                TraceEvent.DgramOut(20_000L.nanoseconds, 3.bytes, null, "aabbcc"),
                 TraceEvent.State(21_000L.nanoseconds, "Established", "h3"),
                 TraceEvent.State(22_000L.nanoseconds, "Closed", "IdleTimeout (0x-1)"),
                 TraceEvent.PathState(23_000L.nanoseconds, "Probing", "10.0.0.2", 4444),

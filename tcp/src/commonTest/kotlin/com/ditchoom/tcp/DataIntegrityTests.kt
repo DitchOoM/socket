@@ -2,6 +2,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.testkit.scaled
 import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.ClientSocket
@@ -57,7 +59,7 @@ class DataIntegrityTests {
             client.open(server.port(), hostname = "127.0.0.1")
             accepts.client(client)
 
-            val sendBuffer = BufferFactory.Default.allocate(binaryData.size)
+            val sendBuffer = BufferFactory.Default.allocate(binaryData.size.bytes)
             sendBuffer.writeBytes(binaryData)
             sendBuffer.resetForRead()
             client.write(sendBuffer, 5.seconds)
@@ -139,7 +141,7 @@ class DataIntegrityTests {
         val chunkSize = 8192
         while (offset < size) {
             val remaining = minOf(chunkSize, size - offset)
-            val chunk = BufferFactory.Default.allocate(remaining)
+            val chunk = BufferFactory.Default.allocate(remaining.bytes)
             chunk.writeBytes(testData, offset, remaining)
             chunk.resetForRead()
 
@@ -388,7 +390,7 @@ class DataIntegrityTests {
             client.open(server.port(), hostname = "127.0.0.1")
             accepts.client(client)
 
-            val sendBuffer = BufferFactory.Default.allocate(dataWithNulls.size)
+            val sendBuffer = BufferFactory.Default.allocate(dataWithNulls.size.bytes)
             sendBuffer.writeBytes(dataWithNulls)
             sendBuffer.resetForRead()
             client.write(sendBuffer, 5.seconds)

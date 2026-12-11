@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.SocketAddress
@@ -54,7 +55,7 @@ class DatagramValueClassAllocationTest {
         bean.isThreadAllocatedMemoryEnabled = true
 
         val n = 1000
-        val sharedPayload: PlatformBuffer = BufferFactory.Default.allocate(1)
+        val sharedPayload: PlatformBuffer = BufferFactory.Default.allocate(1.bytes)
         val peer = SocketAddress.ofLiteral("10.0.0.1", 1111)
         val local = SocketAddress.ofLiteral("10.0.0.2", 2222)
 

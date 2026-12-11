@@ -2,7 +2,7 @@
 
 package com.ditchoom.benchmark.native
 
-import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -19,6 +19,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
@@ -107,9 +108,9 @@ internal class QuicLoopback(
                 .withMigration(MigrationPolicy.Forbidden)
                 .withFlowControl(
                     FlowControl(
-                        initialMaxData = 64L * 1024 * 1024,
-                        initialMaxStreamDataBidiLocal = 16L * 1024 * 1024,
-                        initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
+                        initialMaxData = (64L * 1024 * 1024).bytes,
+                        initialMaxStreamDataBidiLocal = (16L * 1024 * 1024).bytes,
+                        initialMaxStreamDataBidiRemote = (16L * 1024 * 1024).bytes,
                     ),
                 ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
     }

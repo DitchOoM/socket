@@ -1,13 +1,17 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 
 /**
@@ -25,7 +29,9 @@ import com.ditchoom.buffer.stream.StreamProcessor
  * [encode] computes the length up front (so [wireSize] is always
  * [WireSize.exact] — no back-patching).
  */
-object HandwrittenHttp3FrameCodec : Codec<Http3Frame> {
+object HandwrittenHttp3FrameCodec : Codec<Http3Frame>, FrameDetector {
+    override val wireSize: WireSize = WireSize.atLeast(ByteCount.ZERO)
+
     override fun decode(
         buffer: ReadBuffer,
         context: DecodeContext,
@@ -214,22 +220,24 @@ object HandwrittenHttp3FrameCodec : Codec<Http3Frame> {
         context: EncodeContext,
     ): WireSize =
         WireSize.exact(
-            when (value) {
-                is Http3Frame.Data -> frameSize(Http3FrameType.DATA, value.payload.remaining())
-                is Http3Frame.Headers -> frameSize(Http3FrameType.HEADERS, value.encodedFieldSection.remaining())
-                is Http3Frame.Unknown -> frameSize(value.type, value.payload.remaining())
-                is Http3Frame.GoAway -> singleVarIntFrameSize(Http3FrameType.GOAWAY, value.id)
-                is Http3Frame.MaxPushId -> singleVarIntFrameSize(Http3FrameType.MAX_PUSH_ID, value.pushId)
-                is Http3Frame.CancelPush -> singleVarIntFrameSize(Http3FrameType.CANCEL_PUSH, value.pushId)
-                is Http3Frame.PushPromise -> {
-                    val body = VarIntCodec.encodedLength(value.pushId) + value.encodedFieldSection.remaining()
-                    VarIntCodec.encodedLength(Http3FrameType.PUSH_PROMISE) + VarIntCodec.encodedLength(body.toLong()) + body
+            (
+                when (value) {
+                    is Http3Frame.Data -> frameSize(Http3FrameType.DATA, value.payload.remaining())
+                    is Http3Frame.Headers -> frameSize(Http3FrameType.HEADERS, value.encodedFieldSection.remaining())
+                    is Http3Frame.Unknown -> frameSize(value.type, value.payload.remaining())
+                    is Http3Frame.GoAway -> singleVarIntFrameSize(Http3FrameType.GOAWAY, value.id)
+                    is Http3Frame.MaxPushId -> singleVarIntFrameSize(Http3FrameType.MAX_PUSH_ID, value.pushId)
+                    is Http3Frame.CancelPush -> singleVarIntFrameSize(Http3FrameType.CANCEL_PUSH, value.pushId)
+                    is Http3Frame.PushPromise -> {
+                        val body = VarIntCodec.encodedLength(value.pushId) + value.encodedFieldSection.remaining()
+                        VarIntCodec.encodedLength(Http3FrameType.PUSH_PROMISE) + VarIntCodec.encodedLength(body.toLong()) + body
+                    }
+                    is Http3Frame.Settings -> {
+                        val body = settingsBodyLength(value.entries)
+                        VarIntCodec.encodedLength(Http3FrameType.SETTINGS) + VarIntCodec.encodedLength(body.toLong()) + body
+                    }
                 }
-                is Http3Frame.Settings -> {
-                    val body = settingsBodyLength(value.entries)
-                    VarIntCodec.encodedLength(Http3FrameType.SETTINGS) + VarIntCodec.encodedLength(body.toLong()) + body
-                }
-            },
+            ).bytes,
         )
 
     private fun frameSize(
@@ -241,15 +249,15 @@ object HandwrittenHttp3FrameCodec : Codec<Http3Frame> {
      * Reports the total frame size — `type varint + length varint + payload` —
      * as soon as the two varint header fields are readable, without requiring
      * the payload to have arrived (the streaming layer then waits for that many
-     * bytes). Returns [PeekResult.NeedsMoreData] until the header is complete.
+     * bytes). Returns [FrameSize.NeedsMoreData] until the header is complete.
      */
-    override fun peekFrameSize(
+    override fun frameSize(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult {
-        val typeLen = peekVarIntByteLength(stream, baseOffset) ?: return PeekResult.NeedsMoreData
+    ): FrameSize {
+        val typeLen = peekVarIntByteLength(stream, baseOffset) ?: return FrameSize.NeedsMoreData
         val lengthOffset = baseOffset + typeLen
-        val lengthByteLen = peekVarIntByteLength(stream, lengthOffset) ?: return PeekResult.NeedsMoreData
+        val lengthByteLen = peekVarIntByteLength(stream, lengthOffset) ?: return FrameSize.NeedsMoreData
         val payloadLength = peekVarIntValue(stream, lengthOffset, lengthByteLen)
         val total = typeLen.toLong() + lengthByteLen.toLong() + payloadLength
         if (total > Int.MAX_VALUE.toLong()) {
@@ -260,7 +268,7 @@ object HandwrittenHttp3FrameCodec : Codec<Http3Frame> {
                 actual = total.toString(),
             )
         }
-        return PeekResult.Complete(total.toInt())
+        return FrameSize.declared(0, (total.toInt()).toLong())
     }
 
     /** Byte length of the varint at [offset], or null if it isn't fully readable yet. */

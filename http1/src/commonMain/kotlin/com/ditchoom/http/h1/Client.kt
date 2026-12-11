@@ -1,6 +1,7 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
@@ -322,7 +323,8 @@ public class H1Client(
                 complete(Fields.Empty)
                 STEP_ON
             },
-            length = { bytes ->
+            length = { count ->
+                val bytes = count.inWholeBytes
                 if (bytes == 0L) {
                     complete(Fields.Empty)
                 } else {
@@ -505,7 +507,7 @@ public class H1Client(
         }
         if (n == 0) return Put.Taken
         val room = out.buffer()
-        if (room.remaining() < chunkEndOwed * 2 + H1Writer.chunkSizeLineSize(n.toLong())) return Put.Full
+        if (room.remaining() < chunkEndOwed * 2 + H1Writer.chunkSizeLineSize(n.toLong().bytes)) return Put.Full
         if (chunkEndOwed != 0) H1Writer.writeChunkEnd(room).discard()
         H1Writer.writeChunkSizeLine(n.toLong(), room).discard()
         chunkEndOwed = 1

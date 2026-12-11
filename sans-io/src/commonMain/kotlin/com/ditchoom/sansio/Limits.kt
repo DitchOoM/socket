@@ -1,5 +1,8 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LimitExceeded
 import kotlin.jvm.JvmInline
@@ -15,24 +18,24 @@ import kotlin.jvm.JvmInline
 @MustUseReturnValues
 public class Limits private constructor(
     /** One inbound unit: an MQTT packet, a WebSocket message, an HTTP body when it is bounded. */
-    public val maxMessageBytes: Long,
+    public val maxMessageBytes: ByteCount,
     /** Kept slices not yet released, per session. */
-    public val maxHeldBytes: Long,
+    public val maxHeldBytes: ByteCount,
     /** Units handed up and not yet finished: the ordered ring's capacity. */
     public val maxHeldMessages: Int,
     /** Caller operations begun and not settled. */
     public val maxInFlightOps: Int,
     /** Sealed bodies waiting for room. */
-    public val maxQueuedSendBytes: Long,
+    public val maxQueuedSendBytes: ByteCount,
     /** What happens to what user code has not taken, past a local bound. */
     public val overflow: Overflow,
 ) {
     /** @throws LimitOutOfRange when [bytes] is less than one. */
-    public fun withMaxMessageBytes(bytes: Long): Limits =
+    public fun withMaxMessageBytes(bytes: ByteCount): Limits =
         Limits(positive(Limit.MessageBytes, bytes), maxHeldBytes, maxHeldMessages, maxInFlightOps, maxQueuedSendBytes, overflow)
 
     /** @throws LimitOutOfRange when [bytes] is less than one. */
-    public fun withMaxHeldBytes(bytes: Long): Limits =
+    public fun withMaxHeldBytes(bytes: ByteCount): Limits =
         Limits(maxMessageBytes, positive(Limit.HeldBytes, bytes), maxHeldMessages, maxInFlightOps, maxQueuedSendBytes, overflow)
 
     /** @throws LimitOutOfRange when [messages] is outside `1..`[OrderedRing.MAX_CAPACITY]. */
@@ -53,7 +56,7 @@ public class Limits private constructor(
         )
 
     /** @throws LimitOutOfRange when [bytes] is less than one. */
-    public fun withMaxQueuedSendBytes(bytes: Long): Limits =
+    public fun withMaxQueuedSendBytes(bytes: ByteCount): Limits =
         Limits(maxMessageBytes, maxHeldBytes, maxHeldMessages, maxInFlightOps, positive(Limit.QueuedSendBytes, bytes), overflow)
 
     public fun withOverflow(overflow: Overflow): Limits =
@@ -89,11 +92,11 @@ public class Limits private constructor(
     @PublishedApi
     internal fun bound(which: Limit): Long =
         when (which) {
-            Limit.MessageBytes -> maxMessageBytes
-            Limit.HeldBytes -> maxHeldBytes
+            Limit.MessageBytes -> maxMessageBytes.inWholeBytes
+            Limit.HeldBytes -> maxHeldBytes.inWholeBytes
             Limit.HeldMessages -> maxHeldMessages.toLong()
             Limit.InFlightOps -> maxInFlightOps.toLong()
-            else -> maxQueuedSendBytes
+            else -> maxQueuedSendBytes.inWholeBytes
         }
 
     override fun toString(): String =
@@ -104,13 +107,21 @@ public class Limits private constructor(
         /** 16 MiB per message, 64 MiB held, 1 024 held messages, 1 024 operations in flight, 16 MiB queued to send, [Overflow.Fail]. */
         public val Default: Limits =
             Limits(
-                maxMessageBytes = 16L shl 20,
-                maxHeldBytes = 64L shl 20,
+                maxMessageBytes = 16.MiB,
+                maxHeldBytes = 64.MiB,
                 maxHeldMessages = 1_024,
                 maxInFlightOps = 1_024,
-                maxQueuedSendBytes = 16L shl 20,
+                maxQueuedSendBytes = 16.MiB,
                 overflow = Overflow.Fail,
             )
+
+        private fun positive(
+            which: Limit,
+            value: ByteCount,
+        ): ByteCount {
+            if (value < 1.bytes) throw LimitOutOfRange(which, value.inWholeBytes)
+            return value
+        }
 
         private fun positive(
             which: Limit,

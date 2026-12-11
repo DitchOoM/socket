@@ -5,10 +5,10 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import kotlin.test.Test
@@ -41,7 +41,7 @@ import kotlin.test.assertIs
  */
 class Http3FrameCodecDifferentialTests {
     private fun buffer(bytes: ByteArray): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b)
         buf.resetForRead()
         return buf
@@ -56,7 +56,7 @@ class Http3FrameCodecDifferentialTests {
     }
 
     private fun varint(value: Long): ByteArray {
-        val buf = BufferFactory.Default.allocate(8)
+        val buf = BufferFactory.Default.allocate(8.bytes)
         VarIntCodec.encode(buf, value, EncodeContext.Empty)
         buf.resetForRead()
         return buf.toBytes()
@@ -65,7 +65,7 @@ class Http3FrameCodecDifferentialTests {
     private fun payloadBytes(size: Int): ByteArray = ByteArray(size) { (it and 0x7F).toByte() }
 
     private fun handwrittenEncode(frame: Http3Frame): ByteArray {
-        val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
+        val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty).min
         val buf = BufferFactory.Default.allocate(size)
         HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
         buf.resetForRead()
@@ -232,20 +232,20 @@ class Http3FrameCodecDifferentialTests {
             val stream = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
             try {
                 for (i in wire.indices) {
-                    val one: PlatformBuffer = BufferFactory.Default.allocate(1)
+                    val one: PlatformBuffer = BufferFactory.Default.allocate(1.bytes)
                     one.writeByte(wire[i])
                     one.resetForRead()
                     stream.append(one)
-                    val oracle = HandwrittenHttp3FrameCodec.peekFrameSize(stream, 0)
-                    val generated = Http3FrameCodec.peekFrameSize(stream, 0)
-                    val oracleReady = oracle is PeekResult.Complete && stream.available() >= oracle.bytes
-                    val generatedReady = generated is PeekResult.Complete && stream.available() >= generated.bytes
+                    val oracle = HandwrittenHttp3FrameCodec.frameSize(stream, 0)
+                    val generated = Http3FrameCodec.frameSize(stream, 0)
+                    val oracleReady = oracle.fold({ h, b -> stream.available() >= h + b }, { false }, { false })
+                    val generatedReady = generated.fold({ h, b -> stream.available() >= h + b }, { false }, { false })
                     assertEquals(oracleReady, generatedReady, "reader decision after ${i + 1}/${wire.size} bytes")
                     val fullyBuffered = i == wire.size - 1
                     assertEquals(fullyBuffered, generatedReady, "decision verdict after ${i + 1}/${wire.size} bytes")
                     if (fullyBuffered) {
-                        assertEquals(PeekResult.Complete(wire.size), generated, "generated total")
-                        assertEquals(PeekResult.Complete(wire.size), oracle, "oracle total")
+                        assertEquals(wire.size.toLong(), generated.foldTotal({ it }, { -1L }, { -1L }), "generated total")
+                        assertEquals(wire.size.toLong(), oracle.foldTotal({ it }, { -1L }, { -1L }), "oracle total")
                     }
                 }
             } finally {

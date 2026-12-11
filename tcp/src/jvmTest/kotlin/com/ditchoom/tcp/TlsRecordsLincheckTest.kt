@@ -3,7 +3,9 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.buffer.writeBytes
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -70,7 +72,7 @@ abstract class TlsRecordsModel {
     }
 
     protected fun plain(text: String): BaseJvmBuffer {
-        val buffer = BufferFactory.Default.allocate(text.length)
+        val buffer = BufferFactory.Default.allocate(text.length.bytes)
         buffer.writeBytes(text.encodeToByteArray())
         buffer.resetForRead()
         return buffer.unwrapFully() as BaseJvmBuffer
@@ -112,7 +114,7 @@ class UnorderedModel : TlsRecordsModel() {
     }
 
     private suspend fun sealAndSend(plainText: BaseJvmBuffer) {
-        val out = BufferFactory.Default.allocate(SequencingEngine.PACKET).unwrapFully() as BaseJvmBuffer
+        val out = BufferFactory.Default.allocate(SequencingEngine.PACKET.bytes).unwrapFully() as BaseJvmBuffer
         engine.wrap(plainText.byteBuffer, out.byteBuffer)
         out.resetForRead()
         rawWrite(out)

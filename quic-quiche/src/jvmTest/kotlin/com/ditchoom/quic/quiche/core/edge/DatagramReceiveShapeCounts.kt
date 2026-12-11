@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
@@ -395,7 +396,7 @@ class DatagramReceiveShapeCounts {
     private suspend fun statsOf(connection: CoreConnection): QuicConnectionStats = assertIs<QuicStatsRead.Read>(connection.stats()).stats
 
     private fun payloadOf(size: Int) =
-        BufferFactory.network().allocate(size).apply {
+        BufferFactory.network().allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }
@@ -458,7 +459,7 @@ private class BatchReceiver(
     connection: CoreConnection,
 ) {
     private val conn = CONN_FIELD.get(connection) as Conn
-    private val memory = BufferFactory.network().allocate(SLOTS * DATAGRAM_ROOM)
+    private val memory = BufferFactory.network().allocate((SLOTS * DATAGRAM_ROOM).bytes)
     private val base =
         when (val at = NativeBytes.addressOf(memory)) {
             is ReadAddress.At -> at.address

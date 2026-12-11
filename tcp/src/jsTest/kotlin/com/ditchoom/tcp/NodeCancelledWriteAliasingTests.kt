@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.ClientSocket
@@ -62,13 +63,13 @@ class NodeCancelledWriteAliasingTests {
                             .withWritePolicy(
                                 Deadline.UntilClosed,
                             ).withConnectTimeout(5.seconds)
-                            .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER)),
+                            .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)),
                     ).orReturn {
                         error("no connection: $it")
                     }
             try {
                 val size = 8 * 1024 * 1024 // far more than the loopback socket buffers can absorb
-                val buffer = BufferFactory.Default.allocate(size)
+                val buffer = BufferFactory.Default.allocate(size.bytes)
                 repeat(size) { buffer.writeByte(original) }
                 buffer.resetForRead()
 

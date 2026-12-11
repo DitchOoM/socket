@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicheApi
@@ -54,7 +55,7 @@ class CorePacingClockTests {
                     var received = 0L
                     coroutineScope {
                         launch {
-                            val chunk = BufferFactory.Default.allocate(CHUNK).apply { repeat(CHUNK) { writeByte(it.toByte()) } }
+                            val chunk = BufferFactory.Default.allocate(CHUNK.bytes).apply { repeat(CHUNK) { writeByte(it.toByte()) } }
                             repeat(TOTAL / CHUNK) {
                                 chunk.position(0)
                                 chunk.setLimit(CHUNK)

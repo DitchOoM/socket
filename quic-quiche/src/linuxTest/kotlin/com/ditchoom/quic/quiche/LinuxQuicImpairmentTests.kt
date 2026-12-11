@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.quic.QuicTlsConfig
@@ -192,7 +193,7 @@ class LinuxQuicImpairmentTests : QuicImpairmentTestSuite() {
 
         /** Client → server: capture the client source on the first packet, then apply the policy. */
         private suspend fun clientToServerLoop() {
-            val buf = bufferFactory.allocate(MAX_DATAGRAM)
+            val buf = bufferFactory.allocate(MAX_DATAGRAM.bytes)
             try {
                 while (running.value == 1) {
                     try {
@@ -216,7 +217,7 @@ class LinuxQuicImpairmentTests : QuicImpairmentTestSuite() {
 
         /** Server → client: apply the policy and forward to the captured client source. */
         private suspend fun serverToClientLoop() {
-            val buf = bufferFactory.allocate(MAX_DATAGRAM)
+            val buf = bufferFactory.allocate(MAX_DATAGRAM.bytes)
             try {
                 while (running.value == 1) {
                     try {
@@ -239,7 +240,7 @@ class LinuxQuicImpairmentTests : QuicImpairmentTestSuite() {
             src: PlatformBuffer,
             n: Int,
         ): PlatformBuffer {
-            val dst = bufferFactory.allocate(n)
+            val dst = bufferFactory.allocate(n.bytes)
             val srcPtr = src.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
             val dstPtr = dst.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
             memcpy(dstPtr, srcPtr, n.convert())

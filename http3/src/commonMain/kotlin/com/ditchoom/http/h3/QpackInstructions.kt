@@ -2,9 +2,10 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
@@ -97,11 +98,11 @@ public object QpackEncoderInstructionCodec {
         }
     }
 
-    /** Total byte length of the instruction at [baseOffset], or [PeekResult.NeedsMoreData] (§4.3 framing). */
+    /** Total byte length of the instruction at [baseOffset], or [FrameSize.NeedsMoreData] (§4.3 framing). */
     public fun peekLength(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult = peekLength(stream, baseOffset, Int.MAX_VALUE)
+    ): FrameSize = peekLength(stream, baseOffset, Int.MAX_VALUE)
 
     /**
      * [peekLength], with an instruction over [maxBytes] thrown as [Http3Violation.FrameOverReadBound] as soon as its
@@ -111,30 +112,30 @@ public object QpackEncoderInstructionCodec {
         stream: StreamProcessor,
         baseOffset: Int,
         maxBytes: Int,
-    ): PeekResult {
-        if (stream.available() < baseOffset + 1) return PeekResult.NeedsMoreData
+    ): FrameSize {
+        if (stream.available() < baseOffset + 1) return FrameSize.NeedsMoreData
         val first = stream.peekByte(baseOffset).toInt() and 0xFF
         return when {
             first and INSERT_NAME_REF != 0 -> {
-                val name = QpackPrefixedInteger.peek(stream, baseOffset, prefixBits = 6) ?: return PeekResult.NeedsMoreData
+                val name = QpackPrefixedInteger.peek(stream, baseOffset, prefixBits = 6) ?: return FrameSize.NeedsMoreData
                 val value =
                     QpackStringLiteral.peekLength(stream, baseOffset + name.byteLength, prefixBits = 7)
-                        ?: return PeekResult.NeedsMoreData
+                        ?: return FrameSize.NeedsMoreData
                 within(name.byteLength + value, maxBytes)
             }
             first and INSERT_LITERAL_NAME != 0 -> {
-                val name = QpackStringLiteral.peekLength(stream, baseOffset, prefixBits = 5) ?: return PeekResult.NeedsMoreData
+                val name = QpackStringLiteral.peekLength(stream, baseOffset, prefixBits = 5) ?: return FrameSize.NeedsMoreData
                 // The value literal takes a byte at least.
                 within(name + 1, maxBytes)
                 val value =
                     QpackStringLiteral.peekLength(stream, baseOffset + name.toInt(), prefixBits = 7)
-                        ?: return PeekResult.NeedsMoreData
+                        ?: return FrameSize.NeedsMoreData
                 within(name + value, maxBytes)
             }
             else -> {
                 // Set Capacity (001) and Duplicate (000) are both a single 5-bit-prefix integer.
-                val p = QpackPrefixedInteger.peek(stream, baseOffset, prefixBits = 5) ?: return PeekResult.NeedsMoreData
-                PeekResult.Complete(p.byteLength)
+                val p = QpackPrefixedInteger.peek(stream, baseOffset, prefixBits = 5) ?: return FrameSize.NeedsMoreData
+                FrameSize.declared(p.byteLength, 0L)
             }
         }
     }
@@ -142,11 +143,11 @@ public object QpackEncoderInstructionCodec {
     private fun within(
         bytes: Long,
         maxBytes: Int,
-    ): PeekResult.Complete =
+    ): FrameSize =
         if (bytes > maxBytes) {
-            throw Http3StreamException(Http3Violation.FrameOverReadBound(bytes, maxBytes))
+            throw Http3StreamException(Http3Violation.FrameOverReadBound(bytes.bytes, maxBytes.bytes))
         } else {
-            PeekResult.Complete(bytes.toInt())
+            FrameSize.declared(bytes.toInt(), 0L)
         }
 
     public fun decode(
@@ -198,16 +199,16 @@ public object QpackDecoderInstructionCodec {
         }
     }
 
-    /** Total byte length of the instruction at [baseOffset], or [PeekResult.NeedsMoreData] (§4.4 framing). */
+    /** Total byte length of the instruction at [baseOffset], or [FrameSize.NeedsMoreData] (§4.4 framing). */
     public fun peekLength(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult {
-        if (stream.available() < baseOffset + 1) return PeekResult.NeedsMoreData
+    ): FrameSize {
+        if (stream.available() < baseOffset + 1) return FrameSize.NeedsMoreData
         val first = stream.peekByte(baseOffset).toInt() and 0xFF
         val prefixBits = if (first and SECTION_ACK != 0) 7 else 6 // 1xxxxxxx vs 01xxxxxx / 00xxxxxx
-        val p = QpackPrefixedInteger.peek(stream, baseOffset, prefixBits) ?: return PeekResult.NeedsMoreData
-        return PeekResult.Complete(p.byteLength)
+        val p = QpackPrefixedInteger.peek(stream, baseOffset, prefixBits) ?: return FrameSize.NeedsMoreData
+        return FrameSize.declared(p.byteLength, 0L)
     }
 
     public fun decode(buffer: ReadBuffer): QpackDecoderInstruction {
@@ -244,15 +245,17 @@ public object QpackEncoderInstructionEncoder : Encoder<QpackEncoderInstruction> 
         context: EncodeContext,
     ): WireSize =
         WireSize.exact(
-            when (value) {
-                is QpackEncoderInstruction.SetCapacity -> QpackPrefixedInteger.encodedLength(value.capacity, prefixBits = 5)
-                is QpackEncoderInstruction.InsertWithNameRef ->
-                    QpackPrefixedInteger.encodedLength(value.nameIndex, prefixBits = 6) +
-                        QpackStringLiteral.size(value.value, prefixBits = 7)
-                is QpackEncoderInstruction.InsertWithLiteralName ->
-                    QpackStringLiteral.size(value.name, prefixBits = 5) + QpackStringLiteral.size(value.value, prefixBits = 7)
-                is QpackEncoderInstruction.Duplicate -> QpackPrefixedInteger.encodedLength(value.index, prefixBits = 5)
-            },
+            (
+                when (value) {
+                    is QpackEncoderInstruction.SetCapacity -> QpackPrefixedInteger.encodedLength(value.capacity, prefixBits = 5)
+                    is QpackEncoderInstruction.InsertWithNameRef ->
+                        QpackPrefixedInteger.encodedLength(value.nameIndex, prefixBits = 6) +
+                            QpackStringLiteral.size(value.value, prefixBits = 7)
+                    is QpackEncoderInstruction.InsertWithLiteralName ->
+                        QpackStringLiteral.size(value.name, prefixBits = 5) + QpackStringLiteral.size(value.value, prefixBits = 7)
+                    is QpackEncoderInstruction.Duplicate -> QpackPrefixedInteger.encodedLength(value.index, prefixBits = 5)
+                }
+            ).bytes,
         )
 }
 
@@ -270,11 +273,13 @@ public object QpackDecoderInstructionEncoder : Encoder<QpackDecoderInstruction> 
         context: EncodeContext,
     ): WireSize =
         WireSize.exact(
-            when (value) {
-                is QpackDecoderInstruction.SectionAck -> QpackPrefixedInteger.encodedLength(value.streamId.id, prefixBits = 7)
-                is QpackDecoderInstruction.StreamCancellation -> QpackPrefixedInteger.encodedLength(value.streamId.id, prefixBits = 6)
-                is QpackDecoderInstruction.InsertCountIncrement ->
-                    QpackPrefixedInteger.encodedLength(value.increment.value, prefixBits = 6)
-            },
+            (
+                when (value) {
+                    is QpackDecoderInstruction.SectionAck -> QpackPrefixedInteger.encodedLength(value.streamId.id, prefixBits = 7)
+                    is QpackDecoderInstruction.StreamCancellation -> QpackPrefixedInteger.encodedLength(value.streamId.id, prefixBits = 6)
+                    is QpackDecoderInstruction.InsertCountIncrement ->
+                        QpackPrefixedInteger.encodedLength(value.increment.value, prefixBits = 6)
+                }
+            ).bytes,
         )
 }

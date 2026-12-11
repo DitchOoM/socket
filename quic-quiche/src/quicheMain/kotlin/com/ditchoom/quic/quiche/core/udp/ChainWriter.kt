@@ -1,9 +1,10 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.TextForwarding
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.quic.RangeWriter
 import com.ditchoom.quic.quiche.core.observe.CallerSide
@@ -17,22 +18,27 @@ import com.ditchoom.quic.quiche.core.observe.CallerSide
  * written here is the loop's until the queue publishes the links.
  */
 @CallerSide
+@OptIn(InternalBufferApi::class)
 internal class ChainWriter(
     private val most: Int,
     fresh: (Int) -> PlatformBuffer,
     release: (PlatformBuffer) -> Unit,
 ) : RangeWriter,
-    ValueWriter {
+    ValueWriter,
+    TextForwarding {
     val links = ChainLinks(most, fresh, release)
     private var at = 0
+    private val stage = TextStage(this, fresh)
     private var reach = 0
-    private val window = TextWindow()
 
     /** Starts a value: what the encoder writes next is at position zero. */
     fun begun(): ChainWriter = also { resetForWrite() }
 
     /** The bytes the value needs: where the encoder left the position, or the furthest any write reached. */
-    fun needed(): Int = maxOf(reach, at)
+    fun needed(): Int {
+        stage.flush()
+        return maxOf(reach, at)
+    }
 
     /** Whether [length] bytes from the position all land in one link, which is then aimed at. */
     private fun inOneLink(length: Int): Boolean = links.locate(at) == LinkPlacement.Kept && at + length <= links.linkEnd
@@ -69,11 +75,19 @@ internal class ChainWriter(
     /** The aimed link's chunk, its position at the writer's. */
     private fun aimed(): PlatformBuffer = links.aimed().also { it.position(links.linkStart + at - links.linkBase) }
 
+    override fun textDestination(text: CharSequence): WriteBuffer = stage.into(text.length)
+
+    override fun stringDestination(text: CharSequence): WriteBuffer = stage.into(text.length)
+
     override val byteOrder: ByteOrder get() = links.aimed().byteOrder
 
-    override fun position(): Int = at
+    override fun position(): Int {
+        stage.flush()
+        return at
+    }
 
     override fun position(newPosition: Int) {
+        stage.flush()
         zeroUpTo(newPosition)
         at = newPosition
     }
@@ -95,17 +109,20 @@ internal class ChainWriter(
     override fun setLimit(limit: Int) = Unit
 
     override fun resetForWrite() {
+        stage.discard()
         at = 0
         reach = 0
     }
 
     override fun writeByte(byte: Byte): WriteBuffer {
+        stage.flush()
         putAt(at, byte)
         moved(Byte.SIZE_BYTES)
         return this
     }
 
     override fun writeShort(short: Short): WriteBuffer {
+        stage.flush()
         if (inOneLink(Short.SIZE_BYTES)) {
             aimed().writeShort(short)
             moved(Short.SIZE_BYTES)
@@ -116,6 +133,7 @@ internal class ChainWriter(
     }
 
     override fun writeInt(int: Int): WriteBuffer {
+        stage.flush()
         if (inOneLink(Int.SIZE_BYTES)) {
             aimed().writeInt(int)
             moved(Int.SIZE_BYTES)
@@ -126,6 +144,7 @@ internal class ChainWriter(
     }
 
     override fun writeLong(long: Long): WriteBuffer {
+        stage.flush()
         if (inOneLink(Long.SIZE_BYTES)) {
             aimed().writeLong(long)
             moved(Long.SIZE_BYTES)
@@ -139,6 +158,7 @@ internal class ChainWriter(
         index: Int,
         byte: Byte,
     ): WriteBuffer {
+        stage.flush()
         zeroUpTo(index)
         putAt(index, byte)
         if (index + 1 > reach) reach = index + 1
@@ -152,6 +172,7 @@ internal class ChainWriter(
         offset: Int,
         length: Int,
     ): WriteBuffer {
+        stage.flush()
         var done = 0
         while (done < length) {
             if (links.locate(at) == LinkPlacement.Counted) {
@@ -168,6 +189,7 @@ internal class ChainWriter(
 
     /** Takes [buffer]'s remaining bytes and moves it to its limit, as [WriteBuffer.write] does; its limit is never moved. */
     override fun write(buffer: ReadBuffer) {
+        stage.flush()
         val length = buffer.remaining()
         if (length == 0) return
         if (inOneLink(length)) {
@@ -185,6 +207,7 @@ internal class ChainWriter(
         from: Int,
         length: Int,
     ) {
+        stage.flush()
         var done = 0
         while (done < length) {
             if (links.locate(at) == LinkPlacement.Counted) {
@@ -211,83 +234,6 @@ internal class ChainWriter(
             at = { address -> NativeBytes.copyBufferOwned(from, start, length, chunk, address + into) },
             notAddressable = { for (i in 0 until length) chunk[into + i] = from[start + i] },
         )
-    }
-
-    /**
-     * UTF-8 goes straight into a link while it fits there; the one sequence that straddles two links is encoded here
-     * and placed byte by byte. Another charset is written whole when its most bytes fit the link, else encoded aside
-     * into pool memory and copied across.
-     */
-    override fun writeString(
-        text: CharSequence,
-        charset: Charset,
-    ): WriteBuffer {
-        if (charset != Charset.UTF8) return writeEncoded(text, charset)
-        var from = 0
-        while (from < text.length) {
-            if (links.locate(at) == LinkPlacement.Counted) {
-                moved(utf8Bytes(text, from))
-                return this
-            }
-            val room = links.linkEnd - at
-            val to = if ((text.length - from) * UTF8_MOST_PER_CHAR <= room) text.length else utf8Fitting(text, from, room)
-            from =
-                when {
-                    to > from -> {
-                        val chunk = aimed()
-                        val was = chunk.position()
-                        // A platform may write fewer than counted (a lone surrogate): the position is where the run ended.
-                        chunk.writeString(window.over(text, from, to), Charset.UTF8)
-                        moved(chunk.position() - was)
-                        to
-                    }
-                    loneAt(text, from) -> {
-                        // Whatever the platform writes for a lone surrogate, or throws, through pool memory.
-                        encodedAside(window.over(text, from, from + 1), Charset.UTF8, UTF8_MOST_PER_CHAR)
-                        from + 1
-                    }
-                    else -> {
-                        val length = utf8LengthAt(text, from)
-                        spread(utf8BytesAt(text, from), length, ByteOrder.BIG_ENDIAN)
-                        from + if (length == 4) 2 else 1
-                    }
-                }
-        }
-        return this
-    }
-
-    private fun writeEncoded(
-        text: CharSequence,
-        charset: Charset,
-    ): WriteBuffer {
-        val most = (text.length * charset.maxBytesPerChar).toInt()
-        when {
-            links.locate(at) == LinkPlacement.Counted -> moved(most)
-            at + most <= links.linkEnd -> {
-                val chunk = aimed()
-                val was = chunk.position()
-                chunk.writeString(text, charset)
-                moved(chunk.position() - was)
-            }
-            else -> encodedAside(text, charset, most)
-        }
-        return this
-    }
-
-    /** Encodes [text] into pool memory of [most] bytes, then copies what it took across the links. */
-    private fun encodedAside(
-        text: CharSequence,
-        charset: Charset,
-        most: Int,
-    ) {
-        val aside = links.aside(maxOf(most, 1))
-        try {
-            aside.writeString(text, charset)
-            aside.resetForRead()
-            write(aside)
-        } finally {
-            links.giveBack(aside)
-        }
     }
 
     private companion object {

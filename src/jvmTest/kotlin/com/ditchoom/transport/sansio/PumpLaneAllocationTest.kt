@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -55,7 +56,7 @@ class PumpLaneAllocationTest {
                 b.position(b.position() + FRAME)
                 owed++
             }
-            return Want.atLeast(FRAME)
+            return Want.atLeast(FRAME.bytes)
         }
 
         override fun onFlush(
@@ -133,13 +134,13 @@ class PumpLaneAllocationTest {
                 pool,
                 memory,
                 bounds,
-                BufferFactory.Default.allocate(bounds.stagingBytes),
-                BufferFactory.Default.allocate(bounds.stagingBytes),
+                BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
+                BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
                 LaneWake { signal.post(PumpLane.WAKE) },
             )
         session.driven.opened(LinkInfo.ByteStream, LaneWake { signal.post(PumpLane.WAKE) }, Nanos(0))
         lane.start(Nanos(0))
-        val arriving = BufferFactory.Default.allocate(FRAME * BURST)
+        val arriving = BufferFactory.Default.allocate((FRAME * BURST).bytes)
         for (i in 0 until BURST) arriving.writeLong(i.toLong())
         var now = 0L
         val perRound =

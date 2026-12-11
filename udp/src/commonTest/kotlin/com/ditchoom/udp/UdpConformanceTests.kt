@@ -1,8 +1,11 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +52,7 @@ class UdpConformanceTests {
     // The factory a caller reaches for by default: every platform's send takes it.
     private fun payload(text: String): ReadBuffer {
         val bytes = text.encodeToByteArray()
-        val buffer = BufferFactory.Default.allocate(bytes.size)
+        val buffer = BufferFactory.Default.allocate(bytes.size.bytes)
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         return buffer
@@ -167,7 +170,7 @@ class UdpConformanceTests {
     @Test
     fun maxWritableSizeIsPositive() =
         udpTest {
-            assertTrue(bind().maxWritableSize > 0)
+            assertTrue(bind().maxWritableSize > ByteCount.ZERO)
         }
 
     // ---- control plane (capability-gated §7.2; JVM NIO row of the §7.1 matrix) ----

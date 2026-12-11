@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
@@ -127,7 +128,7 @@ class CoreStreamPlacementTests {
         first: (Int) -> Unit = { },
     ) {
         var firstSeen = false
-        val message = BufferFactory.network().allocate(MESSAGE)
+        val message = BufferFactory.network().allocate(MESSAGE.bytes)
         while (true) {
             message.resetForWrite()
             while (message.position() < MESSAGE) {
@@ -169,12 +170,12 @@ class CoreStreamPlacementTests {
         command: Int = ECHO,
     ) {
         val out =
-            BufferFactory.network().allocate(MESSAGE).apply {
+            BufferFactory.network().allocate(MESSAGE.bytes).apply {
                 writeLong(message(seq, command))
                 resetForRead()
             }
         send.seam.write(out, policy = WRITE)
-        val back = BufferFactory.network().allocate(MESSAGE)
+        val back = BufferFactory.network().allocate(MESSAGE.bytes)
         while (back.position() < MESSAGE) {
             receive.seam.read(READ) { back.write(it) }.fold({ }, { fail("the stream ended: $it") })
         }

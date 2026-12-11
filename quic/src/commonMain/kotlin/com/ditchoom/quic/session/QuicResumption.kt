@@ -2,6 +2,7 @@ package com.ditchoom.quic.session
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -62,7 +63,7 @@ class QuicSessionTicket private constructor(
             protocol: ApplicationProtocol,
         ): QuicSessionTicket {
             val source = serialized.slice()
-            val copy = BufferFactory.managed().allocate(source.remaining())
+            val copy = BufferFactory.managed().allocate(source.remaining().bytes)
             copy.write(source)
             copy.resetForRead()
             return QuicSessionTicket(protocol, copy)

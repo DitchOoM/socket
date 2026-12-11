@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
@@ -84,7 +85,7 @@ class MultiplexedProtocolTests {
 
     @Test
     fun bufferOverloadPeeksWithoutConsuming() {
-        val buffer = BufferFactory.deterministic().allocate(4)
+        val buffer = BufferFactory.deterministic().allocate(4.bytes)
         buffer.writeByte(0xC3.toByte())
         buffer.writeByte(1)
         buffer.writeByte(2)
@@ -99,7 +100,7 @@ class MultiplexedProtocolTests {
 
     @Test
     fun bufferOverloadRespectsANonZeroStartPosition() {
-        val buffer = BufferFactory.deterministic().allocate(2)
+        val buffer = BufferFactory.deterministic().allocate(2.bytes)
         buffer.writeByte(0x00) // a STUN-looking byte the reader has already moved past
         buffer.writeByte(0x16) // DTLS handshake
         buffer.resetForRead()
@@ -112,7 +113,7 @@ class MultiplexedProtocolTests {
     /** A zero-length datagram is legal UDP and belongs to no protocol — it must not read past the end. */
     @Test
     fun emptyPayloadIsUnroutable() {
-        val buffer = BufferFactory.deterministic().allocate(1)
+        val buffer = BufferFactory.deterministic().allocate(1.bytes)
         buffer.resetForRead()
         buffer.setLimit(0)
         assertEquals(MultiplexedProtocol.Unroutable, buffer.classifyMultiplexedDatagram())

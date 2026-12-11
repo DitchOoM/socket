@@ -1,15 +1,19 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -29,7 +33,9 @@ internal class UnreadBoundTests {
     private val mib = 1 shl 20
 
     /** A frame of [size] payload bytes behind four length bytes; decoded to [size]. */
-    private object SizedCodec : Codec<Int> {
+    private object SizedCodec : Codec<Int>, FrameDetector {
+        override val wireSize: WireSize = WireSize.atLeast(ByteCount.ZERO)
+
         override fun encode(
             buffer: WriteBuffer,
             value: Int,
@@ -41,16 +47,16 @@ internal class UnreadBoundTests {
         override fun wireSize(
             value: Int,
             context: EncodeContext,
-        ): WireSize = WireSize.exact(4 + value)
+        ): WireSize = WireSize.exact((4 + value).bytes)
 
-        override fun peekFrameSize(
+        override fun frameSize(
             stream: StreamProcessor,
             baseOffset: Int,
-        ): PeekResult =
+        ): FrameSize =
             if (stream.available() < baseOffset + 4) {
-                PeekResult.NeedsMoreData
+                FrameSize.NeedsMoreData
             } else {
-                PeekResult.Complete(4 + stream.peekInt(baseOffset))
+                FrameSize.declared(0, (4 + stream.peekInt(baseOffset)).toLong())
             }
 
         override fun decode(
@@ -63,23 +69,23 @@ internal class UnreadBoundTests {
         val memory: MemoryLink,
     ) : ByteIn {
         override val readPolicy: Deadline = Deadline.UntilClosed
-        override val maxFrameBytes: Int get() = memory.maxFrameBytes
+        override val maxFrameBytes: ByteCount get() = memory.maxFrameBytes
         override val scopedReads: ScopedReads get() = memory.scopedReads
     }
 
     /** A link set to [bound] whose peer sends one frame of [size] payload bytes, in 256 KiB chunks. */
     private fun linkWithFrame(
-        bound: Int,
+        bound: ByteCount,
         size: Int,
     ): Linked {
         val memory = MemoryLink(bound)
-        val wire = BufferFactory.Default.allocate(4 + size)
+        val wire = BufferFactory.Default.allocate((4 + size).bytes)
         wire.writeInt(size)
         repeat(size) { wire.writeByte(0) }
         wire.resetForRead()
         while (wire.hasRemaining()) {
             val part = minOf(CHUNK, wire.remaining())
-            val chunk = BufferFactory.Default.allocate(part)
+            val chunk = BufferFactory.Default.allocate(part.bytes)
             chunk.write(wire.readBytes(part))
             chunk.resetForRead()
             memory.enqueue(chunk)
@@ -91,18 +97,18 @@ internal class UnreadBoundTests {
 
     @Test
     fun theDefaultIsFourMiB() {
-        assertEquals(4 * mib, TransportConfig.Default.maxFrameBytes)
+        assertEquals((4 * mib).bytes, TransportConfig.Default.maxFrameBytes)
         assertEquals(DEFAULT_MAX_FRAME_BYTES, TransportConfig.Default.maxFrameBytes)
-        assertEquals(8 * mib, TransportConfig.Default.withMaxFrameBytes(8 * mib).maxFrameBytes)
-        assertEquals(TransportConfig.Default.heldBytes, TransportConfig.Default.withMaxFrameBytes(8 * mib).heldBytes)
-        assertFailsWith<LimitOutOfRange> { TransportConfig.Default.withMaxFrameBytes(0) }
+        assertEquals((8 * mib).bytes, TransportConfig.Default.withMaxFrameBytes((8 * mib).bytes).maxFrameBytes)
+        assertEquals(TransportConfig.Default.heldBytes, TransportConfig.Default.withMaxFrameBytes((8 * mib).bytes).heldBytes)
+        assertFailsWith<LimitOutOfRange> { TransportConfig.Default.withMaxFrameBytes(0.bytes) }
     }
 
     @Test
     fun aFrameOfSixMiBIsReceivedOverALinkSetToEight() =
         runTest {
-            val link = linkWithFrame(8 * mib, 6 * mib)
-            assertEquals(8 * mib, link.maxFrameBytes)
+            val link = linkWithFrame((8 * mib).bytes, 6 * mib)
+            assertEquals((8 * mib).bytes, link.maxFrameBytes)
             assertEquals(6 * mib, link.receive(SizedCodec) { size: Int -> size }.fold({ it }, { error("failed: $it") }))
         }
 
@@ -112,13 +118,13 @@ internal class UnreadBoundTests {
             val link = linkWithFrame(DEFAULT_MAX_FRAME_BYTES, 6 * mib)
             val end = assertIs<End.Overrun>(link.receive(SizedCodec) { size: Int -> size }.failure())
             assertEquals(Limit.MessageBytes, end.which)
-            assertEquals(DEFAULT_MAX_FRAME_BYTES.toLong(), end.bound)
+            assertEquals(DEFAULT_MAX_FRAME_BYTES.inWholeBytes, end.bound)
         }
 
     @Test
     fun aFrameOverTheSetBoundAnswersOverrunWithThatBound() =
         runTest {
-            val link = linkWithFrame(2 * mib, 3 * mib)
+            val link = linkWithFrame((2 * mib).bytes, 3 * mib)
             val end = assertIs<End.Overrun>(link.receive(SizedCodec) { size: Int -> size }.failure())
             assertEquals(Limit.MessageBytes, end.which)
             assertEquals(2L * mib, end.bound)
@@ -127,7 +133,7 @@ internal class UnreadBoundTests {
     @Test
     fun bytesNobodyUsesAreHeldToTheSetBound() =
         runTest {
-            val link = linkWithFrame(2 * mib, 3 * mib)
+            val link = linkWithFrame((2 * mib).bytes, 3 * mib)
             val end = assertIs<End.Overrun>(link.readEach { })
             assertEquals(Limit.HeldBytes, end.which)
             assertEquals(2L * mib, end.bound)

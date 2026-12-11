@@ -1,7 +1,11 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.KiB
+import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.Clock
@@ -57,10 +61,10 @@ class TransportConfig private constructor(
     val io: IoTuning,
     val nameResolution: NameResolution,
     val connectPacing: ConnectPacing,
-    val heldBytes: Long,
+    val heldBytes: ByteCount,
     @property:ExperimentalSansIoApi
     val redialHints: RedialHints,
-    val maxFrameBytes: Int,
+    val maxFrameBytes: ByteCount,
     /** Who is told what connections and servers made with this config do ([withObserver]); [Observer.None] by default. */
     @property:ExperimentalSansIoApi
     val observer: Observer,
@@ -101,9 +105,9 @@ class TransportConfig private constructor(
         io: IoTuning = this.io,
         nameResolution: NameResolution = this.nameResolution,
         connectPacing: ConnectPacing = this.connectPacing,
-        heldBytes: Long = this.heldBytes,
+        heldBytes: ByteCount = this.heldBytes,
         redialHints: RedialHints = this.redialHints,
-        maxFrameBytes: Int = this.maxFrameBytes,
+        maxFrameBytes: ByteCount = this.maxFrameBytes,
         observer: Observer = this.observer,
         watch: Watch = this.watch,
         slowStep: SlowStep = this.slowStep,
@@ -155,8 +159,8 @@ class TransportConfig private constructor(
      *
      * @throws LimitOutOfRange when [bytes] is less than one.
      */
-    fun withHeldBytes(bytes: Long): TransportConfig {
-        if (bytes < 1) throw LimitOutOfRange(Limit.HeldBytes, bytes)
+    fun withHeldBytes(bytes: ByteCount): TransportConfig {
+        if (bytes < 1.bytes) throw LimitOutOfRange(Limit.HeldBytes, bytes.inWholeBytes)
         return with(heldBytes = bytes)
     }
 
@@ -166,8 +170,8 @@ class TransportConfig private constructor(
      *
      * @throws LimitOutOfRange when [bytes] is less than one.
      */
-    fun withMaxFrameBytes(bytes: Int): TransportConfig {
-        if (bytes < 1) throw LimitOutOfRange(Limit.MessageBytes, bytes.toLong())
+    fun withMaxFrameBytes(bytes: ByteCount): TransportConfig {
+        if (bytes < 1.bytes) throw LimitOutOfRange(Limit.MessageBytes, bytes.inWholeBytes)
         return with(maxFrameBytes = bytes)
     }
 
@@ -243,7 +247,7 @@ class TransportConfig private constructor(
         h = 31 * h + connectPacing.hashCode()
         h = 31 * h + heldBytes.hashCode()
         h = 31 * h + redialHints.hashCode()
-        h = 31 * h + maxFrameBytes
+        h = 31 * h + maxFrameBytes.hashCode()
         h = 31 * h + observer.hashCode()
         h = 31 * h + slowStep.hashCode()
         return 31 * h + reachKey().hashCode()
@@ -257,7 +261,7 @@ class TransportConfig private constructor(
 
     companion object {
         /** 64 MiB: `Limits.Default.maxHeldBytes`. */
-        const val DEFAULT_HELD_BYTES: Long = 64L shl 20
+        val DEFAULT_HELD_BYTES: ByteCount = 64.MiB
 
         /** Plaintext; reads bounded at 15 s, writes back-pressured, 15 s per connect attempt, the platform's resolver. */
         val Default: TransportConfig =
@@ -338,13 +342,13 @@ class IoTuning private constructor(
      * SO_RCVBUF, which is the kernel's window and reached 2 MB a socket on Android. Measured 12-07: 16 KiB cut bulk
      * reads from 1438 to 405 MiB/s (4x the completions per byte), so it is not the default.
      */
-    val readBufferSize: Int,
+    val readBufferSize: ByteCount,
 ) {
     private fun with(
         options: Set<TcpOption> = this.options,
         receiveBuffer: KernelBuffer = this.receiveBuffer,
         sendBuffer: KernelBuffer = this.sendBuffer,
-        readBufferSize: Int = this.readBufferSize,
+        readBufferSize: ByteCount = this.readBufferSize,
     ): IoTuning = IoTuning(options, receiveBuffer, sendBuffer, readBufferSize)
 
     /** TCP_NODELAY on: small writes leave at once (WebSocket, MQTT, HTTP). */
@@ -357,13 +361,13 @@ class IoTuning private constructor(
     fun withReuseAddress(): IoTuning = with(options = options + TcpOption.ReuseAddress)
 
     /** SO_RCVBUF of [bytes]. */
-    fun withReceiveBuffer(bytes: Int): IoTuning = with(receiveBuffer = KernelBuffer.Bytes(bytes))
+    fun withReceiveBuffer(bytes: ByteCount): IoTuning = with(receiveBuffer = KernelBuffer.Bytes(bytes))
 
     /** SO_SNDBUF of [bytes]. */
-    fun withSendBuffer(bytes: Int): IoTuning = with(sendBuffer = KernelBuffer.Bytes(bytes))
+    fun withSendBuffer(bytes: ByteCount): IoTuning = with(sendBuffer = KernelBuffer.Bytes(bytes))
 
     /** Reads of at most [bytes] ([readBufferSize]). */
-    fun withReadBufferSize(bytes: Int): IoTuning = with(readBufferSize = bytes)
+    fun withReadBufferSize(bytes: ByteCount): IoTuning = with(readBufferSize = bytes)
 
     override fun equals(other: Any?): Boolean =
         other is IoTuning &&
@@ -376,7 +380,7 @@ class IoTuning private constructor(
         var h = options.hashCode()
         h = 31 * h + receiveBuffer.hashCode()
         h = 31 * h + sendBuffer.hashCode()
-        return 31 * h + readBufferSize
+        return 31 * h + readBufferSize.hashCode()
     }
 
     override fun toString(): String =
@@ -384,6 +388,6 @@ class IoTuning private constructor(
 
     companion object {
         /** No TCP option turned on, the kernel's own buffer sizes, reads of at most 64 KiB. */
-        val Default: IoTuning = IoTuning(emptySet(), KernelBuffer.System, KernelBuffer.System, 64 * 1024)
+        val Default: IoTuning = IoTuning(emptySet(), KernelBuffer.System, KernelBuffer.System, 64.KiB)
     }
 }

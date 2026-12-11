@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 
 /** Memory made from a connection's factory as [NativeBytes], or how making it failed. */
 internal sealed interface MadeMemory {
@@ -22,7 +23,7 @@ internal class MemoryNotAddressable : Throwable()
 internal fun BufferFactory.nativeBytes(size: Int): MadeMemory {
     val buffer =
         try {
-            allocate(size)
+            allocate(size.bytes)
         } catch (failure: Throwable) {
             return MadeMemory.Failed(failure)
         }

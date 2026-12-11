@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
@@ -197,7 +198,7 @@ class DatagramQueueConcurrencyTests {
     ) = DatagramQueue(DEPTH, overflow, BufferFactory.network(), VirtualClock(), counts)
 
     private fun datagram(): PlatformBuffer =
-        BufferFactory.network().allocate(SIZE).apply {
+        BufferFactory.network().allocate(SIZE.bytes).apply {
             repeat(SIZE) { writeByte(0) }
             resetForRead()
         }

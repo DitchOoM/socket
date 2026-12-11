@@ -1,5 +1,6 @@
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.ByteCount
 import kotlin.jvm.JvmInline
 
 /**
@@ -98,13 +99,13 @@ inline fun <R, T : R> ScopedRead<T>.getOrElse(onNoData: (ScopedRead.NoData) -> R
 sealed interface QuicFrameFailure {
     /** The frame declares [declaredBytes], more than the [capBytes] the stream holds to assemble one. */
     data class Oversized(
-        val declaredBytes: Long,
-        val capBytes: Long,
+        val declaredBytes: ByteCount,
+        val capBytes: ByteCount,
     ) : QuicFrameFailure
 
     /** [capBytes] are held and the decoder still cannot tell the frame's size. */
     data class Unsized(
-        val capBytes: Long,
+        val capBytes: ByteCount,
     ) : QuicFrameFailure
 
     /** The decoder rejected the frame's bytes with [rejection]. */
@@ -117,12 +118,12 @@ sealed interface QuicFrameFailure {
 
     /** The receive's bound, [boundBytes], is outside one to the [mostBytes] a stream holds for one frame. */
     data class BoundOutOfRange(
-        val boundBytes: Long,
-        val mostBytes: Long,
+        val boundBytes: ByteCount,
+        val mostBytes: ByteCount,
     ) : QuicFrameFailure
 
     /** The peer finished the stream with [heldBytes] of an incomplete frame. */
     data class Truncated(
-        val heldBytes: Long,
+        val heldBytes: ByteCount,
     ) : QuicFrameFailure
 }

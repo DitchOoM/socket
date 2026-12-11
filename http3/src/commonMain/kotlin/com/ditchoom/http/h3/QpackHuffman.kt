@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.Huffman
@@ -38,7 +39,7 @@ internal object QpackHuffman {
         if (byteLength == 0) return ""
         // At most floor(bits / 5) octets come out.
         val capacity = byteLength * 8 / MIN_CODE_BITS + 1
-        val out = scratchPool?.acquire(capacity) ?: BufferFactory.Default.allocate(capacity)
+        val out = scratchPool?.acquire(capacity.bytes) ?: BufferFactory.Default.allocate(capacity.bytes)
         try {
             val from = buffer.position()
             val outLength = Huffman.decode(buffer, from, from + byteLength, out)

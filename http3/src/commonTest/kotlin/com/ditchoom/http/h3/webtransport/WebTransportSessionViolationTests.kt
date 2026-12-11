@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.EndpointDid
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Violation
@@ -33,7 +34,7 @@ class WebTransportSessionViolationTests {
         recordedTest {
             val running = runSession()
             running.peer.send(dataFrame(capsule(0x2843, listOf(0, 0, 1))))
-            running.violatedWith(WebTransportViolation.CloseTooShort(3))
+            running.violatedWith(WebTransportViolation.CloseTooShort(3.bytes))
         }
 
     @Test
@@ -50,7 +51,7 @@ class WebTransportSessionViolationTests {
             val running = runSession()
             // Only the header arrives: the length alone convicts it, and nothing of the reason is held.
             running.peer.send(dataFrame(varint(0x2843) + varint(4L + 1025)))
-            running.violatedWith(WebTransportViolation.ReasonTooLong(1025))
+            running.violatedWith(WebTransportViolation.ReasonTooLong(1025.bytes))
         }
 
     @Test
@@ -102,7 +103,7 @@ class WebTransportSessionViolationTests {
             val running = runSession()
             running.peer.send(dataFrame(closeCapsule(1, utf8("cut")).dropLast(2)))
             running.peer.fin()
-            running.violatedWith(WebTransportViolation.CapsuleTruncated(8))
+            running.violatedWith(WebTransportViolation.CapsuleTruncated(8.bytes))
         }
 
     @Test
@@ -112,7 +113,7 @@ class WebTransportSessionViolationTests {
             running.peer.send(listOf(0x00, 0x05, 0x01))
             running.peer.fin()
             running.violatedWith(
-                WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(3)),
+                WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(3.bytes)),
                 Http3ErrorCode.FRAME_ERROR,
             )
         }

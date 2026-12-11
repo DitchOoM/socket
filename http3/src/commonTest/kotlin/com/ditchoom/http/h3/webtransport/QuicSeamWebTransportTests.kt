@@ -3,6 +3,7 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeQuicConnection
@@ -37,7 +38,7 @@ class QuicSeamWebTransportTests {
     private val config = TransportConfig.Default
 
     private fun chunk(vararg bytes: Int): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate(bytes.size)
+        val buffer = BufferFactory.Default.allocate(bytes.size.bytes)
         for (b in bytes) buffer.writeByte(b.toByte())
         buffer.resetForRead()
         return buffer
@@ -119,9 +120,9 @@ class QuicSeamWebTransportTests {
 
     @Test
     fun aDatagramTheCoreRefusesAnswersTheCoresOwnReason() {
-        val datagrams = FakeDatagrams(nextSend = NeverThis.TooLarge(1200, 1100))
+        val datagrams = FakeDatagrams(nextSend = NeverThis.TooLarge(1200.bytes, 1100.bytes))
         val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
-        assertEquals(NeverThis.TooLarge(1200, 1100), link.sendDatagram(chunk(2), SessionPrefixed(1, Bytes)))
+        assertEquals(NeverThis.TooLarge(1200.bytes, 1100.bytes), link.sendDatagram(chunk(2), SessionPrefixed(1, Bytes)))
         assertEquals(emptyList(), datagrams.sent)
     }
 

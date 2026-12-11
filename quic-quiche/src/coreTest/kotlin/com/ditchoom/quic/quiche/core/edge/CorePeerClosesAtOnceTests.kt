@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseException
@@ -149,7 +150,7 @@ class CorePeerClosesAtOnceTests {
                 // Bytes that are not a ticket: quiche refuses them, so the block runs after the handshake, not as 0-RTT.
                 val unusable =
                     QuicSessionTicket.restore(
-                        BufferFactory.network().allocate(8).also { it.resetForRead() },
+                        BufferFactory.network().allocate(8.bytes).also { it.resetForRead() },
                         ApplicationProtocol("test"),
                     )
                 val options =
@@ -161,7 +162,7 @@ class CorePeerClosesAtOnceTests {
                                 openStream()
                                     .orFail()
                                     .send.seam
-                                    .write(BufferFactory.network().allocate(4).also { it.resetForRead() })
+                                    .write(BufferFactory.network().allocate(4.bytes).also { it.resetForRead() })
                             },
                     )
                 withMintedCoreServer(served, onConnection = {

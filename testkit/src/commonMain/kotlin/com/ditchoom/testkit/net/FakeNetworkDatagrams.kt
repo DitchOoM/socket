@@ -5,6 +5,7 @@ package com.ditchoom.testkit.net
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkState
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
@@ -103,7 +104,7 @@ class FakeDatagramPort internal constructor(
 
     private fun copyOf(from: ReadBuffer): ReadBuffer {
         val at = from.position()
-        val copy = BufferFactory.Default.allocate(from.remaining())
+        val copy = BufferFactory.Default.allocate(from.remaining().bytes)
         copy.write(from)
         copy.resetForRead()
         from.position(at)

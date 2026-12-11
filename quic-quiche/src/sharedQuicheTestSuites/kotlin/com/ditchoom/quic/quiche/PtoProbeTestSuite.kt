@@ -2,7 +2,9 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
@@ -362,7 +364,7 @@ abstract class PtoProbeTestSuite {
         size: Int,
         use: (PlatformBuffer) -> T,
     ): T {
-        val buffer = BufferFactory.network().allocate(size)
+        val buffer = BufferFactory.network().allocate(size.bytes)
         return try {
             use(buffer)
         } finally {

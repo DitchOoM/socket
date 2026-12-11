@@ -3,6 +3,7 @@ package com.ditchoom.sansio.testkit
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
@@ -137,7 +138,7 @@ class ContractSuiteCatchesFlawsTest {
             suite { log ->
                 val inner = sample(log)
                 object : Machine by inner {
-                    private val scratch = BufferFactory.managed().allocate(1024)
+                    private val scratch = BufferFactory.managed().allocate(1024.bytes)
                     private val elsewhere =
                         object : Outlet {
                             override fun buffer(): WriteBuffer = scratch.also { it.resetForWrite() }
@@ -288,7 +289,7 @@ class ContractSuiteCatchesFlawsTest {
                         input: Inlet,
                         mark: Mark,
                         now: Nanos,
-                    ): Want = Want.atLeast(1)
+                    ): Want = Want.atLeast(1.bytes)
 
                     override fun onFlush(
                         out: Outlet,

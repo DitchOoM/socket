@@ -2,6 +2,7 @@ package com.ditchoom.transport.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import kotlinx.coroutines.CompletableDeferred
 import org.jetbrains.lincheck.LincheckAssertionError
@@ -74,7 +75,7 @@ class NowWriteCancelChecked : NowWriteCancelModel() {
     private val writer = PackingWriter(sink) { cont, result -> cont.resumeWith(result) }
     private val now =
         writer.writeNow(
-            BufferFactory.managed().allocate(1).also {
+            BufferFactory.managed().allocate(1.bytes).also {
                 it.writeByte(1)
                 it.resetForRead()
             },
@@ -122,7 +123,7 @@ class LeavesAtOnceModel : NowWriteCancelModel() {
     private val writer = PackingWriter(sink) { cont, result -> cont.resumeWith(result) }
     private val now =
         writer.writeNow(
-            BufferFactory.managed().allocate(1).also {
+            BufferFactory.managed().allocate(1.bytes).also {
                 it.writeByte(1)
                 it.resetForRead()
             },

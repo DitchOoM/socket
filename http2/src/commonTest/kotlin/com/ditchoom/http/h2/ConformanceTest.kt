@@ -1,5 +1,6 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Method
 import com.ditchoom.outcome.End
 import kotlin.test.Test
@@ -442,7 +443,7 @@ class ConformanceTest {
                 settings =
                     H2Settings.Default.withHeadLimits(
                         com.ditchoom.http.HeadLimits.Default
-                            .withMaxHeadBytes(64),
+                            .withMaxHeadBytes(64.bytes),
                     ),
             )
         val (_, events) = rig.open(request(Method.Get, "/", "host" to "h"))
@@ -480,7 +481,7 @@ class ConformanceTest {
 
     @Test
     fun dataPastTheStreamWindowResetsTheStream() {
-        val rig = Rig(settings = H2Settings.Default.withStreamWindow(10))
+        val rig = Rig(settings = H2Settings.Default.withStreamWindow(10.bytes))
         val (_, events) = rig.open(request(Method.Get, "/", "host" to "h"))
         rig.frames()
         rig.feed(headers(1, 0, status200))

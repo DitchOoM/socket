@@ -6,6 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeString
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Credit
@@ -52,7 +54,7 @@ class PumpLaneCreditTests {
             now: Nanos,
         ): Next {
             flushes++
-            taken += credit.take()
+            taken += credit.take().inWholeBytes
             return Next.Idle
         }
 
@@ -97,8 +99,8 @@ class PumpLaneCreditTests {
             pool,
             memory,
             bounds,
-            BufferFactory.Default.allocate(bounds.stagingBytes),
-            BufferFactory.Default.allocate(bounds.stagingBytes),
+            BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
+            BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
             wake,
         )
     }

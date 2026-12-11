@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramReceive
@@ -266,7 +267,7 @@ class DatagramsAfterEndVirtualTests {
     }
 
     private fun payloadOf(n: Int): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD).apply {
+        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
             writeShort(n.toShort())
             repeat(PAYLOAD - 2) { writeByte(0) }
             resetForRead()

@@ -4,9 +4,11 @@ package com.ditchoom.udp
 
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.transport.DatagramCloseReason
@@ -32,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
 import java.nio.channels.DatagramChannel as NioChannel
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */
-private const val MAX_UDP_PAYLOAD = 65507
+private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
 
 /** How long a send waits out a full output buffer before reporting [DatagramSendError.WouldBlock]. */
 private val SEND_BACKPRESSURE_BUDGET = 1.seconds
@@ -81,7 +83,7 @@ internal suspend fun writeAbsorbingBackpressure(
     write: (ByteBuffer) -> Int,
     awaitWritable: suspend (Duration) -> WriteReadiness,
     budget: Duration = SEND_BACKPRESSURE_BUDGET,
-    limit: Int = MAX_UDP_PAYLOAD,
+    limit: ByteCount = MAX_UDP_PAYLOAD,
     nanos: MonotonicNanos = SystemNanos,
 ) {
     val length = view.remaining()
@@ -93,7 +95,7 @@ internal suspend fun writeAbsorbingBackpressure(
             } catch (e: IOException) {
                 // The JDK has already reduced the errno to a type or a strerror phrase; classify it
                 // here, at the boundary, so a consumer branches on the member and never on the cause.
-                throw DatagramSendException(jvmSendErrorOf(e, attempted = length, limit = limit))
+                throw DatagramSendException(jvmSendErrorOf(e, attempted = length.bytes, limit = limit))
             }
         if (written > 0) return
         check(view.remaining() == length) { "a zero-length datagram write must not consume the view" }
@@ -151,7 +153,7 @@ internal class LoopFailed(
 @ExperimentalDatagramApi
 internal abstract class NioDatagramChannelCore(
     protected val channel: NioChannel,
-    private val receiveBufferSize: Int = MAX_UDP_PAYLOAD,
+    private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = BufferFactory.Default,
 ) : DatagramChannel {
     /** Open, or closed and why: [DatagramCloseReason.Normal] by [close], [LoopFailed] when the loop died under it. */
@@ -168,7 +170,7 @@ internal abstract class NioDatagramChannelCore(
     override val isOpen: Boolean get() = !closed && channel.isOpen
 
     /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IP). Path-MTU/PMTUD is a consumer concern. */
-    override val maxWritableSize: Int = MAX_UDP_PAYLOAD
+    override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD
 
     // Control-plane options resolved reflectively from what THIS socket actually supports
     // (DatagramChannel.supportedOptions(), the §7.1 matrix). Matching by name keeps
@@ -335,8 +337,8 @@ internal abstract class NioDatagramChannelCore(
         // Parity guard. NIO reports an oversized datagram as an IOException carrying no errno — only
         // its strerror phrase, which jvmSendErrorOf also recognizes — so this keeps the JVM reporting
         // TooLarge for the same condition every other backend does without a syscall to find out.
-        if (length > maxWritableSize) {
-            throw DatagramSendException(DatagramSendError.TooLarge(length, maxWritableSize))
+        if (length.bytes > maxWritableSize) {
+            throw DatagramSendException(DatagramSendError.TooLarge(length.bytes, maxWritableSize))
         }
         // Off the Android main thread, where even a non-blocking `sendto` is a violation; anywhere else
         // (the QUIC datapath included) this sends in place.
@@ -359,14 +361,14 @@ internal abstract class NioDatagramChannelCore(
         if (Thread.currentThread() === androidMainThread) return DatagramSendAttempt.WouldWait
         val view = stage(payload, options)
         val length = view.remaining()
-        if (length > maxWritableSize) {
-            throw DatagramSendException(DatagramSendError.TooLarge(length, maxWritableSize))
+        if (length.bytes > maxWritableSize) {
+            throw DatagramSendException(DatagramSendError.TooLarge(length.bytes, maxWritableSize))
         }
         val written =
             try {
                 socketCalls.during { write(view) }
             } catch (e: IOException) {
-                throw DatagramSendException(jvmSendErrorOf(e, attempted = length, limit = maxWritableSize))
+                throw DatagramSendException(jvmSendErrorOf(e, attempted = length.bytes, limit = maxWritableSize))
             }
         return if (written > 0) DatagramSendAttempt.Sent else DatagramSendAttempt.WouldWait
     }
@@ -429,7 +431,7 @@ internal class ConnectedNioDatagramChannel(
     channel: NioChannel,
     override val peer: SocketAddress,
     override val localAddress: LocalAddress,
-    receiveBufferSize: Int = MAX_UDP_PAYLOAD,
+    receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = BufferFactory.Default,
 ) : NioDatagramChannelCore(channel, receiveBufferSize, bufferFactory),
     ConnectedDatagramChannel,
@@ -456,7 +458,7 @@ internal class ConnectedNioDatagramChannel(
 internal class AddressedNioDatagramChannel(
     channel: NioChannel,
     override val localAddress: SocketAddress,
-    receiveBufferSize: Int = MAX_UDP_PAYLOAD,
+    receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = BufferFactory.Default,
 ) : NioDatagramChannelCore(channel, receiveBufferSize, bufferFactory),
     AddressedDatagramChannel,

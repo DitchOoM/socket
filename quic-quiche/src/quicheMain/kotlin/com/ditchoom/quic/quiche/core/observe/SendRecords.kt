@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.trace.TraceEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -17,7 +18,7 @@ internal fun FlightRing.handOffAt(
 ): TraceEvent.HandOff =
     TraceEvent.HandOff(
         at,
-        lengthAt(i),
+        (lengthAt(i)).bytes,
         HandOffOutcome.entries[subAt(i)].name,
         (nanosAt(i) - bAt(i)).nanoseconds,
         aAt(i).toULong().toString(HEX_RADIX).padStart(TAG_HEX, '0'),

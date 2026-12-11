@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -255,7 +256,7 @@ internal class ConnFlight(
                 val length = ring.lengthAt(i)
                 when (val read = arena.hex(ring.aAt(i), length)) {
                     is ArenaRead.Hex -> emitDatagram(kind, i, length, read.text, emit)
-                    is ArenaRead.Overwritten -> emit.emit(TraceEvent.DgramOverwritten(at, directionOf(kind), length, path))
+                    is ArenaRead.Overwritten -> emit.emit(TraceEvent.DgramOverwritten(at, directionOf(kind), length.bytes, path))
                 }
             }
         }
@@ -279,9 +280,9 @@ internal class ConnFlight(
         val t = sinceOrigin(i)
         emit.emit(
             if (kind == FlightKind.DatagramOut) {
-                TraceEvent.DgramOut(t, length, path, hex)
+                TraceEvent.DgramOut(t, length.bytes, path, hex)
             } else {
-                TraceEvent.DgramIn(t, length, path, hex)
+                TraceEvent.DgramIn(t, length.bytes, path, hex)
             },
         )
     }

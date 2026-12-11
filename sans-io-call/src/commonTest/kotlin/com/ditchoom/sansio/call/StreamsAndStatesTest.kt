@@ -1,5 +1,6 @@
 package com.ditchoom.sansio.call
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -127,7 +128,7 @@ class StreamsAndStatesTest {
     fun resumeIsFromTheStartOrFromAToken() {
         val token =
             ResumeToken(
-                com.ditchoom.buffer.BufferFactory.managed().allocate(2).also {
+                com.ditchoom.buffer.BufferFactory.managed().allocate(2.bytes).also {
                     it.writeByte(1)
                     it.writeByte(2)
                     it.resetForRead()

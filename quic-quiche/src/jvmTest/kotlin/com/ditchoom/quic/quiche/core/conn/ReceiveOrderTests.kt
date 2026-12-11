@@ -1,9 +1,11 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -67,10 +69,10 @@ class ReceiveOrderTests {
         private val hook: Once,
     ) : BufferFactory by BufferFactory.Default {
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
-            if (size == FIRST) hook.run()
+            if (size == FIRST.bytes) hook.run()
             return BufferFactory.Default.allocate(size, byteOrder)
         }
     }

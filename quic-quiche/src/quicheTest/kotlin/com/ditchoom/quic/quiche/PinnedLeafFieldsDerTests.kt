@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.quic.fold
@@ -94,7 +95,7 @@ class PinnedLeafFieldsDerTests {
     @Test
     fun readsFromTheBuffersPositionNotIndexZero() {
         val prefix = 7
-        val buf = BufferFactory.deterministic().allocate(prefix + EC_P256_LEAF.size)
+        val buf = BufferFactory.deterministic().allocate((prefix + EC_P256_LEAF.size).bytes)
         repeat(prefix) { buf.writeByte(0xEE.toByte()) }
         EC_P256_LEAF.forEach { buf.writeByte(it) }
         buf.resetForRead()
@@ -235,7 +236,7 @@ class PinnedLeafFieldsDerTests {
     private fun parse(bytes: ByteArray) = parsePinnedLeafFieldsDer(buffer(bytes))
 
     private fun buffer(bytes: ByteArray): ReadBuffer {
-        val buf = BufferFactory.deterministic().allocate(maxOf(bytes.size, 1))
+        val buf = BufferFactory.deterministic().allocate((maxOf(bytes.size, 1)).bytes)
         bytes.forEach { buf.writeByte(it) }
         buf.resetForRead()
         buf.setLimit(bytes.size)

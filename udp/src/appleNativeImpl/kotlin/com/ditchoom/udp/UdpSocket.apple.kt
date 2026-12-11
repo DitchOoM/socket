@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -66,7 +67,7 @@ actual object UdpSocket {
     actual suspend fun bind(
         localHost: String?,
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel {
         // A wildcard (null host) bind is DUAL-STACK IPv6: bind `::` with IPV6_V6ONLY=0 so the socket
@@ -91,7 +92,7 @@ actual object UdpSocket {
      */
     internal suspend fun bindDualStackWildcard(
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         ipv4Port: suspend (requestedPort: Int) -> Int,
     ): AddressedDatagramChannel {
@@ -109,7 +110,7 @@ actual object UdpSocket {
         host: String,
         port: Int,
         dualStack: Boolean,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel {
         val local = AppleSocketAddressResolver.resolve(host, port) as AppleSocketAddress
@@ -128,7 +129,7 @@ actual object UdpSocket {
         remotePort: Int,
         localHost: String?,
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): ConnectedDatagramChannel =
         // NWConnection assigns the local endpoint itself; localHost/localPort are advisory here (matching
@@ -143,7 +144,7 @@ actual object UdpSocket {
     internal suspend fun connectNw(
         remoteHost: String,
         remotePort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         trace: NwConnectTrace = NwConnectTrace(),
         /** The peer's address once the connection is ready; a seam so a test can make this step throw. */
@@ -206,7 +207,7 @@ actual object UdpSocket {
     actual suspend fun bindMulticast(
         port: Int,
         family: AddressFamily,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
         val v6 = family == AddressFamily.IPv6
@@ -281,7 +282,7 @@ actual object UdpSocket {
     private fun widenSendBuffer(fd: Int) {
         memScoped {
             val v = alloc<IntVar>()
-            v.value = MAX_UDP_DATAGRAM_SIZE
+            v.value = MAX_UDP_DATAGRAM_SIZE.toIntOrThrow()
             setsockopt(fd, SOL_SOCKET, SO_SNDBUF, v.ptr, sizeOf<IntVar>().convert())
         }
     }

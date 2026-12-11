@@ -36,7 +36,7 @@ class EgressTests {
         assertEquals(listOf(100, 200), List(2) { out.lengthOf(it) })
         val recorded = ArrayList<TraceEvent>()
         flight.dump(TraceSink { recorded += it })
-        assertEquals(listOf(100, 200), recorded.filterIsInstance<TraceEvent.DgramOut>().map { it.len })
+        assertEquals(listOf(100, 200), recorded.filterIsInstance<TraceEvent.DgramOut>().map { it.len.toIntOrThrow() })
         assertEquals(TraceEvent.Pass(recorded[1].at, 2, "All"), recorded.last(), "the pass follows its datagrams")
     }
 

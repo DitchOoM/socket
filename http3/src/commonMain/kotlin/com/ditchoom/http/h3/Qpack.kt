@@ -4,6 +4,7 @@ import com.ditchoom.buffer.MalformedTextException
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.codec.DecodeException
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.utf8Size
 import com.ditchoom.http.InternalHttpApi
 

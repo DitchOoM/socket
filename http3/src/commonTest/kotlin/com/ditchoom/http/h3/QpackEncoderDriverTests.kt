@@ -3,6 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -55,8 +56,8 @@ class QpackEncoderDriverTests {
     }
 
     private fun raised(stream: EncoderStream): QpackEncoder {
-        val encoder = QpackEncoder(4096, 100)
-        encoder.setCapacity(4096)
+        val encoder = QpackEncoder(4096.bytes, 100)
+        encoder.setCapacity(4096.bytes)
         encoder.sendInstructions { stream.sent += it }
         return encoder
     }
@@ -64,8 +65,8 @@ class QpackEncoderDriverTests {
     /** A connection's start: the capacity raised, with room on the stream, which then has none. */
     private suspend fun started(stream: EncoderStream): QpackEncoderDriver {
         stream.room.complete(Unit)
-        val driver = QpackEncoderDriver(4096, 100, stream::send)
-        driver.setCapacity(4096)
+        val driver = QpackEncoderDriver(4096.bytes, 100, stream::send)
+        driver.setCapacity(4096.bytes)
         stream.room = CompletableDeferred()
         stream.sending = 0
         return driver

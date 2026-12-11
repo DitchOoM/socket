@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.SendTarget
@@ -149,7 +150,7 @@ class SegmentedSendTooBigTests {
     }
 
     private fun native(size: Int): NativeBytes =
-        assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(size))).bytes.also { owned.add(it) }
+        assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(size.bytes))).bytes.also { owned.add(it) }
 
     private companion object {
         const val BATCH = 16

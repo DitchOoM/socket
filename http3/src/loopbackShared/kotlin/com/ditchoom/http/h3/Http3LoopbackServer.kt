@@ -1,12 +1,14 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.utf8Size
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.quic.Bytes
@@ -213,11 +215,11 @@ internal class Http3LoopbackServer(
         val first = reader.nextFrame()
         if (qpackCapacity > 0 && first is Http3Frame.Settings) {
             val clientMax = Http3Settings(first.entries).qpackMaxTableCapacity
-            if (clientMax > 0) {
+            if (clientMax > 0.bytes) {
                 serverEncoder =
                     QpackEncoderDriver(
                         clientMax,
-                    ) { writeQpackEncoderInstruction(it) }.also { it.setCapacity(minOf(qpackCapacity, clientMax)) }
+                    ) { writeQpackEncoderInstruction(it) }.also { it.setCapacity(minOf(qpackCapacity.bytes, clientMax)) }
             }
         }
         // Capture MAX_PUSH_ID so we know whether (and how much) the client lets us push; ignore the rest.
@@ -245,14 +247,14 @@ internal class Http3LoopbackServer(
                 if (decoder != null) {
                     decoder.decodeSection(first.encodedFieldSection, Http3StreamId(stream.streamId.id), pool)
                 } else {
-                    QpackFieldSectionCodec.decodeReceived(first.encodedFieldSection, pool, Long.MAX_VALUE)
+                    QpackFieldSectionCodec.decodeReceived(first.encodedFieldSection, pool, Long.MAX_VALUE.bytes)
                 }
             // Drain request DATA frames (the body) until the client's FIN ends the stream.
             val body = StringBuilder()
             while (true) {
                 val frame = reader.nextFrame(config.readPolicy.toDuration()) ?: break
                 if (frame is Http3Frame.Data) {
-                    body.append(frame.payload.readString(frame.payload.remaining(), Charset.UTF8))
+                    body.append(frame.payload.readString(frame.payload.remaining()))
                 }
             }
             val request =
@@ -317,7 +319,7 @@ internal class Http3LoopbackServer(
         push: Push,
     ) {
         val pushStream = link.openUniStream()
-        val header = pool.allocate(VarIntCodec.encodedLength(Http3StreamType.PUSH) + VarIntCodec.encodedLength(pushId))
+        val header = pool.allocate((VarIntCodec.encodedLength(Http3StreamType.PUSH) + VarIntCodec.encodedLength(pushId)).bytes)
         try {
             VarIntCodec.encode(header, Http3StreamType.PUSH, EncodeContext.Empty)
             VarIntCodec.encode(header, pushId, EncodeContext.Empty)
@@ -339,7 +341,7 @@ internal class Http3LoopbackServer(
                 add(QpackHeaderField(":path", push.path))
                 addAll(push.promisedHeaders)
             }
-        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
+        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
         return pool.allocate(size).also {
             QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
             it.resetForRead()
@@ -354,7 +356,7 @@ internal class Http3LoopbackServer(
         // Malformed-sequence injection: a DATA frame before any HEADERS is an invalid request-stream
         // sequence (RFC 9114 §4.1) the client must treat as a connection error.
         if (response.dataBeforeHeaders) {
-            val stray = config.bufferFactory.allocate(4)
+            val stray = config.bufferFactory.allocate(4.bytes)
             stray.writeText("oops", Utf8.Strict)
             stray.resetForRead()
             try {
@@ -373,7 +375,7 @@ internal class Http3LoopbackServer(
             if (encoder != null) {
                 encoder.encodeSection(fields, Http3StreamId(stream.streamId.id), pool)
             } else {
-                val sectionSize = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
+                val sectionSize = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
                 pool.allocate(sectionSize).also {
                     QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
                     it.resetForRead()
@@ -386,7 +388,7 @@ internal class Http3LoopbackServer(
         }
         if (response.body.isNotEmpty()) {
             // Test bodies are ASCII, so byte length == char length; allocate exactly that.
-            val bodyBuffer = config.bufferFactory.allocate(response.body.length)
+            val bodyBuffer = config.bufferFactory.allocate(response.body.length.bytes)
             try {
                 bodyBuffer.writeText(response.body, Utf8.Strict)
                 bodyBuffer.resetForRead()
@@ -407,8 +409,8 @@ internal class Http3LoopbackServer(
                     Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, 0L),
                 ),
             )
-        val frameSize = HandwrittenHttp3FrameCodec.wireSize(settings, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
-        val buffer = pool.allocate(VarIntCodec.encodedLength(Http3StreamType.CONTROL) + frameSize)
+        val frameSize = HandwrittenHttp3FrameCodec.wireSize(settings, EncodeContext.Empty).min
+        val buffer = pool.allocate(VarIntCodec.encodedLength(Http3StreamType.CONTROL).bytes + frameSize)
         try {
             VarIntCodec.encode(buffer, Http3StreamType.CONTROL, EncodeContext.Empty)
             HandwrittenHttp3FrameCodec.encode(buffer, settings, EncodeContext.Empty)
@@ -424,7 +426,7 @@ internal class Http3LoopbackServer(
         stream: H3Stream,
         frame: Http3Frame,
     ) {
-        val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
+        val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty).min
         val buffer = pool.allocate(size)
         try {
             HandwrittenHttp3FrameCodec.encode(buffer, frame, EncodeContext.Empty)
@@ -440,7 +442,7 @@ internal class Http3LoopbackServer(
         stream: H3Stream,
         type: Long,
     ) {
-        val buffer = pool.allocate(VarIntCodec.encodedLength(type))
+        val buffer = pool.allocate((VarIntCodec.encodedLength(type)).bytes)
         try {
             VarIntCodec.encode(buffer, type, EncodeContext.Empty)
             buffer.resetForRead()
@@ -459,7 +461,7 @@ internal class Http3LoopbackServer(
                     32 + instruction.name.utf8Size() + instruction.value.utf8Size()
                 else -> 32
             }
-        val buffer = pool.allocate(capacity)
+        val buffer = pool.allocate(capacity.bytes)
         try {
             QpackEncoderInstructionCodec.encode(buffer, instruction)
             buffer.resetForRead()
@@ -471,7 +473,7 @@ internal class Http3LoopbackServer(
 
     private suspend fun writeQpackDecoderInstruction(instruction: QpackDecoderInstruction): DecoderStreamWrite {
         val stream = qpackDecoderStream ?: return DecoderStreamWrite.NotSent(DecoderStreamWrite.NotSentReason.StreamNotOpen)
-        val buffer = pool.allocate(16)
+        val buffer = pool.allocate(16.bytes)
         try {
             QpackDecoderInstructionCodec.encode(buffer, instruction)
             buffer.resetForRead()

@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
@@ -70,7 +71,7 @@ class CoreServerCertificateRefusalTests {
 
     private fun zeroHash(): CertificateHash =
         CertificateHash(
-            BufferFactory.deterministic().allocate(32).apply {
+            BufferFactory.deterministic().allocate(32.bytes).apply {
                 repeat(32) { writeByte(0) }
                 resetForRead()
             },

@@ -1,7 +1,10 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.withTimeout
 import kotlin.test.assertEquals
@@ -53,7 +56,7 @@ internal suspend fun assertNativeMemoryRequirementMatchesSendPath() {
         val requiresNative = sender.capabilities.requiresNativeMemoryBuffers
 
         // GC heap on every platform — see the KDoc on why this is not BufferFactory.Default.
-        val payload = BufferFactory.managed().allocate(5)
+        val payload = BufferFactory.managed().allocate(5.bytes)
         payload.writeString("hello")
         payload.resetForRead()
 

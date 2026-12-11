@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -109,7 +110,7 @@ class CorePeerResetCodeVirtualTests {
         launch {
             val one =
                 BufferFactory.Default
-                    .allocate(1)
+                    .allocate(1.bytes)
                     .apply { writeByte(1) }
                     .also { it.resetForRead() }
             stream.writeFully(one, 1.hours)

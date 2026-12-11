@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.core.observe.Queue
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -80,7 +81,7 @@ internal class LentBytes(
         val kept = until - from
         if (need > room) {
             val size = maxOf(need, minOf(room * 2, ceiling))
-            moveTo(ReadStorage.Grown(connection.bufferFactory.allocate(size)), size, kept)
+            moveTo(ReadStorage.Grown(connection.bufferFactory.allocate(size.bytes)), size, kept)
         } else if (storage is ReadStorage.Grown && kept <= ROOM && need <= ROOM) {
             moveTo(ReadStorage.Pooled(connection.edge.reads.take(ROOM, connection.bufferFactory)), ROOM, kept)
         }

@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.replay
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
@@ -135,7 +136,12 @@ class CoreRecordingReplayTests {
         override fun send(batch: SendBatch): SendBatchResult {
             val one =
                 single.computeIfAbsent(batch.lane) { lane ->
-                    val bytes = (NativeBytes.of(BufferFactory.Default.allocate(batch.limits.maxDatagramSize)) as Addressed.Native).bytes
+                    val bytes =
+                        (
+                            NativeBytes.of(
+                                BufferFactory.Default.allocate(batch.limits.maxDatagramSize.bytes),
+                            ) as Addressed.Native
+                        ).bytes
                     SendBatch(bytes, BatchLimits(1, batch.limits.maxDatagramSize), lane)
                 }
             for (n in 0 until batch.pending) {
@@ -456,8 +462,8 @@ class CoreRecordingReplayTests {
      */
     @Test
     fun aClientRecordingHasItsCloseOnlyOnceItRecordsClosing() {
-        val ack = TraceEvent.DgramOut(1.milliseconds, 39, null, "aa")
-        val close = TraceEvent.DgramOut(2.milliseconds, 38, null, "bb")
+        val ack = TraceEvent.DgramOut(1.milliseconds, 39.bytes, null, "aa")
+        val close = TraceEvent.DgramOut(2.milliseconds, 38.bytes, null, "bb")
         val closing = TraceEvent.State(3.milliseconds, "com.ditchoom.quic.quiche.core.edge.ConnectionPhase.Closed", "local: NoError (0x0)")
         assertIs<RecordedClose.NotYet>(RecordedClose.of(listOf(ack)), "only an acknowledgement is recorded")
         assertIs<RecordedClose.NotYet>(RecordedClose.of(listOf(ack, close)), "the close is recorded before the state")
@@ -467,9 +473,9 @@ class CoreRecordingReplayTests {
     /** A recording holding a datagram whose bytes were overwritten converts to that typed condition, naming the record. */
     @Test
     fun aRecordingWithAnOverwrittenPayloadConvertsToThatConditionNotARun() {
-        val sent = TraceEvent.DgramOut(1.milliseconds, 2, null, "aabb")
-        val arrived = TraceEvent.DgramIn(2.milliseconds, 2, null, "aabb")
-        val gone = TraceEvent.DgramOverwritten(3.milliseconds, TraceDirection.In, 1200, null)
+        val sent = TraceEvent.DgramOut(1.milliseconds, 2.bytes, null, "aabb")
+        val arrived = TraceEvent.DgramIn(2.milliseconds, 2.bytes, null, "aabb")
+        val gone = TraceEvent.DgramOverwritten(3.milliseconds, TraceDirection.In, 1200.bytes, null)
         val overwritten =
             assertIs<RecordingToRun.Converted.PayloadOverwritten>(
                 RecordingToRun.convert("overwritten", "h3", listOf(sent), listOf(arrived, gone)),

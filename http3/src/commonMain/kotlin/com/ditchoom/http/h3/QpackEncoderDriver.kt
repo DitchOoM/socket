@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.webtransport.receive
@@ -15,7 +16,7 @@ import kotlinx.coroutines.sync.withLock
  * failed or its request was cancelled, is sent before anything else is encoded.
  */
 internal class QpackEncoderDriver(
-    peerMaxCapacity: Long,
+    peerMaxCapacity: ByteCount,
     peerMaxBlockedStreams: Long = 0,
     private val send: suspend (QpackEncoderInstruction) -> Unit,
 ) {
@@ -29,7 +30,7 @@ internal class QpackEncoderDriver(
     fun outstandingStreams(): Int = encoder.outstandingStreams
 
     /** [QpackEncoder.setCapacity], sent. */
-    suspend fun setCapacity(capacity: Long) =
+    suspend fun setCapacity(capacity: ByteCount) =
         mutex.withLock {
             encoder.setCapacity(capacity)
             encoder.sendInstructions { send(it) }

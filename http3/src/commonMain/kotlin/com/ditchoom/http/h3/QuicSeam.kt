@@ -3,8 +3,10 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
@@ -184,7 +186,7 @@ internal class H3Stream private constructor(
     suspend fun <T> receiveNext(
         decoder: Decoder<T>,
         framing: FrameDetector,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
         deadline: Duration,
     ): NextFrame<T> =
         when (receiving) {
@@ -226,7 +228,7 @@ internal class H3Stream private constructor(
         Http3TransportException(Http3TransportFailure.NotNow.ReadDeadlinePassed(streamId.toHttp3StreamId(), deadline))
 
     /** A buffer of [size] bytes from the connection's memory, owned by the reader that asked. */
-    fun allocate(size: Int): PlatformBuffer = buffers.allocate(size)
+    fun allocate(size: Int): PlatformBuffer = buffers.allocate(size.bytes)
 
     /**
      * Makes [read], a [receiveNext] or [readNextKeeping] of this stream, with QUIC's refusals raised as HTTP/3's transport

@@ -1,8 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
@@ -27,7 +29,7 @@ class EncodeCell(
     val id: Long,
     capacity: Int,
     private val violations: AtomicInteger,
-    private val inner: PlatformBuffer = BufferFactory.managed().allocate(capacity),
+    private val inner: PlatformBuffer = BufferFactory.managed().allocate(capacity.bytes),
 ) : PlatformBuffer by inner {
     val frees = AtomicInteger()
 
@@ -89,7 +91,7 @@ class EncodeModelEncoder(
     override fun wireSize(
         value: EncodeValue,
         context: EncodeContext,
-    ): WireSize = if (stated) WireSize.exact(value.bytes.size) else WireSize.Unknown
+    ): WireSize = if (stated) WireSize.exact(value.bytes.size.bytes) else WireSize.atLeast(ByteCount.ZERO)
 
     /** The value's own size, so a fresh chunk is the model's smallest and the next value meets its end. */
     override fun sizeHint(

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
@@ -33,7 +34,7 @@ class CoreBulkTransferTests {
                     coroutineScope {
                         launch {
                             val chunk =
-                                BufferFactory.Default.allocate(CHUNK).apply {
+                                BufferFactory.Default.allocate(CHUNK.bytes).apply {
                                     repeat(CHUNK) { writeByte(it.toByte()) }
                                 }
                             repeat(TOTAL / CHUNK) {

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
@@ -216,7 +217,7 @@ internal class StandbyRun(
     fun stop() = feed.cancel()
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.Default.allocate(PAYLOAD).apply {
+        BufferFactory.Default.allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

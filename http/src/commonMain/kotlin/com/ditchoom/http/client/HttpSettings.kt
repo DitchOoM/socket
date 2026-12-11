@@ -1,5 +1,7 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.SyntaxKind
@@ -137,7 +139,7 @@ public class HttpSettings private constructor(
     /** Each HTTP/1.1 connection's own settings (head bounds, 100-continue wait). */
     public val h1: H1Settings,
     /** The most content one response may carry into a decoded value. */
-    public val maxContentBytes: Long,
+    public val maxContentBytes: ByteCount,
     /**
      * Where connections are pumped and where a call made on a main thread decodes. Never a main dispatcher. The default,
      * on the JVM and Android, is the library's pump threads (up to 4, started with the first connection, ended when
@@ -156,8 +158,8 @@ public class HttpSettings private constructor(
     public fun withEvidence(limits: EvidenceLimits): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, limits)
 
     /** @throws ContentBoundOutOfRange when [bytes] is below 0 or above `Int.MAX_VALUE`. */
-    public fun withMaxContentBytes(bytes: Long): HttpSettings {
-        if (bytes !in 0..Int.MAX_VALUE.toLong()) throw ContentBoundOutOfRange(bytes)
+    public fun withMaxContentBytes(bytes: ByteCount): HttpSettings {
+        if (bytes < ByteCount.ZERO || bytes > Int.MAX_VALUE.bytes) throw ContentBoundOutOfRange(bytes.inWholeBytes)
         return HttpSettings(pool, h1, bytes, dispatcher, evidence)
     }
 
@@ -174,7 +176,7 @@ public class HttpSettings private constructor(
             HttpSettings(
                 PoolLimits.Default,
                 H1Settings.Default,
-                8L * 1024 * 1024,
+                (8L * 1024 * 1024).bytes,
                 defaultPump(),
                 EvidenceLimits.Default.withPerFailureBytes(64 * 1024).withTotalBytes(1024L * 1024),
             )

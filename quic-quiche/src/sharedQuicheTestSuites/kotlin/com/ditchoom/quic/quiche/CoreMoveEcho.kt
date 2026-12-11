@@ -1,7 +1,9 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
@@ -71,7 +73,7 @@ private suspend fun echoOnce(
     receive: QuicReceiveStream,
     text: String,
 ): String {
-    val out = connection.bufferFactory.allocate(text.length)
+    val out = connection.bufferFactory.allocate(text.length.bytes)
     try {
         out.writeText(text, Utf8.Strict)
         out.resetForRead()
@@ -85,7 +87,7 @@ private suspend fun echoOnce(
         while (echoed.length < text.length) {
             receive
                 .seam
-                .read { echoed.append(it.readString(it.remaining(), Charset.UTF8)) }
+                .read { echoed.append(it.readString(it.remaining())) }
                 .getOrElse { throw AssertionError("the echo of '$text' ended $it after '$echoed'") }
         }
     }

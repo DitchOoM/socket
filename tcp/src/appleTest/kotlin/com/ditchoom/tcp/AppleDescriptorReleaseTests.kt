@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.Deadline
@@ -330,7 +331,7 @@ class AppleDescriptorReleaseTests {
                     socket.open(port, "127.0.0.1")
                     try {
                         while (true) {
-                            val chunk = BufferFactory.Default.allocate(1 shl 20)
+                            val chunk = BufferFactory.Default.allocate((1 shl 20).bytes)
                             chunk.position(chunk.limit())
                             chunk.resetForRead()
                             socket.write(chunk, 100.milliseconds)

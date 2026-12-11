@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.udp.IoUringManager
 import com.ditchoom.udp.linux.io_uring_prep_recvmsg
@@ -43,7 +44,7 @@ internal fun PathKey.toSockAddrBuffer(bufferFactory: BufferFactory): Pair<Platfo
         size: Int,
         leading: List<Int>,
     ): Pair<PlatformBuffer, Int> {
-        val buf = bufferFactory.allocate(size)
+        val buf = bufferFactory.allocate(size.bytes)
         for (i in 0 until size) buf.writeByte((if (i < leading.size) leading[i] else 0).toByte())
         buf.resetForRead()
         return buf to size

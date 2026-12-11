@@ -7,6 +7,7 @@ import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.utf8Size
+import com.ditchoom.buffer.writeText
 
 /**
  * A QPACK string literal (RFC 9204 §4.5.1's "String Literal", reused for names and values across the

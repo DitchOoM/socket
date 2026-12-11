@@ -1,10 +1,12 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.InternalHttpApi
 
@@ -16,17 +18,17 @@ public const val MAX_RECEIVED_FRAME_BYTES: Int = 16 * 1024 * 1024 - 1
 @InternalHttpApi
 public class Http3FrameHeadValue(
     public val type: Long,
-    public val length: Long,
-    public val headerBytes: Int,
+    public val length: ByteCount,
+    public val headerBytes: ByteCount,
 )
 
 /** An HTTP/3 frame's head alone, received as a frame of its own: the payload after it stays with the stream. */
 @InternalHttpApi
 public object Http3FrameHead : Decoder<Http3FrameHeadValue>, FrameDetector {
-    override fun peekFrameSize(
+    override fun frameSize(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult = headSize(stream.available() - baseOffset) { stream.peekByte(baseOffset + it).toInt() and 0xFF }
+    ): FrameSize = headSize(stream.available() - baseOffset) { stream.peekByte(baseOffset + it).toInt() and 0xFF }
 
     override fun decode(
         buffer: ReadBuffer,
@@ -35,7 +37,7 @@ public object Http3FrameHead : Decoder<Http3FrameHeadValue>, FrameDetector {
         val start = buffer.position()
         val type = VarIntCodec.decode(buffer, context)
         val length = VarIntCodec.decode(buffer, context)
-        return Http3FrameHeadValue(type, length, buffer.position() - start)
+        return Http3FrameHeadValue(type, length.bytes, (buffer.position() - start).bytes)
     }
 }
 
@@ -44,12 +46,12 @@ public object Http3FrameHead : Decoder<Http3FrameHeadValue>, FrameDetector {
 public inline fun headSize(
     available: Int,
     byteAt: (Int) -> Int,
-): PeekResult {
-    if (available <= 0) return PeekResult.NeedsMoreData
+): FrameSize {
+    if (available <= 0) return FrameSize.NeedsMoreData
     val typeBytes = VarIntCodec.lengthFromPrefix(byteAt(0))
-    if (available <= typeBytes) return PeekResult.NeedsMoreData
+    if (available <= typeBytes) return FrameSize.NeedsMoreData
     val headerBytes = typeBytes + VarIntCodec.lengthFromPrefix(byteAt(typeBytes))
-    return if (available < headerBytes) PeekResult.NeedsMoreData else PeekResult.Complete(headerBytes)
+    return if (available < headerBytes) FrameSize.NeedsMoreData else FrameSize.declared(headerBytes, 0L)
 }
 
 /** The QUIC varint of [size] bytes at [index], as [byteAt] shows them. */

@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.ByteCount
 import platform.posix.EACCES
 import platform.posix.EAFNOSUPPORT
 import platform.posix.EAGAIN
@@ -27,8 +28,8 @@ import platform.posix.errno
  */
 internal fun sendErrnoToError(
     code: Int = errno,
-    attempted: Int,
-    limit: Int,
+    attempted: ByteCount,
+    limit: ByteCount,
 ): DatagramSendError =
     when (code) {
         EMSGSIZE -> DatagramSendError.TooLarge(attempted, limit)

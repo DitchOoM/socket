@@ -1,6 +1,7 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HeadTooLarge
 import com.ditchoom.http.HttpLimit
@@ -22,7 +23,7 @@ import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.Failures
 
 /** Settings small enough that an oversized head is cheap to build, large enough for every transcript here. */
-internal val contractSettings: H1Settings = H1Settings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(256))
+internal val contractSettings: H1Settings = H1Settings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(256.bytes))
 
 internal val httpFailures: Failures =
     Failures.of(

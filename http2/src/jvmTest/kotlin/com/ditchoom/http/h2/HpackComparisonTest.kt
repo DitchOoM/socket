@@ -2,7 +2,9 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readString
 import com.ditchoom.http.HeadLimits
 import okhttp3.internal.http2.Hpack
 import java.lang.management.ManagementFactory
@@ -17,7 +19,7 @@ import kotlin.test.assertEquals
 class HpackComparisonTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val stories = HpackVectorTest.stories()
-    private val big = HeadLimits.Default.withMaxHeadBytes(1 shl 20).withMaxFields(4096)
+    private val big = HeadLimits.Default.withMaxHeadBytes((1 shl 20).bytes).withMaxFields(4096)
     private val wires: List<List<ReadBuffer>> = stories.map { (_, s) -> s.map { c -> buffer(c.wire) } }
     private val okWires: List<List<okio.ByteString>> = stories.map { (_, s) -> s.map { c -> okio.ByteString.of(*c.wire) } }
     private val maxTable: List<Int> = stories.map { (_, s) -> s.maxOf { it.tableSize } }

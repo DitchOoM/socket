@@ -2,8 +2,10 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.transport.send
@@ -79,7 +81,7 @@ class TlsRecordsAllocationTest {
                     plaintextsOf(BufferFactory.managed()),
                     RECORD_ROOM,
                 )
-            val message = BufferFactory.managed().allocate(MESSAGE)
+            val message = BufferFactory.managed().allocate(MESSAGE.bytes)
             val plain = message.unwrapFully() as BaseJvmBuffer
             var written = 0L
             val perRound =
@@ -106,10 +108,10 @@ class TlsRecordsAllocationTest {
     /** Hands back the same heap buffer every time: the record buffer's own cost is the factory's, not the write path's. */
     private class OneBuffer : BufferFactory {
         private val delegate = BufferFactory.managed()
-        private val one = delegate.allocate(QuietEngine.PACKET)
+        private val one = delegate.allocate(QuietEngine.PACKET.bytes)
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer = one.also { it.resetForWrite() }
 

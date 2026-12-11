@@ -4,6 +4,7 @@ package com.ditchoom.testsuite.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
@@ -84,7 +85,7 @@ abstract class ServerCertVerifierTestSuite {
             .map { block ->
                 val base64 = block.substringBefore("-----END CERTIFICATE-----").filterNot { it.isWhitespace() }
                 val der = Base64.Mime.decode(base64) // ByteArray — test code
-                BufferFactory.deterministic().allocate(der.size).apply {
+                BufferFactory.deterministic().allocate(der.size.bytes).apply {
                     der.forEach { writeByte(it) }
                     resetForRead()
                 }

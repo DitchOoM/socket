@@ -1,6 +1,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.transport.ExperimentalDatagramApi
 
 // In `appleMain`, not `appleNativeImpl`, so `:quic`'s own `quicheAppleMain` resolves it
@@ -30,7 +31,7 @@ expect suspend fun UdpSocket.connect(
     remotePort: Int,
     localHost: String?,
     localPort: Int,
-    receiveBufferSize: Int,
+    receiveBufferSize: ByteCount,
     bufferFactory: BufferFactory,
     requiredInterface: NwRequiredInterface,
 ): ConnectedDatagramChannel

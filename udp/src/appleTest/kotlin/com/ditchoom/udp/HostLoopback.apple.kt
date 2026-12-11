@@ -57,8 +57,8 @@ private fun rawLoopbackCarries(size: Int): Boolean =
             return false
         }
         try {
-            setBufferSize(receiver, SO_RCVBUF, MAX_UDP_DATAGRAM_SIZE)
-            setBufferSize(sender, SO_SNDBUF, MAX_UDP_DATAGRAM_SIZE)
+            setBufferSize(receiver, SO_RCVBUF, MAX_UDP_DATAGRAM_SIZE.toIntOrThrow())
+            setBufferSize(sender, SO_SNDBUF, MAX_UDP_DATAGRAM_SIZE.toIntOrThrow())
 
             val addrLength = sizeOf<sockaddr_in>().toInt()
             val local = allocArray<ByteVar>(addrLength)

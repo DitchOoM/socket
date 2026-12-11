@@ -1,8 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
@@ -195,21 +197,21 @@ class CoreTrafficSecretsLogTests {
         }
 
     private suspend fun CoreConnection.write(text: String) {
-        val out = BufferFactory.network().allocate(text.length)
-        out.writeString(text, Charset.UTF8)
+        val out = BufferFactory.network().allocate(text.length.bytes)
+        out.writeString(text)
         out.resetForRead()
         openStream().write(out, 10.seconds)
     }
 
     private suspend fun CoreConnection.echo(): String {
         val stream = openStream()
-        val out = BufferFactory.network().allocate(PAYLOAD.length)
-        out.writeString(PAYLOAD, Charset.UTF8)
+        val out = BufferFactory.network().allocate(PAYLOAD.length.bytes)
+        out.writeString(PAYLOAD)
         out.resetForRead()
         stream.write(out, 10.seconds)
         val back = stream.read(10.seconds)
         val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
-        return backBytes.readString(backBytes.remaining(), Charset.UTF8).also { backBytes.freeIfNeeded() }
+        return backBytes.readString(backBytes.remaining()).also { backBytes.freeIfNeeded() }
     }
 
     /** The JVM's `QUIC_KEYLOG_DIR` seam: a process cannot set its own environment, the property is read first. */

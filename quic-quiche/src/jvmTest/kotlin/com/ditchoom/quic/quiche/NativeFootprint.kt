@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.nativeMemoryAccess
 import java.io.File
@@ -132,7 +133,7 @@ internal sealed interface DefaultBufferTier {
 
     companion object {
         fun resolve(): DefaultBufferTier {
-            val probe = BufferFactory.Default.allocate(1)
+            val probe = BufferFactory.Default.allocate(1.bytes)
             val name = probe::class.java.name
             val native = probe.nativeMemoryAccess != null
             probe.freeIfNeeded()

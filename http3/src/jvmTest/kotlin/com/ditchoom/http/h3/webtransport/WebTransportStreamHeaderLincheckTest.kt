@@ -4,6 +4,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.managed
@@ -161,7 +162,7 @@ private class GatedQueue : SeamSendStream() {
     ): StreamSend {
         if (!gate.compareAndSet(0, 1)) return NotNow.SenderBusy
         try {
-            val encoded = BufferFactory.managed().allocate(8)
+            val encoded = BufferFactory.managed().allocate(8.bytes)
             encoder.encode(encoded, value, EncodeContext.Empty)
             encoded.resetForRead()
             val bytes = List(encoded.remaining()) { encoded.readByte().toInt() and 0xFF }

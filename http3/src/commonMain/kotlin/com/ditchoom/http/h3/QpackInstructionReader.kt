@@ -1,10 +1,11 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.QuicFrameFailure
@@ -26,7 +27,7 @@ internal class QpackInstructionReader<T> private constructor(
 ) {
     /** The next complete instruction, or null once the stream cleanly ends between instructions. */
     suspend fun next(timeout: Duration = Duration.INFINITE): T? {
-        val got = stream.reading { stream.receiveNext(instructions, instructions, MAX_RECEIVED_FRAME_BYTES, timeout) }
+        val got = stream.reading { stream.receiveNext(instructions, instructions, MAX_RECEIVED_FRAME_BYTES.bytes, timeout) }
         return when (got) {
             is ReceivedFrame -> {
                 val value = got.value
@@ -45,8 +46,8 @@ internal class QpackInstructionReader<T> private constructor(
     private fun broken(failure: QuicFrameFailure): Http3Violation =
         when (failure) {
             is QuicFrameFailure.Truncated -> Http3Violation.QpackInstructionTruncated(qpackStream)
-            is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes.toInt())
-            is QuicFrameFailure.Unsized -> Http3Violation.FrameOverReadBound(failure.capBytes, failure.capBytes.toInt())
+            is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes)
+            is QuicFrameFailure.Unsized -> Http3Violation.FrameOverReadBound(failure.capBytes, failure.capBytes)
             // An instruction over the read bound, the buffer layer's DecodeException, or a platform-specific buffer or
             // decoding error, all from the wire.
             is QuicFrameFailure.Rejected ->
@@ -58,14 +59,14 @@ internal class QpackInstructionReader<T> private constructor(
 
     /** One direction's instructions: where each ends, and the owned value it decodes to. */
     private class Instructions<T>(
-        private val peek: (StreamProcessor) -> PeekResult,
+        private val peek: (StreamProcessor) -> FrameSize,
         private val read: (ReadBuffer) -> T,
     ) : Decoder<T>,
         FrameDetector {
-        override fun peekFrameSize(
+        override fun frameSize(
             stream: StreamProcessor,
             baseOffset: Int,
-        ): PeekResult = peek(stream)
+        ): FrameSize = peek(stream)
 
         override fun decode(
             buffer: ReadBuffer,

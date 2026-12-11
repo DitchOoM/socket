@@ -3,6 +3,8 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.network
@@ -61,7 +63,7 @@ class StatelessResetTests {
             try {
                 val stream = client.connection.openStream()
                 val payload =
-                    BufferFactory.network().allocate(PAYLOAD).apply {
+                    BufferFactory.network().allocate(PAYLOAD.bytes).apply {
                         writeBytes(ByteArray(PAYLOAD))
                         resetForRead()
                     }
@@ -107,7 +109,7 @@ class StatelessResetTests {
             try {
                 val stream = client.connection.openStream()
                 val payload =
-                    BufferFactory.network().allocate(PAYLOAD).apply {
+                    BufferFactory.network().allocate(PAYLOAD.bytes).apply {
                         writeBytes(ByteArray(PAYLOAD))
                         resetForRead()
                     }

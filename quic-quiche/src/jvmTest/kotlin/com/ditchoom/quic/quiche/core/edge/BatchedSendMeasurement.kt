@@ -1,9 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnection
@@ -285,7 +287,7 @@ class BatchedSendMeasurement {
         override fun wireSize(
             value: ByteArray,
             context: EncodeContext,
-        ): WireSize = WireSize.exact(value.size)
+        ): WireSize = WireSize.exact(value.size.bytes)
     }
 
     private companion object {
@@ -302,9 +304,9 @@ class BatchedSendMeasurement {
                 idleTimeout = IdleTimeout.After(60.seconds),
                 flowControl =
                     FlowControl(
-                        initialMaxData = 64L * MIB,
-                        initialMaxStreamDataBidiLocal = 16L * MIB,
-                        initialMaxStreamDataBidiRemote = 16L * MIB,
+                        initialMaxData = (64L * MIB).bytes,
+                        initialMaxStreamDataBidiLocal = (16L * MIB).bytes,
+                        initialMaxStreamDataBidiRemote = (16L * MIB).bytes,
                     ),
             )
     }

@@ -4,7 +4,10 @@ package com.ditchoom.transport.sansio
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -92,7 +95,7 @@ internal class FrameMachine(
         while (bytes.remaining() >= 4) {
             val at = bytes.position()
             val length = bytes.getInt(at)
-            if (bytes.remaining() < 4 + length) return Want.atLeast(4 + length)
+            if (bytes.remaining() < 4 + length) return Want.atLeast((4 + length).bytes)
             bytes.position(at + 4)
             if (keepAll) {
                 val kept = input.keep(length)
@@ -102,7 +105,7 @@ internal class FrameMachine(
             }
             val view = bytes.slice()
             view.setLimit(length)
-            val copy = BufferFactory.managed().allocate(length)
+            val copy = BufferFactory.managed().allocate(length.bytes)
             copy.write(view)
             copy.resetForRead()
             bytes.position(at + 4 + length)
@@ -124,7 +127,7 @@ internal class FrameMachine(
             frames.events.trySend("peer finished")
             finishOwed = true
         }
-        return if (bytes.remaining() == 0) Want.More else Want.atLeast(4)
+        return if (bytes.remaining() == 0) Want.More else Want.atLeast(4.bytes)
     }
 
     override fun onFlush(
@@ -247,7 +250,7 @@ private const val LINKED = 1024
 /** A frame: 4-byte length then [text]'s UTF-8. */
 internal fun frame(text: String): ReadBuffer {
     val body = text.encodeToByteArray()
-    val b = BufferFactory.managed().allocate(4 + body.size)
+    val b = BufferFactory.managed().allocate((4 + body.size).bytes)
     b.writeInt(body.size)
     b.writeBytes(body)
     b.resetForRead()
@@ -257,7 +260,7 @@ internal fun frame(text: String): ReadBuffer {
 /** A buffer of [text]'s UTF-8 (a frame body). */
 internal fun body(text: String): ReadBuffer {
     val bytes = text.encodeToByteArray()
-    val b = BufferFactory.managed().allocate(bytes.size)
+    val b = BufferFactory.managed().allocate(bytes.size.bytes)
     b.writeBytes(bytes)
     b.resetForRead()
     return b
@@ -268,7 +271,7 @@ internal fun pattern(
     size: Int,
     seed: Int,
 ): ReadBuffer {
-    val b = BufferFactory.managed().allocate(size)
+    val b = BufferFactory.managed().allocate(size.bytes)
     for (i in 0 until size) b.writeByte(((i * 31 + seed) and 0xff).toByte())
     b.resetForRead()
     return b

@@ -2,7 +2,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -52,7 +54,7 @@ class CoreUniStreamTests {
         send: SendHalf,
         bytes: ByteArray,
     ) {
-        val source = BufferFactory.network().allocate(bytes.size)
+        val source = BufferFactory.network().allocate(bytes.size.bytes)
         source.writeBytes(bytes)
         source.resetForRead()
         while (source.remaining() > 0) send.write(source, 10.seconds)

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamReadError
@@ -81,8 +82,8 @@ sealed interface Http3TransportFailure {
         /** QUIC refused a value on [streamId] that needs [neededBytes], more than the [maxBytes] a stream takes for one value. */
         data class TooLarge(
             val streamId: Http3StreamId,
-            val neededBytes: Int,
-            val maxBytes: Int,
+            val neededBytes: ByteCount,
+            val maxBytes: ByteCount,
         ) : NeverThis {
             override fun toString(): String = "TooLarge(${streamId.id}, $neededBytes, $maxBytes)"
         }

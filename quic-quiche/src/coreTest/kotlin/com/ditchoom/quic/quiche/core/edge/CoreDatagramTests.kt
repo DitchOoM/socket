@@ -4,7 +4,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicCloseException
@@ -58,7 +60,7 @@ class CoreDatagramTests {
         recordedBlocking {
             withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(server.port, loops = loops, options = on)
-                assertTrue(client.connection.datagramChannel().maxWritableSize > 0)
+                assertTrue(client.connection.datagramChannel().maxWritableSize > 0.bytes)
                 client.connection.close(QuicError.NoError)
             }
         }
@@ -74,7 +76,7 @@ class CoreDatagramTests {
                 val client = connectCore(server.port, loops = loops, options = on)
                 try {
                     val channel = client.connection.datagramChannel()
-                    assertTrue(channel.maxWritableSize > 0, "datagrams are negotiated")
+                    assertTrue(channel.maxWritableSize > 0.bytes, "datagrams are negotiated")
                     assertContentEquals(payloadOf(SERVER_FIRST, 0), receive(channel), "the server's own datagram reaches the client")
                     for (n in 0 until ECHOES) {
                         val sent = payloadOf(1 + n * 11 % 1_000, n)
@@ -96,7 +98,7 @@ class CoreDatagramTests {
                 val client = connectCore(server.port, loops = loops, options = on)
                 try {
                     val channel = client.connection.datagramChannel()
-                    val max = channel.maxWritableSize
+                    val max = channel.maxWritableSize.toIntOrThrow()
                     assertTrue(max > 0)
                     val refusal = assertFailsWith<QuicDatagramTooLarge> { send(channel, ByteArray(max + 1)) }
                     assertEquals(max + 1, refusal.size)
@@ -118,7 +120,7 @@ class CoreDatagramTests {
                 val client = connectCore(server.port, loops = loops, options = on)
                 try {
                     val channel = client.connection.datagramChannel()
-                    assertEquals(0, channel.maxWritableSize, "no datagram can be sent to this peer")
+                    assertEquals(0.bytes, channel.maxWritableSize, "no datagram can be sent to this peer")
                     val refusal = assertFailsWith<QuicDatagramRefused> { send(channel, ByteArray(4)) }
                     assertIs<DatagramRefusal.NotNegotiated>(refusal.refusal)
                     assertFailsWith<IllegalStateException> { send(channel, ByteArray(4)) }
@@ -135,7 +137,7 @@ class CoreDatagramTests {
                 val client = connectCore(server.port, loops = loops)
                 try {
                     val channel = client.connection.datagramChannel()
-                    assertEquals(0, channel.maxWritableSize)
+                    assertEquals(0.bytes, channel.maxWritableSize)
                     assertIs<DatagramRefusal.NotNegotiated>(assertFailsWith<QuicDatagramRefused> { send(channel, ByteArray(4)) }.refusal)
                     val receive = assertFailsWith<QuicDatagramRefused> { channel.receive() }
                     assertIs<DatagramRefusal.NotNegotiated>(receive.refusal)
@@ -246,7 +248,7 @@ class CoreDatagramTests {
         channel: ConnectedDatagramChannel,
         bytes: ByteArray,
     ) {
-        val buffer: PlatformBuffer = BufferFactory.network().allocate(maxOf(bytes.size, 1))
+        val buffer: PlatformBuffer = BufferFactory.network().allocate((maxOf(bytes.size, 1)).bytes)
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         try {

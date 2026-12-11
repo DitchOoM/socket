@@ -2,8 +2,10 @@ package com.ditchoom.tcp.nio
 
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.WriteShutdown
@@ -58,7 +60,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
     internal val ownReadBuffersAllocated: Long get() = readBufferSource.allocated
 
     override val readPolicy: Deadline get() = config.readPolicy
-    override val maxFrameBytes: Int get() = config.maxFrameBytes
+    override val maxFrameBytes: ByteCount get() = config.maxFrameBytes
     override val writePolicy: Deadline get() = config.writePolicy
 
     protected val isSocketInitialized: Boolean
@@ -107,7 +109,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
         var total = 0
         while (buffer.hasRemaining()) {
             val chunk = minOf(buffer.remaining(), WRITE_STAGING_CHUNK)
-            val staged = writeStaging.acquire(chunk)
+            val staged = writeStaging.acquire(chunk.bytes)
             val taken =
                 try {
                     val target = staged.unwrapFully() as BaseJvmBuffer
@@ -153,7 +155,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      * SO_RCVBUF. Each connection with a read outstanding pins its buffer, and SO_RCVBUF is the kernel's window, not a
      * read's size: 2 MB on a Pixel, where ART keeps direct buffers in the Java heap, ran 128 connections out of memory.
      */
-    internal val readChunk: Int get() = config.io.readBufferSize
+    internal val readChunk: Int get() = config.io.readBufferSize.toIntClamped()
 
     protected fun applySocketOptions(io: IoTuning) {
         for (option in io.options) {
@@ -163,8 +165,8 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
                 TcpOption.KeepAlive -> socket.setOption(StandardSocketOptions.SO_KEEPALIVE, true)
             }
         }
-        (io.receiveBuffer as? KernelBuffer.Bytes)?.let { socket.setOption(StandardSocketOptions.SO_RCVBUF, it.size) }
-        (io.sendBuffer as? KernelBuffer.Bytes)?.let { socket.setOption(StandardSocketOptions.SO_SNDBUF, it.size) }
+        (io.receiveBuffer as? KernelBuffer.Bytes)?.let { socket.setOption(StandardSocketOptions.SO_RCVBUF, it.size.toIntClamped()) }
+        (io.sendBuffer as? KernelBuffer.Bytes)?.let { socket.setOption(StandardSocketOptions.SO_SNDBUF, it.size.toIntClamped()) }
     }
 
     private sealed interface CloseState {

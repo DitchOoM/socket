@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -304,7 +305,7 @@ class ClosePointVirtualTests {
     private class Writer(
         private val stream: QuicByteStream,
     ) {
-        private val chunk: PlatformBuffer = BufferFactory.Default.allocate(CHUNK)
+        private val chunk: PlatformBuffer = BufferFactory.Default.allocate(CHUNK.bytes)
         var accepted = 0L
         var refusedAt = -1L
         var refusedAgainAt = -1L
@@ -361,7 +362,7 @@ class ClosePointVirtualTests {
     }
 
     private fun bytes(size: Int) =
-        BufferFactory.Default.allocate(size).apply {
+        BufferFactory.Default.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.echo
 
+import com.ditchoom.buffer.ByteCount
 import kotlin.time.Duration
 
 /** What the stream handed the probe for one exchange. */
@@ -87,23 +88,23 @@ public sealed interface EchoStep {
     public data class Reconnect(
         val end: SessionEnd,
         val seq: Int,
-        val owedBytes: Int,
+        val owedBytes: ByteCount,
     ) : EchoStep {
         public val line: String
             get() =
                 when (end) {
                     SessionEnd.StreamGone.PeerEndedStream ->
-                        "STREAM-ENDED-BY-PEER seq=$seq owed=${owedBytes}B — the peer stopped echoing; leaving scope to reconnect"
+                        "STREAM-ENDED-BY-PEER seq=$seq owed=${owedBytes.inWholeBytes}B — the peer stopped echoing; leaving scope to reconnect"
                     SessionEnd.StreamGone.PeerResetStream ->
-                        "STREAM-RESET-BY-PEER seq=$seq owed=${owedBytes}B — the peer aborted the stream; leaving scope to reconnect"
+                        "STREAM-RESET-BY-PEER seq=$seq owed=${owedBytes.inWholeBytes}B — the peer aborted the stream; leaving scope to reconnect"
                     is SessionEnd.StreamGone.WritesStalled ->
-                        "STREAM-WRITES-STALLED seq=$seq consecutiveTimeouts=${end.consecutiveTimeouts} owed=${owedBytes}B — " +
+                        "STREAM-WRITES-STALLED seq=$seq consecutiveTimeouts=${end.consecutiveTimeouts} owed=${owedBytes.inWholeBytes}B — " +
                             "the peer is not draining the stream; leaving scope to reconnect"
                     is SessionEnd.StreamGone.WriteTorn ->
-                        "STREAM-WRITE-TORN seq=$seq accepted=${end.accepted}B pending=${end.pending}B owed=${owedBytes}B — " +
+                        "STREAM-WRITE-TORN seq=$seq accepted=${end.accepted}B pending=${end.pending}B owed=${owedBytes.inWholeBytes}B — " +
                             "the deadline cut this record in half; leaving scope to reconnect"
                     SessionEnd.ConnectionDead, SessionEnd.WalkOver, SessionEnd.ScopeFailed ->
-                        "SESSION-ENDED seq=$seq owed=${owedBytes}B ended=${end.label} — the session had already ended; leaving scope"
+                        "SESSION-ENDED seq=$seq owed=${owedBytes.inWholeBytes}B ended=${end.label} — the session had already ended; leaving scope"
                 }
     }
 }
@@ -157,7 +158,7 @@ public class EchoSession(
         private set
 
     public val readDeadline: Duration get() = ledger.readDeadline
-    public val owedBytes: Int get() = ledger.owedBytes
+    public val owedBytes: ByteCount get() = ledger.owedBytes
 
     public fun sent(
         seq: Int,

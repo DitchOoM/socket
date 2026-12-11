@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.outcome.Failure
@@ -38,13 +39,13 @@ abstract class ScopedReads internal constructor() {
     /** Takes the turn and one whole frame: this, with its value [decoded]; the [Failure] why not; or [isNotNow]. */
     abstract fun <D> frameNow(
         decoder: D,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
     ): Any where D : Decoder<*>, D : FrameDetector
 
     /** After [frameNow] answered [isNotNow]: the same, waiting as [policy] allows. Never [isNotNow]. */
     abstract suspend fun <D> frameWaiting(
         decoder: D,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
         policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector
 

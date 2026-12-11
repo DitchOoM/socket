@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionMemory
@@ -66,7 +67,7 @@ internal class AddressTokenMemory(
         server: QuicSessionKey,
         token: ReadBuffer,
     ) {
-        val copy = BufferFactory.managed().allocate(token.remaining())
+        val copy = BufferFactory.managed().allocate(token.remaining().bytes)
         copy.write(token)
         copy.resetForRead()
         val entry = Entry.Held(copy, timeSource.markNow())

@@ -1,8 +1,10 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
@@ -70,7 +72,7 @@ class DatagramQueueCloseMemoryTests {
     }
 
     private fun datagram(size: Int): PlatformBuffer =
-        BufferFactory.network().allocate(size).apply {
+        BufferFactory.network().allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }
@@ -95,7 +97,7 @@ class DatagramQueueCloseMemoryTests {
         fun releaseLoopFree() = freeGate.countDown()
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
             if (armed.compareAndSet(1, 0)) {

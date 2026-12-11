@@ -4,8 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ManagedMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.network
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -33,7 +35,7 @@ class StreamCopyLeavesTheLimitTests {
     private fun race(gate: (PlatformBuffer, Pause) -> Gated) {
         val pause = Pause()
         val source = gate(heap(), pause)
-        val chunk = BufferFactory.network().allocate(BYTES.size)
+        val chunk = BufferFactory.network().allocate(BYTES.size.bytes)
         val failure = AtomicReference<Throwable>()
         val seen = AtomicInteger(-1)
         val copier =
@@ -112,7 +114,7 @@ class StreamCopyLeavesTheLimitTests {
         ManagedMemoryAccess by checkNotNull(inner.managedMemoryAccess)
 
     private fun heap(): PlatformBuffer =
-        BufferFactory.managed().allocate(BYTES.size).apply {
+        BufferFactory.managed().allocate(BYTES.size.bytes).apply {
             writeBytes(BYTES.toByteArray())
             resetForRead()
         }

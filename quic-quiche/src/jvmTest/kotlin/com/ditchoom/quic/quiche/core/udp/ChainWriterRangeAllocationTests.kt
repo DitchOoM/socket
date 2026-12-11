@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,8 +16,8 @@ import kotlin.test.assertEquals
 class ChainWriterRangeAllocationTests {
     @Test
     fun aRangeCopiedFromNativeMemoryAllocatesNothing() {
-        val open = BufferFactory.Default.allocate(ROOM)
-        val writer = ChainWriter(ROOM, { BufferFactory.Default.allocate(it) }, {})
+        val open = BufferFactory.Default.allocate(ROOM.bytes)
+        val writer = ChainWriter(ROOM, { BufferFactory.Default.allocate(it.bytes) }, {})
         val source = sourceOf(BufferFactory.Default)
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val self = Thread.currentThread().id // the JDK 17 lane has no threadId()
@@ -51,7 +52,7 @@ class ChainWriterRangeAllocationTests {
         const val PER_ROUND = 1_000
 
         fun sourceOf(memory: BufferFactory): ReadBuffer =
-            memory.allocate(OFFSET + LENGTH).apply {
+            memory.allocate((OFFSET + LENGTH).bytes).apply {
                 repeat(OFFSET + LENGTH) { writeByte(it.toByte()) }
                 resetForRead()
             }

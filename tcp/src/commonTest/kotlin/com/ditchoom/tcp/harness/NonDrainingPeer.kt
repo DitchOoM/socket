@@ -3,6 +3,8 @@ package com.ditchoom.tcp.harness
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.tcp.allocate
 import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.ClientSocket
@@ -93,7 +95,7 @@ class NonDrainingPeer private constructor(
         }
 
         /** Server-side config: a small receive buffer so the peer's window closes quickly. */
-        fun peerConfig(): TransportConfig = TransportConfig.Default.withIo(IoTuning.Default.withReceiveBuffer(SMALL_SOCKET_BUFFER))
+        fun peerConfig(): TransportConfig = TransportConfig.Default.withIo(IoTuning.Default.withReceiveBuffer(SMALL_SOCKET_BUFFER.bytes))
     }
 }
 
@@ -204,7 +206,7 @@ suspend fun ClientSocket.writeOutcome(
 
 /** A [PlatformBuffer] of [size] bytes, ready to be written (position 0, limit [size]). */
 private fun filledBuffer(size: Int): PlatformBuffer {
-    val buffer = BufferFactory.Default.allocate(size)
+    val buffer = BufferFactory.Default.allocate(size.bytes)
     buffer.writeBytes(ByteArray(size))
     buffer.resetForRead()
     return buffer

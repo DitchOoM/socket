@@ -2,6 +2,7 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.readString
 import com.ditchoom.http.Method
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety

@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.TransportConfig
 import java.lang.management.ManagementFactory
@@ -24,7 +25,9 @@ class SharedSeatReadsAllocationTest {
     }
 
     private fun bytesPerRound(source: ReadBufferSource): Long {
-        val size = TransportConfig.Default.io.readBufferSize
+        val size =
+            TransportConfig.Default.io.readBufferSize
+                .toIntClamped()
         val id = Thread.currentThread().threadId()
         repeat(WARM_UP) { round(source, size) }
         return List(ROUNDS) {
@@ -38,7 +41,7 @@ class SharedSeatReadsAllocationTest {
         source: ReadBufferSource,
         size: Int,
     ) {
-        repeat(TAKES) { source.acquire(size).freeNativeMemory() }
+        repeat(TAKES) { source.acquire(size.bytes).freeNativeMemory() }
     }
 
     private companion object {

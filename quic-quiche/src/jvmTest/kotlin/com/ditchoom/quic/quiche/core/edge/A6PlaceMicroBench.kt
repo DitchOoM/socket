@@ -1,12 +1,15 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import java.io.File
@@ -103,7 +106,7 @@ class A6PlaceMicroBench {
         /** The bytes one cycle of the values takes on the wire. */
         val wire: Long =
             all.sumOf { value ->
-                val heap = BufferFactory.managed().allocate(1 shl 20)
+                val heap = BufferFactory.managed().allocate((1 shl 20).bytes)
                 encoder.encode(heap, value, EncodeContext.Empty)
                 heap.position().toLong()
             }
@@ -156,7 +159,7 @@ class A6PlaceMicroBench {
                 } else {
                     4
                 }
-            return if (stated) WireSize.exact(head + size) else WireSize.Unknown
+            return if (stated) WireSize.exact((head + size).bytes) else WireSize.atLeast(ByteCount.ZERO)
         }
     }
 
@@ -169,7 +172,7 @@ class A6PlaceMicroBench {
         ) {
             val start = buffer.position()
             buffer.writeInt(0)
-            buffer.writeString(value as String, Charset.UTF8)
+            buffer.writeString(value as String)
             val end = buffer.position()
             buffer.position(start)
             buffer.writeInt(end - start - Int.SIZE_BYTES)
@@ -179,7 +182,7 @@ class A6PlaceMicroBench {
         override fun wireSize(
             value: Any,
             context: EncodeContext,
-        ): WireSize = WireSize.Unknown
+        ): WireSize = WireSize.atLeast(ByteCount.ZERO)
     }
 
     private companion object {

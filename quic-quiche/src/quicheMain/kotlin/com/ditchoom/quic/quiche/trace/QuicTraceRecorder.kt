@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.trace
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
@@ -195,9 +196,9 @@ internal class QuicTraceRecorder(
         val tracePath = path?.toTracePath()
         record(
             if (out) {
-                TraceEvent.DgramOut(t, len, tracePath, hex)
+                TraceEvent.DgramOut(t, len.bytes, tracePath, hex)
             } else {
-                TraceEvent.DgramIn(t, len, tracePath, hex)
+                TraceEvent.DgramIn(t, len.bytes, tracePath, hex)
             },
         )
     }
@@ -220,11 +221,11 @@ internal class QuicTraceRecorder(
             maxRtt = maxRtt,
             rttvar = rttvar,
             cwnd = cwnd,
-            sentBytes = sentBytes,
-            recvBytes = recvBytes,
-            lostBytes = lostBytes,
-            streamRetransBytes = streamRetransBytes,
-            pmtu = pmtu,
+            sentBytes = sentBytes.bytes,
+            recvBytes = recvBytes.bytes,
+            lostBytes = lostBytes.bytes,
+            streamRetransBytes = streamRetransBytes.bytes,
+            pmtu = pmtu.bytes,
             deliveryRate = deliveryRate,
         )
 

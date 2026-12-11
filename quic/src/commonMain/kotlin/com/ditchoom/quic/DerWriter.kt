@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.trust.PeerCertificateException
 import com.ditchoom.quic.trust.PeerCertificateFailure
 import kotlin.time.Instant
@@ -49,7 +50,7 @@ internal abstract class Der {
 
     /** Encode into a new buffer from [factory], returned ready to read. */
     fun encode(factory: BufferFactory): PlatformBuffer {
-        val out = factory.allocate(encodedLength)
+        val out = factory.allocate(encodedLength.bytes)
         writeTo(out)
         out.resetForRead()
         return out
@@ -241,7 +242,7 @@ private const val SIX_BITS = 0x3F
     val end = "-----END $label-----\n"
     val base64Chars = (der.remaining() + 2) / 3 * 4
     val lines = (base64Chars + PEM_LINE_CHARS - 1) / PEM_LINE_CHARS
-    val out = factory.allocate(begin.length + base64Chars + lines + end.length)
+    val out = factory.allocate((begin.length + base64Chars + lines + end.length).bytes)
     begin.forEach { out.writeByte(it.code.toByte()) }
     var column = 0
 

@@ -1,5 +1,7 @@
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.ByteCount
+
 /** A TCP socket option [IoTuning] can turn on. */
 enum class TcpOption {
     /** TCP_NODELAY: Nagle's algorithm off. */
@@ -20,6 +22,6 @@ sealed interface KernelBuffer {
     /** Set to [size] bytes; the kernel may round or cap it. */
     @ConsistentCopyVisibility
     data class Bytes internal constructor(
-        val size: Int,
+        val size: ByteCount,
     ) : KernelBuffer
 }

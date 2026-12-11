@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QlogDeclaration
@@ -38,7 +39,7 @@ class TraceRingTests {
     @Test
     fun aDatagramIsRecordedByItsHeaderNotItsPayload() {
         val ring = TraceRing("t")
-        ring.sink.emit(TraceEvent.DgramOut(5.milliseconds, 1200, null, "ab".repeat(1200)))
+        ring.sink.emit(TraceEvent.DgramOut(5.milliseconds, 1200.bytes, null, "ab".repeat(1200)))
         val line = ring.snapshot().single()
         assertTrue(line.contains("DGRAM_OUT 1200"), line)
         assertTrue(line.length < 100, "payload hex must not bury the report: ${line.length}")

@@ -2,6 +2,7 @@ package com.ditchoom.transport.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
@@ -45,7 +46,7 @@ abstract class LeaseModel {
 
 class LeaseTableModel : LeaseModel() {
     private val table = LeaseTable(firstSlots = 2)
-    private val bytes = Array<ReadBuffer>(IDS) { BufferFactory.managed().allocate(1) }
+    private val bytes = Array<ReadBuffer>(IDS) { BufferFactory.managed().allocate(1.bytes) }
     private val lent = AtomicLongArray(IDS)
     private val ended = AtomicLongArray(IDS)
 

@@ -2,6 +2,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.buffer.readString
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -200,7 +201,7 @@ internal abstract class ScopedUnreadTests(
         runTest {
             val chunk = "x".repeat(CHUNK)
             var most = 0
-            repeat(DEFAULT_MAX_FRAME_BYTES / CHUNK + 4) { rig.send(chunk) }
+            repeat(DEFAULT_MAX_FRAME_BYTES.toIntClamped() / CHUNK + 4) { rig.send(chunk) }
             val end =
                 assertIs<End.Overrun>(
                     link.readEach {

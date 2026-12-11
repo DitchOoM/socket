@@ -90,11 +90,6 @@ internal class ChainLinks(
         return LinkPlacement.Kept
     }
 
-    /** Pool memory for a run the writer encodes aside, given back with [giveBack]. */
-    fun aside(size: Int): PlatformBuffer = fresh(size)
-
-    fun giveBack(chunk: PlatformBuffer) = release(chunk)
-
     fun startedIn(): ChainStart = start
 
     fun count(): Int = count

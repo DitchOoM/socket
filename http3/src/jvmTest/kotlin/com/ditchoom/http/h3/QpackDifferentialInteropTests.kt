@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3FuzzGenerators.SeededEntropy
@@ -47,7 +48,7 @@ class QpackDifferentialInteropTests {
     // ---- byte/hex plumbing --------------------------------------------------------------------------
 
     private fun bufferOf(bytes: ByteArray): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b)
         buf.resetForRead()
         return buf
@@ -146,12 +147,12 @@ class QpackDifferentialInteropTests {
         streamId: Long,
     ) {
         val instructions = mutableListOf<QpackEncoderInstruction>()
-        val encoder = QpackEncoderDriver(capacity, blocked) { instructions += it }
-        if (capacity > 0) encoder.setCapacity(capacity)
+        val encoder = QpackEncoderDriver(capacity.bytes, blocked) { instructions += it }
+        if (capacity > 0) encoder.setCapacity(capacity.bytes)
         val section = encoder.encodeSection(fields, Http3StreamId(streamId), pool())
 
         // Serialize the encoder-stream instructions (Set Capacity + inserts) into ls-qpack's wire format.
-        val encStream = BufferFactory.Default.allocate(65_536)
+        val encStream = BufferFactory.Default.allocate(65_536.bytes)
         for (instr in instructions) QpackEncoderInstructionCodec.encode(encStream, instr)
         encStream.resetForRead()
 

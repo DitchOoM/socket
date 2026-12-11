@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -149,7 +150,7 @@ class HandlerAllocationTests {
                     val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
                     val stream = client.connection.openStream()
                     val payload =
-                        BufferFactory.network().allocate(ECHO_BYTES).apply {
+                        BufferFactory.network().allocate(ECHO_BYTES.bytes).apply {
                             repeat(ECHO_BYTES) { writeByte(it.toByte()) }
                             resetForRead()
                         }
@@ -204,7 +205,7 @@ class HandlerAllocationTests {
             val handled = AtomicLong()
             withCoreServer(config = workers, onConnection = { connection -> onConnection(connection, handled) }) { server ->
                 val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
-                val payload = BufferFactory.network().allocate(1).apply { writeByte(1) }
+                val payload = BufferFactory.network().allocate(1.bytes).apply { writeByte(1) }
 
                 suspend fun oneStream() {
                     val target = handled.get() + 1

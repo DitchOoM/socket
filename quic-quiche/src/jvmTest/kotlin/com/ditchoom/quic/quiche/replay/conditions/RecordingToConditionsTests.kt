@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -36,18 +37,18 @@ class RecordingToConditionsTests {
     private fun sent(
         at: Duration,
         n: Int,
-    ) = TraceEvent.DgramOut(at, 40, path, "aa%04x".format(n))
+    ) = TraceEvent.DgramOut(at, 40.bytes, path, "aa%04x".format(n))
 
     private fun received(
         at: Duration,
         n: Int,
-    ) = TraceEvent.DgramIn(at, 40, path, "bb%04x".format(n))
+    ) = TraceEvent.DgramIn(at, 40.bytes, path, "bb%04x".format(n))
 
     /** A recording holding a datagram whose bytes were overwritten is refused as that condition, naming the record. */
     @Test
     fun aRecordingWithAnOverwrittenPayloadIsRefusedAsThatCondition() =
         recordedBlocking {
-            val gone = TraceEvent.DgramOverwritten(300.milliseconds, TraceDirection.In, 40, path)
+            val gone = TraceEvent.DgramOverwritten(300.milliseconds, TraceDirection.In, 40.bytes, path)
             val events = listOf(TraceEvent.Net(0.milliseconds, up(wifi)), sent(0.milliseconds, 0), sent(250.milliseconds, 1), gone)
             val refused = assertIs<Converted.Refused>(RecordingToConditions.convert("overwritten", "test", events))
             assertEquals(gone, assertIs<Refusal.PayloadOverwritten>(refused.why).record)
@@ -104,8 +105,8 @@ class RecordingToConditionsTests {
         for (n in 0 until 100) {
             val at = (n * 100).milliseconds
             ours += sent(at, n)
-            if (n % 10 != 0) peer += TraceEvent.DgramIn(at + 20.milliseconds, 40, path, "aa%04x".format(n))
-            peer += TraceEvent.DgramOut(at + 25.milliseconds, 40, path, "bb%04x".format(n))
+            if (n % 10 != 0) peer += TraceEvent.DgramIn(at + 20.milliseconds, 40.bytes, path, "aa%04x".format(n))
+            peer += TraceEvent.DgramOut(at + 25.milliseconds, 40.bytes, path, "bb%04x".format(n))
             if (n % 5 != 0) ours += received(at + 45.milliseconds, n)
         }
 

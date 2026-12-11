@@ -1,5 +1,6 @@
 package com.ditchoom.transport.trace
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.BlockReason
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.MonitorCapability
@@ -26,7 +27,7 @@ internal fun encodeTraceLine(event: TraceEvent): String =
         when (event) {
             is TraceEvent.DgramOut -> {
                 append("DGRAM_OUT ")
-                append(event.len)
+                append(event.len.inWholeBytes)
                 append(' ')
                 append(encodeTracePath(event.path))
                 append(' ')
@@ -34,7 +35,7 @@ internal fun encodeTraceLine(event: TraceEvent): String =
             }
             is TraceEvent.DgramIn -> {
                 append("DGRAM_IN ")
-                append(event.len)
+                append(event.len.inWholeBytes)
                 append(' ')
                 append(encodeTracePath(event.path))
                 append(' ')
@@ -47,7 +48,7 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                         TraceDirection.Out -> "DGRAM_OUT_OVERWRITTEN "
                     },
                 )
-                append(event.len)
+                append(event.len.inWholeBytes)
                 append(' ')
                 append(encodeTracePath(event.path))
             }
@@ -71,7 +72,7 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append("STREAM_LOSS ")
                 append(event.streamId)
                 append(' ')
-                append(event.bytes)
+                append(event.bytes.inWholeBytes)
                 append(' ')
                 append(event.cause)
             }
@@ -102,11 +103,11 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append(s.maxRtt.inWholeNanoseconds).append(' ')
                 append(s.rttvar.inWholeNanoseconds).append(' ')
                 append(s.cwnd).append(' ')
-                append(s.sentBytes).append(' ')
-                append(s.recvBytes).append(' ')
-                append(s.lostBytes).append(' ')
-                append(s.streamRetransBytes).append(' ')
-                append(s.pmtu).append(' ')
+                append(s.sentBytes.inWholeBytes).append(' ')
+                append(s.recvBytes.inWholeBytes).append(' ')
+                append(s.lostBytes.inWholeBytes).append(' ')
+                append(s.streamRetransBytes.inWholeBytes).append(' ')
+                append(s.pmtu.inWholeBytes).append(' ')
                 append(s.deliveryRate)
             }
             is TraceEvent.Migration -> {
@@ -163,7 +164,7 @@ internal fun encodeTraceLine(event: TraceEvent): String =
             }
             is TraceEvent.HandOff -> {
                 append("HANDOFF ")
-                append(event.len).append(' ')
+                append(event.len.inWholeBytes).append(' ')
                 append(event.outcome).append(' ')
                 append(event.heldFor.inWholeNanoseconds).append(' ')
                 append(event.tag)
@@ -219,8 +220,10 @@ internal fun decodeTraceLine(line: String): TraceEvent {
     return when (eventName) {
         "DGRAM_OUT", "DGRAM_IN" -> {
             val (lenStr, pathStr, hex) = fields.split(' ', limit = 3)
-            val len = lenStr.toInt()
-            require(hex.length == len * 2) { "DGRAM payload hex length ${hex.length} != 2*len ($len): $line" }
+            val len = lenStr.toLong().bytes
+            require(
+                hex.length.toLong() == len.inWholeBytes * 2,
+            ) { "DGRAM payload hex length ${hex.length} != 2*len (${len.inWholeBytes}): $line" }
             val path = decodeTracePath(pathStr)
             if (eventName == "DGRAM_OUT") {
                 TraceEvent.DgramOut(at, len, path, hex)
@@ -233,7 +236,7 @@ internal fun decodeTraceLine(line: String): TraceEvent {
         "DGRAM_IN_OVERWRITTEN", "DGRAM_OUT_OVERWRITTEN" -> {
             val (lenStr, pathStr) = fields.split(' ', limit = 2)
             val direction = if (eventName == "DGRAM_IN_OVERWRITTEN") TraceDirection.In else TraceDirection.Out
-            TraceEvent.DgramOverwritten(at, direction, lenStr.toInt(), decodeTracePath(pathStr))
+            TraceEvent.DgramOverwritten(at, direction, lenStr.toLong().bytes, decodeTracePath(pathStr))
         }
         "STATE" -> {
             val sp = fields.indexOf(' ')
@@ -250,7 +253,7 @@ internal fun decodeTraceLine(line: String): TraceEvent {
         "STREAM_LOSS" -> {
             val f = fields.split(' ')
             require(f.size == 3) { "STREAM_LOSS expects 3 fields, got ${f.size}: $line" }
-            TraceEvent.StreamLoss(at, streamId = f[0].toLong(), bytes = f[1].toInt(), cause = f[2])
+            TraceEvent.StreamLoss(at, streamId = f[0].toLong(), bytes = f[1].toLong().bytes, cause = f[2])
         }
         "ERROR" -> {
             val sp = fields.indexOf(' ')
@@ -289,11 +292,11 @@ internal fun decodeTraceLine(line: String): TraceEvent {
                     maxRtt = f[9].toLong().nanoseconds,
                     rttvar = f[10].toLong().nanoseconds,
                     cwnd = f[11].toLong(),
-                    sentBytes = f[12].toLong(),
-                    recvBytes = f[13].toLong(),
-                    lostBytes = f[14].toLong(),
-                    streamRetransBytes = f[15].toLong(),
-                    pmtu = f[16].toLong(),
+                    sentBytes = f[12].toLong().bytes,
+                    recvBytes = f[13].toLong().bytes,
+                    lostBytes = f[14].toLong().bytes,
+                    streamRetransBytes = f[15].toLong().bytes,
+                    pmtu = f[16].toLong().bytes,
                     deliveryRate = f[17].toLong(),
                 ),
             )
@@ -343,7 +346,7 @@ internal fun decodeTraceLine(line: String): TraceEvent {
         "HANDOFF" -> {
             val f = fields.split(' ')
             require(f.size == 4) { "HANDOFF expects 4 fields, got ${f.size}: $line" }
-            TraceEvent.HandOff(at, f[0].toInt(), f[1], f[2].toLong().nanoseconds, f[3])
+            TraceEvent.HandOff(at, f[0].toLong().bytes, f[1], f[2].toLong().nanoseconds, f[3])
         }
         "SEND_GATE" -> {
             val f = fields.split(' ')

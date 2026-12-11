@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.netctrl
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.EncodeContext
@@ -26,10 +27,9 @@ object NetCtrlFraming {
     ) {
         val context = EncodeContext.Empty
         val capacity =
-            encoder.wireSize(message, context).fold(
-                { ws -> ws },
-                { BACK_PATCH_FALLBACK_SIZE },
-            )
+            encoder.wireSize(message, context).let { ws ->
+                if (ws.isExact) ws.min else BACK_PATCH_FALLBACK_SIZE.bytes
+            }
         val buf = BufferFactory.Default.allocate(capacity)
         encoder.encode(buf, message, context)
         buf.resetForRead()

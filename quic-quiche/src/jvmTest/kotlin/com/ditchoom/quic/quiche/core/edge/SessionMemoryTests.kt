@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -125,7 +126,7 @@ class SessionMemoryTests {
     }
 
     private fun ticket(n: Int): QuicSessionTicket {
-        val bytes = BufferFactory.managed().allocate(4)
+        val bytes = BufferFactory.managed().allocate(4.bytes)
         bytes.writeInt(n)
         bytes.resetForRead()
         return QuicSessionTicket.restore(bytes, ApplicationProtocol("test"))

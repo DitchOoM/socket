@@ -1,5 +1,6 @@
 package com.ditchoom.benchmark
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import kotlinx.coroutines.runBlocking
 import kotlin.system.exitProcess
@@ -21,7 +22,7 @@ fun main(args: Array<String>) {
         QuicLoopback().use { loopback ->
             runBlocking {
                 val stream = loopback.client.openBenchStream()
-                val request = loopback.client.bufferFactory.allocate(SIZE)
+                val request = loopback.client.bufferFactory.allocate(SIZE.bytes)
                 try {
                     request.writeByte(ECHO_MARKER)
                     repeat(SIZE - 1) { request.writeByte('r'.code.toByte()) }

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.ResponseEvents
@@ -68,8 +69,8 @@ class FlowCreditTest {
         streamWindow: Int,
         streams: Int = 100,
     ) = H2Settings.Default
-        .withStreamWindow(streamWindow)
-        .withConnectionWindow(65_535)
+        .withStreamWindow(streamWindow.bytes)
+        .withConnectionWindow(65_535.bytes)
         .withMaxConcurrentStreams(streams)
 
     @Test

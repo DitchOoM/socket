@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.quiche.MAX_CERT_CAPACITY
 import com.ditchoom.quic.quiche.MAX_CHAIN_LENGTH
@@ -26,7 +27,7 @@ class KeptChainTests {
     fun aKeptChainIsReadAndFreedOnceWhenLetGo() {
         val kept = KeptChain()
         kept.keep(PeerChain.Copied(listOf(certificate(LEAF))))
-        assertEquals(LEAF, kept.copy(PeerCertPosition.InChain(0), BufferFactory.deterministic().allocate(LEAF), LEAF))
+        assertEquals(LEAF, kept.copy(PeerCertPosition.InChain(0), BufferFactory.deterministic().allocate(LEAF.bytes), LEAF))
         kept.letGo()
         kept.letGo()
         assertEquals(listOf(1), factory.edgeBuffers().map { it.frees.get() }, "freed once, however often let go")
@@ -59,7 +60,7 @@ class KeptChainTests {
             rejectionOf(kept(PeerChain.Incomplete(ChainGap.TooLong, LeafPart.Absent))),
         )
         assertEquals<ServerCertificateRejection>(
-            ServerCertificateRejection.CertificateTooLarge(MAX_CERT_CAPACITY + 1, MAX_CERT_CAPACITY),
+            ServerCertificateRejection.CertificateTooLarge((MAX_CERT_CAPACITY + 1).bytes, MAX_CERT_CAPACITY.bytes),
             rejectionOf(kept(PeerChain.Incomplete(ChainGap.TooLarge(MAX_CERT_CAPACITY + 1), LeafPart.Absent))),
         )
         assertEquals(
@@ -72,11 +73,11 @@ class KeptChainTests {
 
     private fun rejectionOf(kept: KeptChain): ServerCertificateRejection =
         assertFailsWith<ServerCertificateRejectedException> {
-            kept.copy(PeerCertPosition.InChain(0), BufferFactory.deterministic().allocate(LEAF), LEAF)
+            kept.copy(PeerCertPosition.InChain(0), BufferFactory.deterministic().allocate(LEAF.bytes), LEAF)
         }.rejection
 
     /** A certificate of [size] bytes, from a core frame of the counting factory, so its frees are counted. */
-    private fun certificate(size: Int) = factory.allocate(size)
+    private fun certificate(size: Int) = factory.allocate(size.bytes)
 
     private companion object {
         const val LEAF = 64

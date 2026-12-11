@@ -1,9 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
@@ -82,7 +84,7 @@ class CoreListenerEarlyOfferTests {
                                 val (send, receive) = assertIs<QuicStream>(incoming)
                                 receive.markReplaySafe()
                                 val payload = StringBuilder()
-                                receive.seam.readEach { payload.append(it.readString(it.remaining(), Charset.UTF8)) }
+                                receive.seam.readEach { payload.append(it.readString(it.remaining())) }
                                 handled.send(receive.origin)
                                 send.seam.write(text("ack:$payload"), SendEnd.Finish)
                             }
@@ -170,7 +172,7 @@ class CoreListenerEarlyOfferTests {
     private suspend fun QuicByteStream.readToEnd(): String {
         val sb = StringBuilder()
         while (true) {
-            when (val chunk = read(STEP) { it.readString(it.remaining(), Charset.UTF8) }) {
+            when (val chunk = read(STEP) { it.readString(it.remaining()) }) {
                 is ScopedReadResult.Data -> sb.append(chunk.value)
                 ScopedReadResult.End, ScopedReadResult.Reset -> return sb.toString()
             }
@@ -178,8 +180,8 @@ class CoreListenerEarlyOfferTests {
     }
 
     private fun text(payload: String): ReadBuffer {
-        val out = BufferFactory.deterministic().allocate(payload.length)
-        out.writeString(payload, Charset.UTF8)
+        val out = BufferFactory.deterministic().allocate(payload.length.bytes)
+        out.writeString(payload)
         out.resetForRead()
         return out
     }

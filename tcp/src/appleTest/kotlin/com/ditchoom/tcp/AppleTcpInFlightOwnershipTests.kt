@@ -2,6 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
@@ -28,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class AppleTcpInFlightOwnershipTests {
     private fun bytesOf(text: String): com.ditchoom.buffer.ReadBuffer {
-        val b = BufferFactory.Default.allocate(text.length)
+        val b = BufferFactory.Default.allocate(text.length.bytes)
         b.writeBytes(text.encodeToByteArray())
         b.resetForRead()
         return b
@@ -90,7 +93,7 @@ class AppleTcpInFlightOwnershipTests {
             val peer = accepted.await()
 
             val size = 64 * 1024 * 1024
-            val big = BufferFactory.Default.allocate(size)
+            val big = BufferFactory.Default.allocate(size.bytes)
             big.position(size)
             big.resetForRead()
             val writer = launch(Dispatchers.Default) { client.write(big, Duration.INFINITE) }
@@ -139,7 +142,7 @@ class AppleTcpInFlightOwnershipTests {
                 val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                 client.open(server.port(), "127.0.0.1")
                 val size = 16 * 1024 * 1024
-                val buf = BufferFactory.Default.allocate(size)
+                val buf = BufferFactory.Default.allocate(size.bytes)
                 buf.position(size)
                 buf.resetForRead()
                 client.write(buf, 30.seconds)

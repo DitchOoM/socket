@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.PathKey
@@ -57,7 +58,7 @@ internal class PeerMemory private constructor(
 
     companion object {
         fun of(factory: BufferFactory): PeerMemoryTake =
-            when (val taken = NativeBytes.of(factory.allocate(MAX_ALPN))) {
+            when (val taken = NativeBytes.of(factory.allocate(MAX_ALPN.bytes))) {
                 is Addressed.Native -> PeerMemoryTake.Taken(PeerMemory(taken.bytes))
                 is Addressed.NotAddressable -> PeerMemoryTake.NotNative
             }

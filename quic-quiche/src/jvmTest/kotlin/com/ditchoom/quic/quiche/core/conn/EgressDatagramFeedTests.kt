@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey
@@ -108,7 +109,7 @@ class EgressDatagramFeedTests {
         val counts = ConnCounts()
         val rule = DatagramRule.On(1, AgeBound.Unbounded, 16, Overflow.RefuseNew, AgeBound.Unbounded)
         val sender = rule.sender(q, BufferFactory.network(), { Nanos(0) }, counts).also { it.readRoom() }
-        val payload = BufferFactory.network().allocate(PAYLOAD)
+        val payload = BufferFactory.network().allocate(PAYLOAD.bytes)
         repeat(queued) {
             payload.position(0)
             sender.queue.offer(payload, PAYLOAD)

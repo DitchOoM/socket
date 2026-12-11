@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
@@ -70,7 +71,7 @@ class CoreDispatcherTests {
     }
 
     private suspend fun echo(stream: QuicStream) {
-        val buffer = BufferFactory.network().allocate(64 * 1024)
+        val buffer = BufferFactory.network().allocate((64 * 1024).bytes)
         while (true) {
             val more =
                 stream.receive.seam
@@ -94,7 +95,7 @@ class CoreDispatcherTests {
     private suspend fun QuicConnection.open(): QuicStream = openStream().getOrElse { fail("$it") }
 
     private fun bytes(size: Int): PlatformBuffer =
-        BufferFactory.network().allocate(size).apply {
+        BufferFactory.network().allocate(size.bytes).apply {
             repeat(size) { writeByte(1) }
             resetForRead()
         }

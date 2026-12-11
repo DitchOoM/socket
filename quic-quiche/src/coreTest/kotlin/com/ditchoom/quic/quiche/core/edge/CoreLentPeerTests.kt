@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -59,7 +60,7 @@ class CoreLentPeerTests {
             try {
                 val lent = lentClient(shared.quic, listener.port, loops)
                 stranger.send(
-                    BufferFactory.network().allocate(STRANGER).apply {
+                    BufferFactory.network().allocate(STRANGER.bytes).apply {
                         writeByte(0x40)
                         repeat(STRANGER - 1) { writeByte(0) }
                         resetForRead()

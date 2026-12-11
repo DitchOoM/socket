@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.runHttp3Client
@@ -107,7 +108,7 @@ class Http3BufferReturnTests {
             )
         val config = TransportConfig.Default
         withTimeoutOrNull(500.milliseconds) {
-            serveHttp3(QuicLink(connection, config), config, 0, Http3ReplaySafety.SafeMethods) {
+            serveHttp3(QuicLink(connection, config), config, 0.bytes, Http3ReplaySafety.SafeMethods) {
                 try {
                     request.readFullBody().freeIfNeeded()
                     response.send(200)

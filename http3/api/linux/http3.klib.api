@@ -313,13 +313,13 @@ sealed interface com.ditchoom.http.h3.webtransport/HeaderDue { // com.ditchoom.h
 
 sealed interface com.ditchoom.http.h3.webtransport/MaxPayload { // com.ditchoom.http.h3.webtransport/MaxPayload|null[0]
     final class Known : com.ditchoom.http.h3.webtransport/MaxPayload { // com.ditchoom.http.h3.webtransport/MaxPayload.Known|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.http.h3.webtransport/MaxPayload.Known.<init>|<init>(kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3.webtransport/MaxPayload.Known.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
         final val bytes // com.ditchoom.http.h3.webtransport/MaxPayload.Known.bytes|{}bytes[0]
-            final fun <get-bytes>(): kotlin/Int // com.ditchoom.http.h3.webtransport/MaxPayload.Known.bytes.<get-bytes>|<get-bytes>(){}[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/MaxPayload.Known.bytes.<get-bytes>|<get-bytes>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.http.h3.webtransport/MaxPayload.Known.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.http.h3.webtransport/MaxPayload.Known // com.ditchoom.http.h3.webtransport/MaxPayload.Known.copy|copy(kotlin.Int){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/MaxPayload.Known.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3.webtransport/MaxPayload.Known // com.ditchoom.http.h3.webtransport/MaxPayload.Known.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/MaxPayload.Known.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/MaxPayload.Known.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/MaxPayload.Known.toString|toString(){}[0]
@@ -395,16 +395,16 @@ sealed interface com.ditchoom.http.h3.webtransport/SessionState { // com.ditchoo
 
 sealed interface com.ditchoom.http.h3.webtransport/WebTransportAbort { // com.ditchoom.http.h3.webtransport/WebTransportAbort|null[0]
     final class CapsuleTooLarge : com.ditchoom.http.h3.webtransport/WebTransportAbort { // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge|null[0]
-        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
         final val maxBytes // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.maxBytes|{}maxBytes[0]
-            final fun <get-maxBytes>(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.maxBytes.<get-maxBytes>|<get-maxBytes>(){}[0]
+            final fun <get-maxBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.maxBytes.<get-maxBytes>|<get-maxBytes>(){}[0]
         final val neededBytes // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.neededBytes|{}neededBytes[0]
-            final fun <get-neededBytes>(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.neededBytes.<get-neededBytes>|<get-neededBytes>(){}[0]
+            final fun <get-neededBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.neededBytes.<get-neededBytes>|<get-neededBytes>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.component1|component1(){}[0]
-        final fun component2(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.component2|component2(){}[0]
-        final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.copy|copy(kotlin.Int;kotlin.Int){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.component2|component2(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportAbort.CapsuleTooLarge.toString|toString(){}[0]
@@ -464,13 +464,13 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportCloseOf { // com.
     }
 
     final class ReasonTooLong : com.ditchoom.http.h3.webtransport/WebTransportCloseOf { // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong.<init>|<init>(kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
         final val bytes // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong.bytes|{}bytes[0]
-            final fun <get-bytes>(): kotlin/Long // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong.bytes.<get-bytes>|<get-bytes>(){}[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong.bytes.<get-bytes>|<get-bytes>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong.copy|copy(kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportCloseOf.ReasonTooLong.toString|toString(){}[0]
@@ -833,16 +833,16 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportLife { // com.dit
 
 sealed interface com.ditchoom.http.h3.webtransport/WebTransportNeverThis { // com.ditchoom.http.h3.webtransport/WebTransportNeverThis|null[0]
     final class TooLarge : com.ditchoom.http.h3.webtransport/WebTransportDatagramSend.NotSent, com.ditchoom.http.h3.webtransport/WebTransportNeverThis, com.ditchoom.http.h3.webtransport/WebTransportSend.NotSent, com.ditchoom.http.h3.webtransport/WebTransportWrite.NotWritten { // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge|null[0]
-        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
         final val maxBytes // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.maxBytes|{}maxBytes[0]
-            final fun <get-maxBytes>(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.maxBytes.<get-maxBytes>|<get-maxBytes>(){}[0]
+            final fun <get-maxBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.maxBytes.<get-maxBytes>|<get-maxBytes>(){}[0]
         final val neededBytes // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.neededBytes|{}neededBytes[0]
-            final fun <get-neededBytes>(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.neededBytes.<get-neededBytes>|<get-neededBytes>(){}[0]
+            final fun <get-neededBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.neededBytes.<get-neededBytes>|<get-neededBytes>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.component1|component1(){}[0]
-        final fun component2(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.component2|component2(){}[0]
-        final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.copy|copy(kotlin.Int;kotlin.Int){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.component2|component2(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportNeverThis.TooLarge.toString|toString(){}[0]
@@ -1249,26 +1249,26 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportUse { // com.ditc
 
 sealed interface com.ditchoom.http.h3.webtransport/WebTransportViolation { // com.ditchoom.http.h3.webtransport/WebTransportViolation|null[0]
     final class CapsuleTruncated : com.ditchoom.http.h3.webtransport/WebTransportViolation { // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated.<init>|<init>(kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
         final val bytes // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated.bytes|{}bytes[0]
-            final fun <get-bytes>(): kotlin/Long // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated.bytes.<get-bytes>|<get-bytes>(){}[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated.bytes.<get-bytes>|<get-bytes>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated.copy|copy(kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportViolation.CapsuleTruncated.toString|toString(){}[0]
     }
 
     final class CloseTooShort : com.ditchoom.http.h3.webtransport/WebTransportViolation { // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.<init>|<init>(kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
         final val bytes // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.bytes|{}bytes[0]
-            final fun <get-bytes>(): kotlin/Long // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.bytes.<get-bytes>|<get-bytes>(){}[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.bytes.<get-bytes>|<get-bytes>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.copy|copy(kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.toString|toString(){}[0]
@@ -1301,13 +1301,13 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportViolation { // co
     }
 
     final class ReasonTooLong : com.ditchoom.http.h3.webtransport/WebTransportViolation { // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong.<init>|<init>(kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
         final val bytes // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong.bytes|{}bytes[0]
-            final fun <get-bytes>(): kotlin/Long // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong.bytes.<get-bytes>|<get-bytes>(){}[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong.bytes.<get-bytes>|<get-bytes>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong.copy|copy(kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong.toString|toString(){}[0]
@@ -1567,19 +1567,19 @@ sealed interface com.ditchoom.http.h3/Http3TransportFailure { // com.ditchoom.ht
 
     sealed interface NeverThis : com.ditchoom.http.h3/Http3TransportFailure { // com.ditchoom.http.h3/Http3TransportFailure.NeverThis|null[0]
         final class TooLarge : com.ditchoom.http.h3/Http3TransportFailure.NeverThis { // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge|null[0]
-            constructor <init>(com.ditchoom.http.h3/Http3StreamId, kotlin/Int, kotlin/Int) // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.<init>|<init>(com.ditchoom.http.h3.Http3StreamId;kotlin.Int;kotlin.Int){}[0]
+            constructor <init>(com.ditchoom.http.h3/Http3StreamId, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.<init>|<init>(com.ditchoom.http.h3.Http3StreamId;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
             final val maxBytes // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.maxBytes|{}maxBytes[0]
-                final fun <get-maxBytes>(): kotlin/Int // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.maxBytes.<get-maxBytes>|<get-maxBytes>(){}[0]
+                final fun <get-maxBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.maxBytes.<get-maxBytes>|<get-maxBytes>(){}[0]
             final val neededBytes // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.neededBytes|{}neededBytes[0]
-                final fun <get-neededBytes>(): kotlin/Int // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.neededBytes.<get-neededBytes>|<get-neededBytes>(){}[0]
+                final fun <get-neededBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.neededBytes.<get-neededBytes>|<get-neededBytes>(){}[0]
             final val streamId // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.streamId|{}streamId[0]
                 final fun <get-streamId>(): com.ditchoom.http.h3/Http3StreamId // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.streamId.<get-streamId>|<get-streamId>(){}[0]
 
             final fun component1(): com.ditchoom.http.h3/Http3StreamId // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.component1|component1(){}[0]
-            final fun component2(): kotlin/Int // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.component2|component2(){}[0]
-            final fun component3(): kotlin/Int // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.component3|component3(){}[0]
-            final fun copy(com.ditchoom.http.h3/Http3StreamId = ..., kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.copy|copy(com.ditchoom.http.h3.Http3StreamId;kotlin.Int;kotlin.Int){}[0]
+            final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.component2|component2(){}[0]
+            final fun component3(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.component3|component3(){}[0]
+            final fun copy(com.ditchoom.http.h3/Http3StreamId = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.copy|copy(com.ditchoom.http.h3.Http3StreamId;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3TransportFailure.NeverThis.TooLarge.toString|toString(){}[0]
@@ -1743,18 +1743,18 @@ sealed interface com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/H
     }
 
     final class FrameOverReadBound : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound|null[0]
-        constructor <init>(kotlin/Long, kotlin/Int) // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.<init>|<init>(kotlin.Long;kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
         final val boundBytes // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.boundBytes|{}boundBytes[0]
-            final fun <get-boundBytes>(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.boundBytes.<get-boundBytes>|<get-boundBytes>(){}[0]
+            final fun <get-boundBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.boundBytes.<get-boundBytes>|<get-boundBytes>(){}[0]
         final val declaredBytes // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.declaredBytes|{}declaredBytes[0]
-            final fun <get-declaredBytes>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.declaredBytes.<get-declaredBytes>|<get-declaredBytes>(){}[0]
+            final fun <get-declaredBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.declaredBytes.<get-declaredBytes>|<get-declaredBytes>(){}[0]
         final val errorCode // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.component1|component1(){}[0]
-        final fun component2(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.component2|component2(){}[0]
-        final fun copy(kotlin/Long = ..., kotlin/Int = ...): com.ditchoom.http.h3/Http3Violation.FrameOverReadBound // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.copy|copy(kotlin.Long;kotlin.Int){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.component2|component2(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3/Http3Violation.FrameOverReadBound // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
         final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.describe|describe(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.FrameOverReadBound.hashCode|hashCode(){}[0]
@@ -1762,15 +1762,15 @@ sealed interface com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/H
     }
 
     final class FrameTruncatedAtEnd : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.<init>|<init>(kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
         final val errorCode // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
         final val trailingBytes // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.trailingBytes|{}trailingBytes[0]
-            final fun <get-trailingBytes>(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.trailingBytes.<get-trailingBytes>|<get-trailingBytes>(){}[0]
+            final fun <get-trailingBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.trailingBytes.<get-trailingBytes>|<get-trailingBytes>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.copy|copy(kotlin.Int){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.describe|describe(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.FrameTruncatedAtEnd.hashCode|hashCode(){}[0]
@@ -1969,18 +1969,18 @@ sealed interface com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/H
     }
 
     final class QpackInsertExceedsCapacity : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity|null[0]
-        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
         final val capacity // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.capacity|{}capacity[0]
-            final fun <get-capacity>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.capacity.<get-capacity>|<get-capacity>(){}[0]
+            final fun <get-capacity>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.capacity.<get-capacity>|<get-capacity>(){}[0]
         final val entrySize // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.entrySize|{}entrySize[0]
-            final fun <get-entrySize>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.entrySize.<get-entrySize>|<get-entrySize>(){}[0]
+            final fun <get-entrySize>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.entrySize.<get-entrySize>|<get-entrySize>(){}[0]
         final val errorCode // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.component1|component1(){}[0]
-        final fun component2(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.component2|component2(){}[0]
-        final fun copy(kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.copy|copy(kotlin.Long;kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.component2|component2(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
         final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.describe|describe(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.QpackInsertExceedsCapacity.hashCode|hashCode(){}[0]
@@ -2598,7 +2598,7 @@ final class com.ditchoom.http.h3.client/Http3Settings { // com.ditchoom.http.h3.
     final val qpackBlockedStreams // com.ditchoom.http.h3.client/Http3Settings.qpackBlockedStreams|{}qpackBlockedStreams[0]
         final fun <get-qpackBlockedStreams>(): kotlin/Long // com.ditchoom.http.h3.client/Http3Settings.qpackBlockedStreams.<get-qpackBlockedStreams>|<get-qpackBlockedStreams>(){}[0]
     final val qpackMaxTableCapacity // com.ditchoom.http.h3.client/Http3Settings.qpackMaxTableCapacity|{}qpackMaxTableCapacity[0]
-        final fun <get-qpackMaxTableCapacity>(): kotlin/Long // com.ditchoom.http.h3.client/Http3Settings.qpackMaxTableCapacity.<get-qpackMaxTableCapacity>|<get-qpackMaxTableCapacity>(){}[0]
+        final fun <get-qpackMaxTableCapacity>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.client/Http3Settings.qpackMaxTableCapacity.<get-qpackMaxTableCapacity>|<get-qpackMaxTableCapacity>(){}[0]
     final val wtMaxSessions // com.ditchoom.http.h3.client/Http3Settings.wtMaxSessions|{}wtMaxSessions[0]
         final fun <get-wtMaxSessions>(): kotlin/Long // com.ditchoom.http.h3.client/Http3Settings.wtMaxSessions.<get-wtMaxSessions>|<get-wtMaxSessions>(){}[0]
 
@@ -2762,7 +2762,7 @@ final class com.ditchoom.http.h3.webtransport/WebTransportClose { // com.ditchoo
     final val reason // com.ditchoom.http.h3.webtransport/WebTransportClose.reason|{}reason[0]
         final fun <get-reason>(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportClose.reason.<get-reason>|<get-reason>(){}[0]
     final val reasonBytes // com.ditchoom.http.h3.webtransport/WebTransportClose.reasonBytes|{}reasonBytes[0]
-        final fun <get-reasonBytes>(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportClose.reasonBytes.<get-reasonBytes>|<get-reasonBytes>(){}[0]
+        final fun <get-reasonBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportClose.reasonBytes.<get-reasonBytes>|<get-reasonBytes>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportClose.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportClose.hashCode|hashCode(){}[0]
@@ -2961,12 +2961,12 @@ final class com.ditchoom.http.h3/DatagramQueueBound { // com.ditchoom.http.h3/Da
 }
 
 final class com.ditchoom.http.h3/Http3FrameHeadValue { // com.ditchoom.http.h3/Http3FrameHeadValue|null[0]
-    constructor <init>(kotlin/Long, kotlin/Long, kotlin/Int) // com.ditchoom.http.h3/Http3FrameHeadValue.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Int){}[0]
+    constructor <init>(kotlin/Long, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3/Http3FrameHeadValue.<init>|<init>(kotlin.Long;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
     final val headerBytes // com.ditchoom.http.h3/Http3FrameHeadValue.headerBytes|{}headerBytes[0]
-        final fun <get-headerBytes>(): kotlin/Int // com.ditchoom.http.h3/Http3FrameHeadValue.headerBytes.<get-headerBytes>|<get-headerBytes>(){}[0]
+        final fun <get-headerBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3FrameHeadValue.headerBytes.<get-headerBytes>|<get-headerBytes>(){}[0]
     final val length // com.ditchoom.http.h3/Http3FrameHeadValue.length|{}length[0]
-        final fun <get-length>(): kotlin/Long // com.ditchoom.http.h3/Http3FrameHeadValue.length.<get-length>|<get-length>(){}[0]
+        final fun <get-length>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3FrameHeadValue.length.<get-length>|<get-length>(){}[0]
     final val type // com.ditchoom.http.h3/Http3FrameHeadValue.type|{}type[0]
         final fun <get-type>(): kotlin/Long // com.ditchoom.http.h3/Http3FrameHeadValue.type.<get-type>|<get-type>(){}[0]
 }
@@ -3030,7 +3030,7 @@ final class com.ditchoom.http.h3/QpackEncodedSection { // com.ditchoom.http.h3/Q
 }
 
 final class com.ditchoom.http.h3/QpackEncoder { // com.ditchoom.http.h3/QpackEncoder|null[0]
-    constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.http.h3/QpackEncoder.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount, kotlin/Long) // com.ditchoom.http.h3/QpackEncoder.<init>|<init>(com.ditchoom.buffer.ByteCount;kotlin.Long){}[0]
 
     final val insertCount // com.ditchoom.http.h3/QpackEncoder.insertCount|{}insertCount[0]
         final fun <get-insertCount>(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackEncoder.insertCount.<get-insertCount>|<get-insertCount>(){}[0]
@@ -3043,7 +3043,7 @@ final class com.ditchoom.http.h3/QpackEncoder { // com.ditchoom.http.h3/QpackEnc
     final fun firstUnsent(): com.ditchoom.http.h3/QpackEncoderInstruction // com.ditchoom.http.h3/QpackEncoder.firstUnsent|firstUnsent(){}[0]
     final fun hasUnsent(): kotlin/Boolean // com.ditchoom.http.h3/QpackEncoder.hasUnsent|hasUnsent(){}[0]
     final fun receive(com.ditchoom.http.h3/QpackDecoderInstruction) // com.ditchoom.http.h3/QpackEncoder.receive|receive(com.ditchoom.http.h3.QpackDecoderInstruction){}[0]
-    final fun setCapacity(kotlin/Long) // com.ditchoom.http.h3/QpackEncoder.setCapacity|setCapacity(kotlin.Long){}[0]
+    final fun setCapacity(com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3/QpackEncoder.setCapacity|setCapacity(com.ditchoom.buffer.ByteCount){}[0]
     final inline fun sendInstructions(kotlin/Function1<com.ditchoom.http.h3/QpackEncoderInstruction, kotlin/Unit>) // com.ditchoom.http.h3/QpackEncoder.sendInstructions|sendInstructions(kotlin.Function1<com.ditchoom.http.h3.QpackEncoderInstruction,kotlin.Unit>){}[0]
 }
 
@@ -3489,18 +3489,18 @@ final object com.ditchoom.http.h3/Http3Fault { // com.ditchoom.http.h3/Http3Faul
     }
 
     final class FieldSectionExceedsPeerLimit : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit|null[0]
-        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
         final val errorCode // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
         final val limitBytes // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.limitBytes|{}limitBytes[0]
-            final fun <get-limitBytes>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.limitBytes.<get-limitBytes>|<get-limitBytes>(){}[0]
+            final fun <get-limitBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.limitBytes.<get-limitBytes>|<get-limitBytes>(){}[0]
         final val sizeBytes // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.sizeBytes|{}sizeBytes[0]
-            final fun <get-sizeBytes>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.sizeBytes.<get-sizeBytes>|<get-sizeBytes>(){}[0]
+            final fun <get-sizeBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.sizeBytes.<get-sizeBytes>|<get-sizeBytes>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.component1|component1(){}[0]
-        final fun component2(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.component2|component2(){}[0]
-        final fun copy(kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.copy|copy(kotlin.Long;kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.component2|component2(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
         final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.describe|describe(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Fault.FieldSectionExceedsPeerLimit.hashCode|hashCode(){}[0]
@@ -3508,15 +3508,15 @@ final object com.ditchoom.http.h3/Http3Fault { // com.ditchoom.http.h3/Http3Faul
     }
 
     final class FieldSectionTooLarge : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.<init>|<init>(kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
         final val errorCode // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
         final val limitBytes // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.limitBytes|{}limitBytes[0]
-            final fun <get-limitBytes>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.limitBytes.<get-limitBytes>|<get-limitBytes>(){}[0]
+            final fun <get-limitBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.limitBytes.<get-limitBytes>|<get-limitBytes>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.copy|copy(kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.describe|describe(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Fault.FieldSectionTooLarge.hashCode|hashCode(){}[0]
@@ -3675,75 +3675,80 @@ final object com.ditchoom.http.h3/Http3FrameCancelPushCodec : com.ditchoom.buffe
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3Frame.CancelPush // com.ditchoom.http.h3/Http3FrameCancelPushCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.http.h3/Http3Frame.CancelPush, com.ditchoom.buffer.codec/EncodeContext, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3FrameCancelPushCodec.encode|encode(com.ditchoom.http.h3.Http3Frame.CancelPush;com.ditchoom.buffer.codec.EncodeContext;com.ditchoom.buffer.BufferFactory){}[0]
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Frame.CancelPush, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FrameCancelPushCodec.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Frame.CancelPush;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/Http3FrameCancelPushCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FrameCancelPushCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/Http3FrameCodec : com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FrameCodec|null[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3Frame // com.ditchoom.http.h3/Http3FrameCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.http.h3/Http3Frame, com.ditchoom.buffer.codec/EncodeContext, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3FrameCodec.encode|encode(com.ditchoom.http.h3.Http3Frame;com.ditchoom.buffer.codec.EncodeContext;com.ditchoom.buffer.BufferFactory){}[0]
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Frame, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FrameCodec.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Frame;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/Http3FrameCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FrameCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/Http3FrameDataCodec : com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FrameDataCodec|null[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3Frame.Data // com.ditchoom.http.h3/Http3FrameDataCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.http.h3/Http3Frame.Data, com.ditchoom.buffer.codec/EncodeContext, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3FrameDataCodec.encode|encode(com.ditchoom.http.h3.Http3Frame.Data;com.ditchoom.buffer.codec.EncodeContext;com.ditchoom.buffer.BufferFactory){}[0]
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Frame.Data, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FrameDataCodec.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Frame.Data;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/Http3FrameDataCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FrameDataCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/Http3FrameGoAwayCodec : com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FrameGoAwayCodec|null[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3Frame.GoAway // com.ditchoom.http.h3/Http3FrameGoAwayCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.http.h3/Http3Frame.GoAway, com.ditchoom.buffer.codec/EncodeContext, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3FrameGoAwayCodec.encode|encode(com.ditchoom.http.h3.Http3Frame.GoAway;com.ditchoom.buffer.codec.EncodeContext;com.ditchoom.buffer.BufferFactory){}[0]
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Frame.GoAway, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FrameGoAwayCodec.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Frame.GoAway;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/Http3FrameGoAwayCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FrameGoAwayCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/Http3FrameHead : com.ditchoom.buffer.codec/Decoder<com.ditchoom.http.h3/Http3FrameHeadValue>, com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FrameHead|null[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3FrameHeadValue // com.ditchoom.http.h3/Http3FrameHead.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/Http3FrameHead.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FrameHead.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/Http3FrameHeadersCodec : com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FrameHeadersCodec|null[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3Frame.Headers // com.ditchoom.http.h3/Http3FrameHeadersCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.http.h3/Http3Frame.Headers, com.ditchoom.buffer.codec/EncodeContext, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3FrameHeadersCodec.encode|encode(com.ditchoom.http.h3.Http3Frame.Headers;com.ditchoom.buffer.codec.EncodeContext;com.ditchoom.buffer.BufferFactory){}[0]
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Frame.Headers, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FrameHeadersCodec.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Frame.Headers;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/Http3FrameHeadersCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FrameHeadersCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/Http3FrameMaxPushIdCodec : com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FrameMaxPushIdCodec|null[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3Frame.MaxPushId // com.ditchoom.http.h3/Http3FrameMaxPushIdCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.http.h3/Http3Frame.MaxPushId, com.ditchoom.buffer.codec/EncodeContext, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3FrameMaxPushIdCodec.encode|encode(com.ditchoom.http.h3.Http3Frame.MaxPushId;com.ditchoom.buffer.codec.EncodeContext;com.ditchoom.buffer.BufferFactory){}[0]
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Frame.MaxPushId, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FrameMaxPushIdCodec.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Frame.MaxPushId;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/Http3FrameMaxPushIdCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FrameMaxPushIdCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/Http3FramePushPromiseCodec : com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FramePushPromiseCodec|null[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3Frame.PushPromise // com.ditchoom.http.h3/Http3FramePushPromiseCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.http.h3/Http3Frame.PushPromise, com.ditchoom.buffer.codec/EncodeContext, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3FramePushPromiseCodec.encode|encode(com.ditchoom.http.h3.Http3Frame.PushPromise;com.ditchoom.buffer.codec.EncodeContext;com.ditchoom.buffer.BufferFactory){}[0]
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Frame.PushPromise, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FramePushPromiseCodec.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Frame.PushPromise;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/Http3FramePushPromiseCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FramePushPromiseCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/Http3FrameSettingsCodec : com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FrameSettingsCodec|null[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3Frame.Settings // com.ditchoom.http.h3/Http3FrameSettingsCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.http.h3/Http3Frame.Settings, com.ditchoom.buffer.codec/EncodeContext, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/Http3FrameSettingsCodec.encode|encode(com.ditchoom.http.h3.Http3Frame.Settings;com.ditchoom.buffer.codec.EncodeContext;com.ditchoom.buffer.BufferFactory){}[0]
     final fun encodeInto(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Frame.Settings, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FrameSettingsCodec.encodeInto|encodeInto(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Frame.Settings;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/Http3FrameSettingsCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FrameSettingsCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
 }
 
-final object com.ditchoom.http.h3/Http3FrameTypeCodec : com.ditchoom.buffer.codec/Codec<com.ditchoom.http.h3/Http3FrameType> { // com.ditchoom.http.h3/Http3FrameTypeCodec|null[0]
+final object com.ditchoom.http.h3/Http3FrameTypeCodec : com.ditchoom.buffer.codec/Codec<com.ditchoom.http.h3/Http3FrameType>, com.ditchoom.buffer.codec/FrameDetector { // com.ditchoom.http.h3/Http3FrameTypeCodec|null[0]
+    final val wireSize // com.ditchoom.http.h3/Http3FrameTypeCodec.wireSize|{}wireSize[0]
+        final fun <get-wireSize>(): com.ditchoom.buffer.codec/WireSize // com.ditchoom.http.h3/Http3FrameTypeCodec.wireSize.<get-wireSize>|<get-wireSize>(){}[0]
+
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3FrameType // com.ditchoom.http.h3/Http3FrameTypeCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3FrameType, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3FrameTypeCodec.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3FrameType;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/Http3FrameTypeCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/Http3FrameTypeCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
     final fun sizeHint(com.ditchoom.http.h3/Http3FrameType, com.ditchoom.buffer.codec/EncodeContext): kotlin/Int // com.ditchoom.http.h3/Http3FrameTypeCodec.sizeHint|sizeHint(com.ditchoom.http.h3.Http3FrameType;com.ditchoom.buffer.codec.EncodeContext){}[0]
     final fun wireSize(com.ditchoom.http.h3/Http3FrameType, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.http.h3/Http3FrameTypeCodec.wireSize|wireSize(com.ditchoom.http.h3.Http3FrameType;com.ditchoom.buffer.codec.EncodeContext){}[0]
 }
 
 final object com.ditchoom.http.h3/Http3SettingCodec : com.ditchoom.buffer.codec/Codec<com.ditchoom.http.h3/Http3Setting> { // com.ditchoom.http.h3/Http3SettingCodec|null[0]
+    final val wireSize // com.ditchoom.http.h3/Http3SettingCodec.wireSize|{}wireSize[0]
+        final fun <get-wireSize>(): com.ditchoom.buffer.codec/WireSize // com.ditchoom.http.h3/Http3SettingCodec.wireSize.<get-wireSize>|<get-wireSize>(){}[0]
+
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.http.h3/Http3Setting // com.ditchoom.http.h3/Http3SettingCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/Http3Setting, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/Http3SettingCodec.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.Http3Setting;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/Http3SettingCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
     final fun sizeHint(com.ditchoom.http.h3/Http3Setting, com.ditchoom.buffer.codec/EncodeContext): kotlin/Int // com.ditchoom.http.h3/Http3SettingCodec.sizeHint|sizeHint(com.ditchoom.http.h3.Http3Setting;com.ditchoom.buffer.codec.EncodeContext){}[0]
     final fun wireSize(com.ditchoom.http.h3/Http3Setting, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.http.h3/Http3SettingCodec.wireSize|wireSize(com.ditchoom.http.h3.Http3Setting;com.ditchoom.buffer.codec.EncodeContext){}[0]
 }
@@ -3790,7 +3795,7 @@ final object com.ditchoom.http.h3/Http3StreamType { // com.ditchoom.http.h3/Http
 final object com.ditchoom.http.h3/QpackDecoderInstructionCodec { // com.ditchoom.http.h3/QpackDecoderInstructionCodec|null[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer): com.ditchoom.http.h3/QpackDecoderInstruction // com.ditchoom.http.h3/QpackDecoderInstructionCodec.decode|decode(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/QpackDecoderInstruction) // com.ditchoom.http.h3/QpackDecoderInstructionCodec.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.QpackDecoderInstruction){}[0]
-    final fun peekLength(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/QpackDecoderInstructionCodec.peekLength|peekLength(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun peekLength(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/QpackDecoderInstructionCodec.peekLength|peekLength(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/QpackDecoderInstructionEncoder : com.ditchoom.buffer.codec/Encoder<com.ditchoom.http.h3/QpackDecoderInstruction> { // com.ditchoom.http.h3/QpackDecoderInstructionEncoder|null[0]
@@ -3801,8 +3806,8 @@ final object com.ditchoom.http.h3/QpackDecoderInstructionEncoder : com.ditchoom.
 final object com.ditchoom.http.h3/QpackEncoderInstructionCodec { // com.ditchoom.http.h3/QpackEncoderInstructionCodec|null[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.pool/BufferPool?): com.ditchoom.http.h3/QpackEncoderInstruction // com.ditchoom.http.h3/QpackEncoderInstructionCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.pool.BufferPool?){}[0]
     final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/QpackEncoderInstruction) // com.ditchoom.http.h3/QpackEncoderInstructionCodec.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.QpackEncoderInstruction){}[0]
-    final fun peekLength(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/QpackEncoderInstructionCodec.peekLength|peekLength(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
-    final fun peekLength(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/QpackEncoderInstructionCodec.peekLength|peekLength(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int;kotlin.Int){}[0]
+    final fun peekLength(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/QpackEncoderInstructionCodec.peekLength|peekLength(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
+    final fun peekLength(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/QpackEncoderInstructionCodec.peekLength|peekLength(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/QpackEncoderInstructionEncoder : com.ditchoom.buffer.codec/Encoder<com.ditchoom.http.h3/QpackEncoderInstruction> { // com.ditchoom.http.h3/QpackEncoderInstructionEncoder|null[0]
@@ -3811,10 +3816,12 @@ final object com.ditchoom.http.h3/QpackEncoderInstructionEncoder : com.ditchoom.
 }
 
 final object com.ditchoom.http.h3/QpackFieldSectionCodec : com.ditchoom.buffer.codec/Codec<kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField>> { // com.ditchoom.http.h3/QpackFieldSectionCodec|null[0]
+    final val wireSize // com.ditchoom.http.h3/QpackFieldSectionCodec.wireSize|{}wireSize[0]
+        final fun <get-wireSize>(): com.ditchoom.buffer.codec/WireSize // com.ditchoom.http.h3/QpackFieldSectionCodec.wireSize.<get-wireSize>|<get-wireSize>(){}[0]
+
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField> // com.ditchoom.http.h3/QpackFieldSectionCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
-    final fun decodeReceived(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.pool/BufferPool, kotlin/Long): kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField> // com.ditchoom.http.h3/QpackFieldSectionCodec.decodeReceived|decodeReceived(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.pool.BufferPool;kotlin.Long){}[0]
+    final fun decodeReceived(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.pool/BufferPool, com.ditchoom.buffer/ByteCount): kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField> // com.ditchoom.http.h3/QpackFieldSectionCodec.decodeReceived|decodeReceived(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.pool.BufferPool;com.ditchoom.buffer.ByteCount){}[0]
     final fun encode(com.ditchoom.buffer/WriteBuffer, kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField>, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/QpackFieldSectionCodec.encode|encode(com.ditchoom.buffer.WriteBuffer;kotlin.collections.List<com.ditchoom.http.h3.QpackHeaderField>;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/QpackFieldSectionCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
     final fun wireSize(kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField>, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.http.h3/QpackFieldSectionCodec.wireSize|wireSize(kotlin.collections.List<com.ditchoom.http.h3.QpackHeaderField>;com.ditchoom.buffer.codec.EncodeContext){}[0]
 }
 
@@ -3833,13 +3840,15 @@ final object com.ditchoom.http.h3/VarIntCodec : com.ditchoom.buffer.codec/Variab
     final const val MAX_VALUE // com.ditchoom.http.h3/VarIntCodec.MAX_VALUE|{}MAX_VALUE[0]
         final fun <get-MAX_VALUE>(): kotlin/Long // com.ditchoom.http.h3/VarIntCodec.MAX_VALUE.<get-MAX_VALUE>|<get-MAX_VALUE>(){}[0]
 
+    final val wireSize // com.ditchoom.http.h3/VarIntCodec.wireSize|{}wireSize[0]
+        final fun <get-wireSize>(): com.ditchoom.buffer.codec/WireSize // com.ditchoom.http.h3/VarIntCodec.wireSize.<get-wireSize>|<get-wireSize>(){}[0]
+
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): kotlin/Long // com.ditchoom.http.h3/VarIntCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.buffer/WriteBuffer, kotlin/Long, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/VarIntCodec.encode|encode(com.ditchoom.buffer.WriteBuffer;kotlin.Long;com.ditchoom.buffer.codec.EncodeContext){}[0]
     final fun encodedLength(kotlin/Long): kotlin/Int // com.ditchoom.http.h3/VarIntCodec.encodedLength|encodedLength(kotlin.Long){}[0]
+    final fun frameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/VarIntCodec.frameSize|frameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
     final fun lengthFromPrefix(kotlin/Int): kotlin/Int // com.ditchoom.http.h3/VarIntCodec.lengthFromPrefix|lengthFromPrefix(kotlin.Int){}[0]
-    final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/VarIntCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
-    final fun peekValue(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/VarLenPeek<kotlin/Long> // com.ditchoom.http.h3/VarIntCodec.peekValue|peekValue(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
-    final fun wireSize(kotlin/Long, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.http.h3/VarIntCodec.wireSize|wireSize(kotlin.Long;com.ditchoom.buffer.codec.EncodeContext){}[0]
+    final fun peekInteger(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekedInteger // com.ditchoom.http.h3/VarIntCodec.peekInteger|peekInteger(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
 }
 
 final const val com.ditchoom.http.h3/DEFAULT_MAX_FIELD_SECTION_SIZE // com.ditchoom.http.h3/DEFAULT_MAX_FIELD_SECTION_SIZE|{}DEFAULT_MAX_FIELD_SECTION_SIZE[0]
@@ -3858,13 +3867,13 @@ final fun <#A: kotlin/Any?> com.ditchoom.http.h3.webtransport/headerFirst(com.di
 final fun com.ditchoom.http.h3/isMalformedInput(kotlin/Throwable): kotlin/Boolean // com.ditchoom.http.h3/isMalformedInput|isMalformedInput(kotlin.Throwable){}[0]
 final fun com.ditchoom.http.h3/qpackEntrySize(kotlin/String, kotlin/String): kotlin/Long // com.ditchoom.http.h3/qpackEntrySize|qpackEntrySize(kotlin.String;kotlin.String){}[0]
 final inline fun (com.ditchoom.http.h3.webtransport/WebTransportSessionCore).com.ditchoom.http.h3.webtransport/endOr(kotlin/Function0<com.ditchoom.http.h3.webtransport/WebTransportSessionEnd>): com.ditchoom.http.h3.webtransport/WebTransportSessionEnd // com.ditchoom.http.h3.webtransport/endOr|endOr@com.ditchoom.http.h3.webtransport.WebTransportSessionCore(kotlin.Function0<com.ditchoom.http.h3.webtransport.WebTransportSessionEnd>){}[0]
-final inline fun com.ditchoom.http.h3/headSize(kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Int>): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/headSize|headSize(kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
+final inline fun com.ditchoom.http.h3/headSize(kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Int>): com.ditchoom.buffer.codec/FrameSize // com.ditchoom.http.h3/headSize|headSize(kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
 final inline fun com.ditchoom.http.h3/varIntAt(kotlin/Int, kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Long // com.ditchoom.http.h3/varIntAt|varIntAt(kotlin.Int;kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
-final suspend fun (com.ditchoom.quic/QuicConnection).com.ditchoom.http.h3.server/serveHttp3(com.ditchoom.transport/TransportConfig = ..., kotlin/Long = ..., com.ditchoom.http.h3/Http3ReplaySafety = ..., com.ditchoom.http.h3.webtransport/WebTransportUse = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.webtransport/WebTransportOffer, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, kotlin/Unit>): com.ditchoom.quic/QuicConnectionEnd // com.ditchoom.http.h3.server/serveHttp3|serveHttp3@com.ditchoom.quic.QuicConnection(com.ditchoom.transport.TransportConfig;kotlin.Long;com.ditchoom.http.h3.Http3ReplaySafety;com.ditchoom.http.h3.webtransport.WebTransportUse;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.webtransport.WebTransportOffer,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,kotlin.Unit>){}[0]
+final suspend fun (com.ditchoom.quic/QuicConnection).com.ditchoom.http.h3.server/serveHttp3(com.ditchoom.transport/TransportConfig = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.http.h3/Http3ReplaySafety = ..., com.ditchoom.http.h3.webtransport/WebTransportUse = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.webtransport/WebTransportOffer, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, kotlin/Unit>): com.ditchoom.quic/QuicConnectionEnd // com.ditchoom.http.h3.server/serveHttp3|serveHttp3@com.ditchoom.quic.QuicConnection(com.ditchoom.transport.TransportConfig;com.ditchoom.buffer.ByteCount;com.ditchoom.http.h3.Http3ReplaySafety;com.ditchoom.http.h3.webtransport.WebTransportUse;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.webtransport.WebTransportOffer,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,kotlin.Unit>){}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicConnection).com.ditchoom.http.h3.client/withHttp3(com.ditchoom.transport/TransportConfig = ..., kotlin/Long = ..., com.ditchoom.http.h3.webtransport/WebTransportUse = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.client/Http3Connection, #A>): #A // com.ditchoom.http.h3.client/withHttp3|withHttp3@com.ditchoom.quic.QuicConnection(com.ditchoom.transport.TransportConfig;kotlin.Long;com.ditchoom.http.h3.webtransport.WebTransportUse;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.client.Http3Connection,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.http.h3.client/withHttp3Connection(com.ditchoom.quic/QuicEngine, kotlin/String, kotlin/Int = ..., com.ditchoom.quic/QuicOptions = ..., com.ditchoom.transport/TransportConfig = ..., kotlin/Long = ..., com.ditchoom.http.h3.webtransport/WebTransportUse = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.client/Http3Connection, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.h3.client/withHttp3Connection|withHttp3Connection(com.ditchoom.quic.QuicEngine;kotlin.String;kotlin.Int;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig;kotlin.Long;com.ditchoom.http.h3.webtransport.WebTransportUse;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.client.Http3Connection,0:0>){0§<kotlin.Any?>}[0]
-final suspend fun <#A: kotlin/Any?> com.ditchoom.http.h3.server/withHttp3Server(com.ditchoom.quic/QuicEngine, kotlin/Int = ..., com.ditchoom.quic.trust/PeerCertificate, kotlin/String = ..., com.ditchoom.quic/QuicOptions = ..., com.ditchoom.transport/TransportConfig = ..., kotlin/Long = ..., com.ditchoom.http.h3/Http3ReplaySafety = ..., com.ditchoom.http.h3.webtransport/WebTransportUse = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.webtransport/WebTransportOffer, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3Server, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.h3.server/withHttp3Server|withHttp3Server(com.ditchoom.quic.QuicEngine;kotlin.Int;com.ditchoom.quic.trust.PeerCertificate;kotlin.String;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig;kotlin.Long;com.ditchoom.http.h3.Http3ReplaySafety;com.ditchoom.http.h3.webtransport.WebTransportUse;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.webtransport.WebTransportOffer,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3Server,0:0>){0§<kotlin.Any?>}[0]
-final suspend fun <#A: kotlin/Any?> com.ditchoom.http.h3.server/withHttp3Server(com.ditchoom.quic/QuicEngine, kotlin/Int = ..., com.ditchoom.quic/QuicTlsConfig, kotlin/String = ..., com.ditchoom.quic/QuicOptions = ..., com.ditchoom.transport/TransportConfig = ..., kotlin/Long = ..., com.ditchoom.http.h3/Http3ReplaySafety = ..., com.ditchoom.http.h3.webtransport/WebTransportUse = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.webtransport/WebTransportOffer, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3Server, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.h3.server/withHttp3Server|withHttp3Server(com.ditchoom.quic.QuicEngine;kotlin.Int;com.ditchoom.quic.QuicTlsConfig;kotlin.String;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig;kotlin.Long;com.ditchoom.http.h3.Http3ReplaySafety;com.ditchoom.http.h3.webtransport.WebTransportUse;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.webtransport.WebTransportOffer,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3Server,0:0>){0§<kotlin.Any?>}[0]
-final suspend inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.http.h3.webtransport/WebTransportReceiveStream).com.ditchoom.http.h3.webtransport/receive(com.ditchoom.buffer.codec/Decoder<#A>, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int, com.ditchoom.transport/Deadline = ..., kotlin/Function1<#A, #B>): com.ditchoom.http.h3.webtransport/WebTransportRead<#B> // com.ditchoom.http.h3.webtransport/receive|receive@com.ditchoom.http.h3.webtransport.WebTransportReceiveStream(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int;com.ditchoom.transport.Deadline;kotlin.Function1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.http.h3.server/withHttp3Server(com.ditchoom.quic/QuicEngine, kotlin/Int = ..., com.ditchoom.quic.trust/PeerCertificate, kotlin/String = ..., com.ditchoom.quic/QuicOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.http.h3/Http3ReplaySafety = ..., com.ditchoom.http.h3.webtransport/WebTransportUse = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.webtransport/WebTransportOffer, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3Server, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.h3.server/withHttp3Server|withHttp3Server(com.ditchoom.quic.QuicEngine;kotlin.Int;com.ditchoom.quic.trust.PeerCertificate;kotlin.String;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.buffer.ByteCount;com.ditchoom.http.h3.Http3ReplaySafety;com.ditchoom.http.h3.webtransport.WebTransportUse;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.webtransport.WebTransportOffer,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3Server,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.http.h3.server/withHttp3Server(com.ditchoom.quic/QuicEngine, kotlin/Int = ..., com.ditchoom.quic/QuicTlsConfig, kotlin/String = ..., com.ditchoom.quic/QuicOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.http.h3/Http3ReplaySafety = ..., com.ditchoom.http.h3.webtransport/WebTransportUse = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.webtransport/WebTransportOffer, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3Server, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.h3.server/withHttp3Server|withHttp3Server(com.ditchoom.quic.QuicEngine;kotlin.Int;com.ditchoom.quic.QuicTlsConfig;kotlin.String;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.buffer.ByteCount;com.ditchoom.http.h3.Http3ReplaySafety;com.ditchoom.http.h3.webtransport.WebTransportUse;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.webtransport.WebTransportOffer,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3Server,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.http.h3.webtransport/WebTransportReceiveStream).com.ditchoom.http.h3.webtransport/receive(#B, com.ditchoom.buffer/ByteCount, com.ditchoom.transport/Deadline = ...): com.ditchoom.http.h3.webtransport/WebTransportRead<#A> // com.ditchoom.http.h3.webtransport/receive|receive@com.ditchoom.http.h3.webtransport.WebTransportReceiveStream(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.Deadline){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
+final suspend inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.http.h3.webtransport/WebTransportReceiveStream).com.ditchoom.http.h3.webtransport/receive(com.ditchoom.buffer.codec/Decoder<#A>, com.ditchoom.buffer.codec/FrameDetector, com.ditchoom.buffer/ByteCount, com.ditchoom.transport/Deadline = ..., kotlin/Function1<#A, #B>): com.ditchoom.http.h3.webtransport/WebTransportRead<#B> // com.ditchoom.http.h3.webtransport/receive|receive@com.ditchoom.http.h3.webtransport.WebTransportReceiveStream(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.Deadline;kotlin.Function1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.http.h3.webtransport/WebTransportReceiveStream).com.ditchoom.http.h3.webtransport/read(com.ditchoom.transport/Deadline = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A>): com.ditchoom.http.h3.webtransport/WebTransportRead<#A> // com.ditchoom.http.h3.webtransport/read|read@com.ditchoom.http.h3.webtransport.WebTransportReceiveStream(com.ditchoom.transport.Deadline;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]
-final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.http.h3.webtransport/WebTransportReceiveStream).com.ditchoom.http.h3.webtransport/receive(com.ditchoom.buffer.codec/Codec<#A>, kotlin/Int, com.ditchoom.transport/Deadline = ...): com.ditchoom.http.h3.webtransport/WebTransportRead<#A> // com.ditchoom.http.h3.webtransport/receive|receive@com.ditchoom.http.h3.webtransport.WebTransportReceiveStream(com.ditchoom.buffer.codec.Codec<0:0>;kotlin.Int;com.ditchoom.transport.Deadline){0§<kotlin.Any?>}[0]

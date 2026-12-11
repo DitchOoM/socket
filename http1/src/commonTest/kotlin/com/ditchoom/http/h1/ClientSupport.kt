@@ -2,6 +2,7 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
@@ -28,7 +29,7 @@ import com.ditchoom.sansio.testkit.EventLog
 
 /** The ASCII bytes of [text] as a buffer, position 0. */
 fun wire(text: String): ReadBuffer {
-    val b = BufferFactory.managed().allocate(maxOf(1, text.length))
+    val b = BufferFactory.managed().allocate((maxOf(1, text.length)).bytes)
     for (c in text) b.writeByte(c.code.toByte())
     b.resetForRead()
     return b

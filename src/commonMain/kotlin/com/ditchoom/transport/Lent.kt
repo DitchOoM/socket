@@ -1,11 +1,12 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
 import com.ditchoom.transport.io.Leases
 import kotlin.jvm.JvmInline
 
@@ -40,7 +41,7 @@ value class Lent
         fun readLong(): Long = bytes().readLong()
 
         /** The next [length] bytes as UTF-8 text. */
-        fun readString(length: Int = remaining): String = bytes().readString(length, Charset.UTF8)
+        fun readString(length: Int = remaining): String = bytes().readString(length)
 
         /** Copies as many bytes as [into] has room for, moving both; answers how many. */
         fun readInto(into: WriteBuffer): Int {
@@ -63,7 +64,7 @@ value class Lent
         /** Reads all the bytes into a buffer of the caller's own, ready to read, which the caller frees. */
         fun copy(factory: BufferFactory = BufferFactory.Default): PlatformBuffer {
             val bytes = bytes()
-            val own = factory.allocate(bytes.remaining())
+            val own = factory.allocate(bytes.remaining().bytes)
             own.write(bytes)
             own.resetForRead()
             return own

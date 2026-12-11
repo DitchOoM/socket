@@ -2,6 +2,7 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -84,10 +85,10 @@ abstract class EncoderStreamModel {
 }
 
 class EncoderDriverModel : EncoderStreamModel() {
-    private val driver = QpackEncoderDriver(4096, 100) { sent.add(it) }
+    private val driver = QpackEncoderDriver(4096.bytes, 100) { sent.add(it) }
 
     init {
-        atStart { driver.setCapacity(4096) }
+        atStart { driver.setCapacity(4096.bytes) }
     }
 
     override suspend fun encode(
@@ -98,7 +99,7 @@ class EncoderDriverModel : EncoderStreamModel() {
 
 /** Control: encoded one at a time, sent after the lock is let go, so two sections' inserts can leave in the other order. */
 class SendsUnlockedModel : EncoderStreamModel() {
-    private val encoder = QpackEncoder(4096, 100).also { it.setCapacity(4096) }
+    private val encoder = QpackEncoder(4096.bytes, 100).also { it.setCapacity(4096.bytes) }
 
     override suspend fun encode(
         fields: List<QpackHeaderField>,
@@ -135,7 +136,7 @@ class QpackEncoderDriverLincheckTest {
 // --- the decoder: inserts and sections at once ---------------------------------------------------------------------------
 
 private fun section(): ReadBuffer {
-    val section = BufferFactory.managed().allocate(16)
+    val section = BufferFactory.managed().allocate(16.bytes)
     HandwrittenQpack.prefix(section, requiredInsertCount = 1, base = 1)
     HandwrittenQpack.integer(section, 0, prefixBits = 6, flags = 0x80)
     section.resetForRead()

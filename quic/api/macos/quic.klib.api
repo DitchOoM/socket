@@ -286,7 +286,7 @@ abstract interface com.ditchoom.quic/QuicReadSeam { // com.ditchoom.quic/QuicRea
     abstract fun readKept(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.quic/QuicReadSeam.readKept|readKept(com.ditchoom.buffer.ReadBuffer){}[0]
     abstract fun receiveDone() // com.ditchoom.quic/QuicReadSeam.receiveDone|receiveDone(){}[0]
     abstract fun stop(com.ditchoom.quic/QuicAppErrorCode) // com.ditchoom.quic/QuicReadSeam.stop|stop(com.ditchoom.quic.QuicAppErrorCode){}[0]
-    abstract suspend fun <#A1: kotlin/Any?> receiveNext(com.ditchoom.buffer.codec/Decoder<#A1>, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int, com.ditchoom.transport/Deadline): com.ditchoom.quic/NextFrame<#A1> // com.ditchoom.quic/QuicReadSeam.receiveNext|receiveNext(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int;com.ditchoom.transport.Deadline){0§<kotlin.Any?>}[0]
+    abstract suspend fun <#A1: kotlin/Any?> receiveNext(com.ditchoom.buffer.codec/Decoder<#A1>, com.ditchoom.buffer.codec/FrameDetector, com.ditchoom.buffer/ByteCount, com.ditchoom.transport/Deadline): com.ditchoom.quic/NextFrame<#A1> // com.ditchoom.quic/QuicReadSeam.receiveNext|receiveNext(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.Deadline){0§<kotlin.Any?>}[0]
     abstract suspend fun readNext(com.ditchoom.transport/Deadline): kotlin/Any // com.ditchoom.quic/QuicReadSeam.readNext|readNext(com.ditchoom.transport.Deadline){}[0]
     abstract suspend fun readNextKeeping(com.ditchoom.transport/Deadline, com.ditchoom.quic/ReadAtLeast): kotlin/Any // com.ditchoom.quic/QuicReadSeam.readNextKeeping|readNextKeeping(com.ditchoom.transport.Deadline;com.ditchoom.quic.ReadAtLeast){}[0]
 
@@ -774,18 +774,18 @@ sealed interface com.ditchoom.quic.trace/QlogBudgetOrigin { // com.ditchoom.quic
         abstract fun <get-line>(): kotlin/String // com.ditchoom.quic.trace/QlogBudgetOrigin.line.<get-line>|<get-line>(){}[0]
 
     final class Fitted : com.ditchoom.quic.trace/QlogBudgetOrigin { // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted|null[0]
-        constructor <init>(com.ditchoom.quic.trace/QlogBudgetOrigin, kotlin/Long) // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.<init>|<init>(com.ditchoom.quic.trace.QlogBudgetOrigin;kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.quic.trace/QlogBudgetOrigin, com.ditchoom.buffer/ByteCount) // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.<init>|<init>(com.ditchoom.quic.trace.QlogBudgetOrigin;com.ditchoom.buffer.ByteCount){}[0]
 
         final val availableBytes // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.availableBytes|{}availableBytes[0]
-            final fun <get-availableBytes>(): kotlin/Long // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.availableBytes.<get-availableBytes>|<get-availableBytes>(){}[0]
+            final fun <get-availableBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.availableBytes.<get-availableBytes>|<get-availableBytes>(){}[0]
         final val line // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.line|{}line[0]
             final fun <get-line>(): kotlin/String // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.line.<get-line>|<get-line>(){}[0]
         final val planned // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.planned|{}planned[0]
             final fun <get-planned>(): com.ditchoom.quic.trace/QlogBudgetOrigin // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.planned.<get-planned>|<get-planned>(){}[0]
 
         final fun component1(): com.ditchoom.quic.trace/QlogBudgetOrigin // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.component1|component1(){}[0]
-        final fun component2(): kotlin/Long // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.component2|component2(){}[0]
-        final fun copy(com.ditchoom.quic.trace/QlogBudgetOrigin = ..., kotlin/Long = ...): com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.copy|copy(com.ditchoom.quic.trace.QlogBudgetOrigin;kotlin.Long){}[0]
+        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.component2|component2(){}[0]
+        final fun copy(com.ditchoom.quic.trace/QlogBudgetOrigin = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.copy|copy(com.ditchoom.quic.trace.QlogBudgetOrigin;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic.trace/QlogBudgetOrigin.Fitted.toString|toString(){}[0]
@@ -883,10 +883,10 @@ sealed interface com.ditchoom.quic.trace/QlogEvent { // com.ditchoom.quic.trace/
     }
 
     final class Inherited : com.ditchoom.quic.trace/QlogEvent { // com.ditchoom.quic.trace/QlogEvent.Inherited|null[0]
-        constructor <init>(kotlin/Int, kotlin/Int, kotlin/Long) // com.ditchoom.quic.trace/QlogEvent.Inherited.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Long){}[0]
+        constructor <init>(kotlin/Int, kotlin/Int, com.ditchoom.buffer/ByteCount) // com.ditchoom.quic.trace/QlogEvent.Inherited.<init>|<init>(kotlin.Int;kotlin.Int;com.ditchoom.buffer.ByteCount){}[0]
 
         final val bytes // com.ditchoom.quic.trace/QlogEvent.Inherited.bytes|{}bytes[0]
-            final fun <get-bytes>(): kotlin/Long // com.ditchoom.quic.trace/QlogEvent.Inherited.bytes.<get-bytes>|<get-bytes>(){}[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trace/QlogEvent.Inherited.bytes.<get-bytes>|<get-bytes>(){}[0]
         final val connections // com.ditchoom.quic.trace/QlogEvent.Inherited.connections|{}connections[0]
             final fun <get-connections>(): kotlin/Int // com.ditchoom.quic.trace/QlogEvent.Inherited.connections.<get-connections>|<get-connections>(){}[0]
         final val files // com.ditchoom.quic.trace/QlogEvent.Inherited.files|{}files[0]
@@ -896,8 +896,8 @@ sealed interface com.ditchoom.quic.trace/QlogEvent { // com.ditchoom.quic.trace/
 
         final fun component1(): kotlin/Int // com.ditchoom.quic.trace/QlogEvent.Inherited.component1|component1(){}[0]
         final fun component2(): kotlin/Int // com.ditchoom.quic.trace/QlogEvent.Inherited.component2|component2(){}[0]
-        final fun component3(): kotlin/Long // com.ditchoom.quic.trace/QlogEvent.Inherited.component3|component3(){}[0]
-        final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Long = ...): com.ditchoom.quic.trace/QlogEvent.Inherited // com.ditchoom.quic.trace/QlogEvent.Inherited.copy|copy(kotlin.Int;kotlin.Int;kotlin.Long){}[0]
+        final fun component3(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trace/QlogEvent.Inherited.component3|component3(){}[0]
+        final fun copy(kotlin/Int = ..., kotlin/Int = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic.trace/QlogEvent.Inherited // com.ditchoom.quic.trace/QlogEvent.Inherited.copy|copy(kotlin.Int;kotlin.Int;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trace/QlogEvent.Inherited.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic.trace/QlogEvent.Inherited.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic.trace/QlogEvent.Inherited.toString|toString(){}[0]
@@ -1065,18 +1065,18 @@ sealed interface com.ditchoom.quic.trace/QlogRefusal { // com.ditchoom.quic.trac
         abstract fun <get-line>(): kotlin/String // com.ditchoom.quic.trace/QlogRefusal.line.<get-line>|<get-line>(){}[0]
 
     final class DirectoryBytes : com.ditchoom.quic.trace/QlogRefusal { // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes|null[0]
-        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
         final val limit // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.limit|{}limit[0]
-            final fun <get-limit>(): kotlin/Long // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.limit.<get-limit>|<get-limit>(){}[0]
+            final fun <get-limit>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.limit.<get-limit>|<get-limit>(){}[0]
         final val line // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.line|{}line[0]
             final fun <get-line>(): kotlin/String // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.line.<get-line>|<get-line>(){}[0]
         final val liveBytes // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.liveBytes|{}liveBytes[0]
-            final fun <get-liveBytes>(): kotlin/Long // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.liveBytes.<get-liveBytes>|<get-liveBytes>(){}[0]
+            final fun <get-liveBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.liveBytes.<get-liveBytes>|<get-liveBytes>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.component1|component1(){}[0]
-        final fun component2(): kotlin/Long // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.component2|component2(){}[0]
-        final fun copy(kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.copy|copy(kotlin.Long;kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.component2|component2(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic.trace/QlogRefusal.DirectoryBytes.toString|toString(){}[0]
@@ -1236,18 +1236,18 @@ sealed interface com.ditchoom.quic.trust/PeerCertificateFailure { // com.ditchoo
     }
 
     final class MalformedKeyMaterial : com.ditchoom.quic.trust/PeerCertificateFailure { // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial|null[0]
-        constructor <init>(com.ditchoom.quic/KeyMaterialPart, kotlin/Int) // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.<init>|<init>(com.ditchoom.quic.KeyMaterialPart;kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.quic/KeyMaterialPart, com.ditchoom.buffer/ByteCount) // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.<init>|<init>(com.ditchoom.quic.KeyMaterialPart;com.ditchoom.buffer.ByteCount){}[0]
 
         final val actualBytes // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.actualBytes|{}actualBytes[0]
-            final fun <get-actualBytes>(): kotlin/Int // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.actualBytes.<get-actualBytes>|<get-actualBytes>(){}[0]
+            final fun <get-actualBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.actualBytes.<get-actualBytes>|<get-actualBytes>(){}[0]
         final val description // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.description|{}description[0]
             final fun <get-description>(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.description.<get-description>|<get-description>(){}[0]
         final val part // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.part|{}part[0]
             final fun <get-part>(): com.ditchoom.quic/KeyMaterialPart // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.part.<get-part>|<get-part>(){}[0]
 
         final fun component1(): com.ditchoom.quic/KeyMaterialPart // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.component1|component1(){}[0]
-        final fun component2(): kotlin/Int // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.component2|component2(){}[0]
-        final fun copy(com.ditchoom.quic/KeyMaterialPart = ..., kotlin/Int = ...): com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.copy|copy(com.ditchoom.quic.KeyMaterialPart;kotlin.Int){}[0]
+        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.component2|component2(){}[0]
+        final fun copy(com.ditchoom.quic/KeyMaterialPart = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.copy|copy(com.ditchoom.quic.KeyMaterialPart;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateFailure.MalformedKeyMaterial.toString|toString(){}[0]
@@ -1835,16 +1835,16 @@ sealed interface com.ditchoom.quic/NetworkMonitorSource { // com.ditchoom.quic/N
 
 sealed interface com.ditchoom.quic/NeverThis { // com.ditchoom.quic/NeverThis|null[0]
     final class TooLarge : com.ditchoom.quic/DatagramSend.NotSent, com.ditchoom.quic/NeverThis, com.ditchoom.quic/StreamSend.NotSent, com.ditchoom.quic/StreamWrite.NotWritten { // com.ditchoom.quic/NeverThis.TooLarge|null[0]
-        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.quic/NeverThis.TooLarge.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.quic/NeverThis.TooLarge.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
         final val maxBytes // com.ditchoom.quic/NeverThis.TooLarge.maxBytes|{}maxBytes[0]
-            final fun <get-maxBytes>(): kotlin/Int // com.ditchoom.quic/NeverThis.TooLarge.maxBytes.<get-maxBytes>|<get-maxBytes>(){}[0]
+            final fun <get-maxBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/NeverThis.TooLarge.maxBytes.<get-maxBytes>|<get-maxBytes>(){}[0]
         final val neededBytes // com.ditchoom.quic/NeverThis.TooLarge.neededBytes|{}neededBytes[0]
-            final fun <get-neededBytes>(): kotlin/Int // com.ditchoom.quic/NeverThis.TooLarge.neededBytes.<get-neededBytes>|<get-neededBytes>(){}[0]
+            final fun <get-neededBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/NeverThis.TooLarge.neededBytes.<get-neededBytes>|<get-neededBytes>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.quic/NeverThis.TooLarge.component1|component1(){}[0]
-        final fun component2(): kotlin/Int // com.ditchoom.quic/NeverThis.TooLarge.component2|component2(){}[0]
-        final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.quic/NeverThis.TooLarge // com.ditchoom.quic/NeverThis.TooLarge.copy|copy(kotlin.Int;kotlin.Int){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/NeverThis.TooLarge.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/NeverThis.TooLarge.component2|component2(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic/NeverThis.TooLarge // com.ditchoom.quic/NeverThis.TooLarge.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/NeverThis.TooLarge.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/NeverThis.TooLarge.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/NeverThis.TooLarge.toString|toString(){}[0]
@@ -2022,10 +2022,10 @@ sealed interface com.ditchoom.quic/QuicAccessDenial { // com.ditchoom.quic/QuicA
 
 sealed interface com.ditchoom.quic/QuicActivePathStats { // com.ditchoom.quic/QuicActivePathStats|null[0]
     final class Measured : com.ditchoom.quic/QuicActivePathStats { // com.ditchoom.quic/QuicActivePathStats.Measured|null[0]
-        constructor <init>(kotlin.time/Duration, kotlin.time/Duration, kotlin.time/Duration, kotlin.time/Duration, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long) // com.ditchoom.quic/QuicActivePathStats.Measured.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+        constructor <init>(kotlin.time/Duration, kotlin.time/Duration, kotlin.time/Duration, kotlin.time/Duration, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long) // com.ditchoom.quic/QuicActivePathStats.Measured.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
 
         final val congestionWindowBytes // com.ditchoom.quic/QuicActivePathStats.Measured.congestionWindowBytes|{}congestionWindowBytes[0]
-            final fun <get-congestionWindowBytes>(): kotlin/Long // com.ditchoom.quic/QuicActivePathStats.Measured.congestionWindowBytes.<get-congestionWindowBytes>|<get-congestionWindowBytes>(){}[0]
+            final fun <get-congestionWindowBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicActivePathStats.Measured.congestionWindowBytes.<get-congestionWindowBytes>|<get-congestionWindowBytes>(){}[0]
         final val deliveryRateBytesPerSecond // com.ditchoom.quic/QuicActivePathStats.Measured.deliveryRateBytesPerSecond|{}deliveryRateBytesPerSecond[0]
             final fun <get-deliveryRateBytesPerSecond>(): kotlin/Long // com.ditchoom.quic/QuicActivePathStats.Measured.deliveryRateBytesPerSecond.<get-deliveryRateBytesPerSecond>|<get-deliveryRateBytesPerSecond>(){}[0]
         final val maxRtt // com.ditchoom.quic/QuicActivePathStats.Measured.maxRtt|{}maxRtt[0]
@@ -2039,7 +2039,7 @@ sealed interface com.ditchoom.quic/QuicActivePathStats { // com.ditchoom.quic/Qu
         final val packetsSent // com.ditchoom.quic/QuicActivePathStats.Measured.packetsSent|{}packetsSent[0]
             final fun <get-packetsSent>(): kotlin/Long // com.ditchoom.quic/QuicActivePathStats.Measured.packetsSent.<get-packetsSent>|<get-packetsSent>(){}[0]
         final val pathMtuBytes // com.ditchoom.quic/QuicActivePathStats.Measured.pathMtuBytes|{}pathMtuBytes[0]
-            final fun <get-pathMtuBytes>(): kotlin/Long // com.ditchoom.quic/QuicActivePathStats.Measured.pathMtuBytes.<get-pathMtuBytes>|<get-pathMtuBytes>(){}[0]
+            final fun <get-pathMtuBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicActivePathStats.Measured.pathMtuBytes.<get-pathMtuBytes>|<get-pathMtuBytes>(){}[0]
         final val probeTimeouts // com.ditchoom.quic/QuicActivePathStats.Measured.probeTimeouts|{}probeTimeouts[0]
             final fun <get-probeTimeouts>(): kotlin/Long // com.ditchoom.quic/QuicActivePathStats.Measured.probeTimeouts.<get-probeTimeouts>|<get-probeTimeouts>(){}[0]
         final val rttVariance // com.ditchoom.quic/QuicActivePathStats.Measured.rttVariance|{}rttVariance[0]
@@ -2053,12 +2053,12 @@ sealed interface com.ditchoom.quic/QuicActivePathStats { // com.ditchoom.quic/Qu
         final fun component2(): kotlin.time/Duration // com.ditchoom.quic/QuicActivePathStats.Measured.component2|component2(){}[0]
         final fun component3(): kotlin.time/Duration // com.ditchoom.quic/QuicActivePathStats.Measured.component3|component3(){}[0]
         final fun component4(): kotlin.time/Duration // com.ditchoom.quic/QuicActivePathStats.Measured.component4|component4(){}[0]
-        final fun component5(): kotlin/Long // com.ditchoom.quic/QuicActivePathStats.Measured.component5|component5(){}[0]
-        final fun component6(): kotlin/Long // com.ditchoom.quic/QuicActivePathStats.Measured.component6|component6(){}[0]
+        final fun component5(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicActivePathStats.Measured.component5|component5(){}[0]
+        final fun component6(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicActivePathStats.Measured.component6|component6(){}[0]
         final fun component7(): kotlin/Long // com.ditchoom.quic/QuicActivePathStats.Measured.component7|component7(){}[0]
         final fun component8(): kotlin/Long // com.ditchoom.quic/QuicActivePathStats.Measured.component8|component8(){}[0]
         final fun component9(): kotlin/Long // com.ditchoom.quic/QuicActivePathStats.Measured.component9|component9(){}[0]
-        final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.quic/QuicActivePathStats.Measured // com.ditchoom.quic/QuicActivePathStats.Measured.copy|copy(kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.quic/QuicActivePathStats.Measured // com.ditchoom.quic/QuicActivePathStats.Measured.copy|copy(kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicActivePathStats.Measured.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicActivePathStats.Measured.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicActivePathStats.Measured.toString|toString(){}[0]
@@ -2919,32 +2919,32 @@ sealed interface com.ditchoom.quic/QuicError : com.ditchoom.transport/DatagramCl
 
 sealed interface com.ditchoom.quic/QuicFrameFailure { // com.ditchoom.quic/QuicFrameFailure|null[0]
     final class BoundOutOfRange : com.ditchoom.quic/QuicFrameFailure { // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange|null[0]
-        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
         final val boundBytes // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.boundBytes|{}boundBytes[0]
-            final fun <get-boundBytes>(): kotlin/Long // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.boundBytes.<get-boundBytes>|<get-boundBytes>(){}[0]
+            final fun <get-boundBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.boundBytes.<get-boundBytes>|<get-boundBytes>(){}[0]
         final val mostBytes // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.mostBytes|{}mostBytes[0]
-            final fun <get-mostBytes>(): kotlin/Long // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.mostBytes.<get-mostBytes>|<get-mostBytes>(){}[0]
+            final fun <get-mostBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.mostBytes.<get-mostBytes>|<get-mostBytes>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.component1|component1(){}[0]
-        final fun component2(): kotlin/Long // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.component2|component2(){}[0]
-        final fun copy(kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.copy|copy(kotlin.Long;kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.component2|component2(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicFrameFailure.BoundOutOfRange.toString|toString(){}[0]
     }
 
     final class Oversized : com.ditchoom.quic/QuicFrameFailure { // com.ditchoom.quic/QuicFrameFailure.Oversized|null[0]
-        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.quic/QuicFrameFailure.Oversized.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.quic/QuicFrameFailure.Oversized.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
         final val capBytes // com.ditchoom.quic/QuicFrameFailure.Oversized.capBytes|{}capBytes[0]
-            final fun <get-capBytes>(): kotlin/Long // com.ditchoom.quic/QuicFrameFailure.Oversized.capBytes.<get-capBytes>|<get-capBytes>(){}[0]
+            final fun <get-capBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicFrameFailure.Oversized.capBytes.<get-capBytes>|<get-capBytes>(){}[0]
         final val declaredBytes // com.ditchoom.quic/QuicFrameFailure.Oversized.declaredBytes|{}declaredBytes[0]
-            final fun <get-declaredBytes>(): kotlin/Long // com.ditchoom.quic/QuicFrameFailure.Oversized.declaredBytes.<get-declaredBytes>|<get-declaredBytes>(){}[0]
+            final fun <get-declaredBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicFrameFailure.Oversized.declaredBytes.<get-declaredBytes>|<get-declaredBytes>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.quic/QuicFrameFailure.Oversized.component1|component1(){}[0]
-        final fun component2(): kotlin/Long // com.ditchoom.quic/QuicFrameFailure.Oversized.component2|component2(){}[0]
-        final fun copy(kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.quic/QuicFrameFailure.Oversized // com.ditchoom.quic/QuicFrameFailure.Oversized.copy|copy(kotlin.Long;kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicFrameFailure.Oversized.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicFrameFailure.Oversized.component2|component2(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic/QuicFrameFailure.Oversized // com.ditchoom.quic/QuicFrameFailure.Oversized.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicFrameFailure.Oversized.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicFrameFailure.Oversized.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicFrameFailure.Oversized.toString|toString(){}[0]
@@ -2964,26 +2964,26 @@ sealed interface com.ditchoom.quic/QuicFrameFailure { // com.ditchoom.quic/QuicF
     }
 
     final class Truncated : com.ditchoom.quic/QuicFrameFailure { // com.ditchoom.quic/QuicFrameFailure.Truncated|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.quic/QuicFrameFailure.Truncated.<init>|<init>(kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.quic/QuicFrameFailure.Truncated.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
         final val heldBytes // com.ditchoom.quic/QuicFrameFailure.Truncated.heldBytes|{}heldBytes[0]
-            final fun <get-heldBytes>(): kotlin/Long // com.ditchoom.quic/QuicFrameFailure.Truncated.heldBytes.<get-heldBytes>|<get-heldBytes>(){}[0]
+            final fun <get-heldBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicFrameFailure.Truncated.heldBytes.<get-heldBytes>|<get-heldBytes>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.quic/QuicFrameFailure.Truncated.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.quic/QuicFrameFailure.Truncated // com.ditchoom.quic/QuicFrameFailure.Truncated.copy|copy(kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicFrameFailure.Truncated.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic/QuicFrameFailure.Truncated // com.ditchoom.quic/QuicFrameFailure.Truncated.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicFrameFailure.Truncated.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicFrameFailure.Truncated.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicFrameFailure.Truncated.toString|toString(){}[0]
     }
 
     final class Unsized : com.ditchoom.quic/QuicFrameFailure { // com.ditchoom.quic/QuicFrameFailure.Unsized|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.quic/QuicFrameFailure.Unsized.<init>|<init>(kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.quic/QuicFrameFailure.Unsized.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
         final val capBytes // com.ditchoom.quic/QuicFrameFailure.Unsized.capBytes|{}capBytes[0]
-            final fun <get-capBytes>(): kotlin/Long // com.ditchoom.quic/QuicFrameFailure.Unsized.capBytes.<get-capBytes>|<get-capBytes>(){}[0]
+            final fun <get-capBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicFrameFailure.Unsized.capBytes.<get-capBytes>|<get-capBytes>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.quic/QuicFrameFailure.Unsized.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.quic/QuicFrameFailure.Unsized // com.ditchoom.quic/QuicFrameFailure.Unsized.copy|copy(kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicFrameFailure.Unsized.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic/QuicFrameFailure.Unsized // com.ditchoom.quic/QuicFrameFailure.Unsized.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicFrameFailure.Unsized.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicFrameFailure.Unsized.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicFrameFailure.Unsized.toString|toString(){}[0]
@@ -3210,32 +3210,32 @@ sealed interface com.ditchoom.quic/QuicRefusal { // com.ditchoom.quic/QuicRefusa
 
         sealed interface MaxUdpPayload : com.ditchoom.quic/QuicRefusal.Option { // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload|null[0]
             final class TooLarge : com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload { // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge|null[0]
-                constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+                constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
                 final val largest // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.largest|{}largest[0]
-                    final fun <get-largest>(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.largest.<get-largest>|<get-largest>(){}[0]
+                    final fun <get-largest>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.largest.<get-largest>|<get-largest>(){}[0]
                 final val requested // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.requested|{}requested[0]
-                    final fun <get-requested>(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.requested.<get-requested>|<get-requested>(){}[0]
+                    final fun <get-requested>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.requested.<get-requested>|<get-requested>(){}[0]
 
-                final fun component1(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.component1|component1(){}[0]
-                final fun component2(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.component2|component2(){}[0]
-                final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.copy|copy(kotlin.Int;kotlin.Int){}[0]
+                final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.component1|component1(){}[0]
+                final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.component2|component2(){}[0]
+                final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
                 final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.equals|equals(kotlin.Any?){}[0]
                 final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.hashCode|hashCode(){}[0]
                 final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooLarge.toString|toString(){}[0]
             }
 
             final class TooSmall : com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload { // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall|null[0]
-                constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+                constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
                 final val requested // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.requested|{}requested[0]
-                    final fun <get-requested>(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.requested.<get-requested>|<get-requested>(){}[0]
+                    final fun <get-requested>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.requested.<get-requested>|<get-requested>(){}[0]
                 final val smallest // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.smallest|{}smallest[0]
-                    final fun <get-smallest>(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.smallest.<get-smallest>|<get-smallest>(){}[0]
+                    final fun <get-smallest>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.smallest.<get-smallest>|<get-smallest>(){}[0]
 
-                final fun component1(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.component1|component1(){}[0]
-                final fun component2(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.component2|component2(){}[0]
-                final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.copy|copy(kotlin.Int;kotlin.Int){}[0]
+                final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.component1|component1(){}[0]
+                final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.component2|component2(){}[0]
+                final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
                 final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.equals|equals(kotlin.Any?){}[0]
                 final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.hashCode|hashCode(){}[0]
                 final fun toString(): kotlin/String // com.ditchoom.quic/QuicRefusal.Option.MaxUdpPayload.TooSmall.toString|toString(){}[0]
@@ -4004,7 +4004,7 @@ final class com.ditchoom.quic.trace/QlogBudget { // com.ditchoom.quic.trace/Qlog
     final val connectionSegments // com.ditchoom.quic.trace/QlogBudget.connectionSegments|{}connectionSegments[0]
         final fun <get-connectionSegments>(): kotlin/Int // com.ditchoom.quic.trace/QlogBudget.connectionSegments.<get-connectionSegments>|<get-connectionSegments>(){}[0]
     final val directoryBytes // com.ditchoom.quic.trace/QlogBudget.directoryBytes|{}directoryBytes[0]
-        final fun <get-directoryBytes>(): kotlin/Long // com.ditchoom.quic.trace/QlogBudget.directoryBytes.<get-directoryBytes>|<get-directoryBytes>(){}[0]
+        final fun <get-directoryBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trace/QlogBudget.directoryBytes.<get-directoryBytes>|<get-directoryBytes>(){}[0]
     final val directoryConnections // com.ditchoom.quic.trace/QlogBudget.directoryConnections|{}directoryConnections[0]
         final fun <get-directoryConnections>(): kotlin/Int // com.ditchoom.quic.trace/QlogBudget.directoryConnections.<get-directoryConnections>|<get-directoryConnections>(){}[0]
     final val line // com.ditchoom.quic.trace/QlogBudget.line|{}line[0]
@@ -4012,9 +4012,9 @@ final class com.ditchoom.quic.trace/QlogBudget { // com.ditchoom.quic.trace/Qlog
     final val origin // com.ditchoom.quic.trace/QlogBudget.origin|{}origin[0]
         final fun <get-origin>(): com.ditchoom.quic.trace/QlogBudgetOrigin // com.ditchoom.quic.trace/QlogBudget.origin.<get-origin>|<get-origin>(){}[0]
     final val segmentBytes // com.ditchoom.quic.trace/QlogBudget.segmentBytes|{}segmentBytes[0]
-        final fun <get-segmentBytes>(): kotlin/Long // com.ditchoom.quic.trace/QlogBudget.segmentBytes.<get-segmentBytes>|<get-segmentBytes>(){}[0]
+        final fun <get-segmentBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trace/QlogBudget.segmentBytes.<get-segmentBytes>|<get-segmentBytes>(){}[0]
 
-    final fun fittedTo(kotlin/Long): com.ditchoom.quic.trace/QlogBudget // com.ditchoom.quic.trace/QlogBudget.fittedTo|fittedTo(kotlin.Long){}[0]
+    final fun fittedTo(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.trace/QlogBudget // com.ditchoom.quic.trace/QlogBudget.fittedTo|fittedTo(com.ditchoom.buffer.ByteCount){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic.trace/QlogBudget.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.quic.trace/QlogBudget.Companion|null[0]
@@ -4028,7 +4028,7 @@ final class com.ditchoom.quic.trace/QlogBudget { // com.ditchoom.quic.trace/Qlog
             final fun <get-MIN_SEGMENT_BYTES>(): kotlin/Long // com.ditchoom.quic.trace/QlogBudget.Companion.MIN_SEGMENT_BYTES.<get-MIN_SEGMENT_BYTES>|<get-MIN_SEGMENT_BYTES>(){}[0]
 
         final fun forWalk(kotlin/Int, kotlin.time/Duration, kotlin/Int): com.ditchoom.quic.trace/QlogBudget // com.ditchoom.quic.trace/QlogBudget.Companion.forWalk|forWalk(kotlin.Int;kotlin.time.Duration;kotlin.Int){}[0]
-        final fun of(kotlin/Long, kotlin/Int, kotlin/Long, kotlin/Int): com.ditchoom.quic.trace/QlogBudget // com.ditchoom.quic.trace/QlogBudget.Companion.of|of(kotlin.Long;kotlin.Int;kotlin.Long;kotlin.Int){}[0]
+        final fun of(com.ditchoom.buffer/ByteCount, kotlin/Int, com.ditchoom.buffer/ByteCount, kotlin/Int): com.ditchoom.quic.trace/QlogBudget // com.ditchoom.quic.trace/QlogBudget.Companion.of|of(com.ditchoom.buffer.ByteCount;kotlin.Int;com.ditchoom.buffer.ByteCount;kotlin.Int){}[0]
     }
 }
 
@@ -4048,16 +4048,16 @@ final class com.ditchoom.quic.trace/QlogDirectory { // com.ditchoom.quic.trace/Q
 }
 
 final class com.ditchoom.quic.trace/QlogFile { // com.ditchoom.quic.trace/QlogFile|null[0]
-    constructor <init>(kotlin/String, kotlin/Long) // com.ditchoom.quic.trace/QlogFile.<init>|<init>(kotlin.String;kotlin.Long){}[0]
+    constructor <init>(kotlin/String, com.ditchoom.buffer/ByteCount) // com.ditchoom.quic.trace/QlogFile.<init>|<init>(kotlin.String;com.ditchoom.buffer.ByteCount){}[0]
 
     final val bytes // com.ditchoom.quic.trace/QlogFile.bytes|{}bytes[0]
-        final fun <get-bytes>(): kotlin/Long // com.ditchoom.quic.trace/QlogFile.bytes.<get-bytes>|<get-bytes>(){}[0]
+        final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trace/QlogFile.bytes.<get-bytes>|<get-bytes>(){}[0]
     final val path // com.ditchoom.quic.trace/QlogFile.path|{}path[0]
         final fun <get-path>(): kotlin/String // com.ditchoom.quic.trace/QlogFile.path.<get-path>|<get-path>(){}[0]
 
     final fun component1(): kotlin/String // com.ditchoom.quic.trace/QlogFile.component1|component1(){}[0]
-    final fun component2(): kotlin/Long // com.ditchoom.quic.trace/QlogFile.component2|component2(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/Long = ...): com.ditchoom.quic.trace/QlogFile // com.ditchoom.quic.trace/QlogFile.copy|copy(kotlin.String;kotlin.Long){}[0]
+    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.trace/QlogFile.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic.trace/QlogFile // com.ditchoom.quic.trace/QlogFile.copy|copy(kotlin.String;com.ditchoom.buffer.ByteCount){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trace/QlogFile.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic.trace/QlogFile.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic.trace/QlogFile.toString|toString(){}[0]
@@ -4069,11 +4069,11 @@ final class com.ditchoom.quic.trace/QlogRecord { // com.ditchoom.quic.trace/Qlog
     final val name // com.ditchoom.quic.trace/QlogRecord.name|{}name[0]
         final fun <get-name>(): kotlin/String // com.ditchoom.quic.trace/QlogRecord.name.<get-name>|<get-name>(){}[0]
 
-    final fun close(kotlin/Long): kotlin.collections/List<com.ditchoom.quic.trace/QlogFile> // com.ditchoom.quic.trace/QlogRecord.close|close(kotlin.Long){}[0]
+    final fun close(com.ditchoom.buffer/ByteCount): kotlin.collections/List<com.ditchoom.quic.trace/QlogFile> // com.ditchoom.quic.trace/QlogRecord.close|close(com.ditchoom.buffer.ByteCount){}[0]
     final fun established() // com.ditchoom.quic.trace/QlogRecord.established|established(){}[0]
-    final fun observe(kotlin/Long): com.ditchoom.quic.trace/QlogStep // com.ditchoom.quic.trace/QlogRecord.observe|observe(kotlin.Long){}[0]
+    final fun observe(com.ditchoom.buffer/ByteCount): com.ditchoom.quic.trace/QlogStep // com.ditchoom.quic.trace/QlogRecord.observe|observe(com.ditchoom.buffer.ByteCount){}[0]
     final fun refusedByQuiche() // com.ditchoom.quic.trace/QlogRecord.refusedByQuiche|refusedByQuiche(){}[0]
-    final fun rotated(com.ditchoom.quic.trace/QlogSegment, kotlin/Long): kotlin.collections/List<com.ditchoom.quic.trace/QlogFile> // com.ditchoom.quic.trace/QlogRecord.rotated|rotated(com.ditchoom.quic.trace.QlogSegment;kotlin.Long){}[0]
+    final fun rotated(com.ditchoom.quic.trace/QlogSegment, com.ditchoom.buffer/ByteCount): kotlin.collections/List<com.ditchoom.quic.trace/QlogFile> // com.ditchoom.quic.trace/QlogRecord.rotated|rotated(com.ditchoom.quic.trace.QlogSegment;com.ditchoom.buffer.ByteCount){}[0]
     final fun rotationRefused(com.ditchoom.quic.trace/QlogSegment) // com.ditchoom.quic.trace/QlogRecord.rotationRefused|rotationRefused(com.ditchoom.quic.trace.QlogSegment){}[0]
 }
 
@@ -4255,37 +4255,37 @@ final class com.ditchoom.quic.trust/PeerCertificateValidity { // com.ditchoom.qu
 }
 
 final class com.ditchoom.quic.tuning/FlowControl { // com.ditchoom.quic.tuning/FlowControl|null[0]
-    constructor <init>(kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ...) // com.ditchoom.quic.tuning/FlowControl.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.quic.tuning/FlowControl.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
     final val initialMaxData // com.ditchoom.quic.tuning/FlowControl.initialMaxData|{}initialMaxData[0]
-        final fun <get-initialMaxData>(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.initialMaxData.<get-initialMaxData>|<get-initialMaxData>(){}[0]
+        final fun <get-initialMaxData>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.initialMaxData.<get-initialMaxData>|<get-initialMaxData>(){}[0]
     final val initialMaxStreamDataBidiLocal // com.ditchoom.quic.tuning/FlowControl.initialMaxStreamDataBidiLocal|{}initialMaxStreamDataBidiLocal[0]
-        final fun <get-initialMaxStreamDataBidiLocal>(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.initialMaxStreamDataBidiLocal.<get-initialMaxStreamDataBidiLocal>|<get-initialMaxStreamDataBidiLocal>(){}[0]
+        final fun <get-initialMaxStreamDataBidiLocal>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.initialMaxStreamDataBidiLocal.<get-initialMaxStreamDataBidiLocal>|<get-initialMaxStreamDataBidiLocal>(){}[0]
     final val initialMaxStreamDataBidiRemote // com.ditchoom.quic.tuning/FlowControl.initialMaxStreamDataBidiRemote|{}initialMaxStreamDataBidiRemote[0]
-        final fun <get-initialMaxStreamDataBidiRemote>(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.initialMaxStreamDataBidiRemote.<get-initialMaxStreamDataBidiRemote>|<get-initialMaxStreamDataBidiRemote>(){}[0]
+        final fun <get-initialMaxStreamDataBidiRemote>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.initialMaxStreamDataBidiRemote.<get-initialMaxStreamDataBidiRemote>|<get-initialMaxStreamDataBidiRemote>(){}[0]
     final val initialMaxStreamDataUni // com.ditchoom.quic.tuning/FlowControl.initialMaxStreamDataUni|{}initialMaxStreamDataUni[0]
-        final fun <get-initialMaxStreamDataUni>(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.initialMaxStreamDataUni.<get-initialMaxStreamDataUni>|<get-initialMaxStreamDataUni>(){}[0]
+        final fun <get-initialMaxStreamDataUni>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.initialMaxStreamDataUni.<get-initialMaxStreamDataUni>|<get-initialMaxStreamDataUni>(){}[0]
     final val maxConnectionWindow // com.ditchoom.quic.tuning/FlowControl.maxConnectionWindow|{}maxConnectionWindow[0]
-        final fun <get-maxConnectionWindow>(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.maxConnectionWindow.<get-maxConnectionWindow>|<get-maxConnectionWindow>(){}[0]
+        final fun <get-maxConnectionWindow>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.maxConnectionWindow.<get-maxConnectionWindow>|<get-maxConnectionWindow>(){}[0]
     final val maxStreamWindow // com.ditchoom.quic.tuning/FlowControl.maxStreamWindow|{}maxStreamWindow[0]
-        final fun <get-maxStreamWindow>(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.maxStreamWindow.<get-maxStreamWindow>|<get-maxStreamWindow>(){}[0]
+        final fun <get-maxStreamWindow>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.maxStreamWindow.<get-maxStreamWindow>|<get-maxStreamWindow>(){}[0]
 
-    final fun component1(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.component1|component1(){}[0]
-    final fun component2(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.component2|component2(){}[0]
-    final fun component3(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.component3|component3(){}[0]
-    final fun component4(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.component4|component4(){}[0]
-    final fun component5(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.component5|component5(){}[0]
-    final fun component6(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.component6|component6(){}[0]
-    final fun copy(kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.copy|copy(kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+    final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.component3|component3(){}[0]
+    final fun component4(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.component4|component4(){}[0]
+    final fun component5(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.component5|component5(){}[0]
+    final fun component6(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.component6|component6(){}[0]
+    final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic.tuning/FlowControl // com.ditchoom.quic.tuning/FlowControl.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/FlowControl.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/FlowControl.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic.tuning/FlowControl.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.quic.tuning/FlowControl.Companion|null[0]
-        final const val DEFAULT_MAX_CONNECTION_WINDOW // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_CONNECTION_WINDOW|{}DEFAULT_MAX_CONNECTION_WINDOW[0]
-            final fun <get-DEFAULT_MAX_CONNECTION_WINDOW>(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_CONNECTION_WINDOW.<get-DEFAULT_MAX_CONNECTION_WINDOW>|<get-DEFAULT_MAX_CONNECTION_WINDOW>(){}[0]
-        final const val DEFAULT_MAX_STREAM_WINDOW // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_STREAM_WINDOW|{}DEFAULT_MAX_STREAM_WINDOW[0]
-            final fun <get-DEFAULT_MAX_STREAM_WINDOW>(): kotlin/Long // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_STREAM_WINDOW.<get-DEFAULT_MAX_STREAM_WINDOW>|<get-DEFAULT_MAX_STREAM_WINDOW>(){}[0]
+        final val DEFAULT_MAX_CONNECTION_WINDOW // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_CONNECTION_WINDOW|{}DEFAULT_MAX_CONNECTION_WINDOW[0]
+            final fun <get-DEFAULT_MAX_CONNECTION_WINDOW>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_CONNECTION_WINDOW.<get-DEFAULT_MAX_CONNECTION_WINDOW>|<get-DEFAULT_MAX_CONNECTION_WINDOW>(){}[0]
+        final val DEFAULT_MAX_STREAM_WINDOW // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_STREAM_WINDOW|{}DEFAULT_MAX_STREAM_WINDOW[0]
+            final fun <get-DEFAULT_MAX_STREAM_WINDOW>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic.tuning/FlowControl.Companion.DEFAULT_MAX_STREAM_WINDOW.<get-DEFAULT_MAX_STREAM_WINDOW>|<get-DEFAULT_MAX_STREAM_WINDOW>(){}[0]
     }
 }
 
@@ -4345,10 +4345,10 @@ final class com.ditchoom.quic/InvalidQuicOptionException : kotlin/IllegalArgumen
 }
 
 final class com.ditchoom.quic/InvalidSessionTicketKeyException : kotlin/IllegalArgumentException { // com.ditchoom.quic/InvalidSessionTicketKeyException|null[0]
-    constructor <init>(kotlin/Int) // com.ditchoom.quic/InvalidSessionTicketKeyException.<init>|<init>(kotlin.Int){}[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.quic/InvalidSessionTicketKeyException.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
     final val length // com.ditchoom.quic/InvalidSessionTicketKeyException.length|{}length[0]
-        final fun <get-length>(): kotlin/Int // com.ditchoom.quic/InvalidSessionTicketKeyException.length.<get-length>|<get-length>(){}[0]
+        final fun <get-length>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/InvalidSessionTicketKeyException.length.<get-length>|<get-length>(){}[0]
 }
 
 final class com.ditchoom.quic/NoTrustAnchorsException : kotlin/IllegalStateException { // com.ditchoom.quic/NoTrustAnchorsException|null[0]
@@ -4600,7 +4600,7 @@ final class com.ditchoom.quic/QuicNativeMemoryRequiredException : kotlin/Illegal
 }
 
 final class com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOptions|null[0]
-    constructor <init>(kotlin.collections/List<com.ditchoom.transport/ApplicationProtocol> = ..., com.ditchoom.quic.tuning/FlowControl = ..., com.ditchoom.quic.tuning/CongestionControl = ..., com.ditchoom.quic.tuning/Pacing = ..., com.ditchoom.quic/IdleTimeout = ..., com.ditchoom.quic/KeepAlivePolicy = ..., com.ditchoom.transport/Deadline = ..., com.ditchoom.quic/StreamOpenPolicy = ..., com.ditchoom.quic/QuicCloseLinger = ..., kotlin/Int = ..., com.ditchoom.quic.tuning/InitialCongestionWindow = ..., com.ditchoom.quic/MigrationPolicy = ..., com.ditchoom.quic/NetworkMonitorSource = ..., kotlin/Long = ..., com.ditchoom.quic/PeerVerification = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<com.ditchoom.quic.trust/CertificateHash> = ..., com.ditchoom.quic/CertificateHashVerification = ..., com.ditchoom.quic/PmtuDiscovery = ..., com.ditchoom.quic/ServerEarlyData = ..., com.ditchoom.quic/Grease = ..., com.ditchoom.quic/DatagramSupport = ..., com.ditchoom.quic/Tracing = ..., com.ditchoom.quic.session/QuicResumption = ..., com.ditchoom.quic/StandbyLink = ..., kotlin.collections/List<com.ditchoom.quic.trust/ServerCertVerifier> = ..., com.ditchoom.quic.trust/AppleTrustSource = ..., com.ditchoom.quic.tuning/HandshakePacing = ..., com.ditchoom.quic/HandshakePolicy = ..., com.ditchoom.quic.tuning/UdpBatching = ..., com.ditchoom.quic.session/QuicSessionStore = ..., com.ditchoom.quic/IncomingStreams = ..., com.ditchoom.quic/QuicAbortCodes = ...) // com.ditchoom.quic/QuicOptions.<init>|<init>(kotlin.collections.List<com.ditchoom.transport.ApplicationProtocol>;com.ditchoom.quic.tuning.FlowControl;com.ditchoom.quic.tuning.CongestionControl;com.ditchoom.quic.tuning.Pacing;com.ditchoom.quic.IdleTimeout;com.ditchoom.quic.KeepAlivePolicy;com.ditchoom.transport.Deadline;com.ditchoom.quic.StreamOpenPolicy;com.ditchoom.quic.QuicCloseLinger;kotlin.Int;com.ditchoom.quic.tuning.InitialCongestionWindow;com.ditchoom.quic.MigrationPolicy;com.ditchoom.quic.NetworkMonitorSource;kotlin.Long;com.ditchoom.quic.PeerVerification;kotlin.collections.List<kotlin.String>;kotlin.collections.List<com.ditchoom.quic.trust.CertificateHash>;com.ditchoom.quic.CertificateHashVerification;com.ditchoom.quic.PmtuDiscovery;com.ditchoom.quic.ServerEarlyData;com.ditchoom.quic.Grease;com.ditchoom.quic.DatagramSupport;com.ditchoom.quic.Tracing;com.ditchoom.quic.session.QuicResumption;com.ditchoom.quic.StandbyLink;kotlin.collections.List<com.ditchoom.quic.trust.ServerCertVerifier>;com.ditchoom.quic.trust.AppleTrustSource;com.ditchoom.quic.tuning.HandshakePacing;com.ditchoom.quic.HandshakePolicy;com.ditchoom.quic.tuning.UdpBatching;com.ditchoom.quic.session.QuicSessionStore;com.ditchoom.quic.IncomingStreams;com.ditchoom.quic.QuicAbortCodes){}[0]
+    constructor <init>(kotlin.collections/List<com.ditchoom.transport/ApplicationProtocol> = ..., com.ditchoom.quic.tuning/FlowControl = ..., com.ditchoom.quic.tuning/CongestionControl = ..., com.ditchoom.quic.tuning/Pacing = ..., com.ditchoom.quic/IdleTimeout = ..., com.ditchoom.quic/KeepAlivePolicy = ..., com.ditchoom.transport/Deadline = ..., com.ditchoom.quic/StreamOpenPolicy = ..., com.ditchoom.quic/QuicCloseLinger = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.quic.tuning/InitialCongestionWindow = ..., com.ditchoom.quic/MigrationPolicy = ..., com.ditchoom.quic/NetworkMonitorSource = ..., kotlin/Long = ..., com.ditchoom.quic/PeerVerification = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<com.ditchoom.quic.trust/CertificateHash> = ..., com.ditchoom.quic/CertificateHashVerification = ..., com.ditchoom.quic/PmtuDiscovery = ..., com.ditchoom.quic/ServerEarlyData = ..., com.ditchoom.quic/Grease = ..., com.ditchoom.quic/DatagramSupport = ..., com.ditchoom.quic/Tracing = ..., com.ditchoom.quic.session/QuicResumption = ..., com.ditchoom.quic/StandbyLink = ..., kotlin.collections/List<com.ditchoom.quic.trust/ServerCertVerifier> = ..., com.ditchoom.quic.trust/AppleTrustSource = ..., com.ditchoom.quic.tuning/HandshakePacing = ..., com.ditchoom.quic/HandshakePolicy = ..., com.ditchoom.quic.tuning/UdpBatching = ..., com.ditchoom.quic.session/QuicSessionStore = ..., com.ditchoom.quic/IncomingStreams = ..., com.ditchoom.quic/QuicAbortCodes = ...) // com.ditchoom.quic/QuicOptions.<init>|<init>(kotlin.collections.List<com.ditchoom.transport.ApplicationProtocol>;com.ditchoom.quic.tuning.FlowControl;com.ditchoom.quic.tuning.CongestionControl;com.ditchoom.quic.tuning.Pacing;com.ditchoom.quic.IdleTimeout;com.ditchoom.quic.KeepAlivePolicy;com.ditchoom.transport.Deadline;com.ditchoom.quic.StreamOpenPolicy;com.ditchoom.quic.QuicCloseLinger;com.ditchoom.buffer.ByteCount;com.ditchoom.quic.tuning.InitialCongestionWindow;com.ditchoom.quic.MigrationPolicy;com.ditchoom.quic.NetworkMonitorSource;kotlin.Long;com.ditchoom.quic.PeerVerification;kotlin.collections.List<kotlin.String>;kotlin.collections.List<com.ditchoom.quic.trust.CertificateHash>;com.ditchoom.quic.CertificateHashVerification;com.ditchoom.quic.PmtuDiscovery;com.ditchoom.quic.ServerEarlyData;com.ditchoom.quic.Grease;com.ditchoom.quic.DatagramSupport;com.ditchoom.quic.Tracing;com.ditchoom.quic.session.QuicResumption;com.ditchoom.quic.StandbyLink;kotlin.collections.List<com.ditchoom.quic.trust.ServerCertVerifier>;com.ditchoom.quic.trust.AppleTrustSource;com.ditchoom.quic.tuning.HandshakePacing;com.ditchoom.quic.HandshakePolicy;com.ditchoom.quic.tuning.UdpBatching;com.ditchoom.quic.session.QuicSessionStore;com.ditchoom.quic.IncomingStreams;com.ditchoom.quic.QuicAbortCodes){}[0]
 
     final val abortCodes // com.ditchoom.quic/QuicOptions.abortCodes|{}abortCodes[0]
         final fun <get-abortCodes>(): com.ditchoom.quic/QuicAbortCodes // com.ditchoom.quic/QuicOptions.abortCodes.<get-abortCodes>|<get-abortCodes>(){}[0]
@@ -4637,7 +4637,7 @@ final class com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOptions|nul
     final val keepAlive // com.ditchoom.quic/QuicOptions.keepAlive|{}keepAlive[0]
         final fun <get-keepAlive>(): com.ditchoom.quic/KeepAlivePolicy // com.ditchoom.quic/QuicOptions.keepAlive.<get-keepAlive>|<get-keepAlive>(){}[0]
     final val maxUdpPayloadSize // com.ditchoom.quic/QuicOptions.maxUdpPayloadSize|{}maxUdpPayloadSize[0]
-        final fun <get-maxUdpPayloadSize>(): kotlin/Int // com.ditchoom.quic/QuicOptions.maxUdpPayloadSize.<get-maxUdpPayloadSize>|<get-maxUdpPayloadSize>(){}[0]
+        final fun <get-maxUdpPayloadSize>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicOptions.maxUdpPayloadSize.<get-maxUdpPayloadSize>|<get-maxUdpPayloadSize>(){}[0]
     final val migration // com.ditchoom.quic/QuicOptions.migration|{}migration[0]
         final fun <get-migration>(): com.ditchoom.quic/MigrationPolicy // com.ditchoom.quic/QuicOptions.migration.<get-migration>|<get-migration>(){}[0]
     final val networkMonitor // com.ditchoom.quic/QuicOptions.networkMonitor|{}networkMonitor[0]
@@ -4669,7 +4669,7 @@ final class com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOptions|nul
     final val udpBatching // com.ditchoom.quic/QuicOptions.udpBatching|{}udpBatching[0]
         final fun <get-udpBatching>(): com.ditchoom.quic.tuning/UdpBatching // com.ditchoom.quic/QuicOptions.udpBatching.<get-udpBatching>|<get-udpBatching>(){}[0]
 
-    final fun copy(kotlin.collections/List<com.ditchoom.transport/ApplicationProtocol> = ..., com.ditchoom.quic.tuning/FlowControl = ..., com.ditchoom.quic.tuning/CongestionControl = ..., com.ditchoom.quic.tuning/Pacing = ..., com.ditchoom.quic/IdleTimeout = ..., com.ditchoom.quic/KeepAlivePolicy = ..., com.ditchoom.transport/Deadline = ..., com.ditchoom.quic/StreamOpenPolicy = ..., com.ditchoom.quic/QuicCloseLinger = ..., kotlin/Int = ..., com.ditchoom.quic.tuning/InitialCongestionWindow = ..., com.ditchoom.quic/MigrationPolicy = ..., com.ditchoom.quic/NetworkMonitorSource = ..., kotlin/Long = ..., com.ditchoom.quic/PeerVerification = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<com.ditchoom.quic.trust/CertificateHash> = ..., com.ditchoom.quic/CertificateHashVerification = ..., com.ditchoom.quic/PmtuDiscovery = ..., com.ditchoom.quic/ServerEarlyData = ..., com.ditchoom.quic/Grease = ..., com.ditchoom.quic/DatagramSupport = ..., com.ditchoom.quic/Tracing = ..., com.ditchoom.quic.session/QuicResumption = ..., com.ditchoom.quic/StandbyLink = ..., kotlin.collections/List<com.ditchoom.quic.trust/ServerCertVerifier> = ..., com.ditchoom.quic.trust/AppleTrustSource = ..., com.ditchoom.quic.tuning/HandshakePacing = ..., com.ditchoom.quic/HandshakePolicy = ..., com.ditchoom.quic.tuning/UdpBatching = ..., com.ditchoom.quic.session/QuicSessionStore = ..., com.ditchoom.quic/IncomingStreams = ..., com.ditchoom.quic/QuicAbortCodes = ...): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.copy|copy(kotlin.collections.List<com.ditchoom.transport.ApplicationProtocol>;com.ditchoom.quic.tuning.FlowControl;com.ditchoom.quic.tuning.CongestionControl;com.ditchoom.quic.tuning.Pacing;com.ditchoom.quic.IdleTimeout;com.ditchoom.quic.KeepAlivePolicy;com.ditchoom.transport.Deadline;com.ditchoom.quic.StreamOpenPolicy;com.ditchoom.quic.QuicCloseLinger;kotlin.Int;com.ditchoom.quic.tuning.InitialCongestionWindow;com.ditchoom.quic.MigrationPolicy;com.ditchoom.quic.NetworkMonitorSource;kotlin.Long;com.ditchoom.quic.PeerVerification;kotlin.collections.List<kotlin.String>;kotlin.collections.List<com.ditchoom.quic.trust.CertificateHash>;com.ditchoom.quic.CertificateHashVerification;com.ditchoom.quic.PmtuDiscovery;com.ditchoom.quic.ServerEarlyData;com.ditchoom.quic.Grease;com.ditchoom.quic.DatagramSupport;com.ditchoom.quic.Tracing;com.ditchoom.quic.session.QuicResumption;com.ditchoom.quic.StandbyLink;kotlin.collections.List<com.ditchoom.quic.trust.ServerCertVerifier>;com.ditchoom.quic.trust.AppleTrustSource;com.ditchoom.quic.tuning.HandshakePacing;com.ditchoom.quic.HandshakePolicy;com.ditchoom.quic.tuning.UdpBatching;com.ditchoom.quic.session.QuicSessionStore;com.ditchoom.quic.IncomingStreams;com.ditchoom.quic.QuicAbortCodes){}[0]
+    final fun copy(kotlin.collections/List<com.ditchoom.transport/ApplicationProtocol> = ..., com.ditchoom.quic.tuning/FlowControl = ..., com.ditchoom.quic.tuning/CongestionControl = ..., com.ditchoom.quic.tuning/Pacing = ..., com.ditchoom.quic/IdleTimeout = ..., com.ditchoom.quic/KeepAlivePolicy = ..., com.ditchoom.transport/Deadline = ..., com.ditchoom.quic/StreamOpenPolicy = ..., com.ditchoom.quic/QuicCloseLinger = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.quic.tuning/InitialCongestionWindow = ..., com.ditchoom.quic/MigrationPolicy = ..., com.ditchoom.quic/NetworkMonitorSource = ..., kotlin/Long = ..., com.ditchoom.quic/PeerVerification = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<com.ditchoom.quic.trust/CertificateHash> = ..., com.ditchoom.quic/CertificateHashVerification = ..., com.ditchoom.quic/PmtuDiscovery = ..., com.ditchoom.quic/ServerEarlyData = ..., com.ditchoom.quic/Grease = ..., com.ditchoom.quic/DatagramSupport = ..., com.ditchoom.quic/Tracing = ..., com.ditchoom.quic.session/QuicResumption = ..., com.ditchoom.quic/StandbyLink = ..., kotlin.collections/List<com.ditchoom.quic.trust/ServerCertVerifier> = ..., com.ditchoom.quic.trust/AppleTrustSource = ..., com.ditchoom.quic.tuning/HandshakePacing = ..., com.ditchoom.quic/HandshakePolicy = ..., com.ditchoom.quic.tuning/UdpBatching = ..., com.ditchoom.quic.session/QuicSessionStore = ..., com.ditchoom.quic/IncomingStreams = ..., com.ditchoom.quic/QuicAbortCodes = ...): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.copy|copy(kotlin.collections.List<com.ditchoom.transport.ApplicationProtocol>;com.ditchoom.quic.tuning.FlowControl;com.ditchoom.quic.tuning.CongestionControl;com.ditchoom.quic.tuning.Pacing;com.ditchoom.quic.IdleTimeout;com.ditchoom.quic.KeepAlivePolicy;com.ditchoom.transport.Deadline;com.ditchoom.quic.StreamOpenPolicy;com.ditchoom.quic.QuicCloseLinger;com.ditchoom.buffer.ByteCount;com.ditchoom.quic.tuning.InitialCongestionWindow;com.ditchoom.quic.MigrationPolicy;com.ditchoom.quic.NetworkMonitorSource;kotlin.Long;com.ditchoom.quic.PeerVerification;kotlin.collections.List<kotlin.String>;kotlin.collections.List<com.ditchoom.quic.trust.CertificateHash>;com.ditchoom.quic.CertificateHashVerification;com.ditchoom.quic.PmtuDiscovery;com.ditchoom.quic.ServerEarlyData;com.ditchoom.quic.Grease;com.ditchoom.quic.DatagramSupport;com.ditchoom.quic.Tracing;com.ditchoom.quic.session.QuicResumption;com.ditchoom.quic.StandbyLink;kotlin.collections.List<com.ditchoom.quic.trust.ServerCertVerifier>;com.ditchoom.quic.trust.AppleTrustSource;com.ditchoom.quic.tuning.HandshakePacing;com.ditchoom.quic.HandshakePolicy;com.ditchoom.quic.tuning.UdpBatching;com.ditchoom.quic.session.QuicSessionStore;com.ditchoom.quic.IncomingStreams;com.ditchoom.quic.QuicAbortCodes){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicOptions.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicOptions.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicOptions.toString|toString(){}[0]
@@ -4689,7 +4689,7 @@ final class com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOptions|nul
     final fun withIncomingStreams(com.ditchoom.quic/IncomingStreams): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withIncomingStreams|withIncomingStreams(com.ditchoom.quic.IncomingStreams){}[0]
     final fun withInitialCongestionWindow(com.ditchoom.quic.tuning/InitialCongestionWindow): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withInitialCongestionWindow|withInitialCongestionWindow(com.ditchoom.quic.tuning.InitialCongestionWindow){}[0]
     final fun withKeepAlive(com.ditchoom.quic/KeepAlivePolicy): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withKeepAlive|withKeepAlive(com.ditchoom.quic.KeepAlivePolicy){}[0]
-    final fun withMaxUdpPayloadSize(kotlin/Int): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withMaxUdpPayloadSize|withMaxUdpPayloadSize(kotlin.Int){}[0]
+    final fun withMaxUdpPayloadSize(com.ditchoom.buffer/ByteCount): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withMaxUdpPayloadSize|withMaxUdpPayloadSize(com.ditchoom.buffer.ByteCount){}[0]
     final fun withMigration(com.ditchoom.quic/MigrationPolicy): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withMigration|withMigration(com.ditchoom.quic.MigrationPolicy){}[0]
     final fun withNetworkMonitor(com.ditchoom.quic/NetworkMonitorSource): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withNetworkMonitor|withNetworkMonitor(com.ditchoom.quic.NetworkMonitorSource){}[0]
     final fun withPacing(com.ditchoom.quic.tuning/Pacing): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/QuicOptions.withPacing|withPacing(com.ditchoom.quic.tuning.Pacing){}[0]
@@ -5021,21 +5021,20 @@ final value class com.ditchoom.quic/QuicStreamLimit { // com.ditchoom.quic/QuicS
 
 final value class com.ditchoom.quic/ReadAtLeast { // com.ditchoom.quic/ReadAtLeast|null[0]
     final val bytes // com.ditchoom.quic/ReadAtLeast.bytes|{}bytes[0]
-        final fun <get-bytes>(): kotlin/Int // com.ditchoom.quic/ReadAtLeast.bytes.<get-bytes>|<get-bytes>(){}[0]
+        final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/ReadAtLeast.bytes.<get-bytes>|<get-bytes>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ReadAtLeast.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/ReadAtLeast.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic/ReadAtLeast.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.quic/ReadAtLeast.Companion|null[0]
-        final const val MAX_BYTES // com.ditchoom.quic/ReadAtLeast.Companion.MAX_BYTES|{}MAX_BYTES[0]
-            final fun <get-MAX_BYTES>(): kotlin/Int // com.ditchoom.quic/ReadAtLeast.Companion.MAX_BYTES.<get-MAX_BYTES>|<get-MAX_BYTES>(){}[0]
-
         final val Any // com.ditchoom.quic/ReadAtLeast.Companion.Any|{}Any[0]
             final fun <get-Any>(): com.ditchoom.quic/ReadAtLeast // com.ditchoom.quic/ReadAtLeast.Companion.Any.<get-Any>|<get-Any>(){}[0]
+        final val MAX_BYTES // com.ditchoom.quic/ReadAtLeast.Companion.MAX_BYTES|{}MAX_BYTES[0]
+            final fun <get-MAX_BYTES>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/ReadAtLeast.Companion.MAX_BYTES.<get-MAX_BYTES>|<get-MAX_BYTES>(){}[0]
 
         final fun moreThan(kotlin/Int): com.ditchoom.quic/ReadAtLeast // com.ditchoom.quic/ReadAtLeast.Companion.moreThan|moreThan(kotlin.Int){}[0]
-        final fun of(kotlin/Int): com.ditchoom.quic/ReadAtLeast // com.ditchoom.quic/ReadAtLeast.Companion.of|of(kotlin.Int){}[0]
+        final fun of(com.ditchoom.buffer/ByteCount): com.ditchoom.quic/ReadAtLeast // com.ditchoom.quic/ReadAtLeast.Companion.of|of(com.ditchoom.buffer.ByteCount){}[0]
     }
 }
 
@@ -5134,9 +5133,9 @@ final suspend fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicListener.Companion).c
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicPeer).com.ditchoom.quic/raceCandidates(com.ditchoom.transport/TransportConfig, kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicCandidate, #A>): com.ditchoom.quic/QuicRacedConnect<#A> // com.ditchoom.quic/raceCandidates|raceCandidates@com.ditchoom.quic.QuicPeer(com.ditchoom.transport.TransportConfig;kotlin.coroutines.SuspendFunction1<0:0,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicCandidate,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun (com.ditchoom.quic/QuicReadSeam).com.ditchoom.quic/readEach(kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>): com.ditchoom.quic/ScopedRead.NoData // com.ditchoom.quic/readEach|readEach@com.ditchoom.quic.QuicReadSeam(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
 final suspend inline fun (com.ditchoom.quic/QuicSendStream).com.ditchoom.quic/send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.quic/SendEnd, com.ditchoom.transport/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.quic/send|send@com.ditchoom.quic.QuicSendStream(com.ditchoom.buffer.ReadBuffer;com.ditchoom.quic.SendEnd;com.ditchoom.transport.Deadline){}[0]
-final suspend inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.quic/QuicReadSeam).com.ditchoom.quic/receive(com.ditchoom.buffer.codec/Decoder<#A>, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int, com.ditchoom.transport/Deadline = ..., kotlin/Function1<#A, #B>): com.ditchoom.quic/ScopedRead<#B> // com.ditchoom.quic/receive|receive@com.ditchoom.quic.QuicReadSeam(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int;com.ditchoom.transport.Deadline;kotlin.Function1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.quic/QuicReadSeam).com.ditchoom.quic/receive(#B, com.ditchoom.buffer/ByteCount, com.ditchoom.transport/Deadline = ...): com.ditchoom.quic/ScopedRead<#A> // com.ditchoom.quic/receive|receive@com.ditchoom.quic.QuicReadSeam(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.Deadline){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
+final suspend inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.quic/QuicReadSeam).com.ditchoom.quic/receive(com.ditchoom.buffer.codec/Decoder<#A>, com.ditchoom.buffer.codec/FrameDetector, com.ditchoom.buffer/ByteCount, com.ditchoom.transport/Deadline = ..., kotlin/Function1<#A, #B>): com.ditchoom.quic/ScopedRead<#B> // com.ditchoom.quic/receive|receive@com.ditchoom.quic.QuicReadSeam(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.Deadline;kotlin.Function1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicDatagrams).com.ditchoom.quic/receiveEach(com.ditchoom.buffer.codec/Decoder<#A>, crossinline kotlin/Function1<#A, kotlin/Unit>): com.ditchoom.quic/DatagramReceive.NotReceived // com.ditchoom.quic/receiveEach|receiveEach@com.ditchoom.quic.QuicDatagrams(com.ditchoom.buffer.codec.Decoder<0:0>;kotlin.Function1<0:0,kotlin.Unit>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicReadSeam).com.ditchoom.quic/read(com.ditchoom.transport/Deadline = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A>): com.ditchoom.quic/ScopedRead<#A> // com.ditchoom.quic/read|read@com.ditchoom.quic.QuicReadSeam(com.ditchoom.transport.Deadline;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicReadSeam).com.ditchoom.quic/readKeeping(com.ditchoom.transport/Deadline = ..., com.ditchoom.quic/ReadAtLeast = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A>): com.ditchoom.quic/ScopedRead<#A> // com.ditchoom.quic/readKeeping|readKeeping@com.ditchoom.quic.QuicReadSeam(com.ditchoom.transport.Deadline;com.ditchoom.quic.ReadAtLeast;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]
-final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicReadSeam).com.ditchoom.quic/receive(com.ditchoom.buffer.codec/Codec<#A>, kotlin/Int, com.ditchoom.transport/Deadline = ...): com.ditchoom.quic/ScopedRead<#A> // com.ditchoom.quic/receive|receive@com.ditchoom.quic.QuicReadSeam(com.ditchoom.buffer.codec.Codec<0:0>;kotlin.Int;com.ditchoom.transport.Deadline){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicSendStream).com.ditchoom.quic/send(#A, com.ditchoom.buffer.codec/Encoder<#A>, com.ditchoom.quic/SendEnd, com.ditchoom.transport/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.quic/send|send@com.ditchoom.quic.QuicSendStream(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.quic.SendEnd;com.ditchoom.transport.Deadline){0§<kotlin.Any?>}[0]

@@ -2,6 +2,7 @@ package com.ditchoom.testsuite.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.Gone
@@ -65,10 +66,10 @@ abstract class QuicLargePayloadTestSuite {
             .withIdleTimeout(IdleTimeout.After(30.seconds))
             .withFlowControl(
                 FlowControl(
-                    initialMaxData = CONN_WINDOW,
-                    initialMaxStreamDataBidiLocal = STREAM_WINDOW,
-                    initialMaxStreamDataBidiRemote = STREAM_WINDOW,
-                    initialMaxStreamDataUni = STREAM_WINDOW,
+                    initialMaxData = CONN_WINDOW.bytes,
+                    initialMaxStreamDataBidiLocal = STREAM_WINDOW.bytes,
+                    initialMaxStreamDataBidiRemote = STREAM_WINDOW.bytes,
+                    initialMaxStreamDataUni = STREAM_WINDOW.bytes,
                 ),
             ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(64u)))
 
@@ -237,7 +238,7 @@ abstract class QuicLargePayloadTestSuite {
         writePath: WritePath,
         progress: TransferProgress,
     ) {
-        val buf = BufferFactory.deterministic().allocate(total)
+        val buf = BufferFactory.deterministic().allocate(total.bytes)
         repeat(total) { buf.writeByte((it % 251).toByte()) }
         buf.resetForRead()
         try {

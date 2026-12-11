@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche
 
 import android.net.Network
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.RadioNetworkRequest
 import com.ditchoom.network.RadioNetworkState
@@ -58,6 +59,6 @@ internal actual suspend fun pinnedRadioOpener(
 internal fun pinnedTo(network: Network): ConnectedUdpOpener {
     val pin = DatagramSocketPin { socket -> network.bindSocket(socket) }
     return ConnectedUdpOpener { remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory ->
-        UdpSocket.connect(remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory, pin)
+        UdpSocket.connect(remoteHost, remotePort, localHost, localPort, receiveBufferSize.bytes, bufferFactory, pin)
     }
 }

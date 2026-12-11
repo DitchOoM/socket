@@ -2,6 +2,7 @@ package com.ditchoom.http
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -29,7 +30,7 @@ class HttpCoreTest {
     private val factory = BufferFactory.managed()
 
     private fun buf(text: String): ReadBuffer {
-        val b = factory.allocate(text.length + 2)
+        val b = factory.allocate((text.length + 2).bytes)
         b.writeByte('#'.code.toByte())
         b.writeByte('#'.code.toByte())
         for (c in text) b.writeByte(c.code.toByte())
@@ -178,8 +179,8 @@ class HttpCoreTest {
 
     @Test
     fun headLimitsNarrowToTheSessionsMessageBound() {
-        assertEquals(64 shl 10, HeadLimits.Default.maxHeadBytes)
-        assertEquals(1000, HeadLimits.Default.within(Limits.Default.withMaxMessageBytes(1000)).maxHeadBytes)
+        assertEquals((64 shl 10).bytes, HeadLimits.Default.maxHeadBytes)
+        assertEquals(1000.bytes, HeadLimits.Default.within(Limits.Default.withMaxMessageBytes(1000.bytes)).maxHeadBytes)
         assertSame(HeadLimits.Default, HeadLimits.Default.within(Limits.Default))
     }
 
@@ -194,7 +195,7 @@ class HttpCoreTest {
         when (why) {
             is Refused -> "refused ${why.status}"
             is HeadTooLarge -> "head ${why.asked} > ${why.allowed}"
-            is ContentTooLarge -> "content > ${why.allowed}"
+            is ContentTooLarge -> "content > ${why.allowed.inWholeBytes}"
             is Undecodable -> "${why.cause}"
             is Unsupported -> "${why.version}"
         }
@@ -211,7 +212,7 @@ class HttpCoreTest {
         assertEquals("later: 503 After(2s)", text(Later(Status.ServiceUnavailable, RetryHint.After(2.seconds), Evidence.None)))
         assertEquals("never: refused 404", text(Refused(Status.NotFound, Evidence.None)))
         assertEquals("never: head 9 > 8", text(HeadTooLarge(HttpLimit.HeadBytes, 9, 8)))
-        assertEquals("never: content > 8", text(ContentTooLarge(8)))
+        assertEquals("never: content > 8", text(ContentTooLarge(8.bytes)))
         assertEquals("never: HTTP/1.0", text(Unsupported(HttpVersion.Http10)))
         val refused = IllegalArgumentException("not JSON")
         assertEquals("never: $refused", text(Undecodable(refused, Evidence.None)))

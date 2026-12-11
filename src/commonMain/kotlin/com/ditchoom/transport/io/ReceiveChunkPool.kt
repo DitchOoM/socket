@@ -5,6 +5,7 @@ package com.ditchoom.transport.io
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Kept
@@ -27,7 +28,7 @@ internal interface ChunkMemory {
 internal class FactoryChunkMemory(
     private val factory: BufferFactory,
 ) : ChunkMemory {
-    override fun allocate(size: Int): PlatformBuffer = factory.allocate(size)
+    override fun allocate(size: Int): PlatformBuffer = factory.allocate(size.bytes)
 
     override fun free(buffer: PlatformBuffer) = buffer.freeNativeMemory()
 }
@@ -323,7 +324,7 @@ internal class KeptSlice(
         val wakes = wake
         chunk.pushSpare(this)
         chunk.release()
-        if (to !== Uncounted) to.released(bytes, wakes)
+        if (to !== Uncounted) to.released(bytes.bytes, wakes)
     }
 }
 

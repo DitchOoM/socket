@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -83,9 +84,9 @@ class CoreQlogBudgetDoorTests {
                 val events = ConcurrentLinkedQueue<QlogEvent>()
                 val budget =
                     QlogBudget.of(
-                        SEGMENT_BYTES,
+                        SEGMENT_BYTES.bytes,
                         connectionSegments = 3,
-                        directoryBytes = 1024L * SEGMENT_BYTES,
+                        directoryBytes = (1024L * SEGMENT_BYTES).bytes,
                         directoryConnections = 4,
                     )
                 val directory = QlogDirectory(dir.absolutePath, budget) { events += it }

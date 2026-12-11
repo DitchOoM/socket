@@ -2,6 +2,8 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCloseLinger
@@ -129,7 +131,7 @@ class CoreClientAgainstServerTests {
                     }
                 }
             stream.writeFully(
-                BufferFactory.Default.allocate(payload.size).apply {
+                BufferFactory.Default.allocate(payload.size.bytes).apply {
                     writeBytes(payload)
                     resetForRead()
                 },

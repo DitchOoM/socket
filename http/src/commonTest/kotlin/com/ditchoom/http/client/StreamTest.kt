@@ -2,7 +2,9 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readString
 import com.ditchoom.http.Refused
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -32,7 +34,7 @@ class StreamTest {
     private class Boom : RuntimeException()
 
     private fun bytes(n: Int): ReadBuffer {
-        val b = BufferFactory.managed().allocate(n)
+        val b = BufferFactory.managed().allocate(n.bytes)
         repeat(n) { b.writeByte('x'.code.toByte()) }
         b.resetForRead()
         return b

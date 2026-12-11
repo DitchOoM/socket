@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.CountingBufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.counting
 import com.ditchoom.buffer.withSizeLimit
 import com.ditchoom.quic.QuicError
@@ -40,7 +41,7 @@ class CoreComposedFactoryTests {
     @Test
     fun aSizeLimitedCountedNetworkFactoryCarriesEchoesAndCloses() =
         recordedBlocking {
-            val counted = BufferFactory.network().withSizeLimit(SIZE_LIMIT).counting()
+            val counted = BufferFactory.network().withSizeLimit(SIZE_LIMIT.bytes).counting()
             echoRounds(counted)
             assertAllocatedFrom(counted)
         }
