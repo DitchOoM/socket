@@ -5,12 +5,12 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.TransportKind
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.nonDrainingPeerIsReliable
 import com.ditchoom.tcp.runTestNoTimeSkipping
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException

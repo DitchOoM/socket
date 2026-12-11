@@ -5,6 +5,8 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.testkit.wroteBytes
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer

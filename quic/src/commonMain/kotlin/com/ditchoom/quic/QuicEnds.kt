@@ -67,7 +67,7 @@ class QuicErrorCode internal constructor(
 }
 
 /** How a stream ends when its connection ended so. */
-internal fun QuicConnectionEnd.asEnd(): End =
+@InternalQuicApi fun QuicConnectionEnd.asEnd(): End =
     when (this) {
         is QuicConnectionEnd.ByASide.ByPeerApplication -> End.PeerClosed(code, PeerReason.of(reason))
         is QuicConnectionEnd.ByASide.ByPeerTransport -> End.PeerClosed(QuicErrorCode(error), PeerReason.of(reason))
@@ -97,7 +97,7 @@ private fun QuicError.endCode(): WireCode =
     if (this is QuicError.ApplicationError) QuicAppErrorCode(applicationCode) else QuicErrorCode(this)
 
 /** How a stream's reads ended, as the verbs answer it. */
-internal fun ScopedRead.End.asEnd(): End =
+@InternalQuicApi fun ScopedRead.End.asEnd(): End =
     when (this) {
         ScopedRead.End.PeerFinished -> End.PeerFinished
         is ScopedRead.End.PeerReset -> End.PeerReset(code)

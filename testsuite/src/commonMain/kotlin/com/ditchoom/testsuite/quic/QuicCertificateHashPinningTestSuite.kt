@@ -12,7 +12,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServerCertificateConstraintSupport
 import com.ditchoom.quic.connect
-import com.ditchoom.quic.peerCertificates
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.serverCertificateConstraintSupport
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.quic.trust.PeerCertificate
@@ -117,7 +117,14 @@ abstract class QuicCertificateHashPinningTestSuite {
                         // The client holds its connection until the server's handler ran with it.
                         assertNull(
                             QuicConnection
-                                .connect("127.0.0.1", listener.port, TEST_ALPN, pinned, within(10.seconds.scaled)) { handlerRan.await() }
+                                .connect(
+                                    Quiche,
+                                    "127.0.0.1",
+                                    listener.port,
+                                    TEST_ALPN,
+                                    pinned,
+                                    within(10.seconds.scaled),
+                                ) { handlerRan.await() }
                                 .failure(),
                         )
                     } finally {
@@ -175,6 +182,7 @@ abstract class QuicCertificateHashPinningTestSuite {
                                 // The client holds its connection until the server's handler ran with it.
                                 val connect =
                                     QuicConnection.connect(
+                                        Quiche,
                                         "127.0.0.1",
                                         listener.port,
                                         TEST_ALPN,
@@ -238,14 +246,14 @@ abstract class QuicCertificateHashPinningTestSuite {
         expected: (CertificateHashPinningFailure) -> Unit,
     ) {
         var blockRan = false
-        val connect = QuicConnection.connect("127.0.0.1", port, TEST_ALPN, pinned, within(10.seconds.scaled)) { blockRan = true }
+        val connect = QuicConnection.connect(Quiche, "127.0.0.1", port, TEST_ALPN, pinned, within(10.seconds.scaled)) { blockRan = true }
         val refused = assertIs<Untrusted>(connect.failure(), "$case must refuse the server")
         expected(assertIs<TrustFailure.Pin>(refused.why, "$case: refused by its pin").failure)
         assertEquals(false, blockRan, "$case: a refused server is never handed to the caller")
     }
 
     private fun generatedPeerCertificates(): PeerCertificateSupport.Available =
-        when (val support = peerCertificates) {
+        when (val support = Quiche.peerCertificates) {
             is PeerCertificateSupport.Available -> support
             PeerCertificateSupport.Unavailable ->
                 fail(

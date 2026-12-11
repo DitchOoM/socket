@@ -1,9 +1,9 @@
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.buffer.Charset
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.allocate
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString

@@ -56,7 +56,7 @@ kotlin {
     }
 
     // Apple targets only build on macOS; the Linux-native target only on Linux — the same host
-    // gating :quic / :http3 use, so the consumer's target set matches what each host
+    // gating :quic-quiche / :http3 use, so the consumer's target set matches what each host
     // actually published.
     if (isMacOS) {
         macosArm64()
@@ -72,7 +72,7 @@ kotlin {
             // these on every declared target is already stronger than resolution: it catches an API
             // shape that resolves but won't compile.
             implementation("com.ditchoom:transport:$socketVersion")
-            implementation("com.ditchoom:quic:$socketVersion")
+            implementation("com.ditchoom:quic-quiche:$socketVersion")
             implementation("com.ditchoom:http3:$socketVersion")
             // Standalone build (not part of the main Gradle build), so this literal cannot come from
             // the version catalog — keep it in step with `buffer` in gradle/libs.versions.toml so the

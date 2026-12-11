@@ -2,10 +2,10 @@
 
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.tcp.ClientToServerSocket
 import com.ditchoom.tcp.internal.nio.util.openSocketChannel
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.transport.AttemptVerdict
+import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.connectRace

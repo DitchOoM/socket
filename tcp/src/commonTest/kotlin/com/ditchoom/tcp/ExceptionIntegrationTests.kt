@@ -1,12 +1,15 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.testkit.scaled
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
+import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.read

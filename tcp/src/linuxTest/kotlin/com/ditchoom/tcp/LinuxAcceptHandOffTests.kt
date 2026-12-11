@@ -1,6 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.read
 import com.ditchoom.transport.receive

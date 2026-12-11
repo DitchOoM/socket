@@ -20,7 +20,7 @@ apply(from = "gradle/setup.gradle.kts")
 group = "com.ditchoom"
 
 // Version of the canonical :boringssl-canonical OWNER klib: the single libcrypto.a/libssl.a every linux K/N final link
-// embeds (api dep on linuxMain, so :tcp and :quic get it through this module). Overridable via -P. The
+// embeds (api dep on linuxMain, so :tcp and :quic-quiche get it through this module). Overridable via -P. The
 // BoringSSL headers :tcp's TLS cinterop compiles against are provisioned there (boringssl-kmp provision plugin).
 val boringsslOwnerVersion = providers.gradleProperty("boringsslOwnerVersion").getOrElse("0.0.6")
 
@@ -444,7 +444,7 @@ kotlin {
         // Linux standard KMP hierarchy: src/linuxMain is shared by linuxX64 and linuxArm64.
         // The canonical BoringSSL owner klib is added as `api` here so it (a) contributes the SINGLE
         // embedded libcrypto.a/libssl.a to every linux K/N final link, and (b) propagates transitively
-        // to downstream modules that depend on project(":") (:tcp, :quic).
+        // to downstream modules that depend on project(":") (:tcp, :quic-quiche).
         if (linuxTargets) {
             val linuxMain by getting {
                 kotlin.srcDir(posixNativeImplDir)
@@ -776,14 +776,14 @@ project(":transport-loop") {
     }
 }
 
-// :quic gets the same isolated task, configured from here rather than in its own build
-// script: quic/build.gradle.kts is hashed into the quiche native cache keys
+// :quic-quiche gets the same isolated task, configured from here rather than in its own build
+// script: quic-quiche/build.gradle.kts is hashed into the quiche native cache keys
 // (quiche-*-v8, quiche-cargo-target-v3, quiche-apple-v3), so one test-dependency line there would make
 // every CI lane rebuild quiche from source once. The task takes jvmTest's compiled classes and runtime
 // classpath as they stand BEFORE that module's own afterEvaluate stages the quiche natives onto it, and
 // none of jvmTest's native-build dependencies: what it checks is plain Kotlin state (the deadline queue), so it
 // needs no JNI library and no cargo build.
-project(":quic") {
+project(":quic-quiche") {
     tasks.register<Test>("lincheckTest") {
         description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
         group = "verification"
@@ -1218,7 +1218,7 @@ val generateHarnessConfig by tasks.registering {
 
 // :tcp's commonTest compiles the generated object (its build script adds this task's output directory).
 
-// The random model of the byte verbs, which QUIC streams' tests (:quic) run too.
+// The random model of the byte verbs, which QUIC streams' tests (:quic-quiche) run too.
 kotlin.sourceSets.named("commonTest") { kotlin.srcDir(layout.projectDirectory.dir("src/scopedIoModel/kotlin")) }
 
 // Test helpers the byte-verb tests of this module and of :tcp both use (read-helpers, scripted links, a frame machine).
@@ -1405,7 +1405,7 @@ allprojects {
 // The build, the toolchain and the default test launcher are JDK 25; only the forked test worker moves.
 // CI uses it to keep the suites running on the JDKs consumers are still on (21, and 17 for the JNI base).
 //
-// ONE owner of the property. :quic's Test task is the one exception to the launcher
+// ONE owner of the property. :quic-quiche's Test task is the one exception to the launcher
 // assignment: its own build script already assigns the launcher, and additionally strips
 // `--enable-native-access` below 21 and refuses the FFM backend below 21, so a second assignment
 // here would be two owners racing on `javaLauncher`. It still gets the two checks below.
@@ -1424,7 +1424,7 @@ allprojects {
         .withType<org.gradle.api.tasks.testing.Test>()
         .matching { it.name == "jvmTest" }
         .configureEach {
-            if (requestedLauncher != null && project.path != ":quic") {
+            if (requestedLauncher != null && project.path != ":quic-quiche") {
                 javaLauncher.set(
                     project.extensions.getByType<JavaToolchainService>().launcherFor {
                         languageVersion.set(JavaLanguageVersion.of(requestedLauncher))
@@ -1470,9 +1470,9 @@ allprojects {
 // unresolved, the Kotlin stdlib and the JDK included (`listOf`, `Test`, `assertEquals`,
 // `DatagramChannel`), and ProtocolMessageProcessor reports "Cannot resolve
 // com.ditchoom.buffer.codec.Payload — buffer-codec must be on the classpath". buffer-codec IS on that
-// classpath (an `api` dependency of :quic's main source set); nothing resolved at all.
+// classpath (an `api` dependency of :quic-quiche's main source set); nothing resolved at all.
 //
-// Seen as ~14,000 such errors from :quic:kspDebugUnitTestKotlinAndroid in the K/N ktlint
+// Seen as ~14,000 such errors from :quic-quiche:kspDebugUnitTestKotlinAndroid in the K/N ktlint
 // lane (runs 42303021364, 42345536285, 42387874081). In all three its first error lands 3-5 s after
 // its sibling kspDebugAndroidTestKotlinAndroid finishes. Those two and kspTestKotlinJvm all run the
 // codec processor over the shared commonJvmTest protocol and become ready at the same moment, so they
@@ -1763,10 +1763,10 @@ val harnessUp by tasks.registering {
     //
     // ⚠️ The branch stays INSIDE this configuration block and the subproject edge stays wrapped in
     // `tasks.named`, because both are lazy there. Hoisting either to a top-level `val` resolves the
-    // subproject task eagerly, before :quic has registered it, and every build fails with
+    // subproject task eagerly, before :quic-quiche has registered it, and every build fails with
     // `Task with name 'quicEchoJar' not found` — on Linux only, so a macOS run cannot see it.
     if (isLinux) {
-        dependsOn(project(":quic").tasks.named("quicEchoJar"))
+        dependsOn(project(":quic-quiche").tasks.named("quicEchoJar"))
     }
     // W6 — same treatment for the harness controller image's input artefact
     // (a fat jar of :testsuite's jvmMain HarnessController; see
@@ -1797,9 +1797,9 @@ val harnessDown by tasks.registering {
     doLast { runHarnessCmd(composeArgs("down", "-v")) }
 }
 
-// Wrap both the root module's test tasks AND :quic's matching test
+// Wrap both the root module's test tasks AND :quic-quiche's matching test
 // tasks with the harness lifecycle. Phase 4 adds quic-echo to the compose
-// stack, so :quic:jvmTest's new QuicHarnessIntegrationTests need it
+// stack, so :quic-quiche:jvmTest's new QuicHarnessIntegrationTests need it
 // running. The exit gate is intentionally two separate gradle invocations
 // so the root and quic test tasks don't run
 // concurrently — JVM+native workload contention causes the in-process QUIC
@@ -1816,8 +1816,8 @@ listOf("jvmTest", "linuxX64Test", "jsNodeTest").forEach { name ->
         dependsOn(harnessUp)
         finalizedBy(harnessDown)
     }
-    // Not :quic's jsNodeTest: there is no QUIC engine on JS, so none of its tests reaches the harness.
-    project(":quic").tasks.matching { it.name == name && name != "jsNodeTest" }.configureEach {
+    // Not :quic-quiche's jsNodeTest: there is no QUIC engine on JS, so none of its tests reaches the harness.
+    project(":quic-quiche").tasks.matching { it.name == name && name != "jsNodeTest" }.configureEach {
         dependsOn(harnessUp)
         finalizedBy(harnessDown)
     }
@@ -1861,7 +1861,7 @@ listOf("macosArm64Test", "testDebugUnitTest").forEach { name ->
 // gets an exact key hit, logs "Cache restored successfully", and re-fetches its half of the graph
 // from Maven Central COLD on every single run. That standing burst is what draws rate limiting: on
 // 2026-08-20 it killed "Publish Linux targets to Maven Local" (run 32406698331, on
-// `:jsNpmAggregated`) and "QUIC quiche JVM (JNI)" (run 32411168329, on :quic's test
+// `:jsNpmAggregated`) and "QUIC quiche JVM (JNI)" (run 32411168329, on :quic-quiche's test
 // classpath), each with every module answering 429 at once, seconds into the build.
 //
 // Resolving the graph in the cache writer, before its save, is what makes the cached entry match
@@ -2023,7 +2023,8 @@ apply(from = "gradle/runtime-graph.gradle.kts")
 // A read-only report of the Java packages that more than one published module's jvm jar ships. A split
 // package is a JPMS no-go (the module path cannot merge two jars that own the same package), so this is
 // the standing inventory of what a future `module-info` move has to untangle. It is a report, not a gate:
-// it always exits 0 and is deliberately NOT wired into `check`.
+// it always exits 0 and is deliberately NOT wired into `check`. The gate is `scripts/reorg/align-modules.py --check`
+// (build-linux.yaml): it fails when the sources of two modules declare one package.
 //
 // It reads the jvmJar outputs (the jar files) and so depends on those tasks; it builds nothing of its own.
 val reportSplitPackages =

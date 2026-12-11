@@ -17,10 +17,10 @@ import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.call.ReplaySafety
-import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted

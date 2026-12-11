@@ -12,7 +12,7 @@ import com.ditchoom.transport.ApplicationProtocol
  *
  * Caller must free the returned buffer.
  */
-internal fun encodeAlpnList(
+@InternalQuicApi fun encodeAlpnList(
     protocols: List<ApplicationProtocol>,
     factory: BufferFactory,
 ): PlatformBuffer {
@@ -37,7 +37,7 @@ internal fun encodeAlpnList(
  * buffer that receives a peer-chosen id with this; size nothing this endpoint issues with it — that is
  * [QUIC_ISSUED_CONN_ID_LEN].
  */
-internal const val QUIC_MAX_CONN_ID_LEN = 20
+@InternalQuicApi const val QUIC_MAX_CONN_ID_LEN = 20
 
 /**
  * Length of every connection ID this endpoint issues — the client's SCID, the server's SCID, and each
@@ -51,4 +51,4 @@ internal const val QUIC_MAX_CONN_ID_LEN = 20
  * capture of a rebind (the interop runner's rebind-port / rebind-addr checks) shows no
  * PATH_CHALLENGE. Ids of any other length from 4 to 19 bytes link correctly.
  */
-internal const val QUIC_ISSUED_CONN_ID_LEN = 16
+@InternalQuicApi const val QUIC_ISSUED_CONN_ID_LEN = 16

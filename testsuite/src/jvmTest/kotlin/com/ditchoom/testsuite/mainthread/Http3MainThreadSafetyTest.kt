@@ -11,6 +11,7 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,6 +28,7 @@ class Http3MainThreadSafetyTest {
     fun serverAndRequest() =
         runOnMainLike {
             withHttp3Server(
+                Quiche,
                 port = 0,
                 tlsConfig = QuicFixtures.tlsConfig(),
                 quicOptions = options,
@@ -35,7 +37,7 @@ class Http3MainThreadSafetyTest {
             ) {
                 assertOnMainLike("withHttp3Server bind")
                 val status =
-                    withHttp3Connection("localhost", port, options, transport.withConnectTimeout(10.seconds)) {
+                    withHttp3Connection(Quiche, "localhost", port, options, transport.withConnectTimeout(10.seconds)) {
                         assertOnMainLike("withHttp3Connection")
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         assertOnMainLike("request")

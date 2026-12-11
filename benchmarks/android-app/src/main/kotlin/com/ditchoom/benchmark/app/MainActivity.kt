@@ -28,14 +28,15 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.send
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.read
 import com.ditchoom.transport.readEach
@@ -94,12 +95,13 @@ class MainActivity : Activity() {
             try {
                 roundTrip(client, tcpRequest)
                 QuicListener
-                    .bind(0, BENCH_ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
+                    .bind(Quiche, 0, BENCH_ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
                         val listener = this
                         val quicEcho = launch { listener.serve { handleStreams { echoQuic(it) } } }
                         try {
                             QuicConnection
                                 .connect(
+                                    Quiche,
                                     "127.0.0.1",
                                     listener.port,
                                     BENCH_ALPN,

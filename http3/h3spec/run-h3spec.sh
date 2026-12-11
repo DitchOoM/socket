@@ -11,7 +11,7 @@
 #
 # The lane GATES on conformance, strictly: the failures must be exactly expected-failures.txt (known QUIC
 # transport cases quiche owns); a new failure, or a listed one that passes, exits non-zero. Needs Docker and a
-# built :quic quiche native (the server links it via the FFM backend).
+# built :quic-quiche quiche native (the server links it via the FFM backend).
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

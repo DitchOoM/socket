@@ -1,8 +1,10 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.End
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.LinkFailures
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.read
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart

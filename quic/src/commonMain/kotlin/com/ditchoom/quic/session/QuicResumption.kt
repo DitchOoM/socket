@@ -93,7 +93,7 @@ sealed interface QuicSessionTicketState {
  *         QuicSessionTicketState.NotIssued -> QuicResumption.None
  *         is QuicSessionTicketState.Issued -> QuicResumption.ResumeWithEarlyData(last.ticket) { hello() }
  *     }
- * QuicConnection.connect(peer, alpn, options.withResumption(resumption)) { … }
+ * QuicConnection.connect(Quiche, peer, alpn, options.withResumption(resumption)) { … }
  * ```
  */
 sealed interface QuicResumption {

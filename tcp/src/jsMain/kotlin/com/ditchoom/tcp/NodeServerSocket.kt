@@ -1,6 +1,8 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.JsBuffer
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TransportConfig

@@ -10,6 +10,7 @@ import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,7 @@ class Http3PublicEndpointInteropTests {
                             resolve(host)
                             enter("handshake")
                             withHttp3Connection(
+                                Quiche,
                                 host,
                                 port,
                                 observing(QuicOptions.Default),

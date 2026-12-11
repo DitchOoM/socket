@@ -26,7 +26,7 @@ See `../TESTING_STRATEGY.md` for the full design. This directory is
 # Build the JVM image inputs first (harnessUp does all of them automatically).
 # ⚠️ On a NON-Linux host, `quicEchoJar` stages that host's natives and the container cannot load
 # them — use `fetchQuicEchoContext` instead, as harnessUp does. See "On macOS" below.
-./gradlew :quic:quicEchoJar :testsuite:controllerJar :testsuite:udpToxiJar
+./gradlew :quic-quiche:quicEchoJar :testsuite:controllerJar :testsuite:udpToxiJar
 
 cd test-harness
 docker compose up -d --wait
@@ -68,14 +68,14 @@ there is no publishing proxy in the path:
 
 ```bash
 # The context needs the jar and certs, which harnessUp's dependencies produce:
-./gradlew fetchQuicEchoContext generateHarnessCerts     # non-Linux; on Linux use :quic:quicEchoJar
+./gradlew fetchQuicEchoContext generateHarnessCerts     # non-Linux; on Linux use :quic-quiche:quicEchoJar
 
 container build -t quic-echo-local test-harness/quic-echo/
 container run -d --name quicecho quic-echo-local        # no args: the image's CMD is complete
 container ls                                            # read the IP, e.g. 192.168.64.11
 
 sed -i '' 's/^HARNESS_HOST=.*/HARNESS_HOST=192.168.64.11/' test-harness/harness.env
-./gradlew :quic:jvmTest --tests '*QuicHarnessIntegrationTests*' --rerun -x harnessUp -x harnessDown
+./gradlew :quic-quiche:jvmTest --tests '*QuicHarnessIntegrationTests*' --rerun -x harnessUp -x harnessDown
 
 container rm -f quicecho && git checkout test-harness/harness.env
 ```
@@ -197,7 +197,7 @@ test-harness/
 ├── http/conf.d/default.conf# nginx routes
 ├── tls/                    # cert matrix (gen-certs.sh; certs gitignored)
 ├── rst/                    # peer-close sidecar
-├── quic-echo/              # QUIC echo image (jar from :quic:quicEchoJar)
+├── quic-echo/              # QUIC echo image (jar from :quic-quiche:quicEchoJar)
 ├── udp-echo/               # UDP datagram echo (alpine + socat)
 ├── udp-toxi/               # UDP/QUIC fault relay (jar from :testsuite:udpToxiJar)
 └── controller/             # W6 control plane (jar from :testsuite:controllerJar)

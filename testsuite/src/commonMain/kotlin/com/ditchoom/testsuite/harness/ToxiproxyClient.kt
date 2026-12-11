@@ -1,8 +1,8 @@
 package com.ditchoom.testsuite.harness
 
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.connect
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration.Companion.milliseconds
 

@@ -13,6 +13,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.buffer
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.isPeerFinished
@@ -53,6 +54,7 @@ class Http3WebTransportFacadeTest {
         block: suspend (port: Int) -> R,
     ): R =
         withHttp3Server(
+            Quiche,
             tlsConfig = tls,
             quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
             webTransport = WebTransportUse.On(),

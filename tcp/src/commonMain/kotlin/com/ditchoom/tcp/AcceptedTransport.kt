@@ -8,6 +8,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Transport
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.sansio.MonotonicClock

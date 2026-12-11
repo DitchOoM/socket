@@ -19,7 +19,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
 /** A raced connect's two answers: the [connection] that won, and what became of every candidate. */
-internal class QuicRacedConnect<out C>(
+@InternalQuicApi class QuicRacedConnect<out C>(
     val connection: C,
     val candidateRace: QuicCandidateRace,
 )
@@ -32,7 +32,7 @@ internal class QuicRacedConnect<out C>(
  *
  * [attempt] connects to exactly one endpoint, and a failure or a cancellation of it must leave nothing behind.
  */
-internal suspend fun <C> QuicPeer.raceCandidates(
+@InternalQuicApi suspend fun <C> QuicPeer.raceCandidates(
     transport: TransportConfig,
     close: suspend (C) -> Unit,
     attempt: suspend (QuicEndpoint) -> C,

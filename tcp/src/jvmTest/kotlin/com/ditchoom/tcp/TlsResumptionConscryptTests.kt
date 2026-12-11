@@ -5,7 +5,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.transport.CertificateCheck
+import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.read
 import kotlinx.coroutines.runBlocking
 import org.conscrypt.Conscrypt

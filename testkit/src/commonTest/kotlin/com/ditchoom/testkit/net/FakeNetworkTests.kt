@@ -7,12 +7,12 @@ import com.ditchoom.network.networkId
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.testkit.fault.FaultSchedule
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted

@@ -3,11 +3,11 @@ package com.ditchoom.tcp.harness
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.TransportKind
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig

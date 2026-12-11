@@ -53,6 +53,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.ApplicationProtocol
@@ -758,6 +759,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         val raw =
                             QuicConnection
                                 .connect(
+                                    Quiche,
                                     "localhost",
                                     port,
                                     Alpn("raw-echo"),

@@ -2,7 +2,11 @@ package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.NoCommonProtocol
+import com.ditchoom.transport.ProtocolNegotiation
+import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString

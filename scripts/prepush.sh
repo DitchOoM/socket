@@ -120,8 +120,8 @@ lane_command() {
       echo "./gradlew :jvmTest :tcp:jvmTest :lincheckTest :tcp:lincheckTest :jsTest :tcp:jsTest :wasmJsNodeTest :tcp:wasmJsNodeTest :linuxX64Test :tcp:linuxX64Test :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck" \
         ":network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck" \
         ":network-monitor:netnsJvmProbeClasspath" \
-        ":quic:testDebugUnitTest :quic:jsNodeTest :quic:wasmJsNodeTest" \
-        ":quic:jvmProcessResources :quic:lincheckTest :quic:ktlintCheck" \
+        ":quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest" \
+        ":quic-quiche:jvmProcessResources :quic-quiche:lincheckTest :quic-quiche:ktlintCheck" \
         ":trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:linuxX64Test :trace:ktlintCheck" \
         ":testkit:jvmTest :testkit:lincheckTest :testkit:testDebugUnitTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :testkit:linuxX64Test :testkit:ktlintCheck" \
         ":testsuite:jvmTest :testsuite:mainThreadSafetyTest :testsuite:testDebugUnitTest :testsuite:linuxX64Test :testsuite:ktlintCheck" \
@@ -131,22 +131,22 @@ lane_command() {
         ":webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:linuxX64Test :webtransport:ktlintCheck" \
         ":udp:jvmTest :udp:lincheckTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:linuxX64Test :udp:ktlintCheck" \
         "-PjvmTestLauncher=25 --no-configuration-cache" ;;
-    jni) echo "./gradlew $SUBSET_ARGS :quic:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jni) echo "./gradlew $SUBSET_ARGS :quic-quiche:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
     # qnetSelftest tests the C datagram layer, the same for every JVM leg: jni runs it once. Its GRO case
     # is load-timing on a box whose 127.0.0.1 is a virtual NIC, and a red there would skip a leg's tests.
-    ffm) echo "./gradlew $SUBSET_ARGS :quic:jvmTest -x :quic:qnetSelftest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    ffm) echo "./gradlew $SUBSET_ARGS :quic-quiche:jvmTest -x :quic-quiche:qnetSelftest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
     # jdk17 runs JDK17_ONLY alone: jvmTest's finalizers (allocation gates, timing-sensitive, sim) are left out too.
-    jdk17) echo "./gradlew $SUBSET_ARGS :quic:jvmTest -x :quic:qnetSelftest" \
-        "-x :quic:coreAllocationTest -x :quic:timingSensitiveTest -x :quic:jvmSimTest" \
+    jdk17) echo "./gradlew $SUBSET_ARGS :quic-quiche:jvmTest -x :quic-quiche:qnetSelftest" \
+        "-x :quic-quiche:coreAllocationTest -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest" \
         "-PjvmTestLauncher=17 -PlinuxTargets=false --continue --no-configuration-cache" ;;
-    jdk25-ffm) echo "./gradlew $SUBSET_ARGS :quic:jvmTest -x :quic:qnetSelftest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jdk25-ffm) echo "./gradlew $SUBSET_ARGS :quic-quiche:jvmTest -x :quic-quiche:qnetSelftest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     jdk21) # build-linux.yaml jvm-jdk21
       echo "./gradlew :jvmTest :tcp:jvmTest :network-monitor:jvmTest :trace:jvmTest :testkit:jvmTest" \
         ":testsuite:jvmTest :http3:jvmTest :webtransport:jvmTest :udp:jvmTest" \
         "-PjvmTestLauncher=21 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     android) echo "bash \"\$PREPUSH_SELF\" android-lane" ;;
-    mac-jni) echo "./gradlew :quic:jvmTest -PappleTargets=false --continue --no-configuration-cache" ;;
-    mac-ffm) echo "./gradlew :quic:jvmTest -PquicheJvmBackend=ffm -PappleTargets=false --continue --no-configuration-cache" ;;
+    mac-jni) echo "./gradlew :quic-quiche:jvmTest -PappleTargets=false --continue --no-configuration-cache" ;;
+    mac-ffm) echo "./gradlew :quic-quiche:jvmTest -PquicheJvmBackend=ffm -PappleTargets=false --continue --no-configuration-cache" ;;
     mac-kn) echo "bash \"\$PREPUSH_SELF\" mac-kn-lane" ;;
     ios-sim) echo "bash \"\$PREPUSH_SELF\" ios-sim-lane" ;;
   esac
@@ -481,7 +481,7 @@ GRADLE
   cat > "$R/subset.init.gradle" <<'GRADLE'
 allprojects {
   tasks.withType(Test).configureEach { t ->
-    if (t.path == ':quic:jvmTest') {
+    if (t.path == ':quic-quiche:jvmTest') {
       (System.getenv('PREPUSH_SUBSET_SKIPPED') ?: '').split(',').findAll { it }.each { t.filter.excludeTestsMatching(it) }
       def only = (System.getenv('PREPUSH_SUBSET_ONLY') ?: '').split(',').findAll { it }
       if (only) {
@@ -593,7 +593,7 @@ android_lane() {
   bash scripts/android-sdk-emulator.sh verify "$api"
   [ -d "$ANDROID_AVD_HOME/$avd.avd" ] ||
     echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n "$avd" -k "system-images;android-$api;default;x86_64" -d pixel_6 -c 4096M
-  ./gradlew :quic:buildAndroidJniX86_64 "$@"
+  ./gradlew :quic-quiche:buildAndroidJniX86_64 "$@"
   local adb="$sdk/platform-tools/adb" own_server=0
   if ss -ltn 2>/dev/null | grep -qE "127\.0\.0\.1:($port|$((port + 1))) "; then
     echo "emulator ports $port/$((port + 1)) are taken on this box; not starting a second emulator there"; return 1
@@ -662,7 +662,7 @@ mac_side() { # <root> <out> <sha> <lanes...>
     cat > "$root/alias-skip.init.gradle" <<'GRADLE'
 allprojects {
   tasks.withType(Test).configureEach { t ->
-    if (t.path == ':quic:jvmTest') {
+    if (t.path == ':quic-quiche:jvmTest') {
       (System.getenv('PREPUSH_ALIAS_SKIPPED') ?: '').split(',').findAll { it }.each { t.filter.excludeTestsMatching(it) }
     }
   }
@@ -687,7 +687,7 @@ mac_cleanup() {
 
 # build-apple.yaml link (linkDebugTestMacosArm64) + integration-macos-arm64: every test.kexe in turn.
 mac_kn_lane() {
-  ./gradlew linkDebugTestMacosArm64 :quic:verifyGeneratedTestCerts --no-configuration-cache "$@"
+  ./gradlew linkDebugTestMacosArm64 :quic-quiche:verifyGeneratedTestCerts --no-configuration-cache "$@"
   local found bin rc=0 status
   found=$(find . -path '*/macosArm64/debugTest/test.kexe' -type f)
   [ -n "$found" ] || { echo "no macosArm64 test.kexe was linked"; return 1; }
@@ -701,7 +701,7 @@ mac_kn_lane() {
 
 # kn-tests "iOS simulator (quiche)": link, boot an available iPhone simulator, run with one worker.
 ios_sim_lane() {
-  ./gradlew :quic:linkDebugTestIosSimulatorArm64 "$@"
+  ./gradlew :quic-quiche:linkDebugTestIosSimulatorArm64 "$@"
   local udid
   udid=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
@@ -715,7 +715,7 @@ print(devs[-1]["udid"] if devs else "")')
     trap 'xcrun simctl shutdown '"$udid"' 2>/dev/null || true' EXIT
   fi
   xcrun simctl bootstatus "$udid" -b > /dev/null
-  IOS_SIMULATOR_BOOTED_UDID="$udid" ./gradlew :quic:iosSimulatorArm64Test "$@" --continue
+  IOS_SIMULATOR_BOOTED_UDID="$udid" ./gradlew :quic-quiche:iosSimulatorArm64Test "$@" --continue
 }
 
 # ── entry point (this Mac) ───────────────────────────────────────────────────────────────────────

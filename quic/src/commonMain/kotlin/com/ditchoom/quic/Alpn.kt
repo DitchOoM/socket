@@ -7,8 +7,8 @@ import com.ditchoom.transport.ApplicationProtocol
  * first. Never empty, so no QUIC endpoint without ALPN can be written.
  *
  * ```
- * QuicConnection.connect("example.com", 443, Alpn("myproto")) { … }
- * QuicConnection.connect("example.com", 443, Alpn(ApplicationProtocol.H3)) { … }
+ * QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) { … }
+ * QuicConnection.connect(Quiche, "example.com", 443, Alpn(ApplicationProtocol.H3)) { … }
  * ```
  */
 class Alpn private constructor(

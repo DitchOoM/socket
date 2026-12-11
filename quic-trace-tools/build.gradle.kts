@@ -16,7 +16,7 @@ plugins {
 // R8/asm MUST NOT land on the Gradle plugin/buildSrc classpath — AGP already bundles its own R8
 // there and the two would collide. Isolating the dep in this module's runtime classpath keeps it
 // clear of the plugin classpath while still letting us reuse the typed `TraceEvent` model from
-// :quic (so deobfuscation rewrites the State.name / Error.type tokens on the typed event,
+// :quic-quiche (so deobfuscation rewrites the State.name / Error.type tokens on the typed event,
 // not by blind string surgery).
 //
 // What it covers: any trace whose class-name tokens were obfuscated by ProGuard/R8 — an Android/ART

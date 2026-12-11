@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.cinterop.ExperimentalForeignApi

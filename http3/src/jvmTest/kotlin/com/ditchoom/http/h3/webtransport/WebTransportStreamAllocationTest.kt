@@ -26,6 +26,7 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -126,7 +127,16 @@ class WebTransportStreamAllocationTest {
             withTimeout(60.seconds) {
                 val options =
                     QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(30.seconds))
-                val listener = QuicListener.bind(0, Alpn("w2"), tlsConfig(), options, "127.0.0.1").getOrElse { fail("not serving: $it") }
+                val listener =
+                    QuicListener
+                        .bind(
+                            Quiche,
+                            0,
+                            Alpn("w2"),
+                            tlsConfig(),
+                            options,
+                            "127.0.0.1",
+                        ).getOrElse { fail("not serving: $it") }
                 val done = CompletableDeferred<Unit>()
                 val serving =
                     launch {
@@ -138,7 +148,7 @@ class WebTransportStreamAllocationTest {
                     }
                 try {
                     QuicConnection
-                        .connect("127.0.0.1", listener.port, Alpn("w2"), options) {
+                        .connect(Quiche, "127.0.0.1", listener.port, Alpn("w2"), options) {
                             val connection = this
                             val link = QuicLink(connection, TransportConfig.Default)
                             val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)

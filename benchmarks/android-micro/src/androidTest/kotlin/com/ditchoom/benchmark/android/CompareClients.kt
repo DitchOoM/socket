@@ -31,6 +31,7 @@ import com.ditchoom.http.h3.client.withHttp3Connection
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -48,16 +49,16 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.ReplaySafety
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -162,6 +163,7 @@ internal class OursH3Client(
                 runBlocking(Dispatchers.IO) {
                     val outcome =
                         withHttp3Connection(
+                            Quiche,
                             CompareTarget.NAME,
                             target.port,
                             QuicOptions.Default.withTrustedCaCertificatesPem(listOf(anchorPem)).withSessionStore(store),

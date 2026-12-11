@@ -45,7 +45,7 @@ jobs:
     with:
       ref: main
       iterations: ${{ inputs.iterations || '20' }}
-      gradle_task: ":quic:jvmTest"
+      gradle_task: ":quic-quiche:jvmTest"
       test_filter: "com.ditchoom.quic.quiche.JvmFailedProbeConnectionIdTests"
 
   local-server:
@@ -54,7 +54,7 @@ jobs:
     with:
       ref: main
       iterations: ${{ inputs.iterations || '20' }}
-      gradle_task: ":quic:jvmTest"
+      gradle_task: ":quic-quiche:jvmTest"
       test_filter: "com.ditchoom.quic.quiche.core.demux.CoreServerEchoTests"
 
   http3-loopback:

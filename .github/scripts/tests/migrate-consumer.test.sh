@@ -93,9 +93,9 @@ expect "a nested name" "$kt" "import com.ditchoom.network.NetworkId.Link"
 expect "an alpha05 sans-io end moved to outcome" "$kt" "import com.ditchoom.outcome.End"
 expect "transport()" "$kt" "import com.ditchoom.tcp.transport"
 expect "a qualified name in code" "$kt" "val x: com.ditchoom.trace.TraceSink"
-expect "what did not move stays" "$kt" "import com.ditchoom.tcp.ClientSocket"
+expect "a TCP contract type moved to transport" "$kt" "import com.ditchoom.transport.ClientSocket"
 expect "a longer name is another name" "$kt" "com.ditchoom.socket.NetworkMonitorOfMine"
-expect "a coordinate" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:quic:5.0.0"'
+expect "a coordinate" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:quic-quiche:5.0.0"'
 expect "a longer coordinate is another one" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-quic-default-mine:1"'
 expect "TCP left the root artifact" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:tcp:4.30.0"'
 expect "a ProGuard rule" "$(cat "$tmp/app/rules.pro")" "com.ditchoom.network.NetworkMonitorInitializer"

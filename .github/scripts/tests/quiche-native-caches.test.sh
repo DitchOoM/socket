@@ -177,17 +177,17 @@ good='jobs:
         id: r
         uses: actions/cache/restore@v6
         with:
-          path: quic/libs/quiche/linux-x64
+          path: quic-quiche/libs/quiche/linux-x64
           key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Scrub
-        run: .github/scripts/quiche-cache-scrub-shims.sh quic/libs/quiche/linux-x64
+        run: .github/scripts/quiche-cache-scrub-shims.sh quic-quiche/libs/quiche/linux-x64
 
       - name: Save quiche Linux x64
         if: ${{ steps.r.outputs.cache-hit != '"'"'true'"'"' && !startsWith(github.ref, '"'"'refs/heads/ci/'"'"') }}
         uses: actions/cache/save@v6
         with:
-          path: quic/libs/quiche/linux-x64
+          path: quic-quiche/libs/quiche/linux-x64
           key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}'
 passes "a restore, scrub and guarded save pass" "$good"
 catches "a libquiche key on the full digest is caught" "${good//lib-digest/digest}" "must key on quiche-native-key's lib-digest"
@@ -200,11 +200,11 @@ catches "two path lists for one key family are caught" "$good
         uses: actions/cache/restore@v6
         with:
           path: |
-            quic/libs/quiche/linux-x64
-            quic/libs/quiche/extra
+            quic-quiche/libs/quiche/linux-x64
+            quic-quiche/libs/quiche/extra
           key: quiche-linux-x64-v10-\${{ steps.qkey.outputs.lib-digest }}
       - name: Scrub
-        run: .github/scripts/quiche-cache-scrub-shims.sh quic/libs/quiche/linux-x64 quic/libs/quiche/extra" "different path lists"
+        run: .github/scripts/quiche-cache-scrub-shims.sh quic-quiche/libs/quiche/linux-x64 quic-quiche/libs/quiche/extra" "different path lists"
 catches "a restore followed by a non-scrub step after another restore is caught" "${good//      - name: Scrub/      - name: Restore liburing
         uses: actions/cache/restore@v6
         with:

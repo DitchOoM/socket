@@ -69,7 +69,7 @@ kotlin {
         iosArm64Main {
             kotlin.srcDir(generateBuildStamp.map { buildStampDir.get() })
             dependencies {
-                implementation(project(":quic"))
+                implementation(project(":quic-quiche"))
                 // The #447 pool-recovery verdict is one decision shared with the Android probe;
                 // two copies of it is how the two drifted into passing a connection that never
                 // recovered. :testkit keeps kotlin.test out of its main source set, so it

@@ -14,7 +14,7 @@ kotlin {
                     "coro" -> implementation(coro)
                     "buffer", "bufferstr" -> implementation("com.ditchoom:buffer:$bufV")
                     "tcp" -> { implementation("com.ditchoom:socket:$sockV"); implementation(coro) }
-                    "quic" -> { implementation("com.ditchoom:quic:$sockV"); implementation(coro) }
+                    "quic" -> { implementation("com.ditchoom:quic-quiche:$sockV"); implementation(coro) }
                     "http" -> { implementation("com.ditchoom:http:$sockV"); implementation("com.ditchoom:socket:$sockV"); implementation(coro) }
                     "h3" -> { implementation("com.ditchoom:http3:$sockV"); implementation(coro) }
                 }

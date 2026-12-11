@@ -13,6 +13,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
@@ -50,6 +51,7 @@ class Http3Server internal constructor(
  * CONNECT to [onWebTransport] as a [WebTransportOffer]; with [WebTransportUse.Off] such a CONNECT is answered 501.
  */
 suspend fun <R> withHttp3Server(
+    engine: QuicEngine,
     port: Int = 0,
     tlsConfig: QuicTlsConfig,
     host: String = ANY_ADDRESS,
@@ -62,7 +64,7 @@ suspend fun <R> withHttp3Server(
     onRequest: suspend Http3ServerExchange.() -> Unit,
     block: suspend Http3Server.() -> R,
 ): Outcome<R> =
-    QuicListener.bind(port, H3, tlsConfig, quicOptions.forHttp3Server(webTransport.transport()), host) {
+    QuicListener.bind(engine, port, H3, tlsConfig, quicOptions.forHttp3Server(webTransport.transport()), host) {
         runHttp3Server(connectionOptions, qpackCapacity, replaySafety, Http3WebTransport(webTransport, onWebTransport), onRequest, block)
     }
 
@@ -72,6 +74,7 @@ suspend fun <R> withHttp3Server(
  * `serverCertificateHashes`, with no DNS name or CA.
  */
 suspend fun <R> withHttp3Server(
+    engine: QuicEngine,
     port: Int = 0,
     certificate: PeerCertificate,
     host: String = ANY_ADDRESS,
@@ -86,7 +89,7 @@ suspend fun <R> withHttp3Server(
 ): Outcome<R> {
     val listener =
         certificate
-            .withPemFiles { tls -> QuicListener.bind(port, H3, tls, quicOptions.forHttp3Server(webTransport.transport()), host) }
+            .withPemFiles { tls -> QuicListener.bind(engine, port, H3, tls, quicOptions.forHttp3Server(webTransport.transport()), host) }
             .orReturn { return Outcome.failed(it) }
     val wt = Http3WebTransport(webTransport, onWebTransport)
     return try {
@@ -127,7 +130,7 @@ private suspend fun <R> QuicListener.runHttp3Server(
  * ALPN, say, and share one UDP port between HTTP/3 and other QUIC protocols:
  *
  * ```kotlin
- * QuicListener.bind(443, Alpn(ApplicationProtocol.H3, listOf(ApplicationProtocol("my-proto"))), tls) {
+ * QuicListener.bind(engine, 443, Alpn(ApplicationProtocol.H3, listOf(ApplicationProtocol("my-proto"))), tls) {
  *     serve {
  *         when (handshake.applicationProtocol) {
  *             ApplicationProtocol.H3 -> serveHttp3(onRequest = { /* … */ })

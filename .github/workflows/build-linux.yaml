@@ -35,7 +35,7 @@ name: "Build & Test (Linux)"
 #   - checks-tests owns the harness TLS certs + CA trust + the aioquic HTTP/3/WebTransport interop
 #     server + the ls-qpack QPACK oracle, because :http3:jvmTest's Http3DockerInteropTests /
 #     Http3DockerInteropTests / QpackDifferentialInteropTests run inside its gradle call.
-#   - quiche-jvm owns its OWN copy of the certs + CA trust, because :quic:jvmTest
+#   - quiche-jvm owns its OWN copy of the certs + CA trust, because :quic-quiche:jvmTest
 #     dependsOn(harnessUp) (root build.gradle.kts) and brings the stack up inside that job.
 #   - jvm-jdk21 owns a THIRD copy of the certs + CA trust, plus its own aioquic server and ls-qpack
 #     oracle, for the same reason as checks-tests: it runs :http3:jvmTest and the other
@@ -259,8 +259,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       # Desktop cross targets + all four Android NDK targets. The Android targets
-      # are needed by :quic:buildAndroidJni* (cargo-ndk), which Gradle
-      # transitively invokes from :quic:linkDebugTestLinuxArm64 /
+      # are needed by :quic-quiche:buildAndroidJni* (cargo-ndk), which Gradle
+      # transitively invokes from :quic-quiche:linkDebugTestLinuxArm64 /
       # publishToMavenLocal even though this job runs on x64. Installing them
       # here (instead of leaving cargo-ndk to fail later inside the \"Build quiche\"
       # step, where since #461 it fails the job) keeps the JNI build deterministic.
@@ -271,7 +271,7 @@ jobs:
               x86_64-linux-android i686-linux-android
 
       # The digest of libquiche's inputs (the quiche pins, the native-input regions of
-      # quic/build.gradle.kts, the header; not the JNI shim sources). The same action keys
+      # quic-quiche/build.gradle.kts, the header; not the JNI shim sources). The same action keys
       # every writer and reader of these caches (see .github/scripts/quiche-native-inputs.sh), so a commit
       # that touches none of those inputs reuses libquiche instead of recompiling quiche.
       - name: Compute quiche native cache key
@@ -289,26 +289,26 @@ jobs:
         id: restore_quiche_linux_x64
         uses: actions/cache/restore@v6
         with:
-          path: quic/libs/quiche/linux-x64
+          path: quic-quiche/libs/quiche/linux-x64
           key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Restore quiche Linux ARM64
         id: restore_quiche_linux_arm64
         uses: actions/cache/restore@v6
         with:
-          path: quic/libs/quiche/linux-arm64
+          path: quic-quiche/libs/quiche/linux-arm64
           key: quiche-linux-arm64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Scrub the JNI shims out of the restored Linux natives
         run: >-
           .github/scripts/quiche-cache-scrub-shims.sh
-          quic/libs/quiche/linux-x64
-          quic/libs/quiche/linux-arm64
+          quic-quiche/libs/quiche/linux-x64
+          quic-quiche/libs/quiche/linux-arm64
 
       # Cache the cargo target/ trees for all four quiche cross-compile
       # targets (Linux x64, Linux arm64, Windows x64, Android arm64). The
       # existing `Cache quiche Linux x64/arm64` entries above only preserve
-      # the FINAL JNI shim outputs under quic/libs/quiche/<platform>/
+      # the FINAL JNI shim outputs under quic-quiche/libs/quiche/<platform>/
       # lib/ — they don't cover cargo's intermediate target/<triple>/release/
       # where libquiche.a is built. Without this, a marker miss in the
       # "Build quiche native libs" step (Gradle for the Linux/Android triples,
@@ -323,7 +323,7 @@ jobs:
       - name: Restore quiche cargo target/ (all triples)
         uses: actions/cache/restore@v6
         with:
-          path: quic/build/quiche
+          path: quic-quiche/build/quiche
           key: quiche-cargo-target-v5-${{ steps.qkey.outputs.lib-digest }}
           restore-keys: quiche-cargo-target-v5-
 
@@ -364,7 +364,7 @@ jobs:
           WS="${{ github.workspace }}"
           # Gradle transcripts + the Windows cross-build log live beside build.gradle.kts's own
           # quiche-<os>-<arch>.log, so they ride the quiche-build-logs-linux artifact on failure.
-          LOG_DIR="$WS/quic/build/quiche-build-logs"
+          LOG_DIR="$WS/quic-quiche/build/quiche-build-logs"
           mkdir -p "$LOG_DIR"
 
           # Runs one REQUIRED Gradle build. A non-zero exit fails this job right here, with the failed
@@ -390,20 +390,20 @@ jobs:
           # never drifts from gradle/libs.versions.toml (was a hardcoded 0.28.0).
           QUICHE_VER=$(grep -E '^quiche[[:space:]]*=' gradle/libs.versions.toml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
           echo "Pinned quiche version: $QUICHE_VER"
-          JNI_SRC="$WS/quic/src/jni/quiche_jni.c"
-          QUICHE_H="$WS/quic/libs/quiche/include"
+          JNI_SRC="$WS/quic-quiche/src/jni/quiche_jni.c"
+          QUICHE_H="$WS/quic-quiche/libs/quiche/include"
           # JNI shims go next to libquiche.{so,a} under libs/quiche/<platform>/lib/
           # so :quic-quiche-natives' jars and the jvmTest
           # stager pick them up from the same place local dev writes them.
-          QUICHE_LIBS="$WS/quic/libs/quiche"
-          ANDROID_JNI="$WS/quic/src/androidMain/jniLibs"
+          QUICHE_LIBS="$WS/quic-quiche/libs/quiche"
+          ANDROID_JNI="$WS/quic-quiche/src/androidMain/jniLibs"
 
           # One cargo build per Linux triple: each shared task emits BOTH the JVM libquiche.so and the
           # K/Native libquiche.a (no separate static task). Builds x64 + arm64 (arm64 cross via the
           # aarch64 linker the shared task configures). REQUIRED — this is the call whose `|| true`
           # was #461.
           echo "=== Linux x64 + arm64 libquiche.so/.a (gradle) ==="
-          gradle_required buildQuicheSharedLinux :quic:buildQuicheSharedLinuxX64 :quic:buildQuicheSharedLinuxArm64 --no-configuration-cache
+          gradle_required buildQuicheSharedLinux :quic-quiche:buildQuicheSharedLinuxX64 :quic-quiche:buildQuicheSharedLinuxArm64 --no-configuration-cache
 
           # The Windows cross-build below runs cargo directly against the quiche checkout under
           # build/quiche. That tree is cached with a prefix fallback, and the Gradle builds above only
@@ -412,8 +412,8 @@ jobs:
           # patch. So the tree is prepared here every run, and the build refuses a tree whose stamp
           # does not name the patch set this commit's build script applies. There is no pristine
           # fallback: an unpatched quiche is never a valid input.
-          gradle_required prepareQuicheSource :quic:prepareQuicheSource --no-configuration-cache
-          SOURCE_RECORD=quic/build/quiche-source.properties
+          gradle_required prepareQuicheSource :quic-quiche:prepareQuicheSource --no-configuration-cache
+          SOURCE_RECORD=quic-quiche/build/quiche-source.properties
           QUICHE_DIR=$(sed -n 's/^dir=//p' "$SOURCE_RECORD")
           QUICHE_DIGEST=$(sed -n 's/^digest=//p' "$SOURCE_RECORD")
           if [ -z "$QUICHE_DIGEST" ] || [ "$(cat "$QUICHE_DIR/.socket-patch-digest" 2>/dev/null)" != "$QUICHE_DIGEST" ]; then
@@ -464,7 +464,7 @@ jobs:
           # Gradle shared build above is THE one cargo build per Linux triple). REQUIRED.
           # --strip-debug (NOT --strip-all): drop DWARF to keep the lib small but KEEP the .symtab
           # function names, so a native crash backtrace reads `...(Java_..._nConnRecv+0x..)` instead of
-          # a bare `libquiche_jni.so+0xNNNN`. Matches quic/build.gradle.kts.
+          # a bare `libquiche_jni.so+0xNNNN`. Matches quic-quiche/build.gradle.kts.
           echo "=== Linux x64 JNI ==="
           build_jni gcc strip "$QUICHE_LIBS/linux-x64/lib" libquiche_jni.so
           echo "=== Linux arm64 JNI ==="
@@ -473,13 +473,13 @@ jobs:
           # Windows x64 JNI shim (cross-compile via MinGW). REQUIRED as of #515 — it was the one
           # optional product of this job, and it had never once been produced: the compile failed on
           # EVERY run on quiche_jni.c's unguarded <sys/socket.h>, so review.yaml's build-windows
-          # skipped :quic:jvmTest for the entire life of that lane while both jobs stayed
+          # skipped :quic-quiche:jvmTest for the entire life of that lane while both jobs stayed
           # green. With the shim's POSIX includes guarded the cross-build works, so its absence is a
           # defect and not a supported state, and #461's rule applies here like everywhere else in this
           # job: an incomplete artifact never ships under a green job.
           #
           # ⚠️ The feature list is `ffi,boringssl-boring-crate,qlog` — the same set every other target
-          # builds (quic/build.gradle.kts). `qlog` was missing here and was the SECOND
+          # builds (quic-quiche/build.gradle.kts). `qlog` was missing here and was the SECOND
           # failure, hiding behind the header one: with the includes fixed the link died on an
           # undefined reference to quiche_conn_set_qlog_path, which this shim's nSetQlogPath forwards
           # to. Keep it in step with build.gradle.kts's `quicheFeatures`.
@@ -492,7 +492,7 @@ jobs:
           # cached: both are relinked on every run, so a cached DLL is never the other variant.
           echo "=== Windows x64 JNI ==="
           WIN_DLL="$QUICHE_LIBS/windows-x64/lib/quiche_jni.dll"
-          WIN_TEST_DLL="$WS/quic/build/windows-test-natives/quiche_jni.dll"
+          WIN_TEST_DLL="$WS/quic-quiche/build/windows-test-natives/quiche_jni.dll"
           WIN_LOG="$LOG_DIR/ci-windows-x64-jni.log"
           build_windows_jni() {
             # Called from an `if`, where errexit is suspended — hence the explicit `|| return` per step.
@@ -509,7 +509,7 @@ jobs:
             .github/scripts/assert-windows-abort-reporter.sh absent "$WIN_DLL" || return $?
             .github/scripts/assert-windows-abort-reporter.sh present "$WIN_TEST_DLL" || return $?
             # The rwlock wrap's red test, built by this toolchain and its winpthreads; build-windows runs it.
-            .github/scripts/win-rwlock-selftest.sh build "$WS/quic/build/win-rwlock-selftest" || return $?
+            .github/scripts/win-rwlock-selftest.sh build "$WS/quic-quiche/build/win-rwlock-selftest" || return $?
           }
           # Links quiche_jni.dll at <dest> from quiche's static <lib>; any further arguments are extra cflags.
           link_windows_dll() {
@@ -552,7 +552,7 @@ jobs:
           else
             win_rc=$?
             rm -f "$WIN_DLL" "$WIN_TEST_DLL"   # never ship a half-linked DLL
-            echo "::error title=natives: windows-x64 quiche_jni.dll FAILED (exit $win_rc)::the MinGW cross-build is REQUIRED (#515); the natives job stops here so no incomplete artifact ships (#461). Without this DLL review.yaml's build-windows cannot run :quic:jvmTest at all. Its output follows; the full transcript is ci-windows-x64-jni.log in the quiche-build-logs-linux artifact."
+            echo "::error title=natives: windows-x64 quiche_jni.dll FAILED (exit $win_rc)::the MinGW cross-build is REQUIRED (#515); the natives job stops here so no incomplete artifact ships (#461). Without this DLL review.yaml's build-windows cannot run :quic-quiche:jvmTest at all. Its output follows; the full transcript is ci-windows-x64-jni.log in the quiche-build-logs-linux artifact."
             tail -n 20 "$WIN_LOG" | sed 's/^/::error::/'
             exit "$win_rc"
           fi
@@ -565,7 +565,7 @@ jobs:
           # REQUIRED: `publish` runs this same task (publishToMavenLocal → merge*JniLibFolders) with the
           # same toolchain, so a failure here was never a tolerable outcome — only a deferred one.
           echo "=== Android arm64 (gradle) ==="
-          gradle_required buildAndroidJniArm64v8a :quic:buildAndroidJniArm64v8a --no-configuration-cache
+          gradle_required buildAndroidJniArm64v8a :quic-quiche:buildAndroidJniArm64v8a --no-configuration-cache
 
           echo "=== Done ==="
           find "$QUICHE_LIBS" "$ANDROID_JNI" -name "*.so" -o -name "*.dll" -o -name "*.dylib" 2>/dev/null || true
@@ -596,8 +596,8 @@ jobs:
       - name: Build the JNI shims through Gradle too (writes the .jni-built markers)
         run: >-
           ./gradlew
-          :quic:buildJvmJniShimLinuxX64
-          :quic:buildJvmJniShimLinuxArm64
+          :quic-quiche:buildJvmJniShimLinuxX64
+          :quic-quiche:buildJvmJniShimLinuxArm64
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # ⚠️ The producer checks its own output (#461). Every file every consumer relies on — per target:
@@ -616,7 +616,7 @@ jobs:
       - name: Linux natives export what Kotlin binds
         run: |
           set -euo pipefail
-          libs=quic/libs/quiche
+          libs=quic-quiche/libs/quiche
           for t in linux-x64:nm linux-arm64:aarch64-linux-gnu-nm; do
             dir="$libs/${t%%:*}/lib" nm="${t#*:}"
             python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche_jni.so" \
@@ -631,14 +631,14 @@ jobs:
         if: ${{ steps.restore_quiche_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
         uses: actions/cache/save@v6
         with:
-          path: quic/libs/quiche/linux-x64
+          path: quic-quiche/libs/quiche/linux-x64
           key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Save quiche Linux ARM64
         if: ${{ steps.restore_quiche_linux_arm64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
         uses: actions/cache/save@v6
         with:
-          path: quic/libs/quiche/linux-arm64
+          path: quic-quiche/libs/quiche/linux-arm64
           key: quiche-linux-arm64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Save liburing x64
@@ -679,9 +679,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: quiche-linux-natives-full
-          # Least common ancestor of the matched files is quic/libs/quiche, so the
+          # Least common ancestor of the matched files is quic-quiche/libs/quiche, so the
           # artifact holds <platform>/lib/... and the consumers download it back to that same dir.
-          path: quic/libs/quiche/*/lib/
+          path: quic-quiche/libs/quiche/*/lib/
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
@@ -695,7 +695,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: quiche-linux-natives-full
-          path: quic/libs/quiche/*/lib/
+          path: quic-quiche/libs/quiche/*/lib/
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
@@ -746,7 +746,7 @@ jobs:
         with:
           name: android-native-libs
           path: |
-            quic/src/androidMain/jniLibs/
+            quic-quiche/src/androidMain/jniLibs/
           retention-days: 1
           if-no-files-found: ignore
 
@@ -756,7 +756,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: win-rwlock-selftest
-          path: quic/build/win-rwlock-selftest/*.exe
+          path: quic-quiche/build/win-rwlock-selftest/*.exe
           retention-days: 1
           if-no-files-found: ignore
 
@@ -768,7 +768,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: quiche-windows-test-natives
-          path: quic/build/windows-test-natives/quiche_jni.dll
+          path: quic-quiche/build/windows-test-natives/quiche_jni.dll
           retention-days: 1
           if-no-files-found: ignore
 
@@ -873,7 +873,7 @@ jobs:
     timeout-minutes: 60
     # Every jvmTest worker in this job mirrors its JVM fatal-error log (hs_err) to
     # stderr so a native crash (the intermittent JNI SIGABRT) is fully visible in
-    # the live job log, not just an opaque exit 134. See quic/build.gradle.kts.
+    # the live job log, not just an opaque exit 134. See quic-quiche/build.gradle.kts.
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
     steps:
@@ -901,6 +901,10 @@ jobs:
           set -euo pipefail
           java scripts/CoreDefaultsCheck.java --selftest
           java scripts/CoreDefaultsCheck.java --rules=all .
+
+      # No Kotlin package is declared by the sources of two modules: one jar owns a package, so the module path can merge them.
+      - name: No package split across modules
+        run: python3 scripts/reorg/align-modules.py --check
 
       # Flight Recorder ring on every Gradle test worker of this job (JNI backend, JDK 25): dumped
       # only if a test fails or a worker hangs, uploaded only on failure. Traced lanes on Linux:
@@ -962,8 +966,8 @@ jobs:
           printf 'y\n%.0s' $(seq 1 10) | sdkmanager "platforms;android-28"
           jar="$ANDROID_HOME/platforms/android-28/android.jar"
           java scripts/AndroidApiCheck.java --selftest "$jar"
-          ./gradlew :quic:compileKotlinJvm
-          java scripts/AndroidApiCheck.java "$jar" quic/build/classes/kotlin/jvm/main/com/ditchoom/quic/quiche/core
+          ./gradlew :quic-quiche:compileKotlinJvm
+          java scripts/AndroidApiCheck.java "$jar" quic-quiche/build/classes/kotlin/jvm/main/com/ditchoom/quic/quiche/core
 
       # Harness-backed tests use the in-repo Docker stack (`docker compose up`
       # is wired via Gradle's harnessUp/harnessDown tasks). The TLS server
@@ -991,7 +995,7 @@ jobs:
               -keystore "$JAVA_HOME/lib/security/cacerts" \
               -storepass changeit -noprompt
 
-      # NOTE: :jsTest above is the ROOT project's JS suite. :quic:jsNodeTest
+      # NOTE: :jsTest above is the ROOT project's JS suite. :quic-quiche:jsNodeTest
       # is a SEPARATE task (the quic module's common QUIC suite + JS gap
       # tests, running on Node) that was never wired in — so Node QUIC went
       # entirely unvalidated in CI (#74 Task 2). It needs no native quiche (the
@@ -1002,7 +1006,7 @@ jobs:
       # that had NEVER run in CI on any module. Validated green locally (root +
       # quic + http3). Browser (jsBrowserTest/wasmJsBrowserTest)
       # still stays out — it needs a headless Chrome the Linux runner lacks.
-      # :http3 is a pure-Kotlin HTTP/3 layer on :quic (its frames and QPACK are :http3). Its deterministic
+      # :http3 is a pure-Kotlin HTTP/3 layer on :quic-quiche (its frames and QPACK are :http3). Its deterministic
       # connection suite + the in-process loopback run on jvm, jsNode, and linuxX64
       # (the live interop GET self-skips when the endpoint is unreachable). Wiring these
       # here keeps the published http3 artifact gatekept by CI — otherwise the module
@@ -1175,7 +1179,7 @@ jobs:
           ) &
           WD=$!
           # No :lincheckTest here: every module's model checks run in the `lincheck` job below (and
-          # :quic:lincheckTest in `lincheck-quiche`). They are separate tasks from :jvmTest
+          # :quic-quiche:lincheckTest in `lincheck-quiche`). They are separate tasks from :jvmTest
           # because Lincheck fails open under another JVM agent, and `check` does not depend on them, so a
           # module whose model checks are left out of both jobs never runs them at all. They were the
           # longest tasks of this job (run 48041404889: the root task alone ran 22 of its 34 minutes; on a
@@ -1185,10 +1189,10 @@ jobs:
           #
           # Every task here is project-qualified, so a module absent from this list has NO
           # test task run on this runner at all (the Apple lanes use unqualified task names and
-          # cover every module; this one does not). That is how :quic:jvmTest
-          # stayed uncompilable on main for weeks (#500), and how :quic, :testkit
+          # cover every module; this one does not). That is how :quic-quiche:jvmTest
+          # stayed uncompilable on main for weeks (#500), and how :quic-quiche, :testkit
           # and :testsuite never had a JVM / Android-unit / Linux-x64 test run. When a
-          # module gains a test source set, add its tasks here. Not here: :quic's jvmTest, which every
+          # module gains a test source set, add its tasks here. Not here: :quic-quiche's jvmTest, which every
           # leg of `quiche-jvm` runs, and its linuxX64Test, whose test.kexe `integration-linux-x64` runs.
           #
           # Through gradle-retry.sh: a transient repository answer (Central 429/5xx/403) re-runs the
@@ -1196,8 +1200,8 @@ jobs:
           .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :jsTest :tcp:jsTest :wasmJsNodeTest :tcp:wasmJsNodeTest :linuxX64Test :tcp:linuxX64Test :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
             :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck \
             :network-monitor:netnsJvmProbeClasspath \
-            :quic:testDebugUnitTest :quic:jsNodeTest :quic:wasmJsNodeTest \
-            :quic:jvmProcessResources :quic:ktlintCheck \
+            :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest \
+            :quic-quiche:jvmProcessResources :quic-quiche:ktlintCheck \
             :trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:linuxX64Test :trace:ktlintCheck \
             :testkit:jvmTest :testkit:testDebugUnitTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :testkit:linuxX64Test :testkit:ktlintCheck \
             :testsuite:jvmTest :testsuite:mainThreadSafetyTest :testsuite:testDebugUnitTest :testsuite:linuxX64Test :testsuite:ktlintCheck \
@@ -1312,7 +1316,7 @@ jobs:
           H3SPEC_BIN="$bin" http3/h3spec/run-h3spec.sh
 
       # Node/JS runs the SAME common QuicHarnessIntegrationTests (via the earlier
-      # :quic:jsNodeTest step), but QUIC isn't implemented on JS yet, so
+      # :quic-quiche:jsNodeTest step), but QUIC isn't implemented on JS yet, so
       # every harness test self-skips with a "platform unsupported" marker —
       # intentional, like the Apple-simulator gate. Audit Node as its OWN matrix
       # lane and count those as intentional skips, so the interop summary renders
@@ -1321,12 +1325,12 @@ jobs:
       # whole test-results tree) and failed the summary. jsNodeTest's results are
       # written before the JVM steps and never overwritten, so no snapshot needed.
       # (The JVM half of this audit now lives in the `quiche-jvm` job, which is where
-      # quic/build/test-results/jvmTest is produced.)
+      # quic-quiche/build/test-results/jvmTest is produced.)
       - name: Audit QUIC harness coverage on Node (JS)
         if: always()
         continue-on-error: true
         run: |
-          REPORT_ROOT=quic/build/test-results/jsNodeTest
+          REPORT_ROOT=quic-quiche/build/test-results/jsNodeTest
           OK=$(grep -rh 'harness OK' "$REPORT_ROOT" 2>/dev/null | wc -l | tr -d ' ')
           SKIP=$(grep -rh 'harness SKIP' "$REPORT_ROOT" 2>/dev/null | wc -l | tr -d ' ')
           # Skips via the "platform unsupported" marker are the known JS gap, not
@@ -1398,9 +1402,9 @@ jobs:
       # Also collect JVM fatal-error logs from a native crash (SIGABRT/SIGSEGV in quiche/JNI/FFM):
       # the test process writes hs_err_pid*/replay_pid* to its cwd, which the JUnit XML never
       # captures — without these a native abort is an invisible "exit 134". This is what lets us
-      # diagnose the intermittent :quic:jvmTest SIGABRT instead of guessing. The core dumps +
+      # diagnose the intermittent :quic-quiche:jvmTest SIGABRT instead of guessing. The core dumps +
       # gdb backtraces + the symbol-bearing JNI shim let us reconstruct the crash fully offline.
-      # (The :quic:jvmTest half of that story now uploads from the `quiche-jvm` job,
+      # (The :quic-quiche:jvmTest half of that story now uploads from the `quiche-jvm` job,
       # under test-reports-linux-quiche-jvm-<leg>; this artifact keeps its exact name.)
       - name: Upload test reports (on failure)
         if: ${{ failure() || cancelled() }}
@@ -1420,7 +1424,7 @@ jobs:
             **/replay_pid*.log
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
-            quic/libs/quiche/linux-x64/lib/libquiche_jni.so
+            quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
           retention-days: 7
           if-no-files-found: ignore
 
@@ -1507,7 +1511,7 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  # ── Stage 2b: the three :quic JVM backends ─────────────────────────────────────
+  # ── Stage 2b: the three :quic-quiche JVM backends ─────────────────────────────────────
   # These were three sequential steps in the monolith purely because they shared a job. They are
   # independent — the `if: !cancelled()` the FFM and JDK-17 steps carried existed to express exactly
   # that: "the two backends are independent and a native abort in one must not blind us to the
@@ -1516,7 +1520,7 @@ jobs:
   # crash, so all three backend runs always report". Three parallel legs with fail-fast:false say
   # the same thing structurally, and can no longer be undone by an edit to a single step's `if:`.
   #
-  # Each leg brings up its OWN Docker harness: :quic:jvmTest dependsOn(harnessUp) in
+  # Each leg brings up its OWN Docker harness: :quic-quiche:jvmTest dependsOn(harnessUp) in
   # root build.gradle.kts, so `docker compose up` happens inside the gradle call. That is why the
   # harness TLS cert + CA-trust steps are repeated here rather than shared with checks-tests.
   quiche-jvm:
@@ -1615,7 +1619,7 @@ jobs:
         with:
           konan: "false"
           test-launcher-jdk: ${{ matrix.leg.test-launcher-jdk }}
-          # :quic:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
+          # :quic-quiche:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
           simulation-natives: required
 
       # Harness-backed tests use the in-repo Docker stack (`docker compose up`
@@ -1667,7 +1671,7 @@ jobs:
         run: |
           nodaemon=""
           if [ "${{ matrix.leg.core-dump }}" = "true" ]; then nodaemon="--no-daemon"; fi
-          .github/scripts/gradle-retry.sh :quic:jvmTestClasses :quic:stageQuicheNativeResources \
+          .github/scripts/gradle-retry.sh :quic-quiche:jvmTestClasses :quic-quiche:stageQuicheNativeResources \
             ${{ matrix.leg.args }} -PlinuxTargets=false $nodaemon --no-configuration-cache ${{ inputs.gradle-args }}
 
       # Flight Recorder ring on the test worker (`jfr` matrix flag): the FFM leg is traced, the JDK 21 and
@@ -1751,10 +1755,10 @@ jobs:
             ulimit -c unlimited
             sudo mkdir -p /tmp/cores && sudo chmod 1777 /tmp/cores
             echo '/tmp/cores/core.%e.%p' | sudo tee /proc/sys/kernel/core_pattern >/dev/null
-            .github/scripts/gradle-retry.sh :quic:jvmTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
+            .github/scripts/gradle-retry.sh :quic-quiche:jvmTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
               --continue --no-daemon --no-configuration-cache ${{ inputs.gradle-args }}
           else
-            .github/scripts/gradle-retry.sh :quic:jvmTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
+            .github/scripts/gradle-retry.sh :quic-quiche:jvmTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
               --continue --no-configuration-cache ${{ inputs.gradle-args }}
           fi
 
@@ -1793,7 +1797,7 @@ jobs:
         if: ${{ !cancelled() && matrix.leg.audit == 'true' }}
         run: |
           grep -rhoE 'harness (OK|SKIP: [^<&]+)' \
-            quic/build/test-results/jvmTest 2>/dev/null \
+            quic-quiche/build/test-results/jvmTest 2>/dev/null \
             > /tmp/quic-harness-jvm.log || true
           echo "snapshotted $(wc -l < /tmp/quic-harness-jvm.log 2>/dev/null || echo 0) JVM harness markers"
 
@@ -1883,7 +1887,7 @@ jobs:
       # lane raises ulimit + core_pattern), load it in gdb and print every thread's
       # backtrace into the live log AND a file. With the JNI shim now built
       # frame-pointer-preserving and only `--strip-debug`'d (function symbols kept,
-      # see quic/build.gradle.kts), these stacks NAME the quiche_jni frames —
+      # see quic-quiche/build.gradle.kts), these stacks NAME the quiche_jni frames —
       # turning the intermittent SIGABRT from "exit 134" into a real native stack.
       #
       # Split into three steps (was one, with a raw `apt-get update && apt-get install` inline):
@@ -1928,7 +1932,7 @@ jobs:
 
       # Same globs as checks-tests' `test-reports-linux`, under a per-leg name so the three
       # parallel legs cannot collide on upload. The hs_err/replay + core + symbol-bearing shim
-      # are the whole point here: a native abort in :quic:jvmTest is otherwise an
+      # are the whole point here: a native abort in :quic-quiche:jvmTest is otherwise an
       # invisible "exit 134" with no failing JUnit case.
       - name: Upload test reports (on failure)
         if: ${{ failure() || cancelled() }}
@@ -1945,7 +1949,7 @@ jobs:
             **/replay_pid*.log
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
-            quic/libs/quiche/linux-x64/lib/libquiche_jni.so
+            quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
           retention-days: 90
           if-no-files-found: ignore
 
@@ -1957,7 +1961,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: perf-gates-linux-${{ strategy.job-index }}
-          path: quic/build/perf-gates/
+          path: quic-quiche/build/perf-gates/
           retention-days: 30
           if-no-files-found: ignore
 
@@ -1990,7 +1994,7 @@ jobs:
   # It brings up the SAME peers as checks-tests and runs under the same SOCKET_REQUIRE_ALL_TESTS=1, so
   # nothing here may skip: the harness certs + CA trust, the aioquic HTTP/3 + WebTransport server and the
   # ls-qpack oracle.
-  # ── :quic's Lincheck model checks, on runners of their own ──────────────────────────
+  # ── :quic-quiche's Lincheck model checks, on runners of their own ──────────────────────────
   # They were the longest task of checks-tests: 35 classes, 63.6 minutes of test time (run 47391480012), which on
   # that job's 4 cores, shared with every other task there, took 22 of its 30 minutes and set the run's wall
   # clock. Three classes take ~17, ~11 and ~16 minutes each (SendChunksEncode, HandlerLane, FinishWait: run 48805909475
@@ -2043,7 +2047,7 @@ jobs:
           ) &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
-          .github/scripts/gradle-retry.sh :quic:lincheckTest ${{ matrix.shard.args }} \
+          .github/scripts/gradle-retry.sh :quic-quiche:lincheckTest ${{ matrix.shard.args }} \
             -PlinuxTargets=false \
             --no-configuration-cache ${{ inputs.gradle-args }}
       - name: Runner facts (end)
@@ -2222,7 +2226,7 @@ jobs:
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
       # -PquicEchoAllArches=true: harnessUp dependsOn quicEchoJar, which stages both Linux arches into
       # the quic-echo image, exactly as in checks-tests. -PlinuxTargets=false: JVM-only, as in
-      # quiche-jvm. :quic is absent from the list on purpose (see the job header).
+      # quiche-jvm. :quic-quiche is absent from the list on purpose (see the job header).
       #
       # A run still going at 35 minutes (or 3 before the job's 45 run out) is hung; a healthy one takes about 10. Its
       # test workers' threads go into the log and build/jvm-logs, then the workers are stopped so the upload runs.
@@ -2356,7 +2360,7 @@ jobs:
   #
   # ⚠️ The quic-echo jar step must stay FIRST. `quicEchoJar` dependsOn `jvmTestProcessResources`,
   # which is what pulls in generateLocalhostCert + generatePinnedW3cCerts — and those Gradle tasks
-  # are the ONLY producers of quic/testcerts/{localhost,pinned}*. The link tasks do
+  # are the ONLY producers of quic-quiche/testcerts/{localhost,pinned}*. The link tasks do
   # not match the regex that wires them (build.gradle.kts ~line 2791), so without this step the two
   # test-binary artifacts below would ship a testcerts/ holding only the two committed files, and
   # the 43 cert-reading quiche tests would fail with "Test cert not found" in the integration jobs —
@@ -2387,8 +2391,8 @@ jobs:
       # build-apple's link job, which is where this class of break was last found.)
       - name: Build multi-arch quic-echo fat jar
         run: >-
-          .github/scripts/gradle-retry.sh :quic:quicEchoJar -PquicEchoAllArches=true
-          :quic:verifyGeneratedTestCerts
+          .github/scripts/gradle-retry.sh :quic-quiche:quicEchoJar -PquicEchoAllArches=true
+          :quic-quiche:verifyGeneratedTestCerts
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # Upload the multi-arch quic-echo Docker context (jar + Dockerfile +
@@ -2422,9 +2426,9 @@ jobs:
       - name: Link native test binaries (x64 + arm64) for integration jobs
         run: >-
           .github/scripts/gradle-retry.sh
-          :quic:linkDebugTestLinuxX64
+          :quic-quiche:linkDebugTestLinuxX64
           linkDebugTestLinuxArm64
-          :quic:linkDebugTestLinuxArm64
+          :quic-quiche:linkDebugTestLinuxArm64
           :udp:linkDebugTestLinuxArm64
           --no-configuration-cache ${{ inputs.gradle-args }}
 
@@ -2438,9 +2442,9 @@ jobs:
           # threw "Test cert not found" and the `| tee` pipeline swallowed the failing exit code.
           path: |
             build/bin/linuxArm64/debugTest/test.kexe
-            quic/build/bin/linuxArm64/debugTest/test.kexe
+            quic-quiche/build/bin/linuxArm64/debugTest/test.kexe
             udp/build/bin/linuxArm64/debugTest/test.kexe
-            quic/testcerts/
+            quic-quiche/testcerts/
           retention-days: 1
 
       # Hand the x64 quic test .kexe to integration-linux-x64, which runs
@@ -2456,8 +2460,8 @@ jobs:
         with:
           name: linux-x64-test-binary
           path: |
-            quic/build/bin/linuxX64/debugTest/test.kexe
-            quic/testcerts/
+            quic-quiche/build/bin/linuxX64/debugTest/test.kexe
+            quic-quiche/testcerts/
           retention-days: 1
 
   # ── Stage 2d: publish ────────────────────────────────────────────────────────────────────────
@@ -2720,7 +2724,7 @@ jobs:
           set -o pipefail
           BIN=$(find . -name test.kexe -type f | head -1)
           if [ -z "$BIN" ]; then echo "::error::no x64 test.kexe downloaded (linkDebugTestLinuxX64 upload)"; exit 1; fi
-          if [ ! -d testcerts ]; then echo "::error::testcerts/ missing — linux-x64-test-binary artifact must include quic/testcerts/"; exit 1; fi
+          if [ ! -d testcerts ]; then echo "::error::testcerts/ missing — linux-x64-test-binary artifact must include quic-quiche/testcerts/"; exit 1; fi
           echo "Running $BIN"
           chmod +x "$BIN"
           # cwd = repo root (harness reached over the network; CA trusted via /etc/ssl/certs).
@@ -2884,12 +2888,12 @@ jobs:
           # below otherwise reports tee's exit code and a failing kexe passes the step —
           # the mask that hid 43/106 tests failing on missing testcerts/ in every run.
           set -o pipefail
-          if [ -f quic/build/bin/linuxArm64/debugTest/test.kexe ]; then
-            chmod +x quic/build/bin/linuxArm64/debugTest/test.kexe
+          if [ -f quic-quiche/build/bin/linuxArm64/debugTest/test.kexe ]; then
+            chmod +x quic-quiche/build/bin/linuxArm64/debugTest/test.kexe
             # tee stdout into /tmp/quic-arm64.log so the audit
             # step below can grep harness OK/SKIP markers from
             # QuicHarnessIntegrationTests.withHarness without re-running.
-            "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 720 ./quic/build/bin/linuxArm64/debugTest/test.kexe 2>&1 | tee /tmp/quic-arm64.log
+            "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 720 ./quic-quiche/build/bin/linuxArm64/debugTest/test.kexe 2>&1 | tee /tmp/quic-arm64.log
           else
             echo "quic ARM64 binary not found — skipping"
           fi
@@ -3010,13 +3014,13 @@ jobs:
   #       artifact `natives` produced and run against that exact binary. Previously they came
   #       through setup-linux-fuzz and rebuilt quiche from a cache lineage keyed differently from
   #       the one `natives` writes (-v7 vs -v8, and a hashFiles set missing
-  #       quic/build.gradle.kts, i.e. quichePatchDigest), which meant the
+  #       quic-quiche/build.gradle.kts, i.e. quichePatchDigest), which meant the
   #       heap-corruption guard and the JNI fuzzer were exercising a libquiche no other job in
   #       the run had ever seen.
   #
   #   fuzz-native (both legs), fuzz-boringssl-asan → .github/actions/setup-linux-fuzz
   #       cargo-fuzz builds quiche from source with SanitizerCoverage/ASAN under
-  #       quic/fuzz/native/target. A release-mode prebuilt artifact is the WRONG
+  #       quic-quiche/fuzz/native/target. A release-mode prebuilt artifact is the WRONG
   #       input for them, so they knowingly build their own and consume no natives artifact.
   #
   # `needs: natives` on all of them (was `needs: build`): the artifact consumers need it to exist,
@@ -3054,7 +3058,7 @@ jobs:
       # run against the SHIPPED libquiche_jni.so/libquiche.so, not a locally rebuilt one (#338).
       - uses: ./.github/actions/linux-quiche-env
         with:
-          # :quic:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
+          # :quic-quiche:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
           simulation-natives: required
 
       # Everything the tests need that is not test execution (see the same step in quiche-jvm): its own
@@ -3062,7 +3066,7 @@ jobs:
       - name: Compile the JVM tests and stage the natives
         timeout-minutes: 12
         run: |
-          .github/scripts/gradle-retry.sh :quic:jvmTestClasses :quic:stageQuicheNativeResources \
+          .github/scripts/gradle-retry.sh :quic-quiche:jvmTestClasses :quic-quiche:stageQuicheNativeResources \
             -PquicMallocCheck -PquicheJvmBackend=jni --no-daemon --no-configuration-cache ${{ inputs.gradle-args }}
 
       # The runner's cores, memory, load and VM type at both ends of the test step, beside the JVM logs
@@ -3090,7 +3094,7 @@ jobs:
           sudo mkdir -p /tmp/cores && sudo chmod 1777 /tmp/cores
           echo '/tmp/cores/core.%e.%p' | sudo tee /proc/sys/kernel/core_pattern >/dev/null
           # The JNI backend: the heap-corruption class this lane guards (the 3.2.12 UAF) lived in the JNI shim.
-          .github/scripts/gradle-retry.sh :quic:jvmTest -PquicMallocCheck -PquicheJvmBackend=jni --continue --no-daemon \
+          .github/scripts/gradle-retry.sh :quic-quiche:jvmTest -PquicMallocCheck -PquicheJvmBackend=jni --continue --no-daemon \
             --tests "com.ditchoom.quic.quiche.QuicMalformedPacketTests" \
             --tests "com.ditchoom.quic.quiche.QuicConcurrencySoakTests" \
             --no-configuration-cache ${{ inputs.gradle-args }}
@@ -3164,7 +3168,7 @@ jobs:
             **/replay_pid*.log
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
-            quic/libs/quiche/linux-x64/lib/libquiche_jni.so
+            quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
           retention-days: 7
           if-no-files-found: ignore
 
@@ -3204,8 +3208,8 @@ jobs:
           # reaches :buildBoringssl*/quiche cinterop via the KMP metadata chain, so linux-quiche-env
           # always installs it (skipping it for http3 broke this job — see the composite comment).
           - lane: quiche-header
-            task: ":quic:quicHeaderFuzz"
-            crash-dir: "quic/build/fuzz/header-info"
+            task: ":quic-quiche:quicHeaderFuzz"
+            crash-dir: "quic-quiche/build/fuzz/header-info"
             jni: "true"
           - lane: http3-codec
             task: ":http3:http3CodecFuzz"
@@ -3337,7 +3341,7 @@ jobs:
             **/replay_pid*.log
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
-            quic/libs/quiche/linux-x64/lib/libquiche_jni.so
+            quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
           retention-days: 7
           if-no-files-found: ignore
 
@@ -3361,11 +3365,11 @@ jobs:
       matrix:
         include:
           - lane: header-slice
-            task: ":quic:quicHeaderFuzzNative"
-            corpus-dir: "quic/build/fuzz-native/header-info-corpus"
+            task: ":quic-quiche:quicHeaderFuzzNative"
+            corpus-dir: "quic-quiche/build/fuzz-native/header-info-corpus"
           - lane: conn-recv
-            task: ":quic:quicConnRecvFuzzNative"
-            corpus-dir: "quic/build/fuzz-native/conn-recv-corpus"
+            task: ":quic-quiche:quicConnRecvFuzzNative"
+            corpus-dir: "quic-quiche/build/fuzz-native/conn-recv-corpus"
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-linux-fuzz
@@ -3417,7 +3421,7 @@ jobs:
         with:
           name: fuzz-crashes-native-${{ matrix.lane }}
           path: |
-            quic/fuzz/native/artifacts/**
+            quic-quiche/fuzz/native/artifacts/**
             /tmp/fuzz-logs/${{ matrix.lane }}-asan.log
           retention-days: 7
           if-no-files-found: ignore
@@ -3458,12 +3462,12 @@ jobs:
           set -euo pipefail
           # Force a clean fuzz build so BoringSSL is recompiled with the ASAN CFLAGS (not served
           # from a prior uninstrumented cache) — otherwise the proof below could read a stale archive.
-          rm -rf quic/fuzz/native/target
-          .github/scripts/gradle-retry.sh :quic:quicConnRecvFuzzNative -PquicFuzzBoringSslAsan -PquicFuzzSeconds=90 \
+          rm -rf quic-quiche/fuzz/native/target
+          .github/scripts/gradle-retry.sh :quic-quiche:quicConnRecvFuzzNative -PquicFuzzBoringSslAsan -PquicFuzzSeconds=90 \
             --no-configuration-cache ${{ inputs.gradle-args }}
           # Prove BoringSSL ITSELF is ASAN-instrumented: its compiled archive must reference ASAN
           # interceptors. Zero __asan_ symbols => the CFLAGS never reached the C build, fail loudly.
-          bssl=$(find quic/fuzz/native/target \( -name 'libcrypto.a' -o -name 'libssl.a' \) | head -1)
+          bssl=$(find quic-quiche/fuzz/native/target \( -name 'libcrypto.a' -o -name 'libssl.a' \) | head -1)
           if [ -z "$bssl" ]; then echo "::error::no BoringSSL archive found under the fuzz target dir"; exit 1; fi
           echo "Inspecting $bssl"
           if nm "$bssl" 2>/dev/null | grep -q '__asan_'; then
@@ -3493,7 +3497,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential perl pkg-config cmake nasm libclang-dev unzip
       - name: Build the quic-echo jar (no Kotlin/Native targets on this host)
-        run: ./gradlew :quic:quicEchoJar -PlinuxTargets=false --no-configuration-cache
+        run: ./gradlew :quic-quiche:quicEchoJar -PlinuxTargets=false --no-configuration-cache
       - name: The jar holds this host's natives, built for arm64
         run: |
           set -euo pipefail

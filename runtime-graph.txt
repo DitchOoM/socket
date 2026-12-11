@@ -30,7 +30,6 @@ linuxArm64ApiElements network-monitor
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxArm64ApiElements outcome
 linuxArm64ApiElements sans-io
-linuxArm64ApiElements transport-loop
 linuxX64ApiElements com.ditchoom.boringssl:boringssl-canonical
 linuxX64ApiElements com.ditchoom:buffer
 linuxX64ApiElements com.ditchoom:buffer-codec
@@ -38,7 +37,6 @@ linuxX64ApiElements network-monitor
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxX64ApiElements outcome
 linuxX64ApiElements sans-io
-linuxX64ApiElements transport-loop
 macosArm64ApiElements com.ditchoom:buffer
 macosArm64ApiElements com.ditchoom:buffer-codec
 macosArm64ApiElements network-monitor

@@ -2,8 +2,8 @@ package com.ditchoom.testsuite.harness
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.connect
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.writeString

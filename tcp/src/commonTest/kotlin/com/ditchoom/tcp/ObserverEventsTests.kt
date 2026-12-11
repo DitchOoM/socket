@@ -12,6 +12,7 @@ import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.AttemptResult
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.ConnectPhase
 import com.ditchoom.transport.ConnectStep
@@ -26,6 +27,8 @@ import com.ditchoom.transport.PhaseKind
 import com.ditchoom.transport.PhaseStarted
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readEach
 import com.ditchoom.transport.receive

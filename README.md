@@ -63,19 +63,19 @@ val config = TransportConfig.Default.withNetworkMonitor()
 val transport = ClientSocket.transport("broker.example.com", 1883, config)
 ```
 
-### Sister module: `quic`
+### Sister modules: `quic` and `quic-quiche`
 
-QUIC client and server live in a separate artifact so the `transport` and `tcp` artifacts stay small for TCP-only consumers. Same buffer discipline and the same two forms as TCP: `connect(host, port, …)` and `bind(port, …)`, each answering an `Outcome`. The application protocol (ALPN) is a required `Alpn` argument: QUIC always negotiates one.
+`quic` is the contract (`QuicConnection`, `QuicListener`, options and results); `quic-quiche` is the engine you pass at the call site (`QuicConnection.connect(Quiche, …)`), and depends on `quic`. QUIC client and server live in separate artifacts so the `transport` and `tcp` artifacts stay small for TCP-only consumers. Same buffer discipline and the same two forms as TCP: `connect(host, port, …)` and `bind(port, …)`, each answering an `Outcome`. The application protocol (ALPN) is a required `Alpn` argument: QUIC always negotiates one.
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:quic:<latest-version>")
+    implementation("com.ditchoom:quic-quiche:<latest-version>")
     // On a JVM (not Android): the QUIC library of each host the app runs on, or -all for every one.
     runtimeOnly("com.ditchoom:quic-quiche-natives-linux-x64:<latest-version>")
 }
 
 // Client: the handshake completes before the block runs (this: QuicConnection); the connection closes on block exit.
-QuicConnection.connect("example.com", 443, Alpn("myproto")) {
+QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
     openStream { stream ->
         stream.send.send(buf, SendEnd.Finish)           // you keep `buf` and free it
         // Your block is lent the bytes; those it leaves unread are the next read's.
@@ -85,7 +85,7 @@ QuicConnection.connect("example.com", 443, Alpn("myproto")) {
 }.fold({ opened -> /* the block's value */ }, { why -> /* QuicRejected, Untrusted, NoCommonProtocol, Unreachable */ })
 
 // Server: the UDP socket is bound for the block's lifetime (this: QuicListener).
-QuicListener.bind(4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
+QuicListener.bind(Quiche, 4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
     serve {                                   // this: QuicConnection, one per connection
         handleStreams { incoming ->
             // … echo, etc. …
@@ -115,7 +115,7 @@ val out = File("captured.trace").bufferedWriter()
 val opts = QuicOptions.Default.withTrace(
     Tracing.Captured(QuicTraceCapture(sink = TraceSink { event -> synchronized(out) { out.appendLine(event.toString()) } })),
 )
-QuicConnection.connect("example.com", 443, Alpn("myproto"), opts) { /* … every packet is recorded … */ }
+QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto"), opts) { /* … every packet is recorded … */ }
 ```
 
 On a minified release build (R8/ProGuard, Android **or** JVM), the class names in `STATE`/`ERROR` lines are obfuscated — capture uses **qualified** names precisely so they can be mapped back afterward (no keep-rules; keep your `mapping.txt`). The `quic-trace-tools` artifact retraces them offline:
@@ -137,7 +137,7 @@ See the [Trace Capture & Retrace][trace-docs] guide for per-connection server si
 
 ```kotlin
 // HTTP/3 client request/response
-withHttp3Connection("example.com", 443) {
+withHttp3Connection(Quiche, "example.com", 443) {
     val response = request(Http3Request(method = "GET", authority = "example.com", path = "/"))
     val body = response.readFullBody()
     body.freeIfNeeded() // you own the body buffer
@@ -145,7 +145,7 @@ withHttp3Connection("example.com", 443) {
 }
 
 // WebTransport session with its own multiplexed streams + datagrams
-withHttp3Connection("example.com", port, webTransport = WebTransportOptions(maxSessions = 4)) {
+withHttp3Connection(Quiche, "example.com", port, webTransport = WebTransportOptions(maxSessions = 4)) {
     val session = connectWebTransport(authority = "example.com", path = "/wt")
     val stream = session.openBidiStream()
     stream.write(buf); stream.shutdownSend()

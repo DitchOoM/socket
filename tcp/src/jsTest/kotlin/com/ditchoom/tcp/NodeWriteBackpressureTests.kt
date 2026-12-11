@@ -4,6 +4,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.tcp.harness.WriteOutcome
 import com.ditchoom.tcp.harness.writeOutcome
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketTimeoutException

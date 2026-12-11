@@ -1,6 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.CertificateCheck
+import com.ditchoom.transport.HostnameCheck
+import com.ditchoom.transport.TlsConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals

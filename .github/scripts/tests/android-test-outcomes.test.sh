@@ -3,7 +3,7 @@
 # Tests for scripts/android-test-outcomes.sh: how a module's instrumented-test run is classified, and
 # which failed adb commands are left once the expected non-zero exits are removed. The fixtures are cut
 # from an API 35 run in which :http3 ran 34 tests with one failure, Gradle stopped there,
-# :webtransport had already started, and :quic never began.
+# :webtransport had already started, and :quic-quiche never began.
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -70,9 +70,9 @@ check "a missing journal yields nothing" "0" "$(failed_adb_commands missing-jour
 # Tracked paths as `git ls-files` prints them: the root project's test, a module with sources and
 # resources, a Java-only module, and a module whose test set holds only resources.
 tracked="src/androidInstrumentedTest/kotlin/com/ditchoom/tcp/LoopbackEchoInstrumentedTest.kt
-quic/src/androidInstrumentedTest/AndroidManifest.xml
-quic/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/AndroidQuicTests.kt
-quic/src/androidInstrumentedTest/resources/certs/cert.crt
+quic-quiche/src/androidInstrumentedTest/AndroidManifest.xml
+quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/AndroidQuicTests.kt
+quic-quiche/src/androidInstrumentedTest/resources/certs/cert.crt
 socket-legacy/src/androidInstrumentedTest/java/com/ditchoom/LegacyTest.java
 webtransport/src/androidInstrumentedTest/resources/certs/cert.crt
 webtransport/src/androidInstrumentedTest/resources/certs/cert.key"

@@ -271,7 +271,7 @@ suspend inline fun <T, R> QuicReadSeam.receive(
 }
 
 /** The stream's next whole frame as an owned value of [codec], which finds the frame's end too; see [receive]. */
-internal suspend inline fun <T> QuicReadSeam.receive(
+@InternalQuicApi suspend inline fun <T> QuicReadSeam.receive(
     codec: Codec<T>,
     maxFrameBytes: Int,
     policy: Deadline = readPolicy,

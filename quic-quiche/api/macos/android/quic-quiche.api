@@ -1,0 +1,32 @@
+public final class com/ditchoom/quic/quiche/QuicOverChannelKt {
+	public static final fun bind (Lcom/ditchoom/quic/QuicListener$Companion;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/AddressedDatagramChannel;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun bind$default (Lcom/ditchoom/quic/QuicListener$Companion;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/AddressedDatagramChannel;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun connect-G-WJXV0 (Lcom/ditchoom/quic/QuicConnection$Companion;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/AddressedDatagramChannel;Lcom/ditchoom/quic/QuicEndpoint;Ljava/lang/String;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicOptions;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun connect-G-WJXV0$default (Lcom/ditchoom/quic/QuicConnection$Companion;Lcom/ditchoom/quic/quiche/Quiche;Lcom/ditchoom/udp/AddressedDatagramChannel;Lcom/ditchoom/quic/QuicEndpoint;Ljava/lang/String;Lcom/ditchoom/quic/Alpn;Lcom/ditchoom/quic/QuicOptions;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/quic/quiche/Quiche : com/ditchoom/quic/QuicEngine {
+	public static final field INSTANCE Lcom/ditchoom/quic/quiche/Quiche;
+	public fun connect-gwCluXo (Lcom/ditchoom/quic/QuicPeer;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun connect-zkXUZaI (Lcom/ditchoom/quic/QuicPeer;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun connectOver-myKFqkg (Lcom/ditchoom/udp/AddressedDatagramChannel;Lcom/ditchoom/quic/QuicEndpoint;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getPeerCertificates ()Lcom/ditchoom/quic/trust/PeerCertificateSupport;
+	public fun serve (ILjava/lang/String;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun serve (ILjava/lang/String;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun serveOver (Lcom/ditchoom/udp/AddressedDatagramChannel;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/quiche/QuicheBinding : java/lang/Enum {
+	public static final field Ffm Lcom/ditchoom/quic/quiche/QuicheBinding;
+	public static final field Guarded Lcom/ditchoom/quic/quiche/QuicheBinding;
+	public static final field Jni Lcom/ditchoom/quic/quiche/QuicheBinding;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/quic/quiche/QuicheBinding;
+	public static fun values ()[Lcom/ditchoom/quic/quiche/QuicheBinding;
+}
+
+public final class com/ditchoom/quic/quiche/QuicheBindingKt {
+	public static final fun loadedQuicheBinding ()Lcom/ditchoom/quic/quiche/QuicheBinding;
+}
+

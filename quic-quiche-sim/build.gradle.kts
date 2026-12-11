@@ -12,19 +12,19 @@ plugins {
 // outside a test configuration.
 //
 // What it holds:
-//   * natives: `libquiche_sim`, built from the same quiche source and patches as :quic's
+//   * natives: `libquiche_sim`, built from the same quiche source and patches as :quic-quiche's
 //     `libquiche` plus the entropy pin (`patchQuicheForSimEntropy`, compiled with `--cfg socket_sim`), its JNI
 //     shim `libquiche_sim_jni` and the pin library `libquiche_sim_pin` (src/jni/quiche_sim_pin.c). The recipe is
-//     :quic's build script, so both flavours are one patch list; the clone, the cargo target
+//     :quic-quiche's build script, so both flavours are one patch list; the clone, the cargo target
 //     directory and the outputs (libs/quiche-sim/) are this module's.
 //   * `main`: the seeding API (QuicheRandomPin, QuicheEntropy, QuicheEntropySource, QuicheSimLibrary).
 //   * `image`: the natives as classpath resources, and `com.ditchoom.quic.quiche.QuicheNativeNames` naming them.
-//     A test task that puts this source set's output ahead of :quic's classes runs the engine on
+//     A test task that puts this source set's output ahead of :quic-quiche's classes runs the engine on
 //     `libquiche_sim`; every other test task has neither the class nor the natives and runs the published library.
 //
 // JVM hosts only (macOS, Linux). Android, Kotlin/Native and Windows have no simulation library.
 
-evaluationDependsOn(":quic")
+evaluationDependsOn(":quic-quiche")
 
 repositories {
     mavenCentral()
@@ -42,7 +42,7 @@ java {
 
 @Suppress("UNCHECKED_CAST")
 val registerQuicheSimNatives =
-    project(":quic").extra["registerQuicheSimNatives"] as (Project) -> List<TaskProvider<Task>>
+    project(":quic-quiche").extra["registerQuicheSimNatives"] as (Project) -> List<TaskProvider<Task>>
 val simNativeTasks = registerQuicheSimNatives(project)
 
 val hostOs =
@@ -104,14 +104,14 @@ configurations.create("simImageElements") {
 
 dependencies {
     testImplementation(kotlin("test"))
-    testImplementation(project(":quic"))
+    testImplementation(project(":quic-quiche"))
     testImplementation(project(":testkit"))
 }
 
 tasks.test {
     useJUnitPlatform()
     onlyIf("simulation natives exist for macOS and Linux hosts only") { simNativeTasks.isNotEmpty() }
-    // The image first: its QuicheNativeNames is the one :quic's loaders read.
+    // The image first: its QuicheNativeNames is the one :quic-quiche's loaders read.
     classpath = image.output + classpath
     jvmArgs("--add-opens", "java.base/java.nio=ALL-UNNAMED")
 }

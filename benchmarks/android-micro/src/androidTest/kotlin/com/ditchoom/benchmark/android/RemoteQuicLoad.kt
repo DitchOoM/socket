@@ -13,6 +13,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
@@ -99,6 +100,7 @@ class RemoteQuicLoad {
                         runBlocking(Dispatchers.IO) {
                             QuicConnection
                                 .connect(
+                                    Quiche,
                                     host,
                                     port,
                                     AndroidQuicLoopback.ALPN,
@@ -148,6 +150,7 @@ class RemoteQuicLoad {
                     val connect =
                         runBlocking(Dispatchers.IO) {
                             QuicConnection.connect(
+                                Quiche,
                                 host,
                                 port,
                                 AndroidQuicLoopback.ALPN,

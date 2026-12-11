@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.transport.Tls
 import com.ditchoom.transport.WriteResult
 import com.ditchoom.transport.io.OneWriteAtATime
 import com.ditchoom.transport.io.OrderedWrites

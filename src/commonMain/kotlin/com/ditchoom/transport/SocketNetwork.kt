@@ -1,9 +1,5 @@
 package com.ditchoom.transport
 
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.ClientToServerSocket
-import com.ditchoom.tcp.ServerSocket
-
 /**
  * Where a connect and a bind get their sockets, in place of the operating system: [TransportConfig.withNetwork] sets one.
  * A test's network (`:testkit`'s `FakeNetwork`) answers with sockets whose peers are other sockets in the same

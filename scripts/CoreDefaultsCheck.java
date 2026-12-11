@@ -17,7 +17,7 @@ import java.util.stream.Stream;
 
 /**
  * The project's seven defaults, checked on the production sources of the run-to-completion QUIC core
- * (quic/src/*Main/kotlin/com/ditchoom/quic/quiche/core/**). A violation fails the build.
+ * (quic-quiche/src/*Main/kotlin/com/ditchoom/quic/quiche/core/**). A violation fails the build.
  *
  *     java scripts/CoreDefaultsCheck.java <repository root>
  *     java scripts/CoreDefaultsCheck.java --selftest
@@ -106,7 +106,7 @@ public class CoreDefaultsCheck {
             System.err.println("usage: CoreDefaultsCheck [--rules=legacy|all] <repository root> | --selftest");
             System.exit(2);
         }
-        Path src = Path.of(root, "quic", "src");
+        Path src = Path.of(root, "quic-quiche", "src");
         List<Path> files = new ArrayList<>();
         try (Stream<Path> sets = Files.list(src)) {
             for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).toList()) {
@@ -153,7 +153,7 @@ public class CoreDefaultsCheck {
                 String path = Path.of(root).relativize(test).toString();
                 findings.addAll(ruleRecorded(path, Files.readString(test)));
             }
-            for (String module : List.of("quic", "testsuite", "webtransport", "http3")) {
+            for (String module : List.of("quic", "quic-quiche", "testsuite", "webtransport", "http3")) {
                 Path moduleSrc = Path.of(root, module, "src");
                 if (!Files.isDirectory(moduleSrc)) continue;
                 try (Stream<Path> walk = Files.walk(moduleSrc)) {
@@ -574,7 +574,7 @@ public class CoreDefaultsCheck {
         "EAgain", "EMsgSize", "ENetUnreach", "EHostUnreach", "EConnRefused", "ENoBufs", "EAcces", "EBadF", "EIo",
         "EAddrInUse", "EAddrNotAvail", "EAfNoSupport", "ENoMem", "EInval", "ENoProtoOpt", "ENoSys", "EPerm", "EPipe", "EUnpinnable", "EPinRefused", "EMFile", "ENFile",
         "Unmapped",
-        // UdpBatching (:quic).
+        // UdpBatching (:quic-quiche).
         "Newest", "PublicCallsOnly", "WithoutSegments", "OneDatagramPerCall",
         // LowestOwnId, OwnIdRoom (OwnIdFacts.kt): quiche's own-id facts.
         "Carrying", "NotCarrying", "Open", "Full",
@@ -1398,7 +1398,7 @@ public class CoreDefaultsCheck {
             List.of(new Source(in, hidden + "@InternalSocketApi object Open")),
             List.of(new Source("src/seatShared/kotlin/A.kt", "package com.ditchoom.socket.internal\nconst val OPEN = 1")),
             List.of(new Source("network-monitor/src/appleNativeImpl/kotlin/A.kt", "package com.ditchoom.network.internal\nactual val open = 1")),
-            List.of(new Source("quic/src/quicheMain/kotlin/A.kt", "package com.ditchoom.quic.quiche.core.edge\ndata class Open(val a: Int)")),
+            List.of(new Source("quic-quiche/src/quicheMain/kotlin/A.kt", "package com.ditchoom.quic.quiche.core.edge\ndata class Open(val a: Int)")),
             List.of(new Source(in, "package com.ditchoom.socket\ninternal class A"),
                 new Source("network-monitor/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\ninternal class B")),
             List.of(new Source("trace/src/commonMain/kotlin/A.kt", "package com.ditchoom.trace\nclass A"),
@@ -1418,7 +1418,7 @@ public class CoreDefaultsCheck {
             List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
             List.of(new Source(in, "package com.ditchoom.socket.internals\nclass Open")),
             List.of(new Source("src/jvmTest/kotlin/A.kt", hidden + "class ATest")),
-            List.of(new Source("quic/src/commonMain/kotlin/A.kt", "package com.ditchoom.quic.quiche\nclass A"),
+            List.of(new Source("quic-quiche/src/commonMain/kotlin/A.kt", "package com.ditchoom.quic.quiche\nclass A"),
                 new Source("quic-quiche-sim/src/main/kotlin/B.kt", "package com.ditchoom.quic.quiche\nclass B")));
         for (List<Source> sources : clean) {
             List<Finding> found = rulePackage(sources);
@@ -1475,7 +1475,7 @@ public class CoreDefaultsCheck {
 
     /** The modules whose tests open QUIC connections. */
     static final List<String> QUIC_MODULES = List.of(
-        "quic", "quic-quiche-sim", "http3", "webtransport", "testsuite");
+        "quic", "quic-quiche", "quic-quiche-sim", "http3", "webtransport", "testsuite");
 
     /** A raw runner: called bare or fully qualified, not a member of some other receiver. */
     static final Pattern RAW_RUNNER = Pattern.compile(
@@ -1804,7 +1804,7 @@ public class CoreDefaultsCheck {
     /** K's planted and clean cases. */
     static int selfTestDataVariants() {
         int failures = 0;
-        String path = "quic/src/commonMain/kotlin/com/ditchoom/quic/quiche/Outcome.kt";
+        String path = "quic-quiche/src/commonMain/kotlin/com/ditchoom/quic/quiche/Outcome.kt";
         Map<String, String> planted = new java.util.LinkedHashMap<>();
         planted.put("sealed interface R {\n    class Ended(val why: String) : R\n}", path);
         planted.put("public sealed interface R {\n    object Done : R\n}", "http3/src/commonMain/kotlin/A.kt");
@@ -1813,7 +1813,7 @@ public class CoreDefaultsCheck {
         planted.put("sealed interface R {\n    enum class Live : R { A, B }\n}", "network-monitor/src/commonMain/kotlin/D.kt");
         planted.put("sealed interface R {\n    sealed interface Sub : R\n    class Leaf(val x: Int) : Sub\n}", "trace/src/jvmMain/kotlin/E.kt");
         planted.put("sealed interface R\nclass Elsewhere(val x: Int) : R", "testkit/src/commonMain/kotlin/F.kt");
-        planted.put("sealed interface R {\n    class Wide internal constructor(val x: Int) : R\n}", "quic/src/quicheAppleMain/kotlin/G.kt");
+        planted.put("sealed interface R {\n    class Wide internal constructor(val x: Int) : R\n}", "quic-quiche/src/quicheAppleMain/kotlin/G.kt");
         for (var entry : planted.entrySet()) {
             if (ruleDataVariants(List.of(new Source(entry.getValue(), entry.getKey() + "\n"))).isEmpty()) {
                 System.err.println("SELFTEST: a planted K case was not caught: " + entry.getValue() + "\n" + entry.getKey());
@@ -1830,7 +1830,7 @@ public class CoreDefaultsCheck {
         clean.put("sealed interface R {\n    // class Fake(val x: Int) : R\n    /** class Doc : R */\n    val s get() = \"class Str : R\"\n}", path);
         clean.put("import com.ditchoom.outcome.R\nclass Leaf(val x: Int) : R\ninterface Other {\n    sealed interface R\n}", path);
         clean.put("interface Plain\nclass NotAVariant(val x: Int) : Plain", path);
-        clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "quic/src/jvmTest/kotlin/H.kt");
+        clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "quic-quiche/src/jvmTest/kotlin/H.kt");
         clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "quic-quiche-sim/src/main/kotlin/I.kt");
         for (var entry : clean.entrySet()) {
             String p = entry.getValue();
@@ -2311,20 +2311,20 @@ public class CoreDefaultsCheck {
     /** G's planted and clean cases: a seedable generator in production code or an API dump is caught; tests and secure draws are not. */
     static int selfTestGenerator() {
         int failures = 0;
-        String main = "quic/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/demux/Stateless.kt";
+        String main = "quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/demux/Stateless.kt";
         Map<String, String> planted = Map.ofEntries(
             Map.entry("import kotlin.random.Random", main),
             Map.entry("class Stateless(private val random: Random)", main),
-            Map.entry("fun scid(random: Random = Random.Default) = random.nextLong()", "quic/src/commonMain/kotlin/AlpnUtils.kt"),
-            Map.entry("val ids = Random(42)", "quic/src/quicheAppleMain/kotlin/A.kt"),
+            Map.entry("fun scid(random: Random = Random.Default) = random.nextLong()", "quic-quiche/src/commonMain/kotlin/AlpnUtils.kt"),
+            Map.entry("val ids = Random(42)", "quic-quiche/src/quicheAppleMain/kotlin/A.kt"),
             Map.entry("val r = java.util.Random()", "src/commonJvmMain/kotlin/com/ditchoom/socket/B.kt"),
             Map.entry("val r = ThreadLocalRandom.current().nextLong()", "udp/src/jvmMain/kotlin/C.kt"),
-            Map.entry("val r = SecureRandom(seed)", "quic/src/commonJvmMain/kotlin/D.kt"),
-            Map.entry("fun pin(s: SecureRandom) { s.setSeed(1L) }", "quic/src/androidMain/kotlin/E.kt"),
+            Map.entry("val r = SecureRandom(seed)", "quic-quiche/src/commonJvmMain/kotlin/D.kt"),
+            Map.entry("fun pin(s: SecureRandom) { s.setSeed(1L) }", "quic-quiche/src/androidMain/kotlin/E.kt"),
             Map.entry("SplittableRandom r = new SplittableRandom(1);", "quic-trace-tools/src/main/java/F.java"),
-            Map.entry("public final class QuicheDriver { public fun <init> (Lkotlin/random/Random;)V }", "quic/api/macos/jvm/quic.api"),
-            Map.entry("final fun generateScid(BufferFactory, kotlin.random/Random = ...): PlatformBuffer", "quic/api/linux/quic.klib.api"),
-            Map.entry("public abstract interface class com/ditchoom/quic/quiche/QuicheRandomPin {", "quic/api/linux/android/quic.api"),
+            Map.entry("public final class QuicheDriver { public fun <init> (Lkotlin/random/Random;)V }", "quic-quiche/api/macos/jvm/quic.api"),
+            Map.entry("final fun generateScid(BufferFactory, kotlin.random/Random = ...): PlatformBuffer", "quic-quiche/api/linux/quic.klib.api"),
+            Map.entry("public abstract interface class com/ditchoom/quic/quiche/QuicheRandomPin {", "quic-quiche/api/linux/android/quic.api"),
             Map.entry("val rng = Random(seed)", "testkit/src/commonMain/kotlin/com/ditchoom/testkit/Other.kt"));
         for (var entry : planted.entrySet()) {
             if (ruleGenerator(entry.getValue(), entry.getKey() + "\n").isEmpty()) {
@@ -2336,11 +2336,11 @@ public class CoreDefaultsCheck {
             "private val secure: SecureRandom = SecureRandom.getInstance(\"DRBG\")\nval other = SecureRandom()", main,
             "val key = SecKeyCreateRandomKey(attributes, error.ptr)\nval entropy = SystemEntropy.shared", main,
             "/** Not [kotlin.random.Random]: */\n// Random(42)\nval s = \"Random(1)\"", main,
-            "val ids = Random(42)", "quic/src/jvmTest/kotlin/A.kt",
+            "val ids = Random(42)", "quic-quiche/src/jvmTest/kotlin/A.kt",
             "private val rng = Random(schedule.seed)", "testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/ImpairmentEngine.kt",
             "val pin = Random(1)", "quic-quiche-sim/src/main/kotlin/P.kt",
             "val warm = Random(0)", "benchmarks/jvm/src/main/kotlin/Q.kt",
-            "public final class SystemEntropy { public final fun nextLong ()J }", "quic/api/macos/jvm/quic.api");
+            "public final class SystemEntropy { public final fun nextLong ()J }", "quic-quiche/api/macos/jvm/quic.api");
         for (var entry : clean.entrySet()) {
             List<Finding> found = ruleGenerator(entry.getValue(), entry.getKey() + "\n");
             if (!found.isEmpty()) {
@@ -2355,12 +2355,12 @@ public class CoreDefaultsCheck {
     /** R's planted and clean cases: a raw runner in QUIC test code is caught, the wrappers and production code are not. */
     static int selfTestRecorded() {
         int failures = 0;
-        String test = "quic/src/coreTest/kotlin/com/ditchoom/quic/quiche/FooTests.kt";
+        String test = "quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/FooTests.kt";
         Map<String, String> planted = Map.of(
             "@Test fun a() = runBlocking { echo() }", test,
             "@Test\nfun a() = runTest(timeout = 30.seconds) { echo() }", "http3/src/commonTest/kotlin/A.kt",
-            "fun helper() = kotlinx.coroutines.runBlocking(Dispatchers.IO) { echo() }", "quic/src/commonJvmTest/kotlin/B.kt",
-            "@Test fun a() { thread { runBlocking { echo() } }.join() }", "quic/src/jvmTest/kotlin/C.kt",
+            "fun helper() = kotlinx.coroutines.runBlocking(Dispatchers.IO) { echo() }", "quic-quiche/src/commonJvmTest/kotlin/B.kt",
+            "@Test fun a() { thread { runBlocking { echo() } }.join() }", "quic-quiche/src/jvmTest/kotlin/C.kt",
             "fun runQuicTest(block: suspend () -> Unit) = runTest { block() }", "testsuite/src/commonMain/kotlin/D.kt");
         for (var entry : planted.entrySet()) {
             if (ruleRecorded(entry.getValue(), entry.getKey() + "\n").isEmpty()) {
@@ -2373,7 +2373,7 @@ public class CoreDefaultsCheck {
             "@Test fun a() = recordedTest(timeout = 30.seconds) { if (x) return@recordedTest }", test,
             "/** Not `runBlocking`: */\n// runTest { }\nval s = \"runBlocking { }\"", test,
             "fun main() = runBlocking { serve() }", "testsuite/src/jvmMain/kotlin/Sidecar.kt",
-            "fun f() = runBlocking { }", "quic/src/quicheMain/kotlin/G.kt",
+            "fun f() = runBlocking { }", "quic-quiche/src/quicheMain/kotlin/G.kt",
             "fun f() = scope.runTest { }", test,
             "@Test fun a() = runBlocking { }", "udp/src/jvmTest/kotlin/H.kt");
         for (var entry : clean.entrySet()) {

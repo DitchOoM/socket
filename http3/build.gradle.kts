@@ -37,14 +37,14 @@ repositories {
     mavenCentral()
 }
 
-// HTTP/3 on :quic: the stream reader, the Http3Connection client, the server and WebTransport, over :http3's
+// HTTP/3 on :quic-quiche: the stream reader, the Http3Connection client, the server and WebTransport, over :http3's
 // frames and QPACK. Pure Kotlin (no platform actuals of its own); it
-// rides on :quic's multiplatform QuicConnection and its streams.
+// rides on :quic-quiche's multiplatform QuicConnection and its streams.
 //
-// Targets mirror :quic's host-gated matrix exactly: because commonMain
-// `api`-depends on :quic, both modules must expose the SAME target set per host
+// Targets mirror :quic-quiche's host-gated matrix exactly: because commonMain
+// `api`-depends on :quic-quiche, both modules must expose the SAME target set per host
 // or dependency resolution fails. So Apple targets are declared only when `appleTargets` and the
-// Linux-native targets only when `linuxTargets` — the same guards :quic uses.
+// Linux-native targets only when `linuxTargets` — the same guards :quic-quiche uses.
 
 /** HTTP/3's allocation gates: src/allocationGateTest, counted by each platform's own platformAllocationGate. */
 val http3AllocationGateClass = "com.ditchoom.http.h3.Http3AllocationGates"
@@ -74,7 +74,7 @@ kotlin {
     }
     wasmJs {
         // Pure-Kotlin codecs compile here; QUIC itself is unimplemented on wasmJs in
-        // :quic (gap-tested), so the live interop/loopback suites have no wasmJs
+        // :quic-quiche (gap-tested), so the live interop/loopback suites have no wasmJs
         // concrete subclass and don't run — only the deterministic codec tests do.
         browser()
         nodejs {
@@ -88,7 +88,7 @@ kotlin {
 
     if (appleTargets) {
         // Apple QUIC is Cloudflare quiche, provided transitively via
-        // :quic, whose Quiche cinterop klib EMBEDS libquiche.a and carries the Apple
+        // :quic-quiche, whose Quiche cinterop klib EMBEDS libquiche.a and carries the Apple
         // frameworks in its manifest linkerOpts, so the live H3 loopback test.kexe links quiche +
         // frameworks straight from that klib. tvOS/watchOS have no quiche target
         // (UnsupportedQuicEngine), so they link no quiche.
@@ -112,7 +112,7 @@ kotlin {
     if (linuxTargets) {
         // linuxX64/linuxArm64: codecs are pure common Kotlin, so the full common suite runs here. The
         // live interop GET opens a real QUIC connection (calls into quiche), now linked from the
-        // :quic Quiche klib's embedded libquiche.a (Gap A) — the old repo-absolute
+        // :quic-quiche Quiche klib's embedded libquiche.a (Gap A) — the old repo-absolute
         // whole-archive here is redundant and removed. BoringSSL is contributed transitively by the
         // base :socket: cinterop's staticLibraries, as before.
         linuxX64()
@@ -131,6 +131,7 @@ kotlin {
             languageSettings.optIn("com.ditchoom.http.InternalHttpApi")
         }
         commonMain.dependencies {
+            // The contract only: HTTP/3 takes the engine at the call site (withHttp3Connection(engine, ...)).
             api(project(":quic"))
             api(project(":http-core"))
             api(libs.buffer)
@@ -158,6 +159,8 @@ kotlin {
                 // `api`s :http3, so depending on IT would be a cycle; :testkit is the
                 // shared ancestor both can see.
                 implementation(project(":testkit"))
+                // The engine the loopback suites pass, with the cinterop klib the native test binaries link.
+                implementation(project(":quic-quiche"))
             }
         }
         // The 0-RTT tests bind the server's UDP socket themselves, to drop the client's Handshake packets.
@@ -168,8 +171,8 @@ kotlin {
         findByName("nativeTest")?.kotlin?.apply {
             srcDir("src/allocationGateTest/kotlin")
             srcDir("src/http3SendRig/kotlin")
-            srcDir("../quic/src/allocationCountTest/kotlin")
-            srcDir("../quic/src/allocationCountNativeTest/kotlin")
+            srcDir("../quic-quiche/src/allocationCountTest/kotlin")
+            srcDir("../quic-quiche/src/allocationCountNativeTest/kotlin")
         }
         jvmTest.dependencies {
             implementation(project(":udp"))
@@ -180,7 +183,7 @@ kotlin {
         }
         // Android instrumented (on-device) HTTP/3 loopback conformance — the 27-test parity gap vs
         // JVM/Linux/Apple. Android runs the same quiche backing as the JVM; the quiche JNI `.so` merges
-        // into the test APK transitively from :quic's androidMain/jniLibs. The shared suite compiles in through the srcDir; coroutines-test + the
+        // into the test APK transitively from :quic-quiche's androidMain/jniLibs. The shared suite compiles in through the srcDir; coroutines-test + the
         // AndroidJUnit runner are explicit because androidInstrumentedTest does NOT dependsOn commonTest.
         val androidInstrumentedTest by getting {
             kotlin.srcDir("src/loopbackShared/kotlin")
@@ -189,13 +192,14 @@ kotlin {
             // The allocation gates on ART, counted by ART's allocation counter; run alone (see testInstrumentationRunnerArguments).
             kotlin.srcDir("src/allocationGateTest/kotlin")
             kotlin.srcDir("src/http3SendRig/kotlin")
-            kotlin.srcDir("../quic/src/allocationCountTest/kotlin")
-            kotlin.srcDir("../quic/src/allocationCountArtTest/kotlin")
+            kotlin.srcDir("../quic-quiche/src/allocationCountTest/kotlin")
+            kotlin.srcDir("../quic-quiche/src/allocationCountArtTest/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.coroutines.test)
                 implementation(project(":testkit"))
+                implementation(project(":quic-quiche"))
                 implementation("androidx.test:runner:1.7.0")
                 implementation("androidx.test.ext:junit:1.3.0")
             }
@@ -241,14 +245,14 @@ tasks.register("nativeAllocationGate") {
     dependsOn("macosArm64AllocationGateTest")
 }
 
-// The live HTTP/3 interop test (Http3PublicEndpointInteropTests) needs :quic's quiche
+// The live HTTP/3 interop test (Http3PublicEndpointInteropTests) needs :quic-quiche's quiche
 // native lib on the JVM test classpath — on JDK 21+ FFM loads `libquiche.so` as a classloader
-// resource under META-INF/native/<platform>/. :quic stages those natives onto its own
+// resource under META-INF/native/<platform>/. :quic-quiche stages those natives onto its own
 // jvmTest classpath but doesn't export them to dependents, so reuse the same staged dir here and
 // depend on its staging task. (Scripted unit tests don't need this — only the gated interop GET,
 // which otherwise skips with "no native lib could be loaded".)
 afterEvaluate {
-    val quicProject = project(":quic")
+    val quicProject = project(":quic-quiche")
     val stagedNatives = quicProject.layout.buildDirectory.dir("generated-native-resources/jvmMain")
     tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
         dependsOn(quicProject.tasks.named("stageQuicheNativeResources"))
@@ -341,7 +345,7 @@ ktlint {
 // --- Coverage-guided fuzzing (Jazzer) ----------------------------------------
 // `http3CodecFuzz` drives Http3CodecFuzzer (src/jvmTest) — the hand-rolled HTTP/3 + QPACK *decoder*,
 // the module's real RFC-9114/9204 risk surface — under Jazzer/libFuzzer. The code under test is pure
-// Kotlin, so unlike :quic's native header-info fuzzer this gets REAL edge coverage of the
+// Kotlin, so unlike :quic-quiche's native header-info fuzzer this gets REAL edge coverage of the
 // parser, not just crash signals. Jazzer is runtime-only: the target uses the `byte[]` entry-point form
 // so nothing in jvmTest compiles against Jazzer; the driver comes from the dedicated `jazzer`
 // configuration. The committed seed corpus (fuzz/corpus/http3-codec) starts every run warm with the
@@ -514,12 +518,12 @@ tasks.register<JavaExec>("http3RoundTripFuzz") {
 // `h3specServer` runs the PRODUCTION withHttp3Server (H3SpecServerMain, src/jvmTest) so the external
 // h3spec client (github.com/kazu-yamamoto/h3spec) can probe it and externally prove the Phase-0/STEP-1
 // typed Http3Violation error codes — the inverse of the aioquic docker-interop, where WE are the client.
-// The QUIC transport needs :quic's native lib on the classpath, so this stages it exactly
+// The QUIC transport needs :quic-quiche's native lib on the classpath, so this stages it exactly
 // like the jvmTest task does (the afterEvaluate block above). Driven by http3/h3spec/run-h3spec.sh.
 //
 // Run by CI's Linux lane (build-linux `run-h3spec`) and locally via http3/h3spec/run-h3spec.sh (Docker + a built quiche native).
 afterEvaluate {
-    val quicProject = project(":quic")
+    val quicProject = project(":quic-quiche")
     val stagedNatives = quicProject.layout.buildDirectory.dir("generated-native-resources/jvmMain")
     tasks.register<JavaExec>("h3specServer") {
         group = "verification"
@@ -563,7 +567,7 @@ val http3AllocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::
     description = "Runs HTTP/3's allocation gates in a JVM no other test class profiled"
     group = "verification"
     val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
-    dependsOn("jvmTestClasses", ":quic:stageQuicheNativeResources")
+    dependsOn("jvmTestClasses", ":quic-quiche:stageQuicheNativeResources")
     testClassesDirs = files(jvmTestTask.map { it.testClassesDirs })
     classpath = files(Callable { jvmTestTask.get().classpath })
     javaLauncher.set(jvmTestTask.flatMap { it.javaLauncher })

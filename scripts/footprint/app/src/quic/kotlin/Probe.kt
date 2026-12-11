@@ -1,5 +1,6 @@
 package fp.app
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.*
 import com.ditchoom.quic.quiche.*
 import com.ditchoom.quic.session.*
@@ -11,7 +12,7 @@ import kotlinx.coroutines.*
 
 fun probe(n: Int, s: String): String {
     CoroutineScope(Dispatchers.Default).launch {
-        QuicConnection.connect(s, n, Alpn(ApplicationProtocol.H3), QuicOptions.Default) {
+        QuicConnection.connect(Quiche, s, n, Alpn(ApplicationProtocol.H3), QuicOptions.Default) {
             openStream { st -> st.toString() }
         }
     }

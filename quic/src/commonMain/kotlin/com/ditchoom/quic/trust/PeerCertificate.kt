@@ -8,6 +8,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.crypto.secure
 import com.ditchoom.quic.Der
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.KeyMaterialPart
 import com.ditchoom.quic.MAX_PINNED_CERTIFICATE_VALIDITY
 import com.ditchoom.quic.P256KeyPair
@@ -76,30 +77,32 @@ class PeerCertificateValidity private constructor(
  */
 val PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE: Duration = 1.hours
 
-/** Whether this QUIC stack can mint a [PeerCertificate]; read it from `peerCertificates`. */
+/** Whether this QUIC stack can mint a [PeerCertificate]; read it from [com.ditchoom.quic.QuicEngine.peerCertificates]. */
 sealed interface PeerCertificateSupport {
     /** The engine supplies the crypto; [mint] mints certificates. */
     @ConsistentCopyVisibility
-    data class Available internal constructor(
-        private val backend: PeerCertificateBackend,
-    ) : PeerCertificateSupport {
-        /**
-         * Mint a fresh self-signed ECDSA P-256 X.509 v3 certificate valid from [notBefore] (truncated to
-         * whole seconds) for [validity]. Throws [PeerCertificateException].
-         *
-         * Safe to call from any thread, including the Android main thread or a desktop UI thread: key
-         * generation reads the OS entropy source, and that work runs on an IO dispatcher, never on the
-         * caller's thread. A certificate that finishes just as the caller is cancelled is closed (its key
-         * wiped), not leaked.
-         */
-        suspend fun mint(
-            validity: PeerCertificateValidity = PeerCertificateValidity.Maximum,
-            notBefore: Instant = Clock.System.now() - PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE,
-        ): PeerCertificate {
-            val start = Instant.fromEpochSeconds(notBefore.epochSeconds)
-            return buildOffTheCallersThread(onAbandoned = { it.close() }) { generatePeerCertificate(backend, validity, start) }
+    data class Available
+        @InternalQuicApi
+        constructor(
+            private val backend: PeerCertificateBackend,
+        ) : PeerCertificateSupport {
+            /**
+             * Mint a fresh self-signed ECDSA P-256 X.509 v3 certificate valid from [notBefore] (truncated to
+             * whole seconds) for [validity]. Throws [PeerCertificateException].
+             *
+             * Safe to call from any thread, including the Android main thread or a desktop UI thread: key
+             * generation reads the OS entropy source, and that work runs on an IO dispatcher, never on the
+             * caller's thread. A certificate that finishes just as the caller is cancelled is closed (its key
+             * wiped), not leaked.
+             */
+            suspend fun mint(
+                validity: PeerCertificateValidity = PeerCertificateValidity.Maximum,
+                notBefore: Instant = Clock.System.now() - PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE,
+            ): PeerCertificate {
+                val start = Instant.fromEpochSeconds(notBefore.epochSeconds)
+                return buildOffTheCallersThread(onAbandoned = { it.close() }) { generatePeerCertificate(backend, validity, start) }
+            }
         }
-    }
 
     /** No certificate can be minted here (the engine has no crypto for it, or no server at all). */
     data object Unavailable : PeerCertificateSupport

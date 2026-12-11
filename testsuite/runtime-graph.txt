@@ -4,7 +4,7 @@ iosArm64ApiElements org.jetbrains.kotlin:kotlin-test
 iosArm64ApiElements org.jetbrains.kotlin:kotlin-test-annotations-common
 iosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 iosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-iosArm64ApiElements quic
+iosArm64ApiElements quic-quiche
 iosArm64ApiElements tcp
 iosArm64ApiElements testkit
 iosArm64ApiElements udp
@@ -15,7 +15,7 @@ iosSimulatorArm64ApiElements org.jetbrains.kotlin:kotlin-test
 iosSimulatorArm64ApiElements org.jetbrains.kotlin:kotlin-test-annotations-common
 iosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 iosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-iosSimulatorArm64ApiElements quic
+iosSimulatorArm64ApiElements quic-quiche
 iosSimulatorArm64ApiElements tcp
 iosSimulatorArm64ApiElements testkit
 iosSimulatorArm64ApiElements udp
@@ -27,7 +27,7 @@ jvmRuntimeElements org.jetbrains.kotlin:kotlin-test-annotations-common
 jvmRuntimeElements org.jetbrains.kotlin:kotlin-test-junit
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-jvmRuntimeElements quic
+jvmRuntimeElements quic-quiche
 jvmRuntimeElements tcp
 jvmRuntimeElements testkit
 jvmRuntimeElements udp
@@ -38,7 +38,7 @@ linuxArm64ApiElements org.jetbrains.kotlin:kotlin-test
 linuxArm64ApiElements org.jetbrains.kotlin:kotlin-test-annotations-common
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-linuxArm64ApiElements quic
+linuxArm64ApiElements quic-quiche
 linuxArm64ApiElements tcp
 linuxArm64ApiElements testkit
 linuxArm64ApiElements udp
@@ -49,7 +49,7 @@ linuxX64ApiElements org.jetbrains.kotlin:kotlin-test
 linuxX64ApiElements org.jetbrains.kotlin:kotlin-test-annotations-common
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-linuxX64ApiElements quic
+linuxX64ApiElements quic-quiche
 linuxX64ApiElements tcp
 linuxX64ApiElements testkit
 linuxX64ApiElements udp
@@ -60,7 +60,7 @@ macosArm64ApiElements org.jetbrains.kotlin:kotlin-test
 macosArm64ApiElements org.jetbrains.kotlin:kotlin-test-annotations-common
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-macosArm64ApiElements quic
+macosArm64ApiElements quic-quiche
 macosArm64ApiElements tcp
 macosArm64ApiElements testkit
 macosArm64ApiElements udp
@@ -71,7 +71,7 @@ metadataApiElements org.jetbrains.kotlin:kotlin-test
 metadataApiElements org.jetbrains.kotlin:kotlin-test-annotations-common
 metadataApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 metadataApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-metadataApiElements quic
+metadataApiElements quic-quiche
 metadataApiElements tcp
 metadataApiElements testkit
 metadataApiElements udp
@@ -84,7 +84,7 @@ releaseRuntimeElements org.jetbrains.kotlin:kotlin-test-junit
 releaseRuntimeElements org.jetbrains.kotlinx:atomicfu
 releaseRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 releaseRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-releaseRuntimeElements quic
+releaseRuntimeElements quic-quiche
 releaseRuntimeElements tcp
 releaseRuntimeElements testkit
 releaseRuntimeElements udp
@@ -95,7 +95,7 @@ tvosArm64ApiElements org.jetbrains.kotlin:kotlin-test
 tvosArm64ApiElements org.jetbrains.kotlin:kotlin-test-annotations-common
 tvosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 tvosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-tvosArm64ApiElements quic
+tvosArm64ApiElements quic-quiche
 tvosArm64ApiElements tcp
 tvosArm64ApiElements testkit
 tvosArm64ApiElements udp
@@ -106,7 +106,7 @@ tvosSimulatorArm64ApiElements org.jetbrains.kotlin:kotlin-test
 tvosSimulatorArm64ApiElements org.jetbrains.kotlin:kotlin-test-annotations-common
 tvosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 tvosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-tvosSimulatorArm64ApiElements quic
+tvosSimulatorArm64ApiElements quic-quiche
 tvosSimulatorArm64ApiElements tcp
 tvosSimulatorArm64ApiElements testkit
 tvosSimulatorArm64ApiElements udp
@@ -117,7 +117,7 @@ watchosDeviceArm64ApiElements org.jetbrains.kotlin:kotlin-test
 watchosDeviceArm64ApiElements org.jetbrains.kotlin:kotlin-test-annotations-common
 watchosDeviceArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 watchosDeviceArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-watchosDeviceArm64ApiElements quic
+watchosDeviceArm64ApiElements quic-quiche
 watchosDeviceArm64ApiElements tcp
 watchosDeviceArm64ApiElements testkit
 watchosDeviceArm64ApiElements udp
@@ -128,7 +128,7 @@ watchosSimulatorArm64ApiElements org.jetbrains.kotlin:kotlin-test
 watchosSimulatorArm64ApiElements org.jetbrains.kotlin:kotlin-test-annotations-common
 watchosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 watchosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-watchosSimulatorArm64ApiElements quic
+watchosSimulatorArm64ApiElements quic-quiche
 watchosSimulatorArm64ApiElements tcp
 watchosSimulatorArm64ApiElements testkit
 watchosSimulatorArm64ApiElements udp

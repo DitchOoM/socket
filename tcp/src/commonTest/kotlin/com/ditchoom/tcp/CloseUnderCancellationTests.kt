@@ -2,6 +2,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.readEach
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

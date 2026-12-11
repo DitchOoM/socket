@@ -228,9 +228,9 @@ The `harness-root` CA cert must be injectable into each platform's trust store (
 netem is applied **inside the toxiproxy container** (it already has `cap_add: NET_ADMIN`) against its egress interface, or inside a dedicated `netem` sidecar. Two ways a test triggers it:
 
 1. **Static, compose-time:** a separate compose profile / a second proxy port pre-configured with a fixed `tc` rule baked into the container entrypoint — e.g. port `15001` is "echo with 100% packet loss" for deterministic connect-timeout.
-2. **Dynamic, test-time:** the toxiproxy container also runs a tiny HTTP `netem-control` shim (10 lines of shell behind `socat`, or reuse the *exact pattern* already in `quic/src/jvmTest/.../netctrl/NetworkControlServer.kt` — that file is a TCP command server that runs network commands; generalize it). A test POSTs `{ "dev": "eth0", "rule": "delay 200ms" }` and the shim runs `tc qdisc replace …`.
+2. **Dynamic, test-time:** the toxiproxy container also runs a tiny HTTP `netem-control` shim (10 lines of shell behind `socat`, or reuse the *exact pattern* already in `quic-quiche/src/jvmTest/.../netctrl/NetworkControlServer.kt` — that file is a TCP command server that runs network commands; generalize it). A test POSTs `{ "dev": "eth0", "rule": "delay 200ms" }` and the shim runs `tc qdisc replace …`.
 
-Recommendation: **start with static** (profiles + fixed ports). Only build the dynamic control shim when a test genuinely needs to *change* conditions mid-connection. The `netctrl` protocol in `quic/src/sharedJvmTestProtocol/` is the proven blueprint — it already has typed `AddLatency` / `BlockUdp` commands and a codec; lift it to a shared harness module rather than reinventing.
+Recommendation: **start with static** (profiles + fixed ports). Only build the dynamic control shim when a test genuinely needs to *change* conditions mid-connection. The `netctrl` protocol in `quic-quiche/src/sharedJvmTestProtocol/` is the proven blueprint — it already has typed `AddLatency` / `BlockUdp` commands and a codec; lift it to a shared harness module rather than reinventing.
 
 ### 2d. L4 — toxiproxy usage
 
@@ -365,7 +365,7 @@ Consequence: the Gradle `dependsOn(harnessUp)` / `finalizedBy(harnessDown)` wiri
 - name: Run ARM64 tests (base module)
   run: ./build/bin/linuxArm64/debugTest/test.kexe
 - name: Run ARM64 tests (quic)
-  run: ./quic/build/bin/linuxArm64/debugTest/test.kexe
+  run: ./quic-quiche/build/bin/linuxArm64/debugTest/test.kexe
 - name: Stop harness
   if: always()
   working-directory: test-harness
@@ -499,7 +499,7 @@ No container fixes a wall-clock assertion. The principle: **assert observable st
 **Phase 4 — netem (L3) + QUIC. ✅ DONE — commits `d520030`, `3ea5887`.**
 - ✅ `netem-blackhole` service (Alpine + iproute2 + socat, `NET_ADMIN`, `tc qdisc add ... netem loss 100%`). Replaces the magic `10.255.255.1` IP in `SimpleSocketTests.{connectTimeoutWorks,closeWorks}`. Uses a pinned bridge IP (172.30.0.99/24) — docker-proxy on a 127.0.0.1 publish would complete the connect() locally and defeat the blackhole.
 - ✅ TLS-1.3-only sixth nginx vhost on port 493 (host 14493); `tlsHarnessFirstReadReturnsData` migrated. `/json` and `/large` routes also added to the valid (443) vhost so the Phase-3 sweep's softened assertions can be tightened back to content-type + ≥ 8 KB body.
-- ✅ `quic-echo` container (`eclipse-temurin:21-jre-noble` — alpine/jammy fail the quiche JNI shim's glibc check). Built per-CI-run by new `:quic:quicEchoJar` task. `QuicHarnessIntegrationTests` (5 tests) on 14433 with `verifyPeer=false` against the harness self-signed cert; originals `@Ignore`'d.
+- ✅ `quic-echo` container (`eclipse-temurin:21-jre-noble` — alpine/jammy fail the quiche JNI shim's glibc check). Built per-CI-run by new `:quic-quiche:quicEchoJar` task. `QuicHarnessIntegrationTests` (5 tests) on 14433 with `verifyPeer=false` against the harness self-signed cert; originals `@Ignore`'d.
 - ✅ `LinuxQuicSmokeTest` — cloudflare-quic.com → 127.0.0.1 (the smoke tests never send packets; only DNS + bind correctness).
 - 🔶 **IPv6-only / multi-address DNS coverage deferred** — `LinuxClientSocket.kt`'s addrinfo iteration is inside a `memScoped` cinterop block with no injection seam, and a real dnsmasq fixture would need root to edit /etc/resolv.conf on the test runner. Tracked in issue #310; ships when the iteration grows a seam or container-side test execution lands.
 
@@ -549,7 +549,7 @@ no randomness (no `Math.random`, unavailable on K/N).
 
 `HeaderInfoFuzzer` (jvmTest) drives the same `quiche_header_info` entry point under Jazzer/libFuzzer via
 the `quicHeaderFuzz` Gradle task (`-PquicFuzzSeconds=<n>`, default 60). The committed seed corpus lives
-in `quic/fuzz/corpus/header-info/` (the §8a vectors as binary files); libFuzzer writes discovered
+in `quic-quiche/fuzz/corpus/header-info/` (the §8a vectors as binary files); libFuzzer writes discovered
 inputs and `crash-*` repros under `build/fuzz/` (gitignored).
 
 - **Why it's worth it despite native parsing.** JVM Jazzer cannot instrument the native quiche parser, so
@@ -560,7 +560,7 @@ inputs and `crash-*` repros under `build/fuzz/` (gitignored).
   against Jazzer; the driver is pulled into a dedicated, runtime-only `jazzer` configuration.
 ### 8b′. Native ASAN + coverage-guided fuzzing (cargo-fuzz)
 
-The depth the JVM lane can't reach. `quic/fuzz/native/` is a cargo-fuzz crate that builds **quiche
+The depth the JVM lane can't reach. `quic-quiche/fuzz/native/` is a cargo-fuzz crate that builds **quiche
 itself** with SanitizerCoverage + AddressSanitizer. Two targets, both from the **same** committed seed
 corpus, both calling only quiche's *public Rust API*:
 
@@ -570,7 +570,7 @@ corpus, both calling only quiche's *public Rust API*:
   bytes-from-anyone surface). ~5× deeper (`cov: 835 ft: 1363`); its discovered dictionary surfaces X.509
   cert-DN strings, i.e. the recv path genuinely reaching TLS/cert parsing.
 
-Run via `:quic:quicHeaderFuzzNative` / `:quic:quicConnRecvFuzzNative` (`-PquicFuzzSeconds=<n>`).
+Run via `:quic-quiche:quicHeaderFuzzNative` / `:quic-quiche:quicConnRecvFuzzNative` (`-PquicFuzzSeconds=<n>`).
 Both are time-boxed, gating CI lanes on `build-linux`.
 
 - **Real coverage, not a plateau.** Because quiche is instrumented, libFuzzer's `cov:` counter moves — the
@@ -612,9 +612,9 @@ reports its time per operation, ungated.
 
 | Platform | Task | Counter | Counts | Cannot see |
 |---|---|---|---|---|
-| JVM | `:quic:coreAllocationTest` | HotSpot `ThreadMXBean.getThreadAllocatedBytes` | exact bytes, per thread (caller, loop) | malloc |
-| Android | `:quic:androidAllocationGate -PandroidSerial=<serial>` | ART `Debug.startAllocCounting` | exact bytes, the caller's thread and the whole process | malloc; timings run with the counter off, in a debuggable APK |
-| Kotlin/Native | `:quic:nativeAllocationGate` (macOS arm64, `-opt` test binary) | the collector's account of two collections with none between (`GC.lastGCInfo`) | exact object count, the whole process; bytes only by 256 KiB page | malloc; a thread's share; object sizes |
+| JVM | `:quic-quiche:coreAllocationTest` | HotSpot `ThreadMXBean.getThreadAllocatedBytes` | exact bytes, per thread (caller, loop) | malloc |
+| Android | `:quic-quiche:androidAllocationGate -PandroidSerial=<serial>` | ART `Debug.startAllocCounting` | exact bytes, the caller's thread and the whole process | malloc; timings run with the counter off, in a debuggable APK |
+| Kotlin/Native | `:quic-quiche:nativeAllocationGate` (macOS arm64, `-opt` test binary) | the collector's account of two collections with none between (`GC.lastGCInfo`) | exact object count, the whole process; bytes only by 256 KiB page | malloc; a thread's share; object sizes |
 
 The JVM gates live in `src/jvmTest` (`*AllocationTests`). The Android and Kotlin/Native gates share one
 source, `src/allocationGateTest` (`CoreAllocationGates`); each platform's test source set supplies
@@ -635,11 +635,11 @@ only: a wall-clock number from a shared runner is noise, so none is kept.
 | What | Where it is produced | Artifact (14 days) |
 |---|---|---|
 | Java Flight Recorder, default profile (`settings=default`, `dumponexit`), one file per test JVM fork | `<module>/build/jvm-logs/jfr-<task>-<pid>.jfr`, from the root `build.gradle.kts` when `-PjfrEvidence` is passed | `jfr-evidence-<lane>` |
-| Per-operation counts and bytes the tests already measure (bytes per connect, per DATA chunk, per inline write) | `<module>/build/perf-evidence/<TestClass>.jsonl`, written by testkit's `PerfEvidence`; quic's `PerfGates` writes the same record to `quic/build/perf-gates/` | `perf-evidence-<lane>`: one JSON, merged by `.github/actions/perf-evidence` with `perf-trend.py merge` |
+| Per-operation counts and bytes the tests already measure (bytes per connect, per DATA chunk, per inline write) | `<module>/build/perf-evidence/<TestClass>.jsonl`, written by testkit's `PerfEvidence`; quic's `PerfGates` writes the same record to `quic-quiche/build/perf-gates/` | `perf-evidence-<lane>`: one JSON, merged by `.github/actions/perf-evidence` with `perf-trend.py merge` |
 | qlog (unchanged) | the QUIC interop and echo endpoints write `<side>/qlog/*.sqlog`; the interop lanes upload them with their evidence | as before |
 
 The lanes: `linux` (build-linux.yaml `checks-tests`: every module's `jvmTest`) and `linux-quiche-jvm-<n>` (`quiche-jvm`:
-`:quic:jvmTest` on each backend and launcher). The flag is off locally and in every other job; without it nothing changes.
+`:quic-quiche:jvmTest` on each backend and launcher). The flag is off locally and in every other job; without it nothing changes.
 
 Not recorded, on purpose: `lincheckTest` (Lincheck fails open under another JVM agent), every `*Allocation*` task
 (`coreAllocationTest`, `jvmAllocationC1Test`, `http3AllocationTest`: they assert exact bytes and run as production runs),

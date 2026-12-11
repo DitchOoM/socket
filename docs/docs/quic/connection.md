@@ -26,7 +26,7 @@ import com.ditchoom.buffer.use
 import com.ditchoom.socket.*
 import com.ditchoom.quic.quiche.*
 
-val connected = QuicConnection.connect("example.com", 443, Alpn("myproto")) {  // this: QuicConnection
+val connected = QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {  // this: QuicConnection
     openStream { stream ->
         // Write: the queue holds a copy, so you keep `out` and free it. Allocate from the connection's
         // `bufferFactory` and let `use { }` free it on every exit path.
@@ -64,7 +64,7 @@ is served, `QuicRejected` or `NotBound(port, why)`. Pass port 0 for an OS-assign
 back from `port`). The block form runs with the listener as its receiver and closes it when the block returns.
 
 ```kotlin
-QuicListener.bind(4433, Alpn("myproto"), QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem")) {
+QuicListener.bind(Quiche, 4433, Alpn("myproto"), QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem")) {
     // One handler per connection (this: QuicConnection), placed by the library; returns once the listener is closed.
     // A handler that throws ends only its own connection.
     serve {
@@ -149,7 +149,7 @@ refused.
 ```kotlin
 val opts = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())
 
-QuicConnection.connect("example.com", 443, Alpn("myproto"), opts) {
+QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto"), opts) {
     val connection = this
     // Send: never suspends and never throws; the answer says whether it was queued.
     connection.bufferFactory.allocate(4).use { dgram ->

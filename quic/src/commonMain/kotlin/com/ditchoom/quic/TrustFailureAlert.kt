@@ -4,7 +4,7 @@ import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.TrustFailure
 
 /** The TLS alert (RFC 8446 §6.2) a refused server is closed with: `certificate_unknown` for the trust store, else `bad_certificate`. */
-internal val TrustFailure.tlsAlert: Int
+@InternalQuicApi val TrustFailure.tlsAlert: Int
     get() =
         when (this) {
             is TrustFailure.Pin -> TLS_BAD_CERTIFICATE

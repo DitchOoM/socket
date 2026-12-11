@@ -1,4 +1,4 @@
-# Build artefacts produced by `:quic:quicEchoJar`. The Dockerfile +
+# Build artefacts produced by `:quic-quiche:quicEchoJar`. The Dockerfile +
 # this .gitignore are committed; the jar + certs are regenerated each run.
 quic-echo.jar
 testcerts/

@@ -22,6 +22,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.bind
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.scaled
@@ -140,8 +141,16 @@ abstract class Http3LoopbackHarness {
         block: suspend Http3Connection.() -> R,
     ): R =
         com.ditchoom.http.h3.client
-            .withHttp3Connection(hostname, port, quicOptions, connectionOptions.withConnectTimeout(timeout), maxPushId, webTransport, block)
-            .getOrElse { fail("HTTP/3 client to $hostname:$port not connected: $it") }
+            .withHttp3Connection(
+                Quiche,
+                hostname,
+                port,
+                quicOptions,
+                connectionOptions.withConnectTimeout(timeout),
+                maxPushId,
+                webTransport,
+                block,
+            ).getOrElse { fail("HTTP/3 client to $hostname:$port not connected: $it") }
 
     /** [com.ditchoom.http.h3.server.withHttp3Server], its block's value, or the test fails with why nothing is served. */
     internal suspend fun <R> withHttp3Server(
@@ -157,6 +166,7 @@ abstract class Http3LoopbackHarness {
     ): R =
         com.ditchoom.http.h3.server
             .withHttp3Server(
+                Quiche,
                 port = port,
                 tlsConfig = tlsConfig,
                 quicOptions = quicOptions,
@@ -180,7 +190,7 @@ abstract class Http3LoopbackHarness {
         block: suspend LoopbackQuicServer.() -> R,
     ): R =
         QuicListener
-            .bind(port, alpn, tlsConfig, quicOptions) {
+            .bind(Quiche, port, alpn, tlsConfig, quicOptions) {
                 val listener = this
                 coroutineScope { LoopbackQuicServer(listener, this).block() }
             }.getOrElse { fail("QUIC server not serving: $it") }

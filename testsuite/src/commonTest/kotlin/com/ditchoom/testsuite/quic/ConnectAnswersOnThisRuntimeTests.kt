@@ -4,6 +4,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.connect
+import com.ditchoom.quic.quiche.Quiche
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 
@@ -17,7 +18,7 @@ class ConnectAnswersOnThisRuntimeTests {
         runQuicTest(timeout = 30.seconds) {
             val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
             // Port 9 (discard) answers no QUIC: the connect ends typed, as a refusal or a failure, never by throwing.
-            QuicConnection.connect("127.0.0.1", DISCARD_PORT, TEST_ALPN, options, within(2.seconds)) { }
+            QuicConnection.connect(Quiche, "127.0.0.1", DISCARD_PORT, TEST_ALPN, options, within(2.seconds)) { }
         }
 
     private companion object {

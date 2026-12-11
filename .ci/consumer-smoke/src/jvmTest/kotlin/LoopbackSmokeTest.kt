@@ -1,5 +1,6 @@
 package consumer.smoke
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
@@ -46,6 +47,7 @@ class LoopbackSmokeTest {
             NativeAbortReport.install(nativeStderr)
             withContext(Dispatchers.Default) {
                 withHttp3Server(
+                    Quiche,
                     port = 0,
                     tlsConfig = tls,
                     quicOptions = serverOpts,
@@ -58,7 +60,7 @@ class LoopbackSmokeTest {
                     phase("server bound on port $port")
                     delay(100)
                     val status =
-                        withHttp3Connection("localhost", port, clientOpts, connOpts.withConnectTimeout(15.seconds)) {
+                        withHttp3Connection(Quiche, "localhost", port, clientOpts, connOpts.withConnectTimeout(15.seconds)) {
                             phase("client connected")
                             val r = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                             phase("response headers read")

@@ -4,6 +4,7 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testsuite.mainthread.QuicFixtures.echoRoundTrip
 import com.ditchoom.testsuite.mainthread.QuicFixtures.serveEcho
 import com.ditchoom.testsuite.quic.failure
@@ -25,7 +26,7 @@ class QuicServerMainThreadSafetyTest {
     fun firstBindAcceptServeClose() =
         runOnMainLike {
             val served =
-                QuicListener.bind(0, QuicFixtures.alpn, QuicFixtures.tlsConfig(), QuicFixtures.options) {
+                QuicListener.bind(Quiche, 0, QuicFixtures.alpn, QuicFixtures.tlsConfig(), QuicFixtures.options) {
                     val listener = this
                     assertOnMainLike("QuicListener.bind bind")
                     coroutineScope {
@@ -34,6 +35,7 @@ class QuicServerMainThreadSafetyTest {
                             withContext(Dispatchers.IO) {
                                 val connect =
                                     QuicConnection.connect(
+                                        Quiche,
                                         "localhost",
                                         listener.port,
                                         QuicFixtures.alpn,

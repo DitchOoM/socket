@@ -27,8 +27,8 @@ import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.asEnd
-import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.transport
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.TransportConfig
 import io.netty.bootstrap.ServerBootstrap
 import io.netty.buffer.Unpooled

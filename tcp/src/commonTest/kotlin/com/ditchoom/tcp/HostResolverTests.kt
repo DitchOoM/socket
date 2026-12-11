@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.IpFamily
@@ -8,6 +9,7 @@ import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.happyEyeballsOrder

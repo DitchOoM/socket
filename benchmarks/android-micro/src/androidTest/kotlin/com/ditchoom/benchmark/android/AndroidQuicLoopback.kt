@@ -65,12 +65,13 @@ internal class AndroidQuicLoopback : AutoCloseable {
             try {
                 runBlocking(Dispatchers.IO) {
                     QuicListener
-                        .bind(0, AndroidQuicLoopback.ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
+                        .bind(Quiche, 0, AndroidQuicLoopback.ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
                             val listener = this
                             val serverJob = launch { listener.serve { handleStreams { sinkOrEcho(it) } } }
                             try {
                                 QuicConnection
                                     .connect(
+                                        Quiche,
                                         "127.0.0.1",
                                         listener.port,
                                         ALPN,

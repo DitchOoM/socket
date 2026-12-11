@@ -32,6 +32,9 @@ import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.quiche.bind
+import com.ditchoom.quic.quiche.connect
 import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
@@ -293,7 +296,7 @@ abstract class QuicServerTestSuite {
                 val serverOptions =
                     QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
                 val listener =
-                    QuicListener.bind(mux.quic, Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
+                    QuicListener.bind(Quiche, mux.quic, Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
                         throw AssertionError("not served: $it")
                     }
                 val serving = launch { listener.serve { handleStreams { s -> replyTagged(s, "quic") } } }
@@ -367,7 +370,7 @@ abstract class QuicServerTestSuite {
                         val peer = QuicEndpoint(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port)
                         val connection =
                             QuicConnection
-                                .connect(mux.quic, peer, "localhost", Alpn("client-shared"), options, 10.seconds)
+                                .connect(Quiche, mux.quic, peer, "localhost", Alpn("client-shared"), options, 10.seconds)
                                 .getOrElse { throw AssertionError("not connected over the shared branch: $it") }
                         val reply =
                             try {
@@ -459,6 +462,7 @@ abstract class QuicServerTestSuite {
                                 val connection =
                                     QuicConnection
                                         .connect(
+                                            Quiche,
                                             socket,
                                             peer,
                                             "localhost",
@@ -803,7 +807,7 @@ abstract class QuicServerTestSuite {
                     try {
                         var blockRan = false
                         val connect =
-                            QuicConnection.connect("localhost", listener.port, TEST_ALPN, clientOptions, within(8.seconds)) {
+                            QuicConnection.connect(Quiche, "localhost", listener.port, TEST_ALPN, clientOptions, within(8.seconds)) {
                                 blockRan =
                                     true
                             }

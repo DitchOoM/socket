@@ -21,7 +21,7 @@ import com.ditchoom.http.h3.server.withHttp3Server
  *       else next(this)
  *   } }
  *
- *   withHttp3Server(..., onRequest = timing.then(requireApiKey).then { response.send(200) }) { ... }
+ *   withHttp3Server(Quiche, ..., onRequest = timing.then(requireApiKey).then { response.send(200) }) { ... }
  *
  * Because handlers write to Http3ServerExchange.response IMPERATIVELY (zero-copy — there is no
  * materialized response *value* to transform), a filter runs *around* the inner handler. It can act

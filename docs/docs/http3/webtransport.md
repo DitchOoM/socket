@@ -24,6 +24,7 @@ The **client** calls `connectWebTransport` after confirming the peer advertised 
 
 ```kotlin
 withHttp3Connection(
+    Quiche,
     "example.com", port,
     webTransport = WebTransportOptions(maxSessions = 4),
 ) {
@@ -39,6 +40,7 @@ The **server** supplies an `onWebTransport` handler; call `accept()` to establis
 
 ```kotlin
 withHttp3Server(
+    Quiche,
     port = 0,
     tlsConfig = QuicTlsConfig("cert.pem", "key.pem"),
     webTransport = WebTransportOptions(maxSessions = 4),
@@ -64,10 +66,11 @@ A browser can reach a server with no DNS name and no CA-issued certificate throu
 `peerCertificates` mints one; hand its `hash` to the browser over your own signalling channel:
 
 ```kotlin
-when (val certificates = peerCertificates) {
+when (val certificates = Quiche.peerCertificates) {
     is PeerCertificateSupport.Available -> certificates.mint().use { certificate ->
         signalling.publish(certificate.hash) // browser: { algorithm: "sha-256", value: <hash bytes> }
         withHttp3Server(
+            Quiche,
             certificate = certificate,
             webTransport = WebTransportOptions(maxSessions = 4),
             onWebTransport = { accept() },

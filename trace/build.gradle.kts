@@ -10,7 +10,7 @@ plugins {
 
 // :trace — the trace MODEL: TraceSink / TraceEvent (+ TracePath, TracePathStats, the migration
 // enums) and the v1 trace line codec, carved out of :testkit so that production modules
-// (:quic and everything above it) can expose trace capture WITHOUT inheriting the test and
+// (:quic-quiche and everything above it) can expose trace capture WITHOUT inheriting the test and
 // field-walk harness. Packages: com.ditchoom.trace and .trace.osnet. :testkit re-exports
 // this module with `api`.
 //
