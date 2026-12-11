@@ -1741,11 +1741,11 @@ public class CoreDefaultsCheck {
         return false;
     }
 
-    /** Whether [d] is marked `@InternalSocketApi` in the three lines above it (or on its own line). */
+    /** Whether [d] is marked `@InternalSocketApi or @InternalIoApi` in the three lines above it (or on its own line). */
     static boolean internalSeam(TypeDecl d, Map<String, String> texts) {
         String[] lines = texts.getOrDefault(d.path(), "").split("\\n", -1);
         for (int i = Math.max(0, d.line() - 4); i < Math.min(lines.length, d.line()); i++) {
-            if (lines[i].contains("@InternalSocketApi")) return true;
+            if (lines[i].contains("@InternalSocketApi") || lines[i].contains("@InternalIoApi")) return true;
         }
         return false;
     }
