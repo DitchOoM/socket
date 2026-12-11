@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.network

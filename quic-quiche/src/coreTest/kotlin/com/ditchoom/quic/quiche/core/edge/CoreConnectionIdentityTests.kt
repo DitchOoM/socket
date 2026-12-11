@@ -2,10 +2,10 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicWireConnectionId

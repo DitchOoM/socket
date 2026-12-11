@@ -14,11 +14,11 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicIncomingStream

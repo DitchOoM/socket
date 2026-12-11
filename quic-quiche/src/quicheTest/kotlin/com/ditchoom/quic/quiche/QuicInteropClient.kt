@@ -10,9 +10,9 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicReceiveStream

@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions

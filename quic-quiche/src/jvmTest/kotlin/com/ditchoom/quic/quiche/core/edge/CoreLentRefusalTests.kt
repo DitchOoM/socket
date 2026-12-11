@@ -6,8 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioRefusal
-import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicCandidate
+import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.connectQuicOnCore
