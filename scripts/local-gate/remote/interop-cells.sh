@@ -16,6 +16,11 @@ if [ -n "${GATE_INTEROP_CPUS:-}" ]; then
   per=$(python3 -I -c 'import sys;print(max(0.5, float(sys.argv[1]) / 3))' "$GATE_INTEROP_CPUS")
   sed -i -E "s/^(    container_name: (sim|server|client))\$/\\1\\n    cpus: $per/" docker-compose.yml
 fi
+# A docker host whose default is 1024 open files per container (docker 25+ on a stock systemd host) cannot run `multiplexing` against
+# ngtcp2's server: it answers the first 1015 of the 1999 requests and every later one with its 404 page (137 bytes), the request
+# arriving intact, which the runner reports as "File size doesn't match. Original: 32 bytes, downloaded: 137 bytes". The cells run with
+# a high limit, as CI's hosts evidently do.
+sed -i -E "s/^(    container_name: (sim|server|client))\$/\\1\\n    ulimits:\\n      nofile:\\n        soft: 1048576\\n        hard: 1048576/" docker-compose.yml
 FILE=implementations_quic.json
 [ -f "$FILE" ] || FILE=implementations.json
 jq --arg img "$IMAGE" '. + {"ditchoom": {"image": $img, "url": "https://github.com/DitchOoM/socket", "role": "both"}}' "$FILE" > /tmp/impl.json && mv /tmp/impl.json "$FILE"
