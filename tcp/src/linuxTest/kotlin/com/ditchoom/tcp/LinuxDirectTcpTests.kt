@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException
@@ -73,7 +74,7 @@ class LinuxDirectTcpTests {
         size: Int,
         seed: Int,
     ): PlatformBuffer {
-        val b = BufferFactory.Default.allocate(size)
+        val b = BufferFactory.Default.allocate(size.bytes)
         for (i in 0 until size) b.writeByte(((i * 31 + seed) and 0xFF).toByte())
         b.resetForRead()
         return b
@@ -287,9 +288,9 @@ class LinuxDirectTcpTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val total = 100 * 1024
             withPair(
-                TransportConfig.Default.withConnectTimeout(5.seconds).withIo(IoTuning.Default.withReadBufferSize(1024)),
+                TransportConfig.Default.withConnectTimeout(5.seconds).withIo(IoTuning.Default.withReadBufferSize(1024.bytes)),
             ) { client, peer ->
-                val data = BufferFactory.Default.allocate(total)
+                val data = BufferFactory.Default.allocate(total.bytes)
                 for (i in 0 until total) data.writeByte((i % 251).toByte())
                 data.resetForRead()
                 peer.writeFully(data, 10.seconds) // all of it is buffered before the first read

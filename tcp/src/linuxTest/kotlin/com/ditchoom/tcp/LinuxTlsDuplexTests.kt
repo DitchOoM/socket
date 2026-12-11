@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.SocketTimeoutException
@@ -43,7 +44,7 @@ class LinuxTlsDuplexTests {
                                     total
                                 }
                             launch(Dispatchers.Default) {
-                                val message = BufferFactory.Default.allocate(SIZE)
+                                val message = BufferFactory.Default.allocate(SIZE.bytes)
                                 repeat(MESSAGES) {
                                     message.resetForWrite()
                                     repeat(SIZE) { message.writeByte(7) }

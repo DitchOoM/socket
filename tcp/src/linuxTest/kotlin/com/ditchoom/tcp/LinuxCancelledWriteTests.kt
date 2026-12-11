@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -36,7 +37,7 @@ class LinuxCancelledWriteTests {
                 repeat(ROUNDS) {
                     val client = ClientSocket.allocate() as LinuxClientSocket
                     client.open(server.port())
-                    val message = BufferFactory.deterministic().allocate(SIZE)
+                    val message = BufferFactory.deterministic().allocate(SIZE.bytes)
                     message.position(SIZE) // what it holds does not matter, and filling it took a debug build minutes
                     message.resetForRead()
                     val write = launch(Dispatchers.Default) { client.write(message, Duration.INFINITE) }
