@@ -1,51 +1,3 @@
-public final class com/ditchoom/transport/AddressFamily : java/lang/Enum {
-	public static final field IPv4 Lcom/ditchoom/transport/AddressFamily;
-	public static final field IPv6 Lcom/ditchoom/transport/AddressFamily;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/AddressFamily;
-	public static fun values ()[Lcom/ditchoom/transport/AddressFamily;
-}
-
-public abstract interface annotation class com/ditchoom/transport/ExperimentalDatagramApi : java/lang/annotation/Annotation {
-}
-
-public final class com/ditchoom/transport/LocalAddress {
-	public static final field Companion Lcom/ditchoom/transport/LocalAddress$Companion;
-	public static final synthetic fun box-impl (Lcom/ditchoom/transport/SocketAddress;)Lcom/ditchoom/transport/LocalAddress;
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (Lcom/ditchoom/transport/SocketAddress;Ljava/lang/Object;)Z
-	public static final fun equals-impl0 (Lcom/ditchoom/transport/SocketAddress;Lcom/ditchoom/transport/SocketAddress;)Z
-	public fun hashCode ()I
-	public static fun hashCode-impl (Lcom/ditchoom/transport/SocketAddress;)I
-	public static final fun isKnown-impl (Lcom/ditchoom/transport/SocketAddress;)Z
-	public static final fun orNull-impl (Lcom/ditchoom/transport/SocketAddress;)Lcom/ditchoom/transport/SocketAddress;
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (Lcom/ditchoom/transport/SocketAddress;)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()Lcom/ditchoom/transport/SocketAddress;
-}
-
-public final class com/ditchoom/transport/LocalAddress$Companion {
-	public final fun getUnknown-RZe26oI ()Lcom/ditchoom/transport/SocketAddress;
-	public final fun of-3mFwmwo (Lcom/ditchoom/transport/SocketAddress;)Lcom/ditchoom/transport/SocketAddress;
-}
-
-public abstract interface class com/ditchoom/transport/SocketAddress {
-	public static final field Companion Lcom/ditchoom/transport/SocketAddress$Companion;
-	public abstract fun getFamily ()Lcom/ditchoom/transport/AddressFamily;
-	public abstract fun getHost ()Ljava/lang/String;
-	public abstract fun getPort ()I
-}
-
-public final class com/ditchoom/transport/SocketAddress$Companion {
-	public final fun installResolver (Lcom/ditchoom/transport/SocketAddressResolver;)V
-	public final fun ofLiteral (Ljava/lang/String;I)Lcom/ditchoom/transport/SocketAddress;
-	public final fun resolve (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/transport/SocketAddressResolver {
-	public abstract fun resolve (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
 public abstract interface class com/ditchoom/udp/AddressedDatagramChannel : com/ditchoom/udp/AddressedDatagramSink, com/ditchoom/udp/AddressedDatagramSource, com/ditchoom/udp/DatagramChannel {
 }
 
@@ -145,34 +97,18 @@ public final class com/ditchoom/udp/DatagramChannel$DefaultImpls {
 	public static fun receiveBatch (Lcom/ditchoom/udp/DatagramChannel;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/udp/DatagramCloseReason {
-}
-
-public final class com/ditchoom/udp/DatagramCloseReason$Normal : com/ditchoom/udp/DatagramCloseReason {
-	public static final field INSTANCE Lcom/ditchoom/udp/DatagramCloseReason$Normal;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/udp/DatagramCloseReason$OsError : com/ditchoom/udp/DatagramCloseReason {
-	public fun <init> (I)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCode ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/udp/DatagramReadResult {
 }
 
 public final class com/ditchoom/udp/DatagramReadResult$Closed : com/ditchoom/udp/DatagramReadResult {
 	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/udp/DatagramCloseReason;)V
-	public synthetic fun <init> (Lcom/ditchoom/udp/DatagramCloseReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/udp/DatagramCloseReason;
-	public final fun copy (Lcom/ditchoom/udp/DatagramCloseReason;)Lcom/ditchoom/udp/DatagramReadResult$Closed;
-	public static synthetic fun copy$default (Lcom/ditchoom/udp/DatagramReadResult$Closed;Lcom/ditchoom/udp/DatagramCloseReason;ILjava/lang/Object;)Lcom/ditchoom/udp/DatagramReadResult$Closed;
+	public fun <init> (Lcom/ditchoom/transport/DatagramCloseReason;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/DatagramCloseReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/ditchoom/transport/DatagramCloseReason;
+	public final fun copy (Lcom/ditchoom/transport/DatagramCloseReason;)Lcom/ditchoom/udp/DatagramReadResult$Closed;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/DatagramReadResult$Closed;Lcom/ditchoom/transport/DatagramCloseReason;ILjava/lang/Object;)Lcom/ditchoom/udp/DatagramReadResult$Closed;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getReason ()Lcom/ditchoom/udp/DatagramCloseReason;
+	public final fun getReason ()Lcom/ditchoom/transport/DatagramCloseReason;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

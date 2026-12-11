@@ -2266,8 +2266,8 @@ final class com.ditchoom.testkit.net/FakeNetwork : com.ditchoom.transport/Socket
         final fun <get-monitor>(): com.ditchoom.network/NetworkMonitor // com.ditchoom.testkit.net/FakeNetwork.monitor.<get-monitor>|<get-monitor>(){}[0]
 
     final fun addressOf(kotlin/String): kotlin/String // com.ditchoom.testkit.net/FakeNetwork.addressOf|addressOf(kotlin.String){}[0]
-    final fun allocateClient(com.ditchoom.transport/TransportConfig): com.ditchoom.tcp/ClientToServerSocket // com.ditchoom.testkit.net/FakeNetwork.allocateClient|allocateClient(com.ditchoom.transport.TransportConfig){}[0]
-    final fun allocateServer(com.ditchoom.transport/TransportConfig): com.ditchoom.tcp/ServerSocket // com.ditchoom.testkit.net/FakeNetwork.allocateServer|allocateServer(com.ditchoom.transport.TransportConfig){}[0]
+    final fun allocateClient(com.ditchoom.transport/TransportConfig): com.ditchoom.transport/ClientToServerSocket // com.ditchoom.testkit.net/FakeNetwork.allocateClient|allocateClient(com.ditchoom.transport.TransportConfig){}[0]
+    final fun allocateServer(com.ditchoom.transport/TransportConfig): com.ditchoom.transport/ServerSocket // com.ditchoom.testkit.net/FakeNetwork.allocateServer|allocateServer(com.ditchoom.transport.TransportConfig){}[0]
     final fun changeNetwork() // com.ditchoom.testkit.net/FakeNetwork.changeNetwork|changeNetwork(){}[0]
     final fun dials(kotlin/String): kotlin/Int // com.ditchoom.testkit.net/FakeNetwork.dials|dials(kotlin.String){}[0]
     final fun heal() // com.ditchoom.testkit.net/FakeNetwork.heal|heal(){}[0]
@@ -2585,7 +2585,7 @@ final class com.ditchoom.testkit/NetworkMonitorRecorder { // com.ditchoom.testki
     final object Companion // com.ditchoom.testkit/NetworkMonitorRecorder.Companion|null[0]
 }
 
-open class com.ditchoom.testkit/FakeClientSocket : com.ditchoom.tcp/ClientSocket { // com.ditchoom.testkit/FakeClientSocket|null[0]
+open class com.ditchoom.testkit/FakeClientSocket : com.ditchoom.transport/ClientSocket { // com.ditchoom.testkit/FakeClientSocket|null[0]
     constructor <init>(com.ditchoom.transport/Deadline = ..., com.ditchoom.transport/Deadline = ...) // com.ditchoom.testkit/FakeClientSocket.<init>|<init>(com.ditchoom.transport.Deadline;com.ditchoom.transport.Deadline){}[0]
 
     final val readPolicy // com.ditchoom.testkit/FakeClientSocket.readPolicy|{}readPolicy[0]
@@ -2601,7 +2601,7 @@ open class com.ditchoom.testkit/FakeClientSocket : com.ditchoom.tcp/ClientSocket
     open val scopedSends // com.ditchoom.testkit/FakeClientSocket.scopedSends|{}scopedSends[0]
         open fun <get-scopedSends>(): com.ditchoom.transport/ScopedSends // com.ditchoom.testkit/FakeClientSocket.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
     open val tls // com.ditchoom.testkit/FakeClientSocket.tls|{}tls[0]
-        open fun <get-tls>(): com.ditchoom.tcp/Tls // com.ditchoom.testkit/FakeClientSocket.tls.<get-tls>|<get-tls>(){}[0]
+        open fun <get-tls>(): com.ditchoom.transport/Tls // com.ditchoom.testkit/FakeClientSocket.tls.<get-tls>|<get-tls>(){}[0]
 
     final fun enqueue(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.testkit/FakeClientSocket.enqueue|enqueue(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun enqueue(kotlin/String) // com.ditchoom.testkit/FakeClientSocket.enqueue|enqueue(kotlin.String){}[0]
