@@ -881,3 +881,42 @@ The median difference is -6.2 MiB/s (-0.5%), inside both sides' spread (about 54
 | stream per request p99 | 312 178 172 167 427 425 | 367 181 168 175 167 166 | 245 / 172 (load noise) |
 
 **Reading:** p50s are equal inside the spread (-0.16 and -0.26 us); p99s vary by load more than by side.
+
+
+## 2026-12-11: native TCP, no `withTimeout` per call and an Apple write that ends at `nw_connection_send` (base `7d6911c7a`)
+
+**Question:** the native profile (Kotlin/Native, release link) put `withinDeadline` at 120 of the 184 objects of a `tcpRoundTrip64` and 13.7% of its CPU samples (a timeout coroutine, `JobSupport.Finishing`, a `Worker` job and a wake of the Worker thread, four times a round trip), and the Apple write at 17.5 us of the 59 us. What do the three changes cost or save: (1) reads and writes that arm no per-call `withTimeout`, (2) an Apple write that completes when `nw_connection_send` took its copy, (3) `===` for enum entries on the QUIC loop's passes?
+
+**What changed:**
+1. Apple reads wait through `CompletableDeferred.awaitWithin`: nothing armed when the receive is already complete, else one wait object, one `DeadlineQueue` node on one process-wide timer thread (macOS and iOS; tvOS and watchOS keep a `delay` per wait, `:transport-loop` has no target for them) and the two handles the continuation and the deferred keep. A bound later than the one the timer thread sleeps for wakes nothing. Writes (Apple and Linux, common `PackingWriter.writeWithin`) try `writeNow` first: a link that takes the bytes at once answers with no suspension and no deadline armed; only a write that must wait runs under `withinDeadline`. Node and the JVM seat are unchanged (Node's `withTimeout` is `setTimeout`; the JVM seat has its own loop deadlines).
+2. `EarlySendSink` completes a gather's writers when the platform has the copy. A send that fails later closes the writer: the next write fails with it and the next read throws it. Bound: 4 early sends of at most 64 KiB (256 KiB of copies); the next gather is late and waits for the platform's completion. `close()` now waits (write policy, else 10 s) for the sends in flight: cancelling an NW connection drops the ones it has not written to the socket (23 lost echoes in the full macOS suite before that was added).
+3. `==` to `===` on ten enum comparisons in `Turn.serve`, `Endpoint.serve`, `Loop.passInside`.
+
+**Method:** `benchmarks/native` (`scripts/native-bench`), release executables of base `7d6911c7a` and head, one process per benchmark per side per round, order alternating each round, 3 s warm-up and 5 x 1 s iterations. macOS: the laptop (Apple M-series, load 2 to 5 from other sessions, so the rounds are interleaved), 8 rounds. Linux: the x86-64 WSL2 box, pinned to cores 4 to 11, 8 rounds (objects/op from the second run, 6 rounds, of the final head). Objects/op from the harness' allocation counter (8 measured rounds of one run, then medians over rounds). JVM: `benchmarks/jvm` JMH jars of base and head, JDK 21 launcher, FFM backend, 5 warm-up and 10 measured 1 s iterations, one fork, 6 rounds alternating base/head on the Mac Studio (load 3 to 9 from other sessions).
+
+| Benchmark (macOS, laptop) | base, per round | head, per round | medians base / head |
+|---|---|---|---|
+| tcpRoundTrip64 p50 us | 58.79 58.38 58.50 58.58 58.42 59.58 59.08 59.46 | 52.75 48.33 47.67 47.96 48.58 48.38 48.38 48.75 | 58.69 / 48.38 (-17.6%) |
+| tcpRoundTrip64 p99 us (medians) | | | 71.9 / 61.5 (-14.5%) |
+| tcpBurst16 msgs/s | 546289 550772 557818 555570 551447 514044 538951 535080 | 724209 720480 704108 706171 744941 744528 753890 701964 | 548.5k / 722.3k (+31.7%) |
+| quicLongLived64 p50 us | 70.96 65.63 64.79 65.29 71.13 66.58 66.38 66.13 | 69.38 66.29 64.63 66.63 68.46 67.13 67.17 68.13 | 66.25 / 67.15 (+1.4%, inside the spread) |
+
+A first 8-round run of the same pair, taken before the writes were routed through `writeWithin` (identical on the Apple path), read tcpRoundTrip64 p50 58.75 / 47.15 us, tcpBurst16 +31.9%, quicLongLived64 +0.2%. The final head, 2 more rounds: p50 58.2 58.4 / 51.7 47.1 us, burst 553k 555k / 738k 736k.
+
+| Objects per op | base | head |
+|---|---|---|
+| macOS tcpRoundTrip64 | 184.0 | 69.0 |
+| macOS tcpBurst16 (1024 messages) | 16725 | 15193 |
+| Linux tcpRoundTrip64 | 190.7 | 120.1 |
+| Linux tcpBurst16 (1024 messages) | 16790 | 16400 (inside the spread) |
+
+Linux latency (WSL2, io_uring, 150 us a round trip): tcpRoundTrip64 p50 155.7 / 150.7 us (-3.2%, neutral), tcpBurst16 209.6k / 207.6k msgs/s (neutral); quicLongLived64 p50 183 / 203 us in one 8-round run and 198.5 / 184 us in another (WSL2 spread, 165 to 213 us), neutral. The Linux objects are the two writes' deadlines; its reads never used `withinDeadline`, and its latency is not in those threads' wakes.
+
+| JVM JMH (JDK 21, FFM), p50 us per round | base | head | medians |
+|---|---|---|---|
+| TcpRoundTrip 64 B | 31.81 32.06 32.48 32.10 32.06 32.16 | 31.78 31.81 32.64 32.22 31.65 32.16 | 32.08 / 31.98 |
+| QuicLongLivedStreamRoundTrip 64 B | 43.65 43.78 43.65 45.18 41.86 41.86 | 43.97 43.84 43.65 43.65 42.94 46.85 | 43.65 / 43.74 |
+
+**Reading:** the round trip drops 10 us on macOS (-17.6%; the profile's what-if with the four deadlines removed was 46.6 us, with only the write change 51 us, so the two do overlap, as predicted); objects 184 to 69. The burst gains 31.7% because the write no longer waits for NW's completion hand-off. QUIC and the JVM are unchanged inside the spread. The Linux gain is allocation only (-37% objects per round trip): the round trip there is dominated by WSL2 and io_uring, not by the two deadlines.
+
+**Left as it was:** Node's reads and writes and the JVM NIO2 selector path keep `withinDeadline` (cheap there); a macOS write that must wait (a late gather or a link another write holds) and a Linux write that must wait still run under `withinDeadline`; the Linux reads use io_uring's own timeout.
