@@ -22,9 +22,13 @@ def tracked():
 
 if "--public" in sys.argv:
     for kind, old, new in rows:
-        decl = subprocess.run(["git", "grep", "-lE", rf"^(\w+ )*(class|interface|object|typealias) {old}\b", "--", "*.kt"], cwd=ROOT, capture_output=True, text=True).stdout.split()
-        pkg = re.search(r"^package ([\w.]+)", open(os.path.join(ROOT, decl[0])).read(), re.M).group(1)
-        print(f"{kind}\t{pkg}.{old}\t{pkg}.{new}")
+        for p in tracked():
+            if p.endswith(".kt") and os.path.isfile(os.path.join(ROOT, p)):
+                text = open(os.path.join(ROOT, p), encoding="utf-8").read()
+                if re.search(rf"^(?:[\w@]+ )*(?:class|interface|object|typealias) {new}\b", text, re.M):
+                    pkg = re.search(r"^package ([\w.]+)", text, re.M).group(1)
+                    print(f"{kind}\t{pkg}.{old}\t{pkg}.{new}")
+                    break
     sys.exit()
 
 changed = 0

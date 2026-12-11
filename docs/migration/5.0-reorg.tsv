@@ -865,7 +865,7 @@ type	com.ditchoom.socket.quic.QuicDatagramBatch	com.ditchoom.quic.QuicDatagramBa
 type	com.ditchoom.socket.quic.QuicDatagramDrops	com.ditchoom.quic.QuicDatagramDrops
 type	com.ditchoom.socket.quic.QuicDatagramSender	com.ditchoom.quic.QuicDatagramSender
 type	com.ditchoom.socket.quic.QuicDatagrams	com.ditchoom.quic.QuicDatagrams
-type	com.ditchoom.socket.quic.QuicEndpoint	com.ditchoom.quic.QuicEndpoint
+type	com.ditchoom.socket.quic.QuicEndpoint	com.ditchoom.quic.QuicCandidate (the name QuicEndpoint is free for the type that will own a DatagramLink)
 type	com.ditchoom.socket.quic.QuicError	com.ditchoom.quic.QuicError
 type	com.ditchoom.socket.quic.QuicErrorCode	com.ditchoom.quic.QuicErrorCode
 type	com.ditchoom.socket.quic.QuicFrameFailure	com.ditchoom.quic.QuicFrameFailure
