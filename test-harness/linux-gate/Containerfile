@@ -1,0 +1,33 @@
+# Reproducible Linux runtime for the Kotlin/Native test binaries (test.kexe) of the pre-push Linux gate.
+# Driven by scripts/linux-gate.sh; read that script's header for the full story. Short version:
+#
+#   * A K/N linuxX64/linuxArm64 test.kexe is a self-contained ELF (quiche, BoringSSL and liburing are linked
+#     in statically); only glibc, libstdc++, libgcc_s and libcrypt are NEEDED. Those are the packages below.
+#   * The TLS conformance tests (:tcp TlsConformanceTests / TlsValidPathConformanceTests) validate the harness
+#     server chain with the platform default trust, so the harness root CA (test-harness/tls/certs/ca.crt,
+#     generated per checkout by test-harness/tls/gen-certs.sh, never committed) must be in the SYSTEM store.
+#     CI does that to its runner; here it is baked into this image, so no host trust store is touched.
+#   * JVM tests are NOT run in this image: the gate is for what only Linux can compile and run (K/N). The JDK
+#     keystore import that CI does for JSSE is therefore not needed here.
+#
+# Build context: a directory holding this file and ca.crt (the script assembles it). Build by hand:
+#   docker build -f Containerfile -t socket-linux-gate:manual <context-with-ca.crt>
+#
+# Determinism: the base is pinned by the digest of the multi-arch INDEX (amd64 and arm64 share it), so x64 and
+# arm64 runs use the same Ubuntu build. To bump it:
+#   docker buildx imagetools inspect ubuntu:24.04      # copy the top-level "Digest:" line
+# then replace the digest below and rebuild. Packages come from the archive snapshot current at build time;
+# they are cached in the layer, so the gate does not re-download until the digest or this file changes.
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+
+# libstdc++6 libgcc-s1 libcrypt1: what `ldd test.kexe` lists beyond libc/libm/libdl/libpthread/libresolv, which
+# libc6 already ships. ca-certificates: the public roots, for tests that reach real endpoints.
+RUN apt-get update -qq \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+        libstdc++6 libgcc-s1 libcrypt1 ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# Last layer on purpose: a new checkout has a new CA, and only this layer (a few KB) is rebuilt for it.
+COPY ca.crt /usr/local/share/ca-certificates/harness-root.crt
+RUN update-ca-certificates \
+ && test -e /etc/ssl/certs/harness-root.pem
