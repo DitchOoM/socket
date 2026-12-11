@@ -82,6 +82,9 @@ class ReadCancellationTests {
                 outcome.complete(runCatching { stream.read(30.seconds) })
             }
             caller.runAll()
+            // The connection takes the read back, then resumes the caller: that resume is a task on the caller's dispatcher.
+            (caller.next(10.seconds) ?: fail("a read of a cancelled caller never resumed it")).run()
+            caller.runAll()
             assertIs<CancellationException>(outcome.await().exceptionOrNull())
             assertEquals(Nobody, readerOf(client, stream.streamId))
             assertEchoes(stream)
@@ -101,26 +104,30 @@ class ReadCancellationTests {
 
     /**
      * A cancelled read has left its stream by the time its caller resumes. The caller runs unconfined and is cancelled
-     * from a thread with no event loop, so it resumes inside the cancellation itself; what it asks the connection next
-     * reaches the connection after the read was handed back, as a read it starts next would.
+     * from a thread with no event loop; the connection takes the read back and resumes the caller on its loop, where what
+     * the caller asks the connection next is queued behind the take-back, as a read it starts next would be.
      */
     @Test
     fun aCancelledReadHasLeftItsStreamWhenItsCallerResumes() =
         withTrackedClient { client, factory ->
             val stream = client.connection.openStream()
-            val seenOnResume = CompletableFuture<Any>()
+            val seenOnResume = CompletableFuture<CompletableFuture<Any>>()
             val reader =
                 CoroutineScope(Dispatchers.Unconfined + Job()).launch {
                     try {
                         stream.read(Duration.INFINITE)
                     } catch (cancelled: CancellationException) {
-                        seenOnResume.complete(readerOf(client, stream.streamId))
+                        seenOnResume.complete(askReader(client, stream.streamId))
                         throw cancelled
                     }
                 }
             assertTrue(eventually(10.seconds) { readerOf(client, stream.streamId) !== Nobody }, "the read never parked")
             thread { reader.cancel() }.join()
-            assertEquals(Nobody, seenOnResume.get(10, TimeUnit.SECONDS), "the resumed caller found its cancelled read still on the stream")
+            assertEquals(
+                Nobody,
+                seenOnResume.get(10, TimeUnit.SECONDS).get(10, TimeUnit.SECONDS),
+                "the resumed caller found its cancelled read still on the stream",
+            )
             assertEchoes(stream)
             closeAndAssertEveryReadBufferFreed(client, factory)
         }
@@ -165,10 +172,16 @@ class ReadCancellationTests {
     private fun readerOf(
         client: CoreClient,
         stream: QuicStreamId,
-    ): Any {
+    ): Any = askReader(client, stream).get(10, TimeUnit.SECONDS)
+
+    /** Queues the question without waiting, for a caller that runs on the loop. */
+    private fun askReader(
+        client: CoreClient,
+        stream: QuicStreamId,
+    ): CompletableFuture<Any> {
         val probe = ReaderProbe(stream)
         client.conn.submit(probe, CallerPlace.HandToLoop)
-        return probe.reader.get(10, TimeUnit.SECONDS)
+        return probe.reader
     }
 
     private class ReaderProbe(

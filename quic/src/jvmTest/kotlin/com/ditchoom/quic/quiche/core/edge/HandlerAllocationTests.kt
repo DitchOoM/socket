@@ -285,8 +285,8 @@ class HandlerAllocationTests {
         const val WARM_UP = 2_000
         const val MEASURED = 5_000
         const val LOOP_ROUNDS = 5
-        const val POOL_GATE_CLOSES = 1_080
-        const val POOL_GATE_READS = 1_530
+        const val POOL_GATE_CLOSES = 1_074
+        const val POOL_GATE_READS = 1_525
         const val CONNECTIONS = 10_000
         const val OFFER_GATE = 720
         const val ECHO_BYTES = 64

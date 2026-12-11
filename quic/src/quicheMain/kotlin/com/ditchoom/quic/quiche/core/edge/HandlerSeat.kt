@@ -111,16 +111,26 @@ internal class HandlerSeat(
      * Any thread: the connection's lane for a block of the caller's, made if this is its first application code: its
      * workers' lane where each stream is placed apart, as a stream's receiver runs there.
      */
-    fun enter(): LaneEntry =
-        when (home.pool.enter()) {
-            Entered.Entered ->
-                LaneEntry.Entered(
-                    when (home) {
-                        is HandlerHome.Auto -> placed().lane
-                        is HandlerHome.Workers, is HandlerHome.ConnectionLoop -> handlerLane()
-                    },
-                )
-            Entered.Refused -> LaneEntry.Refused
+    fun enter(): LaneEntry = entering({ LaneEntry.Entered(it) }, { LaneEntry.Refused })
+
+    /** [enter], answering to [entered] or [refused] in place: a caller on a hot path makes no [LaneEntry] to be told by. */
+    inline fun <R> entering(
+        entered: (HandlerLane) -> R,
+        refused: () -> R,
+    ): R =
+        when (entersPool()) {
+            Entered.Entered -> entered(laneOfEntry())
+            Entered.Refused -> refused()
+        }
+
+    /** The pool entered for a block of the caller's, or refused it. */
+    fun entersPool(): Entered = home.pool.enter()
+
+    /** The lane an entered block runs on. */
+    fun laneOfEntry(): HandlerLane =
+        when (home) {
+            is HandlerHome.Auto -> placed().lane
+            is HandlerHome.Workers, is HandlerHome.ConnectionLoop -> handlerLane()
         }
 
     /**
