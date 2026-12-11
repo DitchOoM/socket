@@ -16,6 +16,7 @@
 # when the host has less free; everything remote runs under `nice -n 10`. Nothing the lane did not create is touched.
 # GATE_INTEROP_PEERS, GATE_INTEROP_TESTS and GATE_INTEROP_CELLS (comma lists; a cell is our-client:<peer> or our-server:<peer>) narrow a run; GATE_INTEROP_KEEP_LOGS=1 brings each
 # cell's runner logs (both endpoints' output, qlogs, key logs, pcaps) home in results/logs__<direction>__<peer>, for a failure to be read from.
+# GATE_GRADLE_EXTRA is added to the endpoint jar build's gradle command line (-PbufferVersion=<version> for a buffer that is only in the build host's ~/.m2).
 # CI runs each cell on its own VM at once; the runner's docker networks are fixed, so here the cells run one after another
 # (a full run is hours; quick and standard are the loop).
 set -uo pipefail
@@ -67,7 +68,7 @@ for h in "${hosts[@]}"; do
     < <(tar -cf - -C "$here/remote" interop-cells.sh interop-runner.Dockerfile) || { gate_verdict error "upload failed"; exit 1; }
 done
 # 1. our endpoint image and the runner image, on the build host; 2. streamed to the docker host when that is another machine.
-"${SSHB[@]}" "GATE_MAX_WORKERS=$(gate_gradle_workers) nice -n 10 bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz" \
+"${SSHB[@]}" "GATE_MAX_WORKERS=$(gate_gradle_workers) GATE_GRADLE_EXTRA='${GATE_GRADLE_EXTRA:-}' nice -n 10 bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz" \
   < "$here/remote/interop-build.sh" 2>&1 | sed 's/^/[interop-build] /'
 [ "${PIPESTATUS[0]}" = 0 ] || { gate_verdict error "building the endpoint image failed"; exit 1; }
 if [ "$build_host" != "$host" ]; then
