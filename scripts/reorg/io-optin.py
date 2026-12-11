@@ -24,6 +24,10 @@ for f in sorted(files):
     else:
         text = "@file:OptIn(InternalIoApi::class)\n\n" + text
     if not re.search(r"^import com\.ditchoom\.io\.InternalIoApi$", text, re.M) and not re.search(r"^package com\.ditchoom\.io$", text, re.M):
-        text = re.sub(r"^(package .*\n)", lambda x: x.group(1) + "\nimport com.ditchoom.io.InternalIoApi\n", text, count=1, flags=re.M)
+        if re.search(r"^import ", text, re.M):
+            text = re.sub(r"^(import .*\n)", lambda x: "import com.ditchoom.io.InternalIoApi\n" + x.group(1), text, count=1, flags=re.M)  # sort-imports.py orders it
+        else:
+            text = re.sub(r"^(package .*\n)", lambda x: x.group(1) + "\nimport com.ditchoom.io.InternalIoApi\n", text, count=1, flags=re.M)
     open(f, "w", encoding="utf-8").write(text)
+    subprocess.check_call([sys.executable, __file__.replace("io-optin.py", "sort-imports.py"), f])
     print("opted in:", f.replace(ROOT + "/", ""))
