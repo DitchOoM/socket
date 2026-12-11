@@ -59,7 +59,6 @@ import kotlin.concurrent.Volatile
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.ref.createCleaner
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Base socket wrapper using Apple's Network.framework with zero-copy buffer integration.
@@ -313,15 +312,13 @@ open class NWSocketWrapper(
     /**
      * Waits for Network.framework to have written the sends in flight to the socket: cancelling the connection drops the
      * ones it has not, and a write that returned (it completes once `nw_connection_send` took its copy) owes its bytes
-     * to the peer. Bounded by the write policy's deadline, or [CLOSE_FLUSH] when that is unbounded, so a peer that reads
-     * nothing cannot hold a close for ever; what is still unwritten then is dropped, as a cancelled connection always did.
+     * to the peer. Follows the write policy exactly: a bounded policy waits up to its deadline and then the cancel drops
+     * what is unsent; an unbounded one waits until everything is sent or the connection fails, as a write under it would.
+     * Cancelling the caller's scope ends the wait at once.
      */
     private suspend fun flushSends() {
         val sink = packerCell.value?.sink ?: return
-        val sent = sink.whenSent()
-        if (sent.isCompleted) return
-        val bound = writePolicy.toDuration().let { if (it.isInfinite()) CLOSE_FLUSH else it }
-        sent.awaitWithin(bound, AppleDeadlineTimer)
+        sink.awaitSent(writePolicy.toDuration(), AppleDeadlineTimer)
     }
 
     override suspend fun close() {
@@ -332,9 +329,6 @@ open class NWSocketWrapper(
     }
 
     companion object {
-        /** The longest a close waits for sends in flight when the write policy sets no bound. */
-        private val CLOSE_FLUSH = 10.seconds
-
         @OptIn(InternalSocketApi::class)
         fun mapSocketException(
             errorDomain: Int,
