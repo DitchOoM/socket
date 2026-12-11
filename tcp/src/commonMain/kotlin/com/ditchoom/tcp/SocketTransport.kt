@@ -145,7 +145,8 @@ internal class ByteStreamLink(
     /** TCP cannot tell the peer to stop sending: what arrives after is read and dropped. */
     override fun stop(code: EndCode) = Unit
 
-    override suspend fun abort(code: EndCode) = stream.close()
+    /** TCP carries no code: the connection is reset (what is unsent is dropped, the socket freed at once), not ended with a FIN. */
+    override suspend fun abort(code: EndCode) = stream.abort()
 
     /** Ends a read in flight. */
     override suspend fun close() = stream.close()

@@ -76,7 +76,12 @@ internal class NioSeatChannel(
         } catch (_: Exception) {
             // Already closed: nothing left to reset.
         }
-        channel.blockingClose()
+        // Not blockingClose: it shuts the output down first, which puts a FIN ahead of the reset.
+        try {
+            channel.close()
+        } catch (_: Exception) {
+            // Closing again is allowed to throw on some platforms; the channel is closed either way.
+        }
     }
 
     override fun failureOf(failure: Exception): Throwable =

@@ -197,12 +197,21 @@ internal abstract class SeatClientSocket(
         }
     }
 
+    /** True once [resetNow] handed the channel to the seat's reset: a close after it must not end the channel with a FIN first. */
+    @Volatile
+    private var reset = false
+
     override fun resetNow() {
-        if (::seat.isInitialized) seat.abort()
+        if (::seat.isInitialized) {
+            reset = true
+            seat.abort()
+        }
     }
 
     /** The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel, whatever the seat did. */
     override suspend fun close() {
+        // The reset command owns the channel (it lingers zero, then closes): a graceful close here could win the race and send a FIN.
+        if (reset) return
         try {
             if (::seat.isInitialized) seat.close()
         } finally {
