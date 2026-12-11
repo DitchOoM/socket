@@ -902,6 +902,10 @@ jobs:
           java scripts/CoreDefaultsCheck.java --selftest
           java scripts/CoreDefaultsCheck.java --rules=all .
 
+      # No Kotlin package is declared by the sources of two modules: one jar owns a package, so the module path can merge them.
+      - name: No package split across modules
+        run: python3 scripts/reorg/align-modules.py --check
+
       # Flight Recorder ring on every Gradle test worker of this job (JNI backend, JDK 25): dumped
       # only if a test fails or a worker hangs, uploaded only on failure. Traced lanes on Linux:
       # this one and the quiche-jvm FFM leg; the quiche-jvm JDK 21 and JDK 17 legs stay UNTRACED.

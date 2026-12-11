@@ -2023,7 +2023,8 @@ apply(from = "gradle/runtime-graph.gradle.kts")
 // A read-only report of the Java packages that more than one published module's jvm jar ships. A split
 // package is a JPMS no-go (the module path cannot merge two jars that own the same package), so this is
 // the standing inventory of what a future `module-info` move has to untangle. It is a report, not a gate:
-// it always exits 0 and is deliberately NOT wired into `check`.
+// it always exits 0 and is deliberately NOT wired into `check`. The gate is `scripts/reorg/align-modules.py --check`
+// (build-linux.yaml): it fails when the sources of two modules declare one package.
 //
 // It reads the jvmJar outputs (the jar files) and so depends on those tasks; it builds nothing of its own.
 val reportSplitPackages =
