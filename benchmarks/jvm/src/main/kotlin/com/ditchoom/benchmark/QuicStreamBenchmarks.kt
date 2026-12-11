@@ -1,7 +1,7 @@
 package com.ditchoom.benchmark
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicConnection
