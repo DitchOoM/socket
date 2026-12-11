@@ -42,7 +42,7 @@ if ($Leg -eq 'jdk21') { $jdk21 = Ensure-Jdk '21' }
 # A fresh checkout per commit, on the Windows filesystem. Another commit's folder is removed first.
 $coRoot = Join-Path $Root 'co'
 New-Item -ItemType Directory -Force -Path $coRoot | Out-Null
-Get-ChildItem $coRoot -Directory | Where-Object { $_.Name -ne $short } | ForEach-Object { Remove-Item -Recurse -Force $_.FullName }
+Get-ChildItem $coRoot -Directory | Where-Object { $_.Name -ne $short } | ForEach-Object { & cmd.exe /c rd /s /q ("\\?\" + $_.FullName) }  # cmd, not Remove-Item: a Kotlin test class path passes 260 characters
 $co = Join-Path $coRoot $short
 if (-not (Test-Path (Join-Path $co 'gradlew.bat'))) {
   New-Item -ItemType Directory -Force -Path $co | Out-Null
