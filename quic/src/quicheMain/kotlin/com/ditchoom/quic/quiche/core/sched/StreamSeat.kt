@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.quic.quiche.core.observe.MoveWhy
 import com.ditchoom.quic.quiche.core.observe.Queue
 import com.ditchoom.quic.quiche.core.observe.StreamSide
 import kotlinx.coroutines.CoroutineDispatcher
@@ -102,8 +103,11 @@ internal class StreamSeat(
 }
 
 internal interface SeatReport {
-    /** The stream's next steps go [to] its loop or its workers. */
-    fun moved(to: StreamSide)
+    /** The stream's next steps go [to] its loop or its workers, for [why]. */
+    fun moved(
+        to: StreamSide,
+        why: MoveWhy,
+    )
 
     /** A step of the stream held its thread, [on] its loop or its workers, for [nanos]. */
     fun held(
@@ -113,7 +117,10 @@ internal interface SeatReport {
 
     /** Tells nobody. */
     object None : SeatReport {
-        override fun moved(to: StreamSide) = Unit
+        override fun moved(
+            to: StreamSide,
+            why: MoveWhy,
+        ) = Unit
 
         override fun held(
             on: StreamSide,

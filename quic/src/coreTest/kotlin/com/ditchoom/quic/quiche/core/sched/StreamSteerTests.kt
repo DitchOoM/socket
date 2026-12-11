@@ -3,7 +3,10 @@ package com.ditchoom.quic.quiche.core.sched
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.observe.LoopLoad
 import com.ditchoom.quic.quiche.core.observe.LoopWindow
+import com.ditchoom.quic.quiche.core.observe.MoveWhy
 import com.ditchoom.quic.quiche.core.observe.StreamSide
+import com.ditchoom.quic.quiche.core.observe.kind
+import com.ditchoom.quic.quiche.core.observe.word
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -13,6 +16,7 @@ class StreamSteerTests {
     private val load = LoopLoad()
     private var window = 0L
     private val moves = ArrayList<StreamSide>()
+    private val whys = ArrayList<MoveWhy>()
     private val crowd = ConnSteer(load)
 
     private fun steer(start: StreamSide = StreamSide.Loop) =
@@ -21,8 +25,12 @@ class StreamSteerTests {
             crowd,
             start,
             object : SeatReport {
-                override fun moved(to: StreamSide) {
+                override fun moved(
+                    to: StreamSide,
+                    why: MoveWhy,
+                ) {
                     moves += to
+                    whys += why
                 }
 
                 override fun held(
@@ -265,6 +273,55 @@ class StreamSteerTests {
     private fun StreamSteer.longTwice(): StreamSide {
         stepped(StreamSteer.LONG_STEP_NANOS)
         return stepped(StreamSteer.LONG_STEP_NANOS)
+    }
+
+    @Test
+    fun twoLongStepsAreReportedWithTheirTimes() {
+        val steer = steer()
+        close()
+        steer.stepped(StreamSteer.LONG_STEP_NANOS + 3_000)
+        steer.stepped(StreamSteer.LONG_STEP_NANOS + 5_000)
+        assertEquals(listOf<MoveWhy>(MoveWhy.LongSteps(2, 2_003, 2_005)), whys)
+    }
+
+    @Test
+    fun aHogIsReportedWithTheMeasuresItMovedOn() {
+        val steer = steer()
+        close(busy = 800, handler = StreamSteer.HOG_LOOP_PERMILLE)
+        var spent = 0L
+        while (spent < StreamSteer.HOG_STREAM_NANOS) {
+            steer.stepped(STEP)
+            spent += STEP
+        }
+        assertEquals(listOf<MoveWhy>(MoveWhy.Hog(spent / 1_000, 800, StreamSteer.HOG_LOOP_PERMILLE, 0)), whys)
+    }
+
+    @Test
+    fun aSaturatedLoopMovesAStreamForTheConnection() {
+        val steer = steer()
+        close(busy = StreamSteer.SATURATED_PERMILLE)
+        steer.stepped(MICRO)
+        assertEquals(listOf<MoveWhy>(MoveWhy.Connection(StreamSteer.SATURATED_PERMILLE)), whys)
+    }
+
+    @Test
+    fun aReturnIsReportedWithTheCalmWindowsItWaitedFor() {
+        val steer = steer()
+        close()
+        steer.longTwice()
+        while (steer.stepped(MICRO) == StreamSide.Workers) close()
+        assertEquals(listOf(StreamSide.Workers, StreamSide.Loop), moves)
+        assertEquals(MoveWhy.Return(StreamSteer.FIRST_NEED, StreamSteer.FIRST_NEED), whys.last())
+    }
+
+    @Test
+    fun everyReasonRoundTripsThroughItsRecordWord() {
+        listOf(
+            MoveWhy.LongSteps(2, 2_003, 2_005),
+            MoveWhy.Hog(312, 800, 250, 17),
+            MoveWhy.Connection(900),
+            MoveWhy.Return(4, 8),
+        ).forEach { assertEquals(it, MoveWhy.of(it.kind, it.word)) }
     }
 
     private companion object {

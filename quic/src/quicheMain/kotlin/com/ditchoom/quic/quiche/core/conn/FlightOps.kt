@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.quic.quiche.core.observe.OpRecord
 import com.ditchoom.quic.quiche.core.observe.OpStage
+import com.ditchoom.quic.quiche.core.observe.word
 import com.ditchoom.trace.TraceEvent
 import kotlin.time.Duration
 
@@ -25,6 +26,6 @@ internal fun opEvent(
         is OpStage.Completed -> op("COMPLETED", stage.outcome.name, stage.value)
         is OpStage.Ended -> op("ENDED", stage.why.name, 0L)
         is OpStage.Held -> op("HELD", stage.on.name, stage.nanos)
-        is OpStage.Moved -> op("MOVED", stage.to.name, 0L)
+        is OpStage.Moved -> op("MOVED", "${stage.to.name}/${stage.why::class.simpleName}", stage.why.word)
     }
 }
