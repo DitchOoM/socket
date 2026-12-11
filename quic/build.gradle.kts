@@ -84,8 +84,6 @@ kotlin {
             api(project(":"))
             // api: MigrationPolicy, QuicOptions and NetworkAtClose carry NetworkMonitor, NetworkState and NetworkId.
             api(project(":network-monitor"))
-            // api: QuicTraceCapture's public surface exposes TraceSink.
-            api(project(":trace"))
             implementation(libs.kotlinx.coroutines.core)
             // secure(): buffers that wipe their whole backing on free (the session ticket key).
             implementation(libs.buffer.crypto)

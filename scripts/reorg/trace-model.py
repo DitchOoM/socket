@@ -2,7 +2,7 @@
 """The trace model (TraceSink, TraceEvent, the v1 line codec, the OS network facts) moves from `trace` into the root
 `transport` artifact, so the QUIC contract can name a sink without depending on `trace`.
 
-  trace-model.py apply      move-packages.py step 5.5 over trace-model-packages.tsv, then git mv the files into the root module
+  trace-model.py apply      move-packages.py step 5.5 over trace-model-packages.tsv, then git mv what it relocated into the root module
   trace-model.py tsv        write trace-model-packages.tsv
 
 The package changes (com.ditchoom.trace -> com.ditchoom.transport.trace, .osnet likewise) because the root jar and the
@@ -43,8 +43,9 @@ if sys.argv[1:2] == ["tsv"]:
 elif sys.argv[1:2] == ["apply"]:
     env = dict(os.environ, PACKAGES_TSV=TSV)
     subprocess.check_call([sys.executable, os.path.join(HERE, "move-packages.py"), "5.5"], cwd=ROOT, env=env)
-    for old, new in model_files():
-        os.makedirs(os.path.dirname(os.path.join(ROOT, new)), exist_ok=True)
-        subprocess.check_call(["git", "mv", old, new], cwd=ROOT)
-else:
-    sys.exit(__doc__)
+    # The mover relocated the files inside `trace` (package directories follow the package); now they cross to the root module.
+    for p in tracked():
+        if p.startswith("trace/src/") and "/com/ditchoom/transport/trace/" in p:
+            new = p[len("trace/"):]
+            os.makedirs(os.path.dirname(os.path.join(ROOT, new)), exist_ok=True)
+            subprocess.check_call(["git", "mv", p, new], cwd=ROOT)
