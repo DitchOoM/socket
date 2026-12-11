@@ -92,7 +92,7 @@ class CoreQlogBudgetTests {
                 )
             }
             val retained = directory.retained().single { it.name == "conn-0001" }.files
-            assertEquals(sizes.values.sum(), retained.map { it.bytes.inWholeBytes }.sum(), "the directory's accounts disagree with the disk.\n$dump")
+            assertEquals(sizes.values.map { it.inWholeBytes }.sum(), retained.map { it.bytes.inWholeBytes }.sum(), "the directory's accounts disagree with the disk.\n$dump")
         }
 
     /** The file name after the path's last separator: `/`, or `\` where Windows lists the directory. */
