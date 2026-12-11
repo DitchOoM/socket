@@ -108,7 +108,7 @@ class QuichePatchHandshakeTests {
 
                 repeat(LOST_FINISHED_PTOS) { pto ->
                     pair.elapse(pair.nextTimer(pair.client)!!)
-                    // Beside the probes, the request leaves again in a 1-RTT datagram of its own.
+                    // Beside the probes, the request leaves again in a 1-RTT datagram of its own (the probe carries a copy too).
                     val probes = pair.sends(pair.client).filterNot { it.packetTypes == listOf("1-RTT") }
                     assertTrue(
                         probes.isNotEmpty() && probes.all { "Handshake" in it.packetTypes },
@@ -266,9 +266,56 @@ class QuichePatchHandshakeTests {
                     "the Handshake probe must be followed by the unacknowledged request in a 1-RTT datagram of " +
                         "its own; it sent ${probes.map { it.packetTypes }}",
                 )
+                assertTrue(
+                    probes.any { it.packetTypes == listOf("Handshake", "1-RTT") },
+                    "the Handshake probe also carries a copy of the request, Handshake first; it sent ${probes.map { it.packetTypes }}",
+                )
                 pair.elapse(DEFAULT_PATH_LATENCY)
                 pair.deliver(ownDatagrams, pair.server)
                 assertEquals("request" to true, pair.readText(pair.server, QuicStreamId(0)), "the server reads the request")
+            } finally {
+                pair.close()
+            }
+        }
+
+    /**
+     * A client whose Finished never reached the server sends its Handshake probe coalesced with the request's
+     * 1-RTT copy, so a path that drops every datagram made of one packet type still delivers the Finished.
+     *
+     * The server has not received the Finished (it is amplification-limited after its first flight), so the
+     * 1-RTT copy is of no use to it and the Handshake probe is the only datagram that matters. A PTO sends the
+     * probe both ways (RFC 9002 §6.2.4 allows two datagrams): coalesced with the copy, for a server that still
+     * holds its Handshake keys, and the copy alone, for a confirmed server that has dropped them
+     * ([aHandshakeProbeCarriesTheRequestTheConfirmedServerNeverGot]). A network that drops every datagram that is
+     * exactly a Handshake packet, and every one that is exactly a 1-RTT packet (the interop simulator's
+     * alternating loss at its worst), lets the coalesced datagram through; the interop-runner `handshakeloss`
+     * with our client against rama idled out when every Handshake probe left alone.
+     */
+    @Test
+    fun aHandshakeProbeCoalescedWithTheRequestReachesAServerThatNeverGotTheFinished() =
+        recordedTest {
+            val pair = QuichePairByHand.open(env)
+            try {
+                pair.handshakeUpToTheClientsFinished()
+                assertEquals(7, pair.streamSend(pair.client, QuicStreamId(0), "request", fin = true))
+                // The Finished and the request behind it are lost: the server has neither.
+                assertTrue(pair.sends(pair.client).any { "Handshake" in it.packetTypes }, "the client sends its Finished")
+                assertFalse(pair.established(pair.server), "the server has not completed its handshake")
+
+                pair.elapse(pair.nextTimer(pair.client)!!)
+                val probes = pair.sends(pair.client)
+                val carried = probes.filterNot { it.packetTypes == listOf("Handshake") || it.packetTypes == listOf("1-RTT") }
+                pair.elapse(DEFAULT_PATH_LATENCY)
+                pair.deliver(carried, pair.server)
+                assertTrue(
+                    pair.confirmed(pair.server),
+                    "the server must read the Finished from the first PTO's datagrams that are not a bare Handshake or " +
+                        "a bare 1-RTT packet; the client sent ${probes.map { it.packetTypes }}",
+                )
+                val answers = pair.sends(pair.server)
+                pair.elapse(DEFAULT_PATH_LATENCY)
+                pair.deliver(answers, pair.client)
+                assertTrue(pair.confirmed(pair.client), "HANDSHAKE_DONE confirms the client")
             } finally {
                 pair.close()
             }
