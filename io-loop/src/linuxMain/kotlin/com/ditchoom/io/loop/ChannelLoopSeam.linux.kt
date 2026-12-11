@@ -2,6 +2,7 @@
 
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.edge.epollNotWritten
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
@@ -15,7 +16,6 @@ import platform.posix.getenv
 import platform.posix.timespec
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.Worker
-import com.ditchoom.io.InternalIoApi
 
 /** An epoll descriptor's registration. Not written yet: the epoll loop is the next step on this seam. */
 @InternalIoApi
