@@ -10698,7 +10698,7 @@ kotlin {
         //
         //   commonMain ── quicheMain ─┬─ commonJvmMain ── jvmMain, androidMain
         //                             └─ quicheNativeMain ─┬─ linuxMain
-        //                                                  └─ quicheAppleMain ── macosMain, iosMain
+        //                                                  └─ quicheAppleMain ── macosArm64Main, iosMain
         //   appleMain ── unsupportedAppleMain ── tvosMain, watchosMain
         //
         // and the same for the tests (quicheTest, quicheNativeTest, quicheAppleTest).
@@ -10798,7 +10798,7 @@ kotlin {
                 dependsOn(getByName("quicheNativeMain"))
                 kotlin.srcDir(generateMozillaCaRoots.map { mozillaCaGeneratedDir })
             }
-            macosMain.get().dependsOn(quicheAppleMain)
+            macosArm64Main.get().dependsOn(quicheAppleMain)
             iosMain.get().dependsOn(quicheAppleMain)
             val unsupportedAppleMain by creating { dependsOn(appleMain.get()) }
             tvosMain.get().dependsOn(unsupportedAppleMain)
@@ -10807,7 +10807,7 @@ kotlin {
                 dependsOn(appleTest.get())
                 dependsOn(getByName("quicheNativeTest"))
             }
-            macosTest.get().dependsOn(quicheAppleTest)
+            macosArm64Test.get().dependsOn(quicheAppleTest)
             iosTest.get().dependsOn(quicheAppleTest)
         }
         // Canonical BoringSSL owner klib on the Linux K/N link. The base :socket: module already exposes

@@ -188,7 +188,7 @@ internal class WriteOp(
 
     // ---- the connection's side, inside ----
 
-    override fun run(inside: Inside) =
+    override fun run(inside: Inside): Unit =
         guarded({ failed(it, inside.streams) }) {
             when (val state = inside.streams.state) {
                 is Streams.Ended -> return connectionEnded(state.end)

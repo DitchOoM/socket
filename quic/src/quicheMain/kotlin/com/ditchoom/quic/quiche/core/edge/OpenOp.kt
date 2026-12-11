@@ -120,7 +120,7 @@ internal class OpenOp(
 
     // ---- the connection's side, inside ----
 
-    override fun run(inside: Inside) =
+    override fun run(inside: Inside): Unit =
         guarded(::failed) {
             when (val sender = inside.streams.sender()) {
                 is Sender.Refused -> return refused(sender.why)

@@ -1,4 +1,4 @@
-buildscript { repositories { google(); mavenCentral() }; dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21") } }
+buildscript { repositories { google(); mavenCentral() }; dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0") } }
 plugins { id("com.android.application") version "9.5.1" }
 val scenario = providers.gradleProperty("scenario").get()
 val bufV = providers.gradleProperty("bufV").getOrElse("6.31.4"); val sockV = providers.gradleProperty("sockV").getOrElse("5.0.0-alpha05"); val coro = "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0"

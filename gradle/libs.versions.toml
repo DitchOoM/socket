@@ -1,6 +1,6 @@
 
 [versions]
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 # liburing version for Linux io_uring async I/O - built automatically by Gradle
 liburing = "2.15"
 liburingSha256 = "8d052f2622dcb3678cbaee5ff582a87572672a6c0a56533cdda5b65cb636120a"

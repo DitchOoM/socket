@@ -1356,6 +1356,17 @@ allprojects {
         }
 }
 
+// Kotlin 2.5 wraps the continuation of every tail-call suspend function (one with no state machine of its own) in an
+// async-stack-trace entry for debuggers: an Object[] of its spilled variables, boxed, on every call. The call is an
+// identity at run time, but the array and the boxes are allocated whenever the JIT leaves them (a read that parks cost
+// 130 B more a call than on 2.4). Every JVM compilation, Android variants included, opts out; a debugger loses a frame
+// on a tail-call function, which the flight recordings never used.
+allprojects {
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEach {
+        compilerOptions.freeCompilerArgs.add("-XXLanguage:-WrapContinuationForTailCallFunctions")
+    }
+}
+
 // ─── -PjvmTestLauncher=<n>: every module's jvmTest runs on a JDK <n> launcher ──────────────────
 //
 // The build, the toolchain and the default test launcher are JDK 25; only the forked test worker moves.
