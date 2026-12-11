@@ -45,6 +45,12 @@ and `loop` re-ran to byte-identical results: same files, same insertions and del
   `verifyRuntimeGraph`, not by `updateKotlinAbi`), once on the Mac and once on alien (`PREPUSH_HOST=alien
   scripts/alien-run.sh HEAD -- <the same tasks>`; the box's worktree is `~/prepush/run/<sha>`, copy its modified
   `*/api/linux` and `runtime-graph.txt` files back with `git status --short | xargs tar cf -`).
+- `./gradlew ktlintFormat` can do nothing and say success: the format tasks have no outputs, so a build-cache hit
+  restores nothing. After the movers run it with `--no-build-cache --rerun-tasks`, then confirm with `ktlintCheck`.
+- Compile every source set before the ABI step, not just jvm/js/native: android unit and instrumented, the benchmarks
+  (`:benchmark-jvm:testClasses`, `:benchmark-native:assemble`, `:benchmark-android*`), http2 `compileBenchmarkKotlinJvm`,
+  `compileJava21KotlinJvm`, `:ios-probe:compileKotlinIosArm64`, `:quic-trace-tools:compileTestKotlin`, tvos, watchos, wasmJs,
+  and linux x64 and arm64 on alien. Re-run on alpha06 after the compile-leftovers merge: all of them build.
 - Red at the base and unchanged by the move: `compileDebugAndroidTestKotlinAndroid` of tcp and quic-quiche and
   `:benchmark-android-app:compileDebugKotlin` (ByteCount call sites the sweep left in androidInstrumentedTest and the app).
 
