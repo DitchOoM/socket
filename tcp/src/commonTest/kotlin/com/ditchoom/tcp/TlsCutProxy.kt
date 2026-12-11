@@ -43,7 +43,9 @@ internal class TlsCutProxy(
         private set
 
     suspend fun start(scope: CoroutineScope): Job {
-        val accepted = server.bind()
+        // The loopback address the clients dial, as the TLS server binds it: a wildcard bind can be handed a port another process
+        // holds on 127.0.0.1 alone (macOS allows both), and the connect then reaches that process.
+        val accepted = server.bind(host = "127.0.0.1")
         return scope.launch(Dispatchers.Default) { accepted.collect { front -> launch { serve(front) } } }
     }
 
