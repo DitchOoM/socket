@@ -37,6 +37,7 @@ class CoreTruncatedDatagramTests {
     fun aDatagramLargerThanTheLargestIsCountedAsTruncatedAndNeverReachesTheDemux() {
         lateinit var served: CoreServer
         lateinit var loopThreads: List<Thread>
+        var unknownBeforeTeardown = -1L
         recordedBlocking {
             // ::1, on lo everywhere: WSL2 routes 127.0.0.1 through a 1,500-byte device that loses these datagrams' fragments.
             withCoreEchoServer(bind = PathKey(6, 0, 0L, 1L)) { server ->
@@ -53,6 +54,10 @@ class CoreTruncatedDatagramTests {
                 try {
                     val payload = Random(1).nextBytes(1_024)
                     assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
+                    // Counted here, before the client's own teardown: its CONNECTION_CLOSE is sent more than once (CI run
+                    // 48760368882 saw one 38-byte close handed to the socket five times), and a copy that reaches the server
+                    // after its connection ended is an unknown short header, which is that traffic's and not these two's.
+                    unknownBeforeTeardown = server.counts.droppedUnknown
                 } finally {
                     client.connection.close(QuicError.NoError)
                 }
@@ -61,7 +66,7 @@ class CoreTruncatedDatagramTests {
         // The loop is the only writer of its counts: read them once it has ended.
         loopThreads.forEach { it.join(LOOP_ENDS_WITHIN_MILLIS) }
         assertEquals(2L, served.loop.counts.datagramsTruncated, "datagrams larger than the largest")
-        assertEquals(0L, served.counts.droppedUnknown, "datagrams the demux found for no connection")
+        assertEquals(0L, unknownBeforeTeardown, "datagrams the demux found for no connection while the two were read")
     }
 
     private companion object {

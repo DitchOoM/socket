@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.quiche.core.conn.OpLog
+import com.ditchoom.quic.quiche.core.observe.MoveWhy
 import com.ditchoom.quic.quiche.core.observe.OpKind
 import com.ditchoom.quic.quiche.core.observe.StreamSide
 import com.ditchoom.quic.quiche.core.sched.SeatReport
@@ -24,7 +25,10 @@ internal class TrailReport(
 ) : SeatReport {
     private val mark = ops.mark(OpKind.Handler)
 
-    override fun moved(to: StreamSide) = ops.handlerMoved(mark, stream, to)
+    override fun moved(
+        to: StreamSide,
+        why: MoveWhy,
+    ) = ops.handlerMoved(mark, stream, to, why)
 
     override fun held(
         on: StreamSide,

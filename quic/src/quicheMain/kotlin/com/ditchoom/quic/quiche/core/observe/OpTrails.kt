@@ -39,6 +39,7 @@ internal sealed interface OpStage {
     /** A stream's handler moved [to] its loop or its workers. */
     class Moved(
         val to: StreamSide,
+        val why: MoveWhy,
     ) : OpStage
 }
 
@@ -56,7 +57,7 @@ internal fun OpStage.said(): String =
         is OpStage.Completed -> "COMPLETED(${outcome.label}, $value)"
         is OpStage.Ended -> "ENDED(${why.label})"
         is OpStage.Held -> "HELD(${on.name} for ${nanos / NANOS_PER_MILLI} ms)"
-        is OpStage.Moved -> "MOVED(to ${to.name})"
+        is OpStage.Moved -> "MOVED(to ${to.name}: ${why.said()})"
     }
 
 /** What a trail that stops at this stage never saw; an operation that completed or ended saw everything. */

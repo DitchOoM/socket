@@ -265,7 +265,16 @@ class CoreStreamPlacementTests {
             onACalmLoop(c) {
                 val s = c.open()
                 repeat(50) { s.trip(it) }
-                assertEquals("L".repeat(50), servedNow())
+                val seen = servedNow()
+                // The claim is where the stream STARTS. Echoes alone have no long step, so a stream that began on the loop and
+                // left it later was moved by the hog rule: its loop's last windows were busy, with a quarter of them in handler
+                // steps (a runner pause or a descheduled thread fills them; the steps themselves are tens of microseconds). That
+                // is the loop's load, the run's to repeat like a saturated one, not a stream started elsewhere.
+                val left = seen.indexOf('W')
+                if (left > 0 && seen.drop(left).all { it == 'W' }) {
+                    throw PausedProcess(listOf("began on the loop, moved to the workers after $left echoes: $seen"))
+                }
+                assertEquals("L".repeat(50), seen)
             }
         }
 

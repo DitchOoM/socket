@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.Landed
+import com.ditchoom.quic.quiche.core.observe.MoveWhy
 import com.ditchoom.quic.quiche.core.observe.OpEndWhy
 import com.ditchoom.quic.quiche.core.observe.OpId
 import com.ditchoom.quic.quiche.core.observe.OpKind
@@ -12,8 +13,10 @@ import com.ditchoom.quic.quiche.core.observe.OpTrail
 import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.observe.StreamSide
 import com.ditchoom.quic.quiche.core.observe.TraceSection
+import com.ditchoom.quic.quiche.core.observe.kind
 import com.ditchoom.quic.quiche.core.observe.threadRole
 import com.ditchoom.quic.quiche.core.observe.traced
+import com.ditchoom.quic.quiche.core.observe.word
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.monotonicNanos
@@ -120,10 +123,11 @@ internal class OpLog(
         nanos: Long,
     ) = trail.put(trail.claim(), now(), FlightKind.HandlerHeld, mark, on.ordinal, stream, nanos)
 
-    /** The handler [mark] of [stream] moved [to] its loop or its workers. */
+    /** The handler [mark] of [stream] moved [to] its loop or its workers, for [why]. */
     fun handlerMoved(
         mark: OpMark,
         stream: Long,
         to: StreamSide,
-    ) = trail.put(trail.claim(), now(), FlightKind.HandlerMoved, mark, to.ordinal, stream, 0L)
+        why: MoveWhy,
+    ) = trail.put(trail.claim(), now(), FlightKind.HandlerMoved, mark, to.ordinal or (why.kind shl 1), stream, why.word)
 }

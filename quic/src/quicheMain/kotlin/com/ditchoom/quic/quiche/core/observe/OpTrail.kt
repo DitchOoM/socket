@@ -96,7 +96,7 @@ internal class OpTrail(
                     FlightKind.OpComplete -> OpStage.Completed(OpOutcome.entries[detail], value)
                     FlightKind.OpEnd -> OpStage.Ended(OpEndWhy.entries[detail])
                     FlightKind.HandlerHeld -> OpStage.Held(StreamSide.entries[detail], value)
-                    FlightKind.HandlerMoved -> OpStage.Moved(StreamSide.entries[detail])
+                    FlightKind.HandlerMoved -> OpStage.Moved(StreamSide.entries[detail and 1], MoveWhy.of(detail ushr 1, value))
                     // Only operation stages are put here.
                     FlightKind.DatagramIn, FlightKind.DatagramOut, FlightKind.TimerArm, FlightKind.TimerFire,
                     FlightKind.NetworkEvent, FlightKind.QuichePathEvent, FlightKind.ConnEnd, FlightKind.DatagramDropped,

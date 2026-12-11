@@ -4,6 +4,7 @@ import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.observe.LoopLoad
 import com.ditchoom.quic.quiche.core.observe.LoopWindow
+import com.ditchoom.quic.quiche.core.observe.MoveWhy
 import com.ditchoom.quic.quiche.core.observe.StreamSide
 
 /**
@@ -44,6 +45,10 @@ internal class StreamSteer(
 
     /** Long steps since the stream's last calm window. */
     private var longSteps = 0
+
+    /** The last two long steps' times, for the reason of a move they cause. */
+    private var previousLong = 0L
+    private var latestLong = 0L
     private var calm = 0
     private var need = FIRST_NEED
 
@@ -52,11 +57,18 @@ internal class StreamSteer(
         if (now.number != window) closed(now)
         spent += nanos
         if (nanos > longest) longest = nanos
-        if (nanos >= LONG_STEP_NANOS) longSteps++
+        if (nanos >= LONG_STEP_NANOS) {
+            longSteps++
+            previousLong = latestLong
+            latestLong = nanos
+        }
         // What the stream is moving to counts, not where this step ran: steps queued before a move still run there.
+        val was = own
+        val calmBefore = calm
+        val needBefore = need
         val mine =
             when (own) {
-                StreamSide.Loop -> if (offLoop(now)) StreamSide.Workers else StreamSide.Loop
+                StreamSide.Loop -> if (leaves(now)) StreamSide.Workers else StreamSide.Loop
                 StreamSide.Workers -> if (calm >= need) StreamSide.Loop else StreamSide.Workers
             }
         if (mine != own) {
@@ -72,19 +84,27 @@ internal class StreamSteer(
             }
         if (next != wanted) {
             wanted = next
-            report.moved(next)
+            // The reason is made for the move alone: a step that moves nothing makes none.
+            report.moved(
+                next,
+                when {
+                    mine == was -> MoveWhy.Connection(now.sustainedBusyPermille)
+                    was == StreamSide.Workers -> MoveWhy.Return(calmBefore, needBefore)
+                    longSteps >= LONG_STEPS -> MoveWhy.LongSteps(longSteps, previousLong / NANOS_PER_MICRO, latestLong / NANOS_PER_MICRO)
+                    else -> MoveWhy.Hog(spent / NANOS_PER_MICRO, now.sustainedBusyPermille, now.handlerPermille, lastPermille)
+                },
+            )
         }
         return next
     }
 
-    private fun offLoop(now: LoopWindow): Boolean =
-        longSteps >= LONG_STEPS ||
-            (
-                spent >= HOG_STREAM_NANOS &&
-                    now.sustainedBusyPermille >= CALM_LOOP_PERMILLE &&
-                    now.handlerPermille >= HOG_LOOP_PERMILLE &&
-                    now.handlerPermille - lastPermille >= HOG_LOOP_PERMILLE / 2
-            )
+    private fun leaves(now: LoopWindow): Boolean = longSteps >= LONG_STEPS || hogs(now)
+
+    private fun hogs(now: LoopWindow): Boolean =
+        spent >= HOG_STREAM_NANOS &&
+            now.sustainedBusyPermille >= CALM_LOOP_PERMILLE &&
+            now.handlerPermille >= HOG_LOOP_PERMILLE &&
+            now.handlerPermille - lastPermille >= HOG_LOOP_PERMILLE / 2
 
     /** The loop closed a window since this stream's last step: the stream's own was calm or not. */
     private fun closed(now: LoopWindow) {
@@ -139,5 +159,6 @@ internal class StreamSteer(
         const val MAX_NEED = 4096
 
         private const val PER_MILLE = 1_000L
+        private const val NANOS_PER_MICRO = 1_000L
     }
 }
