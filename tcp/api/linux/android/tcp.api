@@ -86,7 +86,7 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferClientSocket : com/ditchoom
 	protected final fun applySocketOptions (Lcom/ditchoom/transport/IoTuning;)V
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun getConfig ()Lcom/ditchoom/transport/TransportConfig;
-	public fun getMaxFrameBytes ()I
+	public fun getMaxFrameBytes-6dmygjs ()J
 	protected final fun getReadBufferSource ()Lcom/ditchoom/transport/ReadBufferSource;
 	public fun getReadPolicy ()Lcom/ditchoom/transport/Deadline;
 	protected final fun getSocket ()Ljava/nio/channels/NetworkChannel;

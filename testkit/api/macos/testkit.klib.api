@@ -144,13 +144,13 @@ sealed interface com.ditchoom.testkit.echo/EchoLoopEnd { // com.ditchoom.testkit
 
 sealed interface com.ditchoom.testkit.echo/EchoLoopEvent { // com.ditchoom.testkit.echo/EchoLoopEvent|null[0]
     final class Failed : com.ditchoom.testkit.echo/EchoLoopEvent { // com.ditchoom.testkit.echo/EchoLoopEvent.Failed|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.testkit.echo/EchoLoopEvent.Failed.<init>|<init>(kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.testkit.echo/EchoLoopEvent.Failed.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
         final val owedBytes // com.ditchoom.testkit.echo/EchoLoopEvent.Failed.owedBytes|{}owedBytes[0]
-            final fun <get-owedBytes>(): kotlin/Int // com.ditchoom.testkit.echo/EchoLoopEvent.Failed.owedBytes.<get-owedBytes>|<get-owedBytes>(){}[0]
+            final fun <get-owedBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoLoopEvent.Failed.owedBytes.<get-owedBytes>|<get-owedBytes>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.testkit.echo/EchoLoopEvent.Failed.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.testkit.echo/EchoLoopEvent.Failed // com.ditchoom.testkit.echo/EchoLoopEvent.Failed.copy|copy(kotlin.Int){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoLoopEvent.Failed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.testkit.echo/EchoLoopEvent.Failed // com.ditchoom.testkit.echo/EchoLoopEvent.Failed.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.echo/EchoLoopEvent.Failed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.echo/EchoLoopEvent.Failed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.testkit.echo/EchoLoopEvent.Failed.toString|toString(){}[0]
@@ -222,13 +222,13 @@ sealed interface com.ditchoom.testkit.echo/EchoLoopEvent { // com.ditchoom.testk
     }
 
     final class WriteTimedOut : com.ditchoom.testkit.echo/EchoLoopEvent { // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut.<init>|<init>(kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
         final val owedBytes // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut.owedBytes|{}owedBytes[0]
-            final fun <get-owedBytes>(): kotlin/Int // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut.owedBytes.<get-owedBytes>|<get-owedBytes>(){}[0]
+            final fun <get-owedBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut.owedBytes.<get-owedBytes>|<get-owedBytes>(){}[0]
 
-        final fun component1(): kotlin/Int // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut.copy|copy(kotlin.Int){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.testkit.echo/EchoLoopEvent.WriteTimedOut.toString|toString(){}[0]
@@ -241,7 +241,7 @@ sealed interface com.ditchoom.testkit.echo/EchoOutcome { // com.ditchoom.testkit
     abstract val seq // com.ditchoom.testkit.echo/EchoOutcome.seq|{}seq[0]
         abstract fun <get-seq>(): kotlin/Int // com.ditchoom.testkit.echo/EchoOutcome.seq.<get-seq>|<get-seq>(){}[0]
 
-    abstract fun line(kotlin/Int): kotlin/String // com.ditchoom.testkit.echo/EchoOutcome.line|line(kotlin.Int){}[0]
+    abstract fun line(com.ditchoom.buffer/ByteCount): kotlin/String // com.ditchoom.testkit.echo/EchoOutcome.line|line(com.ditchoom.buffer.ByteCount){}[0]
 
     final class Late : com.ditchoom.testkit.echo/EchoOutcome { // com.ditchoom.testkit.echo/EchoOutcome.Late|null[0]
         constructor <init>(kotlin/Int, kotlin.time/Duration, kotlin.time/Duration) // com.ditchoom.testkit.echo/EchoOutcome.Late.<init>|<init>(kotlin.Int;kotlin.time.Duration;kotlin.time.Duration){}[0]
@@ -259,7 +259,7 @@ sealed interface com.ditchoom.testkit.echo/EchoOutcome { // com.ditchoom.testkit
         final fun copy(kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ...): com.ditchoom.testkit.echo/EchoOutcome.Late // com.ditchoom.testkit.echo/EchoOutcome.Late.copy|copy(kotlin.Int;kotlin.time.Duration;kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.echo/EchoOutcome.Late.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.echo/EchoOutcome.Late.hashCode|hashCode(){}[0]
-        final fun line(kotlin/Int): kotlin/String // com.ditchoom.testkit.echo/EchoOutcome.Late.line|line(kotlin.Int){}[0]
+        final fun line(com.ditchoom.buffer/ByteCount): kotlin/String // com.ditchoom.testkit.echo/EchoOutcome.Late.line|line(com.ditchoom.buffer.ByteCount){}[0]
         final fun toString(): kotlin/String // com.ditchoom.testkit.echo/EchoOutcome.Late.toString|toString(){}[0]
     }
 
@@ -276,7 +276,7 @@ sealed interface com.ditchoom.testkit.echo/EchoOutcome { // com.ditchoom.testkit
         final fun copy(kotlin/Int = ..., kotlin.time/Duration = ...): com.ditchoom.testkit.echo/EchoOutcome.OnTime // com.ditchoom.testkit.echo/EchoOutcome.OnTime.copy|copy(kotlin.Int;kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.echo/EchoOutcome.OnTime.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.echo/EchoOutcome.OnTime.hashCode|hashCode(){}[0]
-        final fun line(kotlin/Int): kotlin/String // com.ditchoom.testkit.echo/EchoOutcome.OnTime.line|line(kotlin.Int){}[0]
+        final fun line(com.ditchoom.buffer/ByteCount): kotlin/String // com.ditchoom.testkit.echo/EchoOutcome.OnTime.line|line(com.ditchoom.buffer.ByteCount){}[0]
         final fun toString(): kotlin/String // com.ditchoom.testkit.echo/EchoOutcome.OnTime.toString|toString(){}[0]
     }
 }
@@ -336,16 +336,16 @@ sealed interface com.ditchoom.testkit.echo/EchoPace { // com.ditchoom.testkit.ec
 
 sealed interface com.ditchoom.testkit.echo/EchoRead { // com.ditchoom.testkit.echo/EchoRead|null[0]
     final class Consumed : com.ditchoom.testkit.echo/EchoRead { // com.ditchoom.testkit.echo/EchoRead.Consumed|null[0]
-        constructor <init>(kotlin.collections/List<com.ditchoom.testkit.echo/EchoOutcome>, kotlin/Int) // com.ditchoom.testkit.echo/EchoRead.Consumed.<init>|<init>(kotlin.collections.List<com.ditchoom.testkit.echo.EchoOutcome>;kotlin.Int){}[0]
+        constructor <init>(kotlin.collections/List<com.ditchoom.testkit.echo/EchoOutcome>, com.ditchoom.buffer/ByteCount) // com.ditchoom.testkit.echo/EchoRead.Consumed.<init>|<init>(kotlin.collections.List<com.ditchoom.testkit.echo.EchoOutcome>;com.ditchoom.buffer.ByteCount){}[0]
 
         final val outcomes // com.ditchoom.testkit.echo/EchoRead.Consumed.outcomes|{}outcomes[0]
             final fun <get-outcomes>(): kotlin.collections/List<com.ditchoom.testkit.echo/EchoOutcome> // com.ditchoom.testkit.echo/EchoRead.Consumed.outcomes.<get-outcomes>|<get-outcomes>(){}[0]
         final val owedBytes // com.ditchoom.testkit.echo/EchoRead.Consumed.owedBytes|{}owedBytes[0]
-            final fun <get-owedBytes>(): kotlin/Int // com.ditchoom.testkit.echo/EchoRead.Consumed.owedBytes.<get-owedBytes>|<get-owedBytes>(){}[0]
+            final fun <get-owedBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoRead.Consumed.owedBytes.<get-owedBytes>|<get-owedBytes>(){}[0]
 
         final fun component1(): kotlin.collections/List<com.ditchoom.testkit.echo/EchoOutcome> // com.ditchoom.testkit.echo/EchoRead.Consumed.component1|component1(){}[0]
-        final fun component2(): kotlin/Int // com.ditchoom.testkit.echo/EchoRead.Consumed.component2|component2(){}[0]
-        final fun copy(kotlin.collections/List<com.ditchoom.testkit.echo/EchoOutcome> = ..., kotlin/Int = ...): com.ditchoom.testkit.echo/EchoRead.Consumed // com.ditchoom.testkit.echo/EchoRead.Consumed.copy|copy(kotlin.collections.List<com.ditchoom.testkit.echo.EchoOutcome>;kotlin.Int){}[0]
+        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoRead.Consumed.component2|component2(){}[0]
+        final fun copy(kotlin.collections/List<com.ditchoom.testkit.echo/EchoOutcome> = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.testkit.echo/EchoRead.Consumed // com.ditchoom.testkit.echo/EchoRead.Consumed.copy|copy(kotlin.collections.List<com.ditchoom.testkit.echo.EchoOutcome>;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.echo/EchoRead.Consumed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.echo/EchoRead.Consumed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.testkit.echo/EchoRead.Consumed.toString|toString(){}[0]
@@ -396,21 +396,21 @@ sealed interface com.ditchoom.testkit.echo/EchoStep { // com.ditchoom.testkit.ec
     }
 
     final class Reconnect : com.ditchoom.testkit.echo/EchoStep { // com.ditchoom.testkit.echo/EchoStep.Reconnect|null[0]
-        constructor <init>(com.ditchoom.testkit.echo/SessionEnd, kotlin/Int, kotlin/Int) // com.ditchoom.testkit.echo/EchoStep.Reconnect.<init>|<init>(com.ditchoom.testkit.echo.SessionEnd;kotlin.Int;kotlin.Int){}[0]
+        constructor <init>(com.ditchoom.testkit.echo/SessionEnd, kotlin/Int, com.ditchoom.buffer/ByteCount) // com.ditchoom.testkit.echo/EchoStep.Reconnect.<init>|<init>(com.ditchoom.testkit.echo.SessionEnd;kotlin.Int;com.ditchoom.buffer.ByteCount){}[0]
 
         final val end // com.ditchoom.testkit.echo/EchoStep.Reconnect.end|{}end[0]
             final fun <get-end>(): com.ditchoom.testkit.echo/SessionEnd // com.ditchoom.testkit.echo/EchoStep.Reconnect.end.<get-end>|<get-end>(){}[0]
         final val line // com.ditchoom.testkit.echo/EchoStep.Reconnect.line|{}line[0]
             final fun <get-line>(): kotlin/String // com.ditchoom.testkit.echo/EchoStep.Reconnect.line.<get-line>|<get-line>(){}[0]
         final val owedBytes // com.ditchoom.testkit.echo/EchoStep.Reconnect.owedBytes|{}owedBytes[0]
-            final fun <get-owedBytes>(): kotlin/Int // com.ditchoom.testkit.echo/EchoStep.Reconnect.owedBytes.<get-owedBytes>|<get-owedBytes>(){}[0]
+            final fun <get-owedBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoStep.Reconnect.owedBytes.<get-owedBytes>|<get-owedBytes>(){}[0]
         final val seq // com.ditchoom.testkit.echo/EchoStep.Reconnect.seq|{}seq[0]
             final fun <get-seq>(): kotlin/Int // com.ditchoom.testkit.echo/EchoStep.Reconnect.seq.<get-seq>|<get-seq>(){}[0]
 
         final fun component1(): com.ditchoom.testkit.echo/SessionEnd // com.ditchoom.testkit.echo/EchoStep.Reconnect.component1|component1(){}[0]
         final fun component2(): kotlin/Int // com.ditchoom.testkit.echo/EchoStep.Reconnect.component2|component2(){}[0]
-        final fun component3(): kotlin/Int // com.ditchoom.testkit.echo/EchoStep.Reconnect.component3|component3(){}[0]
-        final fun copy(com.ditchoom.testkit.echo/SessionEnd = ..., kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.testkit.echo/EchoStep.Reconnect // com.ditchoom.testkit.echo/EchoStep.Reconnect.copy|copy(com.ditchoom.testkit.echo.SessionEnd;kotlin.Int;kotlin.Int){}[0]
+        final fun component3(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoStep.Reconnect.component3|component3(){}[0]
+        final fun copy(com.ditchoom.testkit.echo/SessionEnd = ..., kotlin/Int = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.testkit.echo/EchoStep.Reconnect // com.ditchoom.testkit.echo/EchoStep.Reconnect.copy|copy(com.ditchoom.testkit.echo.SessionEnd;kotlin.Int;com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.echo/EchoStep.Reconnect.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.echo/EchoStep.Reconnect.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.testkit.echo/EchoStep.Reconnect.toString|toString(){}[0]
@@ -1548,22 +1548,22 @@ sealed interface com.ditchoom.testkit.walk/DiskFree { // com.ditchoom.testkit.wa
         abstract fun <get-line>(): kotlin/String // com.ditchoom.testkit.walk/DiskFree.line.<get-line>|<get-line>(){}[0]
 
     final class Known : com.ditchoom.testkit.walk/DiskFree { // com.ditchoom.testkit.walk/DiskFree.Known|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.testkit.walk/DiskFree.Known.<init>|<init>(kotlin.Long){}[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.testkit.walk/DiskFree.Known.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
         final val bytes // com.ditchoom.testkit.walk/DiskFree.Known.bytes|{}bytes[0]
-            final fun <get-bytes>(): kotlin/Long // com.ditchoom.testkit.walk/DiskFree.Known.bytes.<get-bytes>|<get-bytes>(){}[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.walk/DiskFree.Known.bytes.<get-bytes>|<get-bytes>(){}[0]
         final val line // com.ditchoom.testkit.walk/DiskFree.Known.line|{}line[0]
             final fun <get-line>(): kotlin/String // com.ditchoom.testkit.walk/DiskFree.Known.line.<get-line>|<get-line>(){}[0]
 
-        final fun component1(): kotlin/Long // com.ditchoom.testkit.walk/DiskFree.Known.component1|component1(){}[0]
-        final fun copy(kotlin/Long = ...): com.ditchoom.testkit.walk/DiskFree.Known // com.ditchoom.testkit.walk/DiskFree.Known.copy|copy(kotlin.Long){}[0]
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.walk/DiskFree.Known.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.testkit.walk/DiskFree.Known // com.ditchoom.testkit.walk/DiskFree.Known.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.walk/DiskFree.Known.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.walk/DiskFree.Known.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.testkit.walk/DiskFree.Known.toString|toString(){}[0]
     }
 
     final object Companion { // com.ditchoom.testkit.walk/DiskFree.Companion|null[0]
-        final fun ofReading(kotlin/Long): com.ditchoom.testkit.walk/DiskFree // com.ditchoom.testkit.walk/DiskFree.Companion.ofReading|ofReading(kotlin.Long){}[0]
+        final fun ofReading(com.ditchoom.buffer/ByteCount): com.ditchoom.testkit.walk/DiskFree // com.ditchoom.testkit.walk/DiskFree.Companion.ofReading|ofReading(com.ditchoom.buffer.ByteCount){}[0]
     }
 
     final object Unknown : com.ditchoom.testkit.walk/DiskFree { // com.ditchoom.testkit.walk/DiskFree.Unknown|null[0]
@@ -1930,7 +1930,7 @@ final class com.ditchoom.testkit.echo/EchoLedger { // com.ditchoom.testkit.echo/
     constructor <init>(com.ditchoom.testkit.echo/RttEstimate = ...) // com.ditchoom.testkit.echo/EchoLedger.<init>|<init>(com.ditchoom.testkit.echo.RttEstimate){}[0]
 
     final val owedBytes // com.ditchoom.testkit.echo/EchoLedger.owedBytes|{}owedBytes[0]
-        final fun <get-owedBytes>(): kotlin/Int // com.ditchoom.testkit.echo/EchoLedger.owedBytes.<get-owedBytes>|<get-owedBytes>(){}[0]
+        final fun <get-owedBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoLedger.owedBytes.<get-owedBytes>|<get-owedBytes>(){}[0]
     final val readDeadline // com.ditchoom.testkit.echo/EchoLedger.readDeadline|{}readDeadline[0]
         final fun <get-readDeadline>(): kotlin.time/Duration // com.ditchoom.testkit.echo/EchoLedger.readDeadline.<get-readDeadline>|<get-readDeadline>(){}[0]
 
@@ -1992,7 +1992,7 @@ final class com.ditchoom.testkit.echo/EchoSession { // com.ditchoom.testkit.echo
     constructor <init>(kotlin.time/Duration, kotlin.time/Duration = ..., kotlin/Int = ...) // com.ditchoom.testkit.echo/EchoSession.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;kotlin.Int){}[0]
 
     final val owedBytes // com.ditchoom.testkit.echo/EchoSession.owedBytes|{}owedBytes[0]
-        final fun <get-owedBytes>(): kotlin/Int // com.ditchoom.testkit.echo/EchoSession.owedBytes.<get-owedBytes>|<get-owedBytes>(){}[0]
+        final fun <get-owedBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoSession.owedBytes.<get-owedBytes>|<get-owedBytes>(){}[0]
     final val readDeadline // com.ditchoom.testkit.echo/EchoSession.readDeadline|{}readDeadline[0]
         final fun <get-readDeadline>(): kotlin.time/Duration // com.ditchoom.testkit.echo/EchoSession.readDeadline.<get-readDeadline>|<get-readDeadline>(){}[0]
 
@@ -2294,27 +2294,24 @@ final class com.ditchoom.testkit.osnet/OsNetWatch { // com.ditchoom.testkit.osne
 }
 
 final class com.ditchoom.testkit.trace/TraceBudget { // com.ditchoom.testkit.trace/TraceBudget|null[0]
-    constructor <init>(kotlin/Long, kotlin/Long, kotlin/Int) // com.ditchoom.testkit.trace/TraceBudget.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Int){}[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount, kotlin/Long, kotlin/Int) // com.ditchoom.testkit.trace/TraceBudget.<init>|<init>(com.ditchoom.buffer.ByteCount;kotlin.Long;kotlin.Int){}[0]
 
     final val bytes // com.ditchoom.testkit.trace/TraceBudget.bytes|{}bytes[0]
-        final fun <get-bytes>(): kotlin/Long // com.ditchoom.testkit.trace/TraceBudget.bytes.<get-bytes>|<get-bytes>(){}[0]
+        final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.trace/TraceBudget.bytes.<get-bytes>|<get-bytes>(){}[0]
     final val lanes // com.ditchoom.testkit.trace/TraceBudget.lanes|{}lanes[0]
         final fun <get-lanes>(): kotlin/Int // com.ditchoom.testkit.trace/TraceBudget.lanes.<get-lanes>|<get-lanes>(){}[0]
     final val line // com.ditchoom.testkit.trace/TraceBudget.line|{}line[0]
         final fun <get-line>(): kotlin/String // com.ditchoom.testkit.trace/TraceBudget.line.<get-line>|<get-line>(){}[0]
-    final val megabytes // com.ditchoom.testkit.trace/TraceBudget.megabytes|{}megabytes[0]
-        final fun <get-megabytes>(): kotlin/Long // com.ditchoom.testkit.trace/TraceBudget.megabytes.<get-megabytes>|<get-megabytes>(){}[0]
     final val plannedExchanges // com.ditchoom.testkit.trace/TraceBudget.plannedExchanges|{}plannedExchanges[0]
         final fun <get-plannedExchanges>(): kotlin/Long // com.ditchoom.testkit.trace/TraceBudget.plannedExchanges.<get-plannedExchanges>|<get-plannedExchanges>(){}[0]
 
-    final fun component1(): kotlin/Long // com.ditchoom.testkit.trace/TraceBudget.component1|component1(){}[0]
+    final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.trace/TraceBudget.component1|component1(){}[0]
     final fun component2(): kotlin/Long // com.ditchoom.testkit.trace/TraceBudget.component2|component2(){}[0]
     final fun component3(): kotlin/Int // com.ditchoom.testkit.trace/TraceBudget.component3|component3(){}[0]
-    final fun copy(kotlin/Long = ..., kotlin/Long = ..., kotlin/Int = ...): com.ditchoom.testkit.trace/TraceBudget // com.ditchoom.testkit.trace/TraceBudget.copy|copy(kotlin.Long;kotlin.Long;kotlin.Int){}[0]
+    final fun copy(com.ditchoom.buffer/ByteCount = ..., kotlin/Long = ..., kotlin/Int = ...): com.ditchoom.testkit.trace/TraceBudget // com.ditchoom.testkit.trace/TraceBudget.copy|copy(com.ditchoom.buffer.ByteCount;kotlin.Long;kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.trace/TraceBudget.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.testkit.trace/TraceBudget.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.testkit.trace/TraceBudget.toString|toString(){}[0]
-    final fun withMegabytes(kotlin/Long): com.ditchoom.testkit.trace/TraceBudget // com.ditchoom.testkit.trace/TraceBudget.withMegabytes|withMegabytes(kotlin.Long){}[0]
 
     final object Companion { // com.ditchoom.testkit.trace/TraceBudget.Companion|null[0]
         final const val BYTES_PER_EXCHANGE // com.ditchoom.testkit.trace/TraceBudget.Companion.BYTES_PER_EXCHANGE|{}BYTES_PER_EXCHANGE[0]
@@ -2612,7 +2609,7 @@ open class com.ditchoom.testkit/FakeClientSocket : com.ditchoom.tcp/ClientSocket
     final fun resumeSends() // com.ditchoom.testkit/FakeClientSocket.resumeSends|resumeSends(){}[0]
     final fun sentText(): kotlin/String // com.ditchoom.testkit/FakeClientSocket.sentText|sentText(){}[0]
     final fun stallReads() // com.ditchoom.testkit/FakeClientSocket.stallReads|stallReads(){}[0]
-    final fun stallSends(kotlin/Int = ...) // com.ditchoom.testkit/FakeClientSocket.stallSends|stallSends(kotlin.Int){}[0]
+    final fun stallSends(com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.testkit/FakeClientSocket.stallSends|stallSends(com.ditchoom.buffer.ByteCount){}[0]
     open fun abort() // com.ditchoom.testkit/FakeClientSocket.abort|abort(){}[0]
     open suspend fun close() // com.ditchoom.testkit/FakeClientSocket.close|close(){}[0]
     open suspend fun localPort(): kotlin/Int // com.ditchoom.testkit/FakeClientSocket.localPort|localPort(){}[0]
@@ -2660,18 +2657,18 @@ final object com.ditchoom.testkit.echo/EchoCorruption { // com.ditchoom.testkit.
         }
 
         final class NonTextNoise : com.ditchoom.testkit.echo/EchoCorruption.Reading { // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise|null[0]
-            constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+            constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
             final val printableBytes // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.printableBytes|{}printableBytes[0]
-                final fun <get-printableBytes>(): kotlin/Int // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.printableBytes.<get-printableBytes>|<get-printableBytes>(){}[0]
+                final fun <get-printableBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.printableBytes.<get-printableBytes>|<get-printableBytes>(){}[0]
             final val summary // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.summary|{}summary[0]
                 final fun <get-summary>(): kotlin/String // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.summary.<get-summary>|<get-summary>(){}[0]
             final val totalBytes // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.totalBytes|{}totalBytes[0]
-                final fun <get-totalBytes>(): kotlin/Int // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.totalBytes.<get-totalBytes>|<get-totalBytes>(){}[0]
+                final fun <get-totalBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.totalBytes.<get-totalBytes>|<get-totalBytes>(){}[0]
 
-            final fun component1(): kotlin/Int // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.component1|component1(){}[0]
-            final fun component2(): kotlin/Int // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.component2|component2(){}[0]
-            final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.copy|copy(kotlin.Int;kotlin.Int){}[0]
+            final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.component1|component1(){}[0]
+            final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.component2|component2(){}[0]
+            final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.testkit.echo/EchoCorruption.Reading.NonTextNoise.toString|toString(){}[0]

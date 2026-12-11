@@ -65,8 +65,8 @@ public abstract interface class com/ditchoom/http/ContentOutlet {
 }
 
 public final class com/ditchoom/http/ContentTooLarge : com/ditchoom/http/HttpRejected {
-	public fun <init> (J)V
-	public final fun getAllowed ()J
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAllowed-6dmygjs ()J
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -188,10 +188,10 @@ public final class com/ditchoom/http/FieldNames {
 public final class com/ditchoom/http/HeadLimits {
 	public static final field Companion Lcom/ditchoom/http/HeadLimits$Companion;
 	public final fun getMaxFields ()I
-	public final fun getMaxHeadBytes ()I
+	public final fun getMaxHeadBytes-6dmygjs ()J
 	public fun toString ()Ljava/lang/String;
 	public final fun withMaxFields (I)Lcom/ditchoom/http/HeadLimits;
-	public final fun withMaxHeadBytes (I)Lcom/ditchoom/http/HeadLimits;
+	public final fun withMaxHeadBytes-LRkh7Os (J)Lcom/ditchoom/http/HeadLimits;
 	public final fun within (Lcom/ditchoom/sansio/Limits;)Lcom/ditchoom/http/HeadLimits;
 }
 

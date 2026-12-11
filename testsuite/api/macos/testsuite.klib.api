@@ -501,7 +501,7 @@ final class com.ditchoom.testsuite.quic/TrackingBufferFactory : com.ditchoom.buf
     final val liveCount // com.ditchoom.testsuite.quic/TrackingBufferFactory.liveCount|{}liveCount[0]
         final fun <get-liveCount>(): kotlin/Int // com.ditchoom.testsuite.quic/TrackingBufferFactory.liveCount.<get-liveCount>|<get-liveCount>(){}[0]
 
-    final fun allocate(kotlin/Int, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.testsuite.quic/TrackingBufferFactory.allocate|allocate(kotlin.Int;com.ditchoom.buffer.ByteOrder){}[0]
+    final fun allocate(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.testsuite.quic/TrackingBufferFactory.allocate|allocate(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteOrder){}[0]
     final fun assertLiveCount(kotlin/Int) // com.ditchoom.testsuite.quic/TrackingBufferFactory.assertLiveCount|assertLiveCount(kotlin.Int){}[0]
     final fun assertNoLeaks() // com.ditchoom.testsuite.quic/TrackingBufferFactory.assertNoLeaks|assertNoLeaks(){}[0]
     final fun wrap(kotlin/ByteArray, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.testsuite.quic/TrackingBufferFactory.wrap|wrap(kotlin.ByteArray;com.ditchoom.buffer.ByteOrder){}[0]

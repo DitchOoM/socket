@@ -464,7 +464,7 @@ public final class com/ditchoom/testsuite/quic/TrackingBufferFactory : com/ditch
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
 	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun allocate (ILcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public fun allocate-pBctZPI (JLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public final fun assertLiveCount (I)V
 	public final fun assertNoLeaks ()V
 	public fun decorate (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/buffer/PlatformBuffer;
