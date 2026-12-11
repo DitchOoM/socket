@@ -14,11 +14,12 @@ internal const val WRITE_EXPIRED = -1
  * when the deadline passed first (the caller ends the link, as a bounded write that blows its deadline always does). The
  * buffer's position is the sink's: the caller moves it on success.
  *
- * A link that takes the bytes at once (a send that took them all, or a copy of them) answers with no suspension, no
- * deadline armed and no allocation: [PackingWriter.writeNow]. Only a write that must wait (a full send buffer, a link another
- * write holds) waits, and only then under [deadline] (an infinite one waits with nothing armed).
+ * Inline, so the answer at once costs the caller no frame (a Kotlin/Native continuation object) of its own. A link that
+ * takes the bytes at once (a send that took them all, or a copy of them) answers with no suspension, no deadline armed and
+ * no allocation: [PackingWriter.writeNow]. Only a write that must wait (a full send buffer, a link another write holds)
+ * waits, and only then under [deadline] (an infinite one waits with nothing armed).
  */
-internal suspend fun PackingWriter.writeWithin(
+internal suspend inline fun PackingWriter.writeWithin(
     buffer: ReadBuffer,
     deadline: Duration,
 ): Int {
