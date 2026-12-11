@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.buffer.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
@@ -27,7 +28,7 @@ class LoopbackEchoInstrumentedTest {
         runBlocking {
             withTimeout(10.seconds) {
                 val server = ServerSocket.allocate()
-                val acceptedClientFlow = server.bindLoopback()
+                val acceptedClientFlow = server.bind(host = "127.0.0.1")
                 val serverDone = Mutex(locked = true)
                 val serverJob =
                     launch(Dispatchers.Default) {

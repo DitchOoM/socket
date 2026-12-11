@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
@@ -99,13 +100,13 @@ class AndroidHeapCopyTests {
     }
 
     private fun memoryOf(factory: BufferFactory): NativeBytes =
-        when (val made = NativeBytes.of(factory.allocate(MEMORY))) {
+        when (val made = NativeBytes.of(factory.allocate(MEMORY.bytes))) {
             is Addressed.Native -> made.bytes
             is Addressed.NotAddressable -> fail("$factory made memory without an address")
         }
 
     private fun sourceOf(size: Int): PlatformBuffer =
-        BufferFactory.managed().allocate(size).apply {
+        BufferFactory.managed().allocate(size.bytes).apply {
             for (i in 0 until size) writeByte(i.toByte())
             resetForRead()
             position(FROM)

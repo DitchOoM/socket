@@ -22,7 +22,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.network.CellularStandby
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.installAndroidApplicationContext
@@ -226,7 +230,7 @@ class DeviceHandoffProbe {
         // [TraceBudget]) and is shared by every lane; -e probeTraceBudgetMb overrides the ceiling for a
         // run that wants a different one.
         val derived = TraceBudget.forWalk(minutes, echoIntervalMs.milliseconds, lanes = targets.lanes.size)
-        val budget = arg("probeTraceBudgetMb", "").let { if (it.isEmpty()) derived else derived.withMegabytes(it.toLong()) }
+        val budget = arg("probeTraceBudgetMb", "").let { if (it.isEmpty()) derived else derived.copy(bytes = it.toLong().MiB) }
 
         // Frame-level evidence, off by default: quiche's own record, a run of .sqlog segments per
         // connection in the app's external files dir where `adb pull` can reach it, named by the same
@@ -235,7 +239,7 @@ class DeviceHandoffProbe {
         // once the trace's budget is set aside: a full disk would drop qlog writes silently, and this log
         // with them. Every drop is a line of the lane that made it. Off by default because it is an
         // instrument, not a feature.
-        val diskFreeAtStart = DiskFree.ofReading(dir.usableSpace)
+        val diskFreeAtStart = DiskFree.ofReading(dir.usableSpace.bytes)
         val qlog =
             if (arg("probeQlog", "").isNotEmpty()) {
                 val qlogDir = File(dir, "qlog").also { it.mkdirs() }
@@ -315,7 +319,7 @@ class DeviceHandoffProbe {
         val traceDir = File(dir, "traces")
         traceDir.mkdirs()
         val traceFiles =
-            WalkTraceFiles(traceDir, qlog, keyLog, targets.lanes, budget.bytes) { spent ->
+            WalkTraceFiles(traceDir, qlog, keyLog, targets.lanes, budget.bytes.inWholeBytes) { spent ->
                 emit(
                     "TRACE-BUDGET-SPENT bytes=$spent — trace capture stopped; the walk continues but is no " +
                         "longer replayable past this point. Raise -e probeTraceBudgetMb for the next run.",
@@ -493,9 +497,13 @@ class DeviceHandoffProbe {
                                                 is EchoLoopEvent.Read -> status.onRead(lane, event.read)
                                                 is EchoLoopEvent.IntegrityBroken -> status.onBroken(lane, event.atByte)
                                                 is EchoLoopEvent.Progress -> probe.watch.progressed(event.exchanges)
-                                                is EchoLoopEvent.WriteTimedOut -> status.onWriteTimeout(lane, event.owedBytes)
+                                                is EchoLoopEvent.WriteTimedOut ->
+                                                    status.onWriteTimeout(
+                                                        lane,
+                                                        event.owedBytes.toIntClamped(),
+                                                    )
                                                 is EchoLoopEvent.Overdue -> status.onOverdue(lane)
-                                                is EchoLoopEvent.Failed -> status.onFailure(lane, event.owedBytes)
+                                                is EchoLoopEvent.Failed -> status.onFailure(lane, event.owedBytes.toIntClamped())
                                             }
                                         }
                                     when (val end = loop.run(until = minutes.minutes)) {
@@ -571,7 +579,7 @@ class DeviceHandoffProbe {
                         // than never. Nothing is written unless something actually moved.
                         osNet.sample(monitor.state.value)
                         watchdog.feed()
-                        val vitals = "${processMemory()} ${battery(ctx)} ${DiskFree.ofReading(dir.usableSpace).line}"
+                        val vitals = "${processMemory()} ${battery(ctx)} ${DiskFree.ofReading(dir.usableSpace.bytes).line}"
                         lanes.forEach { probe ->
                             probe.emit("HEARTBEAT attempt=${probe.watch.attempt} $vitals")
                             when (val beat = probe.watch.beat()) {
@@ -767,7 +775,7 @@ private class ProbeStatus(
         s.echoes.addAndGet(read.outcomes.size)
         s.sinceMove.addAndGet(read.outcomes.size)
         s.late.addAndGet(read.outcomes.count { it is EchoOutcome.Late })
-        s.pending.set(read.owedBytes)
+        s.pending.set(read.owedBytes.toIntClamped())
         post()
     }
 
@@ -1142,7 +1150,7 @@ private class QuicEchoStream(
     ): EchoWrite {
         // The write copies what it is given, so this one IS ours to free — and on a multi-hour walk a
         // 10-byte-per-round leak is still a leak.
-        val out = factory.allocate(payload.length)
+        val out = factory.allocate(payload.length.bytes)
         try {
             out.writeString(payload)
             out.resetForRead()

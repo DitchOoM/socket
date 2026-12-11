@@ -1,6 +1,9 @@
 package com.ditchoom.quic.quiche
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
@@ -98,7 +101,7 @@ class AndroidQuicConnectivityTests {
                 connectQuicOnCore(peer(), testQuicOptions, TransportConfig.Default, 10.seconds) { connection ->
                     connection
                         .openStream { (send, receive) ->
-                            val out = connection.bufferFactory.allocate(5)
+                            val out = connection.bufferFactory.allocate(5.bytes)
                             try {
                                 out.writeString("hello")
                                 out.resetForRead()

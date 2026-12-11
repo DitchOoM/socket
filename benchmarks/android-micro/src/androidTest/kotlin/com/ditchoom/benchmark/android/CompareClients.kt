@@ -10,6 +10,7 @@ package com.ditchoom.benchmark.android
 import android.content.Context
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
@@ -115,7 +116,7 @@ internal class CompareTarget(
             } else {
                 TransportConfig.Default.withIo(IoTuning.Default.withNoDelay()).withNameResolution(resolution())
             }
-        return readBufferSize?.let { base.withIo(base.io.withReadBufferSize(it)) } ?: base
+        return readBufferSize?.let { base.withIo(base.io.withReadBufferSize(it.bytes)) } ?: base
     }
 
     companion object {

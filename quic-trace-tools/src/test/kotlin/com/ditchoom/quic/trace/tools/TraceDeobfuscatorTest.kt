@@ -1,5 +1,6 @@
 package com.ditchoom.quic.trace.tools
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkState
 import com.ditchoom.transport.trace.TraceDirection
 import com.ditchoom.transport.trace.TraceEvent
@@ -27,7 +28,7 @@ class TraceDeobfuscatorTest {
 
     @Test
     fun non_class_events_pass_through_untouched() {
-        val dgram = TraceEvent.DgramOut(3L.nanoseconds, 3, null, "aabbcc")
+        val dgram = TraceEvent.DgramOut(3L.nanoseconds, 3.bytes, null, "aabbcc")
         assertEquals(dgram, prefixing.deobfuscate(dgram))
         val net = TraceEvent.Net(4L.nanoseconds, NetworkState.Offline)
         assertEquals(net, prefixing.deobfuscate(net))
@@ -38,8 +39,8 @@ class TraceDeobfuscatorTest {
         val trace =
             listOf(
                 TraceEvent.State(0L.nanoseconds, "a.b.c", "h3").toString(),
-                TraceEvent.DgramOut(1L.nanoseconds, 2, null, "beef").toString(),
-                TraceEvent.DgramOverwritten(1L.nanoseconds, TraceDirection.In, 1200, null).toString(),
+                TraceEvent.DgramOut(1L.nanoseconds, 2.bytes, null, "beef").toString(),
+                TraceEvent.DgramOverwritten(1L.nanoseconds, TraceDirection.In, 1200.bytes, null).toString(),
                 TraceEvent.Op(1L.nanoseconds, "PARKED", "Read", 3, 0L, "Bound", 10L).toString(),
                 TraceEvent.Error(2L.nanoseconds, "x.y.Z", "boom").toString(),
             )
@@ -47,8 +48,8 @@ class TraceDeobfuscatorTest {
         assertEquals(
             listOf(
                 TraceEvent.State(0L.nanoseconds, "orig.a.b.c", "h3").toString(),
-                TraceEvent.DgramOut(1L.nanoseconds, 2, null, "beef").toString(),
-                TraceEvent.DgramOverwritten(1L.nanoseconds, TraceDirection.In, 1200, null).toString(),
+                TraceEvent.DgramOut(1L.nanoseconds, 2.bytes, null, "beef").toString(),
+                TraceEvent.DgramOverwritten(1L.nanoseconds, TraceDirection.In, 1200.bytes, null).toString(),
                 TraceEvent.Op(1L.nanoseconds, "PARKED", "Read", 3, 0L, "Bound", 10L).toString(),
                 TraceEvent.Error(2L.nanoseconds, "orig.x.y.Z", "boom").toString(),
             ),

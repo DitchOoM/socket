@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.unwrapFully
 import org.junit.Assert.assertArrayEquals
@@ -31,7 +32,7 @@ import java.nio.ByteBuffer
 class CompactCompatAndroidTest {
     // Mirrors JvmTlsHandler.allocateBuffer: the deterministic factory → array-less DirectByteBuffer on ART.
     private fun deterministicDirect(capacity: Int): ByteBuffer =
-        (BufferFactory.deterministic().allocate(capacity).unwrapFully() as BaseJvmBuffer).byteBuffer
+        (BufferFactory.deterministic().allocate(capacity.bytes).unwrapFully() as BaseJvmBuffer).byteBuffer
 
     private fun seed(
         bb: ByteBuffer,

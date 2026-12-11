@@ -4,6 +4,7 @@ package com.ditchoom.benchmark.android
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -25,6 +26,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.QuicheBinding
 import com.ditchoom.quic.quiche.loadedQuicheBinding
 import com.ditchoom.quic.send
@@ -114,9 +116,9 @@ internal class AndroidQuicLoopback : AutoCloseable {
                 .withMigration(MigrationPolicy.Forbidden)
                 .withFlowControl(
                     FlowControl(
-                        initialMaxData = 64L * 1024 * 1024,
-                        initialMaxStreamDataBidiLocal = 16L * 1024 * 1024,
-                        initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
+                        initialMaxData = (64L * 1024 * 1024).bytes,
+                        initialMaxStreamDataBidiLocal = (16L * 1024 * 1024).bytes,
+                        initialMaxStreamDataBidiRemote = (16L * 1024 * 1024).bytes,
                     ),
                 ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
 

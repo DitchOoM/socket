@@ -6,7 +6,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
 import com.ditchoom.outcome.Failure
@@ -360,7 +363,7 @@ object IosHandoffProbe {
                 lane.label to QlogDirectory(qlogDir(), laneBudget) { event -> laneEmit(event.line) }
             }
         val traceFiles =
-            WalkTraceFiles(traceDir(), qlog, keysDir(), targets.lanes, budget.bytes) { spent ->
+            WalkTraceFiles(traceDir(), qlog, keysDir(), targets.lanes, budget.bytes.inWholeBytes) { spent ->
                 log.emit(
                     "TRACE-BUDGET-SPENT bytes=$spent — trace capture stopped; the walk continues but is no " +
                         "longer replayable past this point.",
@@ -960,7 +963,7 @@ private const val HEARTBEAT_INTERVAL_MS = 60_000L
 private fun diskFree(): DiskFree {
     val documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).first() as String
     val free = NSFileManager.defaultManager.attributesOfFileSystemForPath(documents, null)?.get(NSFileSystemFreeSize) as? NSNumber
-    return if (free == null) DiskFree.Unknown else DiskFree.ofReading(free.longLongValue)
+    return if (free == null) DiskFree.Unknown else DiskFree.ofReading(free.longLongValue.bytes)
 }
 
 /** Why a connect that never completed its handshake failed; no usable route is named, anything else by its type. */
@@ -1007,7 +1010,7 @@ private class QuicEchoStream(
     ): EchoWrite {
         // The write copies what it is given, so this one IS ours to free — and on a multi-hour walk a
         // 10-byte-per-round leak is still a leak.
-        val out = factory.allocate(payload.length)
+        val out = factory.allocate(payload.length.bytes)
         try {
             out.writeText(payload, Utf8.Strict)
             out.resetForRead()

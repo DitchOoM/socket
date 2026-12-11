@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
@@ -126,7 +127,7 @@ class CoreRemoteLoad {
                 thread(name = "load-app-$i") {
                     recordedBlocking {
                         val factory = BufferFactory.network()
-                        val request = factory.allocate(64)
+                        val request = factory.allocate(64.bytes)
                         while (true) {
                             val t0 = System.nanoTime()
                             if (t0 >= end) break
@@ -198,9 +199,9 @@ class CoreRemoteLoad {
                 migration = MigrationPolicy.Forbidden,
                 flowControl =
                     FlowControl(
-                        initialMaxData = 64L * 1024 * 1024,
-                        initialMaxStreamDataBidiLocal = 16L * 1024 * 1024,
-                        initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
+                        initialMaxData = (64L * 1024 * 1024).bytes,
+                        initialMaxStreamDataBidiLocal = (16L * 1024 * 1024).bytes,
+                        initialMaxStreamDataBidiRemote = (16L * 1024 * 1024).bytes,
                     ),
                 incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
             )

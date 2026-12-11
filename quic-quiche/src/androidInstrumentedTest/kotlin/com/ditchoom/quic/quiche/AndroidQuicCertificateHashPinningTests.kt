@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.testsuite.quic.QuicCertificateHashPinningTestSuite
@@ -31,7 +32,7 @@ class AndroidQuicCertificateHashPinningTests : QuicCertificateHashPinningTestSui
         val cf = CertificateFactory.getInstance("X.509")
         val cert = File(AndroidTestCerts.path("$name.crt")).inputStream().use { cf.generateCertificate(it) }
         val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded) // ByteArray — test code
-        val buf = BufferFactory.Default.allocate(digest.size)
+        val buf = BufferFactory.Default.allocate(digest.size.bytes)
         digest.forEach { buf.writeByte(it) }
         buf.resetForRead()
         return CertificateHash(buf)
