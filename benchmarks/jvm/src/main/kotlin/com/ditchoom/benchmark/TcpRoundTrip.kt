@@ -1,5 +1,6 @@
 package com.ditchoom.benchmark
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -66,7 +67,7 @@ open class TcpRoundTrip {
             serverScope.launch { server.serve { echo(this) } }
             client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         }
-        request = BufferFactory.Default.allocate(size)
+        request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()
     }

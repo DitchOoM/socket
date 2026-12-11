@@ -2,6 +2,7 @@
 
 package com.ditchoom.benchmark
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -131,9 +132,9 @@ internal class QuicLoopback : AutoCloseable {
                 .withMigration(MigrationPolicy.Forbidden)
                 .withFlowControl(
                     FlowControl(
-                        initialMaxData = 64L * 1024 * 1024,
-                        initialMaxStreamDataBidiLocal = 16L * 1024 * 1024,
-                        initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
+                        initialMaxData = (64L * 1024 * 1024).bytes,
+                        initialMaxStreamDataBidiLocal = (16L * 1024 * 1024).bytes,
+                        initialMaxStreamDataBidiRemote = (16L * 1024 * 1024).bytes,
                     ),
                 ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
 

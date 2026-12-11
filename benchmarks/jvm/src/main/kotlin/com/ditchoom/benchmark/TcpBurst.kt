@@ -1,5 +1,6 @@
 package com.ditchoom.benchmark
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -62,7 +63,7 @@ open class TcpBurst {
         }
         messages =
             Array(WRITERS * PER_WRITER) {
-                BufferFactory.Default.allocate(size).also { b ->
+                BufferFactory.Default.allocate(size.bytes).also { b ->
                     repeat(size) { b.writeByte(7) }
                     b.resetForRead()
                 }
