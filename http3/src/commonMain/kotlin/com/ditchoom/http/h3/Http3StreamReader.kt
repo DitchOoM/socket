@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
@@ -90,7 +91,7 @@ internal class Http3StreamReader(
                                 when (val got = stream.reading { stream.readNextKeeping(ReadAtLeast.Any, timeout) }) {
                                     is ReadBuffer -> got
                                     ScopedRead.End.PeerFinished ->
-                                        fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(at.seen.toTruncatedCount())))
+                                        fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(at.seen.bytes)))
                                     // What the connection held for the stream is lent a piece at a time: none is kept inside a payload.
                                     is ScopedRead.End.ConnectionEnded ->
                                         fail(Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(got.end)))
@@ -263,7 +264,7 @@ internal class Http3StreamReader(
             is ScopedRead.End.PeerReset -> fail(Http3StreamException(Http3Violation.StreamResetByPeer(why.code.value)))
             is ScopedRead.Broken -> fail(Http3StreamException(violationOf(why.failure)))
             ScopedRead.DeadlinePassed -> throw stream.readDeadlinePassed(timeout)
-            ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(0)))
+            ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(0.bytes)))
             is ScopedRead.End.ConnectionEnded -> fail(Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(why.end)))
         }
 
@@ -485,7 +486,7 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
         }
         if (headerBytes + length > MAX_RECEIVED_FRAME_BYTES) {
             return FrameStart.Refused(
-                Http3StreamException(Http3Violation.FrameOverReadBound(headerBytes + length, MAX_RECEIVED_FRAME_BYTES)),
+                Http3StreamException(Http3Violation.FrameOverReadBound((headerBytes + length).bytes, MAX_RECEIVED_FRAME_BYTES.bytes)),
             )
         }
         return try {
@@ -524,8 +525,8 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
 /** What a receive that broke a frame's rule means to HTTP/3. */
 private fun violationOf(failure: QuicFrameFailure): Http3Violation =
     when (failure) {
-        is QuicFrameFailure.Truncated -> Http3Violation.FrameTruncatedAtEnd(failure.heldBytes.toTruncatedCount())
-        is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes.toInt())
+        is QuicFrameFailure.Truncated -> Http3Violation.FrameTruncatedAtEnd(failure.heldBytes)
+        is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes)
         is QuicFrameFailure.Rejected ->
             (failure.rejection as? Http3StreamException)?.violation
                 ?: Http3Violation.MalformedFrame(failure.rejection)
@@ -533,7 +534,6 @@ private fun violationOf(failure: QuicFrameFailure): Http3Violation =
         is QuicFrameFailure.Unsized, QuicFrameFailure.Unframed, is QuicFrameFailure.BoundOutOfRange -> Http3Violation.MalformedFrame()
     }
 
-private fun Long.toTruncatedCount(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
 private fun lengthOutOfRange(
     position: Int,

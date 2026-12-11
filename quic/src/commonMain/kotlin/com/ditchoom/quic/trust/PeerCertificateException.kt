@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.trust
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.quic.KeyMaterialPart
 import kotlin.time.Instant
 
@@ -33,7 +34,7 @@ sealed interface PeerCertificateFailure {
     /** The backend wrote [part] in the wrong shape ([actualBytes] bytes; see [KeyMaterialPart.expected]). */
     data class MalformedKeyMaterial(
         val part: KeyMaterialPart,
-        val actualBytes: Int,
+        val actualBytes: ByteCount,
     ) : PeerCertificateFailure {
         override val description get() = "Backend wrote a $actualBytes-byte ${part.name}, expected ${part.expected}"
     }

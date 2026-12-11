@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
@@ -47,13 +48,13 @@ internal fun heldFrame(
         declared = { total ->
             when {
                 total < 1 -> HeldFrame.Refused(QuicFrameFailure.Unframed)
-                total > bound -> HeldFrame.Refused(QuicFrameFailure.Oversized(total, bound.toLong()))
+                total > bound -> HeldFrame.Refused(QuicFrameFailure.Oversized(total.bytes, bound.toLong().bytes))
                 total > held -> HeldFrame.Partial(total.toInt())
                 else -> HeldFrame.Whole(total.toInt())
             }
         },
         needsMoreData = {
-            if (held >= bound) HeldFrame.Refused(QuicFrameFailure.Unsized(bound.toLong())) else HeldFrame.Partial(held + 1)
+            if (held >= bound) HeldFrame.Refused(QuicFrameFailure.Unsized(bound.toLong().bytes)) else HeldFrame.Partial(held + 1)
         },
         unframed = { HeldFrame.Refused(QuicFrameFailure.Unframed) },
     )
@@ -105,7 +106,7 @@ internal fun frameless(
     held: Int,
 ): ScopedRead.NoData =
     when (why) {
-        is ScopedRead.End.PeerFinished -> if (held > 0) ScopedRead.Broken(QuicFrameFailure.Truncated(held.toLong())) else why
+        is ScopedRead.End.PeerFinished -> if (held > 0) ScopedRead.Broken(QuicFrameFailure.Truncated(held.toLong().bytes)) else why
         is ScopedRead.End.PeerReset, is ScopedRead.End.ConnectionEnded, is ScopedRead.DeadlinePassed, is ScopedRead.Broken -> why
     }
 

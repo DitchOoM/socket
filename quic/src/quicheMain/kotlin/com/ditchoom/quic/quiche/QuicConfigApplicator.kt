@@ -171,18 +171,18 @@ internal fun applyQuicOptions(
     calls.setMaxIdleTimeout(quicheIdleTimeoutMillis(options.idleTimeout))
     calls.setMaxRecvUdpPayloadSize(
         when (ceiling) {
-            is ReceiveCeiling.OfOptions -> options.maxUdpPayloadSize.toLong()
+            is ReceiveCeiling.OfOptions -> options.maxUdpPayloadSize.inWholeBytes
             is ReceiveCeiling.OfPath -> ceiling.payload.toLong()
         },
     )
-    calls.setMaxSendUdpPayloadSize(options.maxUdpPayloadSize.toLong())
+    calls.setMaxSendUdpPayloadSize(options.maxUdpPayloadSize.inWholeBytes)
 
     // Flow control
     val fc = options.flowControl
-    calls.setInitialMaxData(fc.initialMaxData)
-    calls.setInitialMaxStreamDataBidiLocal(fc.initialMaxStreamDataBidiLocal)
-    calls.setInitialMaxStreamDataBidiRemote(fc.initialMaxStreamDataBidiRemote)
-    calls.setInitialMaxStreamDataUni(fc.initialMaxStreamDataUni)
+    calls.setInitialMaxData(fc.initialMaxData.inWholeBytes)
+    calls.setInitialMaxStreamDataBidiLocal(fc.initialMaxStreamDataBidiLocal.inWholeBytes)
+    calls.setInitialMaxStreamDataBidiRemote(fc.initialMaxStreamDataBidiRemote.inWholeBytes)
+    calls.setInitialMaxStreamDataUni(fc.initialMaxStreamDataUni.inWholeBytes)
     when (val incoming = options.incomingStreams) {
         is IncomingStreams.Refuse -> {
             calls.setInitialMaxStreamsBidi(0L)
@@ -198,8 +198,8 @@ internal fun applyQuicOptions(
             calls.setInitialMaxStreamsUni(QuicStreamLimit.Default.streams.toLong())
         }
     }
-    calls.setMaxConnectionWindow(fc.maxConnectionWindow)
-    calls.setMaxStreamWindow(fc.maxStreamWindow)
+    calls.setMaxConnectionWindow(fc.maxConnectionWindow.inWholeBytes)
+    calls.setMaxStreamWindow(fc.maxStreamWindow.inWholeBytes)
 
     // RFC 9000 §18.2. An exhaustive `when`, not a boolean read: the wire parameter and the reactor are
     // now one decision, so a new MigrationPolicy case cannot be added without answering here what it

@@ -66,10 +66,10 @@ abstract class QuicLargePayloadTestSuite {
             .withIdleTimeout(IdleTimeout.After(30.seconds))
             .withFlowControl(
                 FlowControl(
-                    initialMaxData = CONN_WINDOW,
-                    initialMaxStreamDataBidiLocal = STREAM_WINDOW,
-                    initialMaxStreamDataBidiRemote = STREAM_WINDOW,
-                    initialMaxStreamDataUni = STREAM_WINDOW,
+                    initialMaxData = CONN_WINDOW.bytes,
+                    initialMaxStreamDataBidiLocal = STREAM_WINDOW.bytes,
+                    initialMaxStreamDataBidiRemote = STREAM_WINDOW.bytes,
+                    initialMaxStreamDataUni = STREAM_WINDOW.bytes,
                 ),
             ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(64u)))
 

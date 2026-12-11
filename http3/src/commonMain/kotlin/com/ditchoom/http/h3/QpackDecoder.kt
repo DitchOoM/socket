@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.pool.BufferPool
@@ -126,7 +127,7 @@ public class QpackDecoder(
                 }
             QpackSectionRead.Fields(fields, requiredInsertCount)
         } catch (e: FieldSectionOverrun) {
-            QpackSectionRead.TooLarge(Http3Fault.FieldSectionTooLarge(maxFieldSectionSize), requiredInsertCount)
+            QpackSectionRead.TooLarge(Http3Fault.FieldSectionTooLarge(maxFieldSectionSize.bytes), requiredInsertCount)
         } catch (e: Throwable) {
             if (!isMalformedInput(e)) throw e // our own bug, not the peer's section
             throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
@@ -251,7 +252,7 @@ public class QpackDecoder(
     ) {
         if (table.insert(name, value) == null) {
             throw Http3StreamException(
-                Http3Violation.QpackInsertExceedsCapacity(qpackEntrySize(name, value), table.capacity),
+                Http3Violation.QpackInsertExceedsCapacity((qpackEntrySize(name, value)).bytes, table.capacity.bytes),
             )
         }
     }

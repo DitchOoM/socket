@@ -144,7 +144,7 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
         try {
             decodeBounded(buffer, DecodeContext.Empty.with(QpackScratchPoolKey, scratchPool), limit)
         } catch (e: FieldSectionOverrun) {
-            throw Http3StreamException(Http3Fault.FieldSectionTooLarge(limit))
+            throw Http3StreamException(Http3Fault.FieldSectionTooLarge(limit.bytes))
         } catch (e: DecodeException) {
             throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
         }

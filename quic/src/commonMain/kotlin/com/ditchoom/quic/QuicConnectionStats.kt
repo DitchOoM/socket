@@ -1,5 +1,6 @@
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.ByteCount
 import kotlin.time.Duration
 
 /** What one statistics read of a connection answered. */
@@ -93,8 +94,8 @@ sealed interface QuicActivePathStats {
         val minRtt: Duration,
         val maxRtt: Duration,
         val rttVariance: Duration,
-        val congestionWindowBytes: Long,
-        val pathMtuBytes: Long,
+        val congestionWindowBytes: ByteCount,
+        val pathMtuBytes: ByteCount,
         val deliveryRateBytesPerSecond: Long,
         /** Probe timeouts that fired on this path. */
         val probeTimeouts: Long,

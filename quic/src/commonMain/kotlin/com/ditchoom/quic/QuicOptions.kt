@@ -1,5 +1,7 @@
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.trace.QuicTraceCapture
@@ -229,7 +231,7 @@ class QuicOptions internal constructor(
      * discovers its path's MTU: where the path's interface carries more than an Ethernet frame (a LAN with jumbo frames,
      * loopback), it advertises and probes for that interface's MTU less the IP and UDP headers instead, up to 9000.
      */
-    val maxUdpPayloadSize: Int = 1350,
+    val maxUdpPayloadSize: ByteCount = 1350.bytes,
     /** The congestion window a connection starts with. */
     val initialCongestionWindow: InitialCongestionWindow = InitialCongestionWindow.EngineDefault,
     /**
@@ -434,7 +436,7 @@ class QuicOptions internal constructor(
         streamReadPolicy: Deadline = this.streamReadPolicy,
         streamOpenPolicy: StreamOpenPolicy = this.streamOpenPolicy,
         closeLinger: QuicCloseLinger = this.closeLinger,
-        maxUdpPayloadSize: Int = this.maxUdpPayloadSize,
+        maxUdpPayloadSize: ByteCount = this.maxUdpPayloadSize,
         initialCongestionWindow: InitialCongestionWindow = this.initialCongestionWindow,
         migration: MigrationPolicy = this.migration,
         networkMonitor: NetworkMonitorSource = this.networkMonitor,
@@ -520,7 +522,7 @@ class QuicOptions internal constructor(
     fun withCloseLinger(closeLinger: QuicCloseLinger): QuicOptions = copy(closeLinger = closeLinger)
 
     /** This value with [maxUdpPayloadSize]. */
-    fun withMaxUdpPayloadSize(maxUdpPayloadSize: Int): QuicOptions = copy(maxUdpPayloadSize = maxUdpPayloadSize)
+    fun withMaxUdpPayloadSize(maxUdpPayloadSize: ByteCount): QuicOptions = copy(maxUdpPayloadSize = maxUdpPayloadSize)
 
     /** This value with [initialCongestionWindow]. */
     fun withInitialCongestionWindow(initialCongestionWindow: InitialCongestionWindow): QuicOptions =

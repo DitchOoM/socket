@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
@@ -227,7 +228,7 @@ class WebTransportSendStream internal constructor(
     ): StreamWrite {
         val whole = quic.writeValue(bytes, SizedHeaderFirst(owed, Bytes), end, policy)
         if (whole !is NeverThis.TooLarge) return whole
-        val piece = whole.maxBytes - owed.bytes
+        val piece = whole.maxBytes.toIntOrThrow() - owed.bytes
         val first = quic.writeValue(bytes, SizedHeaderFirst(owed, BytesPiece(piece)), SendEnd.More, policy)
         if (first !== StreamWrite.Written) return first
         header.store(HeaderDue.Clear)

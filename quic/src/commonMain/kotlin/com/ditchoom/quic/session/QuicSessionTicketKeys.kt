@@ -43,7 +43,7 @@ sealed interface QuicSessionTicketKeys {
             /** A key holding a private copy of [material], which is left unconsumed. */
             operator fun invoke(material: ReadBuffer): Shared {
                 val source = material.slice()
-                if (source.remaining() != KEY_BYTES) throw InvalidSessionTicketKeyException(source.remaining())
+                if (source.remaining() != KEY_BYTES) throw InvalidSessionTicketKeyException(source.remaining().bytes)
                 return Shared(
                     BufferFactory.managed().allocate(KEY_BYTES.bytes).also {
                         it.write(source)

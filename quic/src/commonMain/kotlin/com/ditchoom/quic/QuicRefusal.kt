@@ -1,5 +1,6 @@
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.transport.ApplicationProtocol
@@ -20,8 +21,8 @@ sealed interface QuicRefusal {
              * endpoint accepts packets too small to hold a handshake.
              */
             data class TooSmall(
-                val requested: Int,
-                val smallest: Int,
+                val requested: ByteCount,
+                val smallest: ByteCount,
             ) : MaxUdpPayload
 
             /**
@@ -29,8 +30,8 @@ sealed interface QuicRefusal {
              * accepted, and they would arrive truncated.
              */
             data class TooLarge(
-                val requested: Int,
-                val largest: Int,
+                val requested: ByteCount,
+                val largest: ByteCount,
             ) : MaxUdpPayload
         }
 

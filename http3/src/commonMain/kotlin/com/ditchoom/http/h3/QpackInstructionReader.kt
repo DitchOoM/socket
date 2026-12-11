@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
@@ -46,8 +47,8 @@ internal class QpackInstructionReader<T> private constructor(
     private fun broken(failure: QuicFrameFailure): Http3Violation =
         when (failure) {
             is QuicFrameFailure.Truncated -> Http3Violation.QpackInstructionTruncated(qpackStream)
-            is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes.toInt())
-            is QuicFrameFailure.Unsized -> Http3Violation.FrameOverReadBound(failure.capBytes, failure.capBytes.toInt())
+            is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes)
+            is QuicFrameFailure.Unsized -> Http3Violation.FrameOverReadBound(failure.capBytes, failure.capBytes)
             // An instruction over the read bound, the buffer layer's DecodeException, or a platform-specific buffer or
             // decoding error, all from the wire.
             is QuicFrameFailure.Rejected ->

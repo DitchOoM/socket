@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.BufferPool
@@ -102,7 +103,7 @@ internal class ConnectStreamReader(
                 when (val failure = why.failure) {
                     // The peer's FIN inside a frame's head.
                     is QuicFrameFailure.Truncated ->
-                        violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(failure.heldBytes.toInt())))
+                        violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(failure.heldBytes)))
                     is QuicFrameFailure.Oversized, is QuicFrameFailure.Unsized, is QuicFrameFailure.Rejected, QuicFrameFailure.Unframed,
                     is QuicFrameFailure.BoundOutOfRange,
                     ->
@@ -122,7 +123,7 @@ internal class ConnectStreamReader(
             }
         if (inFrame > 0) {
             val seen = inFrame.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            return violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(seen)))
+            return violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(seen.bytes)))
         }
         val inCapsule =
             when (val at = capsule) {

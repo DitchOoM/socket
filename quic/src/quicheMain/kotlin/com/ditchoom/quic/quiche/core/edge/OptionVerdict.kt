@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.DatagramMaxAge
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramOverflow
@@ -163,10 +165,10 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
 internal const val MIN_UDP_PAYLOAD = 1200
 
 /** A payload within [MIN_UDP_PAYLOAD] and the [MAX_DATAGRAM] the core's receive buffers hold; outside it, a refusal. */
-private fun payloadVerdict(maxUdpPayloadSize: Int): OptionVerdict =
+private fun payloadVerdict(maxUdpPayloadSize: ByteCount): OptionVerdict =
     when {
-        maxUdpPayloadSize < MIN_UDP_PAYLOAD -> refused(QuicRefusal.Option.MaxUdpPayload.TooSmall(maxUdpPayloadSize, MIN_UDP_PAYLOAD))
-        maxUdpPayloadSize > MAX_DATAGRAM -> refused(QuicRefusal.Option.MaxUdpPayload.TooLarge(maxUdpPayloadSize, MAX_DATAGRAM))
+        maxUdpPayloadSize < MIN_UDP_PAYLOAD.bytes -> refused(QuicRefusal.Option.MaxUdpPayload.TooSmall(maxUdpPayloadSize, MIN_UDP_PAYLOAD.bytes))
+        maxUdpPayloadSize > MAX_DATAGRAM.bytes -> refused(QuicRefusal.Option.MaxUdpPayload.TooLarge(maxUdpPayloadSize, MAX_DATAGRAM.bytes))
         else -> OptionVerdict.Honoured
     }
 

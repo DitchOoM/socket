@@ -92,7 +92,7 @@ internal class CoreDatagramChannel(
     override fun send(payload: ReadBuffer): DatagramSend =
         opened { out, max ->
             val length = payload.remaining()
-            if (length > max) return@opened NeverThis.TooLarge(length, max)
+            if (length > max) return@opened NeverThis.TooLarge(length.bytes, max.bytes)
             answer(out, out.queue.offer(payload, length, queuing), max)
         }
 
@@ -101,7 +101,7 @@ internal class CoreDatagramChannel(
         encoder: Encoder<T>,
     ): DatagramSend =
         opened { out, max ->
-            encoder.stated(value).fold({ bytes -> if (bytes > max) return@opened NeverThis.TooLarge(bytes, max) }, {})
+            encoder.stated(value).fold({ bytes -> if (bytes > max) return@opened NeverThis.TooLarge(bytes.bytes, max.bytes) }, {})
             answer(out, out.queue.offer(value, encoder, max, queuing), max)
         }
 
@@ -132,7 +132,7 @@ internal class CoreDatagramChannel(
     ): DatagramSend =
         when (offered) {
             is Offered.Queued -> DatagramSend.Sent
-            is Offered.TooLarge -> NeverThis.TooLarge(offered.needed, max)
+            is Offered.TooLarge -> NeverThis.TooLarge(offered.needed.bytes, max.bytes)
             is Offered.Full -> {
                 conn.counts.datagramRefusedQueueFull()
                 full
@@ -177,7 +177,7 @@ internal class CoreDatagramChannel(
         when (val sent = send(payload)) {
             is DatagramSend.Sent -> Unit
             is NotNow.QueueFull -> refused(QuicDatagramRefused(DatagramRefusal.QueueFull))
-            is NeverThis.TooLarge -> refused(QuicDatagramTooLarge(payload.remaining(), sent.maxBytes))
+            is NeverThis.TooLarge -> refused(QuicDatagramTooLarge(payload.remaining(), sent.maxBytes.toIntClamped()))
             is Gone.NotNegotiated -> refused(QuicDatagramRefused(DatagramRefusal.NotNegotiated))
             is Gone.ConnectionEnded ->
                 when (val life = conn.life()) {

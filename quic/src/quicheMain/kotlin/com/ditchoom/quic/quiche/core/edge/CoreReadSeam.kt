@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Decoder
@@ -48,7 +49,7 @@ internal class CoreReadSeam(
     ): NextFrame<T> {
         val bound = maxFrameBytes.toIntClamped()
         if (bound !in 1..ReadWant.FRAME_MAX_BYTES) {
-            return broke(QuicFrameFailure.BoundOutOfRange(maxFrameBytes.inWholeBytes, ReadWant.FRAME_MAX_BYTES.toLong()))
+            return broke(QuicFrameFailure.BoundOutOfRange(maxFrameBytes.inWholeBytes.bytes, ReadWant.FRAME_MAX_BYTES.toLong().bytes))
         }
         var want = ReadWant.frame(1)
         var held = 0

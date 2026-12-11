@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferUnderflowException
 import com.ditchoom.buffer.MalformedTextException
 import com.ditchoom.buffer.codec.DecodeException
@@ -41,8 +42,8 @@ public sealed interface Http3Violation {
 
     /** A frame of [declaredBytes], more than the [boundBytes] a frame is received in (RFC 9114 §10.5). */
     public data class FrameOverReadBound(
-        val declaredBytes: Long,
-        val boundBytes: Int,
+        val declaredBytes: ByteCount,
+        val boundBytes: ByteCount,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.EXCESSIVE_LOAD
 
@@ -51,7 +52,7 @@ public sealed interface Http3Violation {
 
     /** The stream ended mid-frame, leaving [trailingBytes] that don't form a whole frame. */
     public data class FrameTruncatedAtEnd(
-        val trailingBytes: Int,
+        val trailingBytes: ByteCount,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.FRAME_ERROR
 
@@ -358,8 +359,8 @@ public sealed interface Http3Violation {
 
     /** An inserted entry's size exceeded the dynamic table capacity. */
     public data class QpackInsertExceedsCapacity(
-        val entrySize: Long,
-        val capacity: Long,
+        val entrySize: ByteCount,
+        val capacity: ByteCount,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.QPACK_ENCODER_STREAM_ERROR
 

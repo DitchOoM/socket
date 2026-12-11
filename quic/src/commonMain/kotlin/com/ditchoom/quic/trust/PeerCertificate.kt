@@ -346,7 +346,7 @@ private fun generatePeerCertificate(
 private fun malformed(
     part: KeyMaterialPart,
     written: ReadBuffer,
-): Nothing = throw PeerCertificateException(PeerCertificateFailure.MalformedKeyMaterial(part, written.remaining()))
+): Nothing = throw PeerCertificateException(PeerCertificateFailure.MalformedKeyMaterial(part, written.remaining().bytes))
 
 /** RFC 5208 PKCS#8 `PrivateKeyInfo` wrapping an RFC 5915 `ECPrivateKey`, as PEM; every intermediate is zeroed. */
 private fun privateKeyPem(

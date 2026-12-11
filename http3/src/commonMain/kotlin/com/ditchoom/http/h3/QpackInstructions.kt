@@ -145,7 +145,7 @@ public object QpackEncoderInstructionCodec {
         maxBytes: Int,
     ): FrameSize =
         if (bytes > maxBytes) {
-            throw Http3StreamException(Http3Violation.FrameOverReadBound(bytes, maxBytes))
+            throw Http3StreamException(Http3Violation.FrameOverReadBound(bytes.bytes, maxBytes.bytes))
         } else {
             FrameSize.declared(bytes.toInt(), 0L)
         }

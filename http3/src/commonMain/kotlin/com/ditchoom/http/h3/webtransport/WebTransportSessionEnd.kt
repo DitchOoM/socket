@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.utf8Size
 import com.ditchoom.http.h3.Framing
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -103,8 +104,8 @@ sealed interface WebTransportAbort {
 
     /** A control capsule was refused, unsent: it needs [neededBytes], more than the [maxBytes] a stream takes for one value. */
     data class CapsuleTooLarge(
-        val neededBytes: Int,
-        val maxBytes: Int,
+        val neededBytes: ByteCount,
+        val maxBytes: ByteCount,
     ) : WebTransportAbort
 
     /** A control capsule's write passed its deadline after QUIC took [bytesTaken] bytes; QUIC reset the direction. */

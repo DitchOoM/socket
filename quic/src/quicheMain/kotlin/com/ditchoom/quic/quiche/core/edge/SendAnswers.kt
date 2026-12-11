@@ -56,7 +56,7 @@ internal fun CoreSendStream.failureOf(why: StreamWrite.NotWritten): Failure =
         is Gone.ConnectionEnded -> why.failure
         is Gone.DeadlinePassed -> if (why.bytesTaken == 0L) DEADLINE_PASSED else DeadlinePassed(why.bytesTaken)
         is NotNow.SenderBusy -> SENDER_IN_USE
-        is NeverThis.TooLarge -> TooLarge(why.neededBytes.toLong(), why.maxBytes.toLong())
+        is NeverThis.TooLarge -> TooLarge(why.neededBytes.inWholeBytes, why.maxBytes.inWholeBytes)
         is Gone.Finished -> ourEnd()
     }
 
