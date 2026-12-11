@@ -1,0 +1,146 @@
+{
+  "connections": [
+    {
+      "bytes_in_flight_at_end": 85,
+      "bytes_in_flight_before_close": 45,
+      "dropped_0rtt_packets": 0,
+      "end_ms": 9484.725,
+      "fin_sent_streams": 1,
+      "first_stream_ack_ms": 305.436,
+      "first_stream_tx_ms": 258.174,
+      "handshake_done_rx_ms": 259.81,
+      "last_rx_ms": 9477.831,
+      "late_probes": 0,
+      "local_closes": [
+        {
+          "code": 0,
+          "space": "transport"
+        }
+      ],
+      "local_initial_max_streams_bidi": 100,
+      "longest_wait_in_flight_ms": 90.13499999999999,
+      "max_stream_copies": 1,
+      "max_streams_bidi_sent": 0,
+      "our_streams_unfinished": 0,
+      "our_unacked_streams": [],
+      "path_challenges_rx": 7,
+      "path_challenges_tx": 0,
+      "path_responses_rx": 0,
+      "path_responses_tx": 7,
+      "peer_bidi_streams_opened": 0,
+      "peer_closes": [],
+      "peer_gave_up_requests": 0,
+      "peer_handshake_timeouts": [],
+      "peer_resets": [],
+      "peer_source_cid_lengths": [
+        18
+      ],
+      "peer_stateless_resets": {
+        "datagrams": 0,
+        "id_seqs": []
+      },
+      "peer_unasked_retirements": 0,
+      "peer_unfinished_streams": 0,
+      "probes_missing_a_space": 0,
+      "pto_expiries_after_last_tx": 0,
+      "qlog": "quiche-client-cc292be4da1a1b84c95b2172b3bf5287.sqlog",
+      "qlog_end": "whole",
+      "remote_active_connection_id_limit": 7,
+      "remote_disable_active_migration": false,
+      "rx_0rtt_packets": 0,
+      "rx_handshake_acks": 0,
+      "rx_handshake_crypto": 1,
+      "rx_initial_acks": 1,
+      "rx_initial_crypto": 1,
+      "rx_initial_crypto_end": 90,
+      "rx_initial_unlogged": 0,
+      "rx_packets": 8265,
+      "tx_after_last_rx": 2,
+      "tx_crypto": 2,
+      "wire": {
+        "ours_delivered_after_last_rx": 0,
+        "ours_sent": 8070,
+        "ours_sent_after_last_rx": 0,
+        "peer_delivered_after_last_rx": 0,
+        "peer_packets_unread": 0,
+        "peer_sent_after_last_rx": 0,
+        "port": 37295
+      }
+    }
+  ],
+  "exits": {
+    "client": 0
+  },
+  "migrations": [],
+  "peer_backend_unanswered": [],
+  "peer_connections": [],
+  "peer_new_destinations": [
+    {
+      "datagrams": 4575,
+      "first_delivered": false,
+      "last_to": false,
+      "our_bytes": 197931,
+      "peer_bytes": 5998404,
+      "to": "193.167.0.100:57607"
+    },
+    {
+      "datagrams": 3691,
+      "first_delivered": true,
+      "last_to": true,
+      "our_bytes": 162287,
+      "peer_bytes": 4847655,
+      "to": "193.167.0.100:59022"
+    }
+  ],
+  "peer_unanswered_requests": 0,
+  "requests_served": [],
+  "runner": {
+    "download_checks_passed": 2,
+    "unanswered_path_challenge_data": [
+      "d3e34f7735f7250d"
+    ],
+    "unanswered_path_challenges": 1
+  },
+  "sim_droplist_from_peer": 0,
+  "sim_from_peer": [],
+  "sim_to_peer": [],
+  "sim_to_us": [],
+  "wire_path_frames": {
+    "challenges_reached_us": [
+      "02c0fe19b4eef8de",
+      "101dfc2de67025da",
+      "34c3b82dfe259faa",
+      "6fcaed0444118f00",
+      "8d336bbfaa597b07",
+      "b9db16c7fa3d7da9",
+      "bb12895adab0457f"
+    ],
+    "our_responses": [
+      "02c0fe19b4eef8de",
+      "101dfc2de67025da",
+      "34c3b82dfe259faa",
+      "6fcaed0444118f00",
+      "8d336bbfaa597b07",
+      "b9db16c7fa3d7da9",
+      "bb12895adab0457f"
+    ],
+    "peer_sent_challenges": [
+      "02c0fe19b4eef8de",
+      "101dfc2de67025da",
+      "2aa4873634e8fc53",
+      "34c3b82dfe259faa",
+      "5e788617744e0f7f",
+      "6fcaed0444118f00",
+      "87d440a6b11977b8",
+      "8d336bbfaa597b07",
+      "93c1a42b2a6d1ae1",
+      "a4fd90cef566ca7b",
+      "b9db16c7fa3d7da9",
+      "bb12895adab0457f",
+      "c72517f8ea7b0eb0",
+      "d3e34f7735f7250d",
+      "ecbc6906f99524a7",
+      "f9e9776d60a08696"
+    ]
+  }
+}

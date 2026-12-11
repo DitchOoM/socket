@@ -1177,6 +1177,17 @@ check_kind "an aioquic rebinding our client failed is not the signature" "$tonew
 check_kind "a delivered aioquic first datagram is not the signature" "$tonew" our-client "$(sed 's/"first_delivered": false/"first_delivered": true/' "$aq")" NotMatched
 expect "aioquic rebind-addr expects its first packet unchallenged or its challenge lost" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["aioquic"]["rebind-addr"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-challenge-to-new-address-lost', 'peer-server-did-not-challenge-new-path-first']"
 
+# Run 48805909475, our client against ngtcp2, rebind-port: ngtcp2's first datagram to the first new port (a
+# PATH_CHALLENGE) is on the server-side capture and never on ours; ngtcp2 sent 16 challenges, 7 reached us and our client
+# answered all 7 (7 rx, 7 tx), downloaded every file and exited 0, and the runner failed the test for the one that never
+# reached us. The cell expected only peer-server-did-not-challenge-new-path-first.
+ng="$lost/ngtcp2-rebind-port.evidence.json"
+check_kind "ngtcp2's first datagram to a rebound port lost" "$tonew" our-client "$(cat "$ng")" Matched
+check_kind "an ngtcp2 challenge we received and did not answer is ours" "$tonew" our-client "$(sed 's/"path_responses_tx": 7/"path_responses_tx": 6/' "$ng")" NotMatched
+check_kind "an ngtcp2 rebinding our client failed is not the signature" "$tonew" our-client "$(sed 's/"client": 0/"client": 1/' "$ng")" NotMatched
+check_kind "a delivered ngtcp2 first datagram is not the signature" "$tonew" our-client "$(sed 's/"first_delivered": false/"first_delivered": true/' "$ng")" NotMatched
+expect "ngtcp2 rebind-port expects its first packet unchallenged or its challenge lost" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["ngtcp2"]["rebind-port"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-challenge-to-new-address-lost', 'peer-server-did-not-challenge-new-path-first']"
+
 # Run 46805783156, our client against lsquic, our-client-migrating: four moves succeeded; at the fourth, lsquic's
 # PATH_CHALLENGE to our new port (its first datagram there) was lost in the simulator and never repeated, lsquic sent
 # one more datagram there (its PATH_RESPONSE) and kept sending to the old port, and our client idled out.
