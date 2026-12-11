@@ -1,4 +1,4 @@
-package com.ditchoom.tcp
+package com.ditchoom.transport
 
 /** Whether the server certificate's name must cover the host the client connected to. */
 enum class HostnameCheck {

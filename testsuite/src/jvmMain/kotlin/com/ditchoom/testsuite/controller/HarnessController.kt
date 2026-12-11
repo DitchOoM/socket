@@ -2,10 +2,10 @@ package com.ditchoom.testsuite.controller
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.bind
 import com.ditchoom.testsuite.harness.readText
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.seconds

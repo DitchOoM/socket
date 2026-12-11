@@ -2,11 +2,13 @@ package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.atDescriptorLimit
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DescriptorExhaustion
 import com.ditchoom.transport.DescriptorLimit
 import com.ditchoom.transport.DescriptorTable
+import com.ditchoom.transport.ServerSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

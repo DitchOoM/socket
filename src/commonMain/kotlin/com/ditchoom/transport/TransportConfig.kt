@@ -11,10 +11,6 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Watch
-import com.ditchoom.tcp.KernelBuffer
-import com.ditchoom.tcp.TcpOption
-import com.ditchoom.tcp.Tls
-import com.ditchoom.tcp.TlsConfig
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds

@@ -1,6 +1,5 @@
 package com.ditchoom.testsuite.harness
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.freeIfNeeded
@@ -13,19 +12,20 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.Tls
-import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connect
 import com.ditchoom.testsuite.quic.TEST_ALPN
 import com.ditchoom.testsuite.quic.runQuicTest
 import com.ditchoom.testsuite.quic.scaled
 import com.ditchoom.testsuite.quic.within
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.Tls
+import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted

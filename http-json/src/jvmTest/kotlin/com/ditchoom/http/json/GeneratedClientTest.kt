@@ -9,8 +9,8 @@ import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.body
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.transport
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.TransportConfig
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer

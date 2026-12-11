@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString

@@ -1,7 +1,13 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.CertificateCheck
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals

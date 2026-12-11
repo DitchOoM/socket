@@ -6,6 +6,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.SSLProtocolException
+import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.receive
 import com.ditchoom.transport.send
 import kotlinx.coroutines.async

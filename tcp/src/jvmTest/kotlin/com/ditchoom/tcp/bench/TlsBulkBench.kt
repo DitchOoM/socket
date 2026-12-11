@@ -2,10 +2,10 @@ package com.ditchoom.tcp.bench
 
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connect
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import com.ditchoom.transport.read

@@ -1,6 +1,4 @@
-package com.ditchoom.tcp
-
-import com.ditchoom.transport.IoTuning
+package com.ditchoom.transport
 
 /** A TCP socket option [IoTuning] can turn on. */
 enum class TcpOption {

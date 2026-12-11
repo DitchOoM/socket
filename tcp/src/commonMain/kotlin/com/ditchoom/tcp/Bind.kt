@@ -10,6 +10,7 @@ import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable

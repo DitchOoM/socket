@@ -2,13 +2,13 @@ package com.ditchoom.testkit
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.Tls
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.MemoryLink
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
+import com.ditchoom.transport.Tls
 import com.ditchoom.transport.WriteResult
 import kotlin.time.Duration
 

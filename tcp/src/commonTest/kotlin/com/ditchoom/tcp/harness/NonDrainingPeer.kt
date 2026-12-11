@@ -3,11 +3,11 @@ package com.ditchoom.tcp.harness
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.allocate
 import com.ditchoom.testkit.wroteBytes
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

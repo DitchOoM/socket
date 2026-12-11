@@ -1,6 +1,8 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TlsVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

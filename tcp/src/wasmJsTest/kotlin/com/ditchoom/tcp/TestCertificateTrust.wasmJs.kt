@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.TlsVersion
+
 internal actual suspend fun startTrustedNameServer(version: TlsVersion): SessionTlsServer =
     throw UnsupportedOperationException("no TCP in the browser")
 

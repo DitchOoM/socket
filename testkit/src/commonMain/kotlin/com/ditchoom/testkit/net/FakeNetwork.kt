@@ -13,12 +13,12 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
 import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.tcp.ClientToServerSocket
-import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.testkit.fault.FaultSchedule
+import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLHandshakeFailedException
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketNetwork
 import com.ditchoom.transport.SocketUnknownHostException

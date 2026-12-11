@@ -1,10 +1,6 @@
-package com.ditchoom.tcp
+package com.ditchoom.transport
 
-import com.ditchoom.transport.ByteIn
-import com.ditchoom.transport.ByteOut
-import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketController
-import com.ditchoom.transport.TransportConfig
+import com.ditchoom.tcp.transport
 
 /**
  * A client socket that can connect to a remote server.

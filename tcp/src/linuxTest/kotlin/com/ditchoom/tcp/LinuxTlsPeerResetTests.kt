@@ -13,6 +13,8 @@ import com.ditchoom.tcp.linux.SSL_free
 import com.ditchoom.tcp.linux.SSL_new
 import com.ditchoom.tcp.linux.TLS_server_method
 import com.ditchoom.tcp.linux.ssl_set_fd_nosignal
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString

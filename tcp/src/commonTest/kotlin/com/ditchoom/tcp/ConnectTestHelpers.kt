@@ -1,7 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.Failure
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted

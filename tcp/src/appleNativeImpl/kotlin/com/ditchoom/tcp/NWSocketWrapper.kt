@@ -16,6 +16,7 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_send_tcp_final
 import com.ditchoom.tcp.nwhelpers.nw_helper_tcp_receive
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.DescriptorTable
@@ -36,6 +37,7 @@ import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.WriteResult

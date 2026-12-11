@@ -4,15 +4,15 @@ package com.ditchoom.testkit.net
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.ClientToServerSocket
-import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.testkit.FakeClientSocket
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.MemoryLink
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Job

@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TlsVersion
 import platform.posix.getpid
 import platform.posix.mkdir
 import platform.posix.remove

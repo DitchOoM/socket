@@ -1,9 +1,4 @@
-package com.ditchoom.tcp
-
-import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SSLProtocolException
-import com.ditchoom.transport.TransportConfig
+package com.ditchoom.transport
 
 /**
  * What TLS a connection carries: [Negotiated] once its handshake completed, [None] for plaintext. A connect whose

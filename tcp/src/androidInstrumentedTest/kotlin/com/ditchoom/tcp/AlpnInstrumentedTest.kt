@@ -7,6 +7,10 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ProtocolNegotiation
+import com.ditchoom.transport.Tls
+import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

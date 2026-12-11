@@ -1,8 +1,4 @@
-package com.ditchoom.tcp
-
-import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.InvalidApplicationProtocol
-import com.ditchoom.transport.InvalidApplicationProtocolException
+package com.ditchoom.transport
 
 /**
  * Configuration for TLS client connections: how the server's certificate is checked ([certificateCheck]), and which

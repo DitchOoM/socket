@@ -2,13 +2,13 @@
 
 package com.ditchoom.tcp.nio
 
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
 import com.ditchoom.tcp.internal.seat.SeatServerToClientSocket
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.wrapJvmException
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.loop.ChannelLoopGroup

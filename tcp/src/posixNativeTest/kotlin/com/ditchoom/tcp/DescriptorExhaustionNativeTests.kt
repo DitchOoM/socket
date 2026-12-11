@@ -6,6 +6,7 @@ import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DescriptorExhaustion
 import com.ditchoom.transport.DescriptorLimit
 import com.ditchoom.transport.DescriptorTable
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import platform.posix.close

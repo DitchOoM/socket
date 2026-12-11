@@ -5,6 +5,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.wroteBytes
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeFully

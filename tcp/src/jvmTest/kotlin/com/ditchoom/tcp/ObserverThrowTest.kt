@@ -5,7 +5,9 @@ package com.ditchoom.tcp
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Connected
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CompletableFuture

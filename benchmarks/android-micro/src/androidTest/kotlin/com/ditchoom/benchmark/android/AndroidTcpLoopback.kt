@@ -5,12 +5,12 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.BoundServer
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.read
 import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope

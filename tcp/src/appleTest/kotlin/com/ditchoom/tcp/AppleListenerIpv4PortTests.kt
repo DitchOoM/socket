@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar

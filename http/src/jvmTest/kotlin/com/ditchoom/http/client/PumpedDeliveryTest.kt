@@ -5,8 +5,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
-import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.transport
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers

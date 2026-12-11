@@ -8,8 +8,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.ClientSocket
-import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.testkit.fault.ByteEdit
@@ -20,7 +18,9 @@ import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.testsuite.harness.HarnessJson
 import com.ditchoom.testsuite.harness.RelayDirection
 import com.ditchoom.testsuite.harness.readText
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketAddress
 import com.ditchoom.transport.writeString
 import com.ditchoom.udp.AddressedDatagramChannel

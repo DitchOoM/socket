@@ -7,6 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
+import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig

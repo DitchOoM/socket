@@ -26,6 +26,7 @@ import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
@@ -33,6 +34,7 @@ import com.ditchoom.transport.RedialHints
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.ServerCertificateRejectedException
 import com.ditchoom.transport.ServerCertificateRejection
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TransportConfig

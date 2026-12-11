@@ -3,6 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.LinkFailures
 import com.ditchoom.transport.SocketClosedException
