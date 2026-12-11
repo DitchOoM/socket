@@ -1,6 +1,8 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
 
 package com.ditchoom.benchmark.native
+
+import com.ditchoom.io.InternalIoApi
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
