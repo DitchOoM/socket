@@ -9,7 +9,6 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.ConnectionDsl
 import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NoCommonProtocol
@@ -58,7 +57,10 @@ suspend fun QuicConnection.Companion.connect(
         Watch.Off -> engine.connect(peer, options.offering(alpn), config, config.connectTimeout).answer(alpn)
         is Watch.On -> {
             val dial = QuicDial(watch, peer, config)
-            dial.answered(withContext(dial.recorder) { engine.connect(peer, options.offering(alpn), config, config.connectTimeout) }, alpn) {
+            dial.answered(
+                withContext(dial.recorder) { engine.connect(peer, options.offering(alpn), config, config.connectTimeout) },
+                alpn,
+            ) {
                 dial.connected(it)
             }
         }

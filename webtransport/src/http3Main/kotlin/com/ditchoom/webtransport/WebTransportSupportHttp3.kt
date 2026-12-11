@@ -1,6 +1,5 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.withHttp3Connection
 import com.ditchoom.http.h3.webtransport.WebTransportConnect
@@ -11,6 +10,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.transport.Untrusted
 import kotlinx.coroutines.CancellationException

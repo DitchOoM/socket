@@ -1,6 +1,5 @@
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
@@ -18,6 +17,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
 import com.ditchoom.quic.send
 import com.ditchoom.quic.session.QuicResumption

@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Connection
@@ -54,6 +53,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.ApplicationProtocol

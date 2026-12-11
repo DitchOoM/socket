@@ -34,39 +34,45 @@ data class QuicConnected internal constructor(
 
 /** The connection moved to another path, for [why]. */
 @ConsistentCopyVisibility
-data class PathChanged @InternalQuicApi constructor(
-    val why: PathChange,
-    override val at: Where,
-) : QuicObserved {
-    override val level: Level get() = Level.Info
+data class PathChanged
+    @InternalQuicApi
+    constructor(
+        val why: PathChange,
+        override val at: Where,
+    ) : QuicObserved {
+        override val level: Level get() = Level.Info
 
-    override fun toString(): String = "$level $at PathChanged($why)"
-}
+        override fun toString(): String = "$level $at PathChanged($why)"
+    }
 
 /** A path the connection probed failed, for [why]; the connection stays where it was. */
 @ConsistentCopyVisibility
-data class PathFailed @InternalQuicApi constructor(
-    val why: PathFailure,
-    override val at: Where,
-) : QuicObserved {
-    override val level: Level get() = Level.Warning
+data class PathFailed
+    @InternalQuicApi
+    constructor(
+        val why: PathFailure,
+        override val at: Where,
+    ) : QuicObserved {
+        override val level: Level get() = Level.Warning
 
-    override fun toString(): String = "$level $at PathFailed($why)"
-}
+        override fun toString(): String = "$level $at PathFailed($why)"
+    }
 
 /**
  * A stream ended with [end], [at] the stream: today the one a handler threw from, `End.Threw` with what it threw; the
  * stream was reset.
  */
 @ConsistentCopyVisibility
-data class StreamEnded @InternalQuicApi constructor(
-    val end: End,
-    override val at: Where,
-) : QuicObserved {
-    override val level: Level get() = if (end is End.Threw) Level.Problem else Level.Info
+data class StreamEnded
+    @InternalQuicApi
+    constructor(
+        val end: End,
+        override val at: Where,
+    ) : QuicObserved {
+        override val level: Level get() = if (end is End.Threw) Level.Problem else Level.Info
 
-    override fun toString(): String = "$level $at StreamEnded($end)"
-}
+        override fun toString(): String = "$level $at StreamEnded($end)"
+    }
 
 /** Why a connection changed path. An open set. */
 @JvmInline

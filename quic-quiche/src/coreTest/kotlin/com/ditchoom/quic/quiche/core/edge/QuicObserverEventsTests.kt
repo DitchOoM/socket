@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -12,6 +11,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer

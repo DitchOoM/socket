@@ -1,7 +1,6 @@
 package com.ditchoom.quic
 
 import com.ditchoom.quic.trust.PeerCertificateSupport
-import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration
 

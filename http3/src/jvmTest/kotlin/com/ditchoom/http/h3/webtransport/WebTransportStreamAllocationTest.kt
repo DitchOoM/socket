@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.Codec
@@ -27,6 +26,7 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -127,7 +127,16 @@ class WebTransportStreamAllocationTest {
             withTimeout(60.seconds) {
                 val options =
                     QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(30.seconds))
-                val listener = QuicListener.bind(Quiche, 0, Alpn("w2"), tlsConfig(), options, "127.0.0.1").getOrElse { fail("not serving: $it") }
+                val listener =
+                    QuicListener
+                        .bind(
+                            Quiche,
+                            0,
+                            Alpn("w2"),
+                            tlsConfig(),
+                            options,
+                            "127.0.0.1",
+                        ).getOrElse { fail("not serving: $it") }
                 val done = CompletableDeferred<Unit>()
                 val serving =
                     launch {

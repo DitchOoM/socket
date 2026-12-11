@@ -1,6 +1,5 @@
 package com.ditchoom.transport
 
-
 interface ClientToServerSocket : ClientSocket {
     /**
      * Connects to [hostname]:[port]. The [TransportConfig] is injected once at

@@ -2,7 +2,6 @@
 
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.CertificateHashVerification
@@ -13,6 +12,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServerCertificateConstraintSupport
 import com.ditchoom.quic.connect
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.serverCertificateConstraintSupport
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.quic.trust.PeerCertificate
@@ -117,7 +117,14 @@ abstract class QuicCertificateHashPinningTestSuite {
                         // The client holds its connection until the server's handler ran with it.
                         assertNull(
                             QuicConnection
-                                .connect(Quiche, "127.0.0.1", listener.port, TEST_ALPN, pinned, within(10.seconds.scaled)) { handlerRan.await() }
+                                .connect(
+                                    Quiche,
+                                    "127.0.0.1",
+                                    listener.port,
+                                    TEST_ALPN,
+                                    pinned,
+                                    within(10.seconds.scaled),
+                                ) { handlerRan.await() }
                                 .failure(),
                         )
                     } finally {

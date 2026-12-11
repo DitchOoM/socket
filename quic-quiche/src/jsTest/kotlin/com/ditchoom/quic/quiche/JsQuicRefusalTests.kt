@@ -36,7 +36,15 @@ class JsQuicRefusalTests {
     fun aConnectBlockThatWasRefusedNeverRuns() =
         recordedTest {
             var ran = false
-            val why = QuicConnection.connect(Quiche, "localhost", 4433, Alpn("test")) { ran = true }.fold({ fail("connected on JS") }, { it })
+            val why =
+                QuicConnection
+                    .connect(
+                        Quiche,
+                        "localhost",
+                        4433,
+                        Alpn("test"),
+                    ) { ran = true }
+                    .fold({ fail("connected on JS") }, { it })
             assertFalse(ran)
             assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(why).refusal)
         }

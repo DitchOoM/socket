@@ -1,6 +1,5 @@
 package com.ditchoom.benchmark
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicConnection
@@ -8,6 +7,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

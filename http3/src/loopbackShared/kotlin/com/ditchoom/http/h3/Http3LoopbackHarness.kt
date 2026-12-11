@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
@@ -23,6 +22,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.bind
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.scaled
@@ -141,8 +141,16 @@ abstract class Http3LoopbackHarness {
         block: suspend Http3Connection.() -> R,
     ): R =
         com.ditchoom.http.h3.client
-            .withHttp3Connection(Quiche, hostname, port, quicOptions, connectionOptions.withConnectTimeout(timeout), maxPushId, webTransport, block)
-            .getOrElse { fail("HTTP/3 client to $hostname:$port not connected: $it") }
+            .withHttp3Connection(
+                Quiche,
+                hostname,
+                port,
+                quicOptions,
+                connectionOptions.withConnectTimeout(timeout),
+                maxPushId,
+                webTransport,
+                block,
+            ).getOrElse { fail("HTTP/3 client to $hostname:$port not connected: $it") }
 
     /** [com.ditchoom.http.h3.server.withHttp3Server], its block's value, or the test fails with why nothing is served. */
     internal suspend fun <R> withHttp3Server(

@@ -1,10 +1,10 @@
 package com.ditchoom.testsuite.mainthread
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testsuite.mainthread.QuicFixtures.echoRoundTrip
 import com.ditchoom.testsuite.mainthread.QuicFixtures.serveEcho
 import com.ditchoom.testsuite.quic.failure

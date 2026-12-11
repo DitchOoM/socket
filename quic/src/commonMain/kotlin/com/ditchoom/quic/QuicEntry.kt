@@ -57,7 +57,11 @@ sealed interface QuicConnect<out T> {
     }
 
 /** The connection or the block's value, or what [onNotConnected] makes of why there is none; it may leave instead. */
-@InternalQuicApi inline fun <R, T : R> QuicConnect<T>.getOrElse(onNotConnected: (QuicConnect.NotConnected) -> R): R = fold({ it }, onNotConnected)
+@InternalQuicApi inline fun <R, T : R> QuicConnect<T>.getOrElse(onNotConnected: (QuicConnect.NotConnected) -> R): R =
+    fold(
+        { it },
+        onNotConnected,
+    )
 
 /** What a serve came to: the listener, or for the block form the block's value; or why nothing is served. */
 @InternalQuicApi

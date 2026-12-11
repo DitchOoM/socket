@@ -2,9 +2,6 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.quiche.bind
-import com.ditchoom.quic.quiche.connect
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -33,6 +30,9 @@ import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.network
+import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.quiche.bind
+import com.ditchoom.quic.quiche.connect
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption

@@ -1,10 +1,10 @@
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.connect
+import com.ditchoom.quic.quiche.Quiche
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 

@@ -1,6 +1,5 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
@@ -14,6 +13,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.buffer
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.isPeerFinished

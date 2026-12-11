@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.quic.quiche.Quiche
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.network.AndroidLocalNetworkAccess
@@ -10,6 +9,7 @@ import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.connect
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NetworkAccess

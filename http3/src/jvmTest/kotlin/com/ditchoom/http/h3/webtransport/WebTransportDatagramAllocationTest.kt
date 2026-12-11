@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -30,6 +29,7 @@ import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.network
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -162,7 +162,16 @@ class WebTransportDatagramAllocationTest {
                         .withPeerVerification(PeerVerification.Skipped)
                         .withIdleTimeout(IdleTimeout.After(30.seconds))
                         .withDatagrams(DatagramSupport.Enabled())
-                val listener = QuicListener.bind(Quiche, 0, Alpn("w1"), tlsConfig(), options, "127.0.0.1").getOrElse { fail("not serving: $it") }
+                val listener =
+                    QuicListener
+                        .bind(
+                            Quiche,
+                            0,
+                            Alpn("w1"),
+                            tlsConfig(),
+                            options,
+                            "127.0.0.1",
+                        ).getOrElse { fail("not serving: $it") }
                 val done = CompletableDeferred<Unit>()
                 val serving = launch { listener.serve { done.await() } }
                 try {

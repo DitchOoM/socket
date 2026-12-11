@@ -63,4 +63,4 @@ import com.ditchoom.quic.trust.PeerCertificateSupport
 }
 
 /** Largest DER `ECDSA-Sig-Value` a P-256 signature encodes to. */
-internal const val P256_MAX_SIGNATURE_BYTES: Int = 72
+@InternalQuicApi const val P256_MAX_SIGNATURE_BYTES: Int = 72

@@ -1,6 +1,5 @@
 package com.ditchoom.benchmark.android
 
-import com.ditchoom.quic.quiche.Quiche
 import android.os.Bundle
 import android.os.Process
 import android.util.Log
@@ -14,6 +13,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture

@@ -2,7 +2,6 @@
 
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
@@ -16,6 +15,7 @@ import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.forEach
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.ConnectionFailureReason
@@ -68,7 +68,13 @@ abstract class ServerCertVerifierTestSuite {
         transport: TransportConfig,
         timeout: Duration,
     ): Outcome<QuicConnection> =
-        QuicConnection.connect(Quiche, QuicPeer.Candidates(listOf(endpoint), serverName), TEST_ALPN, options, transport.withConnectTimeout(timeout))
+        QuicConnection.connect(
+            Quiche,
+            QuicPeer.Candidates(listOf(endpoint), serverName),
+            TEST_ALPN,
+            options,
+            transport.withConnectTimeout(timeout),
+        )
 
     // Split by markers rather than a regex: DOT_MATCHES_ALL is JVM-only, and this compiles for every target.
     private fun expectedChainDer(): List<ReadBuffer> =
@@ -187,7 +193,15 @@ abstract class ServerCertVerifierTestSuite {
                                     },
                                 ),
                             )
-                        val connect = QuicConnection.connect(Quiche, "127.0.0.1", listener.port, TEST_ALPN, additive, within(10.seconds.scaled)) { }
+                        val connect =
+                            QuicConnection.connect(
+                                Quiche,
+                                "127.0.0.1",
+                                listener.port,
+                                TEST_ALPN,
+                                additive,
+                                within(10.seconds.scaled),
+                            ) { }
                         assertIs<Untrusted>(connect.failure(), "the platform's own validation refuses a self-signed chain")
                         assertFalse(consulted, "the verifier narrows trust; it is never asked about a chain the platform refused")
                     } finally {

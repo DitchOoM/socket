@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -13,6 +12,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -125,7 +125,16 @@ class CoreConnectShapeTests {
         recordedBlocking {
             bound { port ->
                 var ran = false
-                val why = QuicConnection.connect(Quiche, LOOPBACK, port, Alpn("other"), options) { ran = true }.fold({ fail("connected") }, { it })
+                val why =
+                    QuicConnection
+                        .connect(
+                            Quiche,
+                            LOOPBACK,
+                            port,
+                            Alpn("other"),
+                            options,
+                        ) { ran = true }
+                        .fold({ fail("connected") }, { it })
                 assertFalse(ran, "the block runs only on a connection")
                 assertEquals(listOf(ApplicationProtocol("other")), assertIs<NoCommonProtocol>(why).offered)
             }
