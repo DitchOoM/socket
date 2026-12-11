@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Huffman
 import com.ditchoom.http.PrefixedInteger
@@ -130,7 +131,7 @@ internal object NibbleHuffman {
 open class HuffmanOnly {
     private lateinit var wires: Array<ReadBuffer>
     private lateinit var spans: IntArray // wire index, from, to
-    private val out: PlatformBuffer = BufferFactory.managed().allocate(1 shl 16)
+    private val out: PlatformBuffer = BufferFactory.managed().allocate((1 shl 16).bytes)
 
     @Setup(Level.Trial)
     fun setUp() {

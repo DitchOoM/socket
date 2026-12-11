@@ -9,6 +9,7 @@ import android.net.NetworkRequest
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicOptions
@@ -267,7 +268,7 @@ class AndroidStandbyLinkTests {
     }
 
     private fun native(size: Int): NativeBytes =
-        assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(size))).bytes.also { owned.add(it) }
+        assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(size.bytes))).bytes.also { owned.add(it) }
 
     private fun v4Long(address: Inet4Address): Long = ByteBuffer.wrap(address.address).int.toLong() and 0xFFFF_FFFFL
 

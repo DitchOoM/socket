@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicConnection
@@ -357,7 +358,7 @@ class RemoteQuicLoad {
             clients.mapIndexed { i, scope ->
                 thread(name = "load-bulk-$i") {
                     runBlocking {
-                        val chunk = scope.bufferFactory.allocate(CHUNK)
+                        val chunk = scope.bufferFactory.allocate(CHUNK.bytes)
                         repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
                         while (!phase.done()) {
                             scope
@@ -399,7 +400,7 @@ class RemoteQuicLoad {
     }
 
     private fun QuicConnection.request64(): PlatformBuffer {
-        val buffer = bufferFactory.allocate(64)
+        val buffer = bufferFactory.allocate(64.bytes)
         buffer.writeByte(ECHO_MARKER)
         repeat(63) { buffer.writeByte('r'.code.toByte()) }
         buffer.resetForRead()

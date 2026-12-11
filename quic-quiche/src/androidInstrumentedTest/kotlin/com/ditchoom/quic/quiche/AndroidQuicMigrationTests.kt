@@ -4,6 +4,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
@@ -170,7 +173,7 @@ class AndroidQuicMigrationTests {
     }
 
     private suspend fun QuicStream.sendText(payload: String) {
-        val out = BufferFactory.Default.allocate(payload.length)
+        val out = BufferFactory.Default.allocate(payload.length.bytes)
         try {
             out.writeString(payload)
             out.resetForRead()

@@ -8,6 +8,7 @@ import android.widget.TextView
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
@@ -145,7 +146,7 @@ class MainActivity : Activity() {
         }
 
     private suspend fun echo(peer: ClientSocket) {
-        val scratch = BufferFactory.Default.allocate(SCRATCH_BYTES)
+        val scratch = BufferFactory.Default.allocate(SCRATCH_BYTES.bytes)
         try {
             while (true) {
                 peer
@@ -231,7 +232,7 @@ class MainActivity : Activity() {
         size: Int,
         first: Byte,
     ): PlatformBuffer {
-        val buffer = factory.allocate(size)
+        val buffer = factory.allocate(size.bytes)
         buffer.writeByte(first)
         repeat(size - 1) { buffer.writeByte('r'.code.toByte()) }
         buffer.resetForRead()

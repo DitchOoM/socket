@@ -3,6 +3,7 @@ package com.ditchoom.benchmark.android
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.BoundServer
 import com.ditchoom.tcp.allocate
@@ -44,7 +45,7 @@ class AndroidTcpLoopback(
     }
 
     private suspend fun serve(peer: ClientSocket) {
-        val scratch = BufferFactory.Default.allocate(SCRATCH_BYTES)
+        val scratch = BufferFactory.Default.allocate(SCRATCH_BYTES.bytes)
         try {
             while (true) {
                 peer
@@ -96,7 +97,7 @@ internal suspend fun ClientSocket.roundTrip(request: PlatformBuffer): Int {
 }
 
 internal fun filledBuffer(size: Int): PlatformBuffer =
-    BufferFactory.Default.allocate(size).also { b ->
+    BufferFactory.Default.allocate(size.bytes).also { b ->
         repeat(size) { b.writeByte('r'.code.toByte()) }
         b.resetForRead()
     }

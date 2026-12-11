@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
@@ -43,7 +44,7 @@ class AndroidQuicTests {
     fun quicOptionsValidates() {
         val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))
         assertTrue(options.applicationProtocols.isNotEmpty())
-        assertTrue(options.maxUdpPayloadSize >= 1200)
+        assertTrue(options.maxUdpPayloadSize >= 1200.bytes)
     }
 
     @Test

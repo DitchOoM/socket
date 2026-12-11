@@ -4,6 +4,7 @@ import androidx.benchmark.junit4.BenchmarkRule
 import androidx.benchmark.junit4.measureRepeated
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
@@ -117,7 +118,7 @@ class QuicBenchmarks {
         size: Int,
         echo: Boolean,
     ): PlatformBuffer {
-        val buffer = loopback.client.bufferFactory.allocate(size)
+        val buffer = loopback.client.bufferFactory.allocate(size.bytes)
         buffer.writeByte(if (echo) ECHO_MARKER else 'D'.code.toByte())
         repeat(size - 1) { buffer.writeByte('r'.code.toByte()) }
         buffer.resetForRead()

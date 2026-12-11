@@ -2,6 +2,7 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.HeadLimits
 import okhttp3.internal.http2.Hpack
@@ -33,7 +34,8 @@ internal class HpackCorpus {
     private val okWires: Array<Array<okio.ByteString>> =
         Array(stories.size) { k -> Array(stories[k].second.size) { i -> okio.ByteString.of(*stories[k].second[i].wire) } }
     private val maxTable = IntArray(stories.size) { k -> stories[k].second.maxOf { it.tableSize } }
-    private val decoder = HpackDecoder(1 shl 16, HeadLimits.Default.withMaxHeadBytes(1 shl 20).withMaxFields(4096), BufferFactory.managed())
+    private val decoder =
+        HpackDecoder(1 shl 16, HeadLimits.Default.withMaxHeadBytes((1 shl 20).bytes).withMaxFields(4096), BufferFactory.managed())
 
     init {
         check(blocks == BLOCKS) { "the corpus has $blocks blocks; @OperationsPerInvocation says $BLOCKS" }

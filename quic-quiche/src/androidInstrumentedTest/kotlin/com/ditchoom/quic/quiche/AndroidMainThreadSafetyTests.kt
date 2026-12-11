@@ -9,8 +9,11 @@ import android.os.StrictMode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.withHttp3Connection
 import com.ditchoom.http.h3.server.withHttp3Server
@@ -107,7 +110,7 @@ class AndroidMainThreadSafetyTests {
     @Before
     fun prepareOffTheMainThread() {
         tls = AndroidTestCerts.tlsConfig
-        BufferFactory.deterministic().allocate(1).freeIfNeeded()
+        BufferFactory.deterministic().allocate(1.bytes).freeIfNeeded()
     }
 
     @Test
@@ -229,7 +232,7 @@ class AndroidMainThreadSafetyTests {
         }
 
     private fun text(s: String): PlatformBuffer =
-        BufferFactory.deterministic().allocate(s.length.coerceAtLeast(1)).apply {
+        BufferFactory.deterministic().allocate((s.length.coerceAtLeast(1)).bytes).apply {
             writeString(s)
             resetForRead()
         }
