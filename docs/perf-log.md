@@ -761,3 +761,27 @@ Rejected on the way: keeping the op from the second operation (above); keeping t
 Every new median is inside the base's range of rounds; the largest difference is the 1 KiB round trip, +0.4 us (0.9%), within the base's own 1.3 us spread. The p99 columns show the same (base 57.6 to 77.7, new 59.1 to 71.8 us). No regression; no gain either, as the round trip is dominated by the loop's wake-ups, not by the op.
 An earlier four-round run of the first (not final) code gave the same medians within 0.7% (stream per request 106.62 against 106.37).
 
+
+## 2026-12-10: echo trim A/B, 8 interleaved rounds (base `7849e2286` against `c7bf3c884`)
+
+**Question:** did the reusable stream ops slow the QUIC round trip or bulk throughput? A 3-round run taken beside other Gradle builds showed bulk 950.6 MiB/s on one new round.
+
+**Method:** `benchmarks/jvm` JMH, FFM backend, JDK 21 launcher, loopback, one fork, 5 warm-up and 10 measured 1 s iterations, 8 rounds run as new, base, new, base, ... (16 runs). A temporary `quicab` configuration of the QUIC benchmark classes (not committed). The Mac was NOT idle: other Gradle daemons and JVMs ran throughout (load average 13 to 4; total CPU 50% to 424% of one core, heaviest in rounds 1 to 4, quiet in rounds 5 to 8). Interleaving is the defence. p50 and p99 in microseconds (SampleTime), bulk in MiB/s.
+
+| Benchmark | base, per round | new, per round | medians base / new, difference |
+|---|---|---|---|
+| round trip 64 B p50 | 41.92 42.43 43.71 42.43 44.35 43.71 43.46 44.22 | 43.97 44.86 41.66 41.92 44.03 44.03 43.84 44.99 | 43.58 / 44.00, +0.42 (+1.0%) |
+| round trip 1 KiB p50 | 42.11 44.99 44.74 41.98 44.10 44.42 45.44 44.99 | 44.61 44.74 42.18 42.82 44.99 44.48 44.74 44.86 | 44.58 / 44.67, +0.10 (+0.2%) |
+| beside a blocking handler p50 | 42.11 44.35 45.82 44.22 44.54 44.99 44.61 45.25 | 42.11 44.10 42.24 41.41 44.99 44.16 45.44 44.29 | 44.58 / 44.13, -0.45 (-1.0%) |
+| round trip 64 B p99 | 89.09 97.79 60.86 96.51 58.57 58.24 73.86 58.43 | 141.82 73.47 88.58 93.70 60.09 58.11 58.72 71.55 | 67.36 / 72.51 |
+| round trip 1 KiB p99 | 93.31 60.16 64.19 99.43 60.29 59.84 61.31 60.80 | 87.81 65.41 100.35 93.94 62.78 62.91 62.27 63.62 | 61.06 / 64.51 |
+| beside a blocking handler p99 | 96.64 148.48 177.92 69.63 62.27 68.86 60.86 64.37 | 93.82 63.36 95.95 93.57 64.13 61.12 63.36 63.30 | 69.25 / 63.74 |
+| bulk MiB/s | 1152.8 1355.7 1255.9 1145.3 1353.4 1330.9 1342.8 1349.8 | 885.3 1231.7 1146.6 1084.7 993.0 1357.2 1356.9 1354.1 | 1336.9 / 1189.1, -147.7 |
+
+**Reading:** the p50 differences (+0.4, +0.1, -0.45 us) sit inside both sides' spread (about 3.5 us); the p99s are noise from the loaded rounds (both sides 58 to 100+ us, new better in one, worse in two). Bulk is the only column with a gap, and it is load noise, not a trend: base also dropped to 1145 to 1256 in loaded rounds, the new side's low rounds are 1 to 5 (loaded; round 5 at 993 ran on a quieter machine and is the one unexplained low), and in the quiet rounds 6 to 8 new reads 1357.2 1356.9 1354.1 against base 1330.9 1342.8 1349.8. The two ranges overlap, and the top of each (1355.7, 1357.2) is the same. No regression beyond spread; no gain either.
+
+**Bulk, closed (10 interleaved rounds, quiet machine, `QuicBulkThroughput` only, order alternated per round, 1 fork, 5 warm-up + 10 measured, total CPU 62 to 120% of one core):** MiB/s, rounds 1 to 10.
+- base: 1353.8 1375.7 1381.8 1357.7 1348.8 1383.2 1337.0 1329.5 1347.7 1341.5, median 1351.3, range 1329.5 to 1383.2.
+- new: 1328.6 1368.8 1322.8 1343.4 1345.7 1363.9 1344.4 1355.7 1326.0 1354.8, median 1345.1, range 1322.8 to 1368.8.
+
+The median difference is -6.2 MiB/s (-0.5%), inside both sides' spread (about 54 and 46 MiB/s). The 885 to 1250 rounds above were load noise from the 8-round run; none recurred.
