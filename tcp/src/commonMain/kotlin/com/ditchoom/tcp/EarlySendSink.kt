@@ -13,7 +13,6 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
-import kotlin.time.Duration
 
 /**
  * What an [EarlySendSink] hands its gathers to: a platform send that COPIES the bytes before [send] returns (so the
@@ -78,8 +77,9 @@ internal open class EarlySendSink(
 
     /**
      * Completes once the platform has answered every send started so far (at once when none is in flight): what a close
-     * waits for, because a platform that cancels its connection drops the sends it has not yet written to the socket, and a
-     * write that returned owes its bytes to the peer. For the one caller that closes the link.
+     * drains in the background before it cancels the connection, because a platform that cancels drops the sends it has not
+     * yet written to the socket, and a write that returned owes its bytes to the peer. A connection that fails answers every
+     * send too. For the one caller that closes the link.
      */
     fun whenSent(): CompletableDeferred<Unit> {
         val sent = CompletableDeferred<Unit>()
@@ -87,21 +87,6 @@ internal open class EarlySendSink(
         idle.store(sent)
         if (outstanding.load() == 0) sent.complete(Unit)
         return sent
-    }
-
-    /**
-     * What a close does before it cancels the connection: waits until the platform has answered every send in flight, at most
-     * [bound] (the write policy's deadline, exactly as a write under it would wait). An infinite [bound] waits until the
-     * platform has sent everything or the connection fails, which answers every send too. The caller's cancellation ends the
-     * wait at once. What is unsent when a finite bound passes is dropped by the cancel that follows.
-     */
-    suspend fun awaitSent(
-        bound: Duration,
-        timer: DeadlineTimer,
-    ) {
-        val sent = whenSent()
-        if (sent.isCompleted) return
-        if (bound.isInfinite()) sent.await() else sent.awaitWithin(bound, timer)
     }
 
     /** Sends in the platform now, for tests and counters. */

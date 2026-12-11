@@ -310,22 +310,26 @@ open class NWSocketWrapper(
     }
 
     /**
-     * Waits for Network.framework to have written the sends in flight to the socket: cancelling the connection drops the
-     * ones it has not, and a write that returned (it completes once `nw_connection_send` took its copy) owes its bytes
-     * to the peer. Follows the write policy exactly: a bounded policy waits up to its deadline and then the cancel drops
-     * what is unsent; an unbounded one waits until everything is sent or the connection fails, as a write under it would.
-     * Cancelling the caller's scope ends the wait at once.
+     * Returns at once; what is still in flight drains in the background. The socket is closed from here on (reads and writes
+     * fail as closed), the writer takes no more bytes, and the connection is cancelled by the first of: every send in flight
+     * (and the final context sent after them, on plain TCP) answered, the write policy's deadline (a bounded policy only), or
+     * the connection failing, which answers every send too. A cancel drops the sends Network.framework has not written to the
+     * socket, and a write that returned owes its bytes to the peer, so the connection is not cancelled before they are.
+     * The drain holds the connection's release and the send sink, nothing of the caller or of this socket.
      */
-    private suspend fun flushSends() {
-        val sink = packerCell.value?.sink ?: return
-        sink.awaitSent(writePolicy.toDuration(), AppleDeadlineTimer)
-    }
-
     override suspend fun close() {
         scopedReads.close()
-        flushSends()
-        closeInternal()
-        packerCell.value?.writer?.close(SocketClosedException.General("Socket is closed"))
+        val sending = packerCell.value
+        val held = holding
+        if (sending == null || held !is Holding.Connection || closedLocally) {
+            closeInternal()
+            sending?.writer?.close(SocketClosedException.General("Socket is closed"))
+            return
+        }
+        closedLocally = true
+        connectionReady = false
+        sending.writer.close(SocketClosedException.General("Socket is closed"))
+        drain(held.release, sending.sink, connection, config.tls == null, writePolicy.toDuration())
     }
 
     companion object {
@@ -412,6 +416,32 @@ open class NWSocketWrapper(
 }
 
 /**
+ * Cancels [release]'s connection when every send [sink] has started was answered, or after [bound] when that is finite.
+ * A top-level function: nothing of the closing socket is captured.
+ */
+@OptIn(ExperimentalForeignApi::class)
+private fun drain(
+    release: NwConnectionRelease,
+    sink: EarlySendSink,
+    conn: nw_connection_t,
+    sendFinal: Boolean,
+    bound: Duration,
+) {
+    val sent = sink.whenSent()
+    if (sent.isCompleted) {
+        release.cancel()
+        return
+    }
+    val timer = if (bound.isInfinite()) null else AppleDeadlineTimer.arm(bound.inWholeNanoseconds) { release.cancel() }
+    sent.invokeOnCompletion {
+        timer?.dispose()
+        release.cancel()
+    }
+    // Queued after the sends in flight: its answer is theirs too, and a connection that fails answers it.
+    if (sendFinal && conn != null) nw_helper_send_tcp_final(conn) { _, _, _ -> release.cancel() }
+}
+
+/**
  * Cancels one `nw_connection_t`, once. A started connection holds its descriptor until it is cancelled,
  * so every path that ends the connection (a close, a failed read or write, the owning socket being
  * collected) goes through here.
@@ -422,11 +452,21 @@ internal class NwConnectionRelease(
 ) {
     private val cancelled = AtomicInt(0)
 
+    init {
+        unreleased.addAndGet(1)
+    }
+
     fun cancel() {
         if (!cancelled.compareAndSet(0, 1)) return
+        unreleased.addAndGet(-1)
         val conn = connection ?: return
         nw_helper_cancel(conn)
         nw_helper_force_cancel(conn)
+    }
+
+    internal companion object {
+        /** Connections wrapped and not yet cancelled, for the leak test. */
+        val unreleased = AtomicInt(0)
     }
 }
 

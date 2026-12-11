@@ -8,8 +8,6 @@ import com.ditchoom.transport.io.NotNow
 import com.ditchoom.transport.io.PackingWriter
 import com.ditchoom.transport.io.PendingWrite
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.DisposableHandle
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
@@ -19,8 +17,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /** A platform the test completes by hand, in order: the bytes it was handed are read when [send] runs, as the copy is. */
 private class ManualPlatform : CopyingSend {
@@ -192,65 +188,29 @@ class EarlySendSinkTests {
             assertTrue(sent.isCompleted)
         }
 
-    private class FakeTimer : DeadlineTimer {
-        val armed = mutableListOf<Runnable>()
-        var armedFor = -1L
-
-        override fun arm(
-            delayNanos: Long,
-            action: Runnable,
-        ): DisposableHandle {
-            armedFor = delayNanos
-            armed += action
-            return DisposableHandle { }
-        }
-    }
-
     @Test
-    fun aCloseUnderABoundedPolicyWaitsUpToItsDeadlineThenGivesUp() =
+    fun whenSentIsCompleteAtOnceWhenNothingIsInFlight() =
         runTest {
-            writer.writeNow(bytes("a"))
-            val timer = FakeTimer()
-            val closing = async(start = CoroutineStart.UNDISPATCHED) { sink.awaitSent(3.seconds, timer) }
-            assertEquals(3_000_000_000L, timer.armedFor)
-            assertFalse(closing.isCompleted, "a send is still in the platform")
-            timer.armed[0].run()
-            closing.await()
-            assertEquals(1, sink.sendsOutstanding, "the deadline gave up the wait, the send is still the platform's")
+            assertTrue(sink.whenSent().isCompleted)
         }
 
     @Test
-    fun aCloseUnderABoundedPolicyEndsAtOnceWhenTheSendsAreSent() =
+    fun whenSentCompletesWhenThePlatformAnswersTheSendsInFlight() =
         runTest {
             writer.writeNow(bytes("a"))
-            val timer = FakeTimer()
-            val closing = async(start = CoroutineStart.UNDISPATCHED) { sink.awaitSent(3.seconds, timer) }
+            val sent = sink.whenSent()
+            assertFalse(sent.isCompleted, "a send is still in the platform")
             platform.complete()
-            closing.await()
+            assertTrue(sent.isCompleted)
         }
 
     @Test
-    fun aCloseUnderAnUnboundedPolicyWaitsForTheConnectionToFailTheSend() =
+    fun whenSentCompletesWhenTheConnectionFailsTheSends() =
         runTest {
             writer.writeNow(bytes("a"))
-            val timer = FakeTimer()
-            val closing = async(start = CoroutineStart.UNDISPATCHED) { sink.awaitSent(Duration.INFINITE, timer) }
-            assertTrue(timer.armed.isEmpty(), "an unbounded wait arms nothing")
-            yield()
-            assertFalse(closing.isCompleted, "no bound: it waits")
+            val sent = sink.whenSent()
             platform.complete(SocketClosedException.General("reset"))
-            closing.await()
+            assertTrue(sent.isCompleted)
             assertEquals(0, sink.sendsOutstanding)
-        }
-
-    @Test
-    fun theCallersCancellationEndsACloseWaitAtOnce() =
-        runTest {
-            writer.writeNow(bytes("a"))
-            val closing = async(start = CoroutineStart.UNDISPATCHED) { sink.awaitSent(Duration.INFINITE, FakeTimer()) }
-            closing.cancel()
-            yield()
-            assertTrue(closing.isCancelled)
-            assertEquals(1, sink.sendsOutstanding)
         }
 }

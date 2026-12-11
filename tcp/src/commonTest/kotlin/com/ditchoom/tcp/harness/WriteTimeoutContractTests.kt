@@ -94,10 +94,8 @@ class WriteTimeoutContractTests {
                         "park, not fail (RFC write §1). Outcome: $outcome",
                 )
             } finally {
-                // The peer first: under an unbounded write policy a close waits until the sends in flight are written or the
-                // connection fails, and the peer that never drains writes nothing until it is gone.
-                peer.close()
                 client.close()
+                peer.close()
             }
         }
 
