@@ -26,6 +26,7 @@ on:
     paths:
       - 'src/**'
       - 'quic/**'
+      - 'quic-quiche/**'
       - 'http3/src/**'
       - 'http3/src/**'
       - 'udp/src/**'
