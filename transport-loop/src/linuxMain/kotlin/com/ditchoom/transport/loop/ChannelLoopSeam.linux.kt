@@ -10,10 +10,8 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.Runnable
 import platform.posix.CLOCK_MONOTONIC
-import platform.posix._SC_NPROCESSORS_ONLN
 import platform.posix.clock_gettime
 import platform.posix.getenv
-import platform.posix.sysconf
 import platform.posix.timespec
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.Worker
@@ -111,4 +109,4 @@ actual fun hostSetting(name: String): HostSetting =
     }
 
 @InternalSocketLoopApi
-actual fun hostProcessors(): Int = sysconf(_SC_NPROCESSORS_ONLN).toInt().coerceAtLeast(1)
+actual fun hostProcessors(): Int = hostProcessorsAvailable()
