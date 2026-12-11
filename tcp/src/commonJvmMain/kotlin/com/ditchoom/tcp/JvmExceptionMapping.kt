@@ -62,12 +62,8 @@ internal fun wrapJvmException(
                         port,
                         ex,
                     )
-                msg.contains("network is unreachable") || msg.contains("enetunreach") ->
-                    SocketConnectionException.NetworkUnreachable(ex.message ?: "Network unreachable", ex)
-                msg.contains("no route to host") || msg.contains("ehostunreach") ->
-                    SocketConnectionException.HostUnreachable(ex.message ?: "Host unreachable", ex)
                 else ->
-                    SocketIOException(ex.message ?: "Connection failed", ex)
+                    unreachableOf(ex, msg) ?: SocketIOException(ex.message ?: "Connection failed", ex)
             }
         }
         is UnknownHostException ->
@@ -116,14 +112,29 @@ internal fun wrapJvmException(
                     SocketConnectionException.Refused(host, port, ex, ex.message)
                 msg.contains("closed") ->
                     SocketClosedException.General(ex.message ?: "Socket closed", ex)
+                // The JDK types only EHOSTUNREACH (NoRouteToHostException) and ECONNREFUSED/ETIMEDOUT (ConnectException);
+                // ENETUNREACH arrives as a plain SocketException carrying "Network is unreachable (connect failed)".
                 else ->
-                    SocketIOException(ex.message ?: "I/O error", ex)
+                    unreachableOf(ex, msg) ?: SocketIOException(ex.message ?: "I/O error", ex)
             }
         }
         else ->
             SocketIOException(ex.message ?: "Socket error", ex)
     }
 }
+
+/** The unreachable subtype [ex] is, by its JDK type or its errno phrase, or null when it is neither. */
+private fun unreachableOf(
+    ex: java.io.IOException,
+    msg: String,
+): SocketConnectionException? =
+    when {
+        msg.contains("network is unreachable") || msg.contains("enetunreach") ->
+            SocketConnectionException.NetworkUnreachable(ex.message ?: "Network unreachable", ex)
+        ex is java.net.NoRouteToHostException || msg.contains("no route to host") || msg.contains("ehostunreach") ->
+            SocketConnectionException.HostUnreachable(ex.message ?: "Host unreachable", ex)
+        else -> null
+    }
 
 /**
  * True if [ex]'s cause chain (or message) indicates a certificate-validation failure rather than a
