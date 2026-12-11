@@ -63,3 +63,6 @@ __pycache__/
 
 # The app-wide profile :benchmark-android-app generates; only its split into the libraries is committed.
 benchmarks/android-app/src/release/generated/
+
+# local gate: host aliases (scripts/local-gate.sh)
+.local-gate.env

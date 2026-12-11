@@ -65,7 +65,8 @@ openssl genrsa -out untrusted-ca.key 2048 2>/dev/null
 openssl req -x509 -new -nodes -key untrusted-ca.key -sha256 -days 3650 -out untrusted-ca.crt \
     -subj "/CN=untrusted-root" -config "$REQ_CNF" \
     -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
-    -addext "keyUsage=critical,keyCertSign,cRLSign"
+    -addext "keyUsage=critical,keyCertSign,cRLSign" \
+    -addext "subjectKeyIdentifier=hash"
 
 # helper: sign a leaf CSR with the given CA, attaching v3 extensions
 sign_leaf() {
