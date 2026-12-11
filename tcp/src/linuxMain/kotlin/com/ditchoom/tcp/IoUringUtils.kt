@@ -160,8 +160,8 @@ internal fun applySocketOptions(
             TcpOption.KeepAlive -> setKeepAlive(sockfd)
         }
     }
-    (options.receiveBuffer as? KernelBuffer.Bytes)?.let { setSocketReceiveBuffer(sockfd, it.size) }
-    (options.sendBuffer as? KernelBuffer.Bytes)?.let { setSocketSendBuffer(sockfd, it.size) }
+    (options.receiveBuffer as? KernelBuffer.Bytes)?.let { setSocketReceiveBuffer(sockfd, it.size.toIntClamped()) }
+    (options.sendBuffer as? KernelBuffer.Bytes)?.let { setSocketSendBuffer(sockfd, it.size.toIntClamped()) }
 }
 
 @OptIn(ExperimentalForeignApi::class)

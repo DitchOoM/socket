@@ -1,5 +1,7 @@
 package com.ditchoom.testkit.walk
 
+import com.ditchoom.buffer.ByteCount
+
 /**
  * What a walk device's disk had free when asked — the one number about a phone that cannot be read
  * from outside it, so the probe reads it and writes it down.
@@ -9,9 +11,9 @@ public sealed interface DiskFree {
     public val line: String
 
     public data class Known(
-        val bytes: Long,
+        val bytes: ByteCount,
     ) : DiskFree {
-        override val line: String get() = "diskFreeMb=${bytes / (1024L * 1024L)}"
+        override val line: String get() = "diskFreeMb=${bytes.inWholeBytes / (1024L * 1024L)}"
     }
 
     /** The file system would not say. */
@@ -21,6 +23,6 @@ public sealed interface DiskFree {
 
     public companion object {
         /** A platform's free-space reading, where zero is how it says it could not tell. */
-        public fun ofReading(bytes: Long): DiskFree = if (bytes > 0) Known(bytes) else Unknown
+        public fun ofReading(bytes: ByteCount): DiskFree = if (bytes > ByteCount.ZERO) Known(bytes) else Unknown
     }
 }

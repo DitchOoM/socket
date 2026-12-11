@@ -6,7 +6,9 @@ import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.VarIntCodec

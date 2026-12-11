@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.SendEnd
@@ -33,7 +34,7 @@ class StreamPerRequestSettleTests {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
                     val client = connectCore(port, factory = BufferFactory.network())
                     val connection = client.connection.public()
-                    val payload = BufferFactory.network().allocate(PAYLOAD).apply { repeat(PAYLOAD) { writeByte(1) } }
+                    val payload = BufferFactory.network().allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     val inboxes = ArrayList<ReadInbox>()
                     repeat(STREAMS) {
                         val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }

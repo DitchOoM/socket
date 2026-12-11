@@ -2,10 +2,11 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
-import com.ditchoom.buffer.codec.VarLenPeek
+import com.ditchoom.buffer.codec.FrameSize
+import com.ditchoom.buffer.codec.PeekedInteger
 import com.ditchoom.buffer.codec.VariableLengthCodec
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
@@ -19,7 +20,7 @@ import com.ditchoom.http.InternalHttpApi
  * buffer-codec framework: HTTP/3 frame messages reference it on their
  * `type`/`length` fields via `@UseCodec(codec = VarIntCodec::class)` — the
  * `VariableLengthCodec` marker is what makes a `@DispatchOn` discriminator
- * wrapping it a *varint* (variable-width) dispatcher — and [peekFrameSize]
+ * wrapping it a *varint* (variable-width) dispatcher — and [frameSize]
  * provides the non-consuming frame-boundary length-peek that streaming frame
  * readers need.
  *
@@ -102,11 +103,8 @@ public object VarIntCodec : VariableLengthCodec<Long> {
         }
     }
 
-    /** A varint's encoded size is always exactly [encodedLength]. */
-    override fun wireSize(
-        value: Long,
-        context: EncodeContext,
-    ): WireSize = WireSize.exact(encodedLength(value))
+    /** One to eight bytes: the width is in the first byte's prefix. */
+    override val wireSize: WireSize = WireSize.between(1.bytes, 8.bytes)
 
     /**
      * Reads a varint from [buffer] at its current position, advancing the
@@ -114,7 +112,7 @@ public object VarIntCodec : VariableLengthCodec<Long> {
      *
      * The caller must ensure the buffer holds a complete varint; a truncated
      * encoding surfaces as the underlying buffer's read failure when the
-     * continuation bytes are consumed. [peekFrameSize] determines, from the
+     * continuation bytes are consumed. [frameSize] determines, from the
      * first byte alone, how many bytes a complete varint occupies.
      */
     override fun decode(
@@ -135,32 +133,32 @@ public object VarIntCodec : VariableLengthCodec<Long> {
      * without consuming any bytes. The length is fully determined by the first
      * byte's 2-bit prefix, so a single readable byte is enough.
      */
-    override fun peekFrameSize(
+    override fun frameSize(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult {
-        if (stream.available() < baseOffset + 1) return PeekResult.NeedsMoreData
+    ): FrameSize {
+        if (stream.available() < baseOffset + 1) return FrameSize.NeedsMoreData
         val first = stream.peekByte(baseOffset).toInt() and 0xFF
-        return PeekResult.Complete(lengthFromPrefix(first))
+        return FrameSize.declared(lengthFromPrefix(first), 0L)
     }
 
     /**
-     * Decodes the varint at [baseOffset] without consuming any bytes —
-     * [VariableLengthCodec]'s non-consuming peek, used by generated codecs to
-     * measure variable-width discriminators/prefixes in a [StreamProcessor].
+     * Decodes the varint at [baseOffset] without consuming any bytes: the
+     * non-consuming peek generated codecs use to measure variable-width
+     * discriminators and prefixes in a [StreamProcessor].
      */
-    override fun peekValue(
+    override fun peekInteger(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): VarLenPeek<Long> {
-        if (stream.available() < baseOffset + 1) return VarLenPeek.NeedsMoreData
+    ): PeekedInteger {
+        if (stream.available() < baseOffset + 1) return PeekedInteger.NeedsMoreData
         val first = stream.peekByte(baseOffset).toInt() and 0xFF
         val length = lengthFromPrefix(first)
-        if (stream.available() < baseOffset + length) return VarLenPeek.NeedsMoreData
+        if (stream.available() < baseOffset + length) return PeekedInteger.NeedsMoreData
         var value = (first and 0x3F).toLong()
         for (i in 1 until length) {
             value = (value shl 8) or (stream.peekByte(baseOffset + i).toLong() and 0xFF)
         }
-        return VarLenPeek.Decoded(value, length)
+        return PeekedInteger.of(value)
     }
 }

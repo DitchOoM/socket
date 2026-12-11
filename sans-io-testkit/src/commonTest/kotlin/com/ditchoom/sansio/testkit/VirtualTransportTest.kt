@@ -2,6 +2,9 @@
 
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -60,7 +63,7 @@ class VirtualTransportTest {
                 b.readString(3)
                 val _ = session.settle(sent.removeFirst(), OpResult(SETTLED))
             }
-            return Want.atLeast(3)
+            return Want.atLeast(3.bytes)
         }
 
         override fun onFlush(

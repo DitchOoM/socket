@@ -3,7 +3,9 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.forHttp3Client
@@ -103,7 +105,7 @@ abstract class Http3LoopbackHarness {
 
     /** A native-memory (zero-copy-safe) buffer holding [s] as UTF-8, positioned for reading. */
     internal fun textBuffer(s: String): PlatformBuffer =
-        BufferFactory.deterministic().allocate(s.length.coerceAtLeast(1)).apply {
+        BufferFactory.deterministic().allocate((s.length.coerceAtLeast(1)).bytes).apply {
             writeText(s, Utf8.Strict)
             resetForRead()
         }
@@ -171,7 +173,7 @@ abstract class Http3LoopbackHarness {
                 tlsConfig = tlsConfig,
                 quicOptions = quicOptions,
                 connectionOptions = connectionOptions,
-                qpackCapacity = qpackCapacity,
+                qpackCapacity = qpackCapacity.bytes,
                 webTransport = webTransport,
                 onWebTransport = onWebTransport,
                 onRequest = onRequest,

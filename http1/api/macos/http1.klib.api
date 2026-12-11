@@ -424,7 +424,7 @@ final value class com.ditchoom.http.h1/Framing { // com.ditchoom.http.h1/Framing
     final fun hashCode(): kotlin/Int // com.ditchoom.http.h1/Framing.hashCode|hashCode(){}[0]
     final fun rawValue(): kotlin/Long // com.ditchoom.http.h1/Framing.rawValue|rawValue(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h1/Framing.toString|toString(){}[0]
-    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function0<#A1>, kotlin/Function1<kotlin/Long, #A1>, kotlin/Function0<#A1>, kotlin/Function0<#A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.http.h1/Framing.fold|fold(kotlin.Function0<0:0>;kotlin.Function1<kotlin.Long,0:0>;kotlin.Function0<0:0>;kotlin.Function0<0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.buffer/ByteCount, #A1>, kotlin/Function0<#A1>, kotlin/Function0<#A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.http.h1/Framing.fold|fold(kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.buffer.ByteCount,0:0>;kotlin.Function0<0:0>;kotlin.Function0<0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
 
     final object Companion { // com.ditchoom.http.h1/Framing.Companion|null[0]
         final const val CHUNKED // com.ditchoom.http.h1/Framing.Companion.CHUNKED|{}CHUNKED[0]
@@ -445,7 +445,7 @@ final value class com.ditchoom.http.h1/Framing { // com.ditchoom.http.h1/Framing
         final val UntilClose // com.ditchoom.http.h1/Framing.Companion.UntilClose|{}UntilClose[0]
             final fun <get-UntilClose>(): com.ditchoom.http.h1/Framing // com.ditchoom.http.h1/Framing.Companion.UntilClose.<get-UntilClose>|<get-UntilClose>(){}[0]
 
-        final fun length(kotlin/Long): com.ditchoom.http.h1/Framing // com.ditchoom.http.h1/Framing.Companion.length|length(kotlin.Long){}[0]
+        final fun length(com.ditchoom.buffer/ByteCount): com.ditchoom.http.h1/Framing // com.ditchoom.http.h1/Framing.Companion.length|length(com.ditchoom.buffer.ByteCount){}[0]
     }
 }
 
@@ -564,7 +564,7 @@ final object com.ditchoom.http.h1/H1Loss { // com.ditchoom.http.h1/H1Loss|null[0
 }
 
 final object com.ditchoom.http.h1/H1Writer { // com.ditchoom.http.h1/H1Writer|null[0]
-    final fun chunkSizeLineSize(kotlin/Long): kotlin/Int // com.ditchoom.http.h1/H1Writer.chunkSizeLineSize|chunkSizeLineSize(kotlin.Long){}[0]
+    final fun chunkSizeLineSize(com.ditchoom.buffer/ByteCount): kotlin/Int // com.ditchoom.http.h1/H1Writer.chunkSizeLineSize|chunkSizeLineSize(com.ditchoom.buffer.ByteCount){}[0]
     final fun lastChunkSize(com.ditchoom.sansio/Fields): kotlin/Int // com.ditchoom.http.h1/H1Writer.lastChunkSize|lastChunkSize(com.ditchoom.sansio.Fields){}[0]
     final fun size(com.ditchoom.http/RequestHead): kotlin/Int // com.ditchoom.http.h1/H1Writer.size|size(com.ditchoom.http.RequestHead){}[0]
     final fun size(com.ditchoom.http/ResponseHead): kotlin/Int // com.ditchoom.http.h1/H1Writer.size|size(com.ditchoom.http.ResponseHead){}[0]

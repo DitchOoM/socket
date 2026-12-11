@@ -97,11 +97,11 @@ class BrowserWebTransportInteropTest {
             try {
                 withTimeout(5.seconds) {
                     val stream = session.openBidiStream()
-                    stream.write("hello".toReadBuffer(Charset.UTF8))
+                    stream.write("hello".toReadBuffer())
                     var abort: WebTransportStreamAbortException? = null
                     while (abort == null) {
                         try {
-                            stream.write("x".toReadBuffer(Charset.UTF8))
+                            stream.write("x".toReadBuffer())
                             delay(25)
                         } catch (e: WebTransportStreamAbortException) {
                             abort = e
@@ -151,7 +151,7 @@ private fun hexToBuffer(hex: String): PlatformBuffer = BufferFactory.determinist
 /** Open a bidi stream, send [msg], half-close the send side, read the echoed reply to end-of-stream. */
 private suspend fun WebTransportSession.roundTripBidi(msg: String): String {
     val stream = openBidiStream()
-    stream.write(msg.toReadBuffer(Charset.UTF8)) // String → ReadBuffer directly (no ByteArray hop)
+    stream.write(msg.toReadBuffer()) // String → ReadBuffer directly (no ByteArray hop)
     (stream as com.ditchoom.transport.HalfCloseable).finishWriting()
     return withTimeout(5.seconds) { stream.readUtf8() }
 }
@@ -160,7 +160,7 @@ private suspend fun ByteStream.readUtf8(): String {
     val sb = StringBuilder()
     while (true) {
         val buffer = read().bufferOrNull() ?: return sb.toString()
-        sb.append(buffer.readString(buffer.remaining(), Charset.UTF8))
+        sb.append(buffer.readString(buffer.remaining()))
         buffer.freeIfNeeded()
     }
 }

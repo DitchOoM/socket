@@ -3,6 +3,7 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.DatagramQueueBound
 import com.ditchoom.http.h3.DatagramQueueBoundOf
@@ -31,7 +32,7 @@ class WebTransportDatagramDemuxTests {
     private val table = testSessions(limit = WebTransportSessionLimit(8u))
 
     private fun datagram(vararg bytes: Int): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buffer = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buffer.writeByte(b.toByte())
         buffer.resetForRead()
         return buffer

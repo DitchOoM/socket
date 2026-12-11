@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicOptions
@@ -81,5 +82,5 @@ internal class ClientWiring(
     /** Which threads run the connection's stream handlers and receivers. */
     val handlers: HandlerChoice = HandlerChoice.Auto,
     /** What the connection's streams keep unread, and the largest message their `receive` takes by default. */
-    val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
+    val maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
 )

@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.quiche.LincheckBudget
 import org.jetbrains.lincheck.LincheckAssertionError
@@ -23,7 +24,7 @@ class Piece(
     position: Int,
     limit: Int,
     private val violations: AtomicInteger,
-    private val inner: PlatformBuffer = BufferFactory.managed().allocate(limit),
+    private val inner: PlatformBuffer = BufferFactory.managed().allocate(limit.bytes),
 ) : PlatformBuffer by inner {
     val frees = AtomicInteger()
 

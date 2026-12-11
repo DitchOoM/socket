@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
+
 /**
  * What a message's `content-length` says about its content (RFC 9114 §4.1.2): nothing, or an exact byte count.
  * [accept] is told each piece of content as it arrives and [end] the end of the message; either raises the stream
@@ -258,5 +260,5 @@ internal fun checkFieldSectionSendable(
     if (limit == Long.MAX_VALUE) return
     var size = 0L
     for (field in fields) size += qpackEntrySize(field.name, field.value)
-    if (size > limit) throw Http3StreamException(Http3Fault.FieldSectionExceedsPeerLimit(size, limit))
+    if (size > limit) throw Http3StreamException(Http3Fault.FieldSectionExceedsPeerLimit(size.bytes, limit.bytes))
 }

@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.ServerCertificateConstraintSupport
 import com.ditchoom.quic.forEach
@@ -33,7 +34,7 @@ class AppleMozillaCaDerParseTest {
         var parsed = 0
         blocks.forEachIndexed { index, block ->
             val der = base64Decode(block.substringAfter("-----BEGIN CERTIFICATE-----").substringBefore("-----END CERTIFICATE-----"))
-            val buf = BufferFactory.deterministic().allocate(der.size)
+            val buf = BufferFactory.deterministic().allocate(der.size.bytes)
             der.forEach { buf.writeByte(it) }
             buf.resetForRead()
             val fields = assertNotNull(parsePinnedLeafFieldsDer(buf), "root #$index (${der.size} DER bytes) failed to parse")

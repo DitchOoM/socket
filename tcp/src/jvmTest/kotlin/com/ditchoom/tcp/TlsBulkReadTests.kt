@@ -1,9 +1,11 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.IoTuning
@@ -144,7 +146,7 @@ class TlsBulkReadTests {
             assertEquals(made, plaintexts.allocated, "chunks allocated by reads that gave each back")
             assertFailsWith<SocketClosedException.EndUnconfirmed> { records.unwrap(Duration.INFINITE, Whose.Librarys) }
             // Two buffers were in the pool before the failed read took one: both are there again only if it gave its back.
-            repeat(2) { plaintexts.takeRaw(client.session.applicationBufferSize) }
+            repeat(2) { plaintexts.takeRaw(client.session.applicationBufferSize.bytes) }
             assertEquals(made, plaintexts.allocated, "buffers allocated, the failed read's included")
         }
 
@@ -282,7 +284,7 @@ class TlsBulkReadTests {
         var allocated = 0
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer = BufferFactory.Default.allocate(size, byteOrder).also { allocated++ }
 
@@ -432,4 +434,4 @@ internal const val RECORD_ROOM = 0
 
 /** Plaintext pooled over [factory], each buffer the size the engine asks (no 64 KiB read floor): records overflow it as sized. */
 internal fun plaintextsOf(factory: BufferFactory): ReadBufferSource =
-    ReadBufferSource(TransportConfig.Default.withBufferFactory(factory).withIo(IoTuning.Default.withReadBufferSize(1)))
+    ReadBufferSource(TransportConfig.Default.withBufferFactory(factory).withIo(IoTuning.Default.withReadBufferSize(1.bytes)))

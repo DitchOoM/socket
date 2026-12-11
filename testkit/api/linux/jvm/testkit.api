@@ -6,7 +6,7 @@ public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/transport/Clie
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun enqueue (Ljava/lang/String;)V
 	public final fun finish ()V
-	public fun getMaxFrameBytes ()I
+	public fun getMaxFrameBytes-6dmygjs ()J
 	public final fun getReadPolicy ()Lcom/ditchoom/transport/Deadline;
 	public fun getScopedReads ()Lcom/ditchoom/transport/ScopedReads;
 	public fun getScopedSends ()Lcom/ditchoom/transport/ScopedSends;
@@ -22,8 +22,8 @@ public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/transport/Clie
 	public final fun resumeSends ()V
 	public final fun sentText ()Ljava/lang/String;
 	public final fun stallReads ()V
-	public final fun stallSends (I)V
-	public static synthetic fun stallSends$default (Lcom/ditchoom/testkit/FakeClientSocket;IILjava/lang/Object;)V
+	public final fun stallSends-LRkh7Os (J)V
+	public static synthetic fun stallSends-LRkh7Os$default (Lcom/ditchoom/testkit/FakeClientSocket;JILjava/lang/Object;)V
 	public fun write (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeGathered-ZI32KNc (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -110,15 +110,15 @@ public final class com/ditchoom/testkit/echo/EchoCorruption$Reading$ContainsAnot
 }
 
 public final class com/ditchoom/testkit/echo/EchoCorruption$Reading$NonTextNoise : com/ditchoom/testkit/echo/EchoCorruption$Reading {
-	public fun <init> (II)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun copy (II)Lcom/ditchoom/testkit/echo/EchoCorruption$Reading$NonTextNoise;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/echo/EchoCorruption$Reading$NonTextNoise;IIILjava/lang/Object;)Lcom/ditchoom/testkit/echo/EchoCorruption$Reading$NonTextNoise;
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun component2-6dmygjs ()J
+	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/testkit/echo/EchoCorruption$Reading$NonTextNoise;
+	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/testkit/echo/EchoCorruption$Reading$NonTextNoise;JJILjava/lang/Object;)Lcom/ditchoom/testkit/echo/EchoCorruption$Reading$NonTextNoise;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPrintableBytes ()I
+	public final fun getPrintableBytes-6dmygjs ()J
 	public fun getSummary ()Ljava/lang/String;
-	public final fun getTotalBytes ()I
+	public final fun getTotalBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -173,7 +173,7 @@ public final class com/ditchoom/testkit/echo/EchoLedger {
 	public fun <init> (Lcom/ditchoom/testkit/echo/RttEstimate;)V
 	public synthetic fun <init> (Lcom/ditchoom/testkit/echo/RttEstimate;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun abandon ()Lcom/ditchoom/testkit/echo/EchoUnanswered;
-	public final fun getOwedBytes ()I
+	public final fun getOwedBytes-6dmygjs ()J
 	public final fun getReadDeadline-UwyO8pc ()J
 	public final fun getRtt ()Lcom/ditchoom/testkit/echo/RttEstimate;
 	public final fun nextOverdue ()Lcom/ditchoom/testkit/echo/NextOverdue;
@@ -284,12 +284,12 @@ public abstract interface class com/ditchoom/testkit/echo/EchoLoopEvent {
 }
 
 public final class com/ditchoom/testkit/echo/EchoLoopEvent$Failed : com/ditchoom/testkit/echo/EchoLoopEvent {
-	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/testkit/echo/EchoLoopEvent$Failed;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/echo/EchoLoopEvent$Failed;IILjava/lang/Object;)Lcom/ditchoom/testkit/echo/EchoLoopEvent$Failed;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/testkit/echo/EchoLoopEvent$Failed;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/testkit/echo/EchoLoopEvent$Failed;JILjava/lang/Object;)Lcom/ditchoom/testkit/echo/EchoLoopEvent$Failed;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getOwedBytes ()I
+	public final fun getOwedBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -350,12 +350,12 @@ public final class com/ditchoom/testkit/echo/EchoLoopEvent$Round : com/ditchoom/
 }
 
 public final class com/ditchoom/testkit/echo/EchoLoopEvent$WriteTimedOut : com/ditchoom/testkit/echo/EchoLoopEvent {
-	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/testkit/echo/EchoLoopEvent$WriteTimedOut;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/echo/EchoLoopEvent$WriteTimedOut;IILjava/lang/Object;)Lcom/ditchoom/testkit/echo/EchoLoopEvent$WriteTimedOut;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/testkit/echo/EchoLoopEvent$WriteTimedOut;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/testkit/echo/EchoLoopEvent$WriteTimedOut;JILjava/lang/Object;)Lcom/ditchoom/testkit/echo/EchoLoopEvent$WriteTimedOut;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getOwedBytes ()I
+	public final fun getOwedBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -363,7 +363,7 @@ public final class com/ditchoom/testkit/echo/EchoLoopEvent$WriteTimedOut : com/d
 public abstract interface class com/ditchoom/testkit/echo/EchoOutcome {
 	public abstract fun getRoundTrip-UwyO8pc ()J
 	public abstract fun getSeq ()I
-	public abstract fun line (I)Ljava/lang/String;
+	public abstract fun line-LRkh7Os (J)Ljava/lang/String;
 }
 
 public final class com/ditchoom/testkit/echo/EchoOutcome$Late : com/ditchoom/testkit/echo/EchoOutcome {
@@ -378,7 +378,7 @@ public final class com/ditchoom/testkit/echo/EchoOutcome$Late : com/ditchoom/tes
 	public fun getRoundTrip-UwyO8pc ()J
 	public fun getSeq ()I
 	public fun hashCode ()I
-	public fun line (I)Ljava/lang/String;
+	public fun line-LRkh7Os (J)Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -392,7 +392,7 @@ public final class com/ditchoom/testkit/echo/EchoOutcome$OnTime : com/ditchoom/t
 	public fun getRoundTrip-UwyO8pc ()J
 	public fun getSeq ()I
 	public fun hashCode ()I
-	public fun line (I)Ljava/lang/String;
+	public fun line-LRkh7Os (J)Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -463,14 +463,14 @@ public abstract interface class com/ditchoom/testkit/echo/EchoRead {
 }
 
 public final class com/ditchoom/testkit/echo/EchoRead$Consumed : com/ditchoom/testkit/echo/EchoRead {
-	public fun <init> (Ljava/util/List;I)V
+	public synthetic fun <init> (Ljava/util/List;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/util/List;
-	public final fun component2 ()I
-	public final fun copy (Ljava/util/List;I)Lcom/ditchoom/testkit/echo/EchoRead$Consumed;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/echo/EchoRead$Consumed;Ljava/util/List;IILjava/lang/Object;)Lcom/ditchoom/testkit/echo/EchoRead$Consumed;
+	public final fun component2-6dmygjs ()J
+	public final fun copy-IKPSbEI (Ljava/util/List;J)Lcom/ditchoom/testkit/echo/EchoRead$Consumed;
+	public static synthetic fun copy-IKPSbEI$default (Lcom/ditchoom/testkit/echo/EchoRead$Consumed;Ljava/util/List;JILjava/lang/Object;)Lcom/ditchoom/testkit/echo/EchoRead$Consumed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOutcomes ()Ljava/util/List;
-	public final fun getOwedBytes ()I
+	public final fun getOwedBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -499,7 +499,7 @@ public final class com/ditchoom/testkit/echo/EchoSession {
 	public final fun close-HG0u8IE (Lcom/ditchoom/testkit/echo/SessionEnd;J)Lcom/ditchoom/testkit/echo/EchoSessionReport;
 	public final fun ended-HG0u8IE (Lcom/ditchoom/testkit/echo/SessionEnd;J)V
 	public final fun getExchanges ()I
-	public final fun getOwedBytes ()I
+	public final fun getOwedBytes-6dmygjs ()J
 	public final fun getReadDeadline-UwyO8pc ()J
 	public final fun nextOverdue ()Lcom/ditchoom/testkit/echo/NextOverdue;
 	public final fun overdue-LRDsOJo (J)Ljava/util/List;
@@ -553,16 +553,16 @@ public final class com/ditchoom/testkit/echo/EchoStep$Exchanged$StillOwed : com/
 }
 
 public final class com/ditchoom/testkit/echo/EchoStep$Reconnect : com/ditchoom/testkit/echo/EchoStep {
-	public fun <init> (Lcom/ditchoom/testkit/echo/SessionEnd;II)V
+	public synthetic fun <init> (Lcom/ditchoom/testkit/echo/SessionEnd;IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lcom/ditchoom/testkit/echo/SessionEnd;
 	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun copy (Lcom/ditchoom/testkit/echo/SessionEnd;II)Lcom/ditchoom/testkit/echo/EchoStep$Reconnect;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/echo/EchoStep$Reconnect;Lcom/ditchoom/testkit/echo/SessionEnd;IIILjava/lang/Object;)Lcom/ditchoom/testkit/echo/EchoStep$Reconnect;
+	public final fun component3-6dmygjs ()J
+	public final fun copy-7y6eFX0 (Lcom/ditchoom/testkit/echo/SessionEnd;IJ)Lcom/ditchoom/testkit/echo/EchoStep$Reconnect;
+	public static synthetic fun copy-7y6eFX0$default (Lcom/ditchoom/testkit/echo/EchoStep$Reconnect;Lcom/ditchoom/testkit/echo/SessionEnd;IJILjava/lang/Object;)Lcom/ditchoom/testkit/echo/EchoStep$Reconnect;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/testkit/echo/SessionEnd;
 	public final fun getLine ()Ljava/lang/String;
-	public final fun getOwedBytes ()I
+	public final fun getOwedBytes-6dmygjs ()J
 	public final fun getSeq ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1804,21 +1804,19 @@ public final class com/ditchoom/testkit/trace/TraceBudget {
 	public static final field CEILING_MB J
 	public static final field Companion Lcom/ditchoom/testkit/trace/TraceBudget$Companion;
 	public static final field FLOOR_MB J
-	public fun <init> (JJI)V
-	public final fun component1 ()J
+	public synthetic fun <init> (JJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
 	public final fun component2 ()J
 	public final fun component3 ()I
-	public final fun copy (JJI)Lcom/ditchoom/testkit/trace/TraceBudget;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/trace/TraceBudget;JJIILjava/lang/Object;)Lcom/ditchoom/testkit/trace/TraceBudget;
+	public final fun copy-rHjNCvM (JJI)Lcom/ditchoom/testkit/trace/TraceBudget;
+	public static synthetic fun copy-rHjNCvM$default (Lcom/ditchoom/testkit/trace/TraceBudget;JJIILjava/lang/Object;)Lcom/ditchoom/testkit/trace/TraceBudget;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBytes ()J
+	public final fun getBytes-6dmygjs ()J
 	public final fun getLanes ()I
 	public final fun getLine ()Ljava/lang/String;
-	public final fun getMegabytes ()J
 	public final fun getPlannedExchanges ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-	public final fun withMegabytes (J)Lcom/ditchoom/testkit/trace/TraceBudget;
 }
 
 public final class com/ditchoom/testkit/trace/TraceBudget$Companion {
@@ -1991,16 +1989,16 @@ public abstract interface class com/ditchoom/testkit/walk/DiskFree {
 }
 
 public final class com/ditchoom/testkit/walk/DiskFree$Companion {
-	public final fun ofReading (J)Lcom/ditchoom/testkit/walk/DiskFree;
+	public final fun ofReading-LRkh7Os (J)Lcom/ditchoom/testkit/walk/DiskFree;
 }
 
 public final class com/ditchoom/testkit/walk/DiskFree$Known : com/ditchoom/testkit/walk/DiskFree {
-	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/testkit/walk/DiskFree$Known;
-	public static synthetic fun copy$default (Lcom/ditchoom/testkit/walk/DiskFree$Known;JILjava/lang/Object;)Lcom/ditchoom/testkit/walk/DiskFree$Known;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/testkit/walk/DiskFree$Known;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/testkit/walk/DiskFree$Known;JILjava/lang/Object;)Lcom/ditchoom/testkit/walk/DiskFree$Known;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBytes ()J
+	public final fun getBytes-6dmygjs ()J
 	public fun getLine ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

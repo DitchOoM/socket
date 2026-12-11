@@ -9,6 +9,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
@@ -72,10 +73,10 @@ internal interface PackedSocketAddress {
 class SocketAddressCodec(
     private val layout: SockAddrLayout,
 ) : Codec<SocketAddress> {
-    override fun wireSize(
-        value: SocketAddress,
-        context: EncodeContext,
-    ): WireSize = WireSize.exact(if (value.family == AddressFamily.IPv6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE)
+    override val wireSize: WireSize = WireSize.between(SOCKADDR_IN_SIZE.bytes, SOCKADDR_IN6_SIZE.bytes)
+
+    override fun wireSize(value: SocketAddress): WireSize =
+        WireSize.exact((if (value.family == AddressFamily.IPv6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE).bytes)
 
     override fun encode(
         buffer: WriteBuffer,

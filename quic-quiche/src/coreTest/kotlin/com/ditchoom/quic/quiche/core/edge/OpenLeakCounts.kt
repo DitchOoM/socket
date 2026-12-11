@@ -3,9 +3,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -60,15 +62,15 @@ internal class OpenLiveFactory : BufferFactory {
     fun made(kind: OpenBufferKind): Int = made[kind.ordinal].load()
 
     override fun allocate(
-        size: Int,
+        size: ByteCount,
         byteOrder: ByteOrder,
     ): PlatformBuffer {
-        val kind = kindOf(size)
+        val kind = kindOf(size.toIntClamped())
         made[kind.ordinal].fetchAndAdd(1)
-        if (kind == OpenBufferKind.Other) sized(size, 1)
+        if (kind == OpenBufferKind.Other) sized(size.toIntClamped(), 1)
         return OpenKindCountedBuffer(BufferFactory.network().allocate(size, byteOrder)) {
             freed[kind.ordinal].fetchAndAdd(1)
-            if (kind == OpenBufferKind.Other) sized(size, -1)
+            if (kind == OpenBufferKind.Other) sized(size.toIntClamped(), -1)
         }
     }
 

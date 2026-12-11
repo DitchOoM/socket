@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.observe.Queue
@@ -102,7 +103,7 @@ internal class ReceiveSlots(
 
     /** A new slot from the connection's factory, which the connect checked makes addressable memory. */
     private fun made(): ReceiveSlotTake {
-        val buffer = factory.allocate(DATAGRAM_ROOM)
+        val buffer = factory.allocate(DATAGRAM_ROOM.bytes)
         return when (val memory = NativeBytes.of(buffer)) {
             is Addressed.Native -> ReceiveSlot(memory.bytes)
             is Addressed.NotAddressable -> {

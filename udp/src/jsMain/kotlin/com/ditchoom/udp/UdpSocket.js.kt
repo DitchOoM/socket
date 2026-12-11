@@ -1,6 +1,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -32,7 +33,7 @@ actual object UdpSocket {
     actual suspend fun bind(
         localHost: String?,
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel {
         // receiveBufferSize and bufferFactory are ignored on Node: `dgram` delivers each datagram as its
@@ -52,7 +53,7 @@ actual object UdpSocket {
         remotePort: Int,
         localHost: String?,
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): ConnectedDatagramChannel {
         ensureNode()
@@ -70,7 +71,7 @@ actual object UdpSocket {
     actual suspend fun bindMulticast(
         port: Int,
         family: AddressFamily,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
         ensureNode()

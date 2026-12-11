@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.CloseableBuffer
 import com.ditchoom.buffer.Default
@@ -33,10 +34,10 @@ internal class TrackingBuffers(
     val live: List<Entry> get() = entries.filter { !it.freed }
 
     override fun allocate(
-        size: Int,
+        size: ByteCount,
         byteOrder: ByteOrder,
     ): PlatformBuffer {
-        val entry = Entry(size, Throwable("allocated $size"))
+        val entry = Entry(size.toIntClamped(), Throwable("allocated $size.toIntClamped()"))
         entries.addLast(entry)
         return Tracked(delegate.allocate(size, byteOrder), entry)
     }

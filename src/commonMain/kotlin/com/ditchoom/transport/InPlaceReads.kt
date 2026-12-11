@@ -1,7 +1,9 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
@@ -28,7 +30,7 @@ import kotlin.time.TimeSource
 @InternalSocketApi
 abstract class InPlaceReads<A : Any> protected constructor(
     /** The most bytes kept for a block that uses none of them. */
-    private val mostUnused: Int = DEFAULT_MAX_FRAME_BYTES,
+    private val mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
 ) : ScopedReads() {
     /** Waits at most [wait] until the link has [atLeast] bytes in one piece, or as many as its buffer holds; [settle] reads what this answers. */
     protected abstract suspend fun ask(
@@ -59,7 +61,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
     protected abstract fun unreadable()
 
     /** The most bytes the link's buffer holds in one piece. */
-    protected abstract val mostBytes: Int
+    protected abstract val mostBytes: ByteCount
 
     /** The link ended and keeps fewer bytes than were asked for. */
     protected object Short
@@ -143,9 +145,9 @@ abstract class InPlaceReads<A : Any> protected constructor(
     ): Any {
         val scope = scoped()
         val need = maxOf(atLeast, scope.needed)
-        if (need > mostUnused) {
-            if (scope.needed > mostUnused) return over(End.Overrun(Limit.HeldBytes, mostUnused.toLong()))
-            if (need > mostBytes) return LimitExceeded(Limit.HeldBytes, atLeast.toLong(), mostBytes.toLong())
+        if (need.bytes > mostUnused) {
+            if (scope.needed.bytes > mostUnused) return over(End.Overrun(Limit.HeldBytes, mostUnused.inWholeBytes))
+            if (need.bytes > mostBytes) return LimitExceeded(Limit.HeldBytes, atLeast.toLong(), mostBytes.inWholeBytes)
         }
         // A wait at the end was cancelled part way: the rest is still to come.
         if (scope.rest.hasRemaining()) return restOf(atLeast)
@@ -203,12 +205,12 @@ abstract class InPlaceReads<A : Any> protected constructor(
     final override fun readDone() {
         Leases.end(scope.open.lease)
         scope.over(scope.out.remaining())
-        release(minOf(scope.needed, mostBytes))
+        release(minOf(scope.needed, mostBytes.toIntClamped()))
     }
 
     final override fun <D> frameNow(
         decoder: D,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
     ): Any where D : Decoder<*>, D : FrameDetector =
         when (val end = ending) {
             is End -> lastFrame(decoder, maxFrameBytes, end)
@@ -217,7 +219,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
 
     final override suspend fun <D> frameWaiting(
         decoder: D,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
         policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector {
         if (scoped().rest.hasRemaining()) return restOfFrames(decoder, maxFrameBytes)
@@ -233,7 +235,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
     private suspend fun <D> frameMore(
         first: Any,
         decoder: D,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
         policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector {
         val left = Left(policy)
@@ -253,7 +255,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
 
     private suspend fun <D> restOfFrames(
         decoder: D,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
     ): Any where D : Decoder<*>, D : FrameDetector =
         when (val end = gathered()) {
             is End -> lastFrame(decoder, maxFrameBytes, end)
@@ -262,7 +264,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
 
     private fun <D> lastFrame(
         decoder: D,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
         end: End,
     ): Any where D : Decoder<*>, D : FrameDetector {
         if (end is End.ByUs) return end
@@ -282,7 +284,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
     private fun <D> frameIn(
         bytes: ReadBuffer,
         decoder: D,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
     ): Any where D : Decoder<*>, D : FrameDetector {
         val most = minOf(maxFrameBytes, mostBytes)
         val frames = scope.frames()
@@ -296,7 +298,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
             }
         return when (next) {
             HeldFrames.Next.Whole -> decode(bytes, decoder)
-            HeldFrames.Next.TooLong -> over(End.Overrun(Limit.MessageBytes, most.toLong()))
+            HeldFrames.Next.TooLong -> over(End.Overrun(Limit.MessageBytes, most.inWholeBytes))
             HeldFrames.Next.Endless -> over(LinkFailures.endless)
             HeldFrames.Next.Partial -> NotNow.also { release(frames.size) }
         }
@@ -375,7 +377,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
         while (true) {
             val got = settle(ask(1, Duration.INFINITE))
             if (got !is ReadBuffer) return ended(got as Failure)
-            val joined = BufferFactory.managed().allocate(scope.rest.remaining() + got.remaining())
+            val joined = BufferFactory.managed().allocate((scope.rest.remaining() + got.remaining()).bytes)
             joined.write(scope.rest)
             joined.write(got)
             joined.resetForRead()

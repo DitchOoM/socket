@@ -1,5 +1,6 @@
 package com.ditchoom.benchmark.native
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicConnection
@@ -18,7 +19,7 @@ internal class QuicLongLived(
     override suspend fun setUp(config: Config) {
         loopback = QuicLoopback(config.certDir)
         stream = loopback.client().openBenchStream()
-        request = loopback.client().bufferFactory.allocate(size)
+        request = loopback.client().bufferFactory.allocate(size.bytes)
         request.writeByte(ECHO_MARKER)
         repeat(size - 1) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()
@@ -48,7 +49,7 @@ internal class QuicStreamPerRequest : Bench("quicStreamPerRequest64", Bench.Kind
     override suspend fun setUp(config: Config) {
         loopback = QuicLoopback(config.certDir)
         client = loopback.client()
-        request = client.bufferFactory.allocate(SIZE)
+        request = client.bufferFactory.allocate(SIZE.bytes)
         request.writeByte(ECHO_MARKER)
         repeat(SIZE - 1) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()
@@ -82,7 +83,7 @@ internal class QuicBulk : Bench("quicBulk", Bench.Kind.Throughput, unitsPerOp = 
     override suspend fun setUp(config: Config) {
         loopback = QuicLoopback(config.certDir)
         client = loopback.client()
-        chunk = client.bufferFactory.allocate(CHUNK)
+        chunk = client.bufferFactory.allocate(CHUNK.bytes)
         repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
     }
 

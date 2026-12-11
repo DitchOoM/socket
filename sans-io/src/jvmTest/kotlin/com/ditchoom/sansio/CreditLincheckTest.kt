@@ -1,5 +1,6 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.buffer.bytes
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -56,9 +57,9 @@ abstract class CreditModel {
 class CreditCellModel : CreditModel() {
     private val credit = Credit()
 
-    override fun release(bytes: Int) = credit.released(bytes, wake)
+    override fun release(bytes: Int) = credit.released(bytes.bytes, wake)
 
-    override fun take(): Long = credit.take()
+    override fun take(): Long = credit.take().inWholeBytes
 }
 
 /** The control: the wake is decided before the add, from a sum the lane may take in between. */

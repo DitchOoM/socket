@@ -1,9 +1,11 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
@@ -109,7 +111,7 @@ class LinuxClientSocket internal constructor(
     override val isOpen: Boolean get() = descriptor.isOpen
 
     override val readPolicy: Deadline get() = config.readPolicy
-    override val maxFrameBytes: Int get() = config.maxFrameBytes
+    override val maxFrameBytes: ByteCount get() = config.maxFrameBytes
 
     override val writePolicy: Deadline get() = config.writePolicy
 
@@ -467,8 +469,9 @@ class LinuxClientSocket internal constructor(
         (salvage.take() as? Salvaged.Held)?.let { return it.buffer }
         // Allocate buffer with native memory for zero-copy io_uring read
         // One read's size is IoTuning.readBufferSize, never SO_RCVBUF: a waiting read holds it.
-        val bufferSize = config.io.readBufferSize
-        val buffer = config.bufferFactory.allocate(bufferSize)
+        val readSize = config.io.readBufferSize
+        val bufferSize = readSize.toIntClamped()
+        val buffer = config.bufferFactory.allocate(readSize)
 
         try {
             // Get native memory pointer
@@ -689,7 +692,7 @@ class LinuxClientSocket internal constructor(
         // thread never sees a staged-but-unsent position; its position is advanced
         // once, by the bytes actually sent, in handleWriteResult. Scratch is freed
         // unconditionally.
-        val scratch = BufferFactory.deterministic().allocate(remaining)
+        val scratch = BufferFactory.deterministic().allocate(remaining.bytes)
         try {
             val sourcePos = buffer.position()
             val address = scratch.nativeMemoryAccess!!.nativeAddress.toLong()

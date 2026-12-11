@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -40,7 +41,7 @@ class QpackReferenceTests {
     private val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.Default)
 
     private fun bytesOf(instruction: QpackEncoderInstruction): List<Byte> {
-        val buffer = BufferFactory.Default.allocate(64 * 1024)
+        val buffer = BufferFactory.Default.allocate((64 * 1024).bytes)
         QpackEncoderInstructionCodec.encode(buffer, instruction)
         buffer.resetForRead()
         return buffer.taken()
@@ -83,13 +84,13 @@ class QpackReferenceTests {
                         sentByReference += bytesOf(it)
                         met(it::class.simpleName!!)
                     }
-                val encoder = QpackEncoder(traffic.maxCapacity, traffic.maxBlocked)
+                val encoder = QpackEncoder(traffic.maxCapacity.bytes, traffic.maxBlocked)
                 repeat(EncoderTraffic.STEPS) { i ->
                     val where = "seed $seed, step $i"
                     when (val step = traffic.step(i)) {
                         is EncoderStep.Capacity -> {
                             reference.setCapacity(step.capacity)
-                            encoder.setCapacity(step.capacity)
+                            encoder.setCapacity(step.capacity.bytes)
                         }
                         is EncoderStep.Encode -> {
                             val expected = reference.encodeSection(step.fields, step.streamId, pool).taken()
@@ -291,7 +292,7 @@ class QpackReferenceTests {
     }
 
     private fun bufferOf(bytes: List<Byte>): PlatformBuffer {
-        val buffer = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buffer = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buffer.writeByte(b)
         buffer.resetForRead()
         return buffer
@@ -312,11 +313,11 @@ class QpackReferenceTests {
                 val capacity = longArrayOf(0, 128, 256, 4096)[random.nextInt(4)]
                 val limit = longArrayOf(200, 1000, 64 * 1024)[random.nextInt(3)]
                 val maxBlocked = longArrayOf(0, 1, 100)[random.nextInt(3)]
-                val peer = QpackEncoder(capacity, 100)
+                val peer = QpackEncoder(capacity.bytes, 100)
                 val reference = Reference(this, capacity, limit, maxBlocked)
                 val driven = Driven(capacity, limit, maxBlocked)
                 val encoderStream = ArrayDeque<QpackEncoderInstruction>()
-                peer.setCapacity(capacity)
+                peer.setCapacity(capacity.bytes)
                 peer.sendInstructions { encoderStream += it }
                 repeat(DECODER_STEPS) { i ->
                     val where = "seed $seed, step $i"

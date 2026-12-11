@@ -132,7 +132,7 @@ final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/
     final val h1 // com.ditchoom.http.client/HttpSettings.h1|{}h1[0]
         final fun <get-h1>(): com.ditchoom.http.h1/H1Settings // com.ditchoom.http.client/HttpSettings.h1.<get-h1>|<get-h1>(){}[0]
     final val maxContentBytes // com.ditchoom.http.client/HttpSettings.maxContentBytes|{}maxContentBytes[0]
-        final fun <get-maxContentBytes>(): kotlin/Long // com.ditchoom.http.client/HttpSettings.maxContentBytes.<get-maxContentBytes>|<get-maxContentBytes>(){}[0]
+        final fun <get-maxContentBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.client/HttpSettings.maxContentBytes.<get-maxContentBytes>|<get-maxContentBytes>(){}[0]
     final val pool // com.ditchoom.http.client/HttpSettings.pool|{}pool[0]
         final fun <get-pool>(): com.ditchoom.http.client/PoolLimits // com.ditchoom.http.client/HttpSettings.pool.<get-pool>|<get-pool>(){}[0]
 
@@ -140,7 +140,7 @@ final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/
     final fun withDispatcher(kotlinx.coroutines/CoroutineDispatcher): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withDispatcher|withDispatcher(kotlinx.coroutines.CoroutineDispatcher){}[0]
     final fun withEvidence(com.ditchoom.outcome/EvidenceLimits): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withEvidence|withEvidence(com.ditchoom.outcome.EvidenceLimits){}[0]
     final fun withH1(com.ditchoom.http.h1/H1Settings): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withH1|withH1(com.ditchoom.http.h1.H1Settings){}[0]
-    final fun withMaxContentBytes(kotlin/Long): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withMaxContentBytes|withMaxContentBytes(kotlin.Long){}[0]
+    final fun withMaxContentBytes(com.ditchoom.buffer/ByteCount): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withMaxContentBytes|withMaxContentBytes(com.ditchoom.buffer.ByteCount){}[0]
     final fun withPool(com.ditchoom.http.client/PoolLimits): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withPool|withPool(com.ditchoom.http.client.PoolLimits){}[0]
 
     final object Companion { // com.ditchoom.http.client/HttpSettings.Companion|null[0]

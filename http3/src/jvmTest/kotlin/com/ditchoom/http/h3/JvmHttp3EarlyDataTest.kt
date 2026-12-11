@@ -5,6 +5,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.deterministic
@@ -150,7 +151,7 @@ class JvmHttp3EarlyDataTest {
         withTimeout(60.seconds) {
             val socket =
                 try {
-                    UdpSocket.bind("127.0.0.1", 0, receiveBufferSize = 1500, bufferFactory = BufferFactory.network())
+                    UdpSocket.bind("127.0.0.1", 0, receiveBufferSize = 1500.bytes, bufferFactory = BufferFactory.network())
                 } catch (e: UnsatisfiedLinkError) {
                     assumeTrue("Native lib not available: ${e.message}", false)
                     error("unreachable")
@@ -277,11 +278,11 @@ class JvmHttp3EarlyDataTest {
                 QpackHeaderField(":authority", "localhost"),
                 QpackHeaderField(":path", request.path),
             ) + request.headers
-        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
-        check(size < 64) { "a one-byte frame length is all this writes" }
-        val out = BufferFactory.deterministic().allocate(2 + size)
+        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
+        check(size < 64.bytes) { "a one-byte frame length is all this writes" }
+        val out = BufferFactory.deterministic().allocate(size + 2.bytes)
         out.writeByte(0x01) // HEADERS
-        out.writeByte(size.toByte())
+        out.writeByte(size.toIntOrThrow().toByte())
         QpackFieldSectionCodec.encode(out, fields, EncodeContext.Empty)
         out.resetForRead()
         return out
@@ -307,7 +308,7 @@ class JvmHttp3EarlyDataTest {
         }
         assertEquals(0x01L, varInt(), "the response starts with HEADERS")
         val length = varInt().toInt()
-        val section = BufferFactory.deterministic().allocate(length)
+        val section = BufferFactory.deterministic().allocate(length.bytes)
         for (i in 0 until length) section.writeByte(bytes[at + i])
         section.resetForRead()
         val status = QpackFieldSectionCodec.decode(section, DecodeContext.Empty).first { it.name == ":status" }

@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.X509PinFields
 import com.ditchoom.quic.forEach
@@ -164,7 +165,7 @@ class PinnedLeafFieldsDerDifferentialTest {
     }
 
     private fun buffer(bytes: ByteArray): ReadBuffer {
-        val buf = BufferFactory.deterministic().allocate(bytes.size)
+        val buf = BufferFactory.deterministic().allocate(bytes.size.bytes)
         bytes.forEach { buf.writeByte(it) }
         buf.resetForRead()
         return buf

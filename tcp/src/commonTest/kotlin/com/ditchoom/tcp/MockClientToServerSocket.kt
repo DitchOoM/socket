@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.Deadline
@@ -45,7 +46,7 @@ class MockClientToServerSocket(
     }
 
     fun enqueueReadBytes(vararg bytes: Byte) {
-        val buffer = BufferFactory.Default.allocate(bytes.size)
+        val buffer = BufferFactory.Default.allocate(bytes.size.bytes)
         for (b in bytes) buffer.writeByte(b)
         buffer.resetForRead()
         enqueueRead(buffer)
@@ -90,7 +91,7 @@ class MockClientToServerSocket(
         if (!open) throw SocketClosedException.General("Mock socket is closed")
         val bytes = buffer.remaining()
         // Copy the buffer content so the original can be reused
-        val copy = BufferFactory.Default.allocate(bytes)
+        val copy = BufferFactory.Default.allocate(bytes.bytes)
         copy.write(buffer)
         copy.resetForRead()
         writtenBuffers.add(copy)

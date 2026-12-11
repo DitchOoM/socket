@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.ByteCount
 import java.io.IOException
 import java.net.NoRouteToHostException
 import java.net.PortUnreachableException
@@ -97,8 +98,8 @@ import java.nio.channels.ClosedChannelException
 @InternalDatagramLoopApi
 fun jvmSendErrorOf(
     e: IOException,
-    attempted: Int,
-    limit: Int,
+    attempted: ByteCount,
+    limit: ByteCount,
 ): DatagramSendError =
     when (e) {
         // ECONNREFUSED: an earlier datagram to this peer drew an ICMP port unreachable. Both native
@@ -122,8 +123,8 @@ fun jvmSendErrorOf(
  */
 private fun byStrerrorPhrase(
     e: IOException,
-    attempted: Int,
-    limit: Int,
+    attempted: ByteCount,
+    limit: ByteCount,
 ): DatagramSendError {
     val message = e.message ?: return DatagramSendError.Transport(e)
     return when {

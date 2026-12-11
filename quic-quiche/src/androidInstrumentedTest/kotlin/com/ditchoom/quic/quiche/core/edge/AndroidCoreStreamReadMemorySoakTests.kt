@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import android.os.Debug
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.IdleTimeout
@@ -97,7 +96,7 @@ class AndroidCoreStreamReadMemorySoakTests {
     /** One lock-step round trip; loops until the whole payload is back, so a split read cannot desync. */
     private suspend fun QuicByteStream.echoRound(out: PlatformBuffer): Int {
         out.resetForWrite()
-        out.writeString(PAYLOAD, Charset.UTF8)
+        out.writeString(PAYLOAD)
         out.resetForRead()
         writeFully(out, OP_DEADLINE)
         var received = 0

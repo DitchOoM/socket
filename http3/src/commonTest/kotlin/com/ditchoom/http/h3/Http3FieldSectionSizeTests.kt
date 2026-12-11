@@ -2,6 +2,7 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
@@ -44,7 +45,7 @@ class Http3FieldSectionSizeTests {
 
     private fun settingsIn(written: List<Int>): Http3Frame.Settings {
         // The stream-type prefix (one byte), then the SETTINGS frame.
-        val buf = BufferFactory.Default.allocate(written.size)
+        val buf = BufferFactory.Default.allocate(written.size.bytes)
         for (b in written.drop(1)) buf.writeByte(b.toByte())
         buf.resetForRead()
         return assertIs<Http3Frame.Settings>(HandwrittenHttp3FrameCodec.decode(buf, DecodeContext.Empty))
@@ -88,7 +89,7 @@ class Http3FieldSectionSizeTests {
                         config,
                     ),
                     config,
-                    0,
+                    0.bytes,
                     onRequest = {},
                 ).serve()
             }
@@ -110,7 +111,7 @@ class Http3FieldSectionSizeTests {
                     uniSinks(*serverUniIds),
                     incoming = flow { for (s in listOf(H3Wire.control(2, *clientSettings), peerStream(0, peer))) emit(s) },
                 )
-            Http3ServerConnection(this, QuicLink(connection, config), config, 0, onRequest = onRequest).serve()
+            Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = onRequest).serve()
         }
         return peer
     }
@@ -169,7 +170,7 @@ class Http3FieldSectionSizeTests {
                     assertNull(c.connectionError, "the section is refused, the connection is not")
                     e
                 })
-            assertEquals(Http3Fault.FieldSectionTooLarge(limit), error.violation)
+            assertEquals(Http3Fault.FieldSectionTooLarge(limit.bytes), error.violation)
         }
 
     @Test
@@ -181,7 +182,7 @@ class Http3FieldSectionSizeTests {
                 val response = c.request(get)
                 assertEquals(2, response.nextBodyChunk()!!.remaining())
                 val first = assertFailsWith<Http3StreamException> { response.nextBodyChunk() }
-                assertEquals(Http3Fault.FieldSectionTooLarge(limit), first.violation)
+                assertEquals(Http3Fault.FieldSectionTooLarge(limit.bytes), first.violation)
                 assertFailsWith<Http3StreamException> { response.readFullBody() }
                 response.close()
             })

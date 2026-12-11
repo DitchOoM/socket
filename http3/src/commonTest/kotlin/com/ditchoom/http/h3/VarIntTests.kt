@@ -5,9 +5,10 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
@@ -19,7 +20,7 @@ import kotlin.test.assertTrue
 class VarIntTests {
     /** Builds a read-positioned buffer from raw byte values. */
     private fun bufferOf(vararg bytes: Int): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return buf
@@ -31,7 +32,7 @@ class VarIntTests {
             BufferPool(
                 threadingMode = ThreadingMode.SingleThreaded,
                 maxPoolSize = 4,
-                defaultBufferSize = 64,
+                defaultBufferSize = 64.bytes,
                 factory = BufferFactory.Default,
             )
         val stream = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
@@ -43,7 +44,7 @@ class VarIntTests {
 
     /** Encodes [value], returns the raw bytes (as unsigned ints) that were written. */
     private fun encode(value: Long): List<Int> {
-        val buf = BufferFactory.Default.allocate(8)
+        val buf = BufferFactory.Default.allocate(8.bytes)
         VarIntCodec.encode(buf, value, EncodeContext.Empty)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -157,7 +158,7 @@ class VarIntTests {
                 VarIntCodec.MAX_VALUE,
             )
         for (value in values) {
-            val buf = BufferFactory.Default.allocate(8)
+            val buf = BufferFactory.Default.allocate(8.bytes)
             VarIntCodec.encode(buf, value, EncodeContext.Empty)
             val expectedLen = VarIntCodec.encodedLength(value)
             assertEquals(expectedLen, buf.position(), "encoded length for $value")
@@ -185,7 +186,7 @@ class VarIntTests {
     fun wireSize_isExact_matchesEncodedLength() {
         for (value in listOf(0L, 63L, 64L, 16383L, 16384L, 1073741823L, 1073741824L, VarIntCodec.MAX_VALUE)) {
             val size = VarIntCodec.wireSize(value, EncodeContext.Empty)
-            assertEquals(VarIntCodec.encodedLength(value), size.fold({ it }) { error("wire size not exact") })
+            assertEquals(VarIntCodec.encodedLength(value), size.min.toIntOrThrow())
         }
     }
 
@@ -202,7 +203,7 @@ class VarIntTests {
 
     @Test
     fun peekFrameSize_needsMoreData_whenEmpty() {
-        assertEquals(PeekResult.NeedsMoreData, VarIntCodec.peekFrameSize(streamOf(), 0))
+        assertEquals(FrameSize.NeedsMoreData, VarIntCodec.frameSize(streamOf(), 0))
     }
 
     @Test
@@ -215,22 +216,22 @@ class VarIntTests {
         stream: StreamProcessor,
         baseOffset: Int = 0,
     ): Int {
-        val result = VarIntCodec.peekFrameSize(stream, baseOffset)
-        assertTrue(result is PeekResult.Complete, "expected Complete, got $result")
-        return (result as PeekResult.Complete).bytes
+        val result = VarIntCodec.frameSize(stream, baseOffset)
+        assertTrue(result.fold({ _, _ -> true }, { false }, { false }), "expected a declared size, got $result")
+        return result.foldTotal({ it.toInt() }, { error("no size") }, { error("unframed") })
     }
 
     // --- rejected inputs ----------------------------------------------------
 
     @Test
     fun encode_negative_throws() {
-        val buf = BufferFactory.Default.allocate(8)
+        val buf = BufferFactory.Default.allocate(8.bytes)
         assertFailsWith<IllegalArgumentException> { VarIntCodec.encode(buf, -1, EncodeContext.Empty) }
     }
 
     @Test
     fun encode_overMax_throws() {
-        val buf = BufferFactory.Default.allocate(8)
+        val buf = BufferFactory.Default.allocate(8.bytes)
         assertFailsWith<IllegalArgumentException> {
             VarIntCodec.encode(buf, VarIntCodec.MAX_VALUE + 1, EncodeContext.Empty)
         }

@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
@@ -23,7 +24,7 @@ class MockSocketTests {
             val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(1.seconds))
             mock.open(80, "localhost")
 
-            val expected = BufferFactory.Default.allocate(3)
+            val expected = BufferFactory.Default.allocate(3.bytes)
             expected.writeByte(1)
             expected.writeByte(2)
             expected.writeByte(3)
@@ -43,7 +44,7 @@ class MockSocketTests {
             val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(1.seconds))
             mock.open(80, "localhost")
 
-            val buffer = BufferFactory.Default.allocate(2)
+            val buffer = BufferFactory.Default.allocate(2.bytes)
             buffer.writeByte(42)
             buffer.writeByte(43)
             buffer.resetForRead()

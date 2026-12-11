@@ -3,8 +3,10 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.http.h3.DatagramQueueBound
@@ -35,7 +37,7 @@ sealed interface MaxPayload {
 
     /** The last refusal said [bytes] fit. It can have moved since; the core's answer to the next send is the authority. */
     data class Known(
-        val bytes: Int,
+        val bytes: ByteCount,
     ) : MaxPayload
 }
 
@@ -212,9 +214,9 @@ sealed class SessionDatagrams(
             DatagramSend.Sent -> WebTransportDatagramSend.Sent
             is NotNow.QueueFull -> queueFull(sent)
             is NeverThis.TooLarge -> {
-                val most = maxOf(sent.maxBytes - prefixed.prefixBytes, 0)
+                val most = (sent.maxBytes - prefixed.prefixBytes.bytes).coerceAtLeast(ByteCount.ZERO)
                 learn(most)
-                WebTransportNeverThis.TooLarge(sent.neededBytes - prefixed.prefixBytes, most)
+                WebTransportNeverThis.TooLarge(sent.neededBytes - prefixed.prefixBytes.bytes, most)
             }
             Gone.NotNegotiated -> WebTransportGone.NotNegotiated
             is Gone.ConnectionEnded -> WebTransportGone.SessionEnded(WebTransportSessionEnd.ConnectionEnded(sent.end))
@@ -227,7 +229,7 @@ sealed class SessionDatagrams(
         return WebTransportNotNow.QueueFull(full).also { fullAnswer.store(FullAnswer.Seen(it)) }
     }
 
-    private fun learn(bytes: Int) {
+    private fun learn(bytes: ByteCount) {
         while (true) {
             val now = learned.load()
             if (now is MaxPayload.Known && now.bytes == bytes) return

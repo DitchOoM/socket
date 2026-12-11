@@ -1,8 +1,10 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.FrameDetector
@@ -101,7 +103,7 @@ class Http3InPlaceReadTests {
     @Test
     fun aFrameLargerThanAReadCanWaitForIsJoinedWhole() =
         recordedTest {
-            val section = List(ReadAtLeast.MAX_BYTES + 3_000) { (it * 7) and 0xFF }
+            val section = List(ReadAtLeast.MAX_BYTES.toIntClamped() + 3_000) { (it * 7) and 0xFF }
             val wire = frameBytes(Http3Frame.Headers(bufferOf(section))) + settingsBytes()
             val reader = readerOver(ScriptedPeer(wire.chunked(1_000)))
             val headers = assertIs<Http3Frame.Headers>(reader.nextFrame())
@@ -261,7 +263,7 @@ class Http3InPlaceReadTests {
         ): Any {
             val next = kept.firstOrNull() ?: held.removeFirstOrNull() ?: return end
             kept = emptyList()
-            if (next.remaining() >= atLeast.bytes) return next
+            if (next.remaining() >= atLeast.bytes.toIntClamped()) return next
             kept = listOf(next)
             return end
         }
@@ -274,11 +276,11 @@ class Http3InPlaceReadTests {
         override suspend fun <T> receiveNext(
             decoder: Decoder<T>,
             framing: FrameDetector,
-            maxFrameBytes: Int,
+            maxFrameBytes: ByteCount,
             policy: Deadline,
         ): NextFrame<T> {
             val next = readNextKeeping(policy, ReadAtLeast.Any) as? ReadBuffer ?: return end
-            return when (val frame = frameAt(next, decoder, framing, maxFrameBytes)) {
+            return when (val frame = frameAt(next, decoder, framing, maxFrameBytes.toIntClamped())) {
                 is HeldFrame.Whole -> {
                     framed = listOf(next)
                     received.holding(frame.value)
@@ -319,7 +321,7 @@ class Http3InPlaceReadTests {
         fun frameReaderOf(stream: H3Stream): Http3StreamReader = Http3StreamReader(stream)
 
         fun bufferOf(bytes: List<Int>): ReadBuffer {
-            val buffer = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+            val buffer = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
             for (b in bytes) buffer.writeByte(b.toByte())
             buffer.resetForRead()
             return buffer
@@ -328,7 +330,7 @@ class Http3InPlaceReadTests {
         fun ReadBuffer.toIntList(): List<Int> = (0 until remaining()).map { get(position() + it).toInt() and 0xFF }
 
         fun frameBytes(frame: Http3Frame): List<Int> {
-            val buffer = BufferFactory.Default.allocate(64 * 1024)
+            val buffer = BufferFactory.Default.allocate((64 * 1024).bytes)
             HandwrittenHttp3FrameCodec.encode(buffer, frame, EncodeContext.Empty)
             buffer.resetForRead()
             return buffer.toIntList()

@@ -2,10 +2,11 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.outcome.Failure
@@ -86,7 +87,7 @@ class ScopedReadsModel : TurnModel() {
         private val sent = AtomicInteger()
 
         override fun now(): Any =
-            BufferFactory.managed().allocate(2).also {
+            BufferFactory.managed().allocate(2.bytes).also {
                 val number = sent.getAndIncrement() * 2
                 it.writeByte(number.toByte())
                 it.writeByte((number + 1).toByte())
@@ -195,7 +196,7 @@ abstract class BoundaryModel {
 class ScopedBoundaryModel : BoundaryModel() {
     private class Chunks : ChunkReads {
         override fun now(): Any =
-            BufferFactory.managed().allocate(2).also {
+            BufferFactory.managed().allocate(2.bytes).also {
                 it.position(2)
                 it.resetForRead()
             }
@@ -211,10 +212,10 @@ class ScopedBoundaryModel : BoundaryModel() {
             context: DecodeContext,
         ) = Unit
 
-        override fun peekFrameSize(
+        override fun frameSize(
             stream: StreamProcessor,
             baseOffset: Int,
-        ): PeekResult = throw RefusedText()
+        ): FrameSize = throw RefusedText()
     }
 
     private val leases = LeaseTable(firstSlots = 4)
@@ -235,7 +236,7 @@ class ScopedBoundaryModel : BoundaryModel() {
 
     override fun receive() {
         try {
-            if (reads.frameNow(Endless, 100) === LinkFailures.endless) lost.set(true)
+            if (reads.frameNow(Endless, 100.bytes) === LinkFailures.endless) lost.set(true)
         } catch (_: ReadInProgress) {
         }
     }

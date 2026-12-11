@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.tcp.linux.io_uring_prep_nop
 import com.ditchoom.transport.ClientSocket
@@ -116,7 +117,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
                     try {
                         // Larger than the socket's send buffer: a send of it is partly taken on the caller's thread and
                         // the rest waits as a ring operation, which is the operation this test holds back.
-                        val bulk = BufferFactory.Default.allocate(BULK_WRITE)
+                        val bulk = BufferFactory.Default.allocate(BULK_WRITE.bytes)
                         repeat(BULK_WRITE) { bulk.writeByte(1) }
                         bulk.resetForRead()
                         val write =

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -14,12 +15,12 @@ class PastEndWriterStaleBytesTests {
     private val stale = 0x5A.toByte()
 
     private fun dirty(): PlatformBuffer =
-        BufferFactory.Default.allocate(64).apply {
+        BufferFactory.Default.allocate(64.bytes).apply {
             repeat(capacity) { writeByte(stale) }
             resetForWrite()
         }
 
-    private fun writer(room: Int = 64) = PastEndWriter(dirty(), room).also { it.restart(room) }
+    private fun writer(room: Int = 64) = PastEndWriter(dirty(), room) { BufferFactory.Default.allocate(it.bytes) }.also { it.restart(room) }
 
     /** What [PastEndWriter.flip] left to read. */
     private fun sent(into: PlatformBuffer): List<Byte> = List(into.remaining()) { into.readByte() }
@@ -29,7 +30,7 @@ class PastEndWriterStaleBytesTests {
     @Test
     fun aSeekForwardLeavesZeros() {
         val into = dirty()
-        val writer = PastEndWriter(into, 64).also { it.restart(64) }
+        val writer = PastEndWriter(into, 64) { BufferFactory.Default.allocate(it.bytes) }.also { it.restart(64) }
         writer.writeByte(1)
         writer.position(writer.position() + 8)
         writer.writeByte(2)
@@ -40,7 +41,7 @@ class PastEndWriterStaleBytesTests {
     @Test
     fun aSeekForwardThatIsTheEndSendsZeros() {
         val into = dirty()
-        val writer = PastEndWriter(into, 64).also { it.restart(64) }
+        val writer = PastEndWriter(into, 64) { BufferFactory.Default.allocate(it.bytes) }.also { it.restart(64) }
         writer.writeByte(1)
         writer.position(6)
         writer.flip()
@@ -50,7 +51,7 @@ class PastEndWriterStaleBytesTests {
     @Test
     fun aByteSetPastTheEndLeavesZerosBetween() {
         val into = dirty()
-        val writer = PastEndWriter(into, 64).also { it.restart(64) }
+        val writer = PastEndWriter(into, 64) { BufferFactory.Default.allocate(it.bytes) }.also { it.restart(64) }
         writer.writeByte(1)
         writer.set(5, 9.toByte())
         writer.position(6)
@@ -61,7 +62,7 @@ class PastEndWriterStaleBytesTests {
     @Test
     fun aSeekBackAndForwardWithinWhatWasWrittenZerosNothing() {
         val into = dirty()
-        val writer = PastEndWriter(into, 64).also { it.restart(64) }
+        val writer = PastEndWriter(into, 64) { BufferFactory.Default.allocate(it.bytes) }.also { it.restart(64) }
         repeat(6) { writer.writeByte(7) }
         writer.position(2)
         writer.writeByte(8)

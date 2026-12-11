@@ -2,6 +2,8 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.AddressTokenMemory
@@ -196,7 +198,7 @@ class CoreNewTokenTests {
         val tokens = AddressTokens(BufferFactory.Default, SystemEntropy.shared, lifetimeNanos = 1_000L, futureLifetimeNanos = 1_000L)
         val peer = PathKey(family = 4, port = 5_000, hi = 0L, lo = 0x7f000001L)
         val anyCid = CidRead().apply { set(10L, 20L, 0L, 16) }
-        val token = BufferFactory.Default.allocate(256)
+        val token = BufferFactory.Default.allocate(256.bytes)
         val length = tokens.mintFuture(token, nowNanos = 100L, peer)
 
         assertSame(TokenCheck.Proven, tokens.check(token, length, 200L, anyCid, peer))
@@ -219,9 +221,9 @@ class CoreNewTokenTests {
         val tokens = AddressTokens(BufferFactory.Default, SystemEntropy.shared, lifetimeNanos = 1_000L)
         val peer = PathKey(family = 4, port = 5_000, hi = 0L, lo = 0x7f000001L)
         val newCid = CidRead().apply { set(10L, 20L, 0L, 16) }
-        val retry = BufferFactory.Default.allocate(256)
+        val retry = BufferFactory.Default.allocate(256.bytes)
         val retryLength = tokens.mint(retry, 100L, CidRead().apply { set(1L, 2L, 3L, 20) }, newCid.c0, newCid.c1, peer)
-        val future = BufferFactory.Default.allocate(256)
+        val future = BufferFactory.Default.allocate(256.bytes)
         val futureLength = tokens.mintFuture(future, 100L, peer)
 
         assertIs<TokenCheck.Valid>(tokens.check(retry, retryLength, 200L, newCid, peer))
@@ -235,8 +237,8 @@ class CoreNewTokenTests {
     fun everyNewTokenIsUniqueAndCarriesNoAddressOrTimeInTheClear() {
         val tokens = AddressTokens(BufferFactory.Default, SystemEntropy.shared, lifetimeNanos = 1_000L)
         val peer = PathKey(family = 4, port = 5_000, hi = 0L, lo = 0x7f000001L)
-        val a = BufferFactory.Default.allocate(256)
-        val b = BufferFactory.Default.allocate(256)
+        val a = BufferFactory.Default.allocate(256.bytes)
+        val b = BufferFactory.Default.allocate(256.bytes)
         val length = tokens.mintFuture(a, 100L, peer)
         tokens.mintFuture(b, 100L, peer)
         val first = ByteArray(length) { a[it] }
@@ -250,7 +252,7 @@ class CoreNewTokenTests {
     fun aKeptTokenIsTakenOnce() {
         val memory = AddressTokenMemory()
         val key = QuicSessionKey.of("example.test", 443, coreTestOptions)
-        val token = BufferFactory.Default.allocate(3)
+        val token = BufferFactory.Default.allocate(3.bytes)
         token.writeBytes(byteArrayOf(1, 2, 3))
         token.resetForRead()
         memory.keep(key, token)
@@ -262,7 +264,7 @@ class CoreNewTokenTests {
     private fun keyOf(port: Int) = QuicSessionKey.of("localhost", port, coreTestOptions)
 
     private fun bytes(vararg values: Byte) =
-        BufferFactory.Default.allocate(values.size).apply {
+        BufferFactory.Default.allocate(values.size.bytes).apply {
             writeBytes(values)
             resetForRead()
         }

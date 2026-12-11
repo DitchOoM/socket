@@ -1,8 +1,10 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.LincheckBudget
@@ -50,7 +52,7 @@ class DatagramQueueLincheckTest {
         DatagramSender(QuicheConnRef(quiche, QuicheConn(1L)), refusing, AgeBound.Unbounded, counts).also { it.readRoom() }
 
     // Heap buffers, copied through the buffer API: the model checker does not follow raw memory writes.
-    private val buffers = Array(SENDERS) { BufferFactory.managed().allocate(4) }
+    private val buffers = Array(SENDERS) { BufferFactory.managed().allocate(4.bytes) }
     private val sent = Array(SENDERS) { AtomicInteger() }
     private val queued = AtomicInteger()
     private val evictedBy = AtomicInteger()
@@ -237,7 +239,7 @@ class DatagramQueueLincheckTest {
         val made = ConcurrentLinkedQueue<Counted>()
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer = Counted(BufferFactory.network().allocate(size, byteOrder)).also { made.add(it) }
 

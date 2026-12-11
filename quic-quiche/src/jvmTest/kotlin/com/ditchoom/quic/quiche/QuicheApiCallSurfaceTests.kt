@@ -1,7 +1,9 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
@@ -34,7 +36,7 @@ class QuicheApiCallSurfaceTests {
     private val options = migrationSimOptions(idleTimeout = IdleTimeout.After(77.seconds))
 
     private fun readNative(call: (address: Long, capacity: Int) -> Int): ByteArray {
-        val buf = factory.allocate(CAPACITY)
+        val buf = factory.allocate(CAPACITY.bytes)
         try {
             val n = call(buf.nativeMemoryAccess!!.nativeAddress.toLong(), CAPACITY)
             assertTrue(n in 0..CAPACITY, "the answer $n must be a length that fits the $CAPACITY-byte buffer")
@@ -95,7 +97,7 @@ class QuicheApiCallSurfaceTests {
                     // Peer transport parameters: what the server configured.
                     val params = assertIs<PeerTransportParams.Negotiated>(api.connPeerTransportParams(pair.client))
                     assertEquals(77_000L, params.maxIdleTimeoutMillis, "server max_idle_timeout")
-                    assertEquals(options.flowControl.initialMaxData, params.initialMaxData, "server initial_max_data")
+                    assertEquals(options.flowControl.initialMaxData.inWholeBytes, params.initialMaxData, "server initial_max_data")
                     assertEquals(QuicStreamLimit.Default.streams.toLong(), params.initialMaxStreamsBidi, "server initial_max_streams_bidi")
                     assertEquals(options.activeConnectionIdLimit, params.activeConnIdLimit, "server active_connection_id_limit")
                     assertEquals(false, params.disableActiveMigration, "Manual migration policy permits migration")
@@ -106,7 +108,7 @@ class QuicheApiCallSurfaceTests {
                     assertTrue(session.isNotEmpty(), "the client holds a session ticket after the handshake")
                     val resumed = QuichePairByHand.open(env, options)
                     try {
-                        val buf = factory.allocate(session.size)
+                        val buf = factory.allocate(session.size.bytes)
                         try {
                             buf.writeBytes(session)
                             assertEquals(
@@ -140,7 +142,7 @@ class QuicheApiCallSurfaceTests {
                     pair.exchange(DEFAULT_PATH_LATENCY) { true }
                     assertEquals(0, pair.retireDcid(0L), "the client retires the id it left")
                     pair.exchange(DEFAULT_PATH_LATENCY) { true }
-                    val retired = factory.allocate(RETIRED_SCID_SLOT_BYTES * 8)
+                    val retired = factory.allocate((RETIRED_SCID_SLOT_BYTES * 8).bytes)
                     try {
                         val count = api.connDrainRetiredScids(pair.server, retired.nativeMemoryAccess!!.nativeAddress.toLong(), 8)
                         assertTrue(count >= 1, "the server learns the client retired one of its ids, count=$count")

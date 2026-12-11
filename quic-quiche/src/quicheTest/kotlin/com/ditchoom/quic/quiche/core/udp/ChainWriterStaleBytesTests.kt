@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -15,7 +17,7 @@ class ChainWriterStaleBytesTests {
     private val stale = 0x5A.toByte()
 
     private fun dirty(size: Int): PlatformBuffer =
-        BufferFactory.Default.allocate(size).apply {
+        BufferFactory.Default.allocate(size.bytes).apply {
             repeat(capacity) { writeByte(stale) }
             resetForWrite()
         }
@@ -121,7 +123,7 @@ class ChainWriterStaleBytesTests {
     fun aWriteRangeAfterASeekLeavesZerosBefore() {
         val writer = writer()
         val source =
-            BufferFactory.Default.allocate(4).apply {
+            BufferFactory.Default.allocate(4.bytes).apply {
                 repeat(4) { writeByte(8) }
                 resetForRead()
             }

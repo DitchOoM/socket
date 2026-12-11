@@ -100,7 +100,7 @@ public final class com/ditchoom/http/h1/Framing$Companion {
 	public final fun getNone-lbVZtQ0 ()J
 	public final fun getSwitched-lbVZtQ0 ()J
 	public final fun getUntilClose-lbVZtQ0 ()J
-	public final fun length-B4AL59s (J)J
+	public final fun length-bBdkJBA (J)J
 }
 
 public final class com/ditchoom/http/h1/FramingConflict : java/lang/IllegalArgumentException {
@@ -349,7 +349,7 @@ public final class com/ditchoom/http/h1/H1ViolationKt {
 
 public final class com/ditchoom/http/h1/H1Writer {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Writer;
-	public final fun chunkSizeLineSize (J)I
+	public final fun chunkSizeLineSize-LRkh7Os (J)I
 	public final fun lastChunkSize (Lcom/ditchoom/sansio/Fields;)I
 	public final fun size (Lcom/ditchoom/http/RequestHead;)I
 	public final fun size (Lcom/ditchoom/http/ResponseHead;)I

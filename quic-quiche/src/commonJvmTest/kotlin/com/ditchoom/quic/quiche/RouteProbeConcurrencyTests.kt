@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.describe
@@ -89,7 +90,7 @@ class RouteProbeConcurrencyTests {
         override val isOpen: Boolean get() = !closed
         override val localAddress: LocalAddress = LocalAddress.of(SocketAddress.ofLiteral("127.0.0.1", 40000))
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
-        override val maxWritableSize: Int = MAX_UDP_DATAGRAM_SIZE
+        override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
 
         override suspend fun receive(): DatagramReadResult = DatagramReadResult.Closed()
 

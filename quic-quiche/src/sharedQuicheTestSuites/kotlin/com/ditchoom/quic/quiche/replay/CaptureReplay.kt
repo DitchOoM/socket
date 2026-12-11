@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.replay
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
@@ -267,10 +268,10 @@ internal fun TransportSetup.toOptions(alpn: String): QuicOptions =
         activeConnectionIdLimit = activeConnectionIdLimit,
         flowControl =
             FlowControl(
-                initialMaxData = maxData,
-                initialMaxStreamDataBidiLocal = maxStreamDataBidiLocal,
-                initialMaxStreamDataBidiRemote = maxStreamDataBidiRemote,
-                initialMaxStreamDataUni = maxStreamDataUni,
+                initialMaxData = maxData.bytes,
+                initialMaxStreamDataBidiLocal = maxStreamDataBidiLocal.bytes,
+                initialMaxStreamDataBidiRemote = maxStreamDataBidiRemote.bytes,
+                initialMaxStreamDataUni = maxStreamDataUni.bytes,
             ),
         incomingStreams = IncomingStreams.Accept(QuicStreamLimit(maxStreamsBidi.toUInt()), QuicStreamLimit(maxStreamsUni.toUInt())),
     )

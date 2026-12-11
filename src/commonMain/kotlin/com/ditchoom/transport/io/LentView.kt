@@ -1,9 +1,8 @@
 package com.ditchoom.transport.io
 
 import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.TextPolicy
+import com.ditchoom.buffer.copyToByteArray
 import com.ditchoom.buffer.unwrapFully
 
 /**
@@ -64,16 +63,6 @@ internal class LentView(
     override fun readLong(): Long = bytes.readLong()
 
     override fun getLong(index: Int): Long = bytes.getLong(index)
-
-    override fun readString(
-        length: Int,
-        charset: Charset,
-    ): String = bytes.readString(length, charset)
-
-    override fun <D> readText(
-        length: Int,
-        policy: TextPolicy<*, D>,
-    ): D = bytes.readText(length, policy)
 
     override fun indexOf(byte: Byte): Int = bytes.indexOf(byte)
 }

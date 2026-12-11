@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 
 /**
@@ -39,7 +40,7 @@ internal expect class SystemEntropy private constructor() {
  * The caller frees it.
  */
 internal fun SystemEntropy.connectionId(factory: BufferFactory): PlatformBuffer {
-    val id = factory.allocate(QUIC_ISSUED_CONN_ID_LEN)
+    val id = factory.allocate(QUIC_ISSUED_CONN_ID_LEN.bytes)
     id.writeLong(nextLong())
     id.writeLong(nextLong())
     id.resetForRead()

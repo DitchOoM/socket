@@ -1,12 +1,13 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.buffer.writeString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -19,7 +20,7 @@ import kotlin.test.assertTrue
  */
 class QpackHuffmanTests {
     private fun readBuf(bytes: List<Int>): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return buf
@@ -28,7 +29,7 @@ class QpackHuffmanTests {
     private fun decode(bytes: List<Int>): String = QpackHuffman.decode(readBuf(bytes), bytes.size, "test")
 
     private fun encode(value: String): List<Int> {
-        val buf = BufferFactory.Default.allocate(value.length * 8 + 1)
+        val buf = BufferFactory.Default.allocate((value.length * 8 + 1).bytes)
         QpackHuffman.encode(buf, value)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -221,7 +222,7 @@ class QpackHuffmanTests {
     fun encode_isOctetAligned() {
         // Every encoding ends on a byte boundary regardless of total bit length.
         for (s in listOf("a", "ab", "abc", "abcd", "abcde")) {
-            val buf = BufferFactory.Default.allocate(64)
+            val buf = BufferFactory.Default.allocate(64.bytes)
             QpackHuffman.encode(buf, s)
             assertEquals(s, QpackHuffman.decode(buf.also { it.resetForRead() }, buf.remaining(), "t"))
         }
@@ -231,7 +232,7 @@ class QpackHuffmanTests {
 
     @Test
     fun decode_reusesScratchPool() {
-        val pool = BufferPool(ThreadingMode.SingleThreaded, maxPoolSize = 4, defaultBufferSize = 64, BufferFactory.Default)
+        val pool = BufferPool(ThreadingMode.SingleThreaded, maxPoolSize = 4, defaultBufferSize = 64.bytes, BufferFactory.Default)
         val bytes = listOf(0xa8, 0xeb, 0x10, 0x64, 0x9c, 0xbf) // "no-cache"
         repeat(5) {
             assertEquals("no-cache", QpackHuffman.decode(readBuf(bytes), bytes.size, "t", pool))
@@ -244,7 +245,7 @@ class QpackHuffmanTests {
 
     @Test
     fun decode_releasesScratchOnError() {
-        val pool = BufferPool(ThreadingMode.SingleThreaded, maxPoolSize = 4, defaultBufferSize = 64, BufferFactory.Default)
+        val pool = BufferPool(ThreadingMode.SingleThreaded, maxPoolSize = 4, defaultBufferSize = 64.bytes, BufferFactory.Default)
         // Invalid padding throws; the scratch buffer must still be returned so a
         // subsequent decode can reuse it rather than leaking.
         repeat(3) { assertFailsWith<DecodeException> { QpackHuffman.decode(readBuf(listOf(0x1e)), 1, "t", pool) } }
@@ -256,7 +257,7 @@ class QpackHuffmanTests {
     fun encode_writesUtf8Bytes_notChars() {
         // Sanity that the encoder consumes UTF-8 octets: a 3-byte CJK char encodes
         // the three octets, and the round trip recovers the char.
-        val buf = BufferFactory.Default.allocate(64)
+        val buf = BufferFactory.Default.allocate(64.bytes)
         QpackHuffman.encode(buf, "本")
         buf.resetForRead()
         val len = buf.remaining()
@@ -266,8 +267,8 @@ class QpackHuffmanTests {
             3,
             "本".let {
                 BufferFactory.Default
-                    .allocate(8)
-                    .apply { writeString(it, Charset.UTF8) }
+                    .allocate(8.bytes)
+                    .apply { writeString(it) }
                     .position()
             },
         )

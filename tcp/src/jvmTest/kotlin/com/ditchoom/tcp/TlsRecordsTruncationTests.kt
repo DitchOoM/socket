@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readString
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.SSLSocketException

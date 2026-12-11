@@ -1,5 +1,7 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.CodeOutOfRange
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.RawCode
@@ -26,7 +28,7 @@ private fun payload(code: WireCode): Long {
 /** A byte count a [Want] was asked for that is not at least one. */
 @ExperimentalSansIoApi
 public class ByteCountOutOfRange(
-    public val bytes: Int,
+    public val bytes: ByteCount,
 ) : IllegalArgumentException()
 
 /** What a machine wants from the bytes side after [Machine.onBytes]. */
@@ -38,7 +40,7 @@ public value class Want private constructor(
     /** Branches on the answer; a host reads it here. A thin shim: the encoding is read by non-inline members. */
     public inline fun <R> fold(
         more: () -> R,
-        atLeast: (bytes: Int) -> R,
+        atLeast: (bytes: ByteCount) -> R,
         hold: () -> R,
         stop: (code: EndCode) -> R,
     ): R =
@@ -59,7 +61,7 @@ public value class Want private constructor(
         }
 
     @PublishedApi
-    internal fun bytes(): Int = (raw and PAYLOAD).toInt()
+    internal fun bytes(): ByteCount = (raw and PAYLOAD).bytes
 
     @PublishedApi
     internal fun code(): EndCode = if (raw == STOP_NO_CODE) EndCode.None else RawCode(raw and PAYLOAD)
@@ -97,9 +99,9 @@ public value class Want private constructor(
          *
          * @throws ByteCountOutOfRange when [bytes] is less than one.
          */
-        public fun atLeast(bytes: Int): Want {
-            if (bytes < 1) throw ByteCountOutOfRange(bytes)
-            return Want(bytes.toLong())
+        public fun atLeast(bytes: ByteCount): Want {
+            if (bytes < 1.bytes) throw ByteCountOutOfRange(bytes)
+            return Want(bytes.inWholeBytes)
         }
 
         /**

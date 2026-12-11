@@ -2,7 +2,9 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readString
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HeadLimits
@@ -102,7 +104,7 @@ fun data(
 ): ByteArray = frame(DATA, flags, stream, ascii(text))
 
 fun buffer(b: ByteArray): ReadBuffer {
-    val buf = BufferFactory.managed().allocate(maxOf(1, b.size))
+    val buf = BufferFactory.managed().allocate((maxOf(1, b.size)).bytes)
     for (x in b) buf.writeByte(x)
     buf.resetForRead()
     return buf

@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.echo
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.walk.LaneWatch
 import com.ditchoom.testkit.walk.StallBounds
 import com.ditchoom.testkit.walk.WalkTarget
@@ -60,11 +61,11 @@ class EchoSessionTests {
         val writeAgain = session.writeTimedOut(23, waited = 5.seconds, at = t + 7.seconds)
 
         assertEquals<EchoStep>(
-            EchoStep.Reconnect(SessionEnd.StreamGone.PeerEndedStream, seq = 22, owedBytes = 9),
+            EchoStep.Reconnect(SessionEnd.StreamGone.PeerEndedStream, seq = 22, owedBytes = 9.bytes),
             replyAgain,
             "a later step answers with the end the session recorded, not a new one",
         )
-        assertEquals<EchoStep>(EchoStep.Reconnect(SessionEnd.StreamGone.PeerEndedStream, seq = 23, owedBytes = 9), writeAgain)
+        assertEquals<EchoStep>(EchoStep.Reconnect(SessionEnd.StreamGone.PeerEndedStream, seq = 23, owedBytes = 9.bytes), writeAgain)
         assertEquals(21, session.exchanges, "the FIN was read by exchange 21; stepping an ended session is not one")
         assertEquals(SessionEnd.StreamGone.PeerEndedStream, session.close(fallback = SessionEnd.WalkOver, at = t + 8.seconds).end)
     }

@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.walk
 
+import com.ditchoom.buffer.bytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -28,7 +29,7 @@ class BuildRevisionTests {
 class DiskFreeTests {
     @Test
     fun aReadingIsInMebibytesAndZeroIsUnknown() {
-        assertEquals("diskFreeMb=2048", DiskFree.ofReading(2048L * 1024 * 1024).line)
-        assertEquals("diskFreeMb=unknown", DiskFree.ofReading(0).line)
+        assertEquals("diskFreeMb=2048", DiskFree.ofReading((2048L * 1024 * 1024).bytes).line)
+        assertEquals("diskFreeMb=unknown", DiskFree.ofReading(0.bytes).line)
     }
 }

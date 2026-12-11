@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.receive
@@ -62,7 +63,7 @@ private class MemoryByteStream(
         deadline: Duration,
     ): WriteResult {
         val remaining = buffer.remaining()
-        val copy = bufferFactory.allocate(remaining)
+        val copy = bufferFactory.allocate(remaining.bytes)
         copy.write(buffer)
         copy.resetForRead()
         try {

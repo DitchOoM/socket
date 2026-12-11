@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
@@ -78,7 +79,7 @@ class StreamVerbsTests {
         bothEnds { ends ->
             val (near, far) = ends.stream()
             far.send.put(framed("x".repeat(40)))
-            val over = near.receive.receive(TextCodec, 16) { text: String -> text }.failed()
+            val over = near.receive.receive(TextCodec, 16.bytes) { text: String -> text }.failed()
             assertEquals(Limit.MessageBytes, assertIs<End.Overrun>(over).which)
             assertSame(over, near.receive.read { it.skip() }.failed())
             assertIs<End.PeerReset>(far.send.untilFailed())
@@ -106,9 +107,9 @@ class StreamVerbsTests {
 
     @Test
     fun bytesNobodyUsesEndTheReadsAtTheBoundTheConnectionWasConfiguredWith() =
-        bothEnds(maxFrameBytes = BOUND) { ends ->
+        bothEnds(maxFrameBytes = BOUND.bytes) { ends ->
             val (near, far) = ends.stream()
-            assertEquals(BOUND, near.receive.maxFrameBytes)
+            assertEquals(BOUND.bytes, near.receive.maxFrameBytes)
             val sending = async { far.send.send(big(BIG * 4), SendEnd.Finish) }
             val end = assertIs<End.Overrun>(near.receive.readEach { })
             assertEquals(Limit.HeldBytes, end.which)
@@ -287,7 +288,7 @@ class StreamVerbsTests {
     }
 
     private fun big(size: Int): PlatformBuffer =
-        BufferFactory.network().allocate(size).also {
+        BufferFactory.network().allocate(size.bytes).also {
             it.position(size)
             it.resetForRead()
         }

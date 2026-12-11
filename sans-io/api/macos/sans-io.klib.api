@@ -298,10 +298,10 @@ final class com.ditchoom.sansio/BudgetSpent : com.ditchoom.sansio/SessionUnavail
 }
 
 final class com.ditchoom.sansio/ByteCountOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.sansio/ByteCountOutOfRange|null[0]
-    constructor <init>(kotlin/Int) // com.ditchoom.sansio/ByteCountOutOfRange.<init>|<init>(kotlin.Int){}[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.sansio/ByteCountOutOfRange.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
     final val bytes // com.ditchoom.sansio/ByteCountOutOfRange.bytes|{}bytes[0]
-        final fun <get-bytes>(): kotlin/Int // com.ditchoom.sansio/ByteCountOutOfRange.bytes.<get-bytes>|<get-bytes>(){}[0]
+        final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/ByteCountOutOfRange.bytes.<get-bytes>|<get-bytes>(){}[0]
 }
 
 final class com.ditchoom.sansio/CapacityOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.sansio/CapacityOutOfRange|null[0]
@@ -314,8 +314,8 @@ final class com.ditchoom.sansio/CapacityOutOfRange : kotlin/IllegalArgumentExcep
 final class com.ditchoom.sansio/Credit { // com.ditchoom.sansio/Credit|null[0]
     constructor <init>() // com.ditchoom.sansio/Credit.<init>|<init>(){}[0]
 
-    final fun released(kotlin/Int, com.ditchoom.sansio/LaneWake) // com.ditchoom.sansio/Credit.released|released(kotlin.Int;com.ditchoom.sansio.LaneWake){}[0]
-    final fun take(): kotlin/Long // com.ditchoom.sansio/Credit.take|take(){}[0]
+    final fun released(com.ditchoom.buffer/ByteCount, com.ditchoom.sansio/LaneWake) // com.ditchoom.sansio/Credit.released|released(com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.LaneWake){}[0]
+    final fun take(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/Credit.take|take(){}[0]
 }
 
 final class com.ditchoom.sansio/Dropped : com.ditchoom.sansio/Observed { // com.ditchoom.sansio/Dropped|null[0]
@@ -364,26 +364,26 @@ final class com.ditchoom.sansio/LimitOutOfRange : kotlin/IllegalArgumentExceptio
 
 final class com.ditchoom.sansio/Limits { // com.ditchoom.sansio/Limits|null[0]
     final val maxHeldBytes // com.ditchoom.sansio/Limits.maxHeldBytes|{}maxHeldBytes[0]
-        final fun <get-maxHeldBytes>(): kotlin/Long // com.ditchoom.sansio/Limits.maxHeldBytes.<get-maxHeldBytes>|<get-maxHeldBytes>(){}[0]
+        final fun <get-maxHeldBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/Limits.maxHeldBytes.<get-maxHeldBytes>|<get-maxHeldBytes>(){}[0]
     final val maxHeldMessages // com.ditchoom.sansio/Limits.maxHeldMessages|{}maxHeldMessages[0]
         final fun <get-maxHeldMessages>(): kotlin/Int // com.ditchoom.sansio/Limits.maxHeldMessages.<get-maxHeldMessages>|<get-maxHeldMessages>(){}[0]
     final val maxInFlightOps // com.ditchoom.sansio/Limits.maxInFlightOps|{}maxInFlightOps[0]
         final fun <get-maxInFlightOps>(): kotlin/Int // com.ditchoom.sansio/Limits.maxInFlightOps.<get-maxInFlightOps>|<get-maxInFlightOps>(){}[0]
     final val maxMessageBytes // com.ditchoom.sansio/Limits.maxMessageBytes|{}maxMessageBytes[0]
-        final fun <get-maxMessageBytes>(): kotlin/Long // com.ditchoom.sansio/Limits.maxMessageBytes.<get-maxMessageBytes>|<get-maxMessageBytes>(){}[0]
+        final fun <get-maxMessageBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/Limits.maxMessageBytes.<get-maxMessageBytes>|<get-maxMessageBytes>(){}[0]
     final val maxQueuedSendBytes // com.ditchoom.sansio/Limits.maxQueuedSendBytes|{}maxQueuedSendBytes[0]
-        final fun <get-maxQueuedSendBytes>(): kotlin/Long // com.ditchoom.sansio/Limits.maxQueuedSendBytes.<get-maxQueuedSendBytes>|<get-maxQueuedSendBytes>(){}[0]
+        final fun <get-maxQueuedSendBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/Limits.maxQueuedSendBytes.<get-maxQueuedSendBytes>|<get-maxQueuedSendBytes>(){}[0]
     final val overflow // com.ditchoom.sansio/Limits.overflow|{}overflow[0]
         final fun <get-overflow>(): com.ditchoom.sansio/Overflow // com.ditchoom.sansio/Limits.overflow.<get-overflow>|<get-overflow>(){}[0]
 
     final fun bound(com.ditchoom.outcome/Limit): kotlin/Long // com.ditchoom.sansio/Limits.bound|bound(com.ditchoom.outcome.Limit){}[0]
     final fun firstExceeded(com.ditchoom.sansio/Limits): com.ditchoom.outcome/Limit // com.ditchoom.sansio/Limits.firstExceeded|firstExceeded(com.ditchoom.sansio.Limits){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio/Limits.toString|toString(){}[0]
-    final fun withMaxHeldBytes(kotlin/Long): com.ditchoom.sansio/Limits // com.ditchoom.sansio/Limits.withMaxHeldBytes|withMaxHeldBytes(kotlin.Long){}[0]
+    final fun withMaxHeldBytes(com.ditchoom.buffer/ByteCount): com.ditchoom.sansio/Limits // com.ditchoom.sansio/Limits.withMaxHeldBytes|withMaxHeldBytes(com.ditchoom.buffer.ByteCount){}[0]
     final fun withMaxHeldMessages(kotlin/Int): com.ditchoom.sansio/Limits // com.ditchoom.sansio/Limits.withMaxHeldMessages|withMaxHeldMessages(kotlin.Int){}[0]
     final fun withMaxInFlightOps(kotlin/Int): com.ditchoom.sansio/Limits // com.ditchoom.sansio/Limits.withMaxInFlightOps|withMaxInFlightOps(kotlin.Int){}[0]
-    final fun withMaxMessageBytes(kotlin/Long): com.ditchoom.sansio/Limits // com.ditchoom.sansio/Limits.withMaxMessageBytes|withMaxMessageBytes(kotlin.Long){}[0]
-    final fun withMaxQueuedSendBytes(kotlin/Long): com.ditchoom.sansio/Limits // com.ditchoom.sansio/Limits.withMaxQueuedSendBytes|withMaxQueuedSendBytes(kotlin.Long){}[0]
+    final fun withMaxMessageBytes(com.ditchoom.buffer/ByteCount): com.ditchoom.sansio/Limits // com.ditchoom.sansio/Limits.withMaxMessageBytes|withMaxMessageBytes(com.ditchoom.buffer.ByteCount){}[0]
+    final fun withMaxQueuedSendBytes(com.ditchoom.buffer/ByteCount): com.ditchoom.sansio/Limits // com.ditchoom.sansio/Limits.withMaxQueuedSendBytes|withMaxQueuedSendBytes(com.ditchoom.buffer.ByteCount){}[0]
     final fun withOverflow(com.ditchoom.sansio/Overflow): com.ditchoom.sansio/Limits // com.ditchoom.sansio/Limits.withOverflow|withOverflow(com.ditchoom.sansio.Overflow){}[0]
     final inline fun <#A1: kotlin/Any?> narrowedBy(com.ditchoom.sansio/Limits, kotlin/Function1<com.ditchoom.sansio/Limits, #A1>, kotlin/Function1<com.ditchoom.outcome/LimitExceeded, #A1>): #A1 // com.ditchoom.sansio/Limits.narrowedBy|narrowedBy(com.ditchoom.sansio.Limits;kotlin.Function1<com.ditchoom.sansio.Limits,0:0>;kotlin.Function1<com.ditchoom.outcome.LimitExceeded,0:0>){0§<kotlin.Any?>}[0]
 
@@ -824,13 +824,13 @@ final value class com.ditchoom.sansio/Want { // com.ditchoom.sansio/Want|null[0]
     final val raw // com.ditchoom.sansio/Want.raw|{}raw[0]
         final fun <get-raw>(): kotlin/Long // com.ditchoom.sansio/Want.raw.<get-raw>|<get-raw>(){}[0]
 
-    final fun bytes(): kotlin/Int // com.ditchoom.sansio/Want.bytes|bytes(){}[0]
+    final fun bytes(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/Want.bytes|bytes(){}[0]
     final fun case(): kotlin/Int // com.ditchoom.sansio/Want.case|case(){}[0]
     final fun code(): com.ditchoom.outcome/EndCode // com.ditchoom.sansio/Want.code|code(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/Want.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.sansio/Want.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio/Want.toString|toString(){}[0]
-    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function0<#A1>, kotlin/Function1<kotlin/Int, #A1>, kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.outcome/EndCode, #A1>): #A1 // com.ditchoom.sansio/Want.fold|fold(kotlin.Function0<0:0>;kotlin.Function1<kotlin.Int,0:0>;kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.outcome.EndCode,0:0>){0§<kotlin.Any?>}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.buffer/ByteCount, #A1>, kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.outcome/EndCode, #A1>): #A1 // com.ditchoom.sansio/Want.fold|fold(kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.buffer.ByteCount,0:0>;kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.outcome.EndCode,0:0>){0§<kotlin.Any?>}[0]
 
     final object Companion { // com.ditchoom.sansio/Want.Companion|null[0]
         final const val CASE_AT_LEAST // com.ditchoom.sansio/Want.Companion.CASE_AT_LEAST|{}CASE_AT_LEAST[0]
@@ -847,7 +847,7 @@ final value class com.ditchoom.sansio/Want { // com.ditchoom.sansio/Want|null[0]
         final val More // com.ditchoom.sansio/Want.Companion.More|{}More[0]
             final fun <get-More>(): com.ditchoom.sansio/Want // com.ditchoom.sansio/Want.Companion.More.<get-More>|<get-More>(){}[0]
 
-        final fun atLeast(kotlin/Int): com.ditchoom.sansio/Want // com.ditchoom.sansio/Want.Companion.atLeast|atLeast(kotlin.Int){}[0]
+        final fun atLeast(com.ditchoom.buffer/ByteCount): com.ditchoom.sansio/Want // com.ditchoom.sansio/Want.Companion.atLeast|atLeast(com.ditchoom.buffer.ByteCount){}[0]
         final fun stop(com.ditchoom.outcome/EndCode): com.ditchoom.sansio/Want // com.ditchoom.sansio/Want.Companion.stop|stop(com.ditchoom.outcome.EndCode){}[0]
     }
 }

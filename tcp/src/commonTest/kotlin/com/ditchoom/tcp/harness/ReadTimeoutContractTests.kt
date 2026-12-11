@@ -1,6 +1,6 @@
 package com.ditchoom.tcp.harness
 
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TransportKind
@@ -109,7 +109,7 @@ class ReadTimeoutContractTests {
                                 "destructive (RFC Axis 2). Error: $it",
                         )
                     }
-                val received = buffer.readString(buffer.remaining(), Charset.UTF8)
+                val received = buffer.readString(buffer.remaining())
                 assertEquals(payload, received, "second read returned unexpected data")
             } finally {
                 client.close()
@@ -176,7 +176,7 @@ class ReadTimeoutContractTests {
                 val payload = "after-enclosing-deadline"
                 peer.send(payload)
                 val buffer = client.readBuffer(watchdog)
-                assertEquals(payload, buffer.readString(buffer.remaining(), Charset.UTF8))
+                assertEquals(payload, buffer.readString(buffer.remaining()))
             } finally {
                 client.close()
                 peer.close()
@@ -199,7 +199,7 @@ class ReadTimeoutContractTests {
 
                 val wrote =
                     withTimeoutOrNull(watchdog) {
-                        runCatching { client.write("ping-after-timeout".toReadBuffer(Charset.UTF8), 3.seconds) }
+                        runCatching { client.write("ping-after-timeout".toReadBuffer(), 3.seconds) }
                     }
                 assertNotNull(wrote, "write after a read-timeout hung — connection unusable (RFC Axis 2)")
                 wrote.getOrElse {

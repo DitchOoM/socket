@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
@@ -79,7 +80,7 @@ private suspend fun download(
     engine: String,
     chunk: Int?,
 ): Pair<Long, Long> {
-    val io = chunk?.let { IoTuning.Default.withNoDelay().withReadBufferSize(it) } ?: IoTuning.Default.withNoDelay()
+    val io = chunk?.let { IoTuning.Default.withNoDelay().withReadBufferSize(it.bytes) } ?: IoTuning.Default.withNoDelay()
     val config = TransportConfig.Default.withIo(io)
     return if (engine == "plain") {
         val socket = ClientSocket.connect(host, port, config).orReturn { error("no connection: $it") }

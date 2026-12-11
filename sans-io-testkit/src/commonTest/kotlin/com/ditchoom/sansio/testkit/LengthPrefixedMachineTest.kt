@@ -2,6 +2,7 @@ package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Limit
@@ -16,7 +17,7 @@ import kotlin.time.Duration.Companion.seconds
 /** Builds `[u16 length][body]` frames, body bytes 0x10, 0x11, … */
 internal fun frames(vararg bodyLengths: Int): ReadBuffer {
     val size = bodyLengths.sumOf { LengthPrefixed.HEADER_BYTES + it }
-    val b = BufferFactory.managed().allocate(size)
+    val b = BufferFactory.managed().allocate(size.bytes)
     var next = 0x10
     for (n in bodyLengths) {
         b.writeShort(n.toShort())

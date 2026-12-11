@@ -3,6 +3,8 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeText
 import com.ditchoom.transport.ApplicationProtocol
 
 /**
@@ -23,7 +25,7 @@ import com.ditchoom.transport.ApplicationProtocol
     for (proto in protocols) {
         totalSize += 1 + proto.octets
     }
-    val buffer = factory.allocate(totalSize)
+    val buffer = factory.allocate(totalSize.bytes)
     for (proto in protocols) {
         buffer.writeByte(proto.octets.toByte())
         buffer.writeText(proto.name, Utf8.Lenient)

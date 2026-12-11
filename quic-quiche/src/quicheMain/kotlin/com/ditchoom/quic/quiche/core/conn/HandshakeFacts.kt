@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.MAX_CERT_CAPACITY
@@ -193,7 +194,7 @@ private fun copyInto(
             val leaf = if (index == 0) LeafPart.TooLarge(length) else leafOf(kept)
             return PeerChain.Incomplete(ChainGap.TooLarge(length), leaf)
         }
-        val certificate = factory.allocate(length)
+        val certificate = factory.allocate(length.bytes)
         kept += certificate
         val read =
             when (val at = NativeBytes.addressOf(certificate)) {
@@ -226,7 +227,7 @@ internal fun peerLeafOf(
     }
     val length = q.api.connPeerCertChainAt(q.handle, 0, probe.address, 0)
     if (length <= 0) return LeafCert.NotPresented
-    val der = factory.allocate(length)
+    val der = factory.allocate(length.bytes)
     try {
         val read =
             when (val at = NativeBytes.addressOf(der)) {

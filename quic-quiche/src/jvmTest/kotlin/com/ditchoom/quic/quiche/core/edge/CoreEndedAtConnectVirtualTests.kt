@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -161,7 +162,7 @@ class CoreEndedAtConnectVirtualTests {
                 val server = pair.accept()
                 server.openStream().writeFully(
                     BufferFactory.Default
-                        .allocate(HELD)
+                        .allocate(HELD.bytes)
                         .also { it.position(HELD) }
                         .also { it.resetForRead() },
                     1.hours,

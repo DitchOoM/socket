@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.StreamKind
@@ -14,7 +15,7 @@ internal class ConnectionHalves(
     private val connection: CoreConnection,
     private val edge: EdgeState,
     private val readPolicy: Deadline,
-    private val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
+    private val maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
 ) {
     suspend fun openBidirectional(): BidiStream = both(connection.open(StreamKind.Bidirectional))
 

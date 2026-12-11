@@ -2,6 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
@@ -28,7 +31,7 @@ class ReadBufferContractTests {
 
     private fun mockWithData(): MockClientToServerSocket {
         val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(5.seconds))
-        val buf = BufferFactory.Default.allocate(64)
+        val buf = BufferFactory.Default.allocate(64.bytes)
         buf.writeString(testData)
         buf.resetForRead()
         mock.enqueueRead(buf)
@@ -89,7 +92,7 @@ class ReadBufferContractTests {
             val mock = mockWithData()
             mock.open(80, "test")
 
-            val dest = BufferFactory.Default.allocate(64)
+            val dest = BufferFactory.Default.allocate(64.bytes)
             val bytesRead = mock.readInto(dest, 5.seconds)
 
             assertTrue(bytesRead > 0, "Should read bytes")
@@ -124,7 +127,7 @@ class ReadBufferContractTests {
             val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(5.seconds))
             // 64KB payload — well above the 8KB defaultBufferSize
             val size = 65536
-            val largeBuf = BufferFactory.Default.allocate(size)
+            val largeBuf = BufferFactory.Default.allocate(size.bytes)
             repeat(size) { largeBuf.writeByte((it % 256).toByte()) }
             largeBuf.resetForRead()
             mock.enqueueRead(largeBuf)
@@ -150,7 +153,7 @@ class ReadBufferContractTests {
         runTest {
             val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(5.seconds))
             listOf("first", "second", "third").forEach { msg ->
-                val buf = BufferFactory.Default.allocate(32)
+                val buf = BufferFactory.Default.allocate(32.bytes)
                 buf.writeString(msg)
                 buf.resetForRead()
                 mock.enqueueRead(buf)

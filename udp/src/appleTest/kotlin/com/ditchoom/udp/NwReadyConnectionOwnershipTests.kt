@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.udp.nw.nw_udp_create
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -27,7 +28,7 @@ class NwReadyConnectionOwnershipTests {
                     UdpSocket.connectNw(
                         "127.0.0.1",
                         44431,
-                        1500,
+                        1500.bytes,
                         defaultDatagramBufferFactory,
                         trace,
                         peerOf = { throw boom },

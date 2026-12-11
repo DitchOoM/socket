@@ -1,7 +1,9 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
@@ -48,8 +50,8 @@ class UdpNodeConformanceTests {
 
     private fun payload(text: String): PlatformBuffer {
         val bytes = text.encodeToByteArray()
-        val buf = BufferFactory.deterministic().allocate(bytes.size)
-        buf.writeBytes(bytes)
+        val buf = BufferFactory.deterministic().allocate(bytes.size.bytes)
+        buf.writeBytes(bytes, 0, bytes.size)
         buf.resetForRead()
         return buf
     }
@@ -161,7 +163,7 @@ class UdpNodeConformanceTests {
     @Test
     fun maxWritableSizeIsPositive() =
         udpTest {
-            assertTrue(bind().maxWritableSize > 0)
+            assertTrue(bind().maxWritableSize > ByteCount.ZERO)
         }
 
     // ---- control plane (capability-gated §7.2; Node `dgram` row of §7.1) ----

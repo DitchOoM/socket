@@ -39,9 +39,9 @@ class SendStampTests {
         rig.loop.port.submit(Submit(rig, Dump(TraceSink { recorded += it })))
         rig.pass(rig.clock.at.value)
         val outs = recorded.filterIsInstance<TraceEvent.DgramOut>()
-        assertEquals(listOf(BEFORE, LENGTH), outs.map { it.len }, "each turn wrote its datagram: $recorded")
-        val before = outs.single { it.len == BEFORE }
-        val after = outs.single { it.len == LENGTH }
+        assertEquals(listOf(BEFORE, LENGTH), outs.map { it.len.toIntOrThrow() }, "each turn wrote its datagram: $recorded")
+        val before = outs.single { it.len.toIntOrThrow() == BEFORE }
+        val after = outs.single { it.len.toIntOrThrow() == LENGTH }
         assertEquals(
             WORK_TAKES.nanoseconds,
             after.at - before.at,

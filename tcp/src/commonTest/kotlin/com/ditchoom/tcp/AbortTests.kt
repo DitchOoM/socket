@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.ClientSocket
@@ -37,7 +38,7 @@ import kotlin.time.TimeSource
  */
 class AbortTests {
     private fun chunk(size: Int): ReadBuffer {
-        val b = BufferFactory.Default.allocate(size)
+        val b = BufferFactory.Default.allocate(size.bytes)
         b.position(size)
         b.resetForRead()
         return b
@@ -123,7 +124,7 @@ class AbortTests {
                 ClientSocket.allocate(
                     TransportConfig.Default
                         .withConnectTimeout(5.seconds)
-                        .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER)),
+                        .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)),
                 )
             try {
                 client.open(peer.port, "127.0.0.1")

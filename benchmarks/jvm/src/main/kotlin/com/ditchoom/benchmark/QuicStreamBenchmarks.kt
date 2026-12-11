@@ -1,5 +1,6 @@
 package com.ditchoom.benchmark
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.End
@@ -54,7 +55,7 @@ open class QuicLongLivedStreamRoundTrip {
         assertQuicheBackend()
         loopback = QuicLoopback()
         stream = runBlocking { loopback.client.openBenchStream() }
-        request = loopback.client.bufferFactory.allocate(size)
+        request = loopback.client.bufferFactory.allocate(size.bytes)
         request.writeByte(ECHO_MARKER)
         repeat(size - 1) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()
@@ -91,7 +92,7 @@ open class QuicStreamPerRequest {
     fun setUp() {
         assertQuicheBackend()
         loopback = QuicLoopback()
-        request = loopback.client.bufferFactory.allocate(SIZE)
+        request = loopback.client.bufferFactory.allocate(SIZE.bytes)
         request.writeByte(ECHO_MARKER)
         repeat(SIZE - 1) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()
@@ -137,7 +138,7 @@ open class QuicBulkThroughput {
         loopback = QuicLoopback()
         // Filled once and re-sent: a write leaves the bytes in place, so rewinding is all a resend needs
         // and the loop measures the transport, not the filling.
-        chunk = loopback.client.bufferFactory.allocate(CHUNK)
+        chunk = loopback.client.bufferFactory.allocate(CHUNK.bytes)
         repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
     }
 
@@ -228,7 +229,7 @@ open class QuicRoundTripBesideBlockingHandler {
         assertQuicheBackend()
         loopback = QuicLoopback()
         stream = runBlocking { loopback.client.openBenchStream() }
-        request = loopback.client.bufferFactory.allocate(SIZE)
+        request = loopback.client.bufferFactory.allocate(SIZE.bytes)
         request.writeByte(ECHO_MARKER)
         repeat(SIZE - 1) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()
@@ -236,7 +237,7 @@ open class QuicRoundTripBesideBlockingHandler {
         // every other stream of that connection by design; what must not wait is the neighbour connection.
         val neighbour = loopback.connectAnother()
         val blockingStream = runBlocking { neighbour.openBenchStream() }
-        val blockingRequest = neighbour.bufferFactory.allocate(SIZE)
+        val blockingRequest = neighbour.bufferFactory.allocate(SIZE.bytes)
         blockingRequest.writeByte(BLOCKING_ECHO_MARKER)
         repeat(SIZE - 1) { blockingRequest.writeByte('r'.code.toByte()) }
         blockingRequest.resetForRead()

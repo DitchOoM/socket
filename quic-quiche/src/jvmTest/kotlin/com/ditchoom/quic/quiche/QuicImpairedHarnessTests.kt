@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
@@ -86,10 +88,10 @@ class QuicImpairedHarnessTests {
     ): String =
         connection
             .openStream { (send, receive) ->
-                val out = connection.bufferFactory.allocate(payload.length)
+                val out = connection.bufferFactory.allocate(payload.length.bytes)
                 val written =
                     try {
-                        out.writeString(payload, Charset.UTF8)
+                        out.writeString(payload)
                         out.resetForRead()
                         send.seam.write(out, SendEnd.Finish, Deadline.Within(60.seconds))
                     } finally {
@@ -99,7 +101,7 @@ class QuicImpairedHarnessTests {
                 val text = StringBuilder()
                 // Every variant of the end is kept: collapsing them into one would lose which it was, on the failures
                 // where the variant is the whole diagnosis.
-                val end = receive.seam.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
+                val end = receive.seam.readEach { text.append(it.readString(it.remaining())) }
                 assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, end, "the impaired stream ended so after '$text'")
                 text.toString()
             }.getOrElse { throw AssertionError("no stream over the relay: $it") }

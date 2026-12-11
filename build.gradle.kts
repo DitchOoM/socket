@@ -82,6 +82,23 @@ allprojects {
     }
 }
 
+// -PbufferVersion=<version> resolves com.ditchoom:buffer* at that version from ~/.m2 (a buffer built with
+// publishToMavenLocal). Unset, buffer comes from the version catalog and Maven Central.
+providers.gradleProperty("bufferVersion").orNull?.let { localBufferVersion ->
+    allprojects {
+        repositories {
+            mavenLocal {
+                content { includeVersionByRegex("com\\.ditchoom", "buffer.*", Regex.escape(localBufferVersion)) }
+            }
+        }
+        configurations.configureEach {
+            resolutionStrategy.eachDependency {
+                if (requested.group == "com.ditchoom" && requested.name.startsWith("buffer")) useVersion(localBufferVersion)
+            }
+        }
+    }
+}
+
 // The host OS: a Linux host builds the harness's quic-echo image from its own natives (see composeArgs).
 // The JVM's answer, so linux-arm64 counts: Kotlin/Native's `HostManager.hostIsLinux` is linux-x64 only.
 val isLinux = System.getProperty("os.name") == "Linux"
@@ -376,6 +393,7 @@ kotlin {
             // The byte contract (ReadBuffer, the codecs the byte verbs take) and the coroutines every suspend verb names.
             api(libs.buffer)
             api(libs.buffer.codec)
+            api(libs.buffer.text)
             api(libs.kotlinx.coroutines.core)
             // The sans-io contract the transports implement: the receive-chunk pool lends its chunks as `Kept`.
             api(project(":sans-io"))

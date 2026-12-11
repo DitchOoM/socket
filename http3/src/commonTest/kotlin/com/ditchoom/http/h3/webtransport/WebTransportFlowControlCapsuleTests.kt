@@ -2,6 +2,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -18,7 +19,7 @@ class WebTransportFlowControlCapsuleTests {
                 BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.deterministic()),
                 ByteOrder.BIG_ENDIAN,
             )
-        val buffer = BufferFactory.deterministic().allocate(ints.size.coerceAtLeast(1))
+        val buffer = BufferFactory.deterministic().allocate((ints.size.coerceAtLeast(1)).bytes)
         for (b in ints) buffer.writeByte(b.toByte())
         buffer.resetForRead()
         processor.append(buffer)

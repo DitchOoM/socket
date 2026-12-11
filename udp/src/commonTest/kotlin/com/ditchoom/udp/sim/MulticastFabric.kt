@@ -3,7 +3,9 @@
 package com.ditchoom.udp.sim
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
@@ -100,7 +102,7 @@ class MulticastFabric(
         private val inbound = Channel<Datagram>(Channel.UNLIMITED)
 
         override val isOpen: Boolean get() = !inbound.isClosedForSend
-        override val maxWritableSize: Int = MAX_UDP_PAYLOAD
+        override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD.bytes
         override val capabilities: DatagramCapabilities = MULTICAST_CAPS
 
         override suspend fun receive(): DatagramReadResult {
@@ -153,7 +155,7 @@ class MulticastFabric(
         ) {
             val src = source.slice()
             val len = src.remaining()
-            val payload = bufferFactory.allocate(len)
+            val payload = bufferFactory.allocate(len.bytes)
             // Buffer→buffer copy through the SIMD xorMaskCopy primitive (mask 0 = verbatim) — no ByteArray
             // ever materializes, so the harness drives the same buffer path a real consumer does.
             payload.xorMaskCopy(src, mask = 0)

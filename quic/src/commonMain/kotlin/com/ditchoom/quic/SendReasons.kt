@@ -1,5 +1,6 @@
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.End
 import com.ditchoom.transport.Deadline
 
@@ -113,8 +114,8 @@ sealed interface NeverThis {
      * value, or one datagram's payload now) carries. Nothing was taken.
      */
     data class TooLarge(
-        val neededBytes: Int,
-        val maxBytes: Int,
+        val neededBytes: ByteCount,
+        val maxBytes: ByteCount,
     ) : NeverThis,
         StreamWrite.NotWritten,
         StreamSend.NotSent,

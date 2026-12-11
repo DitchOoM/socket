@@ -1,5 +1,7 @@
 package com.ditchoom.testkit.echo
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -61,13 +63,14 @@ public sealed interface EchoOutcome {
     public val roundTrip: Duration
 
     /** The log line, in the grammar `analyze.py` and `status.sh` read; [owedBytes] is what is still unechoed after this read. */
-    public fun line(owedBytes: Int): String
+    public fun line(owedBytes: ByteCount): String
 
     public data class OnTime(
         override val seq: Int,
         override val roundTrip: Duration,
     ) : EchoOutcome {
-        override fun line(owedBytes: Int): String = "ECHO-OK seq=$seq rtt=${roundTrip.inWholeMilliseconds}ms pending=${owedBytes}B"
+        override fun line(owedBytes: ByteCount): String =
+            "ECHO-OK seq=$seq rtt=${roundTrip.inWholeMilliseconds}ms pending=${owedBytes.inWholeBytes}B"
     }
 
     /** The reply came back after the deadline in force when it was sent. Late, and nothing more: the bytes arrived. */
@@ -76,9 +79,10 @@ public sealed interface EchoOutcome {
         override val roundTrip: Duration,
         val deadline: Duration,
     ) : EchoOutcome {
-        override fun line(owedBytes: Int): String =
+        override fun line(owedBytes: ByteCount): String =
             "ECHO-LATE seq=$seq rtt=${roundTrip.inWholeMilliseconds}ms " +
-                "late=+${(roundTrip - deadline).inWholeMilliseconds}ms deadline=${deadline.inWholeMilliseconds}ms pending=${owedBytes}B"
+                "late=+${(roundTrip - deadline).inWholeMilliseconds}ms deadline=${deadline.inWholeMilliseconds}ms " +
+                "pending=${owedBytes.inWholeBytes}B"
     }
 }
 
@@ -87,7 +91,7 @@ public sealed interface EchoRead {
     /** The bytes were the head of what is owed; every payload they completed has its outcome. */
     public data class Consumed(
         val outcomes: List<EchoOutcome>,
-        val owedBytes: Int,
+        val owedBytes: ByteCount,
     ) : EchoRead
 
     /** The bytes are not a prefix of what is owed: the stream delivered something that was never sent. */
@@ -173,7 +177,7 @@ public class EchoLedger(
     private var headEchoed = 0
 
     public val readDeadline: Duration get() = rtt.probeTimeout
-    public val owedBytes: Int get() = owed.length
+    public val owedBytes: ByteCount get() = owed.length.bytes
 
     public fun sent(
         seq: Int,
@@ -213,7 +217,7 @@ public class EchoLedger(
                 }
         }
         headEchoed = covered
-        return EchoRead.Consumed(outcomes, owed.length)
+        return EchoRead.Consumed(outcomes, owed.length.bytes)
     }
 
     /** The exchanges that crossed their own deadline since the last call, oldest first. */

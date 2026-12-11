@@ -1,9 +1,11 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
@@ -26,7 +28,7 @@ class ReadBufferSourceReuseTest {
         val allocations = AtomicInt(0)
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
             allocations.incrementAndFetch()
@@ -40,7 +42,7 @@ class ReadBufferSourceReuseTest {
         for (size in sizes) {
             val factory = CountingFactory()
             val source = ReadBufferSource(TransportConfig.Default.withBufferFactory(factory))
-            repeat(50) { source.acquire(size).freeNativeMemory() }
+            repeat(50) { source.acquire(size.bytes).freeNativeMemory() }
             assertEquals(1, factory.allocations.load(), "request of $size bytes must reuse its released buffer")
         }
     }
@@ -49,7 +51,7 @@ class ReadBufferSourceReuseTest {
     fun acquiredBufferIsAtLeastTheRequestedSize() {
         val source = ReadBufferSource(TransportConfig.Default.withBufferFactory(CountingFactory()))
         for (size in listOf(1, 1000, 131_072, 2_500_000, 6_291_456)) {
-            val buffer = source.acquire(size)
+            val buffer = source.acquire(size.bytes)
             assertTrue(buffer.capacity >= size, "capacity ${buffer.capacity} < requested $size")
             buffer.freeNativeMemory()
         }

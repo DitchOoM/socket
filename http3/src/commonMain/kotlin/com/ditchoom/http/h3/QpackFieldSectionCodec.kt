@@ -1,18 +1,19 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.DecodeKey
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.utf8Size
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.InternalHttpApi
 
 /**
@@ -45,7 +46,7 @@ internal object QpackScratchPoolKey : DecodeKey<BufferPool>
  *
  * A field section is delimited by its enclosing HEADERS frame, not self-framing,
  * so [decode] consumes representations until the buffer is exhausted and
- * [peekFrameSize] reports [PeekResult.NoFraming].
+ * [frameSize] reports [FrameSize.Unframed].
  */
 @InternalHttpApi
 public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
@@ -136,10 +137,10 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
     public fun decodeReceived(
         buffer: ReadBuffer,
         scratchPool: BufferPool,
-        limit: Long,
+        limit: ByteCount,
     ): List<QpackHeaderField> =
         try {
-            decodeBounded(buffer, DecodeContext.Empty.with(QpackScratchPoolKey, scratchPool), limit)
+            decodeBounded(buffer, DecodeContext.Empty.with(QpackScratchPoolKey, scratchPool), limit.inWholeBytes)
         } catch (e: FieldSectionOverrun) {
             throw Http3StreamException(Http3Fault.FieldSectionTooLarge(limit))
         } catch (e: DecodeException) {
@@ -285,10 +286,12 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
         }
     }
 
+    override val wireSize: WireSize = WireSize.atLeast(PREFIX_SIZE.bytes)
+
     override fun wireSize(
         value: List<QpackHeaderField>,
         context: EncodeContext,
-    ): WireSize = WireSize.exact(PREFIX_SIZE + value.sumOf { fieldLineSize(it) })
+    ): WireSize = WireSize.exact((PREFIX_SIZE + value.sumOf { fieldLineSize(it) }).bytes)
 
     private fun fieldLineSize(field: QpackHeaderField): Int {
         QpackStaticTable.findExact(field.name, field.value)?.let {
@@ -317,12 +320,6 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
         val raw = string.utf8Size()
         return minOf(raw, QpackHuffman.huffmanByteLength(string))
     }
-
-    /** A field section is delimited by its enclosing HEADERS frame, not self-framing. */
-    override fun peekFrameSize(
-        stream: StreamProcessor,
-        baseOffset: Int,
-    ): PeekResult = PeekResult.NoFraming
 
     private const val PREFIX_SIZE = 2 // RIC (0x00) + Delta Base (0x00)
 

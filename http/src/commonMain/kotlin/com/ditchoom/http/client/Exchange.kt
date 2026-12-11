@@ -1,6 +1,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ContentTooLarge
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
@@ -65,7 +66,7 @@ public class Exchange internal constructor(
     Attempt<Any> {
     private val pool = http.core.pool
     private val settings = http.core.settings
-    private val maxContent = settings.maxContentBytes
+    private val maxContent = settings.maxContentBytes.inWholeBytes
     private val authority = http.core.authority.text
     private val claimed = AtomicInt(0)
     private val bound = http.interceptors.wrap(this, this)
@@ -440,7 +441,7 @@ public class Exchange internal constructor(
         if (hasContent == 0) {
             fresh.carry(head, ReadBuffer.EMPTY_BUFFER, 0)
         } else {
-            val copy = buffers.allocate(contentTo - contentFrom)
+            val copy = buffers.allocate((contentTo - contentFrom).bytes)
             for (i in contentFrom until contentTo) copy.writeByte(content[i])
             copy.resetForRead()
             fresh.carry(head, copy, hasContent)
@@ -500,7 +501,7 @@ public class Exchange internal constructor(
                 Reception.O_ANSWERED -> Unit
                 else -> return CallResult.failed(interrupted(r.end))
             }
-            if (r.tooLarge != 0) return CallResult.failed(ContentTooLarge(maxContent))
+            if (r.tooLarge != 0) return CallResult.failed(ContentTooLarge(maxContent.bytes))
             val s = Status(r.status)
             val view = r.contentView()
             val from = view.position()

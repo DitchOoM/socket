@@ -4,6 +4,8 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.core.udp.ReadAddress
 
@@ -23,7 +25,7 @@ internal fun nullTerminated(
     text: String,
     factory: BufferFactory,
 ): com.ditchoom.buffer.PlatformBuffer =
-    factory.allocate(text.length + 1).apply {
+    factory.allocate((text.length + 1).bytes).apply {
         writeText(text, Utf8.Strict)
         writeByte(0)
         resetForRead()

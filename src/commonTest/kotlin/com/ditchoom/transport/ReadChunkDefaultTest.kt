@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.bytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -10,7 +11,7 @@ import kotlin.test.assertEquals
 class ReadChunkDefaultTest {
     @Test
     fun theDefaultReadChunkIs64KiB() {
-        assertEquals(64 * 1024, IoTuning.Default.readBufferSize)
-        assertEquals(64 * 1024, TransportConfig.Default.io.readBufferSize)
+        assertEquals((64 * 1024).bytes, IoTuning.Default.readBufferSize)
+        assertEquals((64 * 1024).bytes, TransportConfig.Default.io.readBufferSize)
     }
 }

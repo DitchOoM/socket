@@ -3,6 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,7 +27,7 @@ class QpackFieldSectionLimitTests {
         base: Long,
         writeLines: PlatformBuffer.() -> Unit,
     ): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate(4096)
+        val buf = BufferFactory.Default.allocate(4096.bytes)
         HandwrittenQpack.prefix(buf, requiredInsertCount, base)
         buf.writeLines()
         buf.resetForRead()
@@ -58,7 +59,7 @@ class QpackFieldSectionLimitTests {
                         null,
                     )
                 }
-            assertEquals(Http3Fault.FieldSectionTooLarge(2 * 137 - 1), refused.violation)
+            assertEquals(Http3Fault.FieldSectionTooLarge((2 * 137 - 1).bytes), refused.violation)
             assertEquals(
                 Http3ErrorCode.MESSAGE_ERROR,
                 refused.errorCode,
@@ -84,7 +85,7 @@ class QpackFieldSectionLimitTests {
         recordedTest {
             val d = decoder(limit = 100)
             // RIC 0: a literal-name field whose 3-bit length prefix says 7 + continuation = 2000 name bytes, all present.
-            val buf = BufferFactory.Default.allocate(4096)
+            val buf = BufferFactory.Default.allocate(4096.bytes)
             HandwrittenQpack.prefix(buf, 0, 0)
             HandwrittenQpack.integer(buf, 2000, prefixBits = 3, flags = 0x20)
             repeat(2000) { buf.writeByte('n'.code.toByte()) }
@@ -92,7 +93,7 @@ class QpackFieldSectionLimitTests {
             buf.writeByte('v'.code.toByte())
             buf.resetForRead()
             val refused = assertFailsWith<Http3StreamException> { d.decodeSection(buf, stream, null) }
-            assertEquals(Http3Fault.FieldSectionTooLarge(100), refused.violation)
+            assertEquals(Http3Fault.FieldSectionTooLarge(100.bytes), refused.violation)
             assertTrue(
                 emitted.none {
                     it is QpackDecoderInstruction.StreamCancellation

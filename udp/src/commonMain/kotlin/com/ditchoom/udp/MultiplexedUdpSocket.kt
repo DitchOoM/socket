@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
@@ -274,7 +275,7 @@ private class DemultiplexingUdpSocket(
     private inner class QuicBranch : AddressedDatagramChannel {
         override val localAddress: SocketAddress get() = channel.localAddress
         override val capabilities: DatagramCapabilities get() = channel.capabilities
-        override val maxWritableSize: Int get() = channel.maxWritableSize
+        override val maxWritableSize: ByteCount get() = channel.maxWritableSize
         override val isOpen: Boolean get() = !quicInbox.isClosedForSend && channel.isOpen
 
         override suspend fun receive(): DatagramReadResult =

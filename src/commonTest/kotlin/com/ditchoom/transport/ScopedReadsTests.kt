@@ -3,6 +3,8 @@ package com.ditchoom.transport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -276,7 +278,7 @@ class ScopedReadsTests {
             chunks.send("ab")
             chunks.send("cd")
             chunks.end(End.PeerFinished)
-            val got = BufferFactory.Default.allocate(8)
+            val got = BufferFactory.Default.allocate(8.bytes)
             assertEquals(End.PeerFinished, link.readEach { it.readInto(got) })
             got.resetForRead()
             assertEquals("abcd", got.readString(4))

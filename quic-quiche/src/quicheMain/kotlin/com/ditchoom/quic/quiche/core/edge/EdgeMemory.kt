@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.core.conn.FlightArena
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
@@ -34,7 +35,7 @@ internal class EdgeMemory(
     }
 
     fun native(size: Int): NativeBytes {
-        val buffer = factory.allocate(size)
+        val buffer = factory.allocate(size.bytes)
         return when (val addressed = NativeBytes.of(buffer)) {
             is Addressed.Native -> addressed.bytes.also { owned.add(it) }
             is Addressed.NotAddressable -> raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.HandshakeFailed)
@@ -43,7 +44,7 @@ internal class EdgeMemory(
 
     /** [size] bytes more, on the owner's thread once it runs: memory without an address is freed and answered as such. */
     fun more(size: Int): Addressed {
-        val buffer = factory.allocate(size)
+        val buffer = factory.allocate(size.bytes)
         val addressed = NativeBytes.of(buffer)
         when (addressed) {
             is Addressed.Native -> owned.add(addressed.bytes)

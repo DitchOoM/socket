@@ -3,6 +3,7 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferUnderflowException
 import com.ditchoom.buffer.MalformedTextException
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Undecodable
@@ -30,7 +31,7 @@ public fun <E : Any> Evidence.body(
     decoder: BodyDecoder<E>,
     buffers: BufferFactory,
 ): Outcome<E> {
-    val content = buffers.allocate(size)
+    val content = buffers.allocate(size.bytes)
     for (i in 0 until size) content.writeByte(this[i])
     content.resetForRead()
     return try {

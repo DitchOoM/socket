@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.QlogDeletion
 import com.ditchoom.quic.quiche.QlogEnvironment
@@ -52,7 +53,7 @@ internal class SegmentWatch(
     fun measure() {
         if (++serves < CHECK_SERVES) return
         serves = 0
-        when (val step = record.observe(qlogFileBytes(current.path))) {
+        when (val step = record.observe((qlogFileBytes(current.path)).bytes)) {
             is QlogStep.Keep -> deleteDropped(record, step.evicted)
             is QlogStep.RotateDue -> {
                 deleteDropped(record, step.evicted)
@@ -60,7 +61,7 @@ internal class SegmentWatch(
                     val finished = current
                     current = step.next
                     // quiche flushed and closed the segment it let go of as it did, so this is its final size.
-                    deleteDropped(record, record.rotated(step.next, qlogFileBytes(finished.path)))
+                    deleteDropped(record, record.rotated(step.next, (qlogFileBytes(finished.path)).bytes))
                 } else {
                     record.rotationRefused(step.next)
                 }
@@ -72,7 +73,7 @@ internal class SegmentWatch(
     fun reachedEstablished() = record.established()
 
     /** The connection's memory was freed, which flushed the last segment: settles the record's accounts. */
-    fun settle() = deleteDropped(record, record.close(qlogFileBytes(current.path)))
+    fun settle() = deleteDropped(record, record.close((qlogFileBytes(current.path)).bytes))
 
     private companion object {
         /**

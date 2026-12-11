@@ -32,7 +32,9 @@ internal fun <T> Encoder<T>.stated(value: T): Stated =
         Stated.exact(encodedBytes(value, EncodeContext.Empty))
     } else {
         wireSize(value, EncodeContext.Empty).fold(
-            { wire -> Stated.exact(wire) },
-            { Stated.Unstated },
+            exact = { wire -> Stated.exact(wire.toIntOrThrow()) },
+            atLeast = { _, _ -> Stated.Unstated },
+            atMost = { _, _ -> Stated.Unstated },
+            between = { _, _, _ -> Stated.Unstated },
         )
     }

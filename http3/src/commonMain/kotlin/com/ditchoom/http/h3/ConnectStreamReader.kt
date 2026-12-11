@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.webtransport.CapsuleParse
@@ -48,7 +49,7 @@ internal class ConnectStreamReader(
                 Framing.Header -> {
                     val head =
                         receive
-                            .receive(Http3FrameHead, Http3FrameHead, MAX_HEAD_BYTES, Deadline.UntilClosed) { it }
+                            .receive(Http3FrameHead, Http3FrameHead, MAX_HEAD_BYTES.bytes, Deadline.UntilClosed) { it }
                             .getOrElse { return ended(it) }
                     when (val next = framingFor(head)) {
                         is Framed.Next -> frame = next.framing
@@ -73,7 +74,7 @@ internal class ConnectStreamReader(
         when (at) {
             is Framing.Data -> {
                 val piece = minOf(at.left, lent.remaining().toLong()).toInt()
-                val copy = pool.allocate(piece)
+                val copy = pool.allocate(piece.bytes)
                 val limit = lent.limit()
                 lent.setLimit(lent.position() + piece)
                 copy.write(lent)
@@ -101,7 +102,7 @@ internal class ConnectStreamReader(
                 when (val failure = why.failure) {
                     // The peer's FIN inside a frame's head.
                     is QuicFrameFailure.Truncated ->
-                        violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(failure.heldBytes.toInt())))
+                        violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(failure.heldBytes)))
                     is QuicFrameFailure.Oversized, is QuicFrameFailure.Unsized, is QuicFrameFailure.Rejected, QuicFrameFailure.Unframed,
                     is QuicFrameFailure.BoundOutOfRange,
                     ->
@@ -121,14 +122,14 @@ internal class ConnectStreamReader(
             }
         if (inFrame > 0) {
             val seen = inFrame.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            return violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(seen)))
+            return violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(seen.bytes)))
         }
         val inCapsule =
             when (val at = capsule) {
                 Capsuling.Header -> capsules.available().toLong()
                 is Capsuling.Skip -> at.seen
             }
-        if (inCapsule > 0) return violated(WebTransportViolation.CapsuleTruncated(inCapsule))
+        if (inCapsule > 0) return violated(WebTransportViolation.CapsuleTruncated(inCapsule.bytes))
         return ConnectRead.Over(WebTransportSessionEnd.ByPeer(WebTransportClose.Clean))
     }
 
@@ -136,8 +137,8 @@ internal class ConnectStreamReader(
     // here; an unknown one is skipped (RFC 9114 §9), except an HTTP/2 type, and WT_STREAM, which only opens a stream.
     private fun framingFor(head: Http3FrameHeadValue): Framed {
         val type = head.type
-        val length = head.length
-        val headerBytes = head.headerBytes.toLong()
+        val length = head.length.inWholeBytes
+        val headerBytes = head.headerBytes.inWholeBytes
         return when {
             type == Http3FrameType.DATA ->
                 Framed.Next(if (length == 0L) Framing.Header else Framing.Data(length, headerBytes))
@@ -187,10 +188,10 @@ internal class ConnectStreamReader(
         length: Long,
         header: Int,
     ): Parsed {
-        if (length < CLOSE_CODE_BYTES) return Parsed.Read(violated(WebTransportViolation.CloseTooShort(length)))
+        if (length < CLOSE_CODE_BYTES) return Parsed.Read(violated(WebTransportViolation.CloseTooShort(length.bytes)))
         val reasonBytes = length - CLOSE_CODE_BYTES
         if (reasonBytes > WebTransportWire.MAX_CLOSE_REASON_BYTES) {
-            return Parsed.Read(violated(WebTransportViolation.ReasonTooLong(reasonBytes)))
+            return Parsed.Read(violated(WebTransportViolation.ReasonTooLong(reasonBytes.bytes)))
         }
         if (capsules.available() < header + length) return Parsed.NeedMore
         val info =

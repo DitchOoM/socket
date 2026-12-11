@@ -1,12 +1,15 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.outcome.getOrElse
@@ -47,7 +50,9 @@ private class Tick(
 )
 
 /** A 4-byte count of the bytes after it, then the field. */
-private object TickCodec : Codec<Tick> {
+private object TickCodec : Codec<Tick>, FrameDetector {
+    override val wireSize: WireSize = WireSize.atLeast(ByteCount.ZERO)
+
     private const val HEADER = 4
 
     override fun encode(
@@ -62,7 +67,7 @@ private object TickCodec : Codec<Tick> {
     override fun wireSize(
         value: Tick,
         context: EncodeContext,
-    ): WireSize = WireSize.exact(HEADER + Long.SIZE_BYTES)
+    ): WireSize = WireSize.exact((HEADER + Long.SIZE_BYTES).bytes)
 
     override fun decode(
         buffer: ReadBuffer,
@@ -72,11 +77,17 @@ private object TickCodec : Codec<Tick> {
         return Tick(buffer.readLong())
     }
 
-    override fun peekFrameSize(
+    override fun frameSize(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult =
-        if (stream.available() < baseOffset + HEADER) PeekResult.NeedsMoreData else PeekResult.Complete(HEADER + stream.peekInt(baseOffset))
+    ): FrameSize =
+        if (stream.available() <
+            baseOffset + HEADER
+        ) {
+            FrameSize.NeedsMoreData
+        } else {
+            FrameSize.declared(0, (HEADER + stream.peekInt(baseOffset)).toLong())
+        }
 }
 
 /**
@@ -120,7 +131,7 @@ class FrameReceiveAllocationTests {
                     connection.public().handleStreams { incoming ->
                         val (send, receive) = incoming as QuicStream
                         while (true) {
-                            val tick = receive.receive(TickCodec, BOUND) { tick: Tick -> tick }.getOrElse { break }
+                            val tick = receive.receive(TickCodec, BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
                             send.send(tick, TickCodec)
                         }
                         send.finish()
@@ -195,20 +206,20 @@ class FrameReceiveAllocationTests {
         for (i in 0 until batch) send.send(Tick(i.toLong()), TickCodec).orReturn { error("not sent: $it") }
         for (i in 0 until batch) {
             check(
-                receive.receive(TickCodec, BOUND) { tick: Tick -> tick }.getOrElse { error("no echo: $it") }.n == i.toLong(),
+                receive.receive(TickCodec, BOUND.bytes) { tick: Tick -> tick }.getOrElse { error("no echo: $it") }.n == i.toLong(),
             )
         }
     }
 
     /** What encoding, sizing and decoding one message allocates when nothing carries it anywhere. */
     private fun codecOnly(threads: com.sun.management.ThreadMXBean): Double {
-        val carrier = BufferFactory.network().allocate(HEADER_PLUS_FIELD)
+        val carrier = BufferFactory.network().allocate(HEADER_PLUS_FIELD.bytes)
 
         fun once(n: Long) {
             carrier.resetForWrite()
             TickCodec.encode(carrier, Tick(n), EncodeContext.Empty)
             carrier.resetForRead()
-            TickCodec.peekFrameSize(HeldBytes(carrier))
+            TickCodec.frameSize(HeldBytes(carrier))
             TickCodec.decode(carrier, DecodeContext.Empty)
         }
         for (n in 0 until WARM_UP) once(n.toLong())

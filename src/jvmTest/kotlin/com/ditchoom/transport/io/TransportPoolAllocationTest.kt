@@ -3,6 +3,7 @@ package com.ditchoom.transport.io
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Kept
 import java.lang.management.ManagementFactory
@@ -56,7 +57,7 @@ class TransportPoolAllocationTest {
     private class Reused(
         size: Int,
     ) : PendingWrite() {
-        override val buffer: PlatformBuffer = BufferFactory.Default.allocate(size)
+        override val buffer: PlatformBuffer = BufferFactory.Default.allocate(size.bytes)
         var done = 0
 
         override fun written() {

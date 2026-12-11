@@ -1,9 +1,12 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
@@ -43,11 +46,11 @@ class ReadBufferPoolingTest {
         val sizes = java.util.concurrent.ConcurrentLinkedQueue<Int>()
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
             allocations.incrementAndGet()
-            sizes.add(size)
+            sizes.add(size.toIntClamped())
             return delegate.allocate(size, byteOrder)
         }
     }
@@ -75,7 +78,7 @@ class ReadBufferPoolingTest {
 
         val counting = CountingBufferFactory()
         val msgSize = 128 * 1024
-        val payload = BufferFactory.Default.allocate(msgSize).apply { writeBytes(ByteArray(msgSize) { 0x41 }) }
+        val payload = BufferFactory.Default.allocate(msgSize.bytes).apply { writeBytes(ByteArray(msgSize) { 0x41 }) }
         var totalReads = 0
 
         runBlocking {
@@ -121,10 +124,10 @@ class ReadBufferPoolingTest {
         val sizes: MutableSet<Int> = ConcurrentHashMap.newKeySet()
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
-            sizes.add(size)
+            sizes.add(size.toIntClamped())
             return delegate.allocate(size, byteOrder)
         }
     }
@@ -163,14 +166,14 @@ class ReadBufferPoolingTest {
 
         val recorder = SizeRecordingBufferFactory()
         val msgSize = 128 * 1024
-        val payload = BufferFactory.Default.allocate(msgSize).apply { writeBytes(ByteArray(msgSize) { 0x41 }) }
+        val payload = BufferFactory.Default.allocate(msgSize.bytes).apply { writeBytes(ByteArray(msgSize) { 0x41 }) }
 
         runBlocking {
             val config =
                 TransportConfig.Default
                     .withBufferFactory(
                         recorder,
-                    ).withIo(IoTuning.Default.withReceiveBuffer(soRcvBuf).withReadBufferSize(overrideSize))
+                    ).withIo(IoTuning.Default.withReceiveBuffer(soRcvBuf.bytes).withReadBufferSize(overrideSize.bytes))
             val socket = ClientSocket.connect("127.0.0.1", port, config).orReturn { error("no connection: $it") }
             try {
                 repeat(5) {

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.InternalHttpApi
 
 /** The [Http3Violation]s no caller needs to name: each reaches one as its error code and description. */
@@ -108,7 +109,7 @@ public object Http3Fault {
 
     /** A field section decoded to more than [limitBytes] (§4.2.2: names + values + 32 per field). */
     public data class FieldSectionTooLarge(
-        val limitBytes: Long,
+        val limitBytes: ByteCount,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
 
@@ -117,8 +118,8 @@ public object Http3Fault {
 
     /** A field section of [sizeBytes] we would send, more than the [limitBytes] the peer advertised in SETTINGS_MAX_FIELD_SECTION_SIZE. Nothing was sent. */
     public data class FieldSectionExceedsPeerLimit(
-        val sizeBytes: Long,
-        val limitBytes: Long,
+        val sizeBytes: ByteCount,
+        val limitBytes: ByteCount,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
 

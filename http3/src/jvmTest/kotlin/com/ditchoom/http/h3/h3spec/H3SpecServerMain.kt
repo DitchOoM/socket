@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.h3spec
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.server.withHttp3Server
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.Quiche
@@ -39,7 +40,7 @@ fun main() {
             Quiche,
             port = requestedPort,
             tlsConfig = QuicTlsConfig(certChainPath = certPath, privKeyPath = keyPath),
-            qpackCapacity = qpackCapacity,
+            qpackCapacity = qpackCapacity.bytes,
             // h3spec exercises framing / control-stream / error-path behaviour, not body content, so a
             // minimal always-legal 200 (HEADERS + FIN) is the right baseline for its valid-request cases.
             onRequest = { response.send(200) },

@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicEndpoint
@@ -91,7 +92,7 @@ class CoreLentClaimTests {
         }
 
     private fun quicShaped() =
-        BufferFactory.network().allocate(QUIC_SHAPED).apply {
+        BufferFactory.network().allocate(QUIC_SHAPED.bytes).apply {
             // A short header's first byte: QUIC in RFC 9443's table.
             writeByte(0x40)
             repeat(QUIC_SHAPED - 1) { writeByte(it.toByte()) }

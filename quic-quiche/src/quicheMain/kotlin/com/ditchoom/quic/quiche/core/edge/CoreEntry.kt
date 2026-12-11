@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
@@ -83,7 +84,7 @@ private suspend fun connectOne(
     factory: BufferFactory,
     radios: RadioSource,
     loops: Loops,
-    maxFrameBytes: Int,
+    maxFrameBytes: ByteCount,
 ): CoreQuicConnection {
     val client =
         coreConnect(

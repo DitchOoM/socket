@@ -3,6 +3,8 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
@@ -26,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class Http3BlockedSectionTests {
     private fun encoderBytes(instruction: QpackEncoderInstruction): List<Int> {
-        val buf = BufferFactory.Default.allocate(256)
+        val buf = BufferFactory.Default.allocate(256.bytes)
         QpackEncoderInstructionCodec.encode(buf, instruction)
         buf.resetForRead()
         return H3Wire.ints(buf)
@@ -34,7 +36,7 @@ class Http3BlockedSectionTests {
 
     /** HEADERS whose one field is dynamic entry 0, which the peer's encoder stream has yet to insert (Required Insert Count 1). */
     private fun blockedHeaders(): List<Int> {
-        val section: PlatformBuffer = BufferFactory.Default.allocate(32)
+        val section: PlatformBuffer = BufferFactory.Default.allocate(32.bytes)
         HandwrittenQpack.prefix(section, 1, 0)
         HandwrittenQpack.integer(section, 0, prefixBits = 4, flags = 0x10) // post-base index 0
         section.resetForRead()
@@ -42,7 +44,7 @@ class Http3BlockedSectionTests {
     }
 
     private fun decoderInstructions(written: List<Int>): List<QpackDecoderInstruction> {
-        val buf = BufferFactory.Default.allocate(written.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((written.size.coerceAtLeast(1)).bytes)
         for (b in written.drop(1)) buf.writeByte(b.toByte())
         buf.resetForRead()
         return buildList { while (buf.remaining() > 0) add(QpackDecoderInstructionCodec.decode(buf)) }
@@ -144,7 +146,7 @@ class Http3BlockedSectionTests {
                     val r = c.request(get)
                     assertEquals(200, r.status)
                     val b = r.readFullBody()
-                    b.readString(b.remaining(), com.ditchoom.buffer.Charset.UTF8).also { r.close() }
+                    b.readString(b.remaining()).also { r.close() }
                 }
             assertEquals("hello", body)
         }
@@ -171,7 +173,7 @@ class Http3BlockedSectionTests {
                         uniSinks(*serverUniIds),
                         incoming = flow { for (s in listOf(control, encoder, decoder, peerStream(0, request))) emit(s) },
                     )
-                Http3ServerConnection(this, QuicLink(connection, config), config, 4096, onRequest = { reached = true }).serve()
+                Http3ServerConnection(this, QuicLink(connection, config), config, 4096.bytes, onRequest = { reached = true }).serve()
                 assertTrue(!connection.closeErrorCode.isCompleted, "a reset stream is the stream's end, not the connection's")
             }
             assertTrue(!reached)

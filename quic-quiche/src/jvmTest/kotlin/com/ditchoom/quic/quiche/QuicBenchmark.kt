@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -82,9 +83,9 @@ fun main(args: Array<String>) {
             migration = MigrationPolicy.Forbidden,
             flowControl =
                 FlowControl(
-                    initialMaxData = 64L * 1024 * 1024,
-                    initialMaxStreamDataBidiLocal = 16L * 1024 * 1024,
-                    initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
+                    initialMaxData = (64L * 1024 * 1024).bytes,
+                    initialMaxStreamDataBidiLocal = (16L * 1024 * 1024).bytes,
+                    initialMaxStreamDataBidiRemote = (16L * 1024 * 1024).bytes,
                 ),
             incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(10_000u)),
         )
@@ -182,7 +183,7 @@ private suspend fun push(
     val (send, receive) = connection.openBenchStream()
     // Filled once and re-sent: a write is zero-copy and leaves the bytes in place, so rewinding is all a
     // resend needs, and the loop measures the transport rather than the filling.
-    val buf = connection.bufferFactory.allocate(CHUNK)
+    val buf = connection.bufferFactory.allocate(CHUNK.bytes)
     try {
         repeat(CHUNK) { buf.writeByte('D'.code.toByte()) }
         var left = bytes
@@ -243,7 +244,7 @@ private suspend fun requestResponse(
     rounds: Int,
 ): Map<String, Double> =
     connected(port, options) { connection ->
-        val request = connection.bufferFactory.allocate(64)
+        val request = connection.bufferFactory.allocate(64.bytes)
         try {
             request.writeByte('E'.code.toByte())
             repeat(63) { request.writeByte('r'.code.toByte()) }

@@ -1,10 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.use
+import com.ditchoom.buffer.writeString
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSupport
@@ -116,7 +118,7 @@ class CoreEarlyEdgeTests {
                 val received =
                     coreDatagrams.receive { batch ->
                         val payload = StringBuilder()
-                        batch.forEach { payload.append(it.readString(it.remaining(), Charset.UTF8)) }
+                        batch.forEach { payload.append(it.readString(it.remaining())) }
                         SeenDatagram(payload.toString(), hold.holding, state.value)
                     }
                 when (received) {
@@ -389,14 +391,14 @@ class CoreEarlyEdgeTests {
     }
 
     private fun text(payload: String): ReadBuffer {
-        val out = BufferFactory.deterministic().allocate(payload.length)
-        out.writeString(payload, Charset.UTF8)
+        val out = BufferFactory.deterministic().allocate(payload.length.bytes)
+        out.writeString(payload)
         out.resetForRead()
         return out
     }
 
     private fun textOf(buffer: com.ditchoom.buffer.PlatformBuffer): String {
-        val text = buffer.readString(buffer.remaining(), Charset.UTF8)
+        val text = buffer.readString(buffer.remaining())
         buffer.freeNativeMemory()
         return text
     }
@@ -469,8 +471,8 @@ internal class EarlyDatagramApi(
     }
 
     private fun queue(conn: QuicheConn) {
-        val buffer = BufferFactory.network().allocate(payload.length)
-        buffer.writeString(payload, Charset.UTF8)
+        val buffer = BufferFactory.network().allocate(payload.length.bytes)
+        buffer.writeString(payload)
         when (val memory = NativeBytes.of(buffer)) {
             is Addressed.Native -> if (inner.connDgramSend(conn, memory.bytes.address, payload.length) == payload.length) queued.store(1)
             is Addressed.NotAddressable -> Unit

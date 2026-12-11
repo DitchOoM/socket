@@ -1,5 +1,6 @@
 package com.ditchoom.benchmark
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicConnection
@@ -105,7 +106,7 @@ private fun runLoad(
     if ("rt" in phases) {
         latencyPhase("RT", m, clients, warmupS, measureS) { scope ->
             val stream = scope.openBenchStream()
-            val req = scope.bufferFactory.allocate(64)
+            val req = scope.bufferFactory.allocate(64.bytes)
             req.writeByte(ECHO_MARKER)
             repeat(63) { req.writeByte('r'.code.toByte()) }
             req.resetForRead()
@@ -124,7 +125,7 @@ private fun runLoad(
     }
     if ("spr" in phases) {
         latencyPhase("SPR", m, clients, warmupS, measureS) { scope ->
-            val req = scope.bufferFactory.allocate(64)
+            val req = scope.bufferFactory.allocate(64.bytes)
             req.writeByte(ECHO_MARKER)
             repeat(63) { req.writeByte('r'.code.toByte()) }
             req.resetForRead()
@@ -222,7 +223,7 @@ private fun bulkPhase(
         clients.mapIndexed { i, scope ->
             thread(name = "load-bulk-$i") {
                 runBlocking {
-                    val chunk = scope.bufferFactory.allocate(CHUNK)
+                    val chunk = scope.bufferFactory.allocate(CHUNK.bytes)
                     repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
                     while (!phase.done()) {
                         scope

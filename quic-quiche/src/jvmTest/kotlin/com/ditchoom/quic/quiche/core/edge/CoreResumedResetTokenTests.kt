@@ -1,8 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -156,8 +157,8 @@ class CoreResumedResetTokenTests {
 
     private suspend fun CoreConnection.echoOnce() {
         val stream = openStream()
-        val out = BufferFactory.network().allocate(PAYLOAD.length)
-        out.writeString(PAYLOAD, Charset.UTF8)
+        val out = BufferFactory.network().allocate(PAYLOAD.length.bytes)
+        out.writeString(PAYLOAD)
         out.resetForRead()
         stream.write(out, WAIT)
         val back = stream.read(WAIT)

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.quic.Gone
@@ -49,7 +50,7 @@ internal fun SendEnd.writeEnd(): WriteEnd =
 internal inline fun Placed.answer(full: () -> NotNow.WindowFull): StreamSend =
     when (this) {
         is Queued -> answer(full)
-        is Placed.TooLarge -> NeverThis.TooLarge(needed, VALUE_MAX_BYTES)
+        is Placed.TooLarge -> NeverThis.TooLarge(needed.bytes, VALUE_MAX_BYTES.bytes)
     }
 
 /** As the sender: [SendOutbox.place], waiting for room as [policy] allows; each try encodes the value again. */

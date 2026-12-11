@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.use
 import com.ditchoom.quic.forEach
@@ -19,7 +20,7 @@ class ResourceLeakTests {
     @Test
     fun trackingFactory_detectsLeak() {
         val factory = TrackingBufferFactory()
-        val buf = factory.allocate(10)
+        val buf = factory.allocate(10.bytes)
         factory.assertLiveCount(1)
 
         buf.freeNativeMemory()
@@ -30,7 +31,7 @@ class ResourceLeakTests {
     @Test
     fun trackingFactory_usePattern_freesAutomatically() {
         val factory = TrackingBufferFactory()
-        factory.allocate(10).use { buf ->
+        factory.allocate(10.bytes).use { buf ->
             buf.writeByte(42)
         }
         factory.assertNoLeaks()
@@ -39,7 +40,7 @@ class ResourceLeakTests {
     @Test
     fun trackingFactory_doubleFree_isIdempotent() {
         val factory = TrackingBufferFactory()
-        val buf = factory.allocate(10)
+        val buf = factory.allocate(10.bytes)
         buf.freeNativeMemory()
         buf.freeNativeMemory() // should not throw or double-count
         factory.assertLiveCount(0)
@@ -49,7 +50,7 @@ class ResourceLeakTests {
     @Test
     fun trackingFactory_multipleAllocations() {
         val factory = TrackingBufferFactory()
-        val bufs = (0 until 10).map { factory.allocate(8) }
+        val bufs = (0 until 10).map { factory.allocate(8.bytes) }
         factory.assertLiveCount(10)
 
         bufs.take(5).forEach { it.freeNativeMemory() }

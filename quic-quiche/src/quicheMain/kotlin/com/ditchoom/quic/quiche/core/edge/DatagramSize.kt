@@ -60,7 +60,7 @@ internal fun QuicOptions.ceilingOn(
                     val payload = minOf(path.payload, datagrams.bytes)
                     // No larger than an Ethernet frame's: nothing above the options' size worth a probe.
                     if (payload <= STANDARD_DATAGRAM ||
-                        payload <= maxUdpPayloadSize
+                        payload <= maxUdpPayloadSize.toIntClamped()
                     ) {
                         ReceiveCeiling.OfOptions
                     } else {
@@ -76,6 +76,6 @@ internal fun QuicOptions.datagramsOn(
     path: PathCeiling,
 ): DatagramClass =
     when (val ceiling = ceilingOn(size, path, DatagramClass.Jumbo)) {
-        is ReceiveCeiling.OfOptions -> DatagramClass.holding(maxUdpPayloadSize)
+        is ReceiveCeiling.OfOptions -> DatagramClass.holding(maxUdpPayloadSize.toIntClamped())
         is ReceiveCeiling.OfPath -> DatagramClass.holding(ceiling.payload)
     }

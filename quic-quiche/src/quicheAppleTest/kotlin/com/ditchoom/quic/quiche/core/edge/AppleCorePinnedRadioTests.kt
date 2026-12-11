@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -100,7 +101,7 @@ class AppleCorePinnedRadioTests {
     private suspend fun addressOn(kind: NwRequiredInterface): String? {
         val probe =
             try {
-                UdpSocket.connect(DOC_PEER, 9, null, 0, 1500, BufferFactory.deterministic(), kind)
+                UdpSocket.connect(DOC_PEER, 9, null, 0, 1500.bytes, BufferFactory.deterministic(), kind)
             } catch (e: UdpConnectException) {
                 return null
             }

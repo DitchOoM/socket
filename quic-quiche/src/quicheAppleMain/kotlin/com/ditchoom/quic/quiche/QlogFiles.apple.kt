@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.trace.QlogFile
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
@@ -26,7 +27,7 @@ internal actual fun listQlogFiles(dir: String): List<QlogFile> {
                 val entry = readdir(handle) ?: break
                 val path = "$dir/${entry.pointed.d_name.toKString()}"
                 if (stat(path, st.ptr) != 0 || (st.st_mode.toInt() and S_IFMT) != S_IFREG) continue
-                found += st.st_mtimespec.tv_sec to QlogFile(path, st.st_size)
+                found += st.st_mtimespec.tv_sec to QlogFile(path, st.st_size.bytes)
             }
         }
     } finally {

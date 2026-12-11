@@ -3,7 +3,9 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.transport.AddressFamily
@@ -83,7 +85,7 @@ import kotlin.concurrent.AtomicLong
 import kotlin.time.Duration.Companion.seconds
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */
-private const val MAX_UDP_PAYLOAD = 65507
+private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
 
 /** Ancillary-data scratch — ample for IP_TOS(1) + IP_TTL(4) + IP_PKTINFO(12) each in a cmsghdr. */
 private const val CONTROL_BUFFER_SIZE = 256
@@ -170,7 +172,7 @@ internal abstract class IoUringDatagramChannelCore(
     /** The bound local port, stamped onto an `IP_PKTINFO`-derived [Datagram.localAddress]. */
     private val localPort: Int,
     private val ipv6: Boolean,
-    private val receiveBufferSize: Int = MAX_UDP_PAYLOAD,
+    private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = BufferFactory.deterministic(),
     /**
      * Test seam: runs inside [receive]'s admission, *after* this receiver is counted in and before its
@@ -220,7 +222,7 @@ internal abstract class IoUringDatagramChannelCore(
     override val isOpen: Boolean get() = !handoff.closed
 
     /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IP). PMTU is a consumer concern. */
-    override val maxWritableSize: Int = MAX_UDP_PAYLOAD
+    override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD
 
     // Linux is §7.1's richest platform: the full send + receive control plane is implemented,
     // send-side source selection included, so multicast is the only absent capability
@@ -549,7 +551,7 @@ internal abstract class IoUringDatagramChannelCore(
         // (submitAndWait returns or throws only after the kernel is done with it, cancellation included).
         val len = payload.remaining()
         // Parity guard: the same condition reports the same typed reason on every backend.
-        if (len > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len, maxWritableSize))
+        if (len.bytes > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len.bytes, maxWritableSize))
         payload.withNativeWindow { basePtr ->
             memScoped {
                 val iov = alloc<iovec>()
@@ -603,7 +605,7 @@ internal abstract class IoUringDatagramChannelCore(
                 inFlightSend.compareAndSet(submitted.value, NO_OP_IN_FLIGHT)
                 // Checked before `res`: a nop reports 0, which would otherwise read as a delivered datagram.
                 if (handoff.closed) error("sink is closed")
-                if (res < 0) throw DatagramSendException(sendFailure(-res, attempted = len, pin = pin))
+                if (res < 0) throw DatagramSendException(sendFailure(-res, attempted = len.bytes, pin = pin))
             }
         }
     }
@@ -775,7 +777,7 @@ internal abstract class IoUringDatagramChannelCore(
      */
     private fun sendFailure(
         errnoCode: Int,
-        attempted: Int,
+        attempted: ByteCount,
         pin: SourcePin,
     ): DatagramSendError {
         if (pin !is SourcePin.Pinned) return sendErrnoToError(errnoCode, attempted = attempted, limit = maxWritableSize)
@@ -1032,7 +1034,7 @@ internal class ConnectedIoUringDatagramChannel(
     peer: LinuxSocketAddress,
     override val localAddress: LocalAddress,
     ipv6: Boolean,
-    receiveBufferSize: Int = MAX_UDP_PAYLOAD,
+    receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = BufferFactory.deterministic(),
 ) : IoUringDatagramChannelCore(fd, peer, localAddress.orNull()?.port ?: 0, ipv6, receiveBufferSize, bufferFactory),
     ConnectedDatagramChannel {
@@ -1054,7 +1056,7 @@ internal class AddressedIoUringDatagramChannel(
     fd: Int,
     override val localAddress: SocketAddress,
     ipv6: Boolean,
-    receiveBufferSize: Int = MAX_UDP_PAYLOAD,
+    receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = BufferFactory.deterministic(),
     beforeSubmit: suspend () -> Unit = {},
     beforeSendSubmit: suspend () -> Unit = {},

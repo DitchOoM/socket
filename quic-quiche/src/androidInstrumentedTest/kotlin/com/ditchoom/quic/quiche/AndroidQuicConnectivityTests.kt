@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.ditchoom.buffer.Charset
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
@@ -101,7 +100,7 @@ class AndroidQuicConnectivityTests {
                         .openStream { (send, receive) ->
                             val out = connection.bufferFactory.allocate(5)
                             try {
-                                out.writeString("hello", Charset.UTF8)
+                                out.writeString("hello")
                                 out.resetForRead()
                                 assertEquals<StreamWrite>(
                                     StreamWrite.Written,
@@ -111,7 +110,7 @@ class AndroidQuicConnectivityTests {
                                 out.freeNativeMemory()
                             }
                             val echoed = StringBuilder()
-                            val end = receive.seam.readEach { echoed.append(it.readString(it.remaining(), Charset.UTF8)) }
+                            val end = receive.seam.readEach { echoed.append(it.readString(it.remaining())) }
                             assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, end)
                             echoed.toString()
                         }.getOrElse { throw AssertionError("no stream: $it") }

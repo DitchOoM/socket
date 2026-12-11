@@ -1,7 +1,9 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.JsBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.SocketAddress
@@ -13,7 +15,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */
-private const val MAX_UDP_PAYLOAD = 65507
+private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
 
 /**
  * Shared Node.js datagram machinery over a `dgram.Socket` — the RFC Phase 4 net-new actual (nothing to
@@ -46,7 +48,7 @@ internal abstract class NodeDatagramChannelCore(
     override val isOpen: Boolean get() = !closed
 
     /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IP). Path-MTU/PMTUD is a consumer concern. */
-    override val maxWritableSize: Int = MAX_UDP_PAYLOAD
+    override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD
 
     // Node `dgram` exposes exactly one control-plane knob: setTTL. No ECN/DSCP/DF send, no recv cmsg
     // (§7.1 Node column). Everything else degrades correctly per §7.2.
@@ -135,7 +137,7 @@ internal abstract class NodeDatagramChannelCore(
         val length = payload.remaining()
         // Parity guard: Node reports EMSGSIZE only after the async callback, and only for some sizes;
         // the same condition reports the same typed reason on every backend.
-        if (length > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(length, maxWritableSize))
+        if (length.bytes > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(length.bytes, maxWritableSize))
         val msg = payload.asUint8ArrayForSend()
         // Node keeps `msg` (a view of the caller's own ArrayBuffer, not a copy) until this callback fires:
         // inline when the kernel takes the datagram at once, later when the socket was full. A send
@@ -224,7 +226,7 @@ private fun nodeSendError(
     attempted: Int,
 ): DatagramSendError =
     when (error.asDynamic().code as? String) {
-        "EMSGSIZE" -> DatagramSendError.TooLarge(attempted, MAX_UDP_PAYLOAD)
+        "EMSGSIZE" -> DatagramSendError.TooLarge(attempted.bytes, MAX_UDP_PAYLOAD)
         // The same table as sendErrnoToError, by name: Node hands over the errno's name, never its number.
         "EHOSTUNREACH", "ENETUNREACH", "ENETDOWN", "EHOSTDOWN", "EAFNOSUPPORT" -> DatagramSendError.Unreachable(ERRNO_NOT_SURFACED)
         "ECONNREFUSED" -> DatagramSendError.PortUnreachable

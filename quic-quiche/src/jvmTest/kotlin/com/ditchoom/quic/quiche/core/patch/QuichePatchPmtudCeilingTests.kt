@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.patch
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
@@ -105,7 +106,7 @@ class QuichePatchPmtudCeilingTests {
         }
 
     private fun probed(recovery: CongestionControl): QuicOptions =
-        migrationSimOptions().copy(congestionControl = recovery, pmtuDiscovery = PmtuDiscovery.Probing, maxUdpPayloadSize = SENDS)
+        migrationSimOptions().copy(congestionControl = recovery, pmtuDiscovery = PmtuDiscovery.Probing, maxUdpPayloadSize = SENDS.bytes)
 
     private suspend fun staged(
         options: QuicOptions,

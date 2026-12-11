@@ -1,10 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.CloseableBuffer
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.Outcome
@@ -210,7 +212,7 @@ class ReadCancellationTests {
         }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.deterministic().allocate(PAYLOAD).apply {
+        BufferFactory.deterministic().allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }
@@ -224,7 +226,7 @@ class ReadCancellationTests {
         fun handedOut(): List<PlatformBuffer> = synchronized(buffers) { buffers.toList() }
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer =
             delegate.allocate(size, byteOrder).also {

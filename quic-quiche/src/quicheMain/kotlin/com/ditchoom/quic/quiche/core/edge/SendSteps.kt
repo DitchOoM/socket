@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
@@ -47,7 +48,7 @@ internal suspend inline fun <T> CoreSendStream.placed(
     }
     return when (val sent = outbox.placeWaiting(value, encoder, end.writeEnd(), policy)) {
         is ValueWritten.Taken -> if (end == SendEnd.Finish) finished(policy) else StreamWrite.Written
-        is ValueWritten.TooLarge -> NeverThis.TooLarge(sent.needed, VALUE_MAX_BYTES)
+        is ValueWritten.TooLarge -> NeverThis.TooLarge(sent.needed.bytes, VALUE_MAX_BYTES.bytes)
         is ValueWritten.DeadlinePassed -> cut(0)
         is ValueWritten.Over -> notWritten(sent.why, 0)
     }

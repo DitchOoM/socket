@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.readString
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.PtoCeiling
@@ -208,7 +208,7 @@ internal class Handshake(
         val text = alpn.owner
         text.position(0)
         text.setLimit(length)
-        return ApplicationProtocol(text.readString(length, Charset.UTF8))
+        return ApplicationProtocol(text.readString(length))
     }
 
     /** Once, after [step] answered [HandshakeStep.DeadlinePassed], so the handshake never completed: what the peer answered. */

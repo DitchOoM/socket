@@ -2,8 +2,11 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
@@ -32,7 +35,7 @@ internal class OneBufferOutbox(
     private val feed = OutboxFeed(this, host)
     private val listener = AtomicReference<RoomListener>(NoRoomListener)
     private var feedHanded = Handing.Idle
-    private var memory: Memory = Memory.Held(host.bufferFactory.allocate(INITIAL))
+    private var memory: Memory = Memory.Held(host.bufferFactory.allocate(INITIAL.bytes))
     private val outgrown = ArrayList<PlatformBuffer>()
 
     /** Counts of bytes since the stream began: the head's, the tail's, and that of [memory]'s first byte. */
@@ -79,14 +82,18 @@ internal class OneBufferOutbox(
     ): Placed {
         val context = EncodeContext.Empty
         var size =
-            encoder.wireSize(value, context).fold(
-                { wire -> if (wire > VALUE_MAX_BYTES) return Placed.TooLarge(wire) else wire },
-                { encoder.sizeHint(value, context).coerceIn(1, VALUE_MAX_BYTES) },
-            )
+            encoder.wireSize(value, context).let { wire ->
+                if (wire.isExact) {
+                    if (wire.min > VALUE_MAX_BYTES.bytes) return Placed.TooLarge(wire.min.toIntClamped())
+                    wire.min.toIntClamped()
+                } else {
+                    encoder.sizeHint(value, context).coerceIn(1, VALUE_MAX_BYTES)
+                }
+            }
         while (true) {
-            val bytes = host.bufferFactory.allocate(maxOf(size, 1))
+            val bytes = host.bufferFactory.allocate((maxOf(size, 1)).bytes)
             val room = minOf(bytes.capacity, VALUE_MAX_BYTES)
-            val writer = PastEndWriter(bytes, room)
+            val writer = PastEndWriter(bytes, room) { BufferFactory.Default.allocate(it.bytes) }
             freedIfThrown({ bytes.freeIfNeeded() }) { encoder.encode(writer, value, context) }
             val needed = writer.needed()
             if (needed <= room) {
@@ -144,7 +151,7 @@ internal class OneBufferOutbox(
         length: Int,
     ): PlatformBuffer {
         if (tail - base + length <= now.capacity) return now
-        val grown = host.bufferFactory.allocate(maxOf(now.capacity * 2, (tail - head).toInt() + length))
+        val grown = host.bufferFactory.allocate((maxOf(now.capacity * 2, (tail - head).toInt() + length)).bytes)
         NativeBytes.copy(checkedAddress(stream, now) + (head - base), checkedAddress(stream, grown), (tail - head).toInt())
         outgrown += now
         base = head

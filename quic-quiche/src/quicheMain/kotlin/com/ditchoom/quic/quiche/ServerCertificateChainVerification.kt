@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trust.PeerCertificateChain
@@ -165,7 +166,7 @@ private suspend fun readChain(
     for (index in 0 until MAX_CHAIN_LENGTH + 1) {
         var capacity = INITIAL_CERT_CAPACITY
         while (true) {
-            val der = bufferFactory.allocate(capacity)
+            val der = bufferFactory.allocate(capacity.bytes)
             val len =
                 try {
                     readChainDer(index, der, capacity)
@@ -181,7 +182,9 @@ private suspend fun readChain(
                 len > capacity -> {
                     der.freeNativeMemory()
                     if (len > MAX_CERT_CAPACITY) {
-                        throw ServerCertificateRejectedException(ServerCertificateRejection.CertificateTooLarge(len, MAX_CERT_CAPACITY))
+                        throw ServerCertificateRejectedException(
+                            ServerCertificateRejection.CertificateTooLarge(len.bytes, MAX_CERT_CAPACITY.bytes),
+                        )
                     }
                     capacity = len
                 }

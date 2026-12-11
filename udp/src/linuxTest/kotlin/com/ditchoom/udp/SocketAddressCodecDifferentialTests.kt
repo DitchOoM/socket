@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.AddressFamily
@@ -29,7 +30,7 @@ class SocketAddressCodecDifferentialTests {
 
     private fun codecBytes(addr: LinuxSocketAddress): List<Byte> {
         val size = if (addr.family == AddressFamily.IPv6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE
-        val buf = BufferFactory.deterministic().allocate(size)
+        val buf = BufferFactory.deterministic().allocate(size.bytes)
         codec.encode(buf, addr, EncodeContext.Empty)
         buf.resetForRead()
         return (0 until size).map { buf.readByte() }

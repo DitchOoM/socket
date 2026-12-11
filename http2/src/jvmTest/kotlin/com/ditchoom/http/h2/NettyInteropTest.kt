@@ -3,6 +3,7 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readString
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead

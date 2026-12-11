@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
@@ -60,7 +61,7 @@ class ForeignReadBufferWriteTests {
             client.open(server.port(), "127.0.0.1")
 
             // The window [7, 47) of 64 bytes; every byte outside it is a sentinel that must never reach the wire.
-            val backing = BufferFactory.Default.allocate(64)
+            val backing = BufferFactory.Default.allocate(64.bytes)
             repeat(64) { i -> backing.writeByte(if (i in 7 until 47) i.toByte() else 0x7F) }
             backing.position(7)
             backing.setLimit(47)

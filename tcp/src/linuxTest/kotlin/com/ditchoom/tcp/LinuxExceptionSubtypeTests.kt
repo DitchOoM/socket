@@ -102,7 +102,7 @@ class LinuxExceptionSubtypeTests {
                 try {
                     repeat(200) {
                         client.write(
-                            "x".repeat(4096).toReadBuffer(com.ditchoom.buffer.Charset.UTF8),
+                            "x".repeat(4096).toReadBuffer(),
                             1.seconds,
                         )
                         kotlinx.coroutines.delay(2)

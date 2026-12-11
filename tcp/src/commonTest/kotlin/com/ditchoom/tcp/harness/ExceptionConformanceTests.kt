@@ -1,6 +1,7 @@
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.readString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.harnessHost
@@ -93,7 +94,7 @@ class ExceptionConformanceTests {
                     // Prime the connection so we know traffic flows before the toxic.
                     socket.writeString("hello", Charset.UTF8, 2.seconds)
                     val echo = socket.readBuffer(2.seconds)
-                    echo.readString(echo.remaining(), Charset.UTF8)
+                    echo.readString(echo.remaining())
 
                     Toxiproxy.addDownToxic(Toxiproxy.Proxy.ECHO)
 
@@ -158,7 +159,7 @@ class ExceptionConformanceTests {
                 try {
                     socket.writeString("hello", Charset.UTF8, 2.seconds)
                     val echo = socket.readBuffer(2.seconds)
-                    echo.readString(echo.remaining(), Charset.UTF8)
+                    echo.readString(echo.remaining())
 
                     Toxiproxy.addResetPeerToxic(Toxiproxy.Proxy.ECHO, timeoutMs = 0)
 

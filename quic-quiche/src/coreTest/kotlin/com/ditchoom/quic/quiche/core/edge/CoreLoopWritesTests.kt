@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
@@ -86,7 +87,7 @@ class CoreLoopWritesTests {
 
     /** Echoes a stream whose bytes begin with [ECHO]; counts the bytes of any other until it ends. */
     private suspend fun echoOrCount(stream: QuicStream) {
-        val reply = BufferFactory.network().allocate(64 * 1024)
+        val reply = BufferFactory.network().allocate((64 * 1024).bytes)
         var total = 0
         var echoes = true
         while (true) {
@@ -109,7 +110,7 @@ class CoreLoopWritesTests {
         size: Int,
         first: Byte = ECHO,
     ): PlatformBuffer =
-        BufferFactory.network().allocate(size).apply {
+        BufferFactory.network().allocate(size.bytes).apply {
             repeat(size) { writeByte(first) }
             resetForRead()
         }

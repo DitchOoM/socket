@@ -1,5 +1,7 @@
 package com.ditchoom.testkit.trace
 
+import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.bytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -18,22 +20,25 @@ class TraceBudgetTests {
         val budget = TraceBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1)
 
         assertEquals(1_080_000L, budget.plannedExchanges)
-        assertEquals(1182L, budget.megabytes)
+        assertEquals(1182L, budget.bytes.inWholeMiB)
         assertTrue(
-            budget.bytes >= 75 * measuredIosBytesPerHour,
-            "75 h at the measured iOS rate is ${75 * measuredIosBytesPerHour} bytes; the budget is ${budget.bytes}",
+            budget.bytes >= (75 * measuredIosBytesPerHour).bytes,
+            "75 h at the measured iOS rate is ${75 * measuredIosBytesPerHour} bytes; the budget is ${budget.bytes.inWholeBytes}",
         )
-        assertTrue(budget.bytes > 512L * 1024L * 1024L, "the flat 512 MB this replaces was not enough")
+        assertTrue(budget.bytes > 512L.MiB, "the flat 512 MB this replaces was not enough")
     }
 
     @Test
     fun aShortRunStillGetsTheFloor() {
-        assertEquals(TraceBudget.FLOOR_MB, TraceBudget.forWalk(minutes = 2, echoInterval = 250.milliseconds, lanes = 1).megabytes)
+        assertEquals(TraceBudget.FLOOR_MB, TraceBudget.forWalk(minutes = 2, echoInterval = 250.milliseconds, lanes = 1).bytes.inWholeMiB)
     }
 
     @Test
     fun aRunCannotOutgrowTheCeiling() {
-        assertEquals(TraceBudget.CEILING_MB, TraceBudget.forWalk(minutes = 100_000, echoInterval = 100.milliseconds, lanes = 1).megabytes)
+        assertEquals(
+            TraceBudget.CEILING_MB,
+            TraceBudget.forWalk(minutes = 100_000, echoInterval = 100.milliseconds, lanes = 1).bytes.inWholeMiB,
+        )
     }
 
     @Test
@@ -46,9 +51,9 @@ class TraceBudgetTests {
 
     @Test
     fun anOverrideChangesTheCeilingAndNothingElse() {
-        val overridden = TraceBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1).withMegabytes(2000)
+        val overridden = TraceBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1).copy(bytes = 2000.MiB)
 
-        assertEquals(2000L, overridden.megabytes)
+        assertEquals(2000L, overridden.bytes.inWholeMiB)
         assertEquals(1_080_000L, overridden.plannedExchanges)
     }
 
@@ -58,8 +63,8 @@ class TraceBudgetTests {
         val budget = TraceBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 2)
 
         assertEquals(2_160_000L, budget.plannedExchanges)
-        assertEquals(2364L, budget.megabytes)
-        assertTrue(budget.megabytes < TraceBudget.CEILING_MB, "${budget.megabytes} MB")
+        assertEquals(2364L, budget.bytes.inWholeMiB)
+        assertTrue(budget.bytes.inWholeMiB < TraceBudget.CEILING_MB, "${budget.bytes.inWholeMiB} MB")
         assertEquals("TRACE-BUDGET mb=2364 plannedExchanges=2160000 lanes=2", budget.line)
     }
 }

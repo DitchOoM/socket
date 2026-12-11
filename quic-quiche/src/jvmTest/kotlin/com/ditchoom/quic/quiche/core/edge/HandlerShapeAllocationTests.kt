@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionStats
@@ -365,7 +366,7 @@ class HandlerShapeAllocationTests {
         Waiter {
         val ended = Signal()
         private val out = AtomicInteger(IDLE)
-        private val lent = BufferFactory.network().allocate(BATCH_ROOM)
+        private val lent = BufferFactory.network().allocate(BATCH_ROOM.bytes)
         private val lentAddress = addressOf(lent)
         private val owned = arrayOfNulls<PlatformBuffer>(MAX_BATCH)
         private val lengths = IntArray(MAX_BATCH)
@@ -395,7 +396,7 @@ class HandlerShapeAllocationTests {
                 val into =
                     when (delivery) {
                         Delivery.BatchLent, Delivery.OnLoop -> lent
-                        Delivery.PerRead, Delivery.BatchOwned -> BufferFactory.network().allocate(ROOM)
+                        Delivery.PerRead, Delivery.BatchOwned -> BufferFactory.network().allocate(ROOM.bytes)
                     }
                 val at =
                     when (delivery) {
@@ -740,13 +741,13 @@ class HandlerShapeAllocationTests {
         val CONN_FIELD = CoreConnection::class.java.getDeclaredField("conn").apply { isAccessible = true }
 
         fun payloadOf(size: Int) =
-            BufferFactory.network().allocate(size).apply {
+            BufferFactory.network().allocate(size.bytes).apply {
                 repeat(size) { writeByte(it.toByte()) }
                 resetForRead()
             }
 
         fun byteOf(value: Byte) =
-            BufferFactory.network().allocate(1).apply {
+            BufferFactory.network().allocate(1.bytes).apply {
                 writeByte(value)
                 resetForRead()
             }

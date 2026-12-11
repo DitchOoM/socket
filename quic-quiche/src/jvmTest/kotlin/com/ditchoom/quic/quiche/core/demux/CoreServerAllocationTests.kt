@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -48,7 +49,7 @@ class CoreServerAllocationTests {
                     val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
                     val stream = client.connection.openStream()
                     val payload =
-                        BufferFactory.network().allocate(PAYLOAD).apply {
+                        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
                             repeat(PAYLOAD) { writeByte(it.toByte()) }
                             resetForRead()
                         }

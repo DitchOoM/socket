@@ -1,7 +1,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.transport.ApplicationProtocol
 import kotlin.test.Test
@@ -77,14 +79,14 @@ class ReplayRuleTests {
         assertEquals(List(7) { 0 } + listOf(3, 1, 2, 3) + List(8) { 0 }, bytes, "the TLS session, then no parameters")
         val bare = session(byteArrayOf()).apply { position(limit()) }
         assertEquals(19, forgetParams(bare), "a session with no parameters is as it was")
-        val cut = BufferFactory.managed().allocate(8).apply { writeLong(3L) }
+        val cut = BufferFactory.managed().allocate(8.bytes).apply { writeLong(3L) }
         assertEquals(8, forgetParams(cut), "bytes that are no session are left for quiche to refuse")
         assertEquals(3, cut[7].toInt())
     }
 
     /** quiche's encoding: a TLS session of three bytes, then [params]. */
     private fun session(params: ByteArray) =
-        BufferFactory.managed().allocate(16 + 3 + params.size).apply {
+        BufferFactory.managed().allocate((16 + 3 + params.size).bytes).apply {
             writeLong(3L)
             writeBytes(byteArrayOf(1, 2, 3))
             writeLong(params.size.toLong())

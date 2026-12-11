@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.quic.quiche.core.edge.TrackedFactory
@@ -313,7 +314,7 @@ class LoopConstructionStressTests {
             private set
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
             if (!fired) {

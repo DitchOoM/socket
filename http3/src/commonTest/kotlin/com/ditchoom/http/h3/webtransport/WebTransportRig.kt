@@ -3,6 +3,7 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.ConnectStreamPeer
@@ -47,7 +48,7 @@ internal fun testSessions(
 
 /** The wire bytes of [frame]. */
 internal fun wireOf(frame: Http3Frame): List<Int> {
-    val buf = BufferFactory.Default.allocate(256)
+    val buf = BufferFactory.Default.allocate(256.bytes)
     HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
     buf.resetForRead()
     return List(buf.remaining()) { buf.readByte().toInt() and 0xFF }
@@ -56,8 +57,8 @@ internal fun wireOf(frame: Http3Frame): List<Int> {
 /** A HEADERS frame of [fields], QPACK static-only. */
 internal fun headersOf(vararg fields: Pair<String, String>): Http3Frame.Headers {
     val list = fields.map { QpackHeaderField(it.first, it.second) }
-    val size = QpackFieldSectionCodec.wireSize(list, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
-    val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1))
+    val size = QpackFieldSectionCodec.wireSize(list, EncodeContext.Empty).min
+    val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1.bytes))
     QpackFieldSectionCodec.encode(buf, list, EncodeContext.Empty)
     buf.resetForRead()
     return Http3Frame.Headers(buf)
@@ -110,7 +111,7 @@ internal fun TestScope.serverRig(
     val link = QuicLink(connection, config)
     val sessions = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
     val routing = WebTransportRouting.On(WebTransportEndpoint(sessions, holds, config))
-    launch { Http3ServerConnection(this, link, config, 0, onRequest, webTransport = routing).serve() }
+    launch { Http3ServerConnection(this, link, config, 0.bytes, onRequest, webTransport = routing).serve() }
     return WebTransportRig(connection, peerStreams, sessions, holds, link.pool)
 }
 

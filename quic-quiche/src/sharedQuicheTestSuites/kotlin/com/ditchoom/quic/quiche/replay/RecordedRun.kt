@@ -226,7 +226,9 @@ internal object RecordingToRun {
             last = event
             when (event) {
                 is TraceEvent.DgramIn -> actions += EndAction.Read(event.at, reads.from(event.payloadHex))
-                is TraceEvent.DgramOut -> actions += EndAction.Wrote(event.at, ordinal++, shapeOf(event.payloadHex), event.len)
+                is TraceEvent.DgramOut ->
+                    actions +=
+                        EndAction.Wrote(event.at, ordinal++, shapeOf(event.payloadHex), event.len.toIntOrThrow())
                 is TraceEvent.TimerFired -> actions += EndAction.TimerRan(event.at)
                 is TraceEvent.StreamWrite ->
                     actions +=

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.flow.take
@@ -29,7 +30,7 @@ class ByteStreamSugarPoolTests {
         override val readPolicy: Deadline = Deadline.Within(10.seconds)
 
         override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
-            val buffer = pool.acquire(16) as PlatformBuffer
+            val buffer = pool.acquire(16.bytes) as PlatformBuffer
             buffer.writeByte('h'.code.toByte())
             buffer.writeByte('i'.code.toByte())
             buffer.resetForRead()
@@ -37,7 +38,7 @@ class ByteStreamSugarPoolTests {
         }
     }
 
-    private fun pooledSource() = PooledSource(BufferPool(defaultBufferSize = 16))
+    private fun pooledSource() = PooledSource(BufferPool(defaultBufferSize = 16.bytes))
 
     @Test
     fun readStringGivesTheReadBufferBack() =
@@ -51,7 +52,7 @@ class ByteStreamSugarPoolTests {
     fun readIntoGivesTheReadBufferBack() =
         runTest {
             val source = pooledSource()
-            val into = BufferFactory.Default.allocate(2 * CALLS)
+            val into = BufferFactory.Default.allocate((2 * CALLS).bytes)
             repeat(CALLS) { assertEquals(2, source.readInto(into)) }
             assertEquals(1L, source.pool.stats().poolMisses, "buffers the pool allocated over $CALLS readInto calls")
         }

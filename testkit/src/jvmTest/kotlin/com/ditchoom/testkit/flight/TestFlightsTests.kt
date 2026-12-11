@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.flight
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.trace.EndedFlight
 import com.ditchoom.trace.EndedLoop
 import com.ditchoom.trace.FlightEvidence
@@ -124,8 +125,8 @@ class TestFlightsTests {
                 .TracePath(4, 4433, 0L, 0x7f000001L)
         val events =
             listOf(
-                TraceEvent.DgramOut(1.milliseconds, 18, path, "c0000000010102030405060708090a0b0c0d"),
-                TraceEvent.DgramIn(2500.milliseconds, 3, path, "abcdef"),
+                TraceEvent.DgramOut(1.milliseconds, 18.bytes, path, "c0000000010102030405060708090a0b0c0d"),
+                TraceEvent.DgramIn(2500.milliseconds, 3.bytes, path, "abcdef"),
             )
         val failure =
             assertFailsWith<RecordedFailure> {
@@ -160,7 +161,7 @@ class TestFlightsTests {
         val failure =
             assertFailsWith<RecordedFailure> {
                 recordedBlocking {
-                    FlightEvidence.add(EndedFlight(FlightSide.Client, listOf(TraceEvent.DgramIn(1.milliseconds, 1, path, "ab")), "x"))
+                    FlightEvidence.add(EndedFlight(FlightSide.Client, listOf(TraceEvent.DgramIn(1.milliseconds, 1.bytes, path, "ab")), "x"))
                     throw IllegalStateException("planted")
                 }
             }
@@ -208,9 +209,9 @@ class TestFlightsTests {
      */
     @Test
     fun aStoppedLoopsFileCarriesItsCountsAndRecordingAndTheHandOffReportJoinsARefusalToItsHandOff() {
-        val refused = TraceEvent.HandOff(36.milliseconds, 286, "WouldBlock", 120.microseconds, "0123456789abcdef")
-        val handed = TraceEvent.HandOff(174.milliseconds, 286, "Sent", 138.milliseconds, "0123456789abcdef")
-        val prompt = TraceEvent.HandOff(40.milliseconds, 39, "Sent", 15.microseconds, "fedcba9876543210")
+        val refused = TraceEvent.HandOff(36.milliseconds, 286.bytes, "WouldBlock", 120.microseconds, "0123456789abcdef")
+        val handed = TraceEvent.HandOff(174.milliseconds, 286.bytes, "Sent", 138.milliseconds, "0123456789abcdef")
+        val prompt = TraceEvent.HandOff(40.milliseconds, 39.bytes, "Sent", 15.microseconds, "fedcba9876543210")
         val wake = TraceEvent.Wake(174.milliseconds, "Writable", 137.milliseconds)
         val gate = TraceEvent.SendGate(36.milliseconds, "Full", 1)
         assertFailsWith<RecordedFailure> {

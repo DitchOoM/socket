@@ -1,20 +1,24 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
@@ -54,7 +58,9 @@ internal data class Note(
  * Length-prefixed frames: a 4-byte count of the bytes after it, then the id and the UTF-8 text. An id of
  * [REJECTED_ID] is a value the decoder refuses.
  */
-internal object NoteCodec : Codec<Note> {
+internal object NoteCodec : Codec<Note>, FrameDetector {
+    override val wireSize: WireSize = WireSize.atLeast(ByteCount.ZERO)
+
     const val REJECTED_ID = -1
     const val HEADER = 4
 
@@ -66,14 +72,14 @@ internal object NoteCodec : Codec<Note> {
         val start = buffer.position()
         buffer.writeInt(0)
         buffer.writeInt(value.id)
-        buffer.writeString(value.text, Charset.UTF8)
+        buffer.writeString(value.text)
         buffer[start] = (buffer.position() - start - HEADER)
     }
 
     override fun wireSize(
         value: Note,
         context: EncodeContext,
-    ): WireSize = WireSize.Unknown
+    ): WireSize = WireSize.atLeast(ByteCount.ZERO)
 
     override fun decode(
         buffer: ReadBuffer,
@@ -82,26 +88,26 @@ internal object NoteCodec : Codec<Note> {
         val length = buffer.readInt()
         val id = buffer.readInt()
         if (id == REJECTED_ID) throw DecodeException("id", buffer.position(), "a usable id", "$id")
-        return Note(id, buffer.readString(length - Int.SIZE_BYTES, Charset.UTF8))
+        return Note(id, buffer.readString(length - Int.SIZE_BYTES))
     }
 
-    override fun peekFrameSize(
+    override fun frameSize(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult =
+    ): FrameSize =
         if (stream.available() <
             baseOffset + HEADER
         ) {
-            PeekResult.NeedsMoreData
+            FrameSize.NeedsMoreData
         } else {
-            PeekResult.Complete(HEADER + stream.peekInt(baseOffset))
+            FrameSize.declared(0, (HEADER + stream.peekInt(baseOffset)).toLong())
         }
 }
 
 /** [note] as the bytes a peer's codec writes, in a buffer ready to read. */
 internal fun frameOf(note: Note): PlatformBuffer {
     val size = HEADER_AND_ID + note.text.encodeToByteArray().size
-    val buffer = BufferFactory.network().allocate(size)
+    val buffer = BufferFactory.network().allocate(size.bytes)
     NoteCodec.encode(buffer, note, EncodeContext.Empty)
     buffer.resetForRead()
     return buffer
@@ -109,7 +115,7 @@ internal fun frameOf(note: Note): PlatformBuffer {
 
 /** A frame header that declares [declared] bytes after it, and nothing after. */
 internal fun headerDeclaring(declared: Int): PlatformBuffer =
-    BufferFactory.network().allocate(NoteCodec.HEADER).also {
+    BufferFactory.network().allocate(NoteCodec.HEADER.bytes).also {
         it.writeInt(declared)
         it.resetForRead()
     }
@@ -130,10 +136,10 @@ internal class TrackedFactory(
     fun live(): Int = made.load() - freed.load()
 
     override fun allocate(
-        size: Int,
+        size: ByteCount,
         byteOrder: ByteOrder,
     ): PlatformBuffer {
-        hold.before(size)
+        hold.before(size.toIntClamped())
         made.fetchAndAdd(1)
         return CountedBuffer(BufferFactory.network().allocate(size, byteOrder)) { freed.fetchAndAdd(1) }
     }

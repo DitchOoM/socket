@@ -1,5 +1,6 @@
 package com.ditchoom.trace
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkState
 import com.ditchoom.trace.osnet.OsNetworkFacts
@@ -53,15 +54,15 @@ data class TracePathStats(
     /** Congestion window, bytes. */
     val cwnd: Long,
     /** Bytes sent on this path. */
-    val sentBytes: Long,
+    val sentBytes: ByteCount,
     /** Bytes received on this path. */
-    val recvBytes: Long,
+    val recvBytes: ByteCount,
     /** Bytes lost on this path. */
-    val lostBytes: Long,
+    val lostBytes: ByteCount,
     /** Stream bytes retransmitted on this path. */
-    val streamRetransBytes: Long,
+    val streamRetransBytes: ByteCount,
     /** Current PMTU for the path. */
-    val pmtu: Long,
+    val pmtu: ByteCount,
     /** Most recent delivery-rate estimate, bytes/s. */
     val deliveryRate: Long,
 )
@@ -130,7 +131,7 @@ sealed interface TraceEvent {
     /** The driver sent a UDP datagram at the `UdpChannel` seam. Observation. */
     data class DgramOut(
         override val at: Duration,
-        val len: Int,
+        val len: ByteCount,
         val path: TracePath?,
         val payloadHex: String,
     ) : TraceEvent {
@@ -140,7 +141,7 @@ sealed interface TraceEvent {
     /** A UDP datagram arrived at the `UdpChannel` seam. Input event (replay: `datagramIn`). */
     data class DgramIn(
         override val at: Duration,
-        val len: Int,
+        val len: ByteCount,
         val path: TracePath?,
         val payloadHex: String,
     ) : TraceEvent {
@@ -155,7 +156,7 @@ sealed interface TraceEvent {
     data class DgramOverwritten(
         override val at: Duration,
         val direction: TraceDirection,
-        val len: Int,
+        val len: ByteCount,
         val path: TracePath?,
     ) : TraceEvent {
         override fun toString(): String = encodeTraceLine(this)
@@ -182,7 +183,7 @@ sealed interface TraceEvent {
     data class StreamLoss(
         override val at: Duration,
         val streamId: Long,
-        val bytes: Int,
+        val bytes: ByteCount,
         val cause: String,
     ) : TraceEvent {
         override fun toString(): String = encodeTraceLine(this)
@@ -444,7 +445,7 @@ sealed interface TraceEvent {
      */
     data class HandOff(
         override val at: Duration,
-        val len: Int,
+        val len: ByteCount,
         val outcome: String,
         val heldFor: Duration,
         val tag: String,

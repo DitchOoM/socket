@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.readString
 import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathFailure
@@ -200,7 +200,7 @@ internal class EdgeState(
     private fun alpnOf(length: Int): ApplicationProtocol {
         alpn.position(0)
         alpn.setLimit(length)
-        return ApplicationProtocol(alpn.readString(length, Charset.UTF8))
+        return ApplicationProtocol(alpn.readString(length))
     }
 
     /**

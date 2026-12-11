@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeText
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
@@ -31,7 +33,7 @@ internal fun simNullTerminated(
     path: String,
     factory: BufferFactory,
 ): PlatformBuffer {
-    val buf = factory.allocate(path.length + 1)
+    val buf = factory.allocate((path.length + 1).bytes)
     buf.writeText(path, Utf8.Strict)
     buf.writeByte(0)
     buf.resetForRead()

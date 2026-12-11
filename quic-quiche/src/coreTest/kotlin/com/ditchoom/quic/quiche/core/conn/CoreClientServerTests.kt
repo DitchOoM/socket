@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
@@ -60,7 +62,7 @@ class CoreClientServerTests {
                     val reader =
                         async { while (stream.read(10.seconds) { received.add(it) } is ScopedReadResult.Data<*>) Unit }
                     stream.writeFully(
-                        BufferFactory.network().allocate(PAYLOAD).apply {
+                        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
                             writeBytes(payload)
                             resetForRead()
                         },

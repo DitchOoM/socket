@@ -4,7 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -57,7 +59,7 @@ public class MachineHarness(
     public constructor(machine: Machine) : this(machine, VirtualClock(), DEFAULT_BOUND, DEFAULT_BOUND)
 
     // ── input: [head, tail) unread in `inBuf`; kept slices live below `head` ─────────────────────────────────────────
-    private val inBuf: PlatformBuffer = BufferFactory.managed().allocate(holdBound)
+    private val inBuf: PlatformBuffer = BufferFactory.managed().allocate(holdBound.bytes)
     private val inView: PlatformBuffer = wholeView(inBuf)
     private var head = 0
     private var tail = 0
@@ -85,7 +87,7 @@ public class MachineHarness(
     private var keptBytes = 0L
 
     // ── output: [0, outLen) written since the last take ─────────────────────────────────────────────────────────────
-    private val outBuf: PlatformBuffer = BufferFactory.managed().allocate(outputCapacity)
+    private val outBuf: PlatformBuffer = BufferFactory.managed().allocate(outputCapacity.bytes)
     private var outLen = 0
     private var roomNow = 0
     private val cutAt = IntArray(MARKS)
@@ -274,7 +276,7 @@ public class MachineHarness(
 
     /** The output written since the last take, as a buffer the caller owns (cuts not shown). Clears it. */
     public fun writtenBytes(): ReadBuffer {
-        val copy = BufferFactory.managed().allocate(outLen)
+        val copy = BufferFactory.managed().allocate(outLen.bytes)
         outBuf.position(0)
         outBuf.setLimit(outLen)
         copy.write(outBuf)
@@ -371,7 +373,7 @@ public class MachineHarness(
             val unread = tail - head
             val markPending = marksCount > 0
             if (unread == 0 && !markPending) return
-            val wanted = want.fold({ freshBytes > 0 || reofferedAt != NO_REOFFER }, { unread >= it }, { true }, { false })
+            val wanted = want.fold({ freshBytes > 0 || reofferedAt != NO_REOFFER }, { unread >= it.toIntClamped() }, { true }, { false })
             if (!wanted && !markPending) return
             val limit = if (markPending) markAt[marksFirst] else tail
             val mark = if (markPending) markOfRaw(markOf[marksFirst]) else Mark.None
@@ -392,7 +394,7 @@ public class MachineHarness(
             want = answer
             answer.fold({ }, { }, { holding = HoldState.Held }, { refuse() })
             val left = tail - head
-            val spins = answer.fold({ false }, { it <= left }, { false }, { false })
+            val spins = answer.fold({ false }, { it <= left.bytes }, { false }, { false })
             if (spins && consumed == 0 && offered > 0) {
                 violation(
                     ContractRule.Spin,
@@ -616,6 +618,6 @@ internal class PooledKept(
         val to = credit
         val length = end - start
         harness.released(this)
-        if (to !== Uncounted) to.released(length, harness.wake)
+        if (to !== Uncounted) to.released(length.bytes, harness.wake)
     }
 }

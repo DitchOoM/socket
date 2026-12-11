@@ -2,6 +2,7 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.ReadAtLeast
@@ -30,7 +31,7 @@ class H3StreamTests {
             val quic = FakeStream(4, StalledStream(prefix = listOf(1, 2)))
             quic.send.refuseWith = NotNow.SenderBusy
             val stream = H3Stream.both(quic, BufferFactory.Default, TransportConfig.Default)
-            val bytes = BufferFactory.Default.allocate(3).also { it.resetForRead() }
+            val bytes = BufferFactory.Default.allocate(3.bytes).also { it.resetForRead() }
             val failure = assertFailsWith<Http3TransportException> { stream.send(bytes, Bytes) }
             assertEquals(4L, assertIs<Http3TransportFailure.NotNow.SenderBusy>(failure.failure).streamId.id)
         }

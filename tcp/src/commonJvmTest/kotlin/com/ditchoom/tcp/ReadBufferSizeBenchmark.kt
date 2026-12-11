@@ -1,9 +1,11 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Deadline
@@ -42,7 +44,7 @@ class ReadBufferSizeBenchmark {
         val allocations = AtomicInteger(0)
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
             allocations.incrementAndGet()
@@ -90,7 +92,7 @@ class ReadBufferSizeBenchmark {
                     TransportConfig.Default
                         .withBufferFactory(
                             counting,
-                        ).withIo(IoTuning.Default.withNoDelay().withReadBufferSize(readBufferSize))
+                        ).withIo(IoTuning.Default.withNoDelay().withReadBufferSize(readBufferSize.bytes))
                 val socket = ClientSocket.connect("127.0.0.1", port, config).orReturn { error("no connection: $it") }
                 val mark = TimeSource.Monotonic.markNow()
                 try {

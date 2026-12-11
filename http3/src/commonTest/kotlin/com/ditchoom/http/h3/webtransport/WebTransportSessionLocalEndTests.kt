@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.EndpointDid
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.closeCapsule
@@ -150,7 +151,7 @@ class WebTransportSessionLocalEndTests {
 
     @Test
     fun aCloseReasonOver1024Utf8BytesDoesNotConstruct() {
-        assertEquals(WebTransportCloseOf.ReasonTooLong(1026), WebTransportClose.of(0u, "é".repeat(513)))
+        assertEquals(WebTransportCloseOf.ReasonTooLong(1026.bytes), WebTransportClose.of(0u, "é".repeat(513)))
         assertIs<WebTransportCloseOf.Made>(WebTransportClose.of(0u, "é".repeat(512)))
     }
 }

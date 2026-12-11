@@ -1,7 +1,9 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
@@ -52,7 +54,7 @@ private suspend fun sendGreeting(
     connection: QuicConnection,
     send: QuicSendStream,
 ): StreamWrite {
-    val greeting = connection.bufferFactory.allocate(GREETING.length)
+    val greeting = connection.bufferFactory.allocate(GREETING.length.bytes)
     try {
         greeting.writeText(GREETING, Utf8.Strict)
         greeting.resetForRead()

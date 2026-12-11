@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MutableDataBuffer
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UnsafeNumber
 import kotlinx.cinterop.convert
@@ -51,7 +52,7 @@ internal fun ReadBuffer.toNSData(): NSData =
                 NSData()
             } else {
                 val start = position()
-                val scratch = BufferFactory.Default.allocate(remaining)
+                val scratch = BufferFactory.Default.allocate(remaining.bytes)
                 for (i in 0 until remaining) scratch[i] = this[start + i]
                 scratch.position(remaining)
                 scratch.resetForRead()

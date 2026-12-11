@@ -2,6 +2,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
@@ -67,10 +68,14 @@ internal class HeaderFirst<T>(
         value: T,
         context: EncodeContext,
     ): WireSize =
-        inner.wireSize(value, context).fold(
-            { size -> WireSize.exact(owed.bytes + size) },
-            { WireSize.Unknown },
-        )
+        owed.bytes.bytes.let { header ->
+            inner.wireSize(value, context).fold(
+                exact = { size -> WireSize.exact(header + size) },
+                atLeast = { min, likely -> WireSize.atLeast(header + min, header + likely) },
+                atMost = { max, likely -> WireSize.atMost(header + max, header + likely) },
+                between = { min, max, likely -> WireSize.between(header + min, header + max, header + likely) },
+            )
+        }
 
     override fun sizeHint(
         value: T,

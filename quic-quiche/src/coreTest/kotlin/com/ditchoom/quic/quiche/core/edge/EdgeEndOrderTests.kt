@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -35,7 +36,7 @@ class EdgeEndOrderTests {
     @Test
     fun aParkedAcceptWokenByTheEndSeesTheEndAlreadyPublished() =
         recordedBlocking {
-            val edge = EdgeState(BufferFactory.network().allocate(ALPN), TraceCapture.Off, TicketHome.NotKept, ChainHome.NotKept)
+            val edge = EdgeState(BufferFactory.network().allocate(ALPN.bytes), TraceCapture.Off, TicketHome.NotKept, ChainHome.NotKept)
             val accept =
                 async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
                     try {
@@ -54,7 +55,7 @@ class EdgeEndOrderTests {
 
     @Test
     fun anEndThatCarriesACompletedHandshakeStartsItsHandlerAndKeepsWhatTheHandshakeSettled() {
-        val edge = EdgeState(BufferFactory.network().allocate(ALPN), TraceCapture.Off, TicketHome.NotKept, ChainHome.NotKept)
+        val edge = EdgeState(BufferFactory.network().allocate(ALPN.bytes), TraceCapture.Off, TicketHome.NotKept, ChainHome.NotKept)
         val facts = HandshakeFacts(ApplicationProtocol("test"), NOT_OFFERED, LeafCert.NotPresented)
         val end = ConnEnd.ByPeerApplication(QuicAppErrorCode(7L))
         edge.ended(end, HeldReads(emptyMap(), emptyMap()), CloseOutcome.NotAsked, HandshakeFate.Completed(facts))
@@ -64,7 +65,7 @@ class EdgeEndOrderTests {
 
     @Test
     fun anEndThatCarriesNoCompletedHandshakeStartsNoHandler() {
-        val edge = EdgeState(BufferFactory.network().allocate(ALPN), TraceCapture.Off, TicketHome.NotKept, ChainHome.NotKept)
+        val edge = EdgeState(BufferFactory.network().allocate(ALPN.bytes), TraceCapture.Off, TicketHome.NotKept, ChainHome.NotKept)
         val end = ConnEnd.ByPeerApplication(QuicAppErrorCode(7L))
         edge.ended(end, HeldReads(emptyMap(), emptyMap()), CloseOutcome.NotAsked, HandshakeFate.NotCompleted)
         assertEquals<HandlerStart>(HandlerStart.Never, edge.start.value)

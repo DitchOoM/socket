@@ -3,9 +3,11 @@
 package com.ditchoom.udp.sim
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
@@ -134,7 +136,7 @@ class ImpairedDatagramPipe(
     ) : ConnectedDatagramChannel {
         override val isOpen: Boolean get() = !outbound.isClosedForSend
         override val localAddress: LocalAddress = LocalAddress.Unknown
-        override val maxWritableSize: Int = MAX_UDP_PAYLOAD
+        override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD.bytes
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
 
         override suspend fun receive(): DatagramReadResult {

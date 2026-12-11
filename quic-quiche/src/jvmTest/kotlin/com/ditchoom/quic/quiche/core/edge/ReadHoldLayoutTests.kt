@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.ReadAtLeast
 import java.lang.reflect.Modifier
 import kotlin.test.Test
@@ -19,8 +20,8 @@ class ReadHoldLayoutTests {
     @Test
     fun aWantKeepsItsNeedAndUnreadAtEveryBound() {
         for (unread in Unread.entries) {
-            for (bytes in intArrayOf(1, 2, ReadAtLeast.MAX_BYTES - 1, ReadAtLeast.MAX_BYTES)) {
-                val want = ReadWant.of(ReadAtLeast.of(bytes), unread)
+            for (bytes in intArrayOf(1, 2, ReadAtLeast.MAX_BYTES.toIntClamped() - 1, ReadAtLeast.MAX_BYTES.toIntClamped())) {
+                val want = ReadWant.of(ReadAtLeast.of(bytes.bytes), unread)
                 assertEquals(bytes, want.need)
                 assertEquals(unread, want.unread)
             }

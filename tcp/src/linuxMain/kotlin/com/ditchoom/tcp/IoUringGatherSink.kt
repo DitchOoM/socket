@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
@@ -230,7 +231,7 @@ internal class IoUringGatherSink(
                             }
                             else -> {
                                 // Neither (a slice or composite buffer): stage it, read by index, source unmoved.
-                                val scratch = BufferFactory.deterministic().allocate(length)
+                                val scratch = BufferFactory.deterministic().allocate(length.bytes)
                                 staged[i] = scratch
                                 val address = scratch.nativeMemoryAccess!!.nativeAddress
                                 val start = w.unsentFrom

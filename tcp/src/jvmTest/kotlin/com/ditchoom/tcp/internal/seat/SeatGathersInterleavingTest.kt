@@ -4,6 +4,7 @@ package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.transport.io.GatherStart
 import com.ditchoom.transport.io.PackingWriter
@@ -73,7 +74,7 @@ class SeatGathersInterleavingTest {
         id: Int = 7,
     ) : PendingWrite() {
         override val buffer =
-            BufferFactory.managed().allocate(4).also {
+            BufferFactory.managed().allocate(4.bytes).also {
                 it.writeInt(id)
                 it.resetForRead()
             }
@@ -202,7 +203,7 @@ class SeatGathersInterleavingTest {
     }
 
     private fun message(id: Int) =
-        BufferFactory.managed().allocate(4).also {
+        BufferFactory.managed().allocate(4.bytes).also {
             it.writeInt(id)
             it.resetForRead()
         }

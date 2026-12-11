@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ManagedMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
@@ -43,14 +44,14 @@ class BytesTests {
     @Test
     fun itsSizeIsExactlyTheRemainingBytes() {
         val source = window(BufferFactory.Default)
-        assertEquals(WireSize.exact(LIMIT - START), Bytes.wireSize(source, EncodeContext.Empty))
+        assertEquals(WireSize.exact((LIMIT - START).bytes), Bytes.wireSize(source, EncodeContext.Empty))
         assertEquals(LIMIT - START, Bytes.sizeHint(source, EncodeContext.Empty))
     }
 
     @Test
     fun anEmptyBufferWritesNothing() {
-        val source = BufferFactory.Default.allocate(0).also { it.resetForRead() }
-        val into = BufferFactory.Default.allocate(1)
+        val source = BufferFactory.Default.allocate(0.bytes).also { it.resetForRead() }
+        val into = BufferFactory.Default.allocate(1.bytes)
         Bytes.encode(into, source, EncodeContext.Empty)
         assertEquals(0, into.position())
     }
@@ -60,7 +61,7 @@ class BytesTests {
         to: BufferFactory,
     ) {
         val source = window(from)
-        val into = to.allocate(SIZE)
+        val into = to.allocate(SIZE.bytes)
         into.writeByte(AHEAD)
         Bytes.encode(into, source, EncodeContext.Empty)
         assertWindowCopied(source, into, ahead = 1)
@@ -73,7 +74,7 @@ class BytesTests {
     ) {
         val source = watch(window(BufferFactory.managed()))
         assertNull(source.nativeMemoryAccess, "the source has no address")
-        val into = to.allocate(SIZE)
+        val into = to.allocate(SIZE.bytes)
         Bytes.encode(into, source, EncodeContext.Empty)
         assertEquals(0, source.moves, "writes to the source's position or limit")
         assertWindowCopied(source, into)
@@ -92,7 +93,7 @@ class BytesTests {
 
     /** A buffer of [SIZE] bytes whose remaining window is [START] until [LIMIT]. */
     private fun window(factory: BufferFactory): PlatformBuffer =
-        factory.allocate(SIZE).apply {
+        factory.allocate(SIZE.bytes).apply {
             repeat(SIZE) { writeByte(it.toByte()) }
             position(START)
             setLimit(LIMIT)

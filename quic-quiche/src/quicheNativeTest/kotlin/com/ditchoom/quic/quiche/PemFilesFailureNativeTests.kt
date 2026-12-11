@@ -3,9 +3,10 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.writeString
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.cinterop.toKString
 import platform.posix.getenv
@@ -39,8 +40,8 @@ class PemFilesFailureNativeTests {
 
     /** Managed memory: a heap buffer with no native address. */
     private fun text(content: String): ReadBuffer =
-        BufferFactory.managed().allocate(content.length).apply {
-            writeString(content, Charset.UTF8)
+        BufferFactory.managed().allocate(content.length.bytes).apply {
+            writeString(content)
             resetForRead()
         }
 

@@ -40,7 +40,7 @@ class DownloadWindowTests {
                 }
                 val best = delivered.drop(ROUNDS / 2).max()
                 assertTrue(
-                    best > 2 * initialWindow,
+                    best > 2 * initialWindow.inWholeBytes,
                     "the best late round trip delivered $best bytes (window $initialWindow); per round trip: $delivered",
                 )
             } finally {

@@ -2,6 +2,7 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HeadLimits
@@ -44,7 +45,7 @@ private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.
 private var sink = 0L
 
 private fun wire(text: String): PlatformBuffer {
-    val b = BufferFactory.managed().allocate(text.length)
+    val b = BufferFactory.managed().allocate(text.length.bytes)
     for (c in text) b.writeByte(c.code.toByte())
     b.resetForRead()
     return b
@@ -75,7 +76,7 @@ private fun rows(
                 requests.parse(ours, { -1 }, { head ->
                     var n =
                         head.fields.first(FieldNames.ContentLength, { it }, { -1 }) +
-                            head.framing.fold({ 0 }, { it.toInt() }, { 1 }, { 2 }, { 3 })
+                            head.framing.fold({ 0 }, { it.toIntClamped() }, { 1 }, { 2 }, { 3 })
                     if (strings) {
                         for (i in 0 until head.fields.size) {
                             n += head.fields

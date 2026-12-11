@@ -1,8 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -100,7 +103,7 @@ internal suspend fun connectCore(
     timeout: Duration = 10.seconds,
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
     handlers: HandlerChoice = HandlerChoice.Auto,
-    maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
+    maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
 ): CoreClient =
     coreConnect(
@@ -142,7 +145,7 @@ internal suspend fun echoOver(
                 }
             }
         stream.writeFully(
-            BufferFactory.network().allocate(payload.size).apply {
+            BufferFactory.network().allocate(payload.size.bytes).apply {
                 writeBytes(payload)
                 resetForRead()
             },

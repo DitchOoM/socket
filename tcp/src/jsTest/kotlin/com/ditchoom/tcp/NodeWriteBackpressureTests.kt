@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.tcp.harness.WriteOutcome
@@ -33,7 +34,7 @@ class NodeWriteBackpressureTests {
             .withWritePolicy(
                 policy,
             ).withConnectTimeout(5.seconds)
-            .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER))
+            .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes))
 
     /** Starts a raw `net` server that never reads its accepted sockets; returns it with its bound port. */
     private suspend fun startPausedPeer(): Pair<Server, Int> {

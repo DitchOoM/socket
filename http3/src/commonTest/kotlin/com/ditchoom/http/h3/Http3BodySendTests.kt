@@ -1,10 +1,12 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.server.Http3ServerResponse
@@ -129,10 +131,10 @@ class Http3BodySendTests {
         var allocatedBytes = 0L
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
-            allocatedBytes += size
+            allocatedBytes += size.toIntClamped()
             return BufferFactory.Default.allocate(size, byteOrder)
         }
 
@@ -150,11 +152,11 @@ class Http3BodySendTests {
             // Keeps nothing, so every buffer HTTP/3 takes from it is a fresh allocation the factory counts.
             H3Stream.both(
                 FakeStream(0, wire),
-                BufferPool(maxPoolSize = 0, defaultBufferSize = 1, factory = memory),
+                BufferPool(maxPoolSize = 0, defaultBufferSize = 1.bytes, factory = memory),
                 TransportConfig.Default,
             ),
         ) { fields ->
-            val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
+            val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
             BufferFactory.Default.allocate(size).also {
                 QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
                 it.resetForRead()
@@ -162,7 +164,7 @@ class Http3BodySendTests {
         }
 
     private fun bodyOf(size: Int): PlatformBuffer {
-        val body = BufferFactory.Default.allocate(size)
+        val body = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { body.writeByte((it % 251).toByte()) }
         body.resetForRead()
         return body

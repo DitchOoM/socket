@@ -3,6 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.quic.NeverThis
@@ -52,7 +53,7 @@ internal class ValueSend(
         end: SendEnd,
     ): StreamSend {
         trySendRefusal?.let { return it }
-        val encoded = encoded(value, encoder) ?: return NeverThis.TooLarge(tooLarge(value, encoder), valueMaxBytes)
+        val encoded = encoded(value, encoder) ?: return NeverThis.TooLarge((tooLarge(value, encoder)).bytes, valueMaxBytes.bytes)
         peer.written(encoded, fin = end == SendEnd.Finish)
         afterTaken()
         return StreamSend.Sent
@@ -64,7 +65,7 @@ internal class ValueSend(
         end: SendEnd,
         policy: Deadline,
     ): StreamWrite {
-        val encoded = encoded(value, encoder) ?: return NeverThis.TooLarge(tooLarge(value, encoder), valueMaxBytes)
+        val encoded = encoded(value, encoder) ?: return NeverThis.TooLarge((tooLarge(value, encoder)).bytes, valueMaxBytes.bytes)
         peer.written(encoded, fin = end == SendEnd.Finish)
         afterTaken()
         return StreamWrite.Written
@@ -82,10 +83,10 @@ internal class ValueSend(
         encoder: Encoder<T>,
     ): ReadBuffer? {
         // The stated byte count, or -1 when the encoder states none.
-        val stated = encoder.wireSize(value, EncodeContext.Empty).fold({ it }, { -1 })
+        val stated = encoder.wireSize(value, EncodeContext.Empty).let { if (it.isExact) it.min.toIntClamped() else -1 }
         if (stated > valueMaxBytes) return null
         val room = if (stated >= 0) stated else maxOf(encoder.sizeHint(value, EncodeContext.Empty), 4096)
-        val encoded = BufferFactory.Default.allocate(room)
+        val encoded = BufferFactory.Default.allocate(room.bytes)
         encoder.encode(encoded, value, EncodeContext.Empty)
         if (stated >= 0) {
             check(encoded.position() == stated) { "stated $stated bytes, wrote ${encoded.position()}" }
@@ -98,9 +99,5 @@ internal class ValueSend(
     private fun <T> tooLarge(
         value: T,
         encoder: Encoder<T>,
-    ): Int =
-        encoder.wireSize(value, EncodeContext.Empty).fold(
-            { stated -> stated },
-            { valueMaxBytes + 1 },
-        )
+    ): Int = encoder.wireSize(value, EncodeContext.Empty).let { if (it.isExact) it.min.toIntClamped() else valueMaxBytes + 1 }
 }

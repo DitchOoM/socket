@@ -4,6 +4,7 @@ package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.transport.io.NowWrite
 import com.ditchoom.transport.io.PackingWriter
@@ -67,7 +68,7 @@ class SeatCancelledWriteTest {
     }
 
     private fun buffer(): ReadBuffer =
-        BufferFactory.managed().allocate(4).also {
+        BufferFactory.managed().allocate(4.bytes).also {
             it.writeInt(1)
             it.resetForRead()
         }

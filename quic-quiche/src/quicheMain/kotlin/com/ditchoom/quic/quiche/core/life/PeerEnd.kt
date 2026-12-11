@@ -1,7 +1,8 @@
 package com.ditchoom.quic.quiche.core.life
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
 import com.ditchoom.quic.quiche.QuichePeerClose
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -33,7 +34,7 @@ private fun QuicheConnRef.reasonOf(
     factory: BufferFactory,
 ): String {
     if (length == 0) return ""
-    val buffer = factory.allocate(length)
+    val buffer = factory.allocate(length.bytes)
     return when (val made = NativeBytes.of(buffer)) {
         is Addressed.NotAddressable -> {
             buffer.freeNativeMemory()
@@ -44,7 +45,7 @@ private fun QuicheConnRef.reasonOf(
                 api.connPeerClose(handle, made.bytes.address, length)
                 buffer.position(0)
                 buffer.setLimit(length)
-                buffer.readString(length, Charset.UTF8)
+                buffer.readString(length)
             } finally {
                 made.bytes.free()
             }

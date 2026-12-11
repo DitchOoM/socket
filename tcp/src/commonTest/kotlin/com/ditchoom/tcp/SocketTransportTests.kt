@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
@@ -193,7 +194,7 @@ class SocketTransportTests {
             val frames = Frames(keepAll = true)
             val session = Session(frames, Limits.Default, Reconnect.Never)
             // 4 chunks of 1 KiB: at most 4 KiB can be held at once.
-            val transport = BoundedTransport(server.port(), Limits.Default.withMaxHeldBytes(4096), chunkBytes = 1024)
+            val transport = BoundedTransport(server.port(), Limits.Default.withMaxHeldBytes(4096.bytes), chunkBytes = 1024)
             val closed = async(Dispatchers.Default) { session.runOn(transport) }
             val held = ArrayList<com.ditchoom.sansio.Kept>()
             // Hold everything: the pump runs out of chunks and stops reading.
@@ -225,7 +226,7 @@ class SocketTransportTests {
                 }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
-            val bounds = Limits.Default.withMaxMessageBytes(12_000)
+            val bounds = Limits.Default.withMaxMessageBytes(12_000.bytes)
             val closed = async(Dispatchers.Default) { session.runOn(BoundedTransport(server.port(), bounds, chunkBytes = 1024)) }
             val got = withTimeout(10.seconds) { frames.received.receive() }
             assertTrue(isPattern(got, 10_000, 3), "a 10 000-byte frame read in 1 KiB chunks arrives in one piece")
@@ -543,7 +544,7 @@ class SocketTransportTests {
         body: ReadBuffer,
     ): Long {
         var h = start
-        val header = BufferFactory.Default.allocate(4)
+        val header = BufferFactory.Default.allocate(4.bytes)
         header.writeInt(size)
         header.resetForRead()
         while (header.hasRemaining()) h = h * 31 + (header.readByte().toInt() and 0xff)
@@ -553,7 +554,7 @@ class SocketTransportTests {
     }
 
     private fun frameOf(body: ReadBuffer): ReadBuffer {
-        val b = BufferFactory.Default.allocate(4 + body.remaining())
+        val b = BufferFactory.Default.allocate((4 + body.remaining()).bytes)
         b.writeInt(body.remaining())
         b.write(body)
         b.resetForRead()
@@ -581,7 +582,7 @@ internal class BoundedTransport(
             socket.close()
             return dialEnd(e)
         }
-        return pumpSession(ByteStreamLink(socket), session, clock, limits, chunkBytes)
+        return pumpSession(ByteStreamLink(socket), session, clock, limits, chunkBytes.bytes)
     }
 }
 
@@ -618,6 +619,6 @@ private class ThrowingReaderTransport(
             session,
             clock,
             Limits.Default,
-            4096,
+            4096.bytes,
         )
 }

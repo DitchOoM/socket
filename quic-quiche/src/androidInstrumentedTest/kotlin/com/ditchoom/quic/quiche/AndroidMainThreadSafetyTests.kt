@@ -8,7 +8,6 @@ import android.os.Looper
 import android.os.StrictMode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
@@ -172,7 +171,7 @@ class AndroidMainThreadSafetyTests {
                 server.send(text("pong"), to = request.datagram.peer)
                 request.datagram.payload.freeIfNeeded()
                 val reply = assertIs<DatagramReadResult.Received>(client.receive())
-                assertEquals("pong", reply.datagram.payload.let { it.readString(it.remaining(), Charset.UTF8) })
+                assertEquals("pong", reply.datagram.payload.let { it.readString(it.remaining()) })
                 reply.datagram.payload.freeIfNeeded()
             } finally {
                 client.close()
@@ -230,7 +229,7 @@ class AndroidMainThreadSafetyTests {
 
     private fun text(s: String): PlatformBuffer =
         BufferFactory.deterministic().allocate(s.length.coerceAtLeast(1)).apply {
-            writeString(s, Charset.UTF8)
+            writeString(s)
             resetForRead()
         }
 

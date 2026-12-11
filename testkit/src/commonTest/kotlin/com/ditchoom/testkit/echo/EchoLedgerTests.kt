@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.echo
 
+import com.ditchoom.buffer.bytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -33,7 +34,7 @@ class EchoLedgerTests {
 
         val read = ledger.received("probe-21;", 10_060.milliseconds)
 
-        assertEquals(EchoRead.Consumed(listOf(EchoOutcome.OnTime(21, 60.milliseconds)), owedBytes = 0), read)
+        assertEquals(EchoRead.Consumed(listOf(EchoOutcome.OnTime(21, 60.milliseconds)), owedBytes = 0.bytes), read)
     }
 
     /** `ECHO-FAIL seq=N after=405ms err=TimeoutCancellationException` on a stream that lost nothing. */
@@ -48,7 +49,7 @@ class EchoLedgerTests {
         val late = assertIs<EchoOutcome.Late>(read.outcomes.single())
         assertEquals(405.milliseconds, late.roundTrip)
         assertEquals(deadline, late.deadline)
-        assertTrue(late.line(0).startsWith("ECHO-LATE seq=21 rtt=405ms late=+"), late.line(0))
+        assertTrue(late.line(0.bytes).startsWith("ECHO-LATE seq=21 rtt=405ms late=+"), late.line(0.bytes))
     }
 
     /** Eight sends outstanding, one read carrying all eight replies: eight outcomes, each judged on its own. */
@@ -65,7 +66,7 @@ class EchoLedgerTests {
         val read = assertIs<EchoRead.Consumed>(ledger.received((21..28).joinToString("") { "probe-$it;" }, t))
 
         assertEquals((21..28).toList(), read.outcomes.map { it.seq })
-        assertEquals(0, read.owedBytes)
+        assertEquals(0.bytes, read.owedBytes)
         assertEquals((8 downTo 1).map { (it * 250).milliseconds }, read.outcomes.map { it.roundTrip }, "each from its own send")
         val late = read.outcomes.filterIsInstance<EchoOutcome.Late>()
         assertEquals(read.outcomes.count { it.roundTrip > deadline }, late.size, "late is judged per exchange")
@@ -109,12 +110,12 @@ class EchoLedgerTests {
 
         val first = assertIs<EchoRead.Consumed>(ledger.received("pro", 300.milliseconds))
         assertEquals(emptyList(), first.outcomes)
-        assertEquals("be-1;probe-2;".length, first.owedBytes)
+        assertEquals("be-1;probe-2;".length.bytes, first.owedBytes)
 
         val second = assertIs<EchoRead.Consumed>(ledger.received("be-1;probe-2;", 320.milliseconds))
         assertEquals(listOf(1, 2), second.outcomes.map { it.seq })
         assertEquals(320.milliseconds, second.outcomes.first().roundTrip, "measured from the send, not from the first fragment")
-        assertEquals(0, second.owedBytes)
+        assertEquals(0.bytes, second.owedBytes)
     }
 
     @Test
@@ -124,7 +125,7 @@ class EchoLedgerTests {
         val read = ledger.received("probe-9;", 60.milliseconds)
 
         assertEquals(EchoRead.Diverged(atByte = 6, expected = "probe-1;", received = "probe-9;"), read)
-        assertEquals("probe-1;".length, ledger.owedBytes, "a divergence consumes nothing")
+        assertEquals("probe-1;".length.bytes, ledger.owedBytes, "a divergence consumes nothing")
     }
 
     @Test
@@ -151,7 +152,7 @@ class EchoLedgerTests {
 
         assertEquals(EchoUnanswered.Some(count = 2, firstSeq = 2, lastSeq = 3), ledger.abandon())
         assertEquals(EchoUnanswered.None, ledger.abandon())
-        assertEquals(0, ledger.owedBytes)
+        assertEquals(0.bytes, ledger.owedBytes)
     }
 
     @Test

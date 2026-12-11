@@ -1,6 +1,7 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.transport.ReadBufferSource
 import kotlin.concurrent.Volatile
@@ -36,8 +37,8 @@ internal class PlainChunks(
 
     override fun take(): PlatformBuffer =
         when (whose) {
-            Whose.Callers -> source.acquire(size)
-            Whose.Librarys -> source.takeRaw(size)
+            Whose.Callers -> source.acquire(size.bytes)
+            Whose.Librarys -> source.takeRaw(size.bytes)
         }
 
     override fun readFor(whose: Whose) {
@@ -48,7 +49,7 @@ internal class PlainChunks(
 
     override fun owned(buffer: PlatformBuffer): PlatformBuffer {
         if (hasHandle(buffer)) return buffer
-        val own = source.acquire(buffer.remaining())
+        val own = source.acquire(buffer.remaining().bytes)
         own.write(buffer)
         own.resetForRead()
         source.giveBackRaw(buffer)
@@ -63,7 +64,7 @@ internal class RawChunks(
     private val source: ReadBufferSource,
     private val size: Int,
 ) : ChunkSource {
-    override fun take(): PlatformBuffer = source.takeRaw(size)
+    override fun take(): PlatformBuffer = source.takeRaw(size.bytes)
 
     override fun giveBack(buffer: PlatformBuffer) = source.giveBackRaw(buffer)
 }

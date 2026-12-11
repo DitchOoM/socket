@@ -21,7 +21,6 @@ import android.os.PowerManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.network.CellularStandby
@@ -1145,7 +1144,7 @@ private class QuicEchoStream(
         // 10-byte-per-round leak is still a leak.
         val out = factory.allocate(payload.length)
         try {
-            out.writeString(payload, Charset.UTF8)
+            out.writeString(payload)
             out.resetForRead()
             val total = out.remaining()
             // Never a bare write: a partial one dropped this record's tail on the 10-26 walk. The stream's own
@@ -1177,7 +1176,7 @@ private class QuicEchoStream(
     override suspend fun read(deadline: Duration): StreamReply =
         stream.receive
             .seam
-            .read(Deadline.Within(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
+            .read(Deadline.Within(deadline)) { it.readString(it.remaining()) }
             .fold(
                 { StreamReply.Echoed(it) },
                 { noData ->

@@ -1,5 +1,7 @@
 package com.ditchoom.quic.trace
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import kotlin.time.Duration
 
 /**
@@ -16,27 +18,33 @@ import kotlin.time.Duration
  * segment cannot be constructed.
  */
 class QlogBudget private constructor(
-    val segmentBytes: Long,
+    val segmentBytes: ByteCount,
     val connectionSegments: Int,
-    val directoryBytes: Long,
+    val directoryBytes: ByteCount,
     val directoryConnections: Int,
     val origin: QlogBudgetOrigin,
 ) {
     /** The log line, in the grammar the walk logs are grepped for. */
     val line: String
         get() =
-            "QLOG-BUDGET mb=${directoryBytes / MEBIBYTE} segmentKb=${segmentBytes / KIBIBYTE} " +
+            "QLOG-BUDGET mb=${directoryBytes.inWholeBytes / MEBIBYTE} segmentKb=${segmentBytes.inWholeBytes / KIBIBYTE} " +
                 "connectionSegments=$connectionSegments connections=$directoryConnections ${origin.line}"
 
     /**
      * This budget with the directory held to [availableBytes] — for a disk with less room than the
      * plan, where running out would lose qlog writes silently instead of evicting them loudly.
      */
-    fun fittedTo(availableBytes: Long): QlogBudget =
+    fun fittedTo(availableBytes: ByteCount): QlogBudget =
         if (availableBytes >= directoryBytes) {
             this
         } else {
-            clamped(segmentBytes, connectionSegments, availableBytes, directoryConnections, QlogBudgetOrigin.Fitted(origin, availableBytes))
+            clamped(
+                segmentBytes.inWholeBytes,
+                connectionSegments,
+                availableBytes.inWholeBytes,
+                directoryConnections,
+                QlogBudgetOrigin.Fitted(origin, availableBytes),
+            )
         }
 
     override fun toString(): String = line
@@ -102,11 +110,18 @@ class QlogBudget private constructor(
          * a directory with room for both, and room for at least one connection.
          */
         fun of(
-            segmentBytes: Long,
+            segmentBytes: ByteCount,
             connectionSegments: Int,
-            directoryBytes: Long,
+            directoryBytes: ByteCount,
             directoryConnections: Int,
-        ): QlogBudget = clamped(segmentBytes, connectionSegments, directoryBytes, directoryConnections, QlogBudgetOrigin.Explicit)
+        ): QlogBudget =
+            clamped(
+                segmentBytes.inWholeBytes,
+                connectionSegments,
+                directoryBytes.inWholeBytes,
+                directoryConnections,
+                QlogBudgetOrigin.Explicit,
+            )
 
         private fun clamped(
             segmentBytes: Long,
@@ -117,9 +132,9 @@ class QlogBudget private constructor(
         ): QlogBudget {
             val segment = segmentBytes.coerceAtLeast(MIN_SEGMENT_BYTES)
             return QlogBudget(
-                segmentBytes = segment,
+                segmentBytes = segment.bytes,
                 connectionSegments = connectionSegments.coerceAtLeast(2),
-                directoryBytes = directoryBytes.coerceAtLeast(2 * segment),
+                directoryBytes = directoryBytes.coerceAtLeast(2 * segment).bytes,
                 directoryConnections = directoryConnections.coerceAtLeast(1),
                 origin = origin,
             )
@@ -150,8 +165,8 @@ sealed interface QlogBudgetOrigin {
     /** [planned], held to the [availableBytes] the disk had. */
     data class Fitted(
         val planned: QlogBudgetOrigin,
-        val availableBytes: Long,
+        val availableBytes: ByteCount,
     ) : QlogBudgetOrigin {
-        override val line: String get() = "${planned.line} fittedToAvailableMb=${availableBytes / (1024L * 1024L)}"
+        override val line: String get() = "${planned.line} fittedToAvailableMb=${availableBytes.inWholeBytes / (1024L * 1024L)}"
     }
 }

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
@@ -117,7 +118,7 @@ class ReadDeliveryAllocationTests {
     private fun perRound(bytes: List<Double>): String = bytes.joinToString { "%.1f".format(it) }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD).apply {
+        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

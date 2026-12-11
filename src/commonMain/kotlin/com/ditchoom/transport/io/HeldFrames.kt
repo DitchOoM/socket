@@ -1,11 +1,11 @@
 package com.ditchoom.transport.io
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameTooLargeException
-import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.transport.DecoderFindsNoFrames
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -29,32 +29,30 @@ internal class HeldFrames {
     fun find(
         held: ReadBuffer,
         framing: FrameDetector,
-        max: Int,
+        max: ByteCount,
     ): Next {
         val remaining = held.remaining()
         size = 1
         if (remaining == 0) return Next.Partial
-        val peek =
+        val most = max.inWholeBytes
+        val framed =
             try {
-                framing.peekFrameSize(HeldBytes(held))
+                framing.frameSize(HeldBytes(held))
             } catch (_: FrameTooLargeException) {
                 return Next.TooLong
             } catch (refused: Exception) {
                 if (refused is CancellationException) throw refused
                 return Next.Endless
             }
-        size =
-            when (peek) {
-                is PeekResult.Complete -> peek.bytes
-                PeekResult.NeedsMoreData -> if (remaining >= max) return Next.TooLong else remaining + 1
-                PeekResult.NoFraming -> throw DecoderFindsNoFrames()
-            }
-        return when {
-            size <= 0 -> Next.Endless
-            size > max -> Next.TooLong
-            size <= remaining -> Next.Whole
-            else -> Next.Partial
-        }
+        val total =
+            framed.foldTotal(
+                declared = { it },
+                needsMoreData = { if (remaining >= most) return Next.TooLong else remaining + 1L },
+                unframed = { throw DecoderFindsNoFrames() },
+            )
+        if (total <= 0 || total > most) return if (total <= 0) Next.Endless else Next.TooLong
+        size = total.toInt()
+        return if (size <= remaining) Next.Whole else Next.Partial
     }
 
     /** Bounds the held [bytes] to the frame [find] found whole; [leave] ends that. */

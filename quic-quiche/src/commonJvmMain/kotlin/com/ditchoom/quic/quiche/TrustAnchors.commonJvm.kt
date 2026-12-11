@@ -3,8 +3,10 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.use
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.QuicOptions
 
 /**
@@ -99,7 +101,7 @@ internal fun writeNullTerminatedString(
     str: String,
     factory: BufferFactory,
 ): PlatformBuffer {
-    val buf = factory.allocate(str.length + 1)
+    val buf = factory.allocate((str.length + 1).bytes)
     buf.writeText(str, Utf8.Strict)
     buf.writeByte(0)
     buf.resetForRead()

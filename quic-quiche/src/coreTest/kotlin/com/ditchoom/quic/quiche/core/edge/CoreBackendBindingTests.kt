@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicError
@@ -136,7 +137,7 @@ class CoreBackendBindingTests {
                     val negotiated =
                         assertIs<PeerTransportParams.Negotiated>(taken.load(), "the handshake completed, so the parameters were processed")
                     assertEquals(10.seconds.inWholeMilliseconds, negotiated.maxIdleTimeoutMillis, "max_idle_timeout (offset 0)")
-                    assertEquals(options.flowControl.initialMaxData, negotiated.initialMaxData, "initial_max_data (offset 16)")
+                    assertEquals(options.flowControl.initialMaxData.inWholeBytes, negotiated.initialMaxData, "initial_max_data (offset 16)")
                     assertEquals(ACTIVE_ID_LIMIT, negotiated.activeConnIdLimit, "active_conn_id_limit (offset 88)")
                     assertEquals(-1L, negotiated.maxDatagramFrameSize, "max_datagram_frame_size (offset 96): -1 with datagrams off")
                     assertEquals(false, negotiated.disableActiveMigration, "disable_active_migration (offset 80)")
@@ -155,7 +156,7 @@ class CoreBackendBindingTests {
         while (true) {
             val stats = assertIs<QuicStatsRead.Read>(connection.stats()).stats
             val path = stats.activePath
-            if (path is QuicActivePathStats.Measured && path.pathMtuBytes > floor) return path.pathMtuBytes
+            if (path is QuicActivePathStats.Measured && path.pathMtuBytes > floor.bytes) return path.pathMtuBytes.inWholeBytes
             delay(POLL)
         }
     }

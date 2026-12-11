@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.toNativeData
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.P256KeyPair
 import com.ditchoom.quic.PeerCertificateBackend
 import com.ditchoom.quic.QuicTlsConfig

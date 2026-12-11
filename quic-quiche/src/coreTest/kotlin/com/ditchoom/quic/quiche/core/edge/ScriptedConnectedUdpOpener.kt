@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.quiche.ConnectedUdpOpener
@@ -105,7 +106,7 @@ internal class ScriptedProbeChannel(
 
     override val isOpen: Boolean get() = !closed
     override val capabilities: DatagramCapabilities = DatagramCapabilities.None
-    override val maxWritableSize: Int = MAX_UDP_DATAGRAM_SIZE
+    override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
 
     override suspend fun receive(): DatagramReadResult = DatagramReadResult.Closed()
 

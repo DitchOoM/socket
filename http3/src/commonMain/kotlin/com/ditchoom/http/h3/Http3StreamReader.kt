@@ -2,12 +2,14 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.Http3FrameCodec
 import com.ditchoom.http.h3.webtransport.WebTransportWire
@@ -58,7 +60,15 @@ internal class Http3StreamReader(
                         when (val from = source) {
                             is Source.Drained -> startIn(from)
                             Source.Stream -> {
-                                val got = stream.reading { stream.receiveNext(FrameStarts, FrameStarts, MAX_RECEIVED_FRAME_BYTES, timeout) }
+                                val got =
+                                    stream.reading {
+                                        stream.receiveNext(
+                                            FrameStarts,
+                                            FrameStarts,
+                                            MAX_RECEIVED_FRAME_BYTES.bytes,
+                                            timeout,
+                                        )
+                                    }
                                 when (got) {
                                     ScopedRead.End.PeerFinished -> {
                                         over = Over.Finished
@@ -88,7 +98,7 @@ internal class Http3StreamReader(
                                 when (val got = stream.reading { stream.readNextKeeping(ReadAtLeast.Any, timeout) }) {
                                     is ReadBuffer -> got
                                     ScopedRead.End.PeerFinished ->
-                                        fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(at.seen.toTruncatedCount())))
+                                        fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(at.seen.bytes)))
                                     // What the connection held for the stream is lent a piece at a time: none is kept inside a payload.
                                     is ScopedRead.End.ConnectionEnded ->
                                         fail(Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(got.end)))
@@ -99,7 +109,7 @@ internal class Http3StreamReader(
                     val piece = minOf(at.left, bytes.remaining().toLong()).toInt()
                     val payload = bytes.readBytes(piece)
                     framing = if (piece.toLong() == at.left) Framing.AwaitingHeader else Framing.InData(at.left - piece, at.seen + piece)
-                    if (source === Source.Stream) borrow = Borrow.Piece(bytes)
+                    if (source === Source.Stream) borrow = Borrow.Piece(bytes, payload)
                     return Http3Frame.Data(payload)
                 }
             }
@@ -125,7 +135,7 @@ internal class Http3StreamReader(
                     return value
                 }
                 Source.Stream ->
-                    when (val got = stream.reading { stream.receiveNext(VarIntCodec, VarIntCodec, MAX_VAR_INT_BYTES, timeout) }) {
+                    when (val got = stream.reading { stream.receiveNext(VarIntCodec, VarIntCodec, MAX_VAR_INT_BYTES.bytes, timeout) }) {
                         ScopedRead.End.PeerFinished -> {
                             over = Over.Finished
                             throw Http3StreamException(Http3Violation.VarIntTruncatedAtEnd)
@@ -167,7 +177,7 @@ internal class Http3StreamReader(
                             val value = if (whole) varIntAt(got.position(), size) { got[it].toInt() and 0xFF } else 0L
                             stream.readKept(got)
                             if (whole) return value
-                            atLeast = ReadAtLeast.of(size)
+                            atLeast = ReadAtLeast.of(size.bytes)
                         }
                         ScopedRead.End.PeerFinished ->
                             if (atLeast == ReadAtLeast.Any) {
@@ -212,7 +222,7 @@ internal class Http3StreamReader(
             Source.Stream -> Unit
         }
         var held = 0
-        while (held < ReadAtLeast.MAX_BYTES - 1) {
+        while (held.bytes < ReadAtLeast.MAX_BYTES - 1.bytes) {
             when (val got = stream.reading { stream.readNextKeeping(ReadAtLeast.moreThan(held), Duration.INFINITE) }) {
                 is ReadBuffer -> {
                     held = got.remaining()
@@ -261,7 +271,7 @@ internal class Http3StreamReader(
             is ScopedRead.End.PeerReset -> fail(Http3StreamException(Http3Violation.StreamResetByPeer(why.code.value)))
             is ScopedRead.Broken -> fail(Http3StreamException(violationOf(why.failure)))
             ScopedRead.DeadlinePassed -> throw stream.readDeadlinePassed(timeout)
-            ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(0)))
+            ScopedRead.End.PeerFinished -> fail(Http3StreamException(Http3Violation.FrameTruncatedAtEnd(0.bytes)))
             is ScopedRead.End.ConnectionEnded -> fail(Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(why.end)))
         }
 
@@ -309,14 +319,20 @@ internal class Http3StreamReader(
     // The next frame of what the connection held: whole, or the connection's end.
     private fun startIn(drained: Source.Drained): FrameStart {
         val bytes = drained.bytes
-        val size = FrameStarts.sizeIn(bytes)
-        if (size !is PeekResult.Complete || size.bytes > bytes.remaining()) fail(drained.failure)
+        val total =
+            FrameStarts.sizeIn(bytes).foldTotal(
+                declared = { it },
+                needsMoreData = { fail(drained.failure) },
+                unframed = { fail(drained.failure) },
+            )
+        if (total > bytes.remaining()) fail(drained.failure)
+        val size = total.toInt()
         val start = bytes.position()
         val limit = bytes.limit()
-        bytes.setLimit(start + size.bytes)
+        bytes.setLimit(start + size)
         val frame = FrameStarts.decode(bytes, DecodeContext.Empty)
         bytes.setLimit(limit)
-        bytes.position(start + size.bytes)
+        bytes.position(start + size)
         return frame
     }
 
@@ -338,7 +354,11 @@ internal class Http3StreamReader(
         when (val now = borrow) {
             Borrow.Nothing -> return
             Borrow.Frame -> stream.receiveDone()
-            is Borrow.Piece -> stream.readKept(now.bytes)
+            is Borrow.Piece -> {
+                // The payload is a counted view of the lent bytes: a pooled chunk goes back only once the view is released too.
+                now.payload.freeIfNeeded()
+                stream.readKept(now.bytes)
+            }
         }
         borrow = Borrow.Nothing
     }
@@ -350,9 +370,10 @@ internal class Http3StreamReader(
         /** A whole frame the stream holds until its receive is done. */
         data object Frame : Borrow
 
-        /** [bytes] the stream lent, a piece of a DATA payload read from them. */
+        /** [bytes] the stream lent, and [payload], the piece of a DATA payload read from them. */
         class Piece(
             val bytes: ReadBuffer,
+            val payload: ReadBuffer,
         ) : Borrow
     }
 
@@ -446,13 +467,13 @@ internal sealed interface FrameStart {
  * HTTP/3's, and the stream is left as it is.
  */
 internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
-    override fun peekFrameSize(
+    override fun frameSize(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult = frameSize(stream.available() - baseOffset) { stream.peekByte(baseOffset + it).toInt() and 0xFF }
+    ): FrameSize = frameSize(stream.available() - baseOffset) { stream.peekByte(baseOffset + it).toInt() and 0xFF }
 
-    /** [peekFrameSize] of the frame at [bytes]' position. */
-    fun sizeIn(bytes: ReadBuffer): PeekResult = frameSize(bytes.remaining()) { bytes[bytes.position() + it].toInt() and 0xFF }
+    /** [frameSize] of the frame at [bytes]' position. */
+    fun sizeIn(bytes: ReadBuffer): FrameSize = frameSize(bytes.remaining()) { bytes[bytes.position() + it].toInt() and 0xFF }
 
     override fun decode(
         buffer: ReadBuffer,
@@ -477,7 +498,7 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
         }
         if (headerBytes + length > MAX_RECEIVED_FRAME_BYTES) {
             return FrameStart.Refused(
-                Http3StreamException(Http3Violation.FrameOverReadBound(headerBytes + length, MAX_RECEIVED_FRAME_BYTES)),
+                Http3StreamException(Http3Violation.FrameOverReadBound((headerBytes + length).bytes, MAX_RECEIVED_FRAME_BYTES.bytes)),
             )
         }
         return try {
@@ -500,32 +521,30 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
     private inline fun frameSize(
         available: Int,
         byteAt: (Int) -> Int,
-    ): PeekResult {
-        if (available <= 0) return PeekResult.NeedsMoreData
+    ): FrameSize {
+        if (available <= 0) return FrameSize.NeedsMoreData
         val typeBytes = VarIntCodec.lengthFromPrefix(byteAt(0))
-        if (available < typeBytes) return PeekResult.NeedsMoreData
-        if (varIntAt(0, typeBytes, byteAt) == WebTransportWire.WT_BIDI_STREAM_SIGNAL) return PeekResult.Complete(typeBytes)
+        if (available < typeBytes) return FrameSize.NeedsMoreData
+        if (varIntAt(0, typeBytes, byteAt) == WebTransportWire.WT_BIDI_STREAM_SIGNAL) return FrameSize.declared(typeBytes, 0L)
         val head = headSize(available, byteAt)
-        if (head !is PeekResult.Complete) return head
+        val headBytes = head.foldTotal(declared = { it.toInt() }, needsMoreData = { return head }, unframed = { return head })
         if (varIntAt(0, typeBytes, byteAt) == Http3FrameType.DATA) return head
-        val length = varIntAt(typeBytes, head.bytes - typeBytes, byteAt)
-        return if (length > MAX_RECEIVED_FRAME_BYTES - head.bytes) head else PeekResult.Complete(head.bytes + length.toInt())
+        val length = varIntAt(typeBytes, headBytes - typeBytes, byteAt)
+        return if (length > MAX_RECEIVED_FRAME_BYTES - headBytes) head else FrameSize.declared(headBytes, length)
     }
 }
 
 /** What a receive that broke a frame's rule means to HTTP/3. */
 private fun violationOf(failure: QuicFrameFailure): Http3Violation =
     when (failure) {
-        is QuicFrameFailure.Truncated -> Http3Violation.FrameTruncatedAtEnd(failure.heldBytes.toTruncatedCount())
-        is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes.toInt())
+        is QuicFrameFailure.Truncated -> Http3Violation.FrameTruncatedAtEnd(failure.heldBytes)
+        is QuicFrameFailure.Oversized -> Http3Violation.FrameOverReadBound(failure.declaredBytes, failure.capBytes)
         is QuicFrameFailure.Rejected ->
             (failure.rejection as? Http3StreamException)?.violation
                 ?: Http3Violation.MalformedFrame(failure.rejection)
         // HTTP/3's own bounds are within what a stream holds, so BoundOutOfRange is not met here.
         is QuicFrameFailure.Unsized, QuicFrameFailure.Unframed, is QuicFrameFailure.BoundOutOfRange -> Http3Violation.MalformedFrame()
     }
-
-private fun Long.toTruncatedCount(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
 private fun lengthOutOfRange(
     position: Int,

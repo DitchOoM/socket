@@ -2,6 +2,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineStart
@@ -40,7 +41,7 @@ class CancelledSendKeepsPayloadStableTests {
                 fake.send = { _: dynamic, _: Int, _: Int, _: Int, _: String, callback: (Any?) -> Unit -> completeSend = callback }
                 val channel = AddressedNodeDatagramChannel(fake.unsafeCast<DgramSocket>())
 
-                val payload = BufferFactory.Default.allocate(64)
+                val payload = BufferFactory.Default.allocate(64.bytes)
                 repeat(64) { payload.writeByte(1) }
                 payload.resetForRead()
 

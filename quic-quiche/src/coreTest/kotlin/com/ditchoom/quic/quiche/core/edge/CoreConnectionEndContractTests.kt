@@ -2,6 +2,8 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
@@ -192,7 +194,7 @@ class CoreConnectionEndContractTests {
         assertIs<QuicConnect.Connected<QuicConnection>>(connect, "$connect").value
 
     private fun text(content: String): ReadBuffer =
-        BufferFactory.network().allocate(content.length).apply {
+        BufferFactory.network().allocate(content.length.bytes).apply {
             writeString(content)
             resetForRead()
         }

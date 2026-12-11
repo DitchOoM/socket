@@ -1,7 +1,8 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readString
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
@@ -341,7 +342,7 @@ private suspend fun serveRequest(
     receive.markReplaySafe()
     val request = StringBuilder()
     while (!request.contains('\n')) {
-        val read = receive.seam.read { bytes -> request.append(bytes.readString(bytes.remaining(), Charset.UTF8)) }
+        val read = receive.seam.read { bytes -> request.append(bytes.readString(bytes.remaining())) }
         if (read.fold({ false }, { true })) break
     }
     val path =
@@ -381,7 +382,7 @@ private suspend fun sendFile(
     file: File,
 ): StreamWrite {
     val chunk = 64 * 1024
-    val buf = connection.bufferFactory.allocate(chunk)
+    val buf = connection.bufferFactory.allocate(chunk.bytes)
     try {
         var left = file.length()
         if (left == 0L) return send.seam.writeEnd()

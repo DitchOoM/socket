@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Wire
@@ -334,7 +335,7 @@ class Http3PushAndConnectTests {
                             }
                         },
                 )
-            Http3ServerConnection(this, QuicLink(connection, config), config, 0, onRequest = { ran = true }).serve()
+            Http3ServerConnection(this, QuicLink(connection, config), config, 0.bytes, onRequest = { ran = true }).serve()
             assertFalse(connection.closeErrorCode.isCompleted, "a CONNECT is never a connection error")
         }
         return ran to peer

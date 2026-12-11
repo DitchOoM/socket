@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicDatagramDrops
@@ -133,8 +134,8 @@ private fun publicPathOf(path: QuicPathStats): QuicActivePathStats =
         minRtt = path.minRtt,
         maxRtt = path.maxRtt,
         rttVariance = path.rttvar,
-        congestionWindowBytes = path.cwnd,
-        pathMtuBytes = path.pmtu,
+        congestionWindowBytes = path.cwnd.bytes,
+        pathMtuBytes = path.pmtu.bytes,
         deliveryRateBytesPerSecond = path.deliveryRate,
         probeTimeouts = path.totalPtoCount,
         packetsSent = path.sent,

@@ -1,5 +1,6 @@
 package com.ditchoom.trace
 
+import com.ditchoom.buffer.bytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -8,8 +9,8 @@ import kotlin.time.Duration.Companion.nanoseconds
 /** A datagram whose payload was overwritten keeps its time, direction, length and path across the text boundary. */
 class DgramOverwrittenCodecTests {
     private val path = TracePath(4, 443, 0L, 0x7F000001L)
-    private val arrived = TraceEvent.DgramOverwritten(22_000_000_000L.nanoseconds, TraceDirection.In, 1200, path)
-    private val sent = TraceEvent.DgramOverwritten(5L.nanoseconds, TraceDirection.Out, 37, null)
+    private val arrived = TraceEvent.DgramOverwritten(22_000_000_000L.nanoseconds, TraceDirection.In, 1200.bytes, path)
+    private val sent = TraceEvent.DgramOverwritten(5L.nanoseconds, TraceDirection.Out, 37.bytes, null)
 
     @Test
     fun eachDirectionIsALineKindOfItsOwnWithNoPayloadField() {
