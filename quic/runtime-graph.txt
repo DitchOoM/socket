@@ -18,6 +18,16 @@ jvmRuntimeElements network-monitor
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements trace
 jvmRuntimeElements transport
+linuxArm64ApiElements com.ditchoom:buffer-crypto
+linuxArm64ApiElements network-monitor
+linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxArm64ApiElements trace
+linuxArm64ApiElements transport
+linuxX64ApiElements com.ditchoom:buffer-crypto
+linuxX64ApiElements network-monitor
+linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxX64ApiElements trace
+linuxX64ApiElements transport
 macosArm64ApiElements com.ditchoom:buffer-crypto
 macosArm64ApiElements network-monitor
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core

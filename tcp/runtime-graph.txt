@@ -14,6 +14,14 @@ jvmRuntimeElements com.ditchoom:buffer
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements transport
 jvmRuntimeElements transport-loop
+linuxArm64ApiElements com.ditchoom:buffer
+linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxArm64ApiElements transport
+linuxArm64ApiElements transport-loop
+linuxX64ApiElements com.ditchoom:buffer
+linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxX64ApiElements transport
+linuxX64ApiElements transport-loop
 macosArm64ApiElements com.ditchoom:buffer
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements transport

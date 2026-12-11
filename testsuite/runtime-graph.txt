@@ -38,7 +38,7 @@ linuxArm64ApiElements org.jetbrains.kotlin:kotlin-test
 linuxArm64ApiElements org.jetbrains.kotlin:kotlin-test-annotations-common
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-linuxArm64ApiElements quic
+linuxArm64ApiElements quic-quiche
 linuxArm64ApiElements tcp
 linuxArm64ApiElements testkit
 linuxArm64ApiElements udp
@@ -49,7 +49,7 @@ linuxX64ApiElements org.jetbrains.kotlin:kotlin-test
 linuxX64ApiElements org.jetbrains.kotlin:kotlin-test-annotations-common
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
-linuxX64ApiElements quic
+linuxX64ApiElements quic-quiche
 linuxX64ApiElements tcp
 linuxX64ApiElements testkit
 linuxX64ApiElements udp
