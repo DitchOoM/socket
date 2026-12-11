@@ -123,7 +123,7 @@ internal class StreamInbox(
                     when (val answer = met.answer) {
                         is ReadNext.Ended -> InboxEnding.With(answer.end)
                         is ReadNext.Lent, is ReadNext.Held, is ReadNext.Unmet, is ReadNext.DeadlinePassed, is ReadNext.Closed,
-                        is ReadNext.Busy, is ReadNext.Refused,
+                        is ReadNext.Busy, is ReadNext.Refused, is ReadNext.Cancelled,
                         -> InboxEnding.With(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released)))
                     }
         }

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
@@ -6,11 +8,21 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.OpId
-import com.ditchoom.quic.quiche.core.observe.OpKind
 import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.observe.Queue
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonDisposableHandle
+import kotlinx.coroutines.isActive
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.intercepted
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.time.Duration
 
 /**
@@ -29,23 +41,71 @@ internal class ReadLend(
     /** The stream's reader only: the buffer whose frame a receive's block has, or [NotFramed]. */
     private var framed: Any = NotFramed
 
-    /** The read [id] parks, claiming its submit's record first, so the stages the loop records come after it. */
+    /** The reads made so far: each one's number, which its caller's job's cancellation names. */
+    private val epochs = AtomicInt(0)
+
+    /** The read whose caller has not taken its answer yet, or [ReadHold.Idle]. */
+    private val parkedAs = AtomicReference<ReadHold>(ReadHold.Idle)
+
+    /**
+     * The read [id] parks, claiming its submit's record first, so the stages the loop records come after it. The caller's
+     * job is watched while it waits, by a handle the read lets go when it is answered; no object of a cancellable wait is
+     * made.
+     */
     suspend fun parked(
         bound: Duration,
         place: CallerPlace,
         id: OpId,
         want: ReadWant,
-    ): ReadNext =
-        suspendCancellableCoroutine { caller ->
-            connection.ops.submitted(id.of(OpKind.ScopedRead), stream.id) {
-                if (moved(ReadHold.Idle, ReadHold.Waiting(caller, bound, id, want))) {
-                    inbox.scheduled(place)
-                } else {
-                    // The buffer is not the loop's to lend: the read is answered without waiting.
-                    OpPlace.Refused.also { caller.resume(notIdle(want.need)) { _, answer, _ -> answer.freeUntaken() } }
-                }
-            }
+    ): ReadNext = suspendCoroutineUninterceptedOrReturn { raw -> park(raw.intercepted(), raw.context, bound, place, id, want) }
+
+    /** The answer at once when the buffer is not the loop's to lend, else [COROUTINE_SUSPENDED] with the read parked. */
+    @OptIn(InternalCoroutinesApi::class)
+    private fun park(
+        caller: Continuation<ReadNext>,
+        context: CoroutineContext,
+        bound: Duration,
+        place: CallerPlace,
+        id: OpId,
+        want: ReadWant,
+    ): Any {
+        val epoch = epochs.incrementAndFetch()
+        // The watch is made before the read is published, so it is in place whenever an answer lands.
+        val watch = context[Job]?.invokeOnCompletion(onCancelling = true) { _ -> cancelledAt(epoch) } ?: NonDisposableHandle
+        val waiting = ReadHold.Waiting(caller, bound, id, want, epoch, watch)
+        parkedAs.store(waiting)
+        var parked = false
+        connection.ops.submitted(waiting.mark, stream.id) {
+            parked = moved(ReadHold.Idle, waiting)
+            if (parked) inbox.scheduled(place) else OpPlace.Refused
         }
+        if (!parked) {
+            // The buffer is not the loop's to lend: the read is answered without waiting.
+            watch.dispose()
+            return notIdle(want.need)
+        }
+        // Cancelled before the read was published: the watch found nothing to withdraw.
+        if (!context.isActive) cancelledAt(epoch)
+        return COROUTINE_SUSPENDED
+    }
+
+    /**
+     * The caller of the read took [next], from its own thread, and the stage is recorded. A caller whose job was cancelled
+     * as [next] landed throws instead, as a cancellable wait does: [cancelledAfter] gives back what [next] carried.
+     */
+    fun took(next: ReadNext): ReadNext {
+        val read = parkedAs.exchange(ReadHold.Idle)
+        if (read !is ReadHold.Waiting) return next
+        val taken =
+            if (read.caller.context.isActive) {
+                next
+            } else {
+                cancelledAfter(next)
+                ReadNext.Cancelled
+            }
+        connection.ops.took(read.mark, stream.id, taken)
+        return taken
+    }
 
     /**
      * The read's block is done with [lent]. What it left of the stream's own buffer is kept or dropped as [unread]
@@ -91,7 +151,6 @@ internal class ReadLend(
         how: ReadHold,
     ): Landed {
         bytes.shows(from, until)
-        // Without a cancellation handler on the wait, this resume allocates nothing.
         return wake(waiting, how, bytes.answer) { connection.edge.handed.add(stream, inbox) }
     }
 
@@ -140,7 +199,7 @@ internal class ReadLend(
             if (ended(waiting) == AtEnd.Moved) {
                 Landed.Late
             } else {
-                waiting.caller.resume(notIdle(waiting.want.need)) { _, answer, _ -> answer.freeUntaken() }
+                waiting.answered(notIdle(waiting.want.need))
                 Landed.First
             }
         }
@@ -155,7 +214,7 @@ internal class ReadLend(
         connection.ops.woken(waiting.mark, stream.id) {
             if (moved(waiting, to)) {
                 ahead()
-                waiting.caller.resume(next)
+                waiting.answered(next)
                 Landed.First
             } else {
                 Landed.Late

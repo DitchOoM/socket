@@ -37,6 +37,7 @@ import com.ditchoom.quic.read
 import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.read
 import com.ditchoom.transport.receive
 import com.ditchoom.transport.send
 import com.ditchoom.udp.ConnectedDatagramChannel
@@ -86,6 +87,29 @@ class CoreAllocationGates {
                         override suspend fun op() = datagramRoundTrip(channel, payload)
                     },
                 )
+                client.connection.close(QuicError.NoError)
+            }
+        }
+
+    /** The same echo through the public path: `send(bytes)` and the scoped `read` of the reply, which the internal gate above never reaches. */
+    @Test
+    fun aPublicEchoOnOneStream() =
+        recordedBlocking {
+            withCoreEchoServer { server ->
+                val client = connectCore(server.port, factory = BufferFactory.network())
+                val (send, receive) =
+                    client.connection
+                        .public()
+                        .openStream()
+                        .getOrElse { fail("not opened: $it") }
+                val payload = payloadOf(ECHO_PAYLOAD)
+                gate.check(
+                    CoreGate.PublicOneStreamEcho,
+                    object : Rig(ECHOES) {
+                        override suspend fun op() = publicRoundTrip(send, receive, payload)
+                    },
+                )
+                send.finish()
                 client.connection.close(QuicError.NoError)
             }
         }
@@ -266,6 +290,7 @@ internal enum class CoreGate(
     val label: String,
 ) {
     OneStreamEcho("64 B echo on one stream"),
+    PublicOneStreamEcho("64 B echo on one stream, public send and scoped read"),
     DatagramEcho("64 B datagram echo"),
     ValueSend("1 KiB value sent in place"),
     IndexedCopy("1200 B copy of a buffer with neither address nor array"),
@@ -302,6 +327,20 @@ private suspend fun roundTrip(
         val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
         received += resultBytes.remaining()
         resultBytes.freeIfNeeded()
+    }
+}
+
+/** Sends [payload] on [send] and reads its echo on [receive], in place. */
+private suspend fun publicRoundTrip(
+    send: QuicSendStream,
+    receive: QuicReceiveStream,
+    payload: PlatformBuffer,
+) {
+    payload.position(0)
+    send.send(payload).orReturn { fail("not sent: $it") }
+    var received = 0
+    while (received < payload.limit()) {
+        received += receive.read { bytes -> bytes.remaining.also { bytes.skip() } }.getOrElse { fail("the echo ended early: $it") }
     }
 }
 

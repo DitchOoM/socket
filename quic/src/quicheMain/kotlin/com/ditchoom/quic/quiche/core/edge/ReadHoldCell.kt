@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.Queue
 import com.ditchoom.quic.quiche.core.stream.Retry
@@ -66,17 +67,29 @@ internal abstract class ReadHoldCell {
     /** The connection ended while [waiting] parked: moved by [ended], it is answered as a read made after the end. */
     protected abstract fun wokenAtEnd(waiting: ReadHold.Waiting): Landed
 
-    /** The read's caller was cancelled: a waiting read withdraws; one cancelled as bytes landed keeps them for the next. */
-    fun withdrawn() {
-        while (true) {
-            when (val now = hold.load()) {
-                is ReadHold.Waiting -> if (hold.compareAndSet(now, ReadHold.Idle)) return toLoop()
-                is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.LeavingLent, is ReadHold.SpentLent,
-                -> return returned()
-                is ReadHold.Idle, is ReadHold.EndedKept, is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.Left,
-                is ReadHold.Spent,
-                -> return
-            }
+    /**
+     * The job of the caller of the [epoch]th read was cancelled, any thread: when that read still waits it withdraws and
+     * its caller is answered [ReadNext.Cancelled]. A read an answer moved first is the caller's to take, and a later
+     * read, which has an epoch of its own, is never touched.
+     */
+    fun cancelledAt(epoch: Int) {
+        val now = hold.load()
+        if (now !is ReadHold.Waiting || now.epoch != epoch || !hold.compareAndSet(now, ReadHold.Idle)) return
+        toLoop()
+        now.answered(ReadNext.Cancelled)
+    }
+
+    /**
+     * The job of a read's caller was cancelled while [next] was on its way to it: the caller throws and its block never
+     * runs, so bytes lent to it stay in the buffer for the next read, first and in order, and a held buffer is freed.
+     */
+    fun cancelledAfter(next: ReadNext) {
+        when (next) {
+            is ReadNext.Lent -> returned()
+            is ReadNext.Held -> next.bytes.freeIfNeeded()
+            is ReadNext.Ended, is ReadNext.Unmet, is ReadNext.DeadlinePassed, is ReadNext.Closed, is ReadNext.Busy,
+            is ReadNext.Refused, is ReadNext.Cancelled,
+            -> Unit
         }
     }
 

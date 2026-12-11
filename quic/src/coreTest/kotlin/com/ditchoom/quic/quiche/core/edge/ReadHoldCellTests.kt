@@ -85,7 +85,7 @@ class ReadHoldCellTests {
                 hold.blockReturns(take)
                 assertEquals(1, hold.settled.load(), "a last read that took $take of 10 bytes was not settled")
                 assertEquals(0, hold.handedToLoop.load(), "the loop was woken for a read made on a thread that may enter")
-                waiting.caller.cancel()
+                (waiting.caller as CancellableContinuation<*>).cancel()
             }
             Unit
         }

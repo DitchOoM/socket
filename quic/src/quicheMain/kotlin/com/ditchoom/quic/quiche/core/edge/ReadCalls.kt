@@ -8,18 +8,16 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.HeldTake
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.OpEndWhy
-import com.ditchoom.quic.quiche.core.observe.OpKind
 import com.ditchoom.quic.quiche.core.stream.InHand
 import kotlin.time.Duration
 
 /**
- * A read of [stream] through [lend]: parks until the stream has the bytes it [want]s in one piece, its end, or [bound];
- * after the connection's end, what it held for the stream.
+ * A read through [lend]: parks until the stream has the bytes it [want]s in one piece, its end, or [bound]; after the
+ * connection's end, what it held for the stream. It makes no frame of its own: the park is its last call, and the caller
+ * takes the answer ([ReadInbox.took]) after it.
  */
 internal suspend fun CoreConnection.readNext(
     lend: ReadLend,
-    stream: QuicStreamId,
     bound: Duration,
     place: CallerPlace,
     want: ReadWant,
@@ -31,21 +29,7 @@ internal suspend fun CoreConnection.readNext(
         is ReadHold.SpentLent,
         -> return lend.notIdle(want.need)
     }
-    val id = ops.id()
-    val mark = id.of(OpKind.ScopedRead)
-    // No cancellation handler is installed, as one makes every resume allocate: a cancelled caller withdraws here.
-    var came = ReadReturn.Cancelled
-    try {
-        return lend.parked(bound, place, id, want).also {
-            came = ReadReturn.Answered
-            ops.took(mark, stream.id, it)
-        }
-    } finally {
-        when (came) {
-            ReadReturn.Cancelled -> lend.withdrawn().also { ops.ended(mark, stream.id, OpEndWhy.Cancelled) }
-            ReadReturn.Answered -> Unit
-        }
-    }
+    return lend.parked(bound, place, ops.id(), want)
 }
 
 /**

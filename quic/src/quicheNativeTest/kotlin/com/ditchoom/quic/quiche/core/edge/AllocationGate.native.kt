@@ -60,6 +60,7 @@ private sealed interface HeapPin {
 private fun heapPinOf(gate: CoreGate): HeapPin =
     when (gate) {
         CoreGate.OneStreamEcho -> HeapPin.Pinned(103.0)
+        CoreGate.PublicOneStreamEcho -> HeapPin.NotPinned
         CoreGate.DatagramEcho -> HeapPin.Pinned(69.0)
         // The lent write's pin, which a send that joins the open chunk stays under; re-pinned when alpha04 measures it.
         CoreGate.ValueSend -> HeapPin.Pinned(14.0)

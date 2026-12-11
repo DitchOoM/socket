@@ -106,6 +106,7 @@ internal fun OpLog.took(
         is ReadNext.Unmet -> tookEnd(mark, stream, next.end)
         is ReadNext.DeadlinePassed -> ended(mark, stream, OpEndWhy.DeadlinePassed)
         is ReadNext.Closed -> ended(mark, stream, OpEndWhy.StreamClosed)
+        is ReadNext.Cancelled -> ended(mark, stream, OpEndWhy.Cancelled)
         is ReadNext.Busy -> ended(mark, stream, OpEndWhy.Failed)
         is ReadNext.Refused -> ended(mark, stream, whyEnded(next.failure))
     }

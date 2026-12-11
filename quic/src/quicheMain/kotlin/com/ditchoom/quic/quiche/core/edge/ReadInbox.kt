@@ -59,7 +59,10 @@ internal class ReadInbox(
         bound: Duration,
         place: CallerPlace,
         want: ReadWant,
-    ): ReadNext = connection.readNext(buffer.apply { readsAt(place) }, stream, bound, place, want)
+    ): ReadNext = connection.readNext(buffer.apply { readsAt(place) }, bound, place, want)
+
+    /** The caller took [next], which [next] answered: see [ReadLend.took]. */
+    fun took(next: ReadNext): ReadNext = buffer.took(next)
 
     /** The read's block is done with [bytes], which [next] answered, and the next read needs [need]: see [ReadLend.done]. */
     fun done(
