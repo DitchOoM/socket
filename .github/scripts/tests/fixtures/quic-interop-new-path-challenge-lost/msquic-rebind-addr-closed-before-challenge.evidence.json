@@ -1,0 +1,135 @@
+{
+ "connections": [
+  {
+   "bytes_in_flight_at_end": 157,
+   "bytes_in_flight_before_close": 126,
+   "dropped_0rtt_packets": 0,
+   "end_ms": 10384.085,
+   "fin_sent_streams": 1,
+   "first_stream_ack_ms": 313.066,
+   "first_stream_tx_ms": 279.215,
+   "handshake_done_rx_ms": 281.298,
+   "last_rx_ms": 10380.424,
+   "late_probes": 0,
+   "local_closes": [
+    {
+     "code": 0,
+     "space": "transport"
+    }
+   ],
+   "local_initial_max_streams_bidi": 100,
+   "longest_wait_in_flight_ms": 94.55399999999997,
+   "max_stream_copies": 1,
+   "max_streams_bidi_sent": 0,
+   "our_streams_unfinished": 0,
+   "our_unacked_streams": [],
+   "path_challenges_rx": 2,
+   "path_challenges_tx": 0,
+   "path_responses_rx": 0,
+   "path_responses_tx": 2,
+   "peer_bidi_streams_opened": 0,
+   "peer_closes": [],
+   "peer_gave_up_requests": 0,
+   "peer_handshake_timeouts": [],
+   "peer_resets": [],
+   "peer_source_cid_lengths": [
+    9
+   ],
+   "peer_stateless_resets": {
+    "datagrams": 0,
+    "id_seqs": []
+   },
+   "peer_unasked_retirements": 3,
+   "peer_unfinished_streams": 0,
+   "probes_missing_a_space": 0,
+   "pto_expiries_after_last_tx": 0,
+   "qlog": "quiche-client-41d3e611b9cfcd86eab4efe679248249.sqlog",
+   "qlog_end": "whole",
+   "remote_active_connection_id_limit": 4,
+   "remote_disable_active_migration": false,
+   "rx_0rtt_packets": 0,
+   "rx_handshake_acks": 0,
+   "rx_handshake_crypto": 1,
+   "rx_initial_acks": 1,
+   "rx_initial_crypto": 1,
+   "rx_initial_crypto_end": 90,
+   "rx_initial_unlogged": 0,
+   "rx_packets": 9574,
+   "tx_after_last_rx": 2,
+   "tx_crypto": 2,
+   "wire": {
+    "ours_delivered_after_last_rx": 0,
+    "ours_sent": 9553,
+    "ours_sent_after_last_rx": 2,
+    "peer_delivered_after_last_rx": 0,
+    "peer_packets_unread": 0,
+    "peer_sent_after_last_rx": 0,
+    "port": 47390
+   }
+  }
+ ],
+ "exits": {
+  "client": 0
+ },
+ "migrations": [],
+ "peer_backend_unanswered": [],
+ "peer_connections": [],
+ "peer_new_destinations": [
+  {
+   "datagrams": 7501,
+   "first_delivered": true,
+   "last_to": false,
+   "our_bytes": 426800,
+   "peer_bytes": 9147836,
+   "to": "193.167.0.224:59022"
+  },
+  {
+   "datagrams": 7872,
+   "first_delivered": true,
+   "last_to": false,
+   "our_bytes": 454512,
+   "peer_bytes": 9578662,
+   "to": "193.167.0.71:39968"
+  },
+  {
+   "datagrams": 3,
+   "first_delivered": true,
+   "last_to": true,
+   "our_bytes": 510,
+   "peer_bytes": 376,
+   "to": "193.167.0.3:38910"
+  }
+ ],
+ "peer_unanswered_requests": 0,
+ "requests_served": [],
+ "runner": {
+  "download_checks_passed": 4,
+  "unanswered_path_challenge_data": [
+   "a3aaccbd27b80b76"
+  ],
+  "unanswered_path_challenges": 1
+ },
+ "sim_droplist_from_peer": 0,
+ "sim_from_peer": [],
+ "sim_to_peer": [],
+ "sim_to_us": [],
+ "wire_path_frames": {
+  "challenges_reached_us": [
+   "0c1dde339c156bd6",
+   "a3aaccbd27b80b76",
+   "cf76f94c1378b896"
+  ],
+  "our_responses": [
+   "0c1dde339c156bd6",
+   "cf76f94c1378b896"
+  ],
+  "peer_sent_challenges": [
+   "0c1dde339c156bd6",
+   "6c81dfeacad4aea0",
+   "a3aaccbd27b80b76",
+   "b80e9eaaad1d565a",
+   "cf76f94c1378b896",
+   "eedaf4a4db6b9ed2"
+  ]
+ }
+}

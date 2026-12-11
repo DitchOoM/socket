@@ -1188,6 +1188,18 @@ check_kind "an ngtcp2 rebinding our client failed is not the signature" "$tonew"
 check_kind "a delivered ngtcp2 first datagram is not the signature" "$tonew" our-client "$(sed 's/"first_delivered": false/"first_delivered": true/' "$ng")" NotMatched
 expect "ngtcp2 rebind-port expects its first packet unchallenged or its challenge lost" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["ngtcp2"]["rebind-port"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-challenge-to-new-address-lost', 'peer-server-did-not-challenge-new-path-first']"
 
+# Run 48817267116, our client against msquic, rebind-addr: the simulator's last rebinding fell 9 ms before our
+# CONNECTION_CLOSE (the download was done), msquic answered our first packet from the new address with a
+# PATH_CHALLENGE that reached our side 13 ms after our close, and the runner failed the test for that challenge. The
+# client-side capture holds it (so it is not the lost-challenge signature); our client answered both challenges
+# that reached it while open, closed with NO_ERROR and exited 0.
+mq="$lost/msquic-rebind-addr-closed-before-challenge.evidence.json"
+check_kind "a challenge that came after our close, msquic" "$unchallenged" our-client "$(cat "$mq")" Matched
+check_kind "a challenge that reached our side is not lost by the simulator" "$tonew" our-client "$(cat "$mq")" NotMatched
+check_kind "an msquic challenge we received and did not answer is ours" "$unchallenged" our-client "$(sed 's/"path_responses_tx": 2/"path_responses_tx": 1/' "$mq")" NotMatched
+check_kind "an msquic rebinding our client failed is not the signature" "$unchallenged" our-client "$(sed 's/"client": 0/"client": 1/' "$mq")" NotMatched
+expect "msquic rebind-addr also allows the challenge after our close" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["msquic"]["rebind-addr"]["flaky"]["signature"]; print("peer-challenge-never-reached-our-open-connection" in [x["kind"] for x in s["signatures"]])' "$here/../../../test-harness/quic-interop/expectations.json")" "True"
+
 # Run 46805783156, our client against lsquic, our-client-migrating: four moves succeeded; at the fourth, lsquic's
 # PATH_CHALLENGE to our new port (its first datagram there) was lost in the simulator and never repeated, lsquic sent
 # one more datagram there (its PATH_RESPONSE) and kept sending to the old port, and our client idled out.
