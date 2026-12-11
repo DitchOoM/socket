@@ -1,21 +1,19 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.outcome.Outcome
-
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.transport.WriteResult
-import com.ditchoom.transport.Deadline
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.NoApplicationProtocolException
@@ -36,6 +34,7 @@ import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.WriteResult
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.io.OwnedChunks
