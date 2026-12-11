@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -22,7 +23,7 @@ import kotlin.test.assertTrue
  */
 class LinuxOneBoringSslTests {
     private fun buffer(vararg bytes: Int): PlatformBuffer {
-        val out = BufferFactory.Default.allocate(bytes.size)
+        val out = BufferFactory.Default.allocate(bytes.size.bytes)
         bytes.forEach { out.writeByte(it.toByte()) }
         out.resetForRead()
         return out
@@ -31,7 +32,7 @@ class LinuxOneBoringSslTests {
     @Test
     fun quicheBoringSslAndBufferCryptoAgreeOnSha256() {
         val input = buffer('a'.code, 'b'.code, 'c'.code)
-        val viaQuiche = BufferFactory.Default.allocate(SHA256_BYTES)
+        val viaQuiche = BufferFactory.Default.allocate(SHA256_BYTES.bytes)
         sha256Into(input, viaQuiche)
         viaQuiche.resetForRead()
         val viaBufferCrypto = sha256(input, BufferFactory.Default)
@@ -42,7 +43,7 @@ class LinuxOneBoringSslTests {
     @Test
     fun bufferCryptoHkdfMatchesRfc5869AfterQuicheBoringSslGeneratedAKey() {
         BoringSslPeerCertificateBackend.generateKeyPair().use { keyPair ->
-            val signature = BufferFactory.Default.allocate(P256_MAX_SIGNATURE_BYTES)
+            val signature = BufferFactory.Default.allocate(P256_MAX_SIGNATURE_BYTES.bytes)
             keyPair.sign(buffer(1, 2, 3), signature)
             signature.resetForRead()
             assertTrue(signature.remaining() > 0, "quiche's BoringSSL signs")

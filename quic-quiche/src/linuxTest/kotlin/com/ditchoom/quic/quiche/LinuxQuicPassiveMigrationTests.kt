@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.QuicTlsConfig
@@ -107,7 +108,7 @@ class LinuxQuicPassiveMigrationTests : QuicPassiveMigrationTestSuite() {
 
         /** Client → server: forward each datagram to the current upstream, capturing the client source. */
         private suspend fun clientToServerLoop() {
-            val buf = bufferFactory.allocate(MAX_DATAGRAM)
+            val buf = bufferFactory.allocate(MAX_DATAGRAM.bytes)
             try {
                 while (true) {
                     val r = clientChannel.recvFrom(buf)
@@ -125,7 +126,7 @@ class LinuxQuicPassiveMigrationTests : QuicPassiveMigrationTestSuite() {
 
         /** Server → client: forward each datagram from the current upstream back to the client source. */
         private suspend fun serverToClientLoop() {
-            val buf = bufferFactory.allocate(MAX_DATAGRAM)
+            val buf = bufferFactory.allocate(MAX_DATAGRAM.bytes)
             try {
                 while (true) {
                     // -ETIMEDOUT (idle) or -ECANCELED (fd closed by rebind) → re-read the upstream fd.
