@@ -535,9 +535,17 @@
       "rebind-addr": "pass",
       "rebind-port": {
         "flaky": {
-          "why": "peer: the runner fails the test when ngtcp2's first packet to our client's new port carries no PATH_CHALLENGE, a check of the server's own packets; our client downloads every file and exits 0 (run 43687067600; 1 of 12 runs)",
+          "why": "peer: the runner fails the test when ngtcp2's first packet to our client's new port carries no PATH_CHALLENGE, a check of the server's own packets; our client downloads every file and exits 0 (run 43687067600; 1 of 12 runs); or peer and simulator: the simulator dropped ngtcp2's first datagram to the first new port, a PATH_CHALLENGE (on the server-side capture, not ours), ngtcp2 sent 16 challenges, 7 reached us and our client answered all 7, downloaded every file and exited 0, and the runner fails the one that never reached us (run 48805909475)",
           "signature": {
-            "kind": "peer-server-did-not-challenge-new-path-first"
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-server-did-not-challenge-new-path-first"
+              },
+              {
+                "kind": "peer-challenge-to-new-address-lost"
+              }
+            ]
           }
         }
       },
