@@ -2,11 +2,11 @@
 
 package com.ditchoom.quic.trust
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.crypto.secure
 import com.ditchoom.quic.Der
 import com.ditchoom.quic.KeyMaterialPart

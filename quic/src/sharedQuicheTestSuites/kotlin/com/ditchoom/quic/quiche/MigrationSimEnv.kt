@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.writeText
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeText
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy

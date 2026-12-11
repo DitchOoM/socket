@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.core.observe.Published
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

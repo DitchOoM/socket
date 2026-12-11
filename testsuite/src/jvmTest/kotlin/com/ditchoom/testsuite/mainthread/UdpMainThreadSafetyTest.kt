@@ -2,14 +2,13 @@
 
 package com.ditchoom.testsuite.mainthread
 
-import com.ditchoom.buffer.writeString
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.UdpSocket

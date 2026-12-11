@@ -2,10 +2,10 @@
 
 package com.ditchoom.transport.sansio
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Evidence

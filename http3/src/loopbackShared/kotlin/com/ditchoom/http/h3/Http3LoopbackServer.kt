@@ -1,15 +1,14 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.writeText
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.utf8Size
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.quic.Bytes

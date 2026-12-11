@@ -1,11 +1,11 @@
 package com.ditchoom.tcp.nio
 
-import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.JvmTlsHandler

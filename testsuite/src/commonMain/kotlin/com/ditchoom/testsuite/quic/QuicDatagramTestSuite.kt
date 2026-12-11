@@ -1,16 +1,15 @@
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.buffer.writeText
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
@@ -215,7 +214,11 @@ abstract class QuicDatagramTestSuite {
                                 sendZeros(connection, (max + 1.bytes).toIntOrThrow()),
                                 "one byte over the largest",
                             )
-                            assertEquals<DatagramSend>(DatagramSend.Sent, sendZeros(connection, max.toIntOrThrow()), "exactly the largest is sent")
+                            assertEquals<DatagramSend>(
+                                DatagramSend.Sent,
+                                sendZeros(connection, max.toIntOrThrow()),
+                                "exactly the largest is sent",
+                            )
                         }
                     } finally {
                         serving.cancel()

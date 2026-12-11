@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 
 /** Memory made from a connection's factory as [NativeBytes], or how making it failed. */
 internal sealed interface MadeMemory {

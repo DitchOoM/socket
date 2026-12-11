@@ -1,11 +1,11 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.readBytes
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readBytes
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn

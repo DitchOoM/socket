@@ -1,7 +1,7 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.runHttp3Client

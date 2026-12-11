@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.fuzz
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.quic.QUIC_MAX_CONN_ID_LEN

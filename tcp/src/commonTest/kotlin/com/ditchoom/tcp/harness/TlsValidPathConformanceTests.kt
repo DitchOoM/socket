@@ -1,13 +1,12 @@
 package com.ditchoom.tcp.harness
 
-import com.ditchoom.buffer.writeString
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.TlsConfig

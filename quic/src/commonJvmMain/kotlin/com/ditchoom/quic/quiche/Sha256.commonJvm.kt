@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.toNativeData
+import com.ditchoom.buffer.writeBytes
 import java.security.MessageDigest
 
 private const val SHA256_DIGEST_BYTES = 32

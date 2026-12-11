@@ -1,8 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import kotlinx.coroutines.delay

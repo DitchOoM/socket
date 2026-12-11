@@ -113,7 +113,10 @@ class PathCeilingTests {
         assertEquals(DatagramClass.Jumbo, options.datagramsOn(DatagramSize.Probed, PathCeiling.Known(8972)))
         assertEquals(DatagramClass.Standard, options.datagramsOn(DatagramSize.Probed, PathCeiling.Known(1472)))
         assertEquals(DatagramClass.Standard, options.datagramsOn(DatagramSize.Configured, PathCeiling.Known(8972)))
-        assertEquals(DatagramClass.Jumbo, options.copy(maxUdpPayloadSize = 4000.bytes).datagramsOn(DatagramSize.Configured, PathCeiling.Unknown))
+        assertEquals(
+            DatagramClass.Jumbo,
+            options.copy(maxUdpPayloadSize = 4000.bytes).datagramsOn(DatagramSize.Configured, PathCeiling.Unknown),
+        )
     }
 
     @Test

@@ -1,9 +1,9 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.BoundingLengthCodec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException

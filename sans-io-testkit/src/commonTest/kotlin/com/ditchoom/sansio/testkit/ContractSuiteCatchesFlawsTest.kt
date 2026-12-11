@@ -1,9 +1,9 @@
 package com.ditchoom.sansio.testkit
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind

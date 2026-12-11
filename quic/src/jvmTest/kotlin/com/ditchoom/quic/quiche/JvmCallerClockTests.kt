@@ -1,10 +1,9 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.writeString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.network

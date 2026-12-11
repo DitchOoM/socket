@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy

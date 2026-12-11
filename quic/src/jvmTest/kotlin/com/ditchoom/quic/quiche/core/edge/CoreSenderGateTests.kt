@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow

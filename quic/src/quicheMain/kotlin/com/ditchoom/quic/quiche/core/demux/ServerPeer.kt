@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.PathKey

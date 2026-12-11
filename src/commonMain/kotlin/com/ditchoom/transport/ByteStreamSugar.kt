@@ -1,10 +1,10 @@
 package com.ditchoom.transport
 
-import com.ditchoom.buffer.text.readString
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.text.readString
 import com.ditchoom.buffer.text.toReadBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome

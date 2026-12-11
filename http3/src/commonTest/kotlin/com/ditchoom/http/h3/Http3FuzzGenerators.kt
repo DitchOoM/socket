@@ -1,10 +1,10 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
@@ -356,7 +356,12 @@ object Http3FuzzGenerators {
     }
 
     private fun decoderPool() =
-        BufferPool(threadingMode = ThreadingMode.SingleThreaded, maxPoolSize = 8, defaultBufferSize = 256.bytes, factory = BufferFactory.Default)
+        BufferPool(
+            threadingMode = ThreadingMode.SingleThreaded,
+            maxPoolSize = 8,
+            defaultBufferSize = 256.bytes,
+            factory = BufferFactory.Default,
+        )
 
     /** A typed [Http3StreamException] is the expected outcome for malformed input; everything else propagates. */
     private inline fun tolerate(block: () -> Unit) {

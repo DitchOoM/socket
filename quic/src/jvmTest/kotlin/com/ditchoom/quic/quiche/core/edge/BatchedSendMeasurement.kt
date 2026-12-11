@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnection

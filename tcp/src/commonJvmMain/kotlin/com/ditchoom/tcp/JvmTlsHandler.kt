@@ -1,10 +1,10 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.ApplicationProtocol
@@ -44,7 +44,9 @@ internal class JvmTlsHandler(
     /** Where lent reads' plaintext goes ([TlsRecords]): pooled chunks, back in the pool when the read's block is done. */
     private val plaintexts: ReadBufferSource = ReadBufferSource(TransportConfig.Default.withBufferFactory(bufferFactory)),
     /** Room for one read's ciphertext ([TlsRecords]): the transport's read size. */
-    private val ciphertextBytes: Int = TransportConfig.Default.io.readBufferSize.toIntClamped(),
+    private val ciphertextBytes: Int =
+        TransportConfig.Default.io.readBufferSize
+            .toIntClamped(),
     /** Where the sessions are: a reconnect resumes through the context the earlier connection used. */
     private val contexts: TlsClientContexts = TlsClientContexts.Process,
     /** Seam for tests: the engine the handshake drives, given the one built from [config]. */

@@ -1,8 +1,8 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.FieldList
@@ -106,7 +106,11 @@ class StreamAllocationTest {
     @Test
     fun anHttp2StreamedPieceAllocatesNothing() {
         val client =
-            H2Client(H2Settings.Default.withStreamWindow((1 shl 20).bytes).withConnectionWindow((1 shl 20).bytes), Scheme.Http, BufferFactory.managed())
+            H2Client(
+                H2Settings.Default.withStreamWindow((1 shl 20).bytes).withConnectionWindow((1 shl 20).bytes),
+                Scheme.Http,
+                BufferFactory.managed(),
+            )
         val h = MachineHarness(client, VirtualClock(), 1 shl 20, 1 shl 20)
         h.room(1 shl 20)
         h.feed(wire(frameHead(0, 0x4, 0, 0) + frameHead(0, 0x4, 0x1, 0)))

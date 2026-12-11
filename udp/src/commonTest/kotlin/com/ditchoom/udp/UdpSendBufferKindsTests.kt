@@ -1,8 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -10,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest

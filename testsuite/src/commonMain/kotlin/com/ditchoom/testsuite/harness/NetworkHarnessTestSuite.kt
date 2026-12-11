@@ -1,11 +1,11 @@
 package com.ditchoom.testsuite.harness
 
-import com.ditchoom.buffer.writeText
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout

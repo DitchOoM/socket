@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.SendTarget

@@ -43,7 +43,10 @@ class ConnFlightTests {
 
             val path = TracePath(4, 443, 0L, 0x7F000001L)
             assertEquals(
-                listOf(TraceEvent.DgramOut(50.nanoseconds, 3.bytes, path, "c001ff"), TraceEvent.DgramIn(70.nanoseconds, 2.bytes, path, "4002")),
+                listOf(
+                    TraceEvent.DgramOut(50.nanoseconds, 3.bytes, path, "c001ff"),
+                    TraceEvent.DgramIn(70.nanoseconds, 2.bytes, path, "4002"),
+                ),
                 events,
             )
             events.forEach { assertEquals(it, TraceEvent.parse(it.toString())) }

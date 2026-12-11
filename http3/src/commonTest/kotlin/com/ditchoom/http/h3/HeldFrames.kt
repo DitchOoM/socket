@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -10,6 +9,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.transport.ByteStream

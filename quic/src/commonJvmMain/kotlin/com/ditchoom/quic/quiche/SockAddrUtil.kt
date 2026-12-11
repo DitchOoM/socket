@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.writeBytes
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetSocketAddress

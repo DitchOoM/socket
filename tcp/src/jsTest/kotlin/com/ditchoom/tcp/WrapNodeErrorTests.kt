@@ -1,6 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException

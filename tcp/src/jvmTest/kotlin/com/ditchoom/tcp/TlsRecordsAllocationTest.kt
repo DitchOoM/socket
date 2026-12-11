@@ -1,11 +1,11 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.transport.send

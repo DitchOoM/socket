@@ -1,12 +1,8 @@
 package com.ditchoom.transport.io
 
-import com.ditchoom.buffer.copyToByteArray
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.TextPolicy
+import com.ditchoom.buffer.copyToByteArray
 import com.ditchoom.buffer.unwrapFully
 
 /**

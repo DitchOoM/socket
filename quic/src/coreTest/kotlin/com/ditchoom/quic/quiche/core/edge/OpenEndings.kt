@@ -2,11 +2,11 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.writeString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicReceiveStream

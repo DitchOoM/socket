@@ -2,10 +2,10 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.Clock

@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicheApi

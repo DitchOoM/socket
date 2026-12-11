@@ -1,9 +1,9 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readString
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields

@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.quic.fold
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.SocketAddressCodec

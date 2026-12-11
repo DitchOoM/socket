@@ -1,11 +1,10 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.buffer.TextForwarding
-import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.TextForwarding
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.quic.RangeWriter
 import com.ditchoom.quic.quiche.core.observe.CallerSide
@@ -22,10 +21,11 @@ import com.ditchoom.quic.quiche.core.observe.CallerSide
 internal class PastEndWriter(
     private val into: PlatformBuffer,
     private var room: Int,
+    allocate: (Int) -> PlatformBuffer,
 ) : RangeWriter,
     TextForwarding {
     private var at = 0
-    private val stage = TextStage(this)
+    private val stage = TextStage(this, allocate)
     private var reach = 0
 
     /** The bytes the value needs: where the encoder left the position, or the furthest any write reached. */

@@ -2,10 +2,10 @@
 
 package com.ditchoom.transport.io
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Kept

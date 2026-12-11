@@ -1,7 +1,7 @@
 package com.ditchoom.http.h1
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.Method

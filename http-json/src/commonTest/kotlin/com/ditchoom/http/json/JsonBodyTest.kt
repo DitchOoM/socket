@@ -1,8 +1,8 @@
 package com.ditchoom.http.json
 
-import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.toReadBuffer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json

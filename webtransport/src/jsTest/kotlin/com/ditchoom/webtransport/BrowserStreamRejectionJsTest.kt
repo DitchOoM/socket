@@ -1,6 +1,5 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.Outcome

@@ -1,10 +1,10 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig

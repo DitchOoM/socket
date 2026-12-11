@@ -1,8 +1,8 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.io.GatherSink

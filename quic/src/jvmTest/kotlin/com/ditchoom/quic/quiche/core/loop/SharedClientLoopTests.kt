@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network

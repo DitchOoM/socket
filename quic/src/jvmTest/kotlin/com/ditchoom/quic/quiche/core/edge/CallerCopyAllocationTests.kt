@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -224,7 +224,9 @@ class CallerCopyAllocationTests {
 
         /** Credit for every byte from the start: a held client owes no MAX_DATA or MAX_STREAM_DATA. */
         val creditedClientOptions =
-            acceptingClientOptions.copy(flowControl = FlowControl(initialMaxData = ALL_BYTES.bytes, initialMaxStreamDataBidiRemote = ALL_BYTES.bytes))
+            acceptingClientOptions.copy(
+                flowControl = FlowControl(initialMaxData = ALL_BYTES.bytes, initialMaxStreamDataBidiRemote = ALL_BYTES.bytes),
+            )
 
         /** Twice the loop's own slots: past them every copy takes a slot made on use. */
         const val WANTED_COPIES = 2L * LoopMemory.COPY_SLOTS

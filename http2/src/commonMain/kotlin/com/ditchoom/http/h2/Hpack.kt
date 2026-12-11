@@ -1,9 +1,9 @@
 package com.ditchoom.http.h2
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HeadLimits

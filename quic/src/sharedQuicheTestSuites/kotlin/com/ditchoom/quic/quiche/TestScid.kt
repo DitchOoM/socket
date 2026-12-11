@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import kotlin.random.Random
 

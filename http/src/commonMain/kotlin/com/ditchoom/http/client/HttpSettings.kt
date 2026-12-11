@@ -1,7 +1,7 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.SyntaxKind

@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.MAX_CERT_CAPACITY

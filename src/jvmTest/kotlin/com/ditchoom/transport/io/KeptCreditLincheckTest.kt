@@ -2,8 +2,8 @@
 
 package com.ditchoom.transport.io
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi

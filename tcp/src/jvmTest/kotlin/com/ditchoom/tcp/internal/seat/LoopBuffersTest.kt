@@ -1,8 +1,8 @@
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import java.lang.management.ManagementFactory
 import kotlin.concurrent.thread
 import kotlin.test.Test

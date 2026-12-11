@@ -1,8 +1,8 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameSize
@@ -245,15 +245,17 @@ public object QpackEncoderInstructionEncoder : Encoder<QpackEncoderInstruction> 
         context: EncodeContext,
     ): WireSize =
         WireSize.exact(
-            (when (value) {
-                is QpackEncoderInstruction.SetCapacity -> QpackPrefixedInteger.encodedLength(value.capacity, prefixBits = 5)
-                is QpackEncoderInstruction.InsertWithNameRef ->
-                    QpackPrefixedInteger.encodedLength(value.nameIndex, prefixBits = 6) +
-                        QpackStringLiteral.size(value.value, prefixBits = 7)
-                is QpackEncoderInstruction.InsertWithLiteralName ->
-                    QpackStringLiteral.size(value.name, prefixBits = 5) + QpackStringLiteral.size(value.value, prefixBits = 7)
-                is QpackEncoderInstruction.Duplicate -> QpackPrefixedInteger.encodedLength(value.index, prefixBits = 5)
-            }).bytes,
+            (
+                when (value) {
+                    is QpackEncoderInstruction.SetCapacity -> QpackPrefixedInteger.encodedLength(value.capacity, prefixBits = 5)
+                    is QpackEncoderInstruction.InsertWithNameRef ->
+                        QpackPrefixedInteger.encodedLength(value.nameIndex, prefixBits = 6) +
+                            QpackStringLiteral.size(value.value, prefixBits = 7)
+                    is QpackEncoderInstruction.InsertWithLiteralName ->
+                        QpackStringLiteral.size(value.name, prefixBits = 5) + QpackStringLiteral.size(value.value, prefixBits = 7)
+                    is QpackEncoderInstruction.Duplicate -> QpackPrefixedInteger.encodedLength(value.index, prefixBits = 5)
+                }
+            ).bytes,
         )
 }
 
@@ -271,11 +273,13 @@ public object QpackDecoderInstructionEncoder : Encoder<QpackDecoderInstruction> 
         context: EncodeContext,
     ): WireSize =
         WireSize.exact(
-            (when (value) {
-                is QpackDecoderInstruction.SectionAck -> QpackPrefixedInteger.encodedLength(value.streamId.id, prefixBits = 7)
-                is QpackDecoderInstruction.StreamCancellation -> QpackPrefixedInteger.encodedLength(value.streamId.id, prefixBits = 6)
-                is QpackDecoderInstruction.InsertCountIncrement ->
-                    QpackPrefixedInteger.encodedLength(value.increment.value, prefixBits = 6)
-            }).bytes,
+            (
+                when (value) {
+                    is QpackDecoderInstruction.SectionAck -> QpackPrefixedInteger.encodedLength(value.streamId.id, prefixBits = 7)
+                    is QpackDecoderInstruction.StreamCancellation -> QpackPrefixedInteger.encodedLength(value.streamId.id, prefixBits = 6)
+                    is QpackDecoderInstruction.InsertCountIncrement ->
+                        QpackPrefixedInteger.encodedLength(value.increment.value, prefixBits = 6)
+                }
+            ).bytes,
         )
 }

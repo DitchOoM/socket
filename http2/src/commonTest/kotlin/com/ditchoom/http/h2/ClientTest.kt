@@ -1,7 +1,7 @@
 package com.ditchoom.http.h2
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.Method

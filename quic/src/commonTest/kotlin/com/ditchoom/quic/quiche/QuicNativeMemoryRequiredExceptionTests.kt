@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.QuicNativeMemoryRequiredException
 import com.ditchoom.quic.QuicWriteTarget

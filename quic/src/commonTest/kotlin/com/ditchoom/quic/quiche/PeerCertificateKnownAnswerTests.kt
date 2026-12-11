@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toHexString
 import com.ditchoom.quic.KeyMaterialPart
 import com.ditchoom.quic.P256KeyPair

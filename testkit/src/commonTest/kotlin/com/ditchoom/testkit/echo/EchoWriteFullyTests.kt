@@ -1,8 +1,5 @@
 package com.ditchoom.testkit.echo
 
-import com.ditchoom.buffer.writeString
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer

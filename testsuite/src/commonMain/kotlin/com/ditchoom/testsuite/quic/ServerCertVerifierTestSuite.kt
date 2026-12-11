@@ -2,9 +2,9 @@
 
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout

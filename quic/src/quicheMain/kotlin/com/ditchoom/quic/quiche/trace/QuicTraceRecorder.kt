@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.trace
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState

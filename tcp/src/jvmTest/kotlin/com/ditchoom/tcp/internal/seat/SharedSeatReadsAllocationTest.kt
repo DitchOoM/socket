@@ -25,7 +25,9 @@ class SharedSeatReadsAllocationTest {
     }
 
     private fun bytesPerRound(source: ReadBufferSource): Long {
-        val size = TransportConfig.Default.io.readBufferSize.toIntClamped()
+        val size =
+            TransportConfig.Default.io.readBufferSize
+                .toIntClamped()
         val id = Thread.currentThread().threadId()
         repeat(WARM_UP) { round(source, size) }
         return List(ROUNDS) {

@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trust.PeerCertificateChain
@@ -182,7 +182,9 @@ private suspend fun readChain(
                 len > capacity -> {
                     der.freeNativeMemory()
                     if (len > MAX_CERT_CAPACITY) {
-                        throw ServerCertificateRejectedException(ServerCertificateRejection.CertificateTooLarge(len.bytes, MAX_CERT_CAPACITY.bytes))
+                        throw ServerCertificateRejectedException(
+                            ServerCertificateRejection.CertificateTooLarge(len.bytes, MAX_CERT_CAPACITY.bytes),
+                        )
                     }
                     capacity = len
                 }

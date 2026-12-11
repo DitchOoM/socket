@@ -1,17 +1,17 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.readBytes
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 
 /**
@@ -220,22 +220,24 @@ object HandwrittenHttp3FrameCodec : Codec<Http3Frame>, FrameDetector {
         context: EncodeContext,
     ): WireSize =
         WireSize.exact(
-            (when (value) {
-                is Http3Frame.Data -> frameSize(Http3FrameType.DATA, value.payload.remaining())
-                is Http3Frame.Headers -> frameSize(Http3FrameType.HEADERS, value.encodedFieldSection.remaining())
-                is Http3Frame.Unknown -> frameSize(value.type, value.payload.remaining())
-                is Http3Frame.GoAway -> singleVarIntFrameSize(Http3FrameType.GOAWAY, value.id)
-                is Http3Frame.MaxPushId -> singleVarIntFrameSize(Http3FrameType.MAX_PUSH_ID, value.pushId)
-                is Http3Frame.CancelPush -> singleVarIntFrameSize(Http3FrameType.CANCEL_PUSH, value.pushId)
-                is Http3Frame.PushPromise -> {
-                    val body = VarIntCodec.encodedLength(value.pushId) + value.encodedFieldSection.remaining()
-                    VarIntCodec.encodedLength(Http3FrameType.PUSH_PROMISE) + VarIntCodec.encodedLength(body.toLong()) + body
+            (
+                when (value) {
+                    is Http3Frame.Data -> frameSize(Http3FrameType.DATA, value.payload.remaining())
+                    is Http3Frame.Headers -> frameSize(Http3FrameType.HEADERS, value.encodedFieldSection.remaining())
+                    is Http3Frame.Unknown -> frameSize(value.type, value.payload.remaining())
+                    is Http3Frame.GoAway -> singleVarIntFrameSize(Http3FrameType.GOAWAY, value.id)
+                    is Http3Frame.MaxPushId -> singleVarIntFrameSize(Http3FrameType.MAX_PUSH_ID, value.pushId)
+                    is Http3Frame.CancelPush -> singleVarIntFrameSize(Http3FrameType.CANCEL_PUSH, value.pushId)
+                    is Http3Frame.PushPromise -> {
+                        val body = VarIntCodec.encodedLength(value.pushId) + value.encodedFieldSection.remaining()
+                        VarIntCodec.encodedLength(Http3FrameType.PUSH_PROMISE) + VarIntCodec.encodedLength(body.toLong()) + body
+                    }
+                    is Http3Frame.Settings -> {
+                        val body = settingsBodyLength(value.entries)
+                        VarIntCodec.encodedLength(Http3FrameType.SETTINGS) + VarIntCodec.encodedLength(body.toLong()) + body
+                    }
                 }
-                is Http3Frame.Settings -> {
-                    val body = settingsBodyLength(value.entries)
-                    VarIntCodec.encodedLength(Http3FrameType.SETTINGS) + VarIntCodec.encodedLength(body.toLong()) + body
-                }
-            }).bytes,
+            ).bytes,
         )
 
     private fun frameSize(

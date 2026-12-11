@@ -1,7 +1,7 @@
 package com.ditchoom.quic.tuning
 
-import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.MiB
 
 /** Flow control limits for a QUIC connection. */
 data class FlowControl(

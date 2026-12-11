@@ -2,8 +2,8 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.CoroutineStart

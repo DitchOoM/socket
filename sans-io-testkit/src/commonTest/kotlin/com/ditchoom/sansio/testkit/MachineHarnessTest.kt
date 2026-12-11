@@ -1,8 +1,8 @@
 package com.ditchoom.sansio.testkit
 
-import com.ditchoom.buffer.writeString
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.buffer.writeString
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Machine

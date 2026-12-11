@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.ditchoom.buffer.Charset
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect

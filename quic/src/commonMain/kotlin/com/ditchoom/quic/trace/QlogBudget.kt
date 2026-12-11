@@ -1,7 +1,7 @@
 package com.ditchoom.quic.trace
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import kotlin.time.Duration
 
 /**
@@ -38,7 +38,13 @@ class QlogBudget private constructor(
         if (availableBytes >= directoryBytes) {
             this
         } else {
-            clamped(segmentBytes.inWholeBytes, connectionSegments, availableBytes.inWholeBytes, directoryConnections, QlogBudgetOrigin.Fitted(origin, availableBytes))
+            clamped(
+                segmentBytes.inWholeBytes,
+                connectionSegments,
+                availableBytes.inWholeBytes,
+                directoryConnections,
+                QlogBudgetOrigin.Fitted(origin, availableBytes),
+            )
         }
 
     override fun toString(): String = line
@@ -109,7 +115,13 @@ class QlogBudget private constructor(
             directoryBytes: ByteCount,
             directoryConnections: Int,
         ): QlogBudget =
-            clamped(segmentBytes.inWholeBytes, connectionSegments, directoryBytes.inWholeBytes, directoryConnections, QlogBudgetOrigin.Explicit)
+            clamped(
+                segmentBytes.inWholeBytes,
+                connectionSegments,
+                directoryBytes.inWholeBytes,
+                directoryConnections,
+                QlogBudgetOrigin.Explicit,
+            )
 
         private fun clamped(
             segmentBytes: Long,

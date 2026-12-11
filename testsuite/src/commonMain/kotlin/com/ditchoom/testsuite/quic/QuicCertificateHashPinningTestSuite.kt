@@ -2,8 +2,8 @@
 
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.IdleTimeout

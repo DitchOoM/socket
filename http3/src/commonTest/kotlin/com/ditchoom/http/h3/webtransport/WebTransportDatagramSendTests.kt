@@ -1,10 +1,10 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.http.h3.ConnectStreamPeer
@@ -99,7 +99,11 @@ class WebTransportDatagramSendTests {
         val send = demux.registerQueued(session(0))
         assertSame(MaxPayload.Unknown, send.maxPayload())
         datagrams.nextSend = NeverThis.TooLarge(1200.bytes, 1100.bytes)
-        assertEquals(WebTransportNeverThis.TooLarge(1199.bytes, 1099.bytes), send.send(payload(1)), "the datagram's room less the one-byte id")
+        assertEquals(
+            WebTransportNeverThis.TooLarge(1199.bytes, 1099.bytes),
+            send.send(payload(1)),
+            "the datagram's room less the one-byte id",
+        )
         assertEquals(MaxPayload.Known(1099.bytes), send.maxPayload())
         datagrams.nextSend = NeverThis.TooLarge(1200.bytes, 1000.bytes) // the path MTU moved
         send.send(payload(1))

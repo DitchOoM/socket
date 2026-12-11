@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream

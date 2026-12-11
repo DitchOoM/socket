@@ -1,9 +1,8 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.writeString
-import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection

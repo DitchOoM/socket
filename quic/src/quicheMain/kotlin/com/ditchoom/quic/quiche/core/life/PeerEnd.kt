@@ -1,9 +1,8 @@
 package com.ditchoom.quic.quiche.core.life
 
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
 import com.ditchoom.quic.quiche.QuichePeerClose
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes

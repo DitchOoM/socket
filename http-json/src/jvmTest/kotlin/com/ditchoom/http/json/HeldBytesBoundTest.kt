@@ -1,7 +1,7 @@
 package com.ditchoom.http.json
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
 import com.ditchoom.http.client.Authority
@@ -48,7 +48,10 @@ class HeldBytesBoundTest {
             assertTrue(stalled > 4 * SLACK, "with 64 MiB held the server is not held back at a small bound: $stalled")
         }
 
-    private val tuned = TransportConfig.Default.withIo(IoTuning.Default.withReceiveBuffer(KERNEL_BUFFER.bytes).withReadBufferSize((16 * 1024).bytes))
+    private val tuned =
+        TransportConfig.Default.withIo(
+            IoTuning.Default.withReceiveBuffer(KERNEL_BUFFER.bytes).withReadBufferSize((16 * 1024).bytes),
+        )
 
     /** How far a server writing [SIZE] bytes got while the handler sat on its first piece; then the rest is read. */
     private suspend fun CoroutineScope.stalledAt(config: TransportConfig): Long {

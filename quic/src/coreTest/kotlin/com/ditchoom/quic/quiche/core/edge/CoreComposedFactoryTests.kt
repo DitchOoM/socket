@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.CountingBufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.counting
 import com.ditchoom.buffer.withSizeLimit
 import com.ditchoom.quic.QuicError

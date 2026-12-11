@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.ReadChunk
 import com.ditchoom.quic.quiche.core.stream.StreamIo

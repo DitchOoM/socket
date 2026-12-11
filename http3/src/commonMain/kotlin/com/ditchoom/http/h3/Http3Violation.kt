@@ -1,7 +1,7 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferUnderflowException
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.MalformedTextException
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.http.InternalHttpApi

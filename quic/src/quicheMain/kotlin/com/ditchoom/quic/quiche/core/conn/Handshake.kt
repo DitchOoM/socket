@@ -1,8 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.readString
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.PtoCeiling

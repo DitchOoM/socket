@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.conn.SessionScratch
 import com.ditchoom.quic.quiche.core.observe.LoopEnd

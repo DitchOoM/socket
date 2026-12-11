@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioRefusal
@@ -50,7 +50,11 @@ class CoreOptionRefusalTests {
     /** The threads the application's trace factory ran on. */
     private val factoryThreads = CopyOnWriteArrayList<Thread>()
 
-    private val budgeted = QlogTarget.Budgeted(QlogDirectory("/qlog", QlogBudget.of((1L shl 20).bytes, 2, (1L shl 26).bytes, 4)) { }, "conn")
+    private val budgeted =
+        QlogTarget.Budgeted(
+            QlogDirectory("/qlog", QlogBudget.of((1L shl 20).bytes, 2, (1L shl 26).bytes, 4)) { },
+            "conn",
+        )
 
     private fun tracing(
         target: QlogTarget = QlogTarget.Off,

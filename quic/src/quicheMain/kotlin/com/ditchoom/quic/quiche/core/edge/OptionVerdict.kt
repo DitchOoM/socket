@@ -167,7 +167,10 @@ internal const val MIN_UDP_PAYLOAD = 1200
 /** A payload within [MIN_UDP_PAYLOAD] and the [MAX_DATAGRAM] the core's receive buffers hold; outside it, a refusal. */
 private fun payloadVerdict(maxUdpPayloadSize: ByteCount): OptionVerdict =
     when {
-        maxUdpPayloadSize < MIN_UDP_PAYLOAD.bytes -> refused(QuicRefusal.Option.MaxUdpPayload.TooSmall(maxUdpPayloadSize, MIN_UDP_PAYLOAD.bytes))
+        maxUdpPayloadSize < MIN_UDP_PAYLOAD.bytes ->
+            refused(
+                QuicRefusal.Option.MaxUdpPayload.TooSmall(maxUdpPayloadSize, MIN_UDP_PAYLOAD.bytes),
+            )
         maxUdpPayloadSize > MAX_DATAGRAM.bytes -> refused(QuicRefusal.Option.MaxUdpPayload.TooLarge(maxUdpPayloadSize, MAX_DATAGRAM.bytes))
         else -> OptionVerdict.Honoured
     }

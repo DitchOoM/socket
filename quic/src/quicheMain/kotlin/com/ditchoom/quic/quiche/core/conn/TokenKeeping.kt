@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.AddressTokenMemory
 import com.ditchoom.quic.quiche.QUICHE_ERR_INVALID_STATE

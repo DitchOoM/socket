@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey

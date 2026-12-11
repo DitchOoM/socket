@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream

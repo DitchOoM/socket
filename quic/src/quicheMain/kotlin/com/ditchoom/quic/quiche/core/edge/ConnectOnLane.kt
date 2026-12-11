@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.use
 import com.ditchoom.network.networkId
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
@@ -94,7 +94,11 @@ internal suspend fun OnSetupLane.connectOnLane(
             when (val placed = set.place(factory, api)) {
                 is Placement.Placed -> placed.running
                 is Placement.SetClosed -> raise(Raised.LoopsClosed(LoopEnd.Closed), QuicCloseCircumstance.HandshakeFailed)
-                is Placement.NotJdkMemory -> raise(Raised.FactoryNotNative(factory.allocate(1.bytes)), QuicCloseCircumstance.HandshakeFailed)
+                is Placement.NotJdkMemory ->
+                    raise(
+                        Raised.FactoryNotNative(factory.allocate(1.bytes)),
+                        QuicCloseCircumstance.HandshakeFailed,
+                    )
                 is Placement.PollerRefused ->
                     raise(
                         Raised.SocketRefused(NativeSocketRefusal(placed.refusal)),

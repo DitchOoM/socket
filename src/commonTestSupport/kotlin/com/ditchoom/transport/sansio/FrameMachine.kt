@@ -2,12 +2,12 @@
 
 package com.ditchoom.transport.sansio
 
-import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.ExperimentalSansIoApi

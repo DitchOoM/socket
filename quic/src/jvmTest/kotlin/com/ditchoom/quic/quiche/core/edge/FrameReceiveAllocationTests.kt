@@ -1,14 +1,14 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
@@ -81,7 +81,13 @@ private object TickCodec : Codec<Tick>, FrameDetector {
         stream: StreamProcessor,
         baseOffset: Int,
     ): FrameSize =
-        if (stream.available() < baseOffset + HEADER) FrameSize.NeedsMoreData else FrameSize.declared(0, (HEADER + stream.peekInt(baseOffset)).toLong())
+        if (stream.available() <
+            baseOffset + HEADER
+        ) {
+            FrameSize.NeedsMoreData
+        } else {
+            FrameSize.declared(0, (HEADER + stream.peekInt(baseOffset)).toLong())
+        }
 }
 
 /**

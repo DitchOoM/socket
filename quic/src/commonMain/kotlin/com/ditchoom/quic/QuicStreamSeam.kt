@@ -1,10 +1,9 @@
 package com.ditchoom.quic
 
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
@@ -221,7 +220,15 @@ value class ReadAtLeast private constructor(
 
         /** [bytes] of them, held to one at least and [MAX_BYTES] at most. */
         fun of(bytes: ByteCount): ReadAtLeast =
-            ReadAtLeast(if (bytes < ONE) ONE else if (bytes > MAX_BYTES) MAX_BYTES else bytes)
+            ReadAtLeast(
+                if (bytes < ONE) {
+                    ONE
+                } else if (bytes > MAX_BYTES) {
+                    MAX_BYTES
+                } else {
+                    bytes
+                },
+            )
 
         private val ONE: ByteCount = 1.bytes
 

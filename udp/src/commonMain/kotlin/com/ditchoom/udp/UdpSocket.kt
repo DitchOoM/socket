@@ -1,7 +1,7 @@
 package com.ditchoom.udp
 
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.crypto.secure
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -151,7 +151,11 @@ internal fun QuicheApi.applySessionTicketKeys(
         is QuicSessionTicketKeys.Shared -> {
             val material = keys.material()
             // A secure buffer wipes its whole backing on free, so the key does not linger in a pooled buffer.
-            val native = bufferFactory.secure(maxAllocationBytes = QuicSessionTicketKeys.Shared.KEY_BYTES.bytes).allocate(material.remaining().bytes)
+            val native =
+                bufferFactory
+                    .secure(
+                        maxAllocationBytes = QuicSessionTicketKeys.Shared.KEY_BYTES.bytes,
+                    ).allocate(material.remaining().bytes)
             try {
                 native.write(material)
                 native.resetForRead()

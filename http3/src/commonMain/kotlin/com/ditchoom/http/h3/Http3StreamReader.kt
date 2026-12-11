@@ -1,16 +1,15 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.readBytes
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.Http3FrameCodec
 import com.ditchoom.http.h3.webtransport.WebTransportWire
@@ -61,7 +60,15 @@ internal class Http3StreamReader(
                         when (val from = source) {
                             is Source.Drained -> startIn(from)
                             Source.Stream -> {
-                                val got = stream.reading { stream.receiveNext(FrameStarts, FrameStarts, MAX_RECEIVED_FRAME_BYTES.bytes, timeout) }
+                                val got =
+                                    stream.reading {
+                                        stream.receiveNext(
+                                            FrameStarts,
+                                            FrameStarts,
+                                            MAX_RECEIVED_FRAME_BYTES.bytes,
+                                            timeout,
+                                        )
+                                    }
                                 when (got) {
                                     ScopedRead.End.PeerFinished -> {
                                         over = Over.Finished
@@ -533,7 +540,6 @@ private fun violationOf(failure: QuicFrameFailure): Http3Violation =
         // HTTP/3's own bounds are within what a stream holds, so BoundOutOfRange is not met here.
         is QuicFrameFailure.Unsized, QuicFrameFailure.Unframed, is QuicFrameFailure.BoundOutOfRange -> Http3Violation.MalformedFrame()
     }
-
 
 private fun lengthOutOfRange(
     position: Int,

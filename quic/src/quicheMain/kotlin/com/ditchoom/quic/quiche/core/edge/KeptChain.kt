@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.MAX_CERT_CAPACITY
 import com.ditchoom.quic.quiche.MAX_CHAIN_LENGTH

@@ -1,8 +1,8 @@
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig

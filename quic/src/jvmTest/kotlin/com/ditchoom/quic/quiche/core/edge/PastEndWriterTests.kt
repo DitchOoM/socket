@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.writeString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.udp.PastEndWriter
 import kotlin.test.Test
@@ -15,7 +15,7 @@ class PastEndWriterTests {
     @Test
     fun aValueWithinTheRoomIsKeptAndABackPatchLands() {
         val into = BufferFactory.network().allocate(ROOM.bytes)
-        val writer = PastEndWriter(into, ROOM)
+        val writer = PastEndWriter(into, ROOM) { BufferFactory.Default.allocate(it.bytes) }
         Framed.encode(writer, "héllo", com.ditchoom.buffer.codec.EncodeContext.Empty)
         assertEquals(8, writer.needed())
         writer.flip()
@@ -25,7 +25,7 @@ class PastEndWriterTests {
     @Test
     fun writesPastTheRoomAreCountedAndKeepNothingPastIt() {
         val into = BufferFactory.network().allocate(ROOM.bytes)
-        val writer = PastEndWriter(into, ROOM)
+        val writer = PastEndWriter(into, ROOM) { BufferFactory.Default.allocate(it.bytes) }
         repeat(ROOM - 1) { writer.writeByte(1) }
         writer.writeInt(7)
         writer.writeLong(9)
@@ -38,7 +38,7 @@ class PastEndWriterTests {
 
     @Test
     fun aValueEndsWhereTheEncoderLeftItOrWhereItsFurthestWriteReached() {
-        val writer = PastEndWriter(BufferFactory.network().allocate(ROOM.bytes), ROOM)
+        val writer = PastEndWriter(BufferFactory.network().allocate(ROOM.bytes), ROOM) { BufferFactory.Default.allocate(it.bytes) }
         writer.position(ROOM + 3)
         assertEquals(ROOM + 3, writer.needed(), "a skip past the room")
         writer.writeByte(1)

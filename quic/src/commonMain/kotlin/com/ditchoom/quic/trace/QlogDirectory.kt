@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.trace
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -185,7 +185,9 @@ class QlogDirectory(
             for (file in files) {
                 when (val parsed = parse(file.path)) {
                     ParsedName.NotARecord -> Unit
-                    is ParsedName.Segment -> byName.getOrPut(parsed.name) { mutableListOf() } += Part(parsed.segment, file.bytes.inWholeBytes, order++)
+                    is ParsedName.Segment ->
+                        byName.getOrPut(parsed.name) { mutableListOf() } +=
+                            Part(parsed.segment, file.bytes.inWholeBytes, order++)
                 }
             }
             val inherited =
@@ -550,7 +552,9 @@ sealed interface QlogEvent {
         val pressure: QlogPressure,
     ) : QlogEvent {
         override val line: String
-            get() = "QLOG-EVICTED conn=$connection files=${files.size} bytes=${files.sumOf { it.bytes.inWholeBytes }} closed=$closed pressure=$pressure"
+            get() = "QLOG-EVICTED conn=$connection files=${files.size} bytes=${files.sumOf {
+                it.bytes.inWholeBytes
+            }} closed=$closed pressure=$pressure"
     }
 
     /** [connection] got no record. */

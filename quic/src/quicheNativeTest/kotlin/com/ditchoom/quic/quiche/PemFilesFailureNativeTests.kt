@@ -2,12 +2,11 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.writeString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.writeString
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.cinterop.toKString
 import platform.posix.getenv

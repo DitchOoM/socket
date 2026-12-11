@@ -2,16 +2,16 @@
 
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
@@ -56,7 +56,11 @@ open class ScopedIoAllocationTest {
                 server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
                 val channel = SocketChannel.open(server.localAddress)
                 // Not the default factory itself, whose shared pool's buffers would take a whole round in one read.
-                val config = TransportConfig.Default.withBufferFactory(OwnFactory).withIo(IoTuning.Default.withReadBufferSize(MESSAGE.bytes))
+                val config =
+                    TransportConfig.Default
+                        .withBufferFactory(
+                            OwnFactory,
+                        ).withIo(IoTuning.Default.withReadBufferSize(MESSAGE.bytes))
                 val link = SeatServerToClientSocket(channel, config)
                 if (observed) (link.scopedReads as LinkReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
                 try {

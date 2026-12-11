@@ -1,7 +1,7 @@
 package com.ditchoom.quic
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.trace.QuicTraceCapture

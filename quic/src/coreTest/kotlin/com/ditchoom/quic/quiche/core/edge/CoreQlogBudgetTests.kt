@@ -39,7 +39,12 @@ class CoreQlogBudgetTests {
             val dir = scratchDirectory("core-qlog-budget")
             val reported = AtomicReference(emptyList<QlogEvent>())
             val budget =
-                QlogBudget.of(SEGMENT_BYTES.bytes, connectionSegments = 3, directoryBytes = (1024L * SEGMENT_BYTES).bytes, directoryConnections = 8)
+                QlogBudget.of(
+                    SEGMENT_BYTES.bytes,
+                    connectionSegments = 3,
+                    directoryBytes = (1024L * SEGMENT_BYTES).bytes,
+                    directoryConnections = 8,
+                )
             val directory =
                 QlogDirectory(dir, budget) { event ->
                     while (true) {
@@ -92,7 +97,14 @@ class CoreQlogBudgetTests {
                 )
             }
             val retained = directory.retained().single { it.name == "conn-0001" }.files
-            assertEquals(sizes.values.map { it.inWholeBytes }.sum(), retained.map { it.bytes.inWholeBytes }.sum(), "the directory's accounts disagree with the disk.\n$dump")
+            assertEquals(
+                sizes.values
+                    .map {
+                        it.inWholeBytes
+                    }.sum(),
+                retained.map { it.bytes.inWholeBytes }.sum(),
+                "the directory's accounts disagree with the disk.\n$dump",
+            )
         }
 
     /** The file name after the path's last separator: `/`, or `\` where Windows lists the directory. */

@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.network
@@ -149,6 +149,8 @@ class CoreClosePointTests {
         const val WINDOW = 256L * 1024
         val LIMIT = 10.seconds
         val OPTIONS =
-            coreTestOptions.copy(flowControl = FlowControl(initialMaxStreamDataBidiLocal = WINDOW.bytes, initialMaxStreamDataBidiRemote = WINDOW.bytes))
+            coreTestOptions.copy(
+                flowControl = FlowControl(initialMaxStreamDataBidiLocal = WINDOW.bytes, initialMaxStreamDataBidiRemote = WINDOW.bytes),
+            )
     }
 }

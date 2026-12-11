@@ -1,9 +1,9 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.quic.NeverThis
@@ -99,6 +99,5 @@ internal class ValueSend(
     private fun <T> tooLarge(
         value: T,
         encoder: Encoder<T>,
-    ): Int =
-        encoder.wireSize(value, EncodeContext.Empty).let { if (it.isExact) it.min.toIntClamped() else valueMaxBytes + 1 }
+    ): Int = encoder.wireSize(value, EncodeContext.Empty).let { if (it.isExact) it.min.toIntClamped() else valueMaxBytes + 1 }
 }

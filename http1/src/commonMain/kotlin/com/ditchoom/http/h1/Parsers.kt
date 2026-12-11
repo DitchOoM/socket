@@ -1,8 +1,8 @@
 package com.ditchoom.http.h1
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList

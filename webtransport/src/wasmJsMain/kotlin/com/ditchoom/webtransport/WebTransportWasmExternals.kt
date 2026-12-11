@@ -2,10 +2,10 @@
 
 package com.ditchoom.webtransport
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.Promise

@@ -1,10 +1,10 @@
 package com.ditchoom.tcp.harness
 
-import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.allocate

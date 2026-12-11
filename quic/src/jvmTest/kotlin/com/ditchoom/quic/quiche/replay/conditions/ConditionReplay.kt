@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.networkId
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicheApi

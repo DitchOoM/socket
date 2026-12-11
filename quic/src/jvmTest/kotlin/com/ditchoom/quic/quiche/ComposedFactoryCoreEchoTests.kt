@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.counting
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -37,7 +37,12 @@ class ComposedFactoryCoreEchoTests {
             skipOnMissingNativeLib(ComposedFactoryCoreEchoTests::class) {
                 withEchoServer { port ->
                     val pool =
-                        BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 64, defaultBufferSize = 2048.bytes, factory = BufferFactory.Default)
+                        BufferPool(
+                            ThreadingMode.MultiThreaded,
+                            maxPoolSize = 64,
+                            defaultBufferSize = 2048.bytes,
+                            factory = BufferFactory.Default,
+                        )
                     val counted = ExactLimit(pool).counting()
                     val client =
                         coreConnect(

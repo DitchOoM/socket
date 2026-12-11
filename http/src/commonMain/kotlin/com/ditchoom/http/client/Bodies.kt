@@ -1,11 +1,11 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.writeString
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.utf8Size
+import com.ditchoom.buffer.writeString
 import com.ditchoom.http.ExperimentalHttpApi
 
 /**

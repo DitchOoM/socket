@@ -1,9 +1,9 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferUnderflowException
 import com.ditchoom.buffer.MalformedTextException
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Undecodable

@@ -29,7 +29,10 @@ class QlogDirectoryTests {
         connectionSegments: Int = 3,
         directoryBytes: Long = 1_000_000,
         directoryConnections: Int = 100,
-    ) = QlogDirectory("/qlog", QlogBudget.of(segmentBytes.bytes, connectionSegments, directoryBytes.bytes, directoryConnections)) { events += it }
+    ) = QlogDirectory("/qlog", QlogBudget.of(segmentBytes.bytes, connectionSegments, directoryBytes.bytes, directoryConnections)) {
+        events +=
+            it
+    }
 
     private fun QlogDirectory.admit(name: String): QlogRecord =
         assertIs<QlogOpening.Admitted>(open(name), "$name was refused: $events").record

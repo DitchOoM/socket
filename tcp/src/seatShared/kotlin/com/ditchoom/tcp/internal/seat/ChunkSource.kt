@@ -1,7 +1,7 @@
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.transport.ReadBufferSource
 import kotlin.concurrent.Volatile

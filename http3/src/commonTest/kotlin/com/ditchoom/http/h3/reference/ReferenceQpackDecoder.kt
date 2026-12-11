@@ -1,7 +1,7 @@
 package com.ditchoom.http.h3.reference
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool

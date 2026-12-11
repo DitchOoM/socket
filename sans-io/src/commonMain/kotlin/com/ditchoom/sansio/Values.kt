@@ -1,7 +1,7 @@
 package com.ditchoom.sansio
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.CodeOutOfRange
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.RawCode

@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
@@ -230,7 +230,10 @@ class CoreKeepingReadTests {
 
     @Test
     fun aStreamsBufferHasRoomForTheMostAReadCanNeed() {
-        assertTrue(LentBytes.ROOM.bytes >= ReadAtLeast.MAX_BYTES, "a read may need ${ReadAtLeast.MAX_BYTES} B of a ${LentBytes.ROOM} B buffer")
+        assertTrue(
+            LentBytes.ROOM.bytes >= ReadAtLeast.MAX_BYTES,
+            "a read may need ${ReadAtLeast.MAX_BYTES} B of a ${LentBytes.ROOM} B buffer",
+        )
     }
 
     /** What the server does next on the one stream the client opened. */

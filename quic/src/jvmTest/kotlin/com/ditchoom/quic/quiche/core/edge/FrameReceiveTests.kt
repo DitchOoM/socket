@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
@@ -69,7 +69,12 @@ class FrameReceiveTests {
         withStream(serve = { receive -> receive.seam.receive(Framed, SMALL_BOUND.bytes).toString() }) { send ->
             write(send, Framed.bytesOf("y".repeat(SMALL_BOUND)))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
-        }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized((SMALL_BOUND + 2L).bytes, SMALL_BOUND.toLong().bytes)).toString(), it) }
+        }.also {
+            assertEquals(
+                ScopedRead.Broken(QuicFrameFailure.Oversized((SMALL_BOUND + 2L).bytes, SMALL_BOUND.toLong().bytes)).toString(),
+                it,
+            )
+        }
         assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
     }
 
@@ -85,7 +90,10 @@ class FrameReceiveTests {
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
         }.also {
             assertEquals(
-                ScopedRead.Broken(QuicFrameFailure.BoundOutOfRange(over.toLong().bytes, QuicReadSeam.MAX_FRAME_BYTES.toLong().bytes)).toString(),
+                ScopedRead
+                    .Broken(
+                        QuicFrameFailure.BoundOutOfRange(over.toLong().bytes, QuicReadSeam.MAX_FRAME_BYTES.toLong().bytes),
+                    ).toString(),
                 it,
             )
         }
@@ -99,7 +107,12 @@ class FrameReceiveTests {
         withStream(serve = { receive -> receive.seam.receive(Framed, PREFIX_BOUND.bytes).toString() }) { send ->
             write(send, declared.copyOfRange(0, PREFIX_SENT))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
-        }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized((PREFIXED + 2L).bytes, PREFIX_BOUND.toLong().bytes)).toString(), it) }
+        }.also {
+            assertEquals(
+                ScopedRead.Broken(QuicFrameFailure.Oversized((PREFIXED + 2L).bytes, PREFIX_BOUND.toLong().bytes)).toString(),
+                it,
+            )
+        }
         assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
     }
 
@@ -108,7 +121,12 @@ class FrameReceiveTests {
         for (declared in listOf(NEAR_2_30, Int.MAX_VALUE)) {
             withStream(serve = { receive -> receive.seam.receive(Echoed, Echoed, MAX_FRAME.bytes) { it }.toString() }) { send ->
                 write(send, Echoed.head(declared))
-            }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized(declared.toLong().bytes, MAX_FRAME.toLong().bytes)).toString(), it) }
+            }.also {
+                assertEquals(
+                    ScopedRead.Broken(QuicFrameFailure.Oversized(declared.toLong().bytes, MAX_FRAME.toLong().bytes)).toString(),
+                    it,
+                )
+            }
         }
     }
 

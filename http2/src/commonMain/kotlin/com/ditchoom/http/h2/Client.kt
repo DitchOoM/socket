@@ -1,10 +1,10 @@
 package com.ditchoom.http.h2
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
@@ -134,7 +134,13 @@ public class H2Client(
     private var padLeft = 0
     private var dataFlags = 0
     private var dataSlot: Slot = NoSlot
-    private var block: PlatformBuffer = factory.allocate((minOf(settings.maxFrameSize.toIntClamped(), settings.headLimits.maxHeadBytes.toIntClamped()) + 64).bytes)
+    private var block: PlatformBuffer =
+        factory.allocate(
+            (
+                minOf(settings.maxFrameSize.toIntClamped(), settings.headLimits.maxHeadBytes.toIntClamped()) +
+                    64
+            ).bytes,
+        )
     private var blockStream = 0
     private var blockFlags = 0
     private var inBlock = 0
@@ -180,7 +186,13 @@ public class H2Client(
         slot.reset = Owed.No
         slot.sendWindow = peerInitialWindow
         slot.receiveWindow =
-            if (ourAcked == Owed.Yes) settings.streamWindow.inWholeBytes else maxOf(settings.streamWindow.toIntClamped(), H2Settings.DEFAULT_WINDOW).toLong()
+            if (ourAcked ==
+                Owed.Yes
+            ) {
+                settings.streamWindow.inWholeBytes
+            } else {
+                maxOf(settings.streamWindow.toIntClamped(), H2Settings.DEFAULT_WINDOW).toLong()
+            }
         slot.consumed = 0
         slot.flow.connection = ConnCredit.OnRelease
         slot.declared = declared

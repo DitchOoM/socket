@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.bytes
 import android.net.Network
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.RadioNetworkRequest
 import com.ditchoom.network.RadioNetworkState

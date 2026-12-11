@@ -2,9 +2,11 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
@@ -91,7 +93,7 @@ internal class OneBufferOutbox(
         while (true) {
             val bytes = host.bufferFactory.allocate((maxOf(size, 1)).bytes)
             val room = minOf(bytes.capacity, VALUE_MAX_BYTES)
-            val writer = PastEndWriter(bytes, room)
+            val writer = PastEndWriter(bytes, room) { BufferFactory.Default.allocate(it.bytes) }
             freedIfThrown({ bytes.freeIfNeeded() }) { encoder.encode(writer, value, context) }
             val needed = writer.needed()
             if (needed <= room) {

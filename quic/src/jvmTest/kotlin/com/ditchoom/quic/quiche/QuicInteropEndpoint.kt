@@ -1,9 +1,8 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readString
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions

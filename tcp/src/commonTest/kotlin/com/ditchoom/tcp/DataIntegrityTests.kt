@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.testkit.scaled
 import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.SocketClosedException

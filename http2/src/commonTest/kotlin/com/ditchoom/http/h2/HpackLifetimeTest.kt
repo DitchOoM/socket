@@ -1,8 +1,8 @@
 package com.ditchoom.http.h2
 
-import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.readString
 import com.ditchoom.http.HeadLimits
 import kotlin.test.Test
 import kotlin.test.assertEquals
