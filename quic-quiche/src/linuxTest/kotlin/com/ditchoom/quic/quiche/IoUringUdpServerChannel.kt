@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.udp.IoUringManager
 import com.ditchoom.udp.linux.io_uring_prep_recvmsg

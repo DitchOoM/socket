@@ -2,9 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig

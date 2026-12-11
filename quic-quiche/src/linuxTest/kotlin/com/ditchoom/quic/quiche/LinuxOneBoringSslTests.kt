@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.crypto.Hkdf
 import com.ditchoom.buffer.crypto.Info
 import com.ditchoom.buffer.crypto.Salt

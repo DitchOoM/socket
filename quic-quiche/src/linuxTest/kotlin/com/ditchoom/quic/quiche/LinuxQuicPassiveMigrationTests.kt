@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.receive
