@@ -1,5 +1,7 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.ExperimentalHttpApi
 import kotlin.jvm.JvmInline
 
@@ -19,7 +21,7 @@ public value class Framing private constructor(
      */
     public inline fun <R> fold(
         none: () -> R,
-        length: (bytes: Long) -> R,
+        length: (bytes: ByteCount) -> R,
         chunked: () -> R,
         untilClose: () -> R,
         switched: () -> R,
@@ -29,7 +31,7 @@ public value class Framing private constructor(
             CHUNKED -> chunked()
             UNTIL_CLOSE -> untilClose()
             SWITCHED -> switched()
-            else -> length(r)
+            else -> length(r.bytes)
         }
 
     @PublishedApi
@@ -53,9 +55,9 @@ public value class Framing private constructor(
         public val Switched: Framing = Framing(SWITCHED)
 
         /** Exactly [bytes] of body; zero is allowed (`Content-Length: 0`). */
-        public fun length(bytes: Long): Framing {
-            if (bytes < 0) throw LengthOutOfRange(bytes)
-            return Framing(bytes)
+        public fun length(bytes: ByteCount): Framing {
+            if (bytes < ByteCount.ZERO) throw LengthOutOfRange(bytes.inWholeBytes)
+            return Framing(bytes.inWholeBytes)
         }
     }
 }

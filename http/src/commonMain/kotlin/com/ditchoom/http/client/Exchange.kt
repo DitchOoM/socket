@@ -66,7 +66,7 @@ public class Exchange internal constructor(
     Attempt<Any> {
     private val pool = http.core.pool
     private val settings = http.core.settings
-    private val maxContent = settings.maxContentBytes
+    private val maxContent = settings.maxContentBytes.inWholeBytes
     private val authority = http.core.authority.text
     private val claimed = AtomicInt(0)
     private val bound = http.interceptors.wrap(this, this)

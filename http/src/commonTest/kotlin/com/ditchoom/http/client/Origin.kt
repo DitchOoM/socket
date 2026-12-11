@@ -1,5 +1,6 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
@@ -32,7 +33,7 @@ internal class Origin(
             Authority("example.test"),
             BufferFactory.managed(),
             HttpSettings.Default
-                .withMaxContentBytes(maxContentBytes)
+                .withMaxContentBytes(maxContentBytes.bytes)
                 .withDispatcher(Dispatchers.Unconfined)
                 .withPool(PoolLimits.Default.withMaxConnections(maxConnections).withWait(wait)),
             pause,

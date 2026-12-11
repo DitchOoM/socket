@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ContentLength
@@ -186,7 +187,7 @@ public class ReceivedRequest internal constructor(
         if (lengths > 0) {
             val length = contentLength(f)
             if (length < 0) return V.CONTENT_LENGTH
-            framingRaw = Framing.length(length)
+            framingRaw = Framing.length(length.bytes)
             return -1
         }
         framingRaw = Framing.None
@@ -281,7 +282,7 @@ public class ReceivedResponse internal constructor(
         if (lengths > 0) {
             val length = contentLength(f)
             if (length < 0) return V.CONTENT_LENGTH
-            framingRaw = Framing.length(length)
+            framingRaw = Framing.length(length.bytes)
             return -1
         }
         framingRaw = Framing.UntilClose

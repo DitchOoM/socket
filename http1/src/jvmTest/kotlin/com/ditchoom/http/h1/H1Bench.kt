@@ -76,7 +76,7 @@ private fun rows(
                 requests.parse(ours, { -1 }, { head ->
                     var n =
                         head.fields.first(FieldNames.ContentLength, { it }, { -1 }) +
-                            head.framing.fold({ 0 }, { it.toInt() }, { 1 }, { 2 }, { 3 })
+                            head.framing.fold({ 0 }, { it.toIntClamped() }, { 1 }, { 2 }, { 3 })
                     if (strings) {
                         for (i in 0 until head.fields.size) {
                             n += head.fields

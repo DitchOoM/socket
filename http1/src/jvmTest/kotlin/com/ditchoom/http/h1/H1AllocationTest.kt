@@ -56,7 +56,7 @@ class H1AllocationTest {
                 request,
                 { -1L },
                 { head ->
-                    head.framing.fold({ 0L }, { it }, { 1L }, { 2L }, { 3L }) +
+                    head.framing.fold({ 0L }, { it.inWholeBytes }, { 1L }, { 2L }, { 3L }) +
                         head.fields.first(FieldNames.Cookie, { it.toLong() }, { -1L }) +
                         head.fields.first(FieldNames.of("x-request-id"), { it.toLong() }, { -1L }) +
                         head.method.token.length + head.persistence.ordinal

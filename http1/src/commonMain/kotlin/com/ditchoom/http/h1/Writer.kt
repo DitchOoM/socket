@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
@@ -169,7 +170,7 @@ public object H1Writer {
     }
 
     /** The bytes the line before a chunk of [size] bytes takes. */
-    public fun chunkSizeLineSize(size: Long): Int = hexDigits(size) + 2
+    public fun chunkSizeLineSize(size: ByteCount): Int = hexDigits(size.inWholeBytes) + 2
 
     /**
      * Writes the line before a chunk of [size] content bytes (`<hex> CRLF`). The content follows, then [writeChunkEnd].
