@@ -6,6 +6,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_DONE
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_STREAM_STOPPED
 import com.ditchoom.quic.quiche.core.stream.Retry
@@ -18,16 +19,24 @@ import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.stream.code
 import com.ditchoom.quic.quiche.core.stream.peer
 import com.ditchoom.quic.quiche.core.stream.sender
+import kotlin.time.Duration
 
 /**
  * Inside: hands quiche what waits in [outbox], in order, then our FIN when it was asked for; parks as the stream's
  * writer when quiche can take nothing.
  */
+@Confined
 internal class OutboxFeed(
     private val outbox: SendOutbox,
+    private val host: OutboxHost,
 ) : ConnWork(),
-    Waiter {
+    Waiter,
+    Bounded {
     private val stream: QuicStreamId get() = outbox.stream
+
+    /** Inside only: the deadline of the sender's wait [leaseFor], while one is armed. */
+    private var lease: Lease = Lease.None
+    private var leaseFor: OutboxSender = OutboxSender.Free
 
     override fun run(inside: Inside) {
         outbox.fed()
@@ -35,11 +44,49 @@ internal class OutboxFeed(
             Retry.Again -> inside.streams.entry(stream).parkWriter(this)
             Retry.Settled -> Unit
         }
+        reconcile { bound -> host.armWait(this, bound, inside) }
     }
 
-    override fun retry(table: StreamTable): Retry = drain(table)
+    override fun retry(table: StreamTable): Retry = drain(table).also { leaseSettled() }
 
-    override fun connectionEnded(end: ConnEnd) = outbox.over(Gone.ConnectionEnded(publicEndOf(end)))
+    /** Inside, after a step that may have answered the sender's wait: the deadline of a wait that left is let go. */
+    internal fun leaseSettled() {
+        if (outbox.gate.now() !== leaseFor) letLeaseGo()
+    }
+
+    /**
+     * Inside: holds a deadline for the wait the sender has now when it has a finite bound, and let go of the deadline of
+     * any other. [arm] lends the deadline; a feed run from [retry] has no way to, and only lets go. A wait that parked
+     * after the last run, or was answered off the loop, hands this to the loop ([SendOutbox.waitMoved]).
+     */
+    internal inline fun reconcile(arm: (Duration) -> Lease) {
+        val now = outbox.gate.now()
+        if (now === leaseFor) return
+        letLeaseGo()
+        if (now is OutboxSender.Waiting && now.bound.isFinite()) {
+            lease = arm(now.bound)
+            leaseFor = now
+        }
+    }
+
+    private fun letLeaseGo() {
+        if (leaseFor === OutboxSender.Free) return
+        lease = host.letWaitGo(lease)
+        leaseFor = OutboxSender.Free
+    }
+
+    /** Inside: the bound of the wait that parked passed while it still waited. */
+    fun expired() {
+        val armedFor = leaseFor
+        val now = outbox.gate.now()
+        letLeaseGo()
+        if (now === armedFor && now is OutboxSender.Waiting) outbox.gate.expired(now)
+    }
+
+    override fun connectionEnded(end: ConnEnd) {
+        letLeaseGo()
+        outbox.over(Gone.ConnectionEnded(publicEndOf(end)))
+    }
 
     override fun gone(end: ConnEnd) = connectionEnded(end)
 

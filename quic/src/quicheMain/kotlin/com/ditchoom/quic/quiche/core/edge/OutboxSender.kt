@@ -10,10 +10,20 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonDisposableHandle
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.intercepted
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.coroutines.resume
 import kotlin.time.Duration
 
@@ -32,10 +42,35 @@ internal sealed interface OutboxSender {
 
     data object Sending : Held
 
+    /**
+     * The holder waits for [wants], at most [bound], as the [epoch]th wait of its stream. [watch] is the watch of the
+     * caller's job, made before this was published: the job's cancellation names this wait's [epoch]. Whichever of the
+     * loop's answer, the bound passing on the loop and the cancellation moves it off the gate (one compare-and-set)
+     * resumes [caller], once, and lets the watch go; a later wait has an epoch of its own, so an answer or a cancellation
+     * made for an earlier one touches nothing.
+     */
     class Waiting(
-        val caller: CancellableContinuation<StreamRoom>,
+        val caller: Continuation<StreamRoom>,
         val wants: OutboxWants,
-    ) : Held
+        val bound: Duration,
+        val epoch: Int,
+        private val watch: DisposableHandle,
+    ) : Held {
+        /** The move off the gate was this wait's: [caller] takes [room], and its job is watched no more. */
+        fun answered(room: StreamRoom) {
+            caller.resume(room)
+            watch.dispose()
+        }
+
+        /** The move off the gate was this wait's, by the caller's job: [caller] is cancelled out of it. */
+        fun cancelled() {
+            caller.resumeCancelled()
+            watch.dispose()
+        }
+
+        /** The wait answered without parking: its job is watched no more. */
+        fun unwatched() = watch.dispose()
+    }
 
     /** [sender] holds it, and the calls of [line] get it next, the first one first. */
     class Lined(
@@ -166,14 +201,97 @@ internal class SenderGate {
         }
     }
 
-    /** Any thread: answers the sender's wait if what it waits for is in [outbox] now. */
-    fun wake(outbox: SendOutbox) {
+    /**
+     * Any thread: answers the sender's wait if what it waits for is in [outbox] now. A wait that holds a deadline on the
+     * loop tells the loop, which lets the deadline go.
+     */
+    fun wake(outbox: SendOutbox) = woken(outbox, onLoop = false)
+
+    /** [wake] from the loop, which lets the deadline of the wait it answers go before it returns. */
+    fun wakeOnLoop(outbox: SendOutbox) = woken(outbox, onLoop = true)
+
+    private fun woken(
+        outbox: SendOutbox,
+        onLoop: Boolean,
+    ) {
         val now = now()
         if (now !is OutboxSender.Waiting) return
         when (val answer = outbox.ready(now.wants)) {
-            is OutboxReadiness.Now -> if (unpark(now)) now.caller.resume(answer.room)
+            is OutboxReadiness.Now ->
+                if (unpark(now)) {
+                    now.answered(answer.room)
+                    if (!onLoop && now.bound.isFinite()) outbox.waitMoved()
+                }
             is OutboxReadiness.NotYet -> Unit
         }
+    }
+
+    /** The loop: the bound of [waiting] passed. Answers it [StreamRoom.DeadlinePassed] unless something answered it first. */
+    fun expired(waiting: OutboxSender.Waiting) {
+        if (unpark(waiting)) waiting.answered(StreamRoom.DeadlinePassed)
+    }
+
+    /** Any thread: the job of [waiting]'s caller was cancelled. A wait something answered first is the caller's to take. */
+    fun cancelledAt(
+        outbox: SendOutbox,
+        epoch: Int,
+    ) {
+        val waiting = now()
+        if (waiting !is OutboxSender.Waiting || waiting.epoch != epoch || !unpark(waiting)) return
+        waiting.cancelled()
+        if (waiting.bound.isFinite()) outbox.waitMoved()
+    }
+
+    /**
+     * As the sender: parks until [outbox] answers [wants], its direction is over, or [bound] passes on the loop. The
+     * caller's job is watched while it waits, by a handle the wait lets go when it is answered; no cancellable
+     * continuation, timeout coroutine or lambda is made per wait beyond the watch's own.
+     */
+    suspend fun parked(
+        outbox: SendOutbox,
+        wants: OutboxWants,
+        bound: Duration,
+    ): StreamRoom = suspendCoroutineUninterceptedOrReturn { raw -> park(outbox, raw.intercepted(), raw.context, wants, bound) }
+
+    /** The answer at once when [outbox] has it by the time the wait is published, else [COROUTINE_SUSPENDED] with the wait parked. */
+    @OptIn(InternalCoroutinesApi::class)
+    private fun park(
+        outbox: SendOutbox,
+        caller: Continuation<StreamRoom>,
+        context: CoroutineContext,
+        wants: OutboxWants,
+        bound: Duration,
+    ): Any {
+        val epoch = outbox.nextWait()
+        // The watch is made before the wait is published, so it is in place whenever an answer lands.
+        val watch = context[Job]?.invokeOnCompletion(onCancelling = true) { _ -> cancelledAt(outbox, epoch) } ?: NonDisposableHandle
+        return published(outbox, OutboxSender.Waiting(caller, wants, bound, epoch, watch), context.isActive)
+    }
+
+    /**
+     * Publishes [waiting], whose watch is in place: the answer at once when [outbox] has it by now, else
+     * [COROUTINE_SUSPENDED] with the wait parked. [active] is whether its caller's job was still active when the watch was made.
+     */
+    internal fun published(
+        outbox: SendOutbox,
+        waiting: OutboxSender.Waiting,
+        active: Boolean,
+    ): Any {
+        park(waiting)
+        // The loop may have made room between the first look and the park: look again, and take the wake back if so.
+        when (val now = outbox.ready(waiting.wants)) {
+            is OutboxReadiness.Now -> {
+                if (!unpark(waiting)) return COROUTINE_SUSPENDED
+                waiting.unwatched()
+                // A run of the loop may have armed its deadline meanwhile: it lets it go.
+                if (waiting.bound.isFinite()) outbox.waitMoved()
+                return now.room
+            }
+            is OutboxReadiness.NotYet -> if (waiting.bound.isFinite()) outbox.waitMoved()
+        }
+        // Cancelled before the wait was published: the watch found nothing to withdraw.
+        if (!active) cancelledAt(outbox, waiting.epoch)
+        return COROUTINE_SUSPENDED
     }
 }
 
@@ -197,30 +315,7 @@ private suspend fun SendOutbox.awaitFor(
         is OutboxReadiness.Now -> return now.room
         is OutboxReadiness.NotYet -> Unit
     }
-    if (deadline == Duration.INFINITE) return parkFor(wants)
-    return withTimeoutOrNull(deadline) { parkFor(wants) } ?: StreamRoom.DeadlinePassed
-}
-
-/**
- * A cancelled wait installs no cancellation handler (one makes every resume allocate on the waking thread, the
- * loop's): it withdraws its park on its way out, and a wake that meets it cancelled is dropped.
- */
-private suspend fun SendOutbox.parkFor(wants: OutboxWants): StreamRoom {
-    var mine: OutboxSender.Held = OutboxSender.Sending
-    try {
-        return suspendCancellableCoroutine { caller ->
-            val waiting = OutboxSender.Waiting(caller, wants)
-            mine = waiting
-            gate.park(waiting)
-            // The loop may have made room between the first look and the park: look again, and take the wake back if so.
-            when (val now = ready(wants)) {
-                is OutboxReadiness.Now -> if (gate.unpark(waiting)) caller.resume(now.room)
-                is OutboxReadiness.NotYet -> Unit
-            }
-        }
-    } finally {
-        gate.unpark(mine)
-    }
+    return gate.parked(this, wants, deadline)
 }
 
 /** Whether a sending call's first try gives the sender back, or passes it on, held, to the step that waits. */

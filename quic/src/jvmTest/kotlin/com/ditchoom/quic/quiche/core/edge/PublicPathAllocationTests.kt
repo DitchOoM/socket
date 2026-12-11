@@ -630,11 +630,12 @@ class PublicPathAllocationTests {
         const val NEW_STREAMS = 2_000
 
         // The public path against the internal one, a little over what JDK 25 on macOS measures: per echo on one stream
-        // 369 B on the caller (internal 632), 1 resume, 0 on the loop; per new-stream echo 2,680 B (internal 2,169),
-        // 4 resumes, 16 B on the loop. A read parks as the read's own `ReadHold.Waiting`, which watches the caller's job
+        // 369 B on the caller (internal 632), 1 resume, 0 on the loop; per new-stream echo 2,080 B (internal 2,169),
+        // 4 resumes, 0 B on the loop. A read parks as the read's own `ReadHold.Waiting`, which watches the caller's job
         // by one handle, so a wait makes no cancellable continuation and no frame of its own; a write copies into the stream's
         // send queue and allocates nothing. A new stream adds the boxed `StreamOpen`, the `CoreBidiStream`, its two
-        // direction wrappers and their state cells, the send queue and the read inbox, and its `finish`'s timeout.
+        // direction wrappers and their state cells, the send queue and the read inbox, and its `finish`'s wait, which parks as the sender's own
+        // `Waiting` with its deadline armed on the loop (no timeout coroutine).
         const val LOOP_GATE = 8
         const val LOOP_GATE_NEW = 44
         const val JDK_LOOP_GATE_ONE = 130
@@ -647,13 +648,13 @@ class PublicPathAllocationTests {
         // kotlinx's `Removed` marker when the loop wakes a writeAndFinish that parked); a download read 272 B.
         const val ECHO_CALLER_GATE = 410.0
         const val ECHO_LOOP_GATE = 8.0
-        const val NEW_CALLER_GATE = 2_790.0
+        const val NEW_CALLER_GATE = 2_170.0
         const val NEW_LOOP_GATE = 44.0
 
         // The keeping read: two reads per echo, the second lent what the first left, 504 B on the caller and 0 on the loop; a
         // new stream read to its end with keeping reads costs what the dropping reads do.
         const val KEEPING_ECHO_CALLER_GATE = 535.0
-        const val KEEPING_NEW_CALLER_GATE = 2_820.0
+        const val KEEPING_NEW_CALLER_GATE = 2_190.0
         const val DOWNLOAD_CALLER_GATE = 290.0
         const val DOWNLOAD_LOOP_GATE = 8.0
 
