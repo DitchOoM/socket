@@ -60,7 +60,7 @@ public final class com/ditchoom/tcp/SocketTransportKt {
 }
 
 public final class com/ditchoom/tcp/SuspendingSocketInputStream {
-	public synthetic fun <init> (JLcom/ditchoom/transport/ByteIn;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLcom/ditchoom/io/ByteIn;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun readBuffer (Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun readBuffer$default (Lcom/ditchoom/tcp/SuspendingSocketInputStream;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun readByte (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -88,10 +88,10 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferClientSocket : com/ditchoom
 	protected final fun getConfig ()Lcom/ditchoom/transport/TransportConfig;
 	public fun getMaxFrameBytes-6dmygjs ()J
 	protected final fun getReadBufferSource ()Lcom/ditchoom/transport/ReadBufferSource;
-	public fun getReadPolicy ()Lcom/ditchoom/transport/Deadline;
+	public fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
 	protected final fun getSocket ()Ljava/nio/channels/NetworkChannel;
 	public fun getTls ()Lcom/ditchoom/transport/Tls;
-	public fun getWritePolicy ()Lcom/ditchoom/transport/Deadline;
+	public fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
 	protected final fun initTls-zkXUZaI (Ljava/lang/String;ILcom/ditchoom/transport/TlsConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun isOpen ()Z
 	protected final fun isSocketInitialized ()Z
