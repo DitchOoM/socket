@@ -1,4 +1,4 @@
-public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/tcp/ClientSocket {
+public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/transport/ClientSocket {
 	public fun <init> (Lcom/ditchoom/transport/Deadline;Lcom/ditchoom/transport/Deadline;)V
 	public synthetic fun <init> (Lcom/ditchoom/transport/Deadline;Lcom/ditchoom/transport/Deadline;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun abort ()V
@@ -11,7 +11,7 @@ public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/tcp/ClientSock
 	public fun getScopedReads ()Lcom/ditchoom/transport/ScopedReads;
 	public fun getScopedSends ()Lcom/ditchoom/transport/ScopedSends;
 	public final fun getSent ()Lcom/ditchoom/buffer/ReadBuffer;
-	public fun getTls ()Lcom/ditchoom/tcp/Tls;
+	public fun getTls ()Lcom/ditchoom/transport/Tls;
 	public final fun getWritePolicy ()Lcom/ditchoom/transport/Deadline;
 	public fun isOpen ()Z
 	public fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1621,8 +1621,8 @@ public final class com/ditchoom/testkit/net/FakeDatagramPort {
 public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/transport/SocketNetwork {
 	public fun <init> (Lkotlinx/coroutines/test/TestScope;)V
 	public final fun addressOf (Ljava/lang/String;)Ljava/lang/String;
-	public fun allocateClient (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/tcp/ClientToServerSocket;
-	public fun allocateServer (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/tcp/ServerSocket;
+	public fun allocateClient (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/ClientToServerSocket;
+	public fun allocateServer (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/ServerSocket;
 	public final fun changeNetwork ()V
 	public final fun dials (Ljava/lang/String;)I
 	public final fun getDatagramsLost ()I
