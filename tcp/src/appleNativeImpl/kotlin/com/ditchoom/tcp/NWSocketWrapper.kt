@@ -159,7 +159,7 @@ open class NWSocketWrapper(
                     if (deadline.isInfinite()) {
                         WithinDeadline.Completed(pending.await())
                     } else {
-                        withinDeadline(deadline) { pending.await() }
+                        pending.awaitWithin(deadline, AppleDeadlineTimer)
                     }
                 } catch (e: Throwable) {
                     // Only a receive that itself failed or hit EOF (its deferred completed exceptionally)
