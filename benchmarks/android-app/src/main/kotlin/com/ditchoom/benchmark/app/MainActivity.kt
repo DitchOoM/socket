@@ -2,6 +2,7 @@
 
 package com.ditchoom.benchmark.app
 
+import com.ditchoom.quic.quiche.Quiche
 import android.app.Activity
 import android.os.Bundle
 import android.widget.TextView
@@ -94,12 +95,13 @@ class MainActivity : Activity() {
             try {
                 roundTrip(client, tcpRequest)
                 QuicListener
-                    .bind(0, BENCH_ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
+                    .bind(Quiche, 0, BENCH_ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
                         val listener = this
                         val quicEcho = launch { listener.serve { handleStreams { echoQuic(it) } } }
                         try {
                             QuicConnection
                                 .connect(
+                                    Quiche,
                                     "127.0.0.1",
                                     listener.port,
                                     BENCH_ALPN,

@@ -1,16 +1,13 @@
 package com.ditchoom.transport
 
-import com.ditchoom.udp.ConnectedDatagramSource
-import com.ditchoom.udp.Datagram
-import com.ditchoom.udp.DatagramCapabilities
 import kotlin.jvm.JvmInline
 
 /**
  * A maybe-known local IP endpoint — the typed absent state that replaces `SocketAddress?` on the
  * read side. Two uses:
- * - per-datagram [Datagram.localAddress]: which local IP received the packet (IP_PKTINFO), absent when
- *   the platform cannot report it ([DatagramCapabilities.localAddressReceive], §7.2);
- * - per-endpoint [ConnectedDatagramSource.localAddress]: absent when the transport does not surface
+ * - per-datagram `Datagram.localAddress`: which local IP received the packet (IP_PKTINFO), absent when
+ *   the platform cannot report it (`DatagramCapabilities.localAddressReceive`, §7.2);
+ * - per-endpoint `ConnectedDatagramSource.localAddress`: absent when the transport does not surface
  *   its local UDP endpoint at all (a QUIC datagram flow).
  *
  * Zero-alloc by construction: `@JvmInline` over the nullable reference, stored as a bare
@@ -19,7 +16,7 @@ import kotlin.jvm.JvmInline
  * easy to miss: the **default-arguments bridge** of a constructor that defaults a `LocalAddress`
  * parameter routes it through a transient box (HopLimit's `Int` underlying stays flat there;
  * a nullable underlying cannot). HotSpot's escape analysis eliminates it, but JS and Native make no
- * such promise — so hot-path [Datagram] constructions pass every argument explicitly rather than
+ * such promise — so hot-path `Datagram` constructions pass every argument explicitly rather than
  * leaning on defaults.
  */
 @ExperimentalDatagramApi

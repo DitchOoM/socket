@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.h3spec
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.http.h3.server.withHttp3Server
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -35,6 +36,7 @@ fun main() {
 
     recordedBlocking {
         withHttp3Server(
+            Quiche,
             port = requestedPort,
             tlsConfig = QuicTlsConfig(certChainPath = certPath, privKeyPath = keyPath),
             qpackCapacity = qpackCapacity,

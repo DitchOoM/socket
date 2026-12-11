@@ -1,5 +1,6 @@
 package consumer.smoke
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.http.h3.client.Http3Request
@@ -36,6 +37,7 @@ object Smoke {
     /** Never asserted on here — its purpose is to make the full QUIC/H3 stack reachable for the K/N linker. */
     suspend fun connectAndGet(host: String, port: Int): Int =
         withHttp3Connection(
+            Quiche,
             host,
             port,
             apiSurface(),

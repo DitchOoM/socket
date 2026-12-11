@@ -232,7 +232,7 @@ private const val SIX_BITS = 0x3F
  * RFC 7468 PEM of [der]'s remaining bytes (not consumed) under [label], e.g. `CERTIFICATE`, into a new
  * buffer from [factory], returned ready to read.
  */
-internal fun pem(
+@InternalQuicApi fun pem(
     label: String,
     der: ReadBuffer,
     factory: BufferFactory,

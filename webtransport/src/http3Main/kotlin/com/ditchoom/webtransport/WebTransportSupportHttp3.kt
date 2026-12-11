@@ -1,5 +1,6 @@
 package com.ditchoom.webtransport
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.withHttp3Connection
 import com.ditchoom.http.h3.webtransport.WebTransportConnect
@@ -60,6 +61,7 @@ internal class Http3WebTransportSupport : WebTransportSupport.Multiplexed {
         scope.launch {
             try {
                 withHttp3Connection(
+                    Quiche,
                     hostname = target.host,
                     port = target.port,
                     quicOptions = config.quicOptions ?: QuicOptions.Default,

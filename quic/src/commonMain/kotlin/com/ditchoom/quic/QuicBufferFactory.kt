@@ -30,14 +30,14 @@ import com.ditchoom.transport.TransportConfig
  * ```kotlin
  * val pool = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 512, defaultBufferSize = 4096)
  * val factory = pool.counting() // metrics: factory.allocationCount
- * QuicConnection.connect(host, port, Alpn("myproto"), quicOptions, TransportConfig.Default.withBufferFactory(factory)) { … }
+ * QuicConnection.connect(Quiche, host, port, Alpn("myproto"), quicOptions, TransportConfig.Default.withBufferFactory(factory)) { … }
  * ```
  *
  * Allocate your own send buffers and datagrams from [QuicConnection.bufferFactory] (which is this, unless
  * you overrode [TransportConfig.bufferFactory]) so they share the connection's allocation strategy:
  *
  * ```kotlin
- * QuicConnection.connect(host, port, Alpn("myproto"), quicOptions) {
+ * QuicConnection.connect(Quiche, host, port, Alpn("myproto"), quicOptions) {
  *     bufferFactory.allocate(11).use { out ->
  *         out.writeText("hello quic!", Utf8.Strict)
  *         out.resetForRead()
@@ -82,7 +82,7 @@ private const val NETWORK_POOL_MIN_BUFFER = 2048
  * Cost is one throwaway 1-byte probe allocation per connection setup — negligible, and the only way
  * to ask an opaque factory whether it backs its buffers with native memory.
  */
-internal fun BufferFactory.requireNativeMemory(): BufferFactory {
+@InternalQuicApi fun BufferFactory.requireNativeMemory(): BufferFactory {
     val probe = allocate(1)
     val isNative = probe.nativeMemoryAccess != null
     probe.freeIfNeeded()
@@ -101,5 +101,5 @@ internal fun BufferFactory.requireNativeMemory(): BufferFactory {
  * [network] — the native-memory factory QUIC needs. An explicit override is honored as-is but still
  * checked by [requireNativeMemory], so a heap factory fails with a clear message instead of a deep NPE.
  */
-internal fun TransportConfig.quicBufferFactory(): BufferFactory =
+@InternalQuicApi fun TransportConfig.quicBufferFactory(): BufferFactory =
     (if (bufferFactory === BufferFactory.Default) BufferFactory.network() else bufferFactory).requireNativeMemory()

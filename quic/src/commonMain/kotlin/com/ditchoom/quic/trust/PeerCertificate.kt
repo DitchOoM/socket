@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.trust
 
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -76,11 +77,11 @@ class PeerCertificateValidity private constructor(
  */
 val PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE: Duration = 1.hours
 
-/** Whether this QUIC stack can mint a [PeerCertificate]; read it from `peerCertificates`. */
+/** Whether this QUIC stack can mint a [PeerCertificate]; read it from [com.ditchoom.quic.QuicEngine.peerCertificates]. */
 sealed interface PeerCertificateSupport {
     /** The engine supplies the crypto; [mint] mints certificates. */
     @ConsistentCopyVisibility
-    data class Available internal constructor(
+    data class Available @InternalQuicApi constructor(
         private val backend: PeerCertificateBackend,
     ) : PeerCertificateSupport {
         /**

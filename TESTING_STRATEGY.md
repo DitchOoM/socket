@@ -365,7 +365,7 @@ Consequence: the Gradle `dependsOn(harnessUp)` / `finalizedBy(harnessDown)` wiri
 - name: Run ARM64 tests (base module)
   run: ./build/bin/linuxArm64/debugTest/test.kexe
 - name: Run ARM64 tests (quic)
-  run: ./quic/build/bin/linuxArm64/debugTest/test.kexe
+  run: ./quic-quiche/build/bin/linuxArm64/debugTest/test.kexe
 - name: Stop harness
   if: always()
   working-directory: test-harness

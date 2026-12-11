@@ -163,6 +163,9 @@ kotlin {
                 // implementation, not api: http3 types stay an implementation detail behind
                 // the neutral WebTransportSession interface — they must not surface in the public API.
                 implementation(project(":http3"))
+                // webTransportSupport() takes no engine yet: until WebTransport moves onto the multiplexed contract it
+                // passes Quiche itself (rename list C2/C5).
+                implementation(project(":quic-quiche"))
                 implementation(libs.kotlinx.coroutines.core)
             }
         }

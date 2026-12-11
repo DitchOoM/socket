@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -155,7 +156,7 @@ class JvmHttp3EarlyDataTest {
             val channel = HandshakeDropChannel(socket)
             val handled = Channel<Handled>(Channel.UNLIMITED)
             val serverOptions = clientOptions.withEarlyData(ServerEarlyData.Accepted).forHttp3Server()
-            val listener = QuicListener.bind(channel, H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
+            val listener = QuicListener.bind(Quiche, channel, H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
             try {
                 val serving =
                     launch {
@@ -195,7 +196,7 @@ class JvmHttp3EarlyDataTest {
         val options = clientOptions.forHttp3Client().withSessionStore(QuicSessionStore.Supplied(kept))
         val status =
             QuicConnection
-                .connect("127.0.0.1", port, H3, options, TransportConfig.Default.withConnectTimeout(STEP)) {
+                .connect(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.withConnectTimeout(STEP)) {
                     val connection = this
                     connection
                         .openStream { (send, receive) ->
@@ -235,7 +236,7 @@ class JvmHttp3EarlyDataTest {
                 },
             )
         return QuicConnection
-            .connect("127.0.0.1", port, H3, options, TransportConfig.Default.withConnectTimeout(STEP)) {
+            .connect(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.withConnectTimeout(STEP)) {
                 val connection = this
                 assertEquals(
                     QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),

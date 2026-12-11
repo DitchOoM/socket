@@ -7,6 +7,7 @@
 
 package com.ditchoom.benchmark.android
 
+import com.ditchoom.quic.quiche.Quiche
 import android.content.Context
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -162,6 +163,7 @@ internal class OursH3Client(
                 runBlocking(Dispatchers.IO) {
                     val outcome =
                         withHttp3Connection(
+                            Quiche,
                             CompareTarget.NAME,
                             target.port,
                             QuicOptions.Default.withTrustedCaCertificatesPem(listOf(anchorPem)).withSessionStore(store),

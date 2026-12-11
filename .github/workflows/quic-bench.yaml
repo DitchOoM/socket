@@ -220,9 +220,9 @@ jobs:
             exit 0
           fi
           echo "has-bench=true" >> "$GITHUB_OUTPUT"
-          mkdir -p "$RUNNER_TEMP/base/quic/libs"
-          cp -a quic-quiche/libs/quiche "$RUNNER_TEMP/base/quic/libs/"
-          find "$RUNNER_TEMP/base/quic/libs/quiche" -name '.*built-*' -exec touch {} +
+          mkdir -p "$RUNNER_TEMP/base/quic-quiche/libs"
+          cp -a quic-quiche/libs/quiche "$RUNNER_TEMP/base/quic-quiche/libs/"
+          find "$RUNNER_TEMP/base/quic-quiche/libs/quiche" -name '.*built-*' -exec touch {} +
 
       # Base, head, base, head: interleaved per backend so a neighbour that slows the runner for a few
       # minutes lands on both sides of a comparison rather than on one.

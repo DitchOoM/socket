@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
@@ -65,7 +66,7 @@ class Http3DockerInteropTests {
                     // it must absorb CI/full-suite CPU + single-process-aioquic contention, not just the
                     // handshake — 30s is generous headroom over the ~0.5s isolated run. A genuinely down
                     // server still fails instantly (connection refused), so the skip path stays fast.
-                    withHttp3Connection(host, port, quicOptions, connectionOptions.withConnectTimeout(30.seconds)) {
+                    withHttp3Connection(Quiche, host, port, quicOptions, connectionOptions.withConnectTimeout(30.seconds)) {
                         // Let the server SETTINGS (its QPACK_MAX_TABLE_CAPACITY) arrive so our encoder
                         // activates its dynamic table before we start issuing requests.
                         withTimeout(15.seconds) { peerSettings() }

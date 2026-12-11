@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
@@ -61,6 +62,7 @@ class Http3PublicEndpointInteropTests {
                             resolve(host)
                             enter("handshake")
                             withHttp3Connection(
+                                Quiche,
                                 host,
                                 port,
                                 observing(QuicOptions.Default),

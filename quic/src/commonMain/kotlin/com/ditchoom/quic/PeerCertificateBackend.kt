@@ -15,7 +15,7 @@ import com.ditchoom.quic.trust.PeerCertificateSupport
  *
  * Every method reports failure by throwing [PeerCertificateException].
  */
-internal interface PeerCertificateBackend {
+@InternalQuicApi interface PeerCertificateBackend {
     /** A fresh ECDSA key pair on NIST P-256 (secp256r1), held in memory only. */
     fun generateKeyPair(): P256KeyPair
 
@@ -41,7 +41,7 @@ internal interface PeerCertificateBackend {
 }
 
 /** An in-memory ECDSA P-256 key pair produced by [PeerCertificateBackend.generateKeyPair]. */
-internal interface P256KeyPair : AutoCloseable {
+@InternalQuicApi interface P256KeyPair : AutoCloseable {
     /** Write the SEC 1 uncompressed public point `04 ‖ X ‖ Y` (65 bytes) into [dest], advancing it. */
     fun writePublicKey(dest: WriteBuffer)
 

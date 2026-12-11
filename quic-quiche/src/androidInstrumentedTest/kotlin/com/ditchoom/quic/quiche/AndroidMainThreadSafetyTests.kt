@@ -193,7 +193,7 @@ class AndroidMainThreadSafetyTests {
             // Key generation reads the entropy source; the monitor registers a ConnectivityManager
             // callback; the interface scan is a kernel round trip. Each suspend entry point moves its own
             // work off the main thread.
-            assertIs<PeerCertificateSupport.Available>(peerCertificates).mint().close()
+            assertIs<PeerCertificateSupport.Available>(Quiche.peerCertificates).mint().close()
             NetworkMonitor.open().close()
             NetworkMonitor.shared()
             listNetworkInterfaces()
@@ -207,6 +207,7 @@ class AndroidMainThreadSafetyTests {
     fun http3ServerAndRequest() =
         onMainThread {
             withHttp3Server(
+                Quiche,
                 port = 0,
                 tlsConfig = tls,
                 quicOptions = h3Options,
@@ -214,7 +215,7 @@ class AndroidMainThreadSafetyTests {
                 onRequest = { response.send(204) },
             ) {
                 val status =
-                    withHttp3Connection("localhost", port, h3Options, transport.withConnectTimeout(10.seconds)) {
+                    withHttp3Connection(Quiche, "localhost", port, h3Options, transport.withConnectTimeout(10.seconds)) {
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         try {
                             response.readFullBody().freeIfNeeded()

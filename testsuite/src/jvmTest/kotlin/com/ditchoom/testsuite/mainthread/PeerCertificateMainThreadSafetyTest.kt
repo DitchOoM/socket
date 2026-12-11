@@ -1,10 +1,10 @@
 package com.ditchoom.testsuite.mainthread
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
-import com.ditchoom.quic.quiche.peerCertificates
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.testsuite.mainthread.QuicFixtures.echoRoundTrip
 import com.ditchoom.testsuite.mainthread.QuicFixtures.serveEcho
@@ -30,21 +30,22 @@ class PeerCertificateMainThreadSafetyTest {
     @Test
     fun mintAndBindWithACertificate() =
         runOnMainLike {
-            val support = assertIs<PeerCertificateSupport.Available>(peerCertificates)
+            val support = assertIs<PeerCertificateSupport.Available>(Quiche.peerCertificates)
             support.mint().use { certificate ->
                 assertOnMainLike("PeerCertificateSupport.Available.mint")
                 certificate.withPemFiles { tls ->
                     assertOnMainLike("PeerCertificate.withPemFiles")
                     val served =
-                        QuicListener.bind(0, QuicFixtures.alpn, tls, QuicFixtures.options) {
+                        QuicListener.bind(Quiche, 0, QuicFixtures.alpn, tls, QuicFixtures.options) {
                             val listener = this
-                            assertOnMainLike("QuicListener.bind(certificate's PEM files)")
+                            assertOnMainLike("QuicListener.bind(Quiche, certificate's PEM files)")
                             coroutineScope {
                                 val echo = launch { listener.serveEcho() }
                                 try {
                                     withContext(Dispatchers.IO) {
                                         val connect =
                                             QuicConnection.connect(
+                                                Quiche,
                                                 "localhost",
                                                 listener.port,
                                                 QuicFixtures.alpn,

@@ -69,7 +69,7 @@ The block form, whose receiver is the connection, owns the connection's lifetime
 closes when the block exits — on normal return, exception, or cancellation.
 
 ```kotlin
-QuicConnection.connect("example.com", 443, Alpn("myproto")) {
+QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
     // open streams, send datagrams…
     openStream { stream ->
         // …
@@ -92,7 +92,7 @@ in a **long-lived** connection that opens many.
 rather than a global, so your buffers match the connection's allocation strategy:
 
 ```kotlin
-QuicConnection.connect("example.com", 443, Alpn("myproto")) {
+QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
     openStream { stream ->
         bufferFactory.allocate(11).use { out ->  // `bufferFactory` is a QuicConnection member
             out.writeString("hello quic!", Charset.UTF8)

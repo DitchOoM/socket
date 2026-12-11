@@ -72,7 +72,7 @@ OUT=$(bash "$script" lane-plan jdk17 | sed -n "s/.*PREPUSH_SUBSET_ONLY='\([^']*\
 missing=""
 while IFS= read -r p; do
   f="${p##*.}.kt"; dir="${p#\*.}"; dir="${dir%.*}"
-  hit=$(find "$here/../../../quic/src" -name "$f" | grep -c -- "${dir//.//}" || true)
+  hit=$(find "$here/../../../quic-quiche/src" -name "$f" | grep -c -- "${dir//.//}" || true)
   [ "$hit" -gt 0 ] || missing+="$p "
 done <<<"$OUT"
 OUT="no source for: $missing"; [ -z "$missing" ]; check "every jdk17 class pattern names a test class in this tree" $?

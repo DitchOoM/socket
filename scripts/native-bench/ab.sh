@@ -11,7 +11,7 @@
 # stopped run continues where it ended.
 set -euo pipefail
 rounds=8; bench=all; host=""; cpuset=""; warm=3000; iters=5; itms=1000
-repo="$(cd "$(dirname "$0")/../.." && pwd)"; certs="$repo/quic/testcerts"
+repo="$(cd "$(dirname "$0")/../.." && pwd)"; certs="$repo/quic-quiche/testcerts"
 while [ $# -gt 0 ]; do
   case "$1" in
     --a) A="$2";; --b) B="$2";; --out) out="$2";; --rounds) rounds="$2";; --bench) bench="$2";;

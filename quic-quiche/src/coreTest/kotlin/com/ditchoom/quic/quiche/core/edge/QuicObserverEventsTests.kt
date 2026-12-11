@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -63,10 +64,10 @@ class QuicObserverEventsTests {
         recordedBlocking {
             val seen = Seen()
             QuicListener
-                .bind(0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+                .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
                     val serving = launch { serve { awaitEnd() } }
                     QuicConnection
-                        .connect(LOOPBACK, port, ALPN, options, TransportConfig.Default.withObserver(seen.observer)) { }
+                        .connect(Quiche, LOOPBACK, port, ALPN, options, TransportConfig.Default.withObserver(seen.observer)) { }
                         .orReturn { fail("not connected: $it") }
                     val started = seen.expect<PhaseStarted>()
                     assertIs<PhaseKind.Attempt>(started.phase, "an address literal has no resolve phase")
@@ -90,9 +91,9 @@ class QuicObserverEventsTests {
             val seen = Seen()
             val bug = IllegalStateException("handler bug")
             QuicListener
-                .bind(0, ALPN, platformTlsConfig(), options, LOOPBACK, TransportConfig.Default.withObserver(seen.observer)) {
+                .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK, TransportConfig.Default.withObserver(seen.observer)) {
                     val serving = launch { serve { throw bug } }
-                    val thrownOn = QuicConnection.connect(LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }
+                    val thrownOn = QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }
                     withTimeout(WAIT) { thrownOn.awaitEnd() }
                     val accepted = seen.expect<Accepted>()
                     val ended = seen.expect<Ended>()
@@ -108,7 +109,7 @@ class QuicObserverEventsTests {
             val seen = Seen()
             val config = TransportConfig.Default.withObserver(seen.observer).withSlowStep(SlowStep.Over(20.milliseconds))
             QuicListener
-                .bind(0, ALPN, platformTlsConfig(), options, LOOPBACK, config) {
+                .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK, config) {
                     val serving =
                         launch {
                             serve {
@@ -120,7 +121,7 @@ class QuicObserverEventsTests {
                             }
                         }
                     QuicConnection
-                        .connect(LOOPBACK, port, ALPN, options) {
+                        .connect(Quiche, LOOPBACK, port, ALPN, options) {
                             openStream().orFail().send.finishOrFail()
                             awaitEnd()
                         }.orReturn { fail("not connected: $it") }

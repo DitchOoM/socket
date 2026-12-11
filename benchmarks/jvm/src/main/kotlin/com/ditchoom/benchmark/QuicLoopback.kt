@@ -73,7 +73,7 @@ internal class QuicLoopback : AutoCloseable {
             try {
                 runBlocking(Dispatchers.IO) {
                     QuicListener
-                        .bind(0, QuicLoopback.ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
+                        .bind(Quiche, 0, QuicLoopback.ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
                             val listener = this
                             val serving = launch { listener.serve { handleStreams { sinkOrEcho(it) } } }
                             val port = listener.port
@@ -98,7 +98,7 @@ internal class QuicLoopback : AutoCloseable {
         handed: CompletableDeferred<QuicConnection>,
     ) {
         QuicConnection
-            .connect("127.0.0.1", port, QuicLoopback.ALPN, OPTIONS, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
+            .connect(Quiche, "127.0.0.1", port, QuicLoopback.ALPN, OPTIONS, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
                 val it = this
                 handed.complete(it)
                 stop.await()

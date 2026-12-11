@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.harness
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.freeIfNeeded
@@ -212,6 +213,7 @@ abstract class NetworkHarnessTestSuite {
                     val payload = "w6-quic-echo"
                     val connect =
                         QuicConnection.connect(
+                            Quiche,
                             ep.host,
                             ep.port,
                             TEST_ALPN,

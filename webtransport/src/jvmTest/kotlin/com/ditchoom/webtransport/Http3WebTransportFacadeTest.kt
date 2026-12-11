@@ -1,5 +1,6 @@
 package com.ditchoom.webtransport
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
@@ -53,6 +54,7 @@ class Http3WebTransportFacadeTest {
         block: suspend (port: Int) -> R,
     ): R =
         withHttp3Server(
+            Quiche,
             tlsConfig = tls,
             quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
             webTransport = WebTransportUse.On(),

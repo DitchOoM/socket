@@ -2,6 +2,7 @@
 
 package com.ditchoom.benchmark.native
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -65,12 +66,12 @@ internal class QuicLoopback(
         scope.launch {
             try {
                 QuicListener
-                    .bind(0, ALPN, tls, OPTIONS, "127.0.0.1") {
+                    .bind(Quiche, 0, ALPN, tls, OPTIONS, "127.0.0.1") {
                         val listener = this
                         val serving = launch { listener.serve { handleStreams { sinkOrEcho(it) } } }
                         coroutineScope {
                             QuicConnection
-                                .connect("127.0.0.1", listener.port, ALPN, OPTIONS, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
+                                .connect(Quiche, "127.0.0.1", listener.port, ALPN, OPTIONS, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
                                     ready.complete(this)
                                     stop.await()
                                 }.getOrElse {

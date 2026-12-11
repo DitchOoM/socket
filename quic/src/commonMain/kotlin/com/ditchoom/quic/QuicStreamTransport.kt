@@ -37,7 +37,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * connection has ended, every run answers how it ended.
  *
  * ```
- * val connection = QuicConnection.connect(host, port, Alpn("myproto")).orReturn { return it }
+ * val connection = QuicConnection.connect(Quiche, host, port, Alpn("myproto")).orReturn { return it }
  * val closed = session.runOn(connection.streamTransport())
  * ```
  *

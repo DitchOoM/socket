@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -41,8 +42,8 @@ import kotlin.time.Duration.Companion.seconds
  * every failure an Outcome. The marker on the receivers keeps an outer connection out of reach:
  *
  * ```
- * QuicConnection.connect("a", 443, alpn) {
- *     QuicConnection.connect("b", 443, alpn) {
+ * QuicConnection.connect(Quiche, "a", 443, alpn) {
+ *     QuicConnection.connect(Quiche, "b", 443, alpn) {
  *         openStream()          // b's
  *     }
  *     // in the inner block, `close()` of a would need `this@connect`: it does not compile unqualified
@@ -57,7 +58,7 @@ class CoreConnectShapeTests {
                 lateinit var inside: QuicConnection
                 val answer =
                     QuicConnection
-                        .connect(LOOPBACK, port, ALPN, options) {
+                        .connect(Quiche, LOOPBACK, port, ALPN, options) {
                             inside = this
                             handshake.applicationProtocol
                         }.orReturn { fail("not connected: $it") }
@@ -72,7 +73,7 @@ class CoreConnectShapeTests {
             bound { port ->
                 lateinit var inside: QuicConnection
                 assertFailsWith<Boom> {
-                    QuicConnection.connect(LOOPBACK, port, ALPN, options) {
+                    QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, options) {
                         inside = this
                         throw Boom()
                     }
@@ -88,7 +89,7 @@ class CoreConnectShapeTests {
                 val entered = CompletableDeferred<QuicConnection>()
                 val job =
                     launch {
-                        QuicConnection.connect(LOOPBACK, port, ALPN, options) {
+                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, options) {
                             entered.complete(this)
                             awaitCancellation()
                         }
@@ -104,7 +105,7 @@ class CoreConnectShapeTests {
         recordedBlocking {
             bound { port ->
                 val own = Unreachable(ConnectionFailureReason.Refused)
-                val answer: Outcome<Unreachable> = QuicConnection.connect(LOOPBACK, port, ALPN, options) { own }
+                val answer: Outcome<Unreachable> = QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, options) { own }
                 assertEquals(own, answer.orReturn { fail("the block's value was flattened into a failure: $it") })
             }
         }
@@ -113,7 +114,7 @@ class CoreConnectShapeTests {
     fun theLongLivedFormIsTheCallersToClose() =
         recordedBlocking {
             bound { port ->
-                val connection = QuicConnection.connect(LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }
+                val connection = QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }
                 assertEquals(ApplicationProtocol("test"), connection.handshake.applicationProtocol)
                 connection.close()
             }
@@ -124,7 +125,7 @@ class CoreConnectShapeTests {
         recordedBlocking {
             bound { port ->
                 var ran = false
-                val why = QuicConnection.connect(LOOPBACK, port, Alpn("other"), options) { ran = true }.fold({ fail("connected") }, { it })
+                val why = QuicConnection.connect(Quiche, LOOPBACK, port, Alpn("other"), options) { ran = true }.fold({ fail("connected") }, { it })
                 assertFalse(ran, "the block runs only on a connection")
                 assertEquals(listOf(ApplicationProtocol("other")), assertIs<NoCommonProtocol>(why).offered)
             }
@@ -138,6 +139,7 @@ class CoreConnectShapeTests {
                 val why =
                     QuicListener
                         .bind(
+                            Quiche,
                             port,
                             ALPN,
                             platformTlsConfig(),
@@ -155,7 +157,7 @@ class CoreConnectShapeTests {
         recordedBlocking {
             var first = true
             QuicListener
-                .bind(0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+                .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
                     val serving =
                         launch {
                             serve {
@@ -166,11 +168,11 @@ class CoreConnectShapeTests {
                                 handleStreams(::echo)
                             }
                         }
-                    val thrownOn = QuicConnection.connect(LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }
+                    val thrownOn = QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }
                     withTimeout(WAIT) { thrownOn.awaitEnd() }
                     val echoed =
                         QuicConnection
-                            .connect(LOOPBACK, port, ALPN, options) { handshake.applicationProtocol }
+                            .connect(Quiche, LOOPBACK, port, ALPN, options) { handshake.applicationProtocol }
                             .orReturn { fail("the listener stopped after one handler threw: $it") }
                     assertEquals(ApplicationProtocol("test"), echoed)
                     assertTrue(serving.isActive, "serve goes on after a handler threw")
@@ -180,7 +182,7 @@ class CoreConnectShapeTests {
 
     private suspend fun bound(test: suspend (port: Int) -> Unit) {
         QuicListener
-            .bind(0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+            .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
                 val listener = this
                 coroutineScope {
                     val serving = launch { listener.serve { handleStreams(::echo) } }

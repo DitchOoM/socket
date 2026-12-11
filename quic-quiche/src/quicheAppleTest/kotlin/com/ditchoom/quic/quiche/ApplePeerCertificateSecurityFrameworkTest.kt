@@ -31,7 +31,7 @@ class ApplePeerCertificateSecurityFrameworkTest {
     @Test
     fun securityFrameworkParsesAndVerifiesTheSelfSignature() =
         recordedTest {
-            val engine = peerCertificates as? PeerCertificateSupport.Available ?: fail("peerCertificates=$peerCertificates")
+            val engine = Quiche.peerCertificates as? PeerCertificateSupport.Available ?: fail("peerCertificates=$Quiche.peerCertificates")
             repeat(CERTIFICATES) { index ->
                 engine.mint().use { certificate ->
                     val der = certificate.der().let { buffer -> ByteArray(buffer.remaining()) { buffer[buffer.position() + it] } }

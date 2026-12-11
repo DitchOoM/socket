@@ -131,7 +131,8 @@ kotlin {
             languageSettings.optIn("com.ditchoom.http.InternalHttpApi")
         }
         commonMain.dependencies {
-            api(project(":quic-quiche"))
+            // The contract only: HTTP/3 takes the engine at the call site (withHttp3Connection(engine, ...)).
+            api(project(":quic"))
             api(project(":http-core"))
             api(libs.buffer)
             api(libs.buffer.codec)
@@ -158,6 +159,8 @@ kotlin {
                 // `api`s :http3, so depending on IT would be a cycle; :testkit is the
                 // shared ancestor both can see.
                 implementation(project(":testkit"))
+                // The engine the loopback suites pass, with the cinterop klib the native test binaries link.
+                implementation(project(":quic-quiche"))
             }
         }
         // The 0-RTT tests bind the server's UDP socket themselves, to drop the client's Handshake packets.
@@ -168,8 +171,8 @@ kotlin {
         findByName("nativeTest")?.kotlin?.apply {
             srcDir("src/allocationGateTest/kotlin")
             srcDir("src/http3SendRig/kotlin")
-            srcDir("../quic/src/allocationCountTest/kotlin")
-            srcDir("../quic/src/allocationCountNativeTest/kotlin")
+            srcDir("../quic-quiche/src/allocationCountTest/kotlin")
+            srcDir("../quic-quiche/src/allocationCountNativeTest/kotlin")
         }
         jvmTest.dependencies {
             implementation(project(":udp"))
@@ -189,13 +192,14 @@ kotlin {
             // The allocation gates on ART, counted by ART's allocation counter; run alone (see testInstrumentationRunnerArguments).
             kotlin.srcDir("src/allocationGateTest/kotlin")
             kotlin.srcDir("src/http3SendRig/kotlin")
-            kotlin.srcDir("../quic/src/allocationCountTest/kotlin")
-            kotlin.srcDir("../quic/src/allocationCountArtTest/kotlin")
+            kotlin.srcDir("../quic-quiche/src/allocationCountTest/kotlin")
+            kotlin.srcDir("../quic-quiche/src/allocationCountArtTest/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.coroutines.test)
                 implementation(project(":testkit"))
+                implementation(project(":quic-quiche"))
                 implementation("androidx.test:runner:1.7.0")
                 implementation("androidx.test.ext:junit:1.3.0")
             }

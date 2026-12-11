@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.mainthread
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.bind
@@ -35,6 +36,7 @@ class QuicClientMainThreadSafetyTest {
                 assertIs<Unreachable>(
                     QuicConnection
                         .connect(
+                            Quiche,
                             "localhost",
                             silent.localPort,
                             QuicFixtures.alpn,
@@ -49,7 +51,7 @@ class QuicClientMainThreadSafetyTest {
                 val mainLike = coroutineContext[ContinuationInterceptor]!!
                 withContext(Dispatchers.IO) {
                     val served =
-                        QuicListener.bind(0, QuicFixtures.alpn, QuicFixtures.tlsConfig(), QuicFixtures.options) {
+                        QuicListener.bind(Quiche, 0, QuicFixtures.alpn, QuicFixtures.tlsConfig(), QuicFixtures.options) {
                             val listener = this
                             coroutineScope {
                                 val echo = launch { listener.serveEcho() }
@@ -57,6 +59,7 @@ class QuicClientMainThreadSafetyTest {
                                     withContext(mainLike) {
                                         val connect =
                                             QuicConnection.connect(
+                                                Quiche,
                                                 "localhost",
                                                 listener.port,
                                                 QuicFixtures.alpn,

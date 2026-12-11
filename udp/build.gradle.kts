@@ -213,6 +213,9 @@ kotlin {
     applyDefaultHierarchyTemplate()
     sourceSets {
         commonMain.dependencies {
+            // api: the SocketAddress family (SocketAddress, SocketAddressResolver, AddressFamily, LocalAddress,
+            // ExperimentalDatagramApi) is :transport's, and this module's datagram API is written in it.
+            api(project(":"))
             api(libs.buffer)
             // buffer-codec: SocketAddressCodec (Codec<SocketAddress>) is the type-safe sockaddr SPI the
             // QUIC cutover consumes — encode a resolved SocketAddress into native C-sockaddr bytes for

@@ -75,7 +75,7 @@ dependencies {
 }
 
 // Client: the handshake completes before the block runs (this: QuicConnection); the connection closes on block exit.
-QuicConnection.connect("example.com", 443, Alpn("myproto")) {
+QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
     openStream { stream ->
         stream.send.send(buf, SendEnd.Finish)           // you keep `buf` and free it
         // Your block is lent the bytes; those it leaves unread are the next read's.
@@ -85,7 +85,7 @@ QuicConnection.connect("example.com", 443, Alpn("myproto")) {
 }.fold({ opened -> /* the block's value */ }, { why -> /* QuicRejected, Untrusted, NoCommonProtocol, Unreachable */ })
 
 // Server: the UDP socket is bound for the block's lifetime (this: QuicListener).
-QuicListener.bind(4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
+QuicListener.bind(Quiche, 4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
     serve {                                   // this: QuicConnection, one per connection
         handleStreams { incoming ->
             // … echo, etc. …
@@ -115,7 +115,7 @@ val out = File("captured.trace").bufferedWriter()
 val opts = QuicOptions.Default.withTrace(
     Tracing.Captured(QuicTraceCapture(sink = TraceSink { event -> synchronized(out) { out.appendLine(event.toString()) } })),
 )
-QuicConnection.connect("example.com", 443, Alpn("myproto"), opts) { /* … every packet is recorded … */ }
+QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto"), opts) { /* … every packet is recorded … */ }
 ```
 
 On a minified release build (R8/ProGuard, Android **or** JVM), the class names in `STATE`/`ERROR` lines are obfuscated — capture uses **qualified** names precisely so they can be mapped back afterward (no keep-rules; keep your `mapping.txt`). The `quic-trace-tools` artifact retraces them offline:
@@ -137,7 +137,7 @@ See the [Trace Capture & Retrace][trace-docs] guide for per-connection server si
 
 ```kotlin
 // HTTP/3 client request/response
-withHttp3Connection("example.com", 443) {
+withHttp3Connection(Quiche, "example.com", 443) {
     val response = request(Http3Request(method = "GET", authority = "example.com", path = "/"))
     val body = response.readFullBody()
     body.freeIfNeeded() // you own the body buffer
@@ -145,7 +145,7 @@ withHttp3Connection("example.com", 443) {
 }
 
 // WebTransport session with its own multiplexed streams + datagrams
-withHttp3Connection("example.com", port, webTransport = WebTransportOptions(maxSessions = 4)) {
+withHttp3Connection(Quiche, "example.com", port, webTransport = WebTransportOptions(maxSessions = 4)) {
     val session = connectWebTransport(authority = "example.com", path = "/wt")
     val stream = session.openBidiStream()
     stream.write(buf); stream.shutdownSend()

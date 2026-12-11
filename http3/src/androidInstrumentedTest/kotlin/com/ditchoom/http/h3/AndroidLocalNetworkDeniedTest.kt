@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.quic.quiche.Quiche
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.network.AndroidLocalNetworkAccess
@@ -43,6 +44,7 @@ class AndroidLocalNetworkDeniedTest {
             measureTimedValue {
                 recordedBlocking {
                     QuicConnection.connect(
+                        Quiche,
                         neighbours.first(),
                         4433,
                         Alpn("test"),

@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
@@ -331,6 +332,7 @@ abstract class QuicIdleTimeoutTestSuite {
                     val started = TimeSource.Monotonic.markNow()
                     val connect =
                         QuicConnection.connect(
+                            Quiche,
                             "127.0.0.1",
                             silent.localAddress.port,
                             TEST_ALPN,
@@ -369,7 +371,7 @@ abstract class QuicIdleTimeoutTestSuite {
                     val resuming = options(STALLED_HANDSHAKE_IDLE).withResumption(QuicResumption.Resume(ticket))
                     val started = TimeSource.Monotonic.markNow()
                     val connect =
-                        QuicConnection.connect("127.0.0.1", silent.localAddress.port, TEST_ALPN, resuming, within(RESUMED_BOUND)) {
+                        QuicConnection.connect(Quiche, "127.0.0.1", silent.localAddress.port, TEST_ALPN, resuming, within(RESUMED_BOUND)) {
                             throw AssertionError("unreachable: the peer never answers, so this block can never run")
                         }
                     val waited = started.elapsedNow()
@@ -407,6 +409,7 @@ abstract class QuicIdleTimeoutTestSuite {
                     ) {
                         withTimeout(parentDeadline) {
                             QuicConnection.connect(
+                                Quiche,
                                 "127.0.0.1",
                                 silent.localAddress.port,
                                 TEST_ALPN,

@@ -1,6 +1,9 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.quic.ANY_ADDRESS
+import com.ditchoom.quic.DEFAULT_CONNECT_TIMEOUT
 import com.ditchoom.quic.QuicAbortCodes
+import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicEndpoint
@@ -8,14 +11,12 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
+import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.trust.PeerCertificate
-import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.AddressedDatagramChannel
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Connects to [host]:[port], racing every address the name resolves to (RFC 8305), and answers the connection once its
@@ -120,13 +121,3 @@ internal suspend fun serveQuic(
     tls: QuicTlsConfig,
     options: QuicOptions,
 ): QuicServe<QuicListener> = coreServeOver(channel, tls, options)
-
-/**
- * Whether this platform can mint a [PeerCertificate]: the self-signed, 14-day-or-shorter ECDSA P-256 certificate a browser
- * accepts through WebTransport `serverCertificateHashes`.
- */
-val peerCertificates: PeerCertificateSupport get() = stackPeerCertificates
-
-internal val DEFAULT_CONNECT_TIMEOUT = 15.seconds
-
-internal const val ANY_ADDRESS = "::"

@@ -1,5 +1,6 @@
 package com.ditchoom.benchmark.android
 
+import com.ditchoom.quic.quiche.Quiche
 import android.os.Bundle
 import android.os.Process
 import android.util.Log
@@ -99,6 +100,7 @@ class RemoteQuicLoad {
                         runBlocking(Dispatchers.IO) {
                             QuicConnection
                                 .connect(
+                                    Quiche,
                                     host,
                                     port,
                                     AndroidQuicLoopback.ALPN,
@@ -148,6 +150,7 @@ class RemoteQuicLoad {
                     val connect =
                         runBlocking(Dispatchers.IO) {
                             QuicConnection.connect(
+                                Quiche,
                                 host,
                                 port,
                                 AndroidQuicLoopback.ALPN,

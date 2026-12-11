@@ -1,8 +1,5 @@
 package com.ditchoom.transport
 
-import com.ditchoom.udp.AddressedDatagramSink
-import com.ditchoom.udp.UdpSocket
-
 /** The IP address family of a [SocketAddress]. */
 @ExperimentalDatagramApi
 enum class AddressFamily {
@@ -30,7 +27,7 @@ enum class AddressFamily {
  *
  * **Resolved-only (decision §10.1):** DNS happens once, out of band, via [Companion.resolve] — the
  * sole suspending entry point — or [Companion.ofLiteral] for numeric IPs. A
- * [send][AddressedDatagramSink.send] therefore never suspends on resolution and stays zero-alloc; ICE
+ * [send]`AddressedDatagramSink.send` therefore never suspends on resolution and stays zero-alloc; ICE
  * gathers pre-resolved candidates.
  *
  * **Value semantics:** implementations must be usable as a map key (a demux routing table keys by
@@ -64,7 +61,7 @@ interface SocketAddress {
          * Resolve [host]:[port] to a [SocketAddress]. The **only** suspending / DNS entry point.
          *
          * Numeric literals resolve synchronously here (delegating to [ofLiteral]); real hostname
-         * resolution is done by the platform's resolver, which the first use of [UdpSocket] installs.
+         * resolution is done by the platform's resolver, which the first use of `UdpSocket` installs.
          * Until then, resolving a non-literal host throws.
          */
         suspend fun resolve(
@@ -73,7 +70,7 @@ interface SocketAddress {
         ): SocketAddress = resolver.resolve(host, port)
 
         /**
-         * Install the platform hostname [resolver] that backs [resolve]. [UdpSocket] calls this once
+         * Install the platform hostname [resolver] that backs [resolve]. `UdpSocket` calls this once
          * with a DNS resolver for its platform; until then [resolve] handles numeric literals only and
          * throws for hostnames. Last install wins; idempotent to re-install
          * the same resolver.
@@ -83,7 +80,7 @@ interface SocketAddress {
         }
 
         /**
-         * Pluggable hostname resolver. Defaults to a literal-only resolver; [UdpSocket] installs a
+         * Pluggable hostname resolver. Defaults to a literal-only resolver; `UdpSocket` installs a
          * platform DNS resolver via [installResolver]. The backing field is internal so it is not part of
          * the locked public/ABI surface — [installResolver] is the only public mutator.
          */
@@ -92,7 +89,7 @@ interface SocketAddress {
 }
 
 /**
- * Resolves a host/port to a [SocketAddress]. Each platform's [UdpSocket] installs its own via
+ * Resolves a host/port to a [SocketAddress]. Each platform's `UdpSocket` installs its own via
  * [SocketAddress.installResolver]; before that there is only [LiteralOnlyResolver].
  */
 @ExperimentalDatagramApi
@@ -103,7 +100,7 @@ fun interface SocketAddressResolver {
     ): SocketAddress
 }
 
-/** The default resolver: numeric literals only. [UdpSocket] installs one that does DNS. */
+/** The default resolver: numeric literals only. `UdpSocket` installs one that does DNS. */
 @ExperimentalDatagramApi
 internal object LiteralOnlyResolver : SocketAddressResolver {
     override suspend fun resolve(

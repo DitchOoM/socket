@@ -14,6 +14,7 @@ import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.connect
 import com.ditchoom.transport.ApplicationProtocol
@@ -67,7 +68,7 @@ private val HTTP3_ABORT_CODES =
     )
 
 /**
- * Connects to [hostname]:[port] over QUIC with the `h3` ALPN, bootstraps HTTP/3 (RFC 9114) and runs
+ * Connects to [hostname]:[port] over QUIC, run by [engine], with the `h3` ALPN, bootstraps HTTP/3 (RFC 9114) and runs
  * [block] with the [Http3Connection]; answers [block]'s value, or why no connection was made, as
  * [QuicConnection.Companion.connect] does: [TransportConfig.connectTimeout] of [connectionOptions] bounds the connect.
  *
@@ -83,6 +84,7 @@ private val HTTP3_ABORT_CODES =
  * bidirectional streams, so [Http3Connection.connectWebTransport] can open sessions.
  */
 suspend fun <R> withHttp3Connection(
+    engine: QuicEngine,
     hostname: String,
     port: Int = 443,
     quicOptions: QuicOptions = QuicOptions.Default,
@@ -91,7 +93,7 @@ suspend fun <R> withHttp3Connection(
     webTransport: WebTransportUse = WebTransportUse.Off,
     block: suspend Http3Connection.() -> R,
 ): Outcome<R> =
-    QuicConnection.connect(hostname, port, H3, quicOptions.forHttp3Client(webTransport.transport()), connectionOptions) {
+    QuicConnection.connect(engine, hostname, port, H3, quicOptions.forHttp3Client(webTransport.transport()), connectionOptions) {
         withHttp3(connectionOptions, maxPushId, webTransport, block)
     }
 

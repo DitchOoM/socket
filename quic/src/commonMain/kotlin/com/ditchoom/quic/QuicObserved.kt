@@ -34,7 +34,7 @@ data class QuicConnected internal constructor(
 
 /** The connection moved to another path, for [why]. */
 @ConsistentCopyVisibility
-data class PathChanged internal constructor(
+data class PathChanged @InternalQuicApi constructor(
     val why: PathChange,
     override val at: Where,
 ) : QuicObserved {
@@ -45,7 +45,7 @@ data class PathChanged internal constructor(
 
 /** A path the connection probed failed, for [why]; the connection stays where it was. */
 @ConsistentCopyVisibility
-data class PathFailed internal constructor(
+data class PathFailed @InternalQuicApi constructor(
     val why: PathFailure,
     override val at: Where,
 ) : QuicObserved {
@@ -59,7 +59,7 @@ data class PathFailed internal constructor(
  * stream was reset.
  */
 @ConsistentCopyVisibility
-data class StreamEnded internal constructor(
+data class StreamEnded @InternalQuicApi constructor(
     val end: End,
     override val at: Where,
 ) : QuicObserved {
@@ -109,7 +109,7 @@ value class PathFailure private constructor(
 }
 
 /** A connection whose end, path changes and held steps can be told to an observer. */
-internal interface ObservableQuicLink {
+@InternalQuicApi interface ObservableQuicLink {
     /** The peer's UDP port. */
     val remotePort: Int
 

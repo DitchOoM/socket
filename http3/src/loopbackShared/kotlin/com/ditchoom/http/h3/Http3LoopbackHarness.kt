@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
@@ -140,7 +141,7 @@ abstract class Http3LoopbackHarness {
         block: suspend Http3Connection.() -> R,
     ): R =
         com.ditchoom.http.h3.client
-            .withHttp3Connection(hostname, port, quicOptions, connectionOptions.withConnectTimeout(timeout), maxPushId, webTransport, block)
+            .withHttp3Connection(Quiche, hostname, port, quicOptions, connectionOptions.withConnectTimeout(timeout), maxPushId, webTransport, block)
             .getOrElse { fail("HTTP/3 client to $hostname:$port not connected: $it") }
 
     /** [com.ditchoom.http.h3.server.withHttp3Server], its block's value, or the test fails with why nothing is served. */
@@ -157,6 +158,7 @@ abstract class Http3LoopbackHarness {
     ): R =
         com.ditchoom.http.h3.server
             .withHttp3Server(
+                Quiche,
                 port = port,
                 tlsConfig = tlsConfig,
                 quicOptions = quicOptions,
@@ -180,7 +182,7 @@ abstract class Http3LoopbackHarness {
         block: suspend LoopbackQuicServer.() -> R,
     ): R =
         QuicListener
-            .bind(port, alpn, tlsConfig, quicOptions) {
+            .bind(Quiche, port, alpn, tlsConfig, quicOptions) {
                 val listener = this
                 coroutineScope { LoopbackQuicServer(listener, this).block() }
             }.getOrElse { fail("QUIC server not serving: $it") }

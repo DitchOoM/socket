@@ -364,7 +364,7 @@ jobs:
           WS="${{ github.workspace }}"
           # Gradle transcripts + the Windows cross-build log live beside build.gradle.kts's own
           # quiche-<os>-<arch>.log, so they ride the quiche-build-logs-linux artifact on failure.
-          LOG_DIR="$WS/quic/build/quiche-build-logs"
+          LOG_DIR="$WS/quic-quiche/build/quiche-build-logs"
           mkdir -p "$LOG_DIR"
 
           # Runs one REQUIRED Gradle build. A non-zero exit fails this job right here, with the failed
@@ -390,13 +390,13 @@ jobs:
           # never drifts from gradle/libs.versions.toml (was a hardcoded 0.28.0).
           QUICHE_VER=$(grep -E '^quiche[[:space:]]*=' gradle/libs.versions.toml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
           echo "Pinned quiche version: $QUICHE_VER"
-          JNI_SRC="$WS/quic/src/jni/quiche_jni.c"
-          QUICHE_H="$WS/quic/libs/quiche/include"
+          JNI_SRC="$WS/quic-quiche/src/jni/quiche_jni.c"
+          QUICHE_H="$WS/quic-quiche/libs/quiche/include"
           # JNI shims go next to libquiche.{so,a} under libs/quiche/<platform>/lib/
           # so :quic-quiche-natives' jars and the jvmTest
           # stager pick them up from the same place local dev writes them.
-          QUICHE_LIBS="$WS/quic/libs/quiche"
-          ANDROID_JNI="$WS/quic/src/androidMain/jniLibs"
+          QUICHE_LIBS="$WS/quic-quiche/libs/quiche"
+          ANDROID_JNI="$WS/quic-quiche/src/androidMain/jniLibs"
 
           # One cargo build per Linux triple: each shared task emits BOTH the JVM libquiche.so and the
           # K/Native libquiche.a (no separate static task). Builds x64 + arm64 (arm64 cross via the
@@ -492,7 +492,7 @@ jobs:
           # cached: both are relinked on every run, so a cached DLL is never the other variant.
           echo "=== Windows x64 JNI ==="
           WIN_DLL="$QUICHE_LIBS/windows-x64/lib/quiche_jni.dll"
-          WIN_TEST_DLL="$WS/quic/build/windows-test-natives/quiche_jni.dll"
+          WIN_TEST_DLL="$WS/quic-quiche/build/windows-test-natives/quiche_jni.dll"
           WIN_LOG="$LOG_DIR/ci-windows-x64-jni.log"
           build_windows_jni() {
             # Called from an `if`, where errexit is suspended — hence the explicit `|| return` per step.
@@ -509,7 +509,7 @@ jobs:
             .github/scripts/assert-windows-abort-reporter.sh absent "$WIN_DLL" || return $?
             .github/scripts/assert-windows-abort-reporter.sh present "$WIN_TEST_DLL" || return $?
             # The rwlock wrap's red test, built by this toolchain and its winpthreads; build-windows runs it.
-            .github/scripts/win-rwlock-selftest.sh build "$WS/quic/build/win-rwlock-selftest" || return $?
+            .github/scripts/win-rwlock-selftest.sh build "$WS/quic-quiche/build/win-rwlock-selftest" || return $?
           }
           # Links quiche_jni.dll at <dest> from quiche's static <lib>; any further arguments are extra cflags.
           link_windows_dll() {
@@ -2889,7 +2889,7 @@ jobs:
             # tee stdout into /tmp/quic-arm64.log so the audit
             # step below can grep harness OK/SKIP markers from
             # QuicHarnessIntegrationTests.withHarness without re-running.
-            "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 720 ./quic/build/bin/linuxArm64/debugTest/test.kexe 2>&1 | tee /tmp/quic-arm64.log
+            "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 720 ./quic-quiche/build/bin/linuxArm64/debugTest/test.kexe 2>&1 | tee /tmp/quic-arm64.log
           else
             echo "quic ARM64 binary not found — skipping"
           fi

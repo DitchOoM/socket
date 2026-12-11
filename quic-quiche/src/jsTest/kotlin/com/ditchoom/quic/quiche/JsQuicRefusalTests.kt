@@ -28,7 +28,7 @@ class JsQuicRefusalTests {
     @Test
     fun aConnectIsRefusedAsAValue() =
         recordedTest {
-            val why = QuicConnection.connect(local, Alpn("test")).fold({ fail("connected on JS") }, { it })
+            val why = QuicConnection.connect(Quiche, local, Alpn("test")).fold({ fail("connected on JS") }, { it })
             assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(why).refusal)
         }
 
@@ -36,7 +36,7 @@ class JsQuicRefusalTests {
     fun aConnectBlockThatWasRefusedNeverRuns() =
         recordedTest {
             var ran = false
-            val why = QuicConnection.connect("localhost", 4433, Alpn("test")) { ran = true }.fold({ fail("connected on JS") }, { it })
+            val why = QuicConnection.connect(Quiche, "localhost", 4433, Alpn("test")) { ran = true }.fold({ fail("connected on JS") }, { it })
             assertFalse(ran)
             assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(why).refusal)
         }
@@ -44,7 +44,7 @@ class JsQuicRefusalTests {
     @Test
     fun aBindIsRefusedAsAValue() =
         recordedTest {
-            val why = QuicListener.bind(0, Alpn("test"), tls).fold({ fail("bound on JS") }, { it })
+            val why = QuicListener.bind(Quiche, 0, Alpn("test"), tls).fold({ fail("bound on JS") }, { it })
             assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(why).refusal)
         }
 }

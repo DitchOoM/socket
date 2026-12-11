@@ -167,9 +167,9 @@ sealed interface Tracing {
  * QUIC transport configuration: [Default], changed by the `with` functions, each answering a new value. The application
  * protocols are not here: a connect or a bind takes its [Alpn].
  */
-class QuicOptions internal constructor(
+class QuicOptions @InternalQuicApi constructor(
     /** The protocols this endpoint offers, set by the connect or bind from its [Alpn]. */
-    internal val applicationProtocols: List<ApplicationProtocol> = emptyList(),
+    @InternalQuicApi val applicationProtocols: List<ApplicationProtocol> = emptyList(),
     /** Flow control limits. */
     val flowControl: FlowControl = FlowControl(),
     /**
@@ -424,7 +424,7 @@ class QuicOptions internal constructor(
         keepAliveWithin(keepAlive, idleTimeout)
     }
 
-    internal fun copy(
+    @InternalQuicApi fun copy(
         applicationProtocols: List<ApplicationProtocol> = this.applicationProtocols,
         flowControl: FlowControl = this.flowControl,
         congestionControl: CongestionControl = this.congestionControl,
@@ -733,4 +733,4 @@ private fun keepAliveWithin(
 }
 
 /** The per-call deadline of a request/response-shaped stream: [QuicOptions.streamReadPolicy]'s default, and every stream write's. */
-internal val DEFAULT_STREAM_DEADLINE: Duration = 15.seconds
+@InternalQuicApi val DEFAULT_STREAM_DEADLINE: Duration = 15.seconds

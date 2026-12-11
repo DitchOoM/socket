@@ -33,7 +33,7 @@ and QPACK streams, and hands you an `Http3Connection`:
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.freeIfNeeded
 
-val (status, text) = withHttp3Connection("example.com", port = 443) {
+val (status, text) = withHttp3Connection(Quiche, "example.com", port = 443) {
     val response = request(
         Http3Request(method = "GET", authority = "example.com", path = "/"),
     )
@@ -81,6 +81,7 @@ import com.ditchoom.buffer.use
 import com.ditchoom.quic.network
 
 withHttp3Server(
+    Quiche,
     port = 0, // ephemeral; read it back from `port`
     tlsConfig = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem"),
     onRequest = {

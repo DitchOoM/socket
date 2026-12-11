@@ -6,7 +6,8 @@ import com.ditchoom.transport.ConnectionDsl
  * What a connect came to: the connection, or for the block form what the block made of it, with how the race over the
  * peer's candidates went; or why there is no connection. No outcome of a connect is an exception.
  */
-internal sealed interface QuicConnect<out T> {
+@InternalQuicApi
+sealed interface QuicConnect<out T> {
     /**
      * The handshake completed with the candidate [race] names; [value] is the connection, or the block's value. A
      * server that closed right after its handshake hands over a connection already ended: what the handshake settled
@@ -46,7 +47,7 @@ internal sealed interface QuicConnect<out T> {
 }
 
 /** [connected] of the connection or the block's value, or [notConnected] of why there is none. */
-internal inline fun <T, X> QuicConnect<T>.fold(
+@InternalQuicApi inline fun <T, X> QuicConnect<T>.fold(
     connected: (T) -> X,
     notConnected: (QuicConnect.NotConnected) -> X,
 ): X =
@@ -56,10 +57,11 @@ internal inline fun <T, X> QuicConnect<T>.fold(
     }
 
 /** The connection or the block's value, or what [onNotConnected] makes of why there is none; it may leave instead. */
-internal inline fun <R, T : R> QuicConnect<T>.getOrElse(onNotConnected: (QuicConnect.NotConnected) -> R): R = fold({ it }, onNotConnected)
+@InternalQuicApi inline fun <R, T : R> QuicConnect<T>.getOrElse(onNotConnected: (QuicConnect.NotConnected) -> R): R = fold({ it }, onNotConnected)
 
 /** What a serve came to: the listener, or for the block form the block's value; or why nothing is served. */
-internal sealed interface QuicServe<out T> {
+@InternalQuicApi
+sealed interface QuicServe<out T> {
     data class Serving<out T>(
         val value: T,
     ) : QuicServe<T> {
@@ -85,7 +87,7 @@ internal sealed interface QuicServe<out T> {
 }
 
 /** [serving] of the listener or the block's value, or [notServing] of why nothing is served. */
-internal inline fun <T, X> QuicServe<T>.fold(
+@InternalQuicApi inline fun <T, X> QuicServe<T>.fold(
     serving: (T) -> X,
     notServing: (QuicServe.NotServing) -> X,
 ): X =
@@ -95,7 +97,7 @@ internal inline fun <T, X> QuicServe<T>.fold(
     }
 
 /** The listener or the block's value, or what [onNotServing] makes of why nothing is served; it may leave instead. */
-internal inline fun <R, T : R> QuicServe<T>.getOrElse(onNotServing: (QuicServe.NotServing) -> R): R = fold({ it }, onNotServing)
+@InternalQuicApi inline fun <R, T : R> QuicServe<T>.getOrElse(onNotServing: (QuicServe.NotServing) -> R): R = fold({ it }, onNotServing)
 
 /**
  * A bound QUIC server, from [QuicListener.Companion.bind]. Every call suspends, never blocks a thread, and is safe from a

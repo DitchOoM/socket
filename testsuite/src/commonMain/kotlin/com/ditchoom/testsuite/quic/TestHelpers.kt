@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
@@ -163,7 +164,7 @@ internal suspend fun withLiveQuicConnection(
         try {
             val connected =
                 withTimeout(timeout) {
-                    QuicConnection.connect(hostname, port, TEST_ALPN, quicOptions, within(timeout)) {
+                    QuicConnection.connect(Quiche, hostname, port, TEST_ALPN, quicOptions, within(timeout)) {
                         session(this) { confirmed[0] = true }
                     }
                 }
@@ -214,7 +215,7 @@ internal suspend fun withTracedQuicConnection(
     val failure: Throwable =
         try {
             QuicConnection
-                .connect(hostname, port, TEST_ALPN, traced, within(timeout.scaled)) { block(this) }
+                .connect(Quiche, hostname, port, TEST_ALPN, traced, within(timeout.scaled)) { block(this) }
                 .fold({ return }, { AssertionError("not connected: $it") })
         } catch (t: Throwable) {
             t

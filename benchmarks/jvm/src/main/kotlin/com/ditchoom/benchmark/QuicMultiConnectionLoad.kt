@@ -1,5 +1,6 @@
 package com.ditchoom.benchmark
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicConnection
@@ -64,7 +65,7 @@ private fun runLoad(
     val server =
         thread(name = "load-server", isDaemon = true) {
             runBlocking(Dispatchers.IO) {
-                QuicListener.bind(0, QuicLoopback.ALPN, loopbackTls(), QuicLoopback.OPTIONS, "127.0.0.1") {
+                QuicListener.bind(Quiche, 0, QuicLoopback.ALPN, loopbackTls(), QuicLoopback.OPTIONS, "127.0.0.1") {
                     val listener = this
                     val job = launch { listener.serve { handleStreams { sinkOrEchoForLoad(it) } } }
                     serverReady.complete(listener.port)
@@ -82,6 +83,7 @@ private fun runLoad(
                     runBlocking(Dispatchers.IO) {
                         QuicConnection
                             .connect(
+                                Quiche,
                                 "127.0.0.1",
                                 port,
                                 QuicLoopback.ALPN,

@@ -27,7 +27,7 @@ sealed interface Gone {
         val code: QuicAppErrorCode,
     ) : Over {
         /** This as the verbs answer it, made once. */
-        internal val failure: End = End.PeerReset(code)
+        @InternalQuicApi val failure: End = End.PeerReset(code)
 
         override fun toString(): String = "PeerStopped($code)"
     }
@@ -38,7 +38,7 @@ sealed interface Gone {
     ) : Over,
         DatagramSend.NotSent {
         /** This as the verbs answer it, made once. */
-        internal val failure: End = end.asEnd()
+        @InternalQuicApi val failure: End = end.asEnd()
 
         override fun toString(): String = "ConnectionEnded($end)"
     }

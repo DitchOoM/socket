@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
@@ -64,7 +65,7 @@ internal suspend fun <R> withListener(
 ): R =
     coroutineScope {
         val listener =
-            QuicListener.bind(port, alpn, tls, options, host).getOrElse { throw AssertionError("nothing served on $host:$port: $it") }
+            QuicListener.bind(Quiche, port, alpn, tls, options, host).getOrElse { throw AssertionError("nothing served on $host:$port: $it") }
         try {
             block(listener)
         } finally {
@@ -84,7 +85,7 @@ internal suspend fun <R> withConnection(
     alpn: Alpn = TEST_ALPN,
     block: suspend (QuicConnection) -> R,
 ): R =
-    QuicConnection.connect(host, port, alpn, options, within(timeout)) { block(this) }.getOrElse {
+    QuicConnection.connect(Quiche, host, port, alpn, options, within(timeout)) { block(this) }.getOrElse {
         throw AssertionError("not connected to $host:$port: $it")
     }
 

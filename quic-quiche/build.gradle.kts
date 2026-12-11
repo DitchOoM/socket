@@ -25,10 +25,10 @@ plugins {
     signing
 }
 
-// :quic-quiche is the QUIC artifact: the API, the entry points (connectQuic / serveQuic) and the one engine, Cloudflare
-// quiche, which runs on jvm, android, linux, macOS and iOS. js, wasmJs, tvOS and watchOS have no engine: a connect or a
-// serve there answers a typed refusal. So the API is in commonMain and the engine in source sets of its own below it
-// (see `sourceSets`).
+// :quic-quiche is the QUIC engine: Cloudflare quiche on jvm, android, linux, macOS and iOS, the natives' build, and the
+// entry (`Quiche`, a QuicEngine) an application passes to :quic-quiche's `QuicConnection.connect` / `QuicListener.bind`.
+// js, wasmJs, tvOS and watchOS have no engine: a connect or a serve there answers a typed refusal. The contract is
+// :quic-quiche, whose API this module implements.
 
 // The host OS decides which quiche shared library and JNI shim the JVM tests load (isMacOS / isLinux). It
 // is the JVM's own answer, on any architecture: Kotlin/Native's `HostManager.hostIsLinux` is true only on
@@ -7959,7 +7959,7 @@ val quicheBuildDirVersionRegex = Regex("""^\d+\.\d+\.\d+$""")
  * build records RELATIVE source paths (`quiche/src/ffi.rs`, 25 of them) and the absolute build directory
  * survives only 3 times, as a bare NUL-terminated directory with **no trailing slash**:
  *
- *     /…/quic/build/quiche/quiche-0.29.3<NUL>
+ *     /…/quic-quiche/build/quiche/quiche-0.29.3<NUL>
  *
  * An earlier revision required `quiche-<ver>` to be followed by `/`. Run against a real linux `libquiche.a`
  * built from quiche 0.29.2 under a 0.29.3 project, that returned `null` — "no opinion" — i.e. it was
@@ -10379,6 +10379,7 @@ kotlin {
                             .classesDirs,
                     )
                     // This compilation inherits main's output, not its dependencies: the public types main's API names.
+                    implementation(project(":quic"))
                     implementation(project(":network-monitor"))
                     implementation(project(":trace"))
                     implementation(project(":"))
@@ -10744,6 +10745,8 @@ kotlin {
         //
         // and the same for the tests (quicheTest, quicheNativeTest, quicheAppleTest).
         commonMain.dependencies {
+            // api: this is the engine of :quic; its API names the contract's types, and Quiche is a QuicEngine.
+            api(project(":quic"))
             api(project(":"))
             // api: MigrationPolicy, QuicOptions and NetworkAtClose carry NetworkMonitor, NetworkState and NetworkId.
             api(project(":network-monitor"))
@@ -11496,7 +11499,7 @@ tasks.register("androidAllocationGate") {
     dependsOn("assembleDebugAndroidTest")
     if (androidJniTasks.isNotEmpty()) dependsOn(androidJniTasks)
     val adb = androidComponents.sdkComponents.adb
-    val apk = layout.buildDirectory.file("outputs/apk/androidTest/debug/quic-debug-androidTest.apk")
+    val apk = layout.buildDirectory.file("outputs/apk/androidTest/debug/quic-quiche-debug-androidTest.apk")
     val serialAsked =
         providers.gradleProperty("androidSerial").orElse(providers.environmentVariable("ANDROID_SERIAL"))
     doLast {

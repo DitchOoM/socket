@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
@@ -1145,6 +1146,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         val rawResult =
                             QuicConnection
                                 .connect(
+                                    Quiche,
                                     "localhost",
                                     port,
                                     Alpn("raw-echo"),

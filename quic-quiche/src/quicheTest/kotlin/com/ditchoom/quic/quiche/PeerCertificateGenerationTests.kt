@@ -29,7 +29,7 @@ import kotlin.time.Instant
  */
 class PeerCertificateGenerationTests {
     private fun engine(): PeerCertificateSupport.Available =
-        when (val support = peerCertificates) {
+        when (val support = Quiche.peerCertificates) {
             is PeerCertificateSupport.Available -> support
             PeerCertificateSupport.Unavailable -> fail("peerCertificates=$support on a quiche target")
         }

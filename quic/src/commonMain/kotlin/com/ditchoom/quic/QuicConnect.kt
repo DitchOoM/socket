@@ -23,9 +23,10 @@ import com.ditchoom.udp.AddressedDatagramChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
- * Connects to [host]:[port] offering [alpn], racing every address the name resolves to (RFC 8305), and answers the
+ * Connects to [host]:[port] with [engine], offering [alpn], racing every address the name resolves to (RFC 8305), and answers the
  * connection once its handshake completed, or why there is none, in the leaves a TCP connect answers: [QuicRejected]
  * before any socket opened (an option this platform cannot honour); [Untrusted] (the server's certificate);
  * [NoCommonProtocol] (the server took none of [alpn]); [EarlyDataRefused]; or [Unreachable] (no such name, no route,
@@ -38,25 +39,27 @@ import kotlin.time.Duration
  * [QuicOptions.incomingStreams] says: none by default on a client.
  */
 suspend fun QuicConnection.Companion.connect(
+    engine: QuicEngine,
     host: String,
     port: Int,
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
-): Outcome<QuicConnection> = connect(QuicPeer.Named(host, port), alpn, options, config)
+): Outcome<QuicConnection> = connect(engine, QuicPeer.Named(host, port), alpn, options, config)
 
 /** [connect] to [peer]: a name, or an explicit candidate set for one identity, paced by [TransportConfig.connectPacing]. */
 suspend fun QuicConnection.Companion.connect(
+    engine: QuicEngine,
     peer: QuicPeer,
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
 ): Outcome<QuicConnection> =
     when (val watch = config.watch) {
-        Watch.Off -> connectQuic(peer, options.offering(alpn), config, config.connectTimeout).answer(alpn)
+        Watch.Off -> engine.connect(peer, options.offering(alpn), config, config.connectTimeout).answer(alpn)
         is Watch.On -> {
             val dial = QuicDial(watch, peer, config)
-            dial.answered(withContext(dial.recorder) { connectQuic(peer, options.offering(alpn), config, config.connectTimeout) }, alpn) {
+            dial.answered(withContext(dial.recorder) { engine.connect(peer, options.offering(alpn), config, config.connectTimeout) }, alpn) {
                 dial.connected(it)
             }
         }
@@ -69,16 +72,18 @@ suspend fun QuicConnection.Companion.connect(
  * only the connect's; [block] did not run then. What [block] answers is its own value, never flattened into the result.
  */
 suspend fun <R> QuicConnection.Companion.connect(
+    engine: QuicEngine,
     host: String,
     port: Int,
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     block: @ConnectionDsl suspend QuicConnection.() -> R,
-): Outcome<R> = connect(QuicPeer.Named(host, port), alpn, options, config, block)
+): Outcome<R> = connect(engine, QuicPeer.Named(host, port), alpn, options, config, block)
 
 /** [connect]'s block form to [peer]. */
 suspend fun <R> QuicConnection.Companion.connect(
+    engine: QuicEngine,
     peer: QuicPeer,
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
@@ -86,12 +91,12 @@ suspend fun <R> QuicConnection.Companion.connect(
     block: @ConnectionDsl suspend QuicConnection.() -> R,
 ): Outcome<R> =
     when (val watch = config.watch) {
-        Watch.Off -> connectQuic(peer, options.offering(alpn), config, config.connectTimeout) { it.block() }.answer(alpn)
+        Watch.Off -> engine.connect(peer, options.offering(alpn), config, config.connectTimeout) { it.block() }.answer(alpn)
         is Watch.On -> {
             val dial = QuicDial(watch, peer, config)
             val answer =
                 withContext(dial.recorder) {
-                    connectQuic(peer, options.offering(alpn), config, config.connectTimeout) {
+                    engine.connect(peer, options.offering(alpn), config, config.connectTimeout) {
                         dial.connected(it)
                         it.block()
                     }
@@ -148,13 +153,14 @@ private class QuicDial(
  */
 @ExperimentalDatagramApi
 suspend fun QuicConnection.Companion.connect(
+    engine: QuicEngine,
     channel: AddressedDatagramChannel,
     peer: QuicEndpoint,
     serverName: String,
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
-): Outcome<QuicConnection> = connectQuic(channel, peer, serverName, options.offering(alpn), timeout).answer(alpn)
+): Outcome<QuicConnection> = engine.connectOver(channel, peer, serverName, options.offering(alpn), timeout).answer(alpn)
 
 /**
  * Binds a QUIC server on [host]:[port] offering [alpn] with the certificate of [tls], and answers the listener, or why
@@ -164,16 +170,18 @@ suspend fun QuicConnection.Companion.connect(
  * streams as [QuicOptions.incomingStreams] says: both kinds by default on a server.
  */
 suspend fun QuicListener.Companion.bind(
+    engine: QuicEngine,
     port: Int,
     alpn: Alpn,
     tls: QuicTlsConfig,
     options: QuicOptions = QuicOptions.Default,
     host: String = ANY_ADDRESS,
     config: TransportConfig = TransportConfig.Default,
-): Outcome<QuicListener> = serveQuic(tls, options.offering(alpn), port, host).answer(port).observedBy(config)
+): Outcome<QuicListener> = engine.serve(port, host, tls, options.offering(alpn)).answer(port).observedBy(config)
 
 /** [bind], then [block] with the listener as its receiver; the listener closes when [block] ends. */
 suspend fun <R> QuicListener.Companion.bind(
+    engine: QuicEngine,
     port: Int,
     alpn: Alpn,
     tls: QuicTlsConfig,
@@ -181,7 +189,7 @@ suspend fun <R> QuicListener.Companion.bind(
     host: String = ANY_ADDRESS,
     config: TransportConfig = TransportConfig.Default,
     block: @ConnectionDsl suspend QuicListener.() -> R,
-): Outcome<R> = serveQuic(tls, options.offering(alpn), port, host) { it.observedBy(config).block() }.answer(port)
+): Outcome<R> = engine.serve(port, host, tls, options.offering(alpn)) { it.observedBy(config).block() }.answer(port)
 
 /** This listener, telling [config]'s observer, when it has one, of each connection it accepts and how each ended. */
 private fun Outcome<QuicListener>.observedBy(config: TransportConfig): Outcome<QuicListener> =
@@ -245,11 +253,20 @@ private class ObservedListener(
  */
 @ExperimentalDatagramApi
 suspend fun QuicListener.Companion.bind(
+    engine: QuicEngine,
     channel: AddressedDatagramChannel,
     alpn: Alpn,
     tls: QuicTlsConfig,
     options: QuicOptions = QuicOptions.Default,
-): Outcome<QuicListener> = serveQuic(channel, tls, options.offering(alpn)).answer(channel.localAddress.port)
+): Outcome<QuicListener> = engine.serveOver(channel, tls, options.offering(alpn)).answer(channel.localAddress.port)
+
+/** How long a connect may take, resolving the name and every candidate's handshake, unless the caller's [TransportConfig.connectTimeout] says otherwise. */
+@InternalQuicApi
+val DEFAULT_CONNECT_TIMEOUT: Duration = 15.seconds
+
+/** The host a server binds when none is given: both IP families, IPv4 peers at their mapped addresses. */
+@InternalQuicApi
+const val ANY_ADDRESS: String = "::"
 
 private fun QuicOptions.offering(alpn: Alpn): QuicOptions = copy(applicationProtocols = alpn.protocols)
 

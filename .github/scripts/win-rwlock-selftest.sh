@@ -24,7 +24,7 @@ case "${1:-}" in
   build)
     out="${2:?usage: $0 build <dir>}"
     mkdir -p "$out"
-    src="$(cd "$(dirname "$0")/../.." && pwd)/quic/src/jni/test/win_rwlock_selftest.c"
+    src="$(cd "$(dirname "$0")/../.." && pwd)/quic-quiche/src/jni/test/win_rwlock_selftest.c"
     cc=x86_64-w64-mingw32-gcc
     # -static: winpthreads linked in, as -Bstatic -lpthread links it into quiche_jni.dll.
     "$cc" -O2 -Wall -Werror -static -DQJ_RWLOCK_WRAPPED -o "$out/wrapped.exe" "$src" \
