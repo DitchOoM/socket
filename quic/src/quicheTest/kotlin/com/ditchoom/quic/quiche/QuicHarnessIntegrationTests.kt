@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
@@ -305,8 +308,8 @@ class QuicHarnessIntegrationTests {
         connection: QuicConnection,
         text: String,
     ): ReadBuffer =
-        connection.bufferFactory.allocate(text.length).apply {
-            writeString(text, Charset.UTF8)
+        connection.bufferFactory.allocate(text.length.bytes).apply {
+            writeString(text)
             resetForRead()
         }
 

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -125,7 +126,7 @@ object Http3FuzzGenerators {
     ): ByteArray = ByteArray(e.int(maxLen + 1)) { e.int(256).toByte() }
 
     private fun buffer(source: ByteArray): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate(source.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((source.size.coerceAtLeast(1)).bytes)
         for (b in source) buf.writeByte(b)
         buf.resetForRead()
         return buf
@@ -318,7 +319,7 @@ object Http3FuzzGenerators {
                     BufferPool(
                         threadingMode = ThreadingMode.SingleThreaded,
                         maxPoolSize = 8,
-                        defaultBufferSize = 256,
+                        defaultBufferSize = 256.bytes,
                         factory = BufferFactory.Default,
                     )
                 // Vary the table regime from the input so the dynamic insert/evict accounting is reachable.
@@ -355,7 +356,7 @@ object Http3FuzzGenerators {
     }
 
     private fun decoderPool() =
-        BufferPool(threadingMode = ThreadingMode.SingleThreaded, maxPoolSize = 8, defaultBufferSize = 256, factory = BufferFactory.Default)
+        BufferPool(threadingMode = ThreadingMode.SingleThreaded, maxPoolSize = 8, defaultBufferSize = 256.bytes, factory = BufferFactory.Default)
 
     /** A typed [Http3StreamException] is the expected outcome for malformed input; everything else propagates. */
     private inline fun tolerate(block: () -> Unit) {

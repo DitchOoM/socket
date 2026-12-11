@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
@@ -22,7 +23,7 @@ class SendChunksBoundsTests {
     @Test
     fun anOpenChunkCountedPastItsCapacityRaisesBeforeItsBytesAreHandedOn() {
         val chunks = Chunks()
-        val chunk = BufferFactory.managed().allocate(CAPACITY)
+        val chunk = BufferFactory.managed().allocate(CAPACITY.bytes)
         chunk.position(CAPACITY)
         chunks.publish(chunk, CAPACITY + PAST, ChunkKind.Copies)
         val past = assertFailsWith<SendPastChunkEnd> { chunks.waiting() }
@@ -34,7 +35,7 @@ class SendChunksBoundsTests {
     @Test
     fun aChunkCountedWithinItsBytesAnswersThemAll() {
         val chunks = Chunks()
-        val chunk = BufferFactory.managed().allocate(CAPACITY)
+        val chunk = BufferFactory.managed().allocate(CAPACITY.bytes)
         chunk.position(BYTES)
         chunks.publish(chunk, BYTES, ChunkKind.Copies)
         assertEquals(BYTES, chunks.waiting())

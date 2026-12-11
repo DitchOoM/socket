@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -92,7 +94,7 @@ class Http3ServerConnectionTests {
     // --- byte helpers -------------------------------------------------------
 
     private fun frameBytes(frame: Http3Frame): List<Int> {
-        val buf = BufferFactory.Default.allocate(256)
+        val buf = BufferFactory.Default.allocate(256.bytes)
         HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -107,29 +109,29 @@ class Http3ServerConnectionTests {
         )
 
     private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer> {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return Outcome.ok(buf)
     }
 
     private fun asciiBuffer(text: String): ReadBuffer {
-        val buf = BufferFactory.Default.allocate(text.length.coerceAtLeast(1))
-        buf.writeString(text, Charset.UTF8)
+        val buf = BufferFactory.Default.allocate((text.length.coerceAtLeast(1)).bytes)
+        buf.writeString(text)
         buf.resetForRead()
         return buf
     }
 
     private fun encodedFieldSection(fields: List<QpackHeaderField>): ReadBuffer {
-        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
-        val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1))
+        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
+        val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1.bytes))
         QpackFieldSectionCodec.encode(buf, fields, EncodeContext.Empty)
         buf.resetForRead()
         return buf
     }
 
     private fun rawBuffer(bytes: List<Int>): ReadBuffer {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return buf
@@ -783,7 +785,7 @@ class Http3ServerConnectionTests {
 
     /** Encodes one QPACK encoder instruction to the bytes a client puts on its encoder stream. */
     private fun encoderBytes(instruction: QpackEncoderInstruction): List<Int> {
-        val buf = BufferFactory.Default.allocate(256)
+        val buf = BufferFactory.Default.allocate(256.bytes)
         QpackEncoderInstructionCodec.encode(buf, instruction)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -791,7 +793,7 @@ class Http3ServerConnectionTests {
 
     /** Encodes one QPACK decoder instruction to the bytes a client puts on its decoder stream. */
     private fun decoderBytes(instruction: QpackDecoderInstruction): List<Int> {
-        val buf = BufferFactory.Default.allocate(256)
+        val buf = BufferFactory.Default.allocate(256.bytes)
         QpackDecoderInstructionCodec.encode(buf, instruction)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }

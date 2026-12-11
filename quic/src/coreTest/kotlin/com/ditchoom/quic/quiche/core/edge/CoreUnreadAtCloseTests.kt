@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -65,7 +66,7 @@ class CoreUnreadAtCloseTests {
                 stream.writeFully(
                     BufferFactory
                         .network()
-                        .allocate(1)
+                        .allocate(1.bytes)
                         .apply { writeByte(REPLY) }
                         .also { it.resetForRead() },
                     10.seconds,

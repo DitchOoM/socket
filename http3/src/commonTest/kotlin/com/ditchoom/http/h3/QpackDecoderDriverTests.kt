@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -49,7 +50,7 @@ class QpackDecoderDriverTests {
 
     /** A section whose one field is the first insertion (Required Insert Count 1). */
     private fun waiting(): ReadBuffer {
-        val section = BufferFactory.Default.allocate(16)
+        val section = BufferFactory.Default.allocate(16.bytes)
         HandwrittenQpack.prefix(section, requiredInsertCount = 1, base = 1)
         HandwrittenQpack.integer(section, 0, prefixBits = 6, flags = 0x80)
         section.resetForRead()
@@ -63,7 +64,7 @@ class QpackDecoderDriverTests {
         val abandoned = CompletableDeferred<Throwable>()
 
         override fun detach(section: ReadBuffer): ReadBuffer {
-            val copy = buffers.allocate(section.remaining())
+            val copy = buffers.allocate(section.remaining().bytes)
             copy.write(section)
             copy.resetForRead()
             onDetach()

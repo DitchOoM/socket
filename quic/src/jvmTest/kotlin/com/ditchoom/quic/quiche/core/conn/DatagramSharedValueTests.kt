@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ManagedMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
@@ -144,7 +146,7 @@ class DatagramSharedValueTests {
         ManagedMemoryAccess by checkNotNull(inner.managedMemoryAccess)
 
     private fun heap(bytes: ByteArray): PlatformBuffer =
-        BufferFactory.managed().allocate(bytes.size).apply {
+        BufferFactory.managed().allocate(bytes.size.bytes).apply {
             writeBytes(bytes)
             resetForRead()
         }

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramOptions
@@ -34,8 +35,8 @@ class QuicOptionsTests {
     fun validOptions_constructsSuccessfully() {
         val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))
         kotlin.test.assertEquals(listOf(ApplicationProtocol.H3), options.applicationProtocols)
-        kotlin.test.assertEquals(10_485_760, options.flowControl.initialMaxData)
-        kotlin.test.assertEquals(1350, options.maxUdpPayloadSize)
+        kotlin.test.assertEquals(10_485_760.bytes, options.flowControl.initialMaxData)
+        kotlin.test.assertEquals(1350.bytes, options.maxUdpPayloadSize)
         kotlin.test.assertEquals(PeerVerification.Required, options.peerVerification)
     }
 
@@ -54,28 +55,28 @@ class QuicOptionsTests {
     @Test
     fun negativeFlowControlData_throws() {
         assertFailsWith<IllegalArgumentException> {
-            FlowControl(initialMaxData = -1)
+            FlowControl(initialMaxData = (-1).bytes)
         }
     }
 
     @Test
     fun negativeFlowControlBidiLocal_throws() {
         assertFailsWith<IllegalArgumentException> {
-            FlowControl(initialMaxStreamDataBidiLocal = -1)
+            FlowControl(initialMaxStreamDataBidiLocal = (-1).bytes)
         }
     }
 
     @Test
     fun negativeFlowControlBidiRemote_throws() {
         assertFailsWith<IllegalArgumentException> {
-            FlowControl(initialMaxStreamDataBidiRemote = -1)
+            FlowControl(initialMaxStreamDataBidiRemote = (-1).bytes)
         }
     }
 
     @Test
     fun negativeFlowControlUni_throws() {
         assertFailsWith<IllegalArgumentException> {
-            FlowControl(initialMaxStreamDataUni = -1)
+            FlowControl(initialMaxStreamDataUni = (-1).bytes)
         }
     }
 
@@ -159,8 +160,8 @@ class QuicOptionsTests {
 
     @Test
     fun maxUdpPayloadSizeAtMinimum_succeeds() {
-        val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), maxUdpPayloadSize = 1200)
-        kotlin.test.assertEquals(1200, options.maxUdpPayloadSize)
+        val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), maxUdpPayloadSize = 1200.bytes)
+        kotlin.test.assertEquals(1200.bytes, options.maxUdpPayloadSize)
     }
 
     @Test
@@ -190,15 +191,15 @@ class QuicOptionsTests {
         val original =
             QuicOptions(
                 applicationProtocols = listOf(ApplicationProtocol.H3),
-                flowControl = FlowControl(initialMaxData = 5_000_000),
-                maxUdpPayloadSize = 1400,
+                flowControl = FlowControl(initialMaxData = 5_000_000.bytes),
+                maxUdpPayloadSize = 1400.bytes,
                 migration = MigrationPolicy.Forbidden,
                 networkMonitor = NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable),
                 peerVerification = PeerVerification.Skipped,
             )
         val copy = original.copy(idleTimeout = IdleTimeout.After(60.seconds))
-        kotlin.test.assertEquals(5_000_000, copy.flowControl.initialMaxData)
-        kotlin.test.assertEquals(1400, copy.maxUdpPayloadSize)
+        kotlin.test.assertEquals(5_000_000.bytes, copy.flowControl.initialMaxData)
+        kotlin.test.assertEquals(1400.bytes, copy.maxUdpPayloadSize)
         kotlin.test.assertEquals(MigrationPolicy.Forbidden, copy.migration)
         kotlin.test.assertEquals(NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable), copy.networkMonitor)
         kotlin.test.assertEquals(PeerVerification.Skipped, copy.peerVerification)

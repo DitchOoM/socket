@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -28,7 +29,7 @@ class FrameStartOurBugTests {
     }
 
     private fun bytes(vararg b: Int): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate(b.size)
+        val buffer = BufferFactory.Default.allocate(b.size.bytes)
         for (x in b) buffer.writeByte(x.toByte())
         buffer.resetForRead()
         return buffer

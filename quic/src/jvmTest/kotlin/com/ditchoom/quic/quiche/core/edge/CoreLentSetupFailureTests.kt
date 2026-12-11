@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
@@ -30,9 +32,9 @@ class CoreLentSetupFailureTests {
         private val real: BufferFactory = BufferFactory.network(),
     ) : BufferFactory by real {
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
-        ): PlatformBuffer = if (size == MAX_DATAGRAM) BufferFactory.managed().allocate(size, byteOrder) else real.allocate(size, byteOrder)
+        ): PlatformBuffer = if (size == MAX_DATAGRAM.bytes) BufferFactory.managed().allocate(size, byteOrder) else real.allocate(size, byteOrder)
     }
 
     @Test

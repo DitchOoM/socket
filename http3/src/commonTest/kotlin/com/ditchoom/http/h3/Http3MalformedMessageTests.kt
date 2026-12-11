@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -624,7 +625,7 @@ class Http3MalformedMessageTests {
     // --- the head rules alone, which name the violation the exchange tests can only see as a reset ------------------
 
     private fun firstSectionOf(bytes: List<Int>): List<QpackHeaderField> {
-        val buf = BufferFactory.Default.allocate(bytes.size)
+        val buf = BufferFactory.Default.allocate(bytes.size.bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         val head = HandwrittenHttp3FrameCodec.decode(buf, com.ditchoom.buffer.codec.DecodeContext.Empty) as Http3Frame.Headers

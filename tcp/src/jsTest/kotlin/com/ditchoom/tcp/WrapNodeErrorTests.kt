@@ -126,7 +126,7 @@ class WrapNodeErrorTests {
                 try {
                     repeat(100) {
                         client.write(
-                            "x".repeat(8192).toReadBuffer(Charset.UTF8),
+                            "x".repeat(8192).toReadBuffer(),
                             1.seconds,
                         )
                         kotlinx.coroutines.delay(5)

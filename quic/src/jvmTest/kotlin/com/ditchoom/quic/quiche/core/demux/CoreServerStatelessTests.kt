@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.quic.QuicError
@@ -129,7 +130,7 @@ class CoreServerStatelessTests {
         val peer = PathKey(family = 4, port = 5_000, hi = 0L, lo = 0x7f000001L)
         val original = CidRead().apply { set(1L, 2L, 3L, 20) }
         val newCid = CidRead().apply { set(10L, 20L, 0L, 16) }
-        val token = factory.allocate(256)
+        val token = factory.allocate(256.bytes)
         val length = tokens.mint(token, nowNanos = 100L, original, newCid.c0, newCid.c1, peer)
 
         val valid = assertIs<TokenCheck.Valid>(tokens.check(token, length, nowNanos = 200L, newCid, peer))
@@ -165,9 +166,9 @@ class CoreServerStatelessTests {
         val tokens = AddressTokens(factory, SystemEntropy.shared, lifetimeNanos = 1_000_000L)
         val peer = PathKey(family = 6, port = 1, hi = 0x20010db800000000L, lo = 1L)
         val newCid = CidRead().apply { set(7L, 8L, 0L, 16) }
-        val minted = factory.allocate(256)
+        val minted = factory.allocate(256.bytes)
         val length = tokens.mint(minted, 0L, CidRead().apply { set(5L, 0L, 0L, 8) }, newCid.c0, newCid.c1, peer)
-        val received = factory.allocate(256)
+        val received = factory.allocate(256.bytes)
         for (i in 0 until length) received.set(i, minted[i])
         val checked = assertIs<TokenCheck.Valid>(tokens.check(received, length, 10L, newCid, peer))
         assertEquals(8, checked.originalDcidLength)

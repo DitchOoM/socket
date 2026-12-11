@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -135,7 +136,7 @@ class QpackEncoderDriverLincheckTest {
 // --- the decoder: inserts and sections at once ---------------------------------------------------------------------------
 
 private fun section(): ReadBuffer {
-    val section = BufferFactory.managed().allocate(16)
+    val section = BufferFactory.managed().allocate(16.bytes)
     HandwrittenQpack.prefix(section, requiredInsertCount = 1, base = 1)
     HandwrittenQpack.integer(section, 0, prefixBits = 6, flags = 0x80)
     section.resetForRead()

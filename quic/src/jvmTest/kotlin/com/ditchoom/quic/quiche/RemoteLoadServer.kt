@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -49,9 +50,9 @@ fun main(args: Array<String>) {
             idleTimeout = IdleTimeout.After(10.minutes),
             flowControl =
                 FlowControl(
-                    initialMaxData = 64L * 1024 * 1024,
-                    initialMaxStreamDataBidiLocal = 16L * 1024 * 1024,
-                    initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
+                    initialMaxData = (64L * 1024 * 1024).bytes,
+                    initialMaxStreamDataBidiLocal = (16L * 1024 * 1024).bytes,
+                    initialMaxStreamDataBidiRemote = (16L * 1024 * 1024).bytes,
                 ),
             incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
         )

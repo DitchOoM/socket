@@ -1,5 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -86,7 +89,7 @@ class TlsRecordOrderTests {
 
     private fun plain(text: String): BaseJvmBuffer {
         val bytes = text.encodeToByteArray()
-        val buffer = BufferFactory.Default.allocate(bytes.size)
+        val buffer = BufferFactory.Default.allocate(bytes.size.bytes)
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         return buffer.unwrapFully() as BaseJvmBuffer

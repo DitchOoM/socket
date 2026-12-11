@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -9,7 +12,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -53,7 +56,7 @@ open class ScopedIoAllocationTest {
                 server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
                 val channel = SocketChannel.open(server.localAddress)
                 // Not the default factory itself, whose shared pool's buffers would take a whole round in one read.
-                val config = TransportConfig.Default.withBufferFactory(OwnFactory).withIo(IoTuning.Default.withReadBufferSize(MESSAGE))
+                val config = TransportConfig.Default.withBufferFactory(OwnFactory).withIo(IoTuning.Default.withReadBufferSize(MESSAGE.bytes))
                 val link = SeatServerToClientSocket(channel, config)
                 if (observed) (link.scopedReads as LinkReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
                 try {
@@ -120,7 +123,7 @@ open class ScopedIoAllocationTest {
     @Test
     fun aSendTheKernelTakesAllocatesNothing() =
         withLink { link, peer ->
-            val bytes = BufferFactory.Default.allocate(MESSAGE)
+            val bytes = BufferFactory.Default.allocate(MESSAGE.bytes)
             val drain = ByteBuffer.allocateDirect(OPS * MESSAGE)
             repeat(MESSAGE) { bytes.writeByte(1) }
             val rounds =
@@ -166,7 +169,9 @@ open class ScopedIoAllocationTest {
     }
 
     /** A frame of [MESSAGE] bytes, its length in the first two; the value is its size. */
-    private object Padding : Codec<Int> {
+    private object Padding : Codec<Int>, FrameDetector {
+        override val wireSize: WireSize = WireSize.atLeast(ByteCount.ZERO)
+
         override fun encode(
             buffer: WriteBuffer,
             value: Int,
@@ -179,12 +184,12 @@ open class ScopedIoAllocationTest {
         override fun wireSize(
             value: Int,
             context: EncodeContext,
-        ): WireSize = WireSize.exact(value)
+        ): WireSize = WireSize.exact(value.bytes)
 
-        override fun peekFrameSize(
+        override fun frameSize(
             stream: StreamProcessor,
             baseOffset: Int,
-        ): PeekResult = TextCodec.peekFrameSize(stream, baseOffset)
+        ): FrameSize = TextCodec.frameSize(stream, baseOffset)
 
         override fun decode(
             buffer: ReadBuffer,

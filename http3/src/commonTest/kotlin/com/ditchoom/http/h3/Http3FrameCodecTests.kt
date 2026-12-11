@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
@@ -8,7 +9,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
@@ -28,7 +29,7 @@ import kotlin.test.assertTrue
 
 class Http3FrameCodecTests {
     private fun bufferOf(vararg bytes: Int): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return buf
@@ -39,7 +40,7 @@ class Http3FrameCodecTests {
             BufferPool(
                 threadingMode = ThreadingMode.SingleThreaded,
                 maxPoolSize = 4,
-                defaultBufferSize = 64,
+                defaultBufferSize = 64.bytes,
                 factory = BufferFactory.Default,
             )
         val stream = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
@@ -52,7 +53,7 @@ class Http3FrameCodecTests {
     private fun decodeFrame(vararg bytes: Int): Http3Frame = HandwrittenHttp3FrameCodec.decode(bufferOf(*bytes), DecodeContext.Empty)
 
     private fun encodeFrame(frame: Http3Frame): List<Int> {
-        val buf = BufferFactory.Default.allocate(64)
+        val buf = BufferFactory.Default.allocate(64.bytes)
         HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
         buf.resetForRead()
         return buf.toIntList()
@@ -60,7 +61,7 @@ class Http3FrameCodecTests {
 
     private fun wireSizeOf(frame: Http3Frame): Int {
         val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty)
-        return size.fold({ it }) { error("wire size not exact: $size") }
+        return size.min.toIntOrThrow()
     }
 
     // --- DATA (0x00) --------------------------------------------------------
@@ -251,26 +252,26 @@ class Http3FrameCodecTests {
     @Test
     fun peekFrameSize_reportsTotal_onceHeaderPresent_evenWithoutPayload() {
         // Header only: 00 03 (DATA, length 3) — payload absent, size still known = 5.
-        assertEquals(PeekResult.Complete(5), HandwrittenHttp3FrameCodec.peekFrameSize(streamOf(0x00, 0x03), 0))
+        assertEquals(FrameSize.declared(0, (5).toLong()), HandwrittenHttp3FrameCodec.frameSize(streamOf(0x00, 0x03), 0))
         // Full frame present.
-        assertEquals(PeekResult.Complete(5), HandwrittenHttp3FrameCodec.peekFrameSize(streamOf(0x00, 0x03, 0x41, 0x41, 0x41), 0))
+        assertEquals(FrameSize.declared(0, (5).toLong()), HandwrittenHttp3FrameCodec.frameSize(streamOf(0x00, 0x03, 0x41, 0x41, 0x41), 0))
     }
 
     @Test
     fun peekFrameSize_multiByteVarintLength() {
         // type 0x00, length = 16384 (4-byte varint 80 00 40 00) -> header 5 bytes, total 16389.
         assertEquals(
-            PeekResult.Complete(1 + 4 + 16384),
-            HandwrittenHttp3FrameCodec.peekFrameSize(streamOf(0x00, 0x80, 0x00, 0x40, 0x00), 0),
+            FrameSize.declared(0, (1 + 4 + 16384).toLong()),
+            HandwrittenHttp3FrameCodec.frameSize(streamOf(0x00, 0x80, 0x00, 0x40, 0x00), 0),
         )
     }
 
     @Test
     fun peekFrameSize_needsMoreData_whenHeaderIncomplete() {
         // Empty.
-        assertEquals(PeekResult.NeedsMoreData, HandwrittenHttp3FrameCodec.peekFrameSize(streamOf(), 0))
+        assertEquals(FrameSize.NeedsMoreData, HandwrittenHttp3FrameCodec.frameSize(streamOf(), 0))
         // Type present but length varint announces 4 bytes, only 1 of them present.
-        assertEquals(PeekResult.NeedsMoreData, HandwrittenHttp3FrameCodec.peekFrameSize(streamOf(0x00, 0x80), 0))
+        assertEquals(FrameSize.NeedsMoreData, HandwrittenHttp3FrameCodec.frameSize(streamOf(0x00, 0x80), 0))
     }
 
     // --- single-varint control frames: GOAWAY (0x07) / MAX_PUSH_ID (0x0d) / CANCEL_PUSH (0x03) ---
@@ -337,7 +338,7 @@ class Http3FrameCodecTests {
     fun controlFrames_decodeSequentiallyFromOneBuffer() {
         // Control-stream tail: GOAWAY then MAX_PUSH_ID, back to back — the decoder must leave
         // the buffer aligned after each single-varint frame.
-        val buf = BufferFactory.Default.allocate(32)
+        val buf = BufferFactory.Default.allocate(32.bytes)
         HandwrittenHttp3FrameCodec.encode(buf, Http3Frame.GoAway(4), EncodeContext.Empty)
         HandwrittenHttp3FrameCodec.encode(buf, Http3Frame.MaxPushId(100), EncodeContext.Empty)
         buf.resetForRead()

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -216,7 +217,7 @@ internal class StandbyRun(
     fun stop() = feed.cancel()
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.Default.allocate(PAYLOAD).apply {
+        BufferFactory.Default.allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

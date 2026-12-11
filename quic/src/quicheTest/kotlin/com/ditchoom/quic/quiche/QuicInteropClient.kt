@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.freeIfNeeded
@@ -173,9 +175,9 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
         // is kept to a burst of requests that does.
         flowControl =
             FlowControl(
-                initialMaxData = 64L * 1024 * 1024,
-                initialMaxStreamDataBidiLocal = 16L * 1024 * 1024,
-                initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
+                initialMaxData = (64L * 1024 * 1024).bytes,
+                initialMaxStreamDataBidiLocal = (16L * 1024 * 1024).bytes,
+                initialMaxStreamDataBidiRemote = (16L * 1024 * 1024).bytes,
             ),
         incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(streams.initialMaxStreamsBidi.toUInt())),
         // Every connection makes its own handshake: a ticket another test's connection left behind would turn a
@@ -414,8 +416,8 @@ private suspend fun InteropHost.zeroRtt(
 private fun requestOf(
     url: InteropUrl,
     factory: BufferFactory,
-) = factory.allocate(url.path.length + REQUEST_FRAME).apply {
-    writeString("GET ${url.path}\r\n", Charset.UTF8)
+) = factory.allocate((url.path.length + REQUEST_FRAME).bytes).apply {
+    writeString("GET ${url.path}\r\n")
     resetForRead()
 }
 

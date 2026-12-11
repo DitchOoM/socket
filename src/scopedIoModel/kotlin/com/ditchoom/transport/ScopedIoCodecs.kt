@@ -1,5 +1,9 @@
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -8,18 +12,20 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 
 internal fun bytesOf(text: String): PlatformBuffer =
-    BufferFactory.Default.allocate(text.length).also {
+    BufferFactory.Default.allocate(text.length.bytes).also {
         for (c in text) it.writeByte(c.code.toByte())
         it.resetForRead()
     }
 
 /** Text behind its length in two bytes. */
-internal object TextCodec : Codec<String> {
+internal object TextCodec : Codec<String>, FrameDetector {
+    override val wireSize: WireSize = WireSize.atLeast(ByteCount.ZERO)
+
     override fun encode(
         buffer: WriteBuffer,
         value: String,
@@ -32,16 +38,16 @@ internal object TextCodec : Codec<String> {
     override fun wireSize(
         value: String,
         context: EncodeContext,
-    ): WireSize = WireSize.exact(2 + value.length)
+    ): WireSize = WireSize.exact((2 + value.length).bytes)
 
-    override fun peekFrameSize(
+    override fun frameSize(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult =
+    ): FrameSize =
         if (stream.available() < baseOffset + 2) {
-            PeekResult.NeedsMoreData
+            FrameSize.NeedsMoreData
         } else {
-            PeekResult.Complete(2 + (stream.peekShort(baseOffset).toInt() and 0xFFFF))
+            FrameSize.declared(0, (2 + (stream.peekShort(baseOffset).toInt() and 0xFFFF)).toLong())
         }
 
     override fun decode(
@@ -60,7 +66,9 @@ internal object TextCodec : Codec<String> {
 internal class RefusedText : IllegalStateException()
 
 /** [TextCodec]'s frames, decoded to the very buffer the decoder was given: what a lazy view keeps. */
-internal object ViewCodec : Codec<ReadBuffer> {
+internal object ViewCodec : Codec<ReadBuffer>, FrameDetector {
+    override val wireSize: WireSize = WireSize.atLeast(ByteCount.ZERO)
+
     override fun encode(
         buffer: WriteBuffer,
         value: ReadBuffer,
@@ -70,12 +78,12 @@ internal object ViewCodec : Codec<ReadBuffer> {
     override fun wireSize(
         value: ReadBuffer,
         context: EncodeContext,
-    ): WireSize = WireSize.exact(value.remaining())
+    ): WireSize = WireSize.exact(value.remaining().bytes)
 
-    override fun peekFrameSize(
+    override fun frameSize(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult = TextCodec.peekFrameSize(stream, baseOffset)
+    ): FrameSize = TextCodec.frameSize(stream, baseOffset)
 
     override fun decode(
         buffer: ReadBuffer,

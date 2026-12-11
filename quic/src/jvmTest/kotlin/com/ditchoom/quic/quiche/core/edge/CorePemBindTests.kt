@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.readBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.QuicError
@@ -29,7 +32,7 @@ import kotlin.time.Duration.Companion.seconds
 class CorePemBindTests {
     private fun pem(path: String): ReadBuffer {
         val bytes = File(path).readBytes()
-        val out = BufferFactory.network().allocate(bytes.size)
+        val out = BufferFactory.network().allocate(bytes.size.bytes)
         out.writeBytes(bytes)
         out.resetForRead()
         return out

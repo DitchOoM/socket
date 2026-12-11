@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
@@ -44,7 +45,7 @@ private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.
 private var sink = 0L
 
 private fun wire(text: String): PlatformBuffer {
-    val b = BufferFactory.managed().allocate(text.length)
+    val b = BufferFactory.managed().allocate(text.length.bytes)
     for (c in text) b.writeByte(c.code.toByte())
     b.resetForRead()
     return b

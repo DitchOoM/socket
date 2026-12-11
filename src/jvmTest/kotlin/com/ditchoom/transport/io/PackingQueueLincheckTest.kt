@@ -1,5 +1,6 @@
 package com.ditchoom.transport.io
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import org.jetbrains.lincheck.LincheckAssertionError
@@ -80,7 +81,7 @@ class PackingQueueModel : QueueModel() {
     private val queue = PackingQueue()
 
     private class Write : PendingWrite() {
-        override val buffer = BufferFactory.managed().allocate(1)
+        override val buffer = BufferFactory.managed().allocate(1.bytes)
 
         override fun written() {}
 

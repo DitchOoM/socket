@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -70,7 +71,7 @@ class SeatCloseTests {
             // More than the send and receive buffers hold, with the peer not reading: the write parks on the loop.
             val big =
                 BufferFactory.Default
-                    .allocate(BIG)
+                    .allocate(BIG.bytes)
                     .also { it.position(BIG) }
                     .also { it.resetForRead() }
             val writer = launch(start = CoroutineStart.UNDISPATCHED) { socket.tcp.writer.write(big) }
@@ -107,7 +108,7 @@ class SeatCloseTests {
             val chunks = CountingChunks()
             val socket = Probe(client, chunks)
             peer.write(ByteBuffer.wrap(byteArrayOf(1, 2, 3, 4, 5)))
-            val into = BufferFactory.Default.allocate(2).unwrapFully() as BaseJvmBuffer
+            val into = BufferFactory.Default.allocate(2.bytes).unwrapFully() as BaseJvmBuffer
             var taken = 0
             while (taken == 0) taken = socket.read(into, Duration.INFINITE)
             socket.close()

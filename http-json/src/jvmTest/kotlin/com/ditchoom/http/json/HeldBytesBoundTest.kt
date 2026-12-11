@@ -1,5 +1,6 @@
 package com.ditchoom.http.json
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
@@ -35,7 +36,7 @@ class HeldBytesBoundTest {
     fun aSlowStreamingHandlerStallsReadsAtTheConfiguredHeldBytes() =
         runBlocking {
             val bound = 256L * 1024
-            val stalled = stalledAt(tuned.withHeldBytes(bound))
+            val stalled = stalledAt(tuned.withHeldBytes(bound.bytes))
             // The kernel's buffers (16 KiB each way, as asked) and one read in flight are on top of the bound.
             assertTrue(stalled <= bound + SLACK, "the server got $stalled bytes out against a $bound byte bound")
         }
@@ -47,7 +48,7 @@ class HeldBytesBoundTest {
             assertTrue(stalled > 4 * SLACK, "with 64 MiB held the server is not held back at a small bound: $stalled")
         }
 
-    private val tuned = TransportConfig.Default.withIo(IoTuning.Default.withReceiveBuffer(KERNEL_BUFFER).withReadBufferSize(16 * 1024))
+    private val tuned = TransportConfig.Default.withIo(IoTuning.Default.withReceiveBuffer(KERNEL_BUFFER.bytes).withReadBufferSize((16 * 1024).bytes))
 
     /** How far a server writing [SIZE] bytes got while the handler sat on its first piece; then the rest is read. */
     private suspend fun CoroutineScope.stalledAt(config: TransportConfig): Long {

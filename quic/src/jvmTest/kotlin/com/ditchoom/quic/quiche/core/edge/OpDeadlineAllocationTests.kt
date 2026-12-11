@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
@@ -97,7 +98,7 @@ class OpDeadlineAllocationTests {
     }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD).apply {
+        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

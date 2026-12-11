@@ -2,6 +2,7 @@
 
 package com.ditchoom.sansio
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.PeerReason
@@ -12,7 +13,7 @@ import kotlin.test.assertIs
 /** A peer's reason text is untrusted bytes: it decodes as UTF-8 where well-formed and U+FFFD where not, never throwing. */
 class PeerReasonTests {
     private fun text(vararg octets: Int): String {
-        val b = BufferFactory.managed().allocate(maxOf(1, octets.size))
+        val b = BufferFactory.managed().allocate((maxOf(1, octets.size)).bytes)
         for (o in octets) b.writeByte(o.toByte())
         b.resetForRead()
         return when (val reason = peerReasonOf(b)) {
@@ -41,7 +42,7 @@ class PeerReasonTests {
 
     @Test
     fun aLongTextKeepsItsStartAndItsLengthAndTheBytesAreNotConsumed() {
-        val b = BufferFactory.managed().allocate(1_000)
+        val b = BufferFactory.managed().allocate(1_000.bytes)
         repeat(1_000) { b.writeByte('x'.code.toByte()) }
         b.resetForRead()
         val reason = assertIs<PeerReason.Text>(peerReasonOf(b))

@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
@@ -41,7 +43,7 @@ class TrackingBufferFactory(
     }
 
     override fun allocate(
-        size: Int,
+        size: ByteCount,
         byteOrder: com.ditchoom.buffer.ByteOrder,
     ): PlatformBuffer {
         val buffer = delegate.allocate(size, byteOrder)

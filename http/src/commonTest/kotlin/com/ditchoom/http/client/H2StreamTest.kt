@@ -1,5 +1,6 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -78,8 +79,8 @@ class H2StreamTest {
         val client =
             H2Client(
                 H2Settings.Default
-                    .withStreamWindow(20_000)
-                    .withConnectionWindow(65_535),
+                    .withStreamWindow(20_000.bytes)
+                    .withConnectionWindow(65_535.bytes),
                 Scheme.Http,
                 BufferFactory.managed(),
             )
@@ -255,7 +256,7 @@ class H2StreamTest {
         ): ByteArray = frame(DATA, flags, stream, ByteArray(n) { 'x'.code.toByte() })
 
         fun buffer(b: ByteArray): ReadBuffer {
-            val buf = BufferFactory.managed().allocate(maxOf(1, b.size))
+            val buf = BufferFactory.managed().allocate((maxOf(1, b.size)).bytes)
             for (x in b) buf.writeByte(x)
             buf.resetForRead()
             return buf

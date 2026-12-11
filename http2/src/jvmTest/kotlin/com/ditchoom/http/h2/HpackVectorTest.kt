@@ -1,5 +1,7 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
@@ -61,7 +63,7 @@ class HpackVectorTest {
         }
     }
 
-    private val big = HeadLimits.Default.withMaxHeadBytes(1 shl 20).withMaxFields(4096)
+    private val big = HeadLimits.Default.withMaxHeadBytes((1 shl 20).bytes).withMaxFields(4096)
 
     private fun fieldsOf(decoder: HpackDecoder): List<Pair<String, String>> {
         val f = decoder.fields

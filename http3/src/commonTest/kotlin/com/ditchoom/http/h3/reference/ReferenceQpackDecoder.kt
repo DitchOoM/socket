@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.reference
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.freeIfNeeded
@@ -128,7 +129,7 @@ internal class ReferenceQpackDecoder(
             throw e
         } catch (e: FieldSectionOverrun) {
             if (referencesTable) decoderStream.cancelStream(streamId)
-            throw Http3StreamException(Http3Fault.FieldSectionTooLarge(maxFieldSectionSize))
+            throw Http3StreamException(Http3Fault.FieldSectionTooLarge(maxFieldSectionSize.bytes))
         } catch (e: Throwable) {
             throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
         } finally {
@@ -289,7 +290,7 @@ internal class ReferenceQpackDecoder(
     ) {
         if (table.insert(name, value) == null) {
             throw Http3StreamException(
-                Http3Violation.QpackInsertExceedsCapacity(qpackEntrySize(name, value), table.capacity),
+                Http3Violation.QpackInsertExceedsCapacity((qpackEntrySize(name, value)).bytes, table.capacity.bytes),
             )
         }
     }

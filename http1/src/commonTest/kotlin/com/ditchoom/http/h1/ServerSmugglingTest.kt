@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpLimit
 import kotlin.test.Test
@@ -29,7 +30,7 @@ class ServerSmugglingTest {
 
     private val head = "POST / HTTP/1.1\r\nHost: h\r\n"
     private val get = "GET / HTTP/1.1\r\nHost: h\r\n\r\n"
-    private val small = H1ServerSettings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(64).withMaxFields(4))
+    private val small = H1ServerSettings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(64.bytes).withMaxFields(4))
     private val bad = "400 Bad Request"
 
     private val rows =

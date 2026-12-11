@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -101,7 +102,7 @@ class WriteCopyAllocationTests {
         val done = CompletableFuture<kotlin.Result<Pair<String, Counted>>>()
         suspend {
             val source =
-                BufferFactory.network().allocate(size).apply {
+                BufferFactory.network().allocate(size.bytes).apply {
                     repeat(size) { writeByte(it.toByte()) }
                     resetForRead()
                 }
@@ -114,7 +115,7 @@ class WriteCopyAllocationTests {
                                 .public()
                                 .openStream()
                                 .getOrElse { fail("not opened: $it") }
-                        val mine = BufferFactory.network().allocate(size)
+                        val mine = BufferFactory.network().allocate(size.bytes)
                         val w: suspend () -> Unit = {
                             fill(mine, source)
                             if (stream.send.seam.write(mine) !== StreamWrite.Written) fail("not written")
@@ -123,7 +124,7 @@ class WriteCopyAllocationTests {
                     }
                     Shape.InPlace -> {
                         val stream = client.connection.openStream()
-                        val mine = BufferFactory.network().allocate(size)
+                        val mine = BufferFactory.network().allocate(size.bytes)
                         val w: suspend () -> Unit = {
                             fill(mine, source)
                             while (mine.remaining() > 0) stream.write(mine, 10.seconds)
@@ -136,7 +137,7 @@ class WriteCopyAllocationTests {
                                 .public()
                                 .openStream()
                                 .getOrElse { fail("not opened: $it") }
-                        val mine = BufferFactory.network().allocate(size)
+                        val mine = BufferFactory.network().allocate(size.bytes)
                         val w: suspend () -> Unit = {
                             fill(mine, source)
                             if (stream.send.seam.writeValue(mine, Remaining) !== StreamWrite.Written) fail("not sent")
@@ -269,5 +270,5 @@ private object Remaining : com.ditchoom.buffer.codec.Encoder<com.ditchoom.buffer
         context: com.ditchoom.buffer.codec.EncodeContext,
     ): com.ditchoom.buffer.codec.WireSize =
         com.ditchoom.buffer.codec.WireSize
-            .exact(value.remaining())
+            .exact(value.remaining().bytes)
 }

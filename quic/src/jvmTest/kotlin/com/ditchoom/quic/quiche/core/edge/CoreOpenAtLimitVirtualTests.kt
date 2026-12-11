@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -261,7 +262,7 @@ class CoreOpenAtLimitVirtualTests {
     }
 
     private fun bytes(size: Int): PlatformBuffer =
-        BufferFactory.Default.allocate(size).apply {
+        BufferFactory.Default.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -21,7 +22,7 @@ fun offer(
     from: Int = 0,
     to: Int = data.size,
 ): ReadBuffer {
-    val b = BufferFactory.managed().allocate(PAD + (to - from))
+    val b = BufferFactory.managed().allocate((PAD + (to - from)).bytes)
     repeat(PAD) { b.writeByte('#'.code.toByte()) }
     b.writeBytes(data, from, to - from)
     b.resetForRead()

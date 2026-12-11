@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.network
@@ -34,7 +35,7 @@ internal class FakeDatagramChannel private constructor(
     override suspend fun receive(): DatagramReadResult =
         try {
             val arrived = port.receive()
-            val bytes = BufferFactory.network().allocate(arrived.payload.remaining())
+            val bytes = BufferFactory.network().allocate(arrived.payload.remaining().bytes)
             bytes.write(arrived.payload)
             bytes.resetForRead()
             DatagramReadResult.Received(Datagram(bytes, UdpSocket.resolve(net.addressOf(arrived.fromHost), arrived.fromPort)))

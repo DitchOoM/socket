@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.freeIfNeeded
@@ -76,7 +77,7 @@ private suspend fun bulk(
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val server = ServerSocket.allocate(TransportConfig.Default)
     val accepted = server.bind(0, host)
-    val chunk = BufferFactory.Default.allocate(1 shl 20)
+    val chunk = BufferFactory.Default.allocate((1 shl 20).bytes)
     repeat(1 shl 20) { chunk.writeByte(7) }
     serverScope.launch {
         val peer = accepted.first()
@@ -139,7 +140,7 @@ private suspend fun rtt(
         }
     }
     val client = ClientSocket.connect(host, server.port(), observed(config)).orReturn { error("no connection: $it") }
-    val request = BufferFactory.Default.allocate(SIZE)
+    val request = BufferFactory.Default.allocate(SIZE.bytes)
     repeat(SIZE) { request.writeByte('r'.code.toByte()) }
     val lat = LongArray(trips)
     val c0 = cpuNanos()

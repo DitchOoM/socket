@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.codec.DecodeContext
@@ -30,7 +31,7 @@ import kotlin.test.assertTrue
  * plus the §4.1/§4.2 stream framing and §4.4 datagram Quarter-Stream-ID mapping. All pure, no I/O.
  */
 class WebTransportConformanceCorpusTests {
-    private fun buffer(capacity: Int): PlatformBuffer = BufferFactory.deterministic().allocate(capacity.coerceAtLeast(1))
+    private fun buffer(capacity: Int): PlatformBuffer = BufferFactory.deterministic().allocate((capacity.coerceAtLeast(1)).bytes)
 
     // ---- WT_CLOSE_SESSION value: malformed-length boundary sweep -------------------------------------
 

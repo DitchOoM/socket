@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.HeadLimits
@@ -77,7 +78,7 @@ class FuzzTest {
             if (whole.startsWith("REQ")) {
                 accepted++
                 val head = RequestParser(HeadLimits.Default).parse(offer(data), { error("more") }, { it.toHead(factory) }, { error("$it") })
-                val out = factory.allocate(H1Writer.size(head))
+                val out = factory.allocate((H1Writer.size(head)).bytes)
                 H1Writer.write(head, out)
                 out.resetForRead()
                 val again = ByteArray(out.remaining()) { out.readByte() }

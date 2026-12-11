@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.Charset
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -86,10 +89,10 @@ class QuicImpairedHarnessTests {
     ): String =
         connection
             .openStream { (send, receive) ->
-                val out = connection.bufferFactory.allocate(payload.length)
+                val out = connection.bufferFactory.allocate(payload.length.bytes)
                 val written =
                     try {
-                        out.writeString(payload, Charset.UTF8)
+                        out.writeString(payload)
                         out.resetForRead()
                         send.seam.write(out, SendEnd.Finish, Deadline.Within(60.seconds))
                     } finally {

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.quic.DatagramSend
@@ -43,7 +44,7 @@ internal object DatagramFloodChild {
             val loops = LoopSet(1, stack = testNetStack)
             val client = connectCore(port, loops = loops, factory = BufferFactory.network(), options = OPTIONS)
             val payload =
-                BufferFactory.network().allocate(FLOOD_BYTES).apply {
+                BufferFactory.network().allocate(FLOOD_BYTES.bytes).apply {
                     repeat(FLOOD_BYTES) { writeByte(it.toByte()) }
                     resetForRead()
                 }

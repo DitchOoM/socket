@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.freeIfNeeded
@@ -142,7 +143,7 @@ private suspend fun cell(
             val load = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             repeat(writers) {
                 load.launch {
-                    val msg = BufferFactory.Default.allocate(size)
+                    val msg = BufferFactory.Default.allocate(size.bytes)
                     repeat(size) { msg.writeByte(7) }
                     try {
                         while (running.get()) {

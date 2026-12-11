@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
@@ -77,7 +78,7 @@ class ResultTaxonomyTests {
         assertEquals(STOP, next(ended as DatagramSend))
         assertEquals(STOP, next(ended as StreamRoom))
 
-        val tooLarge = NeverThis.TooLarge(neededBytes = 1201, maxBytes = 1200)
+        val tooLarge = NeverThis.TooLarge(neededBytes = 1201.bytes, maxBytes = 1200.bytes)
         assertEquals(SPLIT, next(tooLarge as StreamWrite))
         assertEquals(SPLIT, next(tooLarge as StreamSend))
         assertEquals(SPLIT, next(tooLarge as DatagramSend))
@@ -98,7 +99,7 @@ class ResultTaxonomyTests {
         assertEquals("network", who(QuicConnectionEnd.Network.NoErrorRecorded))
         assertEquals("ours", who(QuicConnectionEnd.OurFailure.LoopStopped))
         assertEquals("lifecycle", who(QuicConnectionEnd.Lifecycle.Released))
-        assertEquals("option", subject(QuicRefusal.Option.MaxUdpPayload.TooSmall(requested = 1000, smallest = 1200)))
+        assertEquals("option", subject(QuicRefusal.Option.MaxUdpPayload.TooSmall(requested = 1000.bytes, smallest = 1200.bytes)))
         assertEquals("platform", subject(QuicRefusal.Platform.NoQuic))
         assertEquals("in use", subject(QuicRefusal.InUse.Channel))
     }

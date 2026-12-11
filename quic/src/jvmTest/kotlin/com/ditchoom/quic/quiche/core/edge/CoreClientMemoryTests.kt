@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -69,7 +70,7 @@ class CoreClientMemoryTests {
         val client = connectCore(port, loops = loops, factory = factory)
         val stream = client.connection.openStream()
         val payload =
-            BufferFactory.network().allocate(PAYLOAD).apply {
+            BufferFactory.network().allocate(PAYLOAD.bytes).apply {
                 repeat(PAYLOAD) { writeByte(it.toByte()) }
                 resetForRead()
             }

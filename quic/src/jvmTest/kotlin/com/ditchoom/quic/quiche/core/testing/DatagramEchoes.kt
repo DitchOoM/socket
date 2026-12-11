@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
@@ -129,7 +130,7 @@ internal class DatagramEchoes(
 
     private companion object {
         fun filled(bytes: Int): PlatformBuffer =
-            BufferFactory.network().allocate(bytes).apply {
+            BufferFactory.network().allocate(bytes.bytes).apply {
                 repeat(bytes) { writeByte(it.toByte()) }
                 resetForRead()
             }

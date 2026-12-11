@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
@@ -199,7 +201,7 @@ internal class CountingFactory(
     val acquires: SeamCount = SeamCount(),
 ) : BufferFactory by real {
     override fun allocate(
-        size: Int,
+        size: ByteCount,
         byteOrder: ByteOrder,
     ): PlatformBuffer {
         acquires.hit()

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.quic.IdleTimeout
@@ -113,7 +114,7 @@ class CoreJumboProbeVirtualTests {
     private fun byteAt(i: Int): Byte = (i * 31 + (i ushr 8)).toByte()
 
     private fun bytes(size: Int) =
-        BufferFactory.Default.allocate(size).apply {
+        BufferFactory.Default.allocate(size.bytes).apply {
             repeat(size) { writeByte(byteAt(it)) }
             resetForRead()
         }

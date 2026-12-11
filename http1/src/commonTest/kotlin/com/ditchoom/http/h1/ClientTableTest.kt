@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -205,7 +206,7 @@ class ClientTableTest {
 
     @Test
     fun aHeadOverTheBoundIsRefusedFromItsHeader() {
-        val small = H1Settings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(64).withMaxFields(4))
+        val small = H1Settings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(64.bytes).withMaxFields(4))
         val over =
             assertSameAtEverySplit(
                 Case("head bytes", get("/", "Host" to "h"), "HTTP/1.1 200 OK\r\nX: " + "a".repeat(80) + "\r\n\r\n", settings = small),

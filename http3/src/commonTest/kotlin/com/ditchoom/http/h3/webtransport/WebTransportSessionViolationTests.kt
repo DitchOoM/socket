@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.EndpointDid
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Violation
@@ -112,7 +113,7 @@ class WebTransportSessionViolationTests {
             running.peer.send(listOf(0x00, 0x05, 0x01))
             running.peer.fin()
             running.violatedWith(
-                WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(3)),
+                WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(3.bytes)),
                 Http3ErrorCode.FRAME_ERROR,
             )
         }

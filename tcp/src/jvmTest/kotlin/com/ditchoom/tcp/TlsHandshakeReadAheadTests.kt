@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.readString
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.receive

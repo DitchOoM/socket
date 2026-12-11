@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
@@ -232,7 +233,7 @@ private suspend fun probeSend(
 }
 
 private fun filled(size: Int): ReadBuffer {
-    val payload = BufferFactory.deterministic().allocate(size)
+    val payload = BufferFactory.deterministic().allocate(size.bytes)
     repeat(size) { payload.writeByte(0x41) }
     payload.resetForRead()
     return payload

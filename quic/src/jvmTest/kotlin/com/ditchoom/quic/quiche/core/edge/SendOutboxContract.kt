@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.UnsafeMemory
@@ -194,7 +197,7 @@ abstract class SendOutboxContract {
     fun aValuePastTheBoundIsTooLargeWithTheBytesItNeedsAndNothingQueued() {
         val needed = VALUE_MAX_BYTES + 1
         assertEquals(needed, assertIs<Placed.TooLarge>(outbox.place(Unit, Filler(needed), WriteEnd.More)).needed)
-        val measured = outbox.place(Unit, Filler(needed, WireSize.Unknown), WriteEnd.More)
+        val measured = outbox.place(Unit, Filler(needed, WireSize.atLeast(ByteCount.ZERO)), WriteEnd.More)
         assertEquals(needed, assertIs<Placed.TooLarge>(measured).needed, "a size found by encoding is the size needed")
         assertTrue(host.handed.isEmpty())
         assertEquals(0, drain().size)
@@ -248,7 +251,7 @@ abstract class SendOutboxContract {
     private fun heap(of: ByteArray): PlatformBuffer = BufferFactory.managed().wrap(of)
 
     private fun native(of: ByteArray): PlatformBuffer =
-        BufferFactory.network().allocate(of.size).apply {
+        BufferFactory.network().allocate(of.size.bytes).apply {
             writeBytes(of)
             resetForRead()
         }
@@ -290,5 +293,5 @@ private class Counting(
         context: com.ditchoom.buffer.codec.EncodeContext,
     ): com.ditchoom.buffer.codec.WireSize =
         com.ditchoom.buffer.codec.WireSize
-            .exact(count)
+            .exact(count.bytes)
 }

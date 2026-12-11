@@ -1,5 +1,8 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
@@ -23,7 +26,7 @@ class WriterTest {
     private val factory = BufferFactory.managed()
 
     private fun written(write: (com.ditchoom.buffer.WriteBuffer) -> Put): String {
-        val out = factory.allocate(1024)
+        val out = factory.allocate(1024.bytes)
         assertEquals(Put.Taken, write(out))
         out.resetForRead()
         return out.readString(out.remaining())
@@ -72,7 +75,7 @@ class WriterTest {
     @Test
     fun withTooLittleRoomNothingIsWritten() {
         val head = RequestHead(Method.Get, RequestTarget.Root, HttpVersion.Http11, fields(FieldNames.Host to "h"))
-        val out = factory.allocate(H1Writer.size(head) - 1)
+        val out = factory.allocate((H1Writer.size(head) - 1).bytes)
         assertEquals(Put.Full, H1Writer.write(head, out))
         assertEquals(0, out.position())
     }
@@ -94,12 +97,12 @@ class WriterTest {
     fun whatAParserWouldRefuseIsNeverWritten() {
         val bothFramings = fields(FieldNames.Host to "h", FieldNames.ContentLength to "1", FieldNames.TransferEncoding to "chunked")
         assertFailsWith<FramingConflict> {
-            H1Writer.write(RequestHead(Method.Post, RequestTarget.Root, HttpVersion.Http11, bothFramings), factory.allocate(256))
+            H1Writer.write(RequestHead(Method.Post, RequestTarget.Root, HttpVersion.Http11, bothFramings), factory.allocate(256.bytes))
         }
         assertFailsWith<HostRequired> {
-            H1Writer.write(RequestHead(Method.Get, RequestTarget.Root, HttpVersion.Http11, Fields.Empty), factory.allocate(256))
+            H1Writer.write(RequestHead(Method.Get, RequestTarget.Root, HttpVersion.Http11, Fields.Empty), factory.allocate(256.bytes))
         }
-        assertFailsWith<NotHttp1> { H1Writer.write(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty), factory.allocate(256)) }
+        assertFailsWith<NotHttp1> { H1Writer.write(ResponseHead(Status.Ok, HttpVersion.Http2, Fields.Empty), factory.allocate(256.bytes)) }
         // Response splitting: a value cannot carry a line break, or any control but HTAB.
         val split = assertFailsWith<InvalidSyntax> { FieldList(factory).add(FieldNames.Location, "/a\r\nSet-Cookie: x=y") }
         assertEquals(2, split.offset)

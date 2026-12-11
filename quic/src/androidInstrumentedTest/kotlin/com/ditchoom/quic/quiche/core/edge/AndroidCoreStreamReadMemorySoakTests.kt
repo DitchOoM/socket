@@ -97,7 +97,7 @@ class AndroidCoreStreamReadMemorySoakTests {
     /** One lock-step round trip; loops until the whole payload is back, so a split read cannot desync. */
     private suspend fun QuicByteStream.echoRound(out: PlatformBuffer): Int {
         out.resetForWrite()
-        out.writeString(PAYLOAD, Charset.UTF8)
+        out.writeString(PAYLOAD)
         out.resetForRead()
         writeFully(out, OP_DEADLINE)
         var received = 0

@@ -1145,7 +1145,7 @@ private class QuicEchoStream(
         // 10-byte-per-round leak is still a leak.
         val out = factory.allocate(payload.length)
         try {
-            out.writeString(payload, Charset.UTF8)
+            out.writeString(payload)
             out.resetForRead()
             val total = out.remaining()
             // Never a bare write: a partial one dropped this record's tail on the 10-26 walk. The stream's own

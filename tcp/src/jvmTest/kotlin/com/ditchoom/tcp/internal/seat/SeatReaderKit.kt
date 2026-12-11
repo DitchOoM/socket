@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
@@ -36,7 +37,7 @@ internal class ScriptedChannel : ChannelRead {
 internal class CountingChunks : ChunkSource {
     val given = ConcurrentLinkedQueue<Counted>()
 
-    override fun take(): PlatformBuffer = Counted(BufferFactory.managed().allocate(8)).also { given += it }
+    override fun take(): PlatformBuffer = Counted(BufferFactory.managed().allocate(8.bytes)).also { given += it }
 
     /** Chunks with bytes in them that the seat freed: lost, unless the socket closed. */
     fun freedWithBytes(): List<Int> = given.filter { it.frees.get() > 0 && it.filled }.map { it.first }

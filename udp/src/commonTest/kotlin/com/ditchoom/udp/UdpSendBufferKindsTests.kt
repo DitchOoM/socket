@@ -1,5 +1,8 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -36,7 +39,7 @@ class UdpSendBufferKindsTests {
         text: String,
     ): ReadBuffer {
         val bytes = text.encodeToByteArray()
-        val buffer = factory.allocate(bytes.size)
+        val buffer = factory.allocate(bytes.size.bytes)
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         return buffer

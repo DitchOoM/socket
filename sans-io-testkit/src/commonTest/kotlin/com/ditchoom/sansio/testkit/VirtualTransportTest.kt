@@ -2,6 +2,8 @@
 
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind

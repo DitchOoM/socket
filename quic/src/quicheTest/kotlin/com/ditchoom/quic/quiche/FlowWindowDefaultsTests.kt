@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.ApplicationProtocol
@@ -20,7 +21,7 @@ class FlowWindowDefaultsTests {
 
     @Test
     fun aCallerChosenCeilingIsHandedThroughUnchanged() {
-        val fc = FlowControl(maxStreamWindow = 8_000_000, maxConnectionWindow = 9_000_000)
+        val fc = FlowControl(maxStreamWindow = 8_000_000.bytes, maxConnectionWindow = 9_000_000.bytes)
         val handed = windowsHandedToQuiche(QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), flowControl = fc))
         assertEquals(8_000_000L, handed.stream)
         assertEquals(9_000_000L, handed.connection)

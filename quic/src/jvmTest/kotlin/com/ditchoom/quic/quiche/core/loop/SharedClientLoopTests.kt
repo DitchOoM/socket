@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.quic.QuicCloseException
@@ -729,7 +731,7 @@ private class EchoMarks(
                 }
             writeBegun.set(index, System.nanoTime())
             stream.writeFully(
-                BufferFactory.network().allocate(payload.size).apply {
+                BufferFactory.network().allocate(payload.size.bytes).apply {
                     writeBytes(payload)
                     resetForRead()
                 },

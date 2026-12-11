@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -11,7 +12,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.ConnectStreamPeer
@@ -187,8 +188,8 @@ class WebTransportSessionStreamsTests {
             val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
             val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
 
-            assertEquals(WebTransportNeverThis.TooLarge(max + 1, max), send.trySend(0x0102, TwoBytes))
-            assertEquals(WebTransportNeverThis.TooLarge(max + 1, max), send.send(0x0102, TwoBytes))
+            assertEquals(WebTransportNeverThis.TooLarge((max + 1).bytes, max.bytes), send.trySend(0x0102, TwoBytes))
+            assertEquals(WebTransportNeverThis.TooLarge((max + 1).bytes, max.bytes), send.send(0x0102, TwoBytes))
             assertEquals(emptyList(), peer.did)
             assertEquals(WebTransportSend.Sent, send.trySend(buffer(7)))
             assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + 7, fin = false)), peer.did)
@@ -241,11 +242,11 @@ class WebTransportSessionStreamsTests {
             val peer = ConnectStreamPeer().apply { send(listOf(2, 0xA, 0xB, 1, 0xC, 9)) }
             val receive = receiveOf(core, FakeReceive(3, peer))
 
-            assertEquals(listOf(0xA, 0xB), receive.receive(LengthPrefixed, LengthPrefixed, 8) { it }.fold<Any>({ it }, { it }))
-            assertEquals(listOf(0xC), receive.receive(LengthPrefixed, 8).fold<Any>({ it }, { it }))
+            assertEquals(listOf(0xA, 0xB), receive.receive(LengthPrefixed, LengthPrefixed, 8.bytes) { it }.fold<Any>({ it }, { it }))
+            assertEquals(listOf(0xC), receive.receive(LengthPrefixed, 8.bytes).fold<Any>({ it }, { it }))
             assertEquals(
-                WebTransportRead.Broken(QuicFrameFailure.Oversized(10, 8)),
-                receive.receive(LengthPrefixed, LengthPrefixed, 8) { it }.fold<Any>({ it }, { it }),
+                WebTransportRead.Broken(QuicFrameFailure.Oversized(10.bytes, 8.bytes)),
+                receive.receive(LengthPrefixed, LengthPrefixed, 8.bytes) { it }.fold<Any>({ it }, { it }),
             )
             assertEquals(0, core.streams.liveCount, "a broken frame ends the receiving direction")
             session.connect.fin()
@@ -401,7 +402,7 @@ class WebTransportSessionStreamsTests {
         }
 
     private fun buffer(vararg bytes: Int): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate(bytes.size)
+        val buffer = BufferFactory.Default.allocate(bytes.size.bytes)
         for (b in bytes) buffer.writeByte(b.toByte())
         buffer.resetForRead()
         return buffer
@@ -421,7 +422,7 @@ class WebTransportSessionStreamsTests {
         override fun wireSize(
             value: Int,
             context: EncodeContext,
-        ): WireSize = WireSize.exact(2)
+        ): WireSize = WireSize.exact(2.bytes)
     }
 
     /** An encoder that fails as it writes. */
@@ -434,7 +435,9 @@ class WebTransportSessionStreamsTests {
     }
 
     /** A frame of a one-byte length, then that many bytes, decoded as their values. */
-    private object LengthPrefixed : Codec<List<Int>> {
+    private object LengthPrefixed : Codec<List<Int>>, FrameDetector {
+        override val wireSize: WireSize = WireSize.atLeast(ByteCount.ZERO)
+
         override fun decode(
             buffer: ReadBuffer,
             context: DecodeContext,
@@ -449,14 +452,14 @@ class WebTransportSessionStreamsTests {
             context: EncodeContext,
         ) = throw UnsupportedOperationException("receives only")
 
-        override fun peekFrameSize(
+        override fun frameSize(
             stream: StreamProcessor,
             baseOffset: Int,
-        ): PeekResult =
+        ): FrameSize =
             if (stream.available() < baseOffset + 1) {
-                PeekResult.NeedsMoreData
+                FrameSize.NeedsMoreData
             } else {
-                PeekResult.Complete(1 + (stream.peekByte(baseOffset).toInt() and 0xFF))
+                FrameSize.declared(0, (1 + (stream.peekByte(baseOffset).toInt() and 0xFF)).toLong())
             }
     }
 

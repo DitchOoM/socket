@@ -1,5 +1,8 @@
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -849,7 +852,7 @@ class SessionTest {
             out: Outlet,
             now: Nanos,
         ): Next {
-            taken += credit.take()
+            taken += credit.take().inWholeBytes
             return Next.Idle
         }
 
@@ -871,7 +874,7 @@ class SessionTest {
                     mark: Mark,
                     now: Nanos,
                 ): Want {
-                    val own = BufferFactory.managed().allocate(input.bytes.remaining())
+                    val own = BufferFactory.managed().allocate(input.bytes.remaining().bytes)
                     own.write(input.bytes)
                     own.resetForRead()
                     return above.onBytes(Own(own, wake), mark, now)
@@ -906,7 +909,7 @@ class SessionTest {
             return object : Kept {
                 override val bytes: ReadBuffer = view
 
-                override fun release() = credit.released(length, wake)
+                override fun release() = credit.released(length.bytes, wake)
             }
         }
     }

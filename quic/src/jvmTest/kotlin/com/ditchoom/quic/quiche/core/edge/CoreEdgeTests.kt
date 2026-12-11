@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.quic.IdleTimeout
@@ -208,7 +210,7 @@ class CoreEdgeTests {
     }
 
     private fun bytes(payload: ByteArray) =
-        BufferFactory.Default.allocate(payload.size).apply {
+        BufferFactory.Default.allocate(payload.size.bytes).apply {
             writeBytes(payload)
             resetForRead()
         }

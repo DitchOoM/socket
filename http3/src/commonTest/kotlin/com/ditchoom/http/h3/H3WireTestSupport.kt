@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -22,8 +24,8 @@ internal object H3Wire {
 
     fun frame(frame: Http3Frame): List<Int> {
         // Sized to the frame (a wasm linear buffer is never garbage collected, so a fixed 1 MiB each call exhausts it), then freed.
-        val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
-        val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1))
+        val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty).min
+        val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1.bytes))
         try {
             HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
             buf.resetForRead()
@@ -34,8 +36,8 @@ internal object H3Wire {
     }
 
     fun section(fields: List<QpackHeaderField>): PlatformBuffer {
-        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
-        val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1))
+        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
+        val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1.bytes))
         QpackFieldSectionCodec.encode(buf, fields, EncodeContext.Empty)
         buf.resetForRead()
         return buf
@@ -53,9 +55,9 @@ internal object H3Wire {
     }
 
     fun data(text: String): List<Int> {
-        val buf = BufferFactory.Default.allocate(text.length.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((text.length.coerceAtLeast(1)).bytes)
         try {
-            buf.writeString(text, Charset.UTF8)
+            buf.writeString(text)
             buf.resetForRead()
             return frame(Http3Frame.Data(buf))
         } finally {
@@ -73,7 +75,7 @@ internal object H3Wire {
         bytes: List<Int>,
         from: BufferFactory = BufferFactory.Default,
     ): Outcome<ReadBuffer> {
-        val buf = from.allocate(bytes.size.coerceAtLeast(1))
+        val buf = from.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return Outcome.ok(buf)

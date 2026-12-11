@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -39,7 +41,7 @@ class QuicStreamOriginTests {
     private fun early(confirmation: CompletableDeferred<Unit>) = QuicStreamOrigin.Early { confirmation.await() }
 
     private fun hi() =
-        BufferFactory.Default.allocate(2).also {
+        BufferFactory.Default.allocate(2.bytes).also {
             it.writeBytes("hi".encodeToByteArray())
             it.resetForRead()
         }

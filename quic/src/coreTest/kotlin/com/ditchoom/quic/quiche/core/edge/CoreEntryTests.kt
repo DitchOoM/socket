@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.DatagramSend
@@ -204,7 +206,7 @@ class CoreEntryTests {
     @Test
     fun theApplicationsWriteCutCodeReachesThePeerWhenAWriteStopsPartWay() =
         recordedBlocking {
-            val narrow = serverOptions.copy(flowControl = FlowControl(initialMaxStreamDataBidiRemote = WINDOW.toLong()))
+            val narrow = serverOptions.copy(flowControl = FlowControl(initialMaxStreamDataBidiRemote = WINDOW.toLong().bytes))
             serving(narrow) { listener ->
                 val release = CompletableDeferred<Unit>()
                 val why = CompletableDeferred<ScopedRead.NoData>()
@@ -473,7 +475,7 @@ class CoreEntryTests {
     }
 
     private fun bytes(content: ByteArray): ReadBuffer =
-        BufferFactory.network().allocate(content.size).apply {
+        BufferFactory.network().allocate(content.size.bytes).apply {
             writeBytes(content)
             resetForRead()
         }

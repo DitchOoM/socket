@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.toHexString
@@ -84,7 +85,7 @@ class PeerCertificateKnownAnswerTests {
                 }.failure
             val malformed = assertIs<PeerCertificateFailure.MalformedKeyMaterial>(failure)
             assertEquals(KeyMaterialPart.PublicKey, malformed.part)
-            assertEquals(64, malformed.actualBytes)
+            assertEquals(64.bytes, malformed.actualBytes)
         }
 
     /** Deterministic stand-in for platform crypto: a fixed real P-256 key pair, a fixed DER "signature", a fixed "digest". */

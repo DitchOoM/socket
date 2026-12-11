@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -31,7 +32,7 @@ class Http3SendEncoderTests {
     @Test
     fun aDataPieceIsADataFrameOfItsRangeAndLeavesTheBodyUnmoved() {
         for (factory in listOf(BufferFactory.Default, BufferFactory.managed())) {
-            val body = factory.allocate(100)
+            val body = factory.allocate(100.bytes)
             repeat(100) { body.writeByte(it.toByte()) }
             body.resetForRead()
             body.position(10)
@@ -46,7 +47,7 @@ class Http3SendEncoderTests {
     @Test
     fun aPushStreamHeaderIsItsTypeThenThePushId() {
         for (pushId in listOf(0L, 63L, 64L, 16_383L, 16_384L, 1L shl 30, VarIntCodec.MAX_VALUE)) {
-            val expected = BufferFactory.Default.allocate(16)
+            val expected = BufferFactory.Default.allocate(16.bytes)
             VarIntCodec.encode(expected, Http3StreamType.PUSH, EncodeContext.Empty)
             VarIntCodec.encode(expected, pushId, EncodeContext.Empty)
             expected.resetForRead()
@@ -67,7 +68,7 @@ class Http3SendEncoderTests {
                 for (name in strings) for (value in strings) add(QpackEncoderInstruction.InsertWithLiteralName(name, value))
             }
         for (instruction in instructions) {
-            val expected = BufferFactory.Default.allocate(1024)
+            val expected = BufferFactory.Default.allocate(1024.bytes)
             QpackEncoderInstructionCodec.encode(expected, instruction)
             expected.resetForRead()
             assertEquals(expected.bytes(), encoded(instruction, QpackEncoderInstructionEncoder), "$instruction")
@@ -85,7 +86,7 @@ class Http3SendEncoderTests {
                 }
             }
         for (instruction in instructions) {
-            val expected = BufferFactory.Default.allocate(32)
+            val expected = BufferFactory.Default.allocate(32.bytes)
             QpackDecoderInstructionCodec.encode(expected, instruction)
             expected.resetForRead()
             assertEquals(expected.bytes(), encoded(instruction, QpackDecoderInstructionEncoder), "$instruction")
@@ -97,10 +98,10 @@ class Http3SendEncoderTests {
         value: T,
         encoder: Encoder<T>,
     ): List<Byte> {
-        val stated = encoder.wireSize(value, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
-        val buffer = BufferFactory.Default.allocate(stated + 64)
+        val stated = encoder.wireSize(value, EncodeContext.Empty).min
+        val buffer = BufferFactory.Default.allocate(stated + 64.bytes)
         encoder.encode(buffer, value, EncodeContext.Empty)
-        assertEquals(stated, buffer.position(), "the size $encoder states for $value")
+        assertEquals(stated.toIntOrThrow(), buffer.position(), "the size $encoder states for $value")
         buffer.resetForRead()
         return buffer.bytes()
     }

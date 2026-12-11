@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.codec.DecodeException
@@ -15,7 +16,7 @@ class QpackFieldSectionPrefixTests {
         maxEntries: Long,
         totalInserts: Long,
     ): QpackPrefix {
-        val buf = BufferFactory.Default.allocate(16)
+        val buf = BufferFactory.Default.allocate(16.bytes)
         QpackFieldSectionPrefix.encode(buf, InsertCount(requiredInsertCount), base, maxEntries)
         buf.resetForRead()
         return QpackFieldSectionPrefix.decode(buf, maxEntries, InsertCount(totalInserts))
@@ -60,7 +61,7 @@ class QpackFieldSectionPrefixTests {
     @Test
     fun decodeRejectsEncodedInsertCountAboveFullRange() {
         // maxEntries=10 → FullRange=20; a wire EncInsertCount of 21 is invalid (RFC 9204 §4.5.1.1).
-        val buf = BufferFactory.Default.allocate(4)
+        val buf = BufferFactory.Default.allocate(4.bytes)
         QpackPrefixedInteger.encode(buf, 21, prefixBits = 8)
         QpackPrefixedInteger.encode(buf, 0, prefixBits = 7) // Base prefix
         buf.resetForRead()
@@ -70,7 +71,7 @@ class QpackFieldSectionPrefixTests {
     @Test
     fun decodeRejectsDynamicReferenceWhenTableDisabled() {
         // maxEntries=0 (we advertised capacity 0) but the peer sent a non-zero RIC → protocol error.
-        val buf = BufferFactory.Default.allocate(4)
+        val buf = BufferFactory.Default.allocate(4.bytes)
         QpackPrefixedInteger.encode(buf, 1, prefixBits = 8)
         QpackPrefixedInteger.encode(buf, 0, prefixBits = 7)
         buf.resetForRead()

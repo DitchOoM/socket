@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
@@ -73,14 +75,14 @@ class ReadChunkSizeTest {
 
     private fun assertReadsHoldTheChunk(
         newSocket: (TransportConfig) -> ClientToServerSocket,
-        chunk: Int = TransportConfig.Default.io.readBufferSize,
+        chunk: Int = TransportConfig.Default.io.readBufferSize.toIntClamped(),
     ) {
         val recorder = SizeRecorder()
         val config =
             TransportConfig.Default
                 .withBufferFactory(
                     recorder,
-                ).withIo(IoTuning.Default.withReceiveBuffer(4 shl 20).withReadBufferSize(chunk))
+                ).withIo(IoTuning.Default.withReceiveBuffer((4 shl 20).bytes).withReadBufferSize(chunk.bytes))
         val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         thread(isDaemon = true, name = "read-chunk-peer") {
             server.accept().use { peer ->
@@ -113,10 +115,10 @@ class ReadChunkSizeTest {
         val sizes = ConcurrentLinkedQueue<Int>()
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
-            sizes.add(size)
+            sizes.add(size.toIntClamped())
             return delegate.allocate(size, byteOrder)
         }
     }

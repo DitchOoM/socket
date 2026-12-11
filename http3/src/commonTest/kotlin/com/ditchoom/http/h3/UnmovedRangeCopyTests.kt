@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ManagedMemoryAccess
@@ -34,7 +35,7 @@ class UnmovedRangeCopyTests {
     @Test
     fun aDataPieceOfABufferWithNeitherAddressNorArrayIsEncodedUnmoved() {
         val source = Watched(callersBuffer())
-        val into = BufferFactory.Default.allocate(SIZE + HEADER_ROOM)
+        val into = BufferFactory.Default.allocate((SIZE + HEADER_ROOM).bytes)
         Http3DataPiece(offset = FROM - START, length = LENGTH).encode(into, source, EncodeContext.Empty)
         assertUnmoved(source)
         val header = into.position() - LENGTH
@@ -47,7 +48,7 @@ class UnmovedRangeCopyTests {
     ) {
         val source = watch(callersBuffer())
         assertNull(source.nativeMemoryAccess, "the caller's buffer has no address")
-        val into = destination.allocate(SIZE)
+        val into = destination.allocate(SIZE.bytes)
         into.writeByte(AHEAD)
         into.writeUnmoved(source, FROM, LENGTH)
         assertUnmoved(source)
@@ -63,7 +64,7 @@ class UnmovedRangeCopyTests {
 
     /** [SIZE] bytes, each its own index, whose remaining window is [START] until [LIMIT]. */
     private fun callersBuffer(): PlatformBuffer =
-        BufferFactory.managed().allocate(SIZE).apply {
+        BufferFactory.managed().allocate(SIZE.bytes).apply {
             repeat(SIZE) { writeByte(it.toByte()) }
             position(START)
             setLimit(LIMIT)

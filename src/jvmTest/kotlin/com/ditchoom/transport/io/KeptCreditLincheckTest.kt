@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport.io
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.Credit
@@ -68,17 +69,17 @@ abstract class KeptCreditModel {
     @Operation(nonParallelGroup = LANE)
     fun takeIfWoken() {
         if (!woken.getAndSet(false)) return
-        taken[0].addAndGet(creditA.take())
-        taken[1].addAndGet(creditB.take())
+        taken[0].addAndGet(creditA.take().inWholeBytes)
+        taken[1].addAndGet(creditB.take().inWholeBytes)
     }
 
     @Validate
     fun eachFlowCreditedItsOwnOctetsOnly() {
         // Whatever is still in the cells waits behind a wake; take it here so the totals can be compared.
         val waiting = arrayOf(creditA.take(), creditB.take())
-        taken[0].addAndGet(waiting[0])
-        taken[1].addAndGet(waiting[1])
-        check(waiting[0] + waiting[1] == 0L || woken.get()) { "credit released with no wake to take it" }
+        taken[0].addAndGet(waiting[0].inWholeBytes)
+        taken[1].addAndGet(waiting[1].inWholeBytes)
+        check((waiting[0] + waiting[1]) == 0.bytes || woken.get()) { "credit released with no wake to take it" }
         for (f in 0..1) check(taken[f].get() == expected[f].get()) { "flow $f credited ${taken[f].get()} of ${expected[f].get()}" }
     }
 }
@@ -125,7 +126,7 @@ class CreditReadAfterPushModel : KeptCreditModel() {
         val s = slice as Slice
         if (!s.open.compareAndSet(1, 0)) return
         spare.set(true)
-        s.credit.released(s.length, wake)
+        s.credit.released(s.length.bytes, wake)
     }
 }
 

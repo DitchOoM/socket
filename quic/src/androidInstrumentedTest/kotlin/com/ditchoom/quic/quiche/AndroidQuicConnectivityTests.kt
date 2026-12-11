@@ -101,7 +101,7 @@ class AndroidQuicConnectivityTests {
                         .openStream { (send, receive) ->
                             val out = connection.bufferFactory.allocate(5)
                             try {
-                                out.writeString("hello", Charset.UTF8)
+                                out.writeString("hello")
                                 out.resetForRead()
                                 assertEquals<StreamWrite>(
                                     StreamWrite.Written,

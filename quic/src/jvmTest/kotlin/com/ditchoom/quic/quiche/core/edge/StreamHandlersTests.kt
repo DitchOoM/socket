@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -273,7 +275,7 @@ class StreamHandlersTests {
     }
 
     private fun bufferOf(bytes: ByteArray) =
-        BufferFactory.network().allocate(bytes.size).apply {
+        BufferFactory.network().allocate(bytes.size.bytes).apply {
             writeBytes(bytes)
             resetForRead()
         }

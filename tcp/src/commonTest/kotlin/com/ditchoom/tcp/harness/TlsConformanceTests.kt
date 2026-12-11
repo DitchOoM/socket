@@ -102,7 +102,7 @@ class TlsConformanceTests {
                         val socket = this
                         val request =
                             "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
-                                .toReadBuffer(Charset.UTF8)
+                                .toReadBuffer()
                         socket.write(request, 2.seconds)
                         val firstChunk = socket.readBuffer(5.seconds)
                         buildString {

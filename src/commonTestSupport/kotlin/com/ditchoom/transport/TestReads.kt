@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -30,7 +31,7 @@ suspend fun ByteIn.readString(
     deadline: Duration = defaultDeadline(),
 ): String {
     val buffer = readBuffer(deadline)
-    return buffer.readString(buffer.remaining(), charset).also { buffer.freeNativeMemory() }
+    return buffer.readString(buffer.remaining()).also { buffer.freeNativeMemory() }
 }
 
 suspend fun ByteIn.readInto(

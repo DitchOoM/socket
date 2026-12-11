@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -49,7 +51,7 @@ class UdpConformanceTests {
     // The factory a caller reaches for by default: every platform's send takes it.
     private fun payload(text: String): ReadBuffer {
         val bytes = text.encodeToByteArray()
-        val buffer = BufferFactory.Default.allocate(bytes.size)
+        val buffer = BufferFactory.Default.allocate(bytes.size.bytes)
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         return buffer

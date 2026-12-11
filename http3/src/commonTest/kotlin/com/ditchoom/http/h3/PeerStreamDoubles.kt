@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -75,7 +76,7 @@ internal class StalledStream(
 
     init {
         if (prefix.isNotEmpty()) {
-            val buf = chunks.allocate(prefix.size)
+            val buf = chunks.allocate(prefix.size.bytes)
             for (b in prefix) buf.writeByte(b.toByte())
             buf.resetForRead()
             script.addLast(Outcome.ok(buf))
@@ -168,7 +169,7 @@ internal class OpenCriticalStream(
 
     init {
         if (prefix.isNotEmpty()) {
-            val buf = chunks.allocate(prefix.size)
+            val buf = chunks.allocate(prefix.size.bytes)
             for (b in prefix) buf.writeByte(b.toByte())
             buf.resetForRead()
             script.addLast(Outcome.ok(buf))
@@ -270,7 +271,7 @@ internal class SilentThenSpeakingStream(
         }
 
     private fun chunk(bytes: List<Int>): Outcome<ReadBuffer> {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return Outcome.ok(buf)

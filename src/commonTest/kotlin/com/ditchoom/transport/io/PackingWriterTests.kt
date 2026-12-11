@@ -1,5 +1,6 @@
 package com.ditchoom.transport.io
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -75,7 +76,7 @@ private fun ReadBuffer.peek(
 }
 
 private fun bytes(text: String): ReadBuffer =
-    BufferFactory.managed().allocate(text.length).also { b ->
+    BufferFactory.managed().allocate(text.length.bytes).also { b ->
         text.forEach { b.writeByte(it.code.toByte()) }
         b.resetForRead()
     }

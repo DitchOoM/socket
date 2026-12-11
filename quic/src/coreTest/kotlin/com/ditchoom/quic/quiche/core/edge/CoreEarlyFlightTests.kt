@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.quic.IdleTimeout
@@ -103,8 +105,8 @@ class CoreEarlyFlightTests {
                     QuicResumption.ResumeWithEarlyData(withTimeout(WAIT) { cache.issued.await() }) {
                         repeat(STREAMS) { i ->
                             val stream = openStream().orFail()
-                            val request = bufferFactory.allocate(REQUEST)
-                            request.writeString("$i:".padEnd(REQUEST, 'x'), Charset.UTF8)
+                            val request = bufferFactory.allocate(REQUEST.bytes)
+                            request.writeString("$i:".padEnd(REQUEST, 'x'))
                             request.resetForRead()
                             stream.send.sendAndFinish(request, WAIT)
                             request.freeNativeMemory()

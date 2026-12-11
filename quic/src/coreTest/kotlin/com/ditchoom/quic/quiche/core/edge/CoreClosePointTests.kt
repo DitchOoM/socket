@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
@@ -81,7 +82,7 @@ class CoreClosePointTests {
                     stream.writeFully(
                         BufferFactory
                             .network()
-                            .allocate(1)
+                            .allocate(1.bytes)
                             .apply { writeByte(1) }
                             .also { it.resetForRead() },
                         10.seconds,
@@ -123,7 +124,7 @@ class CoreClosePointTests {
         val accepted = AtomicLong(0L)
 
         suspend fun writeUntilRefused(): Written {
-            val chunk = BufferFactory.network().allocate(CHUNK)
+            val chunk = BufferFactory.network().allocate(CHUNK.bytes)
             while (true) {
                 chunk.position(0)
                 chunk.setLimit(CHUNK)
@@ -148,6 +149,6 @@ class CoreClosePointTests {
         const val WINDOW = 256L * 1024
         val LIMIT = 10.seconds
         val OPTIONS =
-            coreTestOptions.copy(flowControl = FlowControl(initialMaxStreamDataBidiLocal = WINDOW, initialMaxStreamDataBidiRemote = WINDOW))
+            coreTestOptions.copy(flowControl = FlowControl(initialMaxStreamDataBidiLocal = WINDOW.bytes, initialMaxStreamDataBidiRemote = WINDOW.bytes))
     }
 }

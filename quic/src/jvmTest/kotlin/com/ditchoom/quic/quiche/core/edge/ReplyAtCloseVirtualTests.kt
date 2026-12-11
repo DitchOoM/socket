@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.quic.IdleTimeout
@@ -95,7 +97,7 @@ class ReplyAtCloseVirtualTests {
         }
 
     private fun bytes(content: ByteArray) =
-        BufferFactory.Default.allocate(content.size).apply {
+        BufferFactory.Default.allocate(content.size.bytes).apply {
             writeBytes(content)
             resetForRead()
         }

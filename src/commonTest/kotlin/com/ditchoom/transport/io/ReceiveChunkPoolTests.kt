@@ -1,5 +1,6 @@
 package com.ditchoom.transport.io
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
@@ -19,7 +20,7 @@ internal class CountingChunkMemory : ChunkMemory {
     private val freed = mutableListOf<PlatformBuffer>()
     val lent = IdentitySet()
 
-    override fun allocate(size: Int): PlatformBuffer = BufferFactory.managed().allocate(size).also { allocated += it }
+    override fun allocate(size: Int): PlatformBuffer = BufferFactory.managed().allocate(size.bytes).also { allocated += it }
 
     override fun free(buffer: PlatformBuffer) {
         check(buffer !in lent) { "freed while lent" }
@@ -180,7 +181,7 @@ class ReceiveChunkPoolTests {
         assertEquals(1, wakes)
         assertFailsWith<ReleasedTwice> { kept.release() }
         assertEquals(1, wakes, "a second release is refused before it credits anything")
-        assertEquals(5L, credit.take())
+        assertEquals(5L.bytes, credit.take())
         a.letGo()
     }
 
@@ -195,8 +196,8 @@ class ReceiveChunkPoolTests {
         val again = a.keep(4, 6, second, wake)
         assertSame<Kept>(kept, again, "the released slice is the spare the next keep takes")
         again.release()
-        assertEquals(4L, first.take())
-        assertEquals(6L, second.take())
+        assertEquals(4L.bytes, first.take())
+        assertEquals(6L.bytes, second.take())
         a.letGo()
     }
 }

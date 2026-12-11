@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -8,7 +9,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.quic.FrameSlot
@@ -118,7 +119,7 @@ class Http3ReadAllocationTest {
             policy: Deadline,
         ): NextFrame<T> {
             if (frame.remaining() == 0) lend()
-            val size = (framing.peekFrameSize(view) as PeekResult.Complete).bytes
+val size = framing.frameSize(view).foldTotal({ it.toInt() }, { error("no size") }, { error("unframed") })
             val start = frame.position()
             val limit = frame.limit()
             frame.setLimit(start + size)
@@ -154,7 +155,7 @@ class Http3ReadAllocationTest {
 
         /** One DATA frame: type 0x00, a two-byte length, then [payload] bytes. */
         fun dataFrame(payload: Int): PlatformBuffer {
-            val frame = BufferFactory.Default.allocate(3 + payload)
+            val frame = BufferFactory.Default.allocate((3 + payload).bytes)
             frame.writeByte(0x00)
             frame.writeByte((0x40 or (payload shr 8)).toByte())
             frame.writeByte((payload and 0xFF).toByte())

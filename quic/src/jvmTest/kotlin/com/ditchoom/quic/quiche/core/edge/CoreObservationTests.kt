@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicActivePathStats
@@ -40,7 +42,7 @@ class CoreObservationTests {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
                     val client = connectCore(port, factory = BufferFactory.network())
                     val stream = client.connection.openStream()
-                    val payload = BufferFactory.network().allocate(PAYLOAD).apply { repeat(PAYLOAD) { writeByte(1) } }
+                    val payload = BufferFactory.network().allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     payload.resetForRead()
                     stream.write(payload, 10.seconds)
                     val back = stream.read(10.seconds)
@@ -53,7 +55,7 @@ class CoreObservationTests {
                     assertEquals(1, stats.paths)
                     val path = assertIs<QuicActivePathStats.Measured>(stats.activePath)
                     assertTrue(path.smoothedRtt > Duration.ZERO && path.minRtt > Duration.ZERO, "$path")
-                    assertTrue(path.congestionWindowBytes > 0 && path.pathMtuBytes >= MIN_QUIC_MTU, "$path")
+                    assertTrue(path.congestionWindowBytes > ByteCount.ZERO && path.pathMtuBytes >= MIN_QUIC_MTU.bytes, "$path")
 
                     client.connection.close(QuicError.NoError)
                     assertEquals(QuicStatsRead.Ended, client.connection.stats())

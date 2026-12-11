@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
@@ -28,7 +29,7 @@ class WebTransportCapsuleTests {
     ): WebTransportCloseInfo {
         val reasonBytes = reason.utf8Size()
         val size = WebTransportWire.closeSessionCapsuleSize(reasonBytes)
-        val buffer: PlatformBuffer = BufferFactory.deterministic().allocate(size.coerceAtLeast(1))
+        val buffer: PlatformBuffer = BufferFactory.deterministic().allocate((size.coerceAtLeast(1)).bytes)
         WebTransportWire.writeCloseSessionCapsule(buffer, code, reason, reasonBytes)
         assertEquals(size, buffer.position(), "writer must emit exactly closeSessionCapsuleSize bytes")
         buffer.resetForRead()
@@ -68,7 +69,7 @@ class WebTransportCapsuleTests {
     @Test
     fun readCloseSessionValue_rejectsTooShortValue() {
         // A value of fewer than the 4 code bytes is malformed.
-        val buffer = BufferFactory.deterministic().allocate(4)
+        val buffer = BufferFactory.deterministic().allocate(4.bytes)
         buffer.writeByte(0)
         buffer.writeByte(0)
         buffer.resetForRead()
@@ -78,7 +79,7 @@ class WebTransportCapsuleTests {
     @Test
     fun drainCapsule_encodesTypeAndZeroLength() {
         val size = WebTransportWire.drainSessionCapsuleSize()
-        val buffer: PlatformBuffer = BufferFactory.deterministic().allocate(size)
+        val buffer: PlatformBuffer = BufferFactory.deterministic().allocate(size.bytes)
         WebTransportWire.writeDrainSessionCapsule(buffer)
         assertEquals(size, buffer.position(), "writer must emit exactly drainSessionCapsuleSize bytes")
         buffer.resetForRead()
@@ -118,7 +119,7 @@ class WebTransportCapsuleTests {
                 BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.deterministic()),
                 ByteOrder.BIG_ENDIAN,
             )
-        val buffer = BufferFactory.deterministic().allocate(raw.size.coerceAtLeast(1))
+        val buffer = BufferFactory.deterministic().allocate((raw.size.coerceAtLeast(1)).bytes)
         for (b in raw) buffer.writeByte(b)
         buffer.resetForRead()
         processor.append(buffer)

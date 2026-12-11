@@ -1,5 +1,8 @@
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -112,7 +115,7 @@ class TlsValidPathConformanceTests {
                     socket.writeString(
                         "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n",
                     )
-                    val writeBuffer = BufferFactory.Default.allocate(65536) as WriteBuffer
+                    val writeBuffer = BufferFactory.Default.allocate(65536.bytes) as WriteBuffer
                     val bytesRead = socket.readInto(writeBuffer, 5.seconds)
                     assertTrue(bytesRead > 0, "WriteBuffer read should return data")
 
@@ -162,7 +165,7 @@ class TlsValidPathConformanceTests {
                     ) {
                         val socket = this
                         socket.writeString(request)
-                        val writeBuffer = BufferFactory.Default.allocate(65536) as WriteBuffer
+                        val writeBuffer = BufferFactory.Default.allocate(65536.bytes) as WriteBuffer
                         val bytesRead = socket.readInto(writeBuffer, 5.seconds)
                         assertTrue(bytesRead > 0, "WriteBuffer read should return data")
                         val readBuffer = writeBuffer as PlatformBuffer
@@ -209,7 +212,7 @@ class TlsValidPathConformanceTests {
                     var readCount = 0
                     while (socket.isOpen && readCount < 20) {
                         try {
-                            val buf = BufferFactory.Default.allocate(65536) as WriteBuffer
+                            val buf = BufferFactory.Default.allocate(65536.bytes) as WriteBuffer
                             val n = socket.readInto(buf, 5.seconds)
                             if (n <= 0) break
                             totalBytes += n

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSend
@@ -21,7 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 /** A datagram send's completion in the operation trail counts the bytes queued, whether the encoder stated them or not. */
 class DatagramOpTrailTests {
     @Test
-    fun aValueWhoseSizeIsKnownOnlyOnceEncodedCountsItsEncodedBytes() = sentCounts(Filler(SIZE, WireSize.Unknown))
+    fun aValueWhoseSizeIsKnownOnlyOnceEncodedCountsItsEncodedBytes() = sentCounts(Filler(SIZE, WireSize.atLeast(ByteCount.ZERO)))
 
     @Test
     fun aValueWithAStatedSizeCountsItsBytes() = sentCounts(Filler(SIZE))

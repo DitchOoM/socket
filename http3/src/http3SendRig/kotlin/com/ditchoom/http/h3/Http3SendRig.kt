@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Charset
@@ -33,13 +35,13 @@ internal enum class Through { Addressed, NoAddress }
 internal fun responseOver(send: QuicSendStream): Http3ServerResponse {
     val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
     return Http3ServerResponse(H3Stream.sendOnly(send, pool, TransportConfig.Default)) {
-        BufferFactory.Default.allocate(0).also { it.resetForRead() }
+        BufferFactory.Default.allocate(0.bytes).also { it.resetForRead() }
     }
 }
 
 /** [size] bytes counting up, ready to read. */
 internal fun bodyChunkOf(size: Int): PlatformBuffer =
-    BufferFactory.Default.allocate(size).apply {
+    BufferFactory.Default.allocate(size.bytes).apply {
         repeat(size) { writeByte(it.toByte()) }
         resetForRead()
     }
@@ -48,7 +50,7 @@ internal fun bodyChunkOf(size: Int): PlatformBuffer =
 internal class InPlaceSend(
     through: Through,
 ) : SeamSendStream() {
-    private val chunk: PlatformBuffer = BufferFactory.Default.allocate(64 * 1024)
+    private val chunk: PlatformBuffer = BufferFactory.Default.allocate((64 * 1024).bytes)
     private val writer: WriteBuffer =
         when (through) {
             Through.Addressed -> chunk
@@ -134,11 +136,6 @@ private class NoAddressWriter(
         offset: Int,
         length: Int,
     ): WriteBuffer = apply { into.writeBytes(bytes, offset, length) }
-
-    override fun writeString(
-        text: CharSequence,
-        charset: Charset,
-    ): WriteBuffer = apply { into.writeString(text, charset) }
 
     override fun write(buffer: ReadBuffer) = into.write(buffer)
 

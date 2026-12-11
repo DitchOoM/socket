@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
@@ -40,7 +41,7 @@ class LoopRunOpsAllocationTests {
                     val client = connectCore(port, factory = BufferFactory.network())
                     val main = ArrayQueueMain()
                     val payload =
-                        BufferFactory.network().allocate(PAYLOAD).apply {
+                        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
                             repeat(PAYLOAD) { writeByte(it.toByte()) }
                             resetForRead()
                         }

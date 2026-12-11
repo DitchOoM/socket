@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -41,7 +42,7 @@ class SeatReaderSharedTest {
 
         override fun take(): PlatformBuffer {
             taken++
-            return BufferFactory.Default.allocate(8)
+            return BufferFactory.Default.allocate(8.bytes)
         }
 
         override fun giveBack(buffer: PlatformBuffer) {

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -226,7 +227,7 @@ internal class FakeReceive(
         when (have) {
             Kept.Nothing -> more
             is Kept.Bytes -> {
-                val both = BufferFactory.Default.allocate(have.bytes.remaining() + more.remaining())
+                val both = BufferFactory.Default.allocate((have.bytes.remaining() + more.remaining()).bytes)
                 both.write(have.bytes)
                 both.write(more)
                 both.resetForRead()
@@ -258,12 +259,11 @@ internal class FakeReceive(
         policy: Deadline,
     ): NextFrame<T> {
         // The core's bound: a frame is assembled in at most MAX_FRAME_BYTES; any other bound is refused, nothing read.
-        if (maxFrameBytes !in 1..com.ditchoom.quic.QuicReadSeam.MAX_FRAME_BYTES) {
+        if (maxFrameBytes < 1.bytes || maxFrameBytes > com.ditchoom.quic.QuicReadSeam.MAX_FRAME_BYTES.bytes) {
             return ScopedRead.Broken(
                 QuicFrameFailure.BoundOutOfRange(
-                    maxFrameBytes.toLong(),
-                    com.ditchoom.quic.QuicReadSeam.MAX_FRAME_BYTES
-                        .toLong(),
+                    maxFrameBytes,
+                    com.ditchoom.quic.QuicReadSeam.MAX_FRAME_BYTES.bytes,
                 ),
             )
         }
@@ -280,12 +280,12 @@ internal class FakeReceive(
                 return if (got == ScopedRead.End.PeerFinished &&
                     held > 0
                 ) {
-                    ScopedRead.Broken(QuicFrameFailure.Truncated(held.toLong()))
+                    ScopedRead.Broken(QuicFrameFailure.Truncated(held.toLong().bytes))
                 } else {
                     got as ScopedRead.NoData
                 }
             }
-            when (val frame = frameAt(got, decoder, framing, bound)) {
+            when (val frame = frameAt(got, decoder, framing, bound.toIntClamped())) {
                 is HeldFrame.Partial -> {
                     kept = Kept.Bytes(got)
                     need = frame.need
@@ -393,7 +393,7 @@ internal class FakeSend(
         encoder: Encoder<T>,
         end: SendEnd,
     ): StreamSend {
-        val encoded = BufferFactory.Default.allocate(encoder.sizeHint(value, EncodeContext.Empty))
+        val encoded = BufferFactory.Default.allocate((encoder.sizeHint(value, EncodeContext.Empty)).bytes)
         encoder.encode(encoded, value, EncodeContext.Empty)
         encoded.resetForRead()
         return when (val taken = take(encoded, fin = end == SendEnd.Finish)) {
@@ -415,10 +415,10 @@ internal class FakeSend(
         policy: Deadline,
     ): StreamWrite {
         refuseWith?.let { return it }
-        val size = encoder.wireSize(value, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
+        val size = encoder.wireSize(value, EncodeContext.Empty).min
         val encoded = BufferFactory.Default.allocate(size)
         encoder.encode(encoded, value, EncodeContext.Empty)
-        check(encoded.position() == size) { "the encoder stated $size bytes and wrote ${encoded.position()}" }
+        check(encoded.position() == size.toIntOrThrow()) { "the encoder stated $size bytes and wrote ${encoded.position()}" }
         encoded.resetForRead()
         return take(encoded, fin = end == SendEnd.Finish)
     }

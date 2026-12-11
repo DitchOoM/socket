@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -38,12 +39,12 @@ class Http3DecoderInvariantFuzzTests {
         BufferPool(
             threadingMode = ThreadingMode.SingleThreaded,
             maxPoolSize = 8,
-            defaultBufferSize = 256,
+            defaultBufferSize = 256.bytes,
             factory = BufferFactory.Default,
         )
 
     private fun bufferOf(bytes: ByteArray): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b)
         buf.resetForRead()
         return buf
@@ -71,7 +72,7 @@ class Http3DecoderInvariantFuzzTests {
     }
 
     private fun streamOf(bytes: ByteArray): ByteStream {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b)
         buf.resetForRead()
         return ScriptedByteStream(listOf(Outcome.ok(buf), Outcome.failed(End.PeerFinished)))

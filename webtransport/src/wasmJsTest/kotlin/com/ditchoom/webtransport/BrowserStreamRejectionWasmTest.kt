@@ -65,7 +65,7 @@ class BrowserStreamRejectionWasmTest {
     fun read_sessionClosed_isEnd() = onEventLoop { assertTrue(readRejectedWith(sessionClosedError()).isPeerFinished()) }
 
     private suspend fun writeRejectedWith(reason: JsAny) {
-        BrowserSendStream(rejectingWriter(reason)).write("x".toReadBuffer(Charset.UTF8))
+        BrowserSendStream(rejectingWriter(reason)).write("x".toReadBuffer())
     }
 
     private suspend fun readRejectedWith(reason: JsAny): Outcome<ReadBuffer> = BrowserReceiveStream(rejectingReader(reason)).read()

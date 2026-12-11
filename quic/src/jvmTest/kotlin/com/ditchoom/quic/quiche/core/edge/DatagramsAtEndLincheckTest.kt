@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -125,7 +126,7 @@ class DatagramsAtEndLincheckTest {
 
     /** A heap buffer that counts its frees; the model checker follows only what goes through the buffer API. */
     private class Counted(
-        inner: PlatformBuffer = BufferFactory.managed().allocate(LENGTH),
+        inner: PlatformBuffer = BufferFactory.managed().allocate(LENGTH.bytes),
     ) : PlatformBuffer by inner {
         val frees = AtomicInteger()
 

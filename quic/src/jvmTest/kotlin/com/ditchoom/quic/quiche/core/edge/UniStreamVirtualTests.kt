@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -249,7 +250,7 @@ class UniStreamVirtualTests {
     }
 
     private fun keyMaterial(): ReadBuffer {
-        val key = BufferFactory.managed().allocate(QuicSessionTicketKeys.Shared.KEY_BYTES)
+        val key = BufferFactory.managed().allocate(QuicSessionTicketKeys.Shared.KEY_BYTES.bytes)
         repeat(QuicSessionTicketKeys.Shared.KEY_BYTES) { key.writeByte((it * 7 + 3).toByte()) }
         key.resetForRead()
         return key
@@ -291,7 +292,7 @@ class UniStreamVirtualTests {
     private fun payload(size: Int) = ByteArray(size) { it.toByte() }
 
     private fun bytes(size: Int) =
-        BufferFactory.Default.allocate(size).apply {
+        BufferFactory.Default.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

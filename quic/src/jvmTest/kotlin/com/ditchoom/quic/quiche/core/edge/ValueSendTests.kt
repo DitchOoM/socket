@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
@@ -53,10 +55,10 @@ class ValueSendTests {
     @Test
     fun aValueOverTheBoundIsTooLargeQueuesNothingAndLeavesTheDirectionOpen() =
         withFramesServer { send, frames ->
-            assertEquals<StreamSend>(NeverThis.TooLarge(OVER, VALUE_MAX_BYTES), send.seam.tryWriteValue(Unit, Filler(OVER)))
-            val counted = Filler(OVER + EXTRA, WireSize.Unknown)
-            assertEquals<StreamSend>(NeverThis.TooLarge(OVER + EXTRA, VALUE_MAX_BYTES), send.seam.tryWriteValue(Unit, counted))
-            assertEquals<StreamWrite>(NeverThis.TooLarge(OVER, VALUE_MAX_BYTES), send.seam.writeValue(Unit, Filler(OVER)))
+            assertEquals<StreamSend>(NeverThis.TooLarge(OVER.bytes, VALUE_MAX_BYTES.bytes), send.seam.tryWriteValue(Unit, Filler(OVER)))
+            val counted = Filler(OVER + EXTRA, WireSize.atLeast(ByteCount.ZERO))
+            assertEquals<StreamSend>(NeverThis.TooLarge((OVER + EXTRA).bytes, VALUE_MAX_BYTES.bytes), send.seam.tryWriteValue(Unit, counted))
+            assertEquals<StreamWrite>(NeverThis.TooLarge(OVER.bytes, VALUE_MAX_BYTES.bytes), send.seam.writeValue(Unit, Filler(OVER)))
             assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeValue("after", Framed, SendEnd.Finish))
             assertEquals(Frames(listOf("after"), ScopedRead.End.PeerFinished), frames())
         }
@@ -118,7 +120,7 @@ class ValueSendTests {
         /** Every frame [receive] carries, read with `receive(Framed)`, and why it gave no more. */
         suspend fun framesOf(
             receive: QuicReceiveStream,
-            maxFrameBytes: ByteCount = MAX_FRAME,
+            maxFrameBytes: ByteCount = MAX_FRAME.bytes,
         ): Frames {
             val values = mutableListOf<String>()
             while (true) {
@@ -128,7 +130,7 @@ class ValueSendTests {
         }
 
         fun bytes(content: ByteArray): PlatformBuffer =
-            BufferFactory.network().allocate(content.size).apply {
+            BufferFactory.network().allocate(content.size.bytes).apply {
                 writeBytes(content)
                 resetForRead()
             }

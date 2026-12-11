@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.End
@@ -54,7 +55,7 @@ class StreamInboxAgainTests {
         api.streamRecvSteps.addLast(StreamRecvStep.data(100, false))
         inbox.retry(table)
         // The writer queues bytes: the send queue's feed goes into the inbox.
-        outbox.queue(BufferFactory.network().allocate(1_000), 0, WriteEnd.More)
+        outbox.queue(BufferFactory.network().allocate(1_000.bytes), 0, WriteEnd.More)
         val feed = assertIs<OutboxFeed>(host.handed.single())
         // The lane's call returns and hands the inbox's read-again work to the loop.
         lane.runNext()

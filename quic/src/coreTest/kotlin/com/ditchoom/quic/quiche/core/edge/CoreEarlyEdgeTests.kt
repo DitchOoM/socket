@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
@@ -389,8 +392,8 @@ class CoreEarlyEdgeTests {
     }
 
     private fun text(payload: String): ReadBuffer {
-        val out = BufferFactory.deterministic().allocate(payload.length)
-        out.writeString(payload, Charset.UTF8)
+        val out = BufferFactory.deterministic().allocate(payload.length.bytes)
+        out.writeString(payload)
         out.resetForRead()
         return out
     }
@@ -469,8 +472,8 @@ internal class EarlyDatagramApi(
     }
 
     private fun queue(conn: QuicheConn) {
-        val buffer = BufferFactory.network().allocate(payload.length)
-        buffer.writeString(payload, Charset.UTF8)
+        val buffer = BufferFactory.network().allocate(payload.length.bytes)
+        buffer.writeString(payload)
         when (val memory = NativeBytes.of(buffer)) {
             is Addressed.Native -> if (inner.connDgramSend(conn, memory.bytes.address, payload.length) == payload.length) queued.store(1)
             is Addressed.NotAddressable -> Unit

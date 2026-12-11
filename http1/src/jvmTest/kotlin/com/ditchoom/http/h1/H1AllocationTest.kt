@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -23,7 +24,7 @@ class H1AllocationTest {
     private var sink = 0L
 
     private fun wire(text: String): ReadBuffer {
-        val b = factory.allocate(text.length)
+        val b = factory.allocate(text.length.bytes)
         for (c in text) b.writeByte(c.code.toByte())
         b.resetForRead()
         return b

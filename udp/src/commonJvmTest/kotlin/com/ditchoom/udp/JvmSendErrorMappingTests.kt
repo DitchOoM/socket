@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
@@ -216,7 +217,7 @@ class JvmSendErrorMappingTests {
 @OptIn(ExperimentalDatagramApi::class)
 class JvmSendErrorRealSocketTests {
     private fun payload(size: Int = 64): ReadBuffer =
-        BufferFactory.deterministic().allocate(size).also { buffer ->
+        BufferFactory.deterministic().allocate(size.bytes).also { buffer ->
             repeat(size) { buffer.writeByte(0x41) }
             buffer.resetForRead()
         }

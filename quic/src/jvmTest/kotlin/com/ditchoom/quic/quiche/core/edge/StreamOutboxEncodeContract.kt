@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -72,7 +73,7 @@ abstract class StreamOutboxEncodeContract {
     fun aValuePastTheBoundGetsAChunkOfItsOwnAndTheValuesAfterItFollowIt() =
         withOutbox { outbox ->
             outbox.place(TEXT, Framed, WriteEnd.More)
-            val large = Filler(OUTBOX_CAPACITY + 1, WireSize.Unknown)
+            val large = Filler(OUTBOX_CAPACITY + 1, WireSize.atLeast(ByteCount.ZERO))
             assertSame(Queued.All, outbox.place(Unit, large, WriteEnd.More))
             val first = drain(outbox)
             assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.Finish))
@@ -98,7 +99,7 @@ abstract class StreamOutboxEncodeContract {
     fun aValuePastTheMostIsTooLargeAndNothingOfItIsQueued() =
         withOutbox { outbox ->
             val before = ByteArray(filledTo(outbox, FEW)) { FILL }
-            val placed = outbox.place(Unit, Filler(VALUE_MAX_BYTES + 1, WireSize.Unknown), WriteEnd.Finish)
+            val placed = outbox.place(Unit, Filler(VALUE_MAX_BYTES + 1, WireSize.atLeast(ByteCount.ZERO)), WriteEnd.Finish)
             assertEquals(VALUE_MAX_BYTES + 1, assertIs<Placed.TooLarge>(placed).needed)
             assertSame(OutboxState.Open, outbox.stateNow())
             assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.More))
@@ -155,7 +156,7 @@ abstract class StreamOutboxEncodeContract {
         override fun wireSize(
             value: Unit,
             context: EncodeContext,
-        ): WireSize = WireSize.Unknown
+        ): WireSize = WireSize.atLeast(ByteCount.ZERO)
     }
 
     /**
@@ -241,7 +242,7 @@ internal object Primitives : Encoder<Unit> {
     override fun wireSize(
         value: Unit,
         context: EncodeContext,
-    ): WireSize = WireSize.Unknown
+    ): WireSize = WireSize.atLeast(ByteCount.ZERO)
 }
 
 /** A caller's buffer, written whole. */
@@ -255,5 +256,5 @@ internal object Carried : Encoder<ReadBuffer> {
     override fun wireSize(
         value: ReadBuffer,
         context: EncodeContext,
-    ): WireSize = WireSize.Unknown
+    ): WireSize = WireSize.atLeast(ByteCount.ZERO)
 }

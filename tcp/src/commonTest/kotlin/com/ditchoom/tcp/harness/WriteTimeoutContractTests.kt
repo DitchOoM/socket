@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -59,7 +60,7 @@ class WriteTimeoutContractTests {
 
     private fun tcpAvailable(): Boolean = networkCapabilities().transports.contains(TransportKind.TCP)
 
-    private fun clientIo() = IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER)
+    private fun clientIo() = IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)
 
     private fun boundedConfig() =
         TransportConfig.Default
@@ -195,7 +196,7 @@ class WriteTimeoutContractTests {
                 )
                 val second =
                     runCatching {
-                        client.write("after-write-timeout".toReadBuffer(Charset.UTF8), deadline)
+                        client.write("after-write-timeout".toReadBuffer(), deadline)
                     }
                 assertTrue(
                     second.exceptionOrNull() is SocketClosedException,
@@ -226,7 +227,7 @@ class WriteTimeoutContractTests {
             val client = ClientSocket.connect("localhost", peer.port, config).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
-                val chunk = BufferFactory.Default.allocate(256 * 1024)
+                val chunk = BufferFactory.Default.allocate((256 * 1024).bytes)
                 val enclosing =
                     runCatching {
                         withTimeoutOrNull(deadline) {

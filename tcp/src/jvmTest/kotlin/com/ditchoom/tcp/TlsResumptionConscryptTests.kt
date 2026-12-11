@@ -1,5 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -77,7 +80,7 @@ class TlsResumptionConscryptTests {
                 contexts = contexts,
             )
         client.handshake(10.seconds)
-        val hi = BufferFactory.Default.allocate(2)
+        val hi = BufferFactory.Default.allocate(2.bytes)
         hi.writeString("hi")
         hi.resetForRead()
         client.wrap(hi.unwrapFully() as BaseJvmBuffer, 10.seconds)

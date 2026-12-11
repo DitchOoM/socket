@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -99,7 +100,7 @@ internal class DatagramLedger(
         origin: String,
     ): PipeDatagram {
         require(length >= 0) { "a datagram cannot have negative length: $length" }
-        val copy = bufferFactory.allocate(length)
+        val copy = bufferFactory.allocate(length.bytes)
         source.position(0)
         source.setLimit(length)
         copy.write(source)

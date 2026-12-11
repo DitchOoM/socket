@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -25,7 +26,7 @@ class WebTransportDatagramRingTests {
         value: Int,
         length: Int = 3,
     ): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate(length)
+        val buffer = BufferFactory.Default.allocate(length.bytes)
         repeat(length) { buffer.writeByte(value.toByte()) }
         buffer.resetForRead()
         return buffer

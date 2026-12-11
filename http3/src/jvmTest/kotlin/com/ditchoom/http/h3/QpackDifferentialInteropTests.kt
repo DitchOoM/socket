@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -47,7 +48,7 @@ class QpackDifferentialInteropTests {
     // ---- byte/hex plumbing --------------------------------------------------------------------------
 
     private fun bufferOf(bytes: ByteArray): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b)
         buf.resetForRead()
         return buf
@@ -151,7 +152,7 @@ class QpackDifferentialInteropTests {
         val section = encoder.encodeSection(fields, Http3StreamId(streamId), pool())
 
         // Serialize the encoder-stream instructions (Set Capacity + inserts) into ls-qpack's wire format.
-        val encStream = BufferFactory.Default.allocate(65_536)
+        val encStream = BufferFactory.Default.allocate(65_536.bytes)
         for (instr in instructions) QpackEncoderInstructionCodec.encode(encStream, instr)
         encStream.resetForRead()
 

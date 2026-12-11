@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.network.NetworkKind
@@ -39,19 +40,19 @@ class OptionVerdictTests {
 
     @Test
     fun aPayloadBelowWhatEveryPathCarriesIsRefusedAndTheSmallestIsHonoured() {
-        assertHonoured(verdictOn(base.copy(maxUdpPayloadSize = MIN_UDP_PAYLOAD), StandbySource.None))
+        assertHonoured(verdictOn(base.copy(maxUdpPayloadSize = MIN_UDP_PAYLOAD.bytes), StandbySource.None))
         assertEquals<QuicRefusal>(
-            QuicRefusal.Option.MaxUdpPayload.TooSmall(MIN_UDP_PAYLOAD - 1, MIN_UDP_PAYLOAD),
-            refusalOf(verdictOn(base.copy(maxUdpPayloadSize = MIN_UDP_PAYLOAD - 1), StandbySource.None)),
+            QuicRefusal.Option.MaxUdpPayload.TooSmall((MIN_UDP_PAYLOAD - 1).bytes, MIN_UDP_PAYLOAD.bytes),
+            refusalOf(verdictOn(base.copy(maxUdpPayloadSize = (MIN_UDP_PAYLOAD - 1).bytes), StandbySource.None)),
         )
     }
 
     @Test
     fun aPayloadAboveWhatTheCoreReceivesIsRefusedAndTheLargestIsHonoured() {
-        assertHonoured(verdictOn(base.copy(maxUdpPayloadSize = MAX_DATAGRAM), StandbySource.None))
+        assertHonoured(verdictOn(base.copy(maxUdpPayloadSize = MAX_DATAGRAM.bytes), StandbySource.None))
         assertEquals<QuicRefusal>(
-            QuicRefusal.Option.MaxUdpPayload.TooLarge(MAX_DATAGRAM + 1, MAX_DATAGRAM),
-            refusalOf(verdictOn(base.copy(maxUdpPayloadSize = MAX_DATAGRAM + 1), StandbySource.None)),
+            QuicRefusal.Option.MaxUdpPayload.TooLarge((MAX_DATAGRAM + 1).bytes, MAX_DATAGRAM.bytes),
+            refusalOf(verdictOn(base.copy(maxUdpPayloadSize = (MAX_DATAGRAM + 1).bytes), StandbySource.None)),
         )
     }
 
@@ -85,7 +86,7 @@ class OptionVerdictTests {
     fun everyResumptionIsDecidedAndEarlyDataIsRefusedForASessionProtocolTheOptionsDoNotList() {
         val ticket =
             QuicSessionTicket.restore(
-                BufferFactory.managed().allocate(1).also { it.resetForRead() },
+                BufferFactory.managed().allocate(1.bytes).also { it.resetForRead() },
                 ApplicationProtocol("session"),
             )
         for (resumption in listOf(QuicResumption.None, QuicResumption.Resume(ticket), QuicResumption.ResumeWithEarlyData(ticket) { })) {

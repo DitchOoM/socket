@@ -1,5 +1,8 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.writeText
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
@@ -215,7 +218,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 timeout = 15.seconds.scaled,
                             ) {
                                 val payload = "ping-body"
-                                val bodyBuf = BufferFactory.deterministic().allocate(payload.length)
+                                val bodyBuf = BufferFactory.deterministic().allocate(payload.length.bytes)
                                 bodyBuf.writeText(payload, Utf8.Strict)
                                 bodyBuf.resetForRead()
                                 try {
@@ -383,15 +386,15 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 quicOptions =
                                     clientQuicOptions.withFlowControl(
                                         FlowControl(
-                                            initialMaxData = windowBytes,
-                                            initialMaxStreamDataBidiLocal = windowBytes,
-                                            initialMaxStreamDataBidiRemote = windowBytes,
+                                            initialMaxData = windowBytes.bytes,
+                                            initialMaxStreamDataBidiLocal = windowBytes.bytes,
+                                            initialMaxStreamDataBidiRemote = windowBytes.bytes,
                                             // Pinned, not left null: quiche auto-tunes a stream's
                                             // window upward as the receiver consumes, and a window
                                             // that grew past the body would let the server finish
                                             // and put the race back.
-                                            maxConnectionWindow = windowBytes,
-                                            maxStreamWindow = windowBytes,
+                                            maxConnectionWindow = windowBytes.bytes,
+                                            maxStreamWindow = windowBytes.bytes,
                                         ),
                                     ),
                                 connectionOptions = connectionOptions,

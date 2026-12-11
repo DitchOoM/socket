@@ -230,7 +230,7 @@ class AndroidMainThreadSafetyTests {
 
     private fun text(s: String): PlatformBuffer =
         BufferFactory.deterministic().allocate(s.length.coerceAtLeast(1)).apply {
-            writeString(s, Charset.UTF8)
+            writeString(s)
             resetForRead()
         }
 

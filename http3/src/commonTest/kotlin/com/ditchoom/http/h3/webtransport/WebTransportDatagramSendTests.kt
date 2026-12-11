@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -35,7 +36,7 @@ class WebTransportDatagramSendTests {
         )
 
     private fun payload(vararg bytes: Int): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate(bytes.size)
+        val buffer = BufferFactory.Default.allocate(bytes.size.bytes)
         for (b in bytes) buffer.writeByte(b.toByte())
         buffer.resetForRead()
         return buffer
@@ -97,12 +98,12 @@ class WebTransportDatagramSendTests {
     fun theLargestPayloadIsUnknownUntilARefusalNamesIt() {
         val send = demux.registerQueued(session(0))
         assertSame(MaxPayload.Unknown, send.maxPayload())
-        datagrams.nextSend = NeverThis.TooLarge(1200, 1100)
-        assertEquals(WebTransportNeverThis.TooLarge(1199, 1099), send.send(payload(1)), "the datagram's room less the one-byte id")
-        assertEquals(MaxPayload.Known(1099), send.maxPayload())
-        datagrams.nextSend = NeverThis.TooLarge(1200, 1000) // the path MTU moved
+        datagrams.nextSend = NeverThis.TooLarge(1200.bytes, 1100.bytes)
+        assertEquals(WebTransportNeverThis.TooLarge(1199.bytes, 1099.bytes), send.send(payload(1)), "the datagram's room less the one-byte id")
+        assertEquals(MaxPayload.Known(1099.bytes), send.maxPayload())
+        datagrams.nextSend = NeverThis.TooLarge(1200.bytes, 1000.bytes) // the path MTU moved
         send.send(payload(1))
-        assertEquals(MaxPayload.Known(999), send.maxPayload())
+        assertEquals(MaxPayload.Known(999.bytes), send.maxPayload())
     }
 
     @Test

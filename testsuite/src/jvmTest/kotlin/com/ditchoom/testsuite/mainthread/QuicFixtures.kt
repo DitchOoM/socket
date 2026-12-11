@@ -1,5 +1,8 @@
 package com.ditchoom.testsuite.mainthread
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
@@ -37,8 +40,8 @@ internal object QuicFixtures {
     }
 
     fun text(s: String): PlatformBuffer =
-        BufferFactory.deterministic().allocate(s.length.coerceAtLeast(1)).apply {
-            writeString(s, Charset.UTF8)
+        BufferFactory.deterministic().allocate((s.length.coerceAtLeast(1)).bytes).apply {
+            writeString(s)
             resetForRead()
         }
 

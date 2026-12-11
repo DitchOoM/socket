@@ -1,11 +1,13 @@
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -67,7 +69,7 @@ internal abstract class ScopedReceiveTests(
     fun aFrameOverTheBoundEndsTheLinksReadsForGood() =
         runTest {
             rig.send(framed("x".repeat(100)))
-            val end = link.receive(TextCodec, maxFrameBytes = 50) { text: String -> text }.failure()
+            val end = link.receive(TextCodec, maxFrameBytes = 50.bytes) { text: String -> text }.failure()
             assertEquals(Limit.MessageBytes, assertIs<End.Overrun>(end).which)
             nothingIsReadAgain(end)
         }
@@ -124,11 +126,11 @@ internal abstract class ScopedReceiveTests(
         runTest {
             // Inside the detector: the receive has the turn, and has not found the boundary lost yet.
             val closing =
-                object : Codec<String> by TextCodec {
-                    override fun peekFrameSize(
+                object : Codec<String> by TextCodec, FrameDetector {
+                    override fun frameSize(
                         stream: StreamProcessor,
                         baseOffset: Int,
-                    ): PeekResult {
+                    ): FrameSize {
                         link.scopedReads.close()
                         throw RefusedText()
                     }
@@ -169,7 +171,12 @@ internal abstract class ScopedReceiveTests(
         runTest {
             rig.send("${0.toChar()}${0.toChar()}" + framed("next"))
             val greedy =
-                object : Codec<String> by TextCodec {
+                object : Codec<String> by TextCodec, FrameDetector {
+                    override fun frameSize(
+                        stream: StreamProcessor,
+                        baseOffset: Int,
+                    ): FrameSize = TextCodec.frameSize(stream, baseOffset)
+
                     override fun decode(
                         buffer: ReadBuffer,
                         context: DecodeContext,
@@ -209,21 +216,26 @@ internal abstract class ScopedReceiveTests(
         }
 
     /** [TextCodec]'s frames, until [MARK] comes: no frame starts so. "0" says its frame has no bytes. */
-    private object Endless : Codec<String> by TextCodec {
+    private object Endless : Codec<String> by TextCodec, FrameDetector {
         const val MARK = "x"
 
-        override fun peekFrameSize(
+        override fun frameSize(
             stream: StreamProcessor,
             baseOffset: Int,
-        ): PeekResult =
+        ): FrameSize =
             when (stream.peekByte(baseOffset)) {
                 MARK[0].code.toByte() -> throw RefusedText()
-                '0'.code.toByte() -> PeekResult.Complete(0)
-                else -> TextCodec.peekFrameSize(stream, baseOffset)
+                '0'.code.toByte() -> FrameSize.declared(0, (0).toLong())
+                else -> TextCodec.frameSize(stream, baseOffset)
             }
     }
 
-    private object NoFrames : Decoder<String> by TextCodec, FrameDetector
+    private object NoFrames : Decoder<String> by TextCodec, FrameDetector {
+        override fun frameSize(
+            stream: StreamProcessor,
+            baseOffset: Int,
+        ): FrameSize = FrameSize.Unframed
+    }
 }
 
 @OptIn(InternalSocketApi::class)

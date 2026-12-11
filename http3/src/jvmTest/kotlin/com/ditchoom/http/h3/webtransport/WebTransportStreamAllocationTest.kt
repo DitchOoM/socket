@@ -1,11 +1,15 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.outcome.getOrElse
@@ -107,11 +111,11 @@ class WebTransportStreamAllocationTest {
                 var before = allocated()
                 repeat(
                     RECEIVES,
-                ) { raw.seam.receive(TickCodec, TickCodec, MAX_FRAME) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
+                ) { raw.seam.receive(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
                 if (round >= WARM_UP) cores += allocated() - before
                 before = allocated()
                 repeat(RECEIVES) {
-                    stream.receive.receive(TickCodec, TickCodec, MAX_FRAME) { got += it as Int }.fold({ }, { fail("no frame: $it") })
+                    stream.receive.receive(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") })
                 }
                 if (round >= WARM_UP) ours += allocated() - before
             }
@@ -199,7 +203,14 @@ class WebTransportStreamAllocationTest {
     private object Tick
 
     /** A one-byte length, then [SIZE] - 1 bytes, its size stated as an Int; it decodes to its size, a cached boxed Int. */
-    private object TickCodec : Codec<Any>, SizedEncoder<Any> {
+    private object TickCodec : Codec<Any>, SizedEncoder<Any>, FrameDetector {
+        override val wireSize: WireSize = WireSize.atLeast(ByteCount.ZERO)
+
+        override fun wireSize(
+            value: Any,
+            context: EncodeContext,
+        ): WireSize = WireSize.exact(encodedBytes(value, context).bytes)
+
         const val SIZE = 16
 
         override fun encode(
@@ -225,14 +236,14 @@ class WebTransportStreamAllocationTest {
             return 1 + length
         }
 
-        override fun peekFrameSize(
+        override fun frameSize(
             stream: StreamProcessor,
             baseOffset: Int,
-        ): PeekResult =
+        ): FrameSize =
             if (stream.available() < baseOffset + 1) {
-                PeekResult.NeedsMoreData
+                FrameSize.NeedsMoreData
             } else {
-                PeekResult.Complete(1 + stream.peekByte(baseOffset).toInt())
+                FrameSize.declared(0, (1 + stream.peekByte(baseOffset).toInt()).toLong())
             }
     }
 

@@ -2,6 +2,8 @@
 
 package com.ditchoom.udp.sim
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
@@ -454,7 +456,7 @@ private class LeakTrackingBufferFactory(
     val live: Int get() = outstanding
 
     override fun allocate(
-        size: Int,
+        size: ByteCount,
         byteOrder: ByteOrder,
     ): PlatformBuffer {
         outstanding++

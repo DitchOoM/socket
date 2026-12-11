@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -53,7 +54,7 @@ class NetworkBufferFactoryBenchmark {
         val producerBefore = mx.getThreadAllocatedBytes(producerId)
         val start = System.nanoTime()
         consumer.start()
-        repeat(ops) { queue.put(factory.allocate(SIZES[it % SIZES.size]).also { b -> b.writeByte(1) }) }
+        repeat(ops) { queue.put(factory.allocate((SIZES[it % SIZES.size]).bytes).also { b -> b.writeByte(1) }) }
         consumer.join()
         val elapsed = System.nanoTime() - start
         val producerBytes = mx.getThreadAllocatedBytes(producerId) - producerBefore

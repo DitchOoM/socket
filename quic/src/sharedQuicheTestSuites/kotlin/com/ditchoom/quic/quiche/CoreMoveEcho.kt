@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeText
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.quic.QuicConnection
@@ -71,7 +74,7 @@ private suspend fun echoOnce(
     receive: QuicReceiveStream,
     text: String,
 ): String {
-    val out = connection.bufferFactory.allocate(text.length)
+    val out = connection.bufferFactory.allocate(text.length.bytes)
     try {
         out.writeText(text, Utf8.Strict)
         out.resetForRead()

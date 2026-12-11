@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -65,7 +66,7 @@ class NioFullDuplexTests {
         size: Int,
         fill: Int,
     ): PlatformBuffer =
-        BufferFactory.Default.allocate(size).apply {
+        BufferFactory.Default.allocate(size.bytes).apply {
             repeat(size) { writeByte(fill.toByte()) }
             resetForRead()
         }

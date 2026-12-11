@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.use
@@ -22,7 +24,7 @@ class QuicByteStreamLeakTests {
             val stream = QuicByteStream(QuicStreamId(0), clientSide)
 
             // Write with use {} — buffer freed automatically after write
-            factory.allocate(4).use { buf ->
+            factory.allocate(4.bytes).use { buf ->
                 buf.writeBytes("test".encodeToByteArray())
                 buf.resetForRead()
                 stream.write(buf, 5.seconds)
@@ -46,7 +48,7 @@ class QuicByteStreamLeakTests {
             val stream = QuicByteStream(QuicStreamId(0), clientSide)
 
             repeat(5) { i ->
-                factory.allocate(1).use { buf ->
+                factory.allocate(1.bytes).use { buf ->
                     buf.writeByte(i.toByte())
                     buf.resetForRead()
                     stream.write(buf, 5.seconds)
@@ -72,7 +74,7 @@ class QuicByteStreamLeakTests {
             val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig.Default.withBufferFactory(factory))
             val stream = QuicByteStream(QuicStreamId(0), clientSide)
 
-            factory.allocate(4).use { buf ->
+            factory.allocate(4.bytes).use { buf ->
                 buf.writeBytes("lost".encodeToByteArray())
                 buf.resetForRead()
                 stream.write(buf, 5.seconds)

@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -240,7 +242,7 @@ class DatagramSendQueueTests {
         override fun wireSize(
             value: ReadBuffer,
             context: EncodeContext,
-        ): WireSize = WireSize.Unknown
+        ): WireSize = WireSize.atLeast(ByteCount.ZERO)
     }
 
     /** Writes a byte, then throws [failure]. */
@@ -488,7 +490,7 @@ class DatagramSendQueueTests {
         var failing = false
 
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: com.ditchoom.buffer.ByteOrder,
         ): PlatformBuffer {
             check(!failing) { "the factory fails" }
@@ -512,13 +514,13 @@ class DatagramSendQueueTests {
         }
 
     private fun bufferOf(vararg bytes: Int): PlatformBuffer =
-        BufferFactory.network().allocate(maxOf(bytes.size, 1)).apply {
+        BufferFactory.network().allocate((maxOf(bytes.size, 1)).bytes).apply {
             bytes.forEach { writeByte(it.toByte()) }
             resetForRead()
         }
 
     private fun heapBufferOf(vararg bytes: Int): PlatformBuffer =
-        BufferFactory.managed().allocate(bytes.size).apply {
+        BufferFactory.managed().allocate(bytes.size.bytes).apply {
             bytes.forEach { writeByte(it.toByte()) }
             resetForRead()
         }

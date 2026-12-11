@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.Charset
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.ClientSocket

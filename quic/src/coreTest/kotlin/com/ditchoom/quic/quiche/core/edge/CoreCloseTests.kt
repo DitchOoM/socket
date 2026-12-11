@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
@@ -48,7 +49,7 @@ class CoreCloseTests {
                 stream.writeFully(
                     BufferFactory
                         .network()
-                        .allocate(1)
+                        .allocate(1.bytes)
                         .apply { writeByte(1) }
                         .also { it.resetForRead() },
                     10.seconds,
@@ -86,7 +87,7 @@ class CoreCloseTests {
                 val write =
                     async {
                         failureOf(client.connection, "a parked write") {
-                            stream.writeFully(BufferFactory.network().allocate(BEYOND_WINDOW), 10.seconds)
+                            stream.writeFully(BufferFactory.network().allocate(BEYOND_WINDOW.bytes), 10.seconds)
                         }
                     }
                 serverRead.await()
@@ -117,7 +118,7 @@ class CoreCloseTests {
             connection.openStream().writeFully(
                 BufferFactory
                     .network()
-                    .allocate(HELD)
+                    .allocate(HELD.bytes)
                     .also { it.position(HELD) }
                     .also { it.resetForRead() },
                 10.seconds,
@@ -188,7 +189,7 @@ class CoreCloseTests {
                 stream.writeFully(
                     BufferFactory
                         .network()
-                        .allocate(1)
+                        .allocate(1.bytes)
                         .apply { writeByte(1) }
                         .also { it.resetForRead() },
                     10.seconds,

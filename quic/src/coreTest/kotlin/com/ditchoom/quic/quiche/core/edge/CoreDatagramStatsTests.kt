@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.DatagramOptions
@@ -197,7 +198,7 @@ class CoreDatagramStatsTests {
     }
 
     private suspend fun send(channel: ConnectedDatagramChannel) {
-        val buffer = BufferFactory.network().allocate(PAYLOAD)
+        val buffer = BufferFactory.network().allocate(PAYLOAD.bytes)
         repeat(PAYLOAD) { buffer.writeByte(it.toByte()) }
         buffer.resetForRead()
         try {

@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -163,7 +164,7 @@ class PeerCertificateEncodingTests {
     }
 
     private fun bytes(vararg values: Int): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate(values.size)
+        val buffer = BufferFactory.Default.allocate(values.size.bytes)
         values.forEach { buffer.writeByte(it.toByte()) }
         buffer.resetForRead()
         return buffer

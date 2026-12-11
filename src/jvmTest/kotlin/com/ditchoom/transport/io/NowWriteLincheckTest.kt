@@ -1,5 +1,6 @@
 package com.ditchoom.transport.io
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -100,7 +101,7 @@ abstract class NowWriteModel {
 
     private companion object {
         fun filled(): PlatformBuffer =
-            BufferFactory.managed().allocate(1).also {
+            BufferFactory.managed().allocate(1.bytes).also {
                 it.writeByte(1)
                 it.resetForRead()
             }

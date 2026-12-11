@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.End
@@ -327,7 +329,7 @@ class CoreKeepingReadTests {
     }
 
     private fun bytes(content: ByteArray): ReadBuffer =
-        BufferFactory.network().allocate(content.size).apply {
+        BufferFactory.network().allocate(content.size.bytes).apply {
             writeBytes(content)
             resetForRead()
         }

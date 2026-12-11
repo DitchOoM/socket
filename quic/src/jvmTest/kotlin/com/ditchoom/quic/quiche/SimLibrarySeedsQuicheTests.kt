@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.nativeMemoryAccess
@@ -52,15 +54,15 @@ class SimLibrarySeedsQuicheTests {
         api.configSetApplicationProtos(config, alpn.nativeMemoryAccess!!.nativeAddress, alpn.remaining())
         alpn.freeNativeMemory()
         val serverName = "localhost"
-        val name = factory.allocate(serverName.length + 1)
-        name.writeString(serverName, Charset.UTF8)
+        val name = factory.allocate((serverName.length + 1).bytes)
+        name.writeString(serverName)
         name.writeByte(0)
         name.resetForRead()
         val scid = testScid(factory, Random(1))
         val peer = InetSocketAddress("127.0.0.1", 4433).toNativeSockAddr(factory)
         val local = InetSocketAddress("127.0.0.1", 55555).toNativeSockAddr(factory)
         val sendInfo = api.sendInfoNew()
-        val out = factory.allocate(DATAGRAM)
+        val out = factory.allocate(DATAGRAM.bytes)
         when (draws) {
             is Draws.Pinned -> pin.setThreadRandomState(draws.state)
             Draws.Own -> Unit

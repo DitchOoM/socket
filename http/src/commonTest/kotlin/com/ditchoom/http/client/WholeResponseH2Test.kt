@@ -1,5 +1,6 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
@@ -197,7 +198,7 @@ private class H2Rig : WholeResponseRig {
         }
 
         private fun deliver(bytes: ByteArray) {
-            val buffer = BufferFactory.managed().allocate(maxOf(1, bytes.size))
+            val buffer = BufferFactory.managed().allocate((maxOf(1, bytes.size)).bytes)
             for (b in bytes) buffer.writeByte(b)
             buffer.resetForRead()
             h.feed(buffer)

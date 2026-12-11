@@ -173,7 +173,7 @@ class AndroidQuicMigrationTests {
     private suspend fun QuicStream.sendText(payload: String) {
         val out = BufferFactory.Default.allocate(payload.length)
         try {
-            out.writeString(payload, Charset.UTF8)
+            out.writeString(payload)
             out.resetForRead()
             assertEquals<StreamWrite>(
                 StreamWrite.Written,

@@ -1,5 +1,6 @@
 package com.ditchoom.transport.io
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
@@ -97,7 +98,7 @@ class ReceiveChunkPoolModel : PoolModel() {
     private val buffers = AtomicReferenceArray<PlatformBuffer?>(CAPACITY)
     private val memory =
         object : ChunkMemory {
-            override fun allocate(size: Int): PlatformBuffer = BufferFactory.managed().allocate(size)
+            override fun allocate(size: Int): PlatformBuffer = BufferFactory.managed().allocate(size.bytes)
 
             override fun free(buffer: PlatformBuffer) {
                 freed((0 until CAPACITY).first { buffers.get(it) === buffer })

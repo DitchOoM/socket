@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.CloseableBuffer
@@ -22,7 +24,7 @@ internal class PeakLiveBytesFactory private constructor() : BufferFactory {
         private set
 
     override fun allocate(
-        size: Int,
+        size: ByteCount,
         byteOrder: ByteOrder,
     ): PlatformBuffer {
         val buffer = leaf.allocate(size, byteOrder)
@@ -65,7 +67,7 @@ internal class PeakLiveBytesFactory private constructor() : BufferFactory {
 
     companion object {
         fun onThisPlatform(): OnThisPlatform {
-            val probe = BufferFactory.deterministic().allocate(1)
+            val probe = BufferFactory.deterministic().allocate(1.bytes)
             val type = probe::class.simpleName ?: "<anonymous>"
             val measurable = probe is CloseableBuffer
             probe.freeNativeMemory()

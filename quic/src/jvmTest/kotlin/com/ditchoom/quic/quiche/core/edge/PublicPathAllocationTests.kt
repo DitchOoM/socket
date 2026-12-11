@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -257,7 +258,7 @@ class PublicPathAllocationTests {
                 val client = connectCore(port, factory = BufferFactory.network())
                 val dispatcher = CountingDispatcher(CALLER_THREAD)
                 val payload =
-                    BufferFactory.network().allocate(PAYLOAD).apply {
+                    BufferFactory.network().allocate(PAYLOAD.bytes).apply {
                         repeat(PAYLOAD) { writeByte(it.toByte()) }
                         resetForRead()
                     }
@@ -403,7 +404,7 @@ class PublicPathAllocationTests {
                     val client = connectCore(port, factory = BufferFactory.network())
                     val dispatcher = CountingDispatcher(CALLER_THREAD)
                     val payload =
-                        BufferFactory.network().allocate(PAYLOAD).apply {
+                        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
                             repeat(PAYLOAD) { writeByte(it.toByte()) }
                             resetForRead()
                         }
@@ -659,13 +660,13 @@ class PublicPathAllocationTests {
         const val DOWNLOAD_LOOP_GATE = 8.0
 
         fun payloadOf(size: Int) =
-            BufferFactory.network().allocate(size).apply {
+            BufferFactory.network().allocate(size.bytes).apply {
                 repeat(size) { writeByte(it.toByte()) }
                 resetForRead()
             }
 
         fun byteOf(value: Byte) =
-            BufferFactory.network().allocate(1).apply {
+            BufferFactory.network().allocate(1.bytes).apply {
                 writeByte(value)
                 resetForRead()
             }

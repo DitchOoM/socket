@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
@@ -71,7 +73,7 @@ class CoreOpTrailTests {
                 val read = async(start = CoroutineStart.UNDISPATCHED) { stream.read(READ_BOUND) }
                 val parked = awaitStage<OpStage.Parked>(client, OpKind.Read)
                 val payload =
-                    BufferFactory.network().allocate(PAYLOAD).apply {
+                    BufferFactory.network().allocate(PAYLOAD.bytes).apply {
                         writeBytes(ByteArray(PAYLOAD) { it.toByte() })
                         resetForRead()
                     }

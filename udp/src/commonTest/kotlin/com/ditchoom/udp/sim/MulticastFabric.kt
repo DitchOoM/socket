@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp.sim
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.testkit.fault.ByteEdit
@@ -153,7 +154,7 @@ class MulticastFabric(
         ) {
             val src = source.slice()
             val len = src.remaining()
-            val payload = bufferFactory.allocate(len)
+            val payload = bufferFactory.allocate(len.bytes)
             // Buffer→buffer copy through the SIMD xorMaskCopy primitive (mask 0 = verbatim) — no ByteArray
             // ever materializes, so the harness drives the same buffer path a real consumer does.
             payload.xorMaskCopy(src, mask = 0)

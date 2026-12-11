@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.sansio.Machine
@@ -9,7 +10,7 @@ import com.ditchoom.sansio.testkit.Failures
 
 /** Settings small enough that an oversized head is cheap to build, large enough for every transcript here. */
 private val serverContractSettings: H1ServerSettings =
-    H1ServerSettings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(256))
+    H1ServerSettings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(256.bytes))
 
 private fun answeringServer(log: EventLog): Machine {
     val requests = LoggedRequests(log, answerWith("ok"))

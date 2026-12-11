@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -40,7 +41,7 @@ class SeatAllocationTest {
     private class Reused(
         size: Int,
     ) : PendingWrite() {
-        override val buffer: PlatformBuffer = BufferFactory.Default.allocate(size)
+        override val buffer: PlatformBuffer = BufferFactory.Default.allocate(size.bytes)
         var done = 0
 
         override fun written() {
@@ -93,7 +94,7 @@ class SeatAllocationTest {
 
     /** A reused direct chunk per read: the seat's own cost, not a pool's. */
     private class OneChunk : ChunkSource {
-        private val chunk = BufferFactory.Default.allocate(CHUNK)
+        private val chunk = BufferFactory.Default.allocate(CHUNK.bytes)
 
         override fun take(): PlatformBuffer = chunk.also { it.resetForWrite() }
     }
@@ -281,7 +282,7 @@ class SeatAllocationTest {
         val perReady = jdkCostOfWriteReadies(client)
         val seat = TcpSeat(client, loop) { error("no reads here") }
         val loopThread = loopThreadOf(loop)
-        val big = BufferFactory.Default.allocate(BIG_WRITE)
+        val big = BufferFactory.Default.allocate(BIG_WRITE.bytes)
         val loopBytes = LongArray(ROUNDS)
         try {
             runBlocking {

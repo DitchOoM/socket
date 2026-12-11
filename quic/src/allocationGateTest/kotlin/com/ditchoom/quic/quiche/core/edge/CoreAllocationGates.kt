@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -10,7 +11,7 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
@@ -408,7 +409,7 @@ private class Tick(
 )
 
 /** A 4-byte count of the bytes after it, then the field. */
-private object TickCodec : Codec<Tick> {
+private object TickCodec : Codec<Tick>, FrameDetector {
     private const val HEADER = 4
 
     override fun encode(
@@ -433,9 +434,9 @@ private object TickCodec : Codec<Tick> {
         return Tick(buffer.readLong())
     }
 
-    override fun peekFrameSize(
+    override fun frameSize(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult =
-        if (stream.available() < baseOffset + HEADER) PeekResult.NeedsMoreData else PeekResult.Complete(HEADER + stream.peekInt(baseOffset))
+    ): FrameSize =
+        if (stream.available() < baseOffset + HEADER) FrameSize.NeedsMoreData else FrameSize.declared(0, (HEADER + stream.peekInt(baseOffset)).toLong())
 }

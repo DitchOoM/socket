@@ -1,5 +1,6 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentLengthMismatch
@@ -227,7 +228,7 @@ class ClientTest {
 
     @Test
     fun contentThisSideReadsIsCreditedBackWithWindowUpdates() {
-        val rig = Rig(settings = H2Settings.Default.withStreamWindow(100))
+        val rig = Rig(settings = H2Settings.Default.withStreamWindow(100.bytes))
         rig.open(request(Method.Get, "/", "host" to "h"))
         rig.frames()
         rig.feed(headers(1, 0, status200))

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.network.networkId
@@ -296,7 +297,7 @@ internal class ConditionReplay(
                 sleep.until(next)
                 val sent = clock.at.value
                 val payload =
-                    factory.allocate(conditions.echoBytes).apply {
+                    factory.allocate(conditions.echoBytes.bytes).apply {
                         repeat(conditions.echoBytes) { writeByte((echoes.size + it).toByte()) }
                         resetForRead()
                     }
@@ -323,7 +324,7 @@ internal class ConditionReplay(
     ) {
         try {
             val stream = client.connection.openStream()
-            val request = factory.allocate(PROBE_ECHO_BYTES).apply { repeat(PROBE_ECHO_BYTES) { writeByte(it.toByte()) } }
+            val request = factory.allocate(PROBE_ECHO_BYTES.bytes).apply { repeat(PROBE_ECHO_BYTES) { writeByte(it.toByte()) } }
             request.resetForRead()
             stream.writeFully(request, REPLAY_DEADLINE)
             var got = 0
@@ -347,7 +348,7 @@ internal class ConditionReplay(
         try {
             val stream = client.connection.openStream()
             while (true) {
-                val chunk = factory.allocate(PROBE_ECHO_BYTES).apply { repeat(PROBE_ECHO_BYTES) { writeByte(it.toByte()) } }
+                val chunk = factory.allocate(PROBE_ECHO_BYTES.bytes).apply { repeat(PROBE_ECHO_BYTES) { writeByte(it.toByte()) } }
                 chunk.resetForRead()
                 stream.writeFully(chunk, REPLAY_DEADLINE)
                 steps++
@@ -387,7 +388,7 @@ internal class ConditionReplay(
             while (got < PROBE_ECHO_BYTES) {
                 if (stream.read(REPLAY_DEADLINE) { got += it.readByteArray(it.remaining()).size } !is ScopedReadResult.Data<*>) return
             }
-            val response = factory.allocate(bytes).apply { repeat(bytes) { writeByte(it.toByte()) } }
+            val response = factory.allocate(bytes.bytes).apply { repeat(bytes) { writeByte(it.toByte()) } }
             response.resetForRead()
             stream.writeFully(response, REPLAY_DEADLINE)
             steps++

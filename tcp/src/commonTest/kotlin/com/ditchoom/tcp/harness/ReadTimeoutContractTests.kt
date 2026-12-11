@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.orReturn
@@ -199,7 +200,7 @@ class ReadTimeoutContractTests {
 
                 val wrote =
                     withTimeoutOrNull(watchdog) {
-                        runCatching { client.write("ping-after-timeout".toReadBuffer(Charset.UTF8), 3.seconds) }
+                        runCatching { client.write("ping-after-timeout".toReadBuffer(), 3.seconds) }
                     }
                 assertNotNull(wrote, "write after a read-timeout hung — connection unusable (RFC Axis 2)")
                 wrote.getOrElse {

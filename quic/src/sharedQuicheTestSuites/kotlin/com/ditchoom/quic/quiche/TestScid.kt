@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
@@ -13,7 +14,7 @@ internal fun testScid(
     factory: BufferFactory,
     random: Random,
 ): PlatformBuffer {
-    val id = factory.allocate(QUIC_ISSUED_CONN_ID_LEN)
+    val id = factory.allocate(QUIC_ISSUED_CONN_ID_LEN.bytes)
     id.writeLong(random.nextLong())
     id.writeLong(random.nextLong())
     id.resetForRead()

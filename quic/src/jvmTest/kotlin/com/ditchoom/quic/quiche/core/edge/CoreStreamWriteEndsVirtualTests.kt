@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -47,7 +48,7 @@ class CoreStreamWriteEndsVirtualTests {
             val stream = pair.client.connection.openStream()
             var wrote: WriteResult? = null
             val asked = pair.now()
-            launch { wrote = stream.write(BufferFactory.Default.allocate(0).also { it.resetForRead() }, 1.hours) }
+            launch { wrote = stream.write(BufferFactory.Default.allocate(0.bytes).also { it.resetForRead() }, 1.hours) }
             pair.runUntil { wrote != null }
             assertSame(WriteResult.NothingToWrite, wrote)
             assertTrue(pair.now() == asked, "an empty write took no virtual time: ${pair.now() - asked} ns")
@@ -125,7 +126,7 @@ class CoreStreamWriteEndsVirtualTests {
     }
 
     private fun bytes(size: Int): PlatformBuffer =
-        BufferFactory.Default.allocate(size).apply {
+        BufferFactory.Default.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

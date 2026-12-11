@@ -1,5 +1,7 @@
 package com.ditchoom.testkit
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.DeadlinePassed
@@ -25,7 +27,7 @@ private suspend fun greet(
     socket: ClientSocket,
     name: String,
 ): Outcome<String> {
-    val hello = BufferFactory.Default.allocate(name.length * 3 + 16)
+    val hello = BufferFactory.Default.allocate((name.length * 3 + 16).bytes)
     hello.writeString("hello $name\n")
     hello.resetForRead()
     socket.send(hello).fold({}, { return Outcome.failed(it) })
@@ -75,7 +77,7 @@ class FakeClientSocketTests {
                 reset
                     .send(
                         BufferFactory.Default
-                            .allocate(1)
+                            .allocate(1.bytes)
                             .also { it.writeByte(1) }
                             .also { it.resetForRead() },
                     ).failure(),
@@ -110,7 +112,7 @@ class FakeClientSocketTests {
             socket.stallSends()
             val bytes = {
                 BufferFactory.Default
-                    .allocate(1)
+                    .allocate(1.bytes)
                     .also { it.writeByte(7) }
                     .also { it.resetForRead() }
             }
@@ -129,7 +131,7 @@ class FakeClientSocketTests {
             val socket = FakeClientSocket()
             socket.write(
                 BufferFactory.Default
-                    .allocate(1)
+                    .allocate(1.bytes)
                     .also { it.writeByte(65) }
                     .also { it.resetForRead() },
                 1.seconds,
@@ -141,7 +143,7 @@ class FakeClientSocketTests {
 
     private fun oneByte() =
         BufferFactory.Default
-            .allocate(1)
+            .allocate(1.bytes)
             .also { it.writeByte(7) }
             .also { it.resetForRead() }
 
@@ -191,7 +193,7 @@ class FakeClientSocketTests {
             socket.stallSends(afterBytes = 2)
             val four =
                 BufferFactory.Default
-                    .allocate(4)
+                    .allocate(4.bytes)
                     .also { it.writeInt(1) }
                     .also { it.resetForRead() }
             assertIs<DeadlinePassed>(socket.send(four, Deadline.Within(5.seconds)).failure())

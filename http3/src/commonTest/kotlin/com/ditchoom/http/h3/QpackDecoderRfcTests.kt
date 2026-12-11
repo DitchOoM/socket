@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -111,7 +112,7 @@ class QpackDecoderRfcTests {
                 }
             }
         }
-        val buffer = BufferFactory.Default.allocate(out.size)
+        val buffer = BufferFactory.Default.allocate(out.size.bytes)
         for (b in out) buffer.writeByte(b)
         buffer.resetForRead()
         return buffer

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -26,7 +27,7 @@ class Http3StreamReaderTests {
         BufferPool(
             threadingMode = ThreadingMode.SingleThreaded,
             maxPoolSize = 8,
-            defaultBufferSize = 256,
+            defaultBufferSize = 256.bytes,
             factory = BufferFactory.Default,
         )
 
@@ -34,14 +35,14 @@ class Http3StreamReaderTests {
 
     /** Serializes [frame] to its RFC 9114 §7.1 bytes. */
     private fun frameBytes(frame: Http3Frame): List<Int> {
-        val buf = BufferFactory.Default.allocate(256)
+        val buf = BufferFactory.Default.allocate(256.bytes)
         HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
     }
 
     private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer> {
-        val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return Outcome.ok(buf)
@@ -58,7 +59,7 @@ class Http3StreamReaderTests {
         )
 
     private fun dataFrame(vararg payload: Int): Http3Frame.Data {
-        val buf = BufferFactory.Default.allocate(payload.size.coerceAtLeast(1))
+        val buf = BufferFactory.Default.allocate((payload.size.coerceAtLeast(1)).bytes)
         for (b in payload) buf.writeByte(b.toByte())
         buf.resetForRead()
         return Http3Frame.Data(buf)
@@ -215,7 +216,7 @@ class Http3StreamReaderTests {
         pool: BufferPool,
         bytes: List<Int>,
     ): Outcome<ReadBuffer> {
-        val buf = pool.acquire(bytes.size)
+        val buf = pool.acquire(bytes.size.bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return Outcome.ok(buf)

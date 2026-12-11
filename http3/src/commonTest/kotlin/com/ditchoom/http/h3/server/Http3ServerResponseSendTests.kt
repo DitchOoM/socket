@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -75,7 +76,7 @@ class Http3ServerResponseSendTests {
         Http3ServerResponse(
             H3Stream.both(FakeStream(0, stream), BufferFactory.Default, TransportConfig.Default),
         ) { fields ->
-            val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
+            val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
             BufferFactory.Default.allocate(size).also {
                 QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
                 it.resetForRead()
@@ -100,7 +101,7 @@ class Http3ServerResponseSendTests {
         recordedTest {
             val stream = RecordingStream()
             val response = response(stream)
-            val body = BufferFactory.Default.allocate(5)
+            val body = BufferFactory.Default.allocate(5.bytes)
             repeat(5) { body.writeByte(7) }
             body.resetForRead()
 

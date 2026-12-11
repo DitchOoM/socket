@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -14,7 +15,7 @@ class PastEndWriterStaleBytesTests {
     private val stale = 0x5A.toByte()
 
     private fun dirty(): PlatformBuffer =
-        BufferFactory.Default.allocate(64).apply {
+        BufferFactory.Default.allocate(64.bytes).apply {
             repeat(capacity) { writeByte(stale) }
             resetForWrite()
         }

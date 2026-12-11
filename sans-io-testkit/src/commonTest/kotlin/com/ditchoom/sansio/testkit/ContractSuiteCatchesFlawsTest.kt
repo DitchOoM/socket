@@ -1,5 +1,6 @@
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -137,7 +138,7 @@ class ContractSuiteCatchesFlawsTest {
             suite { log ->
                 val inner = sample(log)
                 object : Machine by inner {
-                    private val scratch = BufferFactory.managed().allocate(1024)
+                    private val scratch = BufferFactory.managed().allocate(1024.bytes)
                     private val elsewhere =
                         object : Outlet {
                             override fun buffer(): WriteBuffer = scratch.also { it.resetForWrite() }

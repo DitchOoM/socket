@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
@@ -246,7 +248,7 @@ class CoreDatagramTests {
         channel: ConnectedDatagramChannel,
         bytes: ByteArray,
     ) {
-        val buffer: PlatformBuffer = BufferFactory.network().allocate(maxOf(bytes.size, 1))
+        val buffer: PlatformBuffer = BufferFactory.network().allocate((maxOf(bytes.size, 1)).bytes)
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         try {

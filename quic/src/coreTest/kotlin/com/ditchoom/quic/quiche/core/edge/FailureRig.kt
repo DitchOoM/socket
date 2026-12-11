@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
@@ -132,7 +134,7 @@ internal class ThrowingFactory(
     private val planted: Exception,
 ) : BufferFactory by BufferFactory.network() {
     override fun allocate(
-        size: Int,
+        size: ByteCount,
         byteOrder: ByteOrder,
     ): PlatformBuffer = ThrowingBuffer(planted, BufferFactory.network().allocate(size, byteOrder))
 }

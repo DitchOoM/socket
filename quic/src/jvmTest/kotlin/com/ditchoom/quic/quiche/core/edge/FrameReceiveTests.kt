@@ -2,11 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAbortCodes
@@ -51,10 +52,10 @@ class FrameReceiveTests {
         val first = Framed.bytesOf("a frame that arrives in two writes")
         val half = first.size / 2
         withStream(serve = { receive ->
-            val a = receive.seam.receive(Framed, MAX_FRAME).getOrElse { fail("no first frame: $it") }
-            val b = receive.seam.receive(Framed, MAX_FRAME).getOrElse { fail("no second frame: $it") }
+            val a = receive.seam.receive(Framed, MAX_FRAME.bytes).getOrElse { fail("no first frame: $it") }
+            val b = receive.seam.receive(Framed, MAX_FRAME.bytes).getOrElse { fail("no second frame: $it") }
             val tail = receive.seam.readKeeping { bytes -> String(ByteArray(bytes.remaining()) { bytes.readByte() }) }
-            listOf(a, b, tail.getOrElse { fail("no tail: $it") }, receive.seam.receive(Framed, MAX_FRAME).toString())
+            listOf(a, b, tail.getOrElse { fail("no tail: $it") }, receive.seam.receive(Framed, MAX_FRAME.bytes).toString())
         }) { send ->
             write(send, first.copyOfRange(0, half))
             delay(PAUSE)
@@ -65,10 +66,10 @@ class FrameReceiveTests {
     @Test
     fun aFrameOverTheBoundIsBrokenOversizedAndTheStreamIsStopped() {
         val stopped = CompletableDeferred<StreamWrite>()
-        withStream(serve = { receive -> receive.seam.receive(Framed, SMALL_BOUND).toString() }) { send ->
+        withStream(serve = { receive -> receive.seam.receive(Framed, SMALL_BOUND.bytes).toString() }) { send ->
             write(send, Framed.bytesOf("y".repeat(SMALL_BOUND)))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
-        }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized(SMALL_BOUND + 2L, SMALL_BOUND.toLong())).toString(), it) }
+        }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized((SMALL_BOUND + 2L).bytes, SMALL_BOUND.toLong().bytes)).toString(), it) }
         assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
     }
 
@@ -79,12 +80,12 @@ class FrameReceiveTests {
     fun aBoundOverWhatAStreamHoldsForOneFrameIsRefusedNotCapped() {
         val over = QuicReadSeam.MAX_FRAME_BYTES + 1
         val stopped = CompletableDeferred<StreamWrite>()
-        withStream(serve = { receive -> receive.seam.receive(Framed, over).toString() }) { send ->
+        withStream(serve = { receive -> receive.seam.receive(Framed, over.bytes).toString() }) { send ->
             write(send, Framed.bytesOf("small"))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
         }.also {
             assertEquals(
-                ScopedRead.Broken(QuicFrameFailure.BoundOutOfRange(over.toLong(), QuicReadSeam.MAX_FRAME_BYTES.toLong())).toString(),
+                ScopedRead.Broken(QuicFrameFailure.BoundOutOfRange(over.toLong().bytes, QuicReadSeam.MAX_FRAME_BYTES.toLong().bytes)).toString(),
                 it,
             )
         }
@@ -95,19 +96,19 @@ class FrameReceiveTests {
     fun aLengthPrefixOverTheCallersBoundIsBrokenFromThePrefixAlone() {
         val stopped = CompletableDeferred<StreamWrite>()
         val declared = Framed.bytesOf("p".repeat(PREFIXED))
-        withStream(serve = { receive -> receive.seam.receive(Framed, PREFIX_BOUND).toString() }) { send ->
+        withStream(serve = { receive -> receive.seam.receive(Framed, PREFIX_BOUND.bytes).toString() }) { send ->
             write(send, declared.copyOfRange(0, PREFIX_SENT))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
-        }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized(PREFIXED + 2L, PREFIX_BOUND.toLong())).toString(), it) }
+        }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized((PREFIXED + 2L).bytes, PREFIX_BOUND.toLong().bytes)).toString(), it) }
         assertEquals<StreamWrite>(Gone.PeerStopped(QuicAbortCodes().brokenFrame), stopped.getCompleted())
     }
 
     @Test
     fun aSizeDeclaredNearTheIntRangeIsBrokenOversizedFromItsHeadAlone() {
         for (declared in listOf(NEAR_2_30, Int.MAX_VALUE)) {
-            withStream(serve = { receive -> receive.seam.receive(Echoed, Echoed, MAX_FRAME) { it }.toString() }) { send ->
+            withStream(serve = { receive -> receive.seam.receive(Echoed, Echoed, MAX_FRAME.bytes) { it }.toString() }) { send ->
                 write(send, Echoed.head(declared))
-            }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized(declared.toLong(), MAX_FRAME.toLong())).toString(), it) }
+            }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Oversized(declared.toLong().bytes, MAX_FRAME.toLong().bytes)).toString(), it) }
         }
     }
 
@@ -116,7 +117,7 @@ class FrameReceiveTests {
     @Test
     fun aSizeNoFrameCanHaveIsBrokenUnframedAndTheStreamIsStopped() {
         val stopped = CompletableDeferred<StreamWrite>()
-        withStream(serve = { receive -> receive.seam.receive(Echoed, Echoed, MAX_FRAME) { it }.toString() }) { send ->
+        withStream(serve = { receive -> receive.seam.receive(Echoed, Echoed, MAX_FRAME.bytes) { it }.toString() }) { send ->
             write(send, Echoed.head(WRAPPED))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
         }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Unframed).toString(), it) }
@@ -126,7 +127,7 @@ class FrameReceiveTests {
     @Test
     fun aFrameLargerThanTheStreamsBufferArrivesWholeAndTheNextFrameAfterIt() {
         val largest = "w".repeat(LARGEST)
-        withStream(serve = { receive -> ValueSendTests.framesOf(receive, LARGE_BOUND) }) { send ->
+        withStream(serve = { receive -> ValueSendTests.framesOf(receive, LARGE_BOUND.bytes) }) { send ->
             write(send, Framed.bytesOf(largest) + Framed.bytesOf("after"), SendEnd.Finish)
         }.also { assertEquals(ValueSendTests.Frames(listOf(largest, "after"), ScopedRead.End.PeerFinished), it) }
     }
@@ -134,7 +135,7 @@ class FrameReceiveTests {
     @Test
     fun aFrameLargerThanOneReadHoldsArrivesWholeUnderTheCallersBound() {
         val large = "z".repeat(LARGE)
-        withStream(serve = { receive -> receive.seam.receive(Framed, LARGE_BOUND).toString() }) { send ->
+        withStream(serve = { receive -> receive.seam.receive(Framed, LARGE_BOUND.bytes).toString() }) { send ->
             assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeValue(large, Framed, SendEnd.Finish))
         }.also { assertEquals("Data($large)", it) }
     }
@@ -144,7 +145,7 @@ class FrameReceiveTests {
         val own = QuicAbortCodes(brokenFrame = OWN_CODE)
         val stopped = CompletableDeferred<StreamWrite>()
         withStream(options = coreTestOptions.copy(abortCodes = own), serve = { receive ->
-            receive.seam.receive(Framed, SMALL_BOUND).toString()
+            receive.seam.receive(Framed, SMALL_BOUND.bytes).toString()
         }) { send ->
             write(send, Framed.bytesOf("y".repeat(SMALL_BOUND)))
             stopped.complete(withTimeout(ValueSendTests.WAIT) { writtenUntilRefused(send) })
@@ -154,9 +155,9 @@ class FrameReceiveTests {
 
     @Test
     fun aStreamFinishedInsideAFrameIsBrokenTruncated() =
-        withStream(serve = { receive -> receive.seam.receive(Framed, MAX_FRAME).toString() }) { send ->
+        withStream(serve = { receive -> receive.seam.receive(Framed, MAX_FRAME.bytes).toString() }) { send ->
             write(send, Framed.bytesOf("hello").copyOfRange(0, CUT), SendEnd.Finish)
-        }.let { assertEquals(ScopedRead.Broken(QuicFrameFailure.Truncated(CUT.toLong())).toString(), it) }
+        }.let { assertEquals(ScopedRead.Broken(QuicFrameFailure.Truncated(CUT.toLong().bytes)).toString(), it) }
 
     @Test
     fun aFrameTheDecoderRefusesIsBrokenWithItsOwnException() {
@@ -168,7 +169,7 @@ class FrameReceiveTests {
                     context: DecodeContext,
                 ): String = throw own
             }
-        withStream(serve = { receive -> receive.seam.receive(refusing, Framed, MAX_FRAME) { it }.toString() }) { send ->
+        withStream(serve = { receive -> receive.seam.receive(refusing, Framed, MAX_FRAME.bytes) { it }.toString() }) { send ->
             write(send, Framed.bytesOf("refused"))
         }.also { assertEquals(ScopedRead.Broken(QuicFrameFailure.Rejected(own)).toString(), it) }
     }
@@ -191,9 +192,9 @@ class FrameReceiveTests {
             }
         withStream(serve = { receive ->
             listOf(
-                receive.seam.receive(nothing, Framed, MAX_FRAME) { it }.toString(),
-                receive.seam.receive(anEnd, Framed, MAX_FRAME) { it }.toString(),
-                receive.seam.receive(Framed, MAX_FRAME).toString(),
+                receive.seam.receive(nothing, Framed, MAX_FRAME.bytes) { it }.toString(),
+                receive.seam.receive(anEnd, Framed, MAX_FRAME.bytes) { it }.toString(),
+                receive.seam.receive(Framed, MAX_FRAME.bytes).toString(),
             )
         }) { send ->
             write(send, Framed.bytesOf("one") + Framed.bytesOf("two") + Framed.bytesOf("three"), SendEnd.Finish)
@@ -243,16 +244,16 @@ class FrameReceiveTests {
 
         fun head(size: Int): ByteArray = ByteArray(HEAD) { (size ushr (Byte.SIZE_BITS * (HEAD - 1 - it))).toByte() }
 
-        override fun peekFrameSize(
+        override fun frameSize(
             stream: StreamProcessor,
             baseOffset: Int,
-        ): PeekResult =
+        ): FrameSize =
             if (stream.available() <
                 baseOffset + HEAD
             ) {
-                PeekResult.NeedsMoreData
+                FrameSize.NeedsMoreData
             } else {
-                PeekResult.Complete(stream.peekInt(baseOffset))
+                FrameSize.declared(0, (stream.peekInt(baseOffset)).toLong())
             }
 
         override fun decode(

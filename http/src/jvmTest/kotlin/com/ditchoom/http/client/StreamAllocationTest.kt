@@ -1,5 +1,6 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -61,7 +62,7 @@ class StreamAllocationTest {
             sink += chunk.remaining()
             chunk.position(chunk.limit())
         }
-    private val piece = BufferFactory.managed().allocate(PIECE).also { it.position(PIECE) }
+    private val piece = BufferFactory.managed().allocate(PIECE.bytes).also { it.position(PIECE) }
 
     private val net = VirtualTransport(VirtualClock())
     private val http =
@@ -105,7 +106,7 @@ class StreamAllocationTest {
     @Test
     fun anHttp2StreamedPieceAllocatesNothing() {
         val client =
-            H2Client(H2Settings.Default.withStreamWindow(1 shl 20).withConnectionWindow(1 shl 20), Scheme.Http, BufferFactory.managed())
+            H2Client(H2Settings.Default.withStreamWindow((1 shl 20).bytes).withConnectionWindow((1 shl 20).bytes), Scheme.Http, BufferFactory.managed())
         val h = MachineHarness(client, VirtualClock(), 1 shl 20, 1 shl 20)
         h.room(1 shl 20)
         h.feed(wire(frameHead(0, 0x4, 0, 0) + frameHead(0, 0x4, 0x1, 0)))
@@ -131,7 +132,7 @@ class StreamAllocationTest {
         val consume: suspend () -> Any? = { body.receiveEach(handler) }
         consume.startCoroutine(completion)
         h.feed(wire(frameHead(1, 0x1, 0x4, 1) + byteArrayOf(0x88.toByte())))
-        val frame = BufferFactory.managed().allocate(9 + PIECE)
+        val frame = BufferFactory.managed().allocate((9 + PIECE).bytes)
         for (b in frameHead(PIECE, 0x0, 0, 1)) frame.writeByte(b)
         frame.position(9 + PIECE)
         val h2 =
@@ -176,7 +177,7 @@ class StreamAllocationTest {
         )
 
     private fun wire(b: ByteArray): ReadBuffer {
-        val buf = BufferFactory.managed().allocate(b.size)
+        val buf = BufferFactory.managed().allocate(b.size.bytes)
         for (x in b) buf.writeByte(x)
         buf.resetForRead()
         return buf

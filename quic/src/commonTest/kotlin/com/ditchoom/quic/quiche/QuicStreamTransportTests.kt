@@ -2,6 +2,9 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
@@ -193,7 +196,7 @@ class QuicStreamTransportTests {
                 override val clock: Clock get() = MonotonicClock
 
                 override suspend fun run(session: Driven): Failure =
-                    pumpSession(QuicStreamLink(stream), session, clock, Limits.Default, 1024)
+                    pumpSession(QuicStreamLink(stream), session, clock, Limits.Default, 1024.bytes)
             }
         val done = async(Dispatchers.Default) { session.runOn(transport).last }
         return Run(recorder, done)
@@ -329,7 +332,7 @@ internal class ScriptedStream : QuicStream {
             override val origin: QuicStreamOrigin get() = QuicStreamOrigin.Confirmed
             override val scopedReads: ScopedReads get() = this
             override val seam: QuicReadSeam get() = throw UnsupportedOperationException()
-            override val mostBytes: Int get() = 1 shl 16
+            override val mostBytes: ByteCount get() = (1 shl 16).bytes
 
             override fun markReplaySafe() = Unit
 

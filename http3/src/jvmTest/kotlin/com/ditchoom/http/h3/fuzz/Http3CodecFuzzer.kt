@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.fuzz
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -61,7 +62,7 @@ object Http3CodecFuzzer {
         BufferPool(
             threadingMode = ThreadingMode.SingleThreaded,
             maxPoolSize = 8,
-            defaultBufferSize = 256,
+            defaultBufferSize = 256.bytes,
             factory = factory,
         )
 
@@ -94,7 +95,7 @@ object Http3CodecFuzzer {
      */
     private fun fresh(source: ReadBuffer): PlatformBuffer {
         val len = source.remaining()
-        val copy = factory.allocate(len.coerceAtLeast(1))
+        val copy = factory.allocate((len.coerceAtLeast(1)).bytes)
         val base = source.position()
         for (i in 0 until len) copy.writeByte(source[base + i])
         copy.resetForRead()
@@ -107,7 +108,7 @@ object Http3CodecFuzzer {
         if (len == 0) return
         // The single byte[] → buffer conversion at the driver ABI boundary; everything below is buffers.
         val source =
-            factory.allocate(len).apply {
+            factory.allocate(len.bytes).apply {
                 writeBytes(data, 0, len)
                 resetForRead()
             }

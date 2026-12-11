@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.replay
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.quic.QuicCloseException
@@ -135,7 +136,7 @@ class CoreRecordingReplayTests {
         override fun send(batch: SendBatch): SendBatchResult {
             val one =
                 single.computeIfAbsent(batch.lane) { lane ->
-                    val bytes = (NativeBytes.of(BufferFactory.Default.allocate(batch.limits.maxDatagramSize)) as Addressed.Native).bytes
+                    val bytes = (NativeBytes.of(BufferFactory.Default.allocate(batch.limits.maxDatagramSize.bytes)) as Addressed.Native).bytes
                     SendBatch(bytes, BatchLimits(1, batch.limits.maxDatagramSize), lane)
                 }
             for (n in 0 until batch.pending) {

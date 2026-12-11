@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -60,7 +61,7 @@ class MultiplexedUdpSocketTests {
             from: SocketAddress,
             payloadSize: Int = 4,
         ) {
-            val payload = BufferFactory.deterministic().allocate(payloadSize)
+            val payload = BufferFactory.deterministic().allocate(payloadSize.bytes)
             repeat(payloadSize) { i -> payload.writeByte(if (i == 0) firstByte else i.toByte()) }
             payload.resetForRead()
             inbound.trySend(Datagram(payload, from))
@@ -68,7 +69,7 @@ class MultiplexedUdpSocketTests {
 
         /** A zero-length datagram — legal UDP, and classifiable by nothing. */
         fun deliverEmpty(from: SocketAddress) {
-            val payload = BufferFactory.deterministic().allocate(1)
+            val payload = BufferFactory.deterministic().allocate(1.bytes)
             payload.resetForRead()
             payload.setLimit(0)
             inbound.trySend(Datagram(payload, from))
@@ -95,7 +96,7 @@ class MultiplexedUdpSocketTests {
     }
 
     private fun buffer(firstByte: Byte): PlatformBuffer =
-        BufferFactory.deterministic().allocate(1).apply {
+        BufferFactory.deterministic().allocate(1.bytes).apply {
             writeByte(firstByte)
             resetForRead()
         }

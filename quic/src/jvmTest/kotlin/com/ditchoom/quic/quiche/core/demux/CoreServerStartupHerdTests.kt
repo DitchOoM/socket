@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
@@ -92,7 +95,7 @@ class CoreServerStartupHerdTests {
             val factory = BufferFactory.Default
             for (reply in replies) {
                 val client = clients.first { it.path == reply.path }
-                val bytes = factory.allocate(reply.bytes.size).apply { writeBytes(reply.bytes) }
+                val bytes = factory.allocate(reply.bytes.size.bytes).apply { writeBytes(reply.bytes) }
                 api().connRecv(client.conn, addressOf(bytes), reply.bytes.size, client.recvInfo)
                 bytes.freeNativeMemory()
             }
@@ -141,12 +144,12 @@ class CoreServerStartupHerdTests {
         ).let { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
         applyQuicOptions(coreTestOptions, ApiQuicConfigCalls(api, config), QuicRole.Client)
         val serverName =
-            factory.allocate(10).apply {
-                writeString("localhost", Charset.UTF8)
+            factory.allocate(10.bytes).apply {
+                writeString("localhost")
                 writeByte(0)
                 resetForRead()
             }
-        val out = factory.allocate(MAX_DATAGRAM)
+        val out = factory.allocate(MAX_DATAGRAM.bytes)
         val outView = (out.unwrapFully() as BaseJvmBuffer).byteBuffer
         val sendInfo = api.sendInfoNew()
         val clients =
@@ -202,7 +205,7 @@ class CoreServerStartupHerdTests {
                     network.toClients.clear()
                     for (reply in replies) {
                         val client = byPath.getValue(reply.path)
-                        val bytes = factory.allocate(reply.bytes.size).apply { writeBytes(reply.bytes) }
+                        val bytes = factory.allocate(reply.bytes.size.bytes).apply { writeBytes(reply.bytes) }
                         api.connRecv(client.conn, addressOf(bytes), reply.bytes.size, client.recvInfo)
                         bytes.freeNativeMemory()
                     }

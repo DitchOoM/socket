@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import java.lang.management.ManagementFactory
@@ -77,7 +78,7 @@ class LoopBuffersTest {
     @Test
     fun anotherPoolsBufferIsRefused() {
         val loop = buffers()
-        val foreign = BufferFactory.Default.allocate(CHUNK)
+        val foreign = BufferFactory.Default.allocate(CHUNK.bytes)
         assertFailsWith<LoopBufferMisuse.NotLent> { loop.giveBack(foreign) }
     }
 

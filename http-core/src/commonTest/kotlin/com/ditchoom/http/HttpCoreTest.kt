@@ -1,5 +1,6 @@
 package com.ditchoom.http
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -29,7 +30,7 @@ class HttpCoreTest {
     private val factory = BufferFactory.managed()
 
     private fun buf(text: String): ReadBuffer {
-        val b = factory.allocate(text.length + 2)
+        val b = factory.allocate((text.length + 2).bytes)
         b.writeByte('#'.code.toByte())
         b.writeByte('#'.code.toByte())
         for (c in text) b.writeByte(c.code.toByte())
@@ -178,8 +179,8 @@ class HttpCoreTest {
 
     @Test
     fun headLimitsNarrowToTheSessionsMessageBound() {
-        assertEquals(64 shl 10, HeadLimits.Default.maxHeadBytes)
-        assertEquals(1000, HeadLimits.Default.within(Limits.Default.withMaxMessageBytes(1000)).maxHeadBytes)
+        assertEquals((64 shl 10).bytes, HeadLimits.Default.maxHeadBytes)
+        assertEquals(1000.bytes, HeadLimits.Default.within(Limits.Default.withMaxMessageBytes(1000.bytes)).maxHeadBytes)
         assertSame(HeadLimits.Default, HeadLimits.Default.within(Limits.Default))
     }
 

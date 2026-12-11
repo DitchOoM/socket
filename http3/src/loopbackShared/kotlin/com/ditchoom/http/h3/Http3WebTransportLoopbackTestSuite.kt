@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Connection
@@ -456,8 +457,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                     queued
                                         .receive {
                                             it.readString(
-                                                it.remaining(),
-                                                Charset.UTF8,
+                                                it.remaining()
                                             )
                                         }.fold({ it }, { fail("no datagram: $it") })
                                 val pong = textBuffer("pong:$text")

@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.DatagramSupport
@@ -49,7 +51,7 @@ class CoreSharedPortDatagramTests {
                     for (n in 0 until ECHOES) {
                         val sent = ByteArray(1 + n * 37 % 1_000) { (it + n).toByte() }
                         channel.send(
-                            BufferFactory.network().allocate(sent.size).apply {
+                            BufferFactory.network().allocate(sent.size.bytes).apply {
                                 writeBytes(sent)
                                 resetForRead()
                             },

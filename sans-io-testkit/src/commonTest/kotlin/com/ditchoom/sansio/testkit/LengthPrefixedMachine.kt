@@ -71,7 +71,7 @@ class LengthPrefixedMachine(
         while (true) {
             if (phase == HEADER) {
                 if (bytes.remaining() < LengthPrefixed.HEADER_BYTES) break
-                val length = bytes.readUnsignedShort().toInt()
+                val length = bytes.readShort().toInt() and 0xFFFF
                 if (length > maxBody) {
                     ending = REFUSED
                     return Want.stop(LengthPrefixed.TooLarge)

@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.nativeMemoryAccess
@@ -32,8 +34,8 @@ class HandshakePtoCeilingQuicheTests {
         api.configSetMaxIdleTimeout(config, 30_000L)
         if (initialRttNanos != null) api.configSetInitialRtt(config, initialRttNanos)
         val name =
-            factory.allocate(10).apply {
-                writeString("localhost", Charset.UTF8)
+            factory.allocate(10.bytes).apply {
+                writeString("localhost")
                 writeByte(0)
                 resetForRead()
             }
@@ -54,7 +56,7 @@ class HandshakePtoCeilingQuicheTests {
                 config,
             )
         api.configFree(config)
-        val out = factory.allocate(1350)
+        val out = factory.allocate(1350.bytes)
         val sendInfo = api.sendInfoNew()
         while (api.connSend(conn, out.nativeMemoryAccess!!.nativeAddress, 1350, sendInfo) > 0) Unit
         api.sendInfoFree(sendInfo)
@@ -99,7 +101,7 @@ class HandshakePtoCeilingQuicheTests {
                 now += waitNanos(conn)
                 api.setThreadVirtualTimeNanos(now)
                 api.connOnTimeout(conn)
-                val out = factory.allocate(1350)
+                val out = factory.allocate(1350.bytes)
                 val sendInfo = api.sendInfoNew()
                 var probes = 0
                 while (api.connSend(conn, out.nativeMemoryAccess!!.nativeAddress, 1350, sendInfo) > 0) probes++

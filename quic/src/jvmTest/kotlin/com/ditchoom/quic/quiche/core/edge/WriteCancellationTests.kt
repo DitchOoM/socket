@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.quic.QuicError
@@ -181,7 +182,7 @@ class WriteCancellationTests {
         }
 
     private fun buffer(size: Int): PlatformBuffer =
-        BufferFactory.network().allocate(size).apply {
+        BufferFactory.network().allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

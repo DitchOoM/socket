@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -31,7 +32,7 @@ class QpackInstructionReaderTests {
 
         override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
             if (i >= bytes.size) return Outcome.failed(End.PeerFinished)
-            val buf = BufferFactory.Default.allocate(1)
+            val buf = BufferFactory.Default.allocate(1.bytes)
             buf.writeByte(bytes[i++].toByte())
             buf.resetForRead()
             return Outcome.ok(buf)
@@ -46,7 +47,7 @@ class QpackInstructionReaderTests {
     }
 
     private fun encodedBytes(instructions: List<QpackEncoderInstruction>): List<Int> {
-        val buf = BufferFactory.Default.allocate(512)
+        val buf = BufferFactory.Default.allocate(512.bytes)
         instructions.forEach { QpackEncoderInstructionCodec.encode(buf, it) }
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -99,7 +100,7 @@ class QpackInstructionReaderTests {
         prefixBits: Int,
         flags: Int = 0,
     ): List<Int> {
-        val buf = BufferFactory.Default.allocate(16)
+        val buf = BufferFactory.Default.allocate(16.bytes)
         HandwrittenQpack.integer(buf, declared, prefixBits, flags)
         buf.resetForRead()
         return lead + (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -111,7 +112,7 @@ class QpackInstructionReaderTests {
     fun aValueLiteralDeclaredPastTheIntRangeIsOverTheReadBoundAtItsHead() =
         recordedTest {
             val crash = listOf(0xff, 0xff, 0x6d, 0xff, 0xff, 0xff, 0xff, 0xff, 0x0b, 0x01)
-            assertEquals(Http3Violation.FrameOverReadBound(3_221_225_607L, MAX_RECEIVED_FRAME_BYTES), violationOf(crash))
+            assertEquals(Http3Violation.FrameOverReadBound(3_221_225_607L.bytes, MAX_RECEIVED_FRAME_BYTES.bytes), violationOf(crash))
         }
 
     @Test
@@ -120,7 +121,7 @@ class QpackInstructionReaderTests {
             for (declared in listOf((1L shl 30) + 135, Int.MAX_VALUE.toLong(), (1L shl 62) - 1)) {
                 val wire = head(listOf(STATIC_NAME_REF), declared, prefixBits = 7)
                 val total = wire.size + declared
-                assertEquals(Http3Violation.FrameOverReadBound(total, MAX_RECEIVED_FRAME_BYTES), violationOf(wire))
+                assertEquals(Http3Violation.FrameOverReadBound(total.bytes, MAX_RECEIVED_FRAME_BYTES.bytes), violationOf(wire))
             }
         }
 
@@ -131,7 +132,7 @@ class QpackInstructionReaderTests {
             val wire = head(emptyList(), declared, prefixBits = 5, flags = LITERAL_NAME)
             // The value literal takes a byte at least: the instruction is over the bound from the name's head alone.
             val atLeast = wire.size + declared + 1
-            assertEquals(Http3Violation.FrameOverReadBound(atLeast, MAX_RECEIVED_FRAME_BYTES), violationOf(wire))
+            assertEquals(Http3Violation.FrameOverReadBound(atLeast.bytes, MAX_RECEIVED_FRAME_BYTES.bytes), violationOf(wire))
         }
 
     @Test

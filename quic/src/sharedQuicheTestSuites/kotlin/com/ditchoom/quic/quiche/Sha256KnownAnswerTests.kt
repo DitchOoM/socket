@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.quic.network
@@ -59,7 +60,7 @@ internal object Sha256Vectors {
     fun oneHundredTwelve(factory: BufferFactory) = assertEquals(DIGEST_112, digestHex(ascii(factory, INPUT_112), factory))
 
     fun oneMillion(factory: BufferFactory) {
-        val input = factory.allocate(1_000_000)
+        val input = factory.allocate(1_000_000.bytes)
         repeat(1_000_000) { input.writeByte('a'.code.toByte()) }
         input.resetForRead()
         assertEquals(ONE_MILLION_A, digestHex(input, factory))
@@ -74,7 +75,7 @@ internal object Sha256Vectors {
         val input = ascii(factory, "XXabcYYY")
         input.position(2)
         input.setLimit(5)
-        val dest = factory.allocate(4 + 32 + 4)
+        val dest = factory.allocate((4 + 32 + 4).bytes)
         repeat(4) { dest.writeByte(0x55) }
         sha256Into(input, dest)
         assertEquals(2, input.position(), "input position must not move")
@@ -89,7 +90,7 @@ internal object Sha256Vectors {
         factory: BufferFactory,
         text: String,
     ): PlatformBuffer {
-        val buffer = factory.allocate(maxOf(text.length, 1))
+        val buffer = factory.allocate((maxOf(text.length, 1)).bytes)
         for (c in text) buffer.writeByte(c.code.toByte())
         buffer.resetForRead()
         return buffer
@@ -101,7 +102,7 @@ internal object Sha256Vectors {
     ): String {
         val position = input.position()
         val limit = input.limit()
-        val dest = factory.allocate(32)
+        val dest = factory.allocate(32.bytes)
         sha256Into(input, dest)
         assertEquals(position, input.position(), "input position must not move")
         assertEquals(limit, input.limit(), "input limit must not move")

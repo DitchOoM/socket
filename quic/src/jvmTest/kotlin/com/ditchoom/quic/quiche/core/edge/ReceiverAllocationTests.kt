@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
@@ -330,13 +331,13 @@ class ReceiverAllocationTests {
                 .map { it.id }
 
         fun payloadOf(size: Int) =
-            BufferFactory.network().allocate(size).apply {
+            BufferFactory.network().allocate(size.bytes).apply {
                 repeat(size) { writeByte(it.toByte()) }
                 resetForRead()
             }
 
         fun byteOf(value: Byte) =
-            BufferFactory.network().allocate(1).apply {
+            BufferFactory.network().allocate(1.bytes).apply {
                 writeByte(value)
                 resetForRead()
             }

@@ -2,6 +2,8 @@
 
 package com.ditchoom.transport.sansio
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -97,8 +99,8 @@ class PumpLaneSpinTests {
             pool,
             memory,
             bounds,
-            BufferFactory.Default.allocate(bounds.stagingBytes),
-            BufferFactory.Default.allocate(bounds.stagingBytes),
+            BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
+            BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
             LaneWake { },
         )
     }

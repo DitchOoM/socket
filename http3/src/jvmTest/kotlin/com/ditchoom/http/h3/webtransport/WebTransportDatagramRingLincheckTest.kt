@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -31,7 +32,7 @@ class WebTransportDatagramRingLincheckTest {
     @Operation
     fun offer() {
         val n = next.getAndIncrement()
-        val datagram = BufferFactory.Default.allocate(n)
+        val datagram = BufferFactory.Default.allocate(n.bytes)
         repeat(n) { datagram.writeByte(n.toByte()) }
         datagram.resetForRead()
         when (ring.offer(datagram)) {

@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -31,7 +33,7 @@ class QuicByteStreamTests {
     fun read_returnsData_whenDataAvailable() =
         recordedTest {
             val (stream, server) = createStream()
-            val buf = BufferFactory.Default.allocate(5)
+            val buf = BufferFactory.Default.allocate(5.bytes)
             buf.writeBytes("hello".encodeToByteArray())
             buf.resetForRead()
             server.write(buf)
@@ -67,7 +69,7 @@ class QuicByteStreamTests {
     fun write_sendsData_whenStreamOpen() =
         recordedTest {
             val (stream, server) = createStream()
-            val buf = BufferFactory.Default.allocate(5)
+            val buf = BufferFactory.Default.allocate(5.bytes)
             buf.writeBytes("hello".encodeToByteArray())
             buf.resetForRead()
 
@@ -84,7 +86,7 @@ class QuicByteStreamTests {
             val (stream, _) = createStream()
             stream.close()
 
-            val buf = BufferFactory.Default.allocate(5)
+            val buf = BufferFactory.Default.allocate(5.bytes)
             buf.writeBytes("hello".encodeToByteArray())
             buf.resetForRead()
 
@@ -99,7 +101,7 @@ class QuicByteStreamTests {
             val (stream, _) = createStream()
             stream.close()
 
-            val buf = BufferFactory.Default.allocate(1)
+            val buf = BufferFactory.Default.allocate(1.bytes)
             buf.writeByte(0x42)
             buf.resetForRead()
 

@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.freeIfNeeded
@@ -195,16 +198,16 @@ class CoreTrafficSecretsLogTests {
         }
 
     private suspend fun CoreConnection.write(text: String) {
-        val out = BufferFactory.network().allocate(text.length)
-        out.writeString(text, Charset.UTF8)
+        val out = BufferFactory.network().allocate(text.length.bytes)
+        out.writeString(text)
         out.resetForRead()
         openStream().write(out, 10.seconds)
     }
 
     private suspend fun CoreConnection.echo(): String {
         val stream = openStream()
-        val out = BufferFactory.network().allocate(PAYLOAD.length)
-        out.writeString(PAYLOAD, Charset.UTF8)
+        val out = BufferFactory.network().allocate(PAYLOAD.length.bytes)
+        out.writeString(PAYLOAD)
         out.resetForRead()
         stream.write(out, 10.seconds)
         val back = stream.read(10.seconds)

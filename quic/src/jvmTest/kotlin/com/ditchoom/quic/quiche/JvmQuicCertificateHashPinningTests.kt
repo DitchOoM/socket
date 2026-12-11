@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.quic.QuicTlsConfig
@@ -30,7 +31,7 @@ class JvmQuicCertificateHashPinningTests : QuicCertificateHashPinningTestSuite()
         val cf = CertificateFactory.getInstance("X.509")
         val cert = File(certPath("$name.crt")).inputStream().use { cf.generateCertificate(it) }
         val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded) // ByteArray — test code
-        val buf = BufferFactory.Default.allocate(digest.size)
+        val buf = BufferFactory.Default.allocate(digest.size.bytes)
         digest.forEach { buf.writeByte(it) }
         buf.resetForRead()
         return CertificateHash(buf)

@@ -1,5 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -7,16 +12,18 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.SizedEncoder
 
 /**
- * A string after its two-byte length. Its size is [WireSize.Unknown]: the encoder writes a placeholder, the text, then
+ * A string after its two-byte length. Its size is [WireSize.atLeast(ByteCount.ZERO)]: the encoder writes a placeholder, the text, then
  * seeks back to patch the length in, as a generated codec does.
  */
-internal object Framed : Codec<String> {
+internal object Framed : Codec<String>, FrameDetector {
+    override val wireSize: WireSize = WireSize.atLeast(ByteCount.ZERO)
+
     private const val HEAD = 2
     private const val MASK = 0xFFFF
 
@@ -27,7 +34,7 @@ internal object Framed : Codec<String> {
     ) {
         val start = buffer.position()
         buffer.writeShort(0)
-        buffer.writeString(value, Charset.UTF8)
+        buffer.writeString(value)
         val end = buffer.position()
         buffer.position(start)
         buffer.writeShort((end - start - HEAD).toShort())
@@ -39,14 +46,14 @@ internal object Framed : Codec<String> {
         context: DecodeContext,
     ): String = buffer.readString(buffer.readShort().toInt() and MASK)
 
-    override fun peekFrameSize(
+    override fun frameSize(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult =
+    ): FrameSize =
         if (stream.available() < baseOffset + HEAD) {
-            PeekResult.NeedsMoreData
+            FrameSize.NeedsMoreData
         } else {
-            PeekResult.Complete(HEAD + (stream.peekShort(baseOffset).toInt() and MASK))
+            FrameSize.declared(0, (HEAD + (stream.peekShort(baseOffset).toInt() and MASK)).toLong())
         }
 
     /** The bytes [value] is framed as. */
@@ -91,7 +98,7 @@ internal class SizedFiller(
 /** [size] bytes counting up from zero, as [wire] states its size. */
 internal class Filler(
     private val size: Int,
-    private val wire: WireSize = WireSize.exact(size),
+    private val wire: WireSize = WireSize.exact(size.bytes),
 ) : Encoder<Unit> {
     override fun encode(
         buffer: WriteBuffer,
@@ -110,7 +117,7 @@ internal class Filler(
 /** An encoder that throws [failure], its own, after writing one byte; its size is [wire]. */
 internal class Refusing(
     private val failure: Exception,
-    private val wire: WireSize = WireSize.Unknown,
+    private val wire: WireSize = WireSize.atLeast(ByteCount.ZERO),
 ) : Encoder<Unit> {
     override fun encode(
         buffer: WriteBuffer,

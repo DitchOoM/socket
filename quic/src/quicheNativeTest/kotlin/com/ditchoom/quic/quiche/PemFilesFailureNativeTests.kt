@@ -40,7 +40,7 @@ class PemFilesFailureNativeTests {
     /** Managed memory: a heap buffer with no native address. */
     private fun text(content: String): ReadBuffer =
         BufferFactory.managed().allocate(content.length).apply {
-            writeString(content, Charset.UTF8)
+            writeString(content)
             resetForRead()
         }
 

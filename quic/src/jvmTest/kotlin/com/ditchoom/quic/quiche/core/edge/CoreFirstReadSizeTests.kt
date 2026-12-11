@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
@@ -28,7 +30,7 @@ class CoreFirstReadSizeTests {
                 withEchoServer { port ->
                     val client = connectCore(port, factory = Oversized(BufferFactory.network()))
                     val stream = client.connection.openStream()
-                    val payload = BufferFactory.network().allocate(PAYLOAD)
+                    val payload = BufferFactory.network().allocate(PAYLOAD.bytes)
                     repeat(PAYLOAD) { payload.writeByte(it.toByte()) }
                     payload.resetForRead()
                     stream.writeFully(payload, 10.seconds)
@@ -49,9 +51,9 @@ class CoreFirstReadSizeTests {
         private val real: BufferFactory,
     ) : BufferFactory by real {
         override fun allocate(
-            size: Int,
+            size: ByteCount,
             byteOrder: ByteOrder,
-        ): PlatformBuffer = real.allocate(maxOf(size, BIG), byteOrder)
+        ): PlatformBuffer = real.allocate((maxOf(size.toIntClamped(), BIG)).bytes, byteOrder)
     }
 
     private companion object {

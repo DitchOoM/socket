@@ -1,5 +1,7 @@
 package com.ditchoom.testkit.net
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.network.NetworkState
@@ -76,7 +78,7 @@ private class ChatClient(
                     val sender =
                         launch {
                             for (line in outbox) {
-                                val bytes = BufferFactory.Default.allocate(line.length * 3 + 1)
+                                val bytes = BufferFactory.Default.allocate((line.length * 3 + 1).bytes)
                                 bytes.writeString("$line\n")
                                 bytes.resetForRead()
                                 send(bytes)
@@ -131,7 +133,7 @@ class FakeNetworkTests {
                         bound.complete(Unit)
                         serve {
                             readEach {
-                                val reply = BufferFactory.Default.allocate(8)
+                                val reply = BufferFactory.Default.allocate(8.bytes)
                                 reply.writeString("pong")
                                 reply.resetForRead()
                                 send(reply)
@@ -144,7 +146,7 @@ class FakeNetworkTests {
             val answer =
                 ClientSocket
                     .connect("fixed.test", 9000, config) {
-                        val ping = BufferFactory.Default.allocate(8)
+                        val ping = BufferFactory.Default.allocate(8.bytes)
                         ping.writeString("ping")
                         ping.resetForRead()
                         send(ping)

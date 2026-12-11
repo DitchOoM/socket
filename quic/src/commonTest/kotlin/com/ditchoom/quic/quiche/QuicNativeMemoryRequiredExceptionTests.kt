@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.QuicNativeMemoryRequiredException
@@ -17,7 +18,7 @@ import kotlin.test.assertTrue
 class QuicNativeMemoryRequiredExceptionTests {
     @Test
     fun streamRejectionNamesTheStreamAndTheFix() {
-        val buffer = BufferFactory.managed().allocate(3)
+        val buffer = BufferFactory.managed().allocate(3.bytes)
         val e = QuicNativeMemoryRequiredException.forBuffer(QuicWriteTarget.Stream(4), buffer)
         assertIs<IllegalArgumentException>(e, "a caller-contract violation, not a peer event")
         assertEquals(QuicWriteTarget.Stream(4), e.target)
@@ -32,7 +33,7 @@ class QuicNativeMemoryRequiredExceptionTests {
 
     @Test
     fun datagramRejectionNamesTheDatagramSend() {
-        val buffer = BufferFactory.managed().allocate(3)
+        val buffer = BufferFactory.managed().allocate(3.bytes)
         val e = QuicNativeMemoryRequiredException.forBuffer(QuicWriteTarget.Datagram, buffer)
         assertEquals(QuicWriteTarget.Datagram, e.target)
         assertTrue((e.message ?: "").contains("datagramChannel().send"), e.message)

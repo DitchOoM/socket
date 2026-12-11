@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.codec.DecodeContext
@@ -49,7 +50,7 @@ class Http3RoundTripFuzzTests {
         BufferPool(
             threadingMode = ThreadingMode.SingleThreaded,
             maxPoolSize = 8,
-            defaultBufferSize = 256,
+            defaultBufferSize = 256.bytes,
             factory = BufferFactory.Default,
         )
 

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -40,7 +41,7 @@ class QpackReferenceTests {
     private val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.Default)
 
     private fun bytesOf(instruction: QpackEncoderInstruction): List<Byte> {
-        val buffer = BufferFactory.Default.allocate(64 * 1024)
+        val buffer = BufferFactory.Default.allocate((64 * 1024).bytes)
         QpackEncoderInstructionCodec.encode(buffer, instruction)
         buffer.resetForRead()
         return buffer.taken()
@@ -291,7 +292,7 @@ class QpackReferenceTests {
     }
 
     private fun bufferOf(bytes: List<Byte>): PlatformBuffer {
-        val buffer = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
+        val buffer = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buffer.writeByte(b)
         buffer.resetForRead()
         return buffer

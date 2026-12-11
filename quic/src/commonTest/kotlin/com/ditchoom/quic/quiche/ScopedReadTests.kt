@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -97,7 +99,7 @@ class ScopedReadTests {
         override suspend fun readNext(policy: Deadline): Any {
             if (chunks == 0) return then
             chunks--
-            val buffer = BufferFactory.Default.allocate(CHUNK)
+            val buffer = BufferFactory.Default.allocate(CHUNK.bytes)
             buffer.writeBytes(ByteArray(CHUNK))
             buffer.resetForRead()
             return buffer

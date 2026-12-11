@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -52,7 +53,7 @@ import kotlin.time.Duration.Companion.seconds
 class WebTransportDatagramAllocationTest {
     @Test
     fun aDatagramLentToADirectReceiverAllocatesNothing() {
-        val lent: PlatformBuffer = BufferFactory.Default.allocate(32)
+        val lent: PlatformBuffer = BufferFactory.Default.allocate(32.bytes)
         repeat(32) { lent.writeByte(it.toByte()) }
         lent.resetForRead()
         val feed = RepeatingDatagrams(lent)
@@ -174,7 +175,7 @@ class WebTransportDatagramAllocationTest {
                                 val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
                                 val core = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session.also { it.opened() }
                                 val session = demux.registerQueued(core)
-                                val payload = BufferFactory.network().allocate(SENT_PAYLOAD)
+                                val payload = BufferFactory.network().allocate(SENT_PAYLOAD.bytes)
                                 repeat(SENT_PAYLOAD) { payload.writeByte(it.toByte()) }
                                 payload.resetForRead()
                                 val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
@@ -205,7 +206,7 @@ class WebTransportDatagramAllocationTest {
         }
 
     private fun datagramOf(payload: Int): PlatformBuffer {
-        val datagram = BufferFactory.Default.allocate(payload + 1)
+        val datagram = BufferFactory.Default.allocate((payload + 1).bytes)
         datagram.writeByte(0) // quarter 0: session 0
         repeat(payload) { datagram.writeByte(it.toByte()) }
         datagram.resetForRead()

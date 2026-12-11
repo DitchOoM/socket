@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -146,7 +147,7 @@ class CoreLeftDrainVirtualTests {
             val stream = pair.client.connection.openStream()
             stream.write(
                 BufferFactory.Default
-                    .allocate(1)
+                    .allocate(1.bytes)
                     .apply { writeByte(1) }
                     .also { it.resetForRead() },
                 1.seconds,
@@ -182,7 +183,7 @@ class CoreLeftDrainVirtualTests {
         var sent = 0
         while (sent < DOWNLOAD) {
             val chunk = minOf(CHUNK, DOWNLOAD - sent)
-            val buffer = BufferFactory.Default.allocate(chunk)
+            val buffer = BufferFactory.Default.allocate(chunk.bytes)
             for (i in 0 until chunk) buffer.writeByte(((sent + i) % PATTERN).toByte())
             buffer.resetForRead()
             while (buffer.remaining() > 0) stream.write(buffer, 5.seconds)
@@ -222,7 +223,7 @@ class CoreLeftDrainVirtualTests {
     }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.Default.allocate(ECHO).apply {
+        BufferFactory.Default.allocate(ECHO.bytes).apply {
             repeat(ECHO) { writeByte(it.toByte()) }
             resetForRead()
         }

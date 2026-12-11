@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.testkit.wroteBytes
@@ -58,7 +59,7 @@ class PartialBufferWriteTests {
 
             // Allocate a 256-byte buffer and write 14 bytes into offsets [8, 22), matching the
             // websocket frame encoder's reserved-prefix layout.
-            val scratch = BufferFactory.Default.allocate(256)
+            val scratch = BufferFactory.Default.allocate(256.bytes)
             repeat(256) { scratch.writeByte(0xFF.toByte()) } // 0xFF sentinel — would be visible on the wire if sent
             scratch.resetForWrite()
             scratch.position(8)
@@ -113,7 +114,7 @@ class PartialBufferWriteTests {
 
             // Two sequential sub-window writes from the same backing buffer — catches the case
             // where send ignores position on every call (would duplicate the first window).
-            val scratch = BufferFactory.Default.allocate(64)
+            val scratch = BufferFactory.Default.allocate(64.bytes)
             repeat(64) { scratch.writeByte(0xAA.toByte()) }
 
             scratch.position(10)

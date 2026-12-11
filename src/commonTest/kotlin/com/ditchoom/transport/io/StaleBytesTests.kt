@@ -1,5 +1,7 @@
 package com.ditchoom.transport.io
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
@@ -61,7 +63,7 @@ class StaleBytesTests {
     @Test
     fun anEncoderThatWritesPastTheSizeItCalledExactSendsZerosThereToo() {
         dirtied()
-        val sent = Staging.encoded(Unit, Skipping(8, WireSize.exact(2)))
+        val sent = Staging.encoded(Unit, Skipping(8, WireSize.exact(2.bytes)))
         assertEquals(listOf<Byte>(1, 0, 0, 0, 0, 0, 0, 0, 0, 2), bytes(sent))
         Staging.giveBack(sent)
     }
@@ -92,7 +94,7 @@ class StaleBytesTests {
     @Test
     fun aSeekForwardIsSentAsZerosWithAnExactSize() {
         dirtied()
-        val sent = Staging.encoded(Unit, Skipping(8, WireSize.exact(10)))
+        val sent = Staging.encoded(Unit, Skipping(8, WireSize.exact(10.bytes)))
         assertEquals(listOf<Byte>(1, 0, 0, 0, 0, 0, 0, 0, 0, 2), bytes(sent))
         Staging.giveBack(sent)
     }
@@ -100,7 +102,7 @@ class StaleBytesTests {
     @Test
     fun aSeekForwardIsSentAsZerosWithAnUnknownSize() {
         dirtied()
-        val sent = Staging.encoded(Unit, Skipping(8, WireSize.Unknown))
+        val sent = Staging.encoded(Unit, Skipping(8, WireSize.atLeast(ByteCount.ZERO)))
         assertEquals(listOf<Byte>(1, 0, 0, 0, 0, 0, 0, 0, 0, 2), bytes(sent))
         Staging.giveBack(sent)
     }
@@ -108,7 +110,7 @@ class StaleBytesTests {
     @Test
     fun aSeekBeyondTheFirstGuessIsSentAsZeros() {
         dirtied()
-        val sent = Staging.encoded(Unit, Skipping(9_000, WireSize.Unknown))
+        val sent = Staging.encoded(Unit, Skipping(9_000, WireSize.atLeast(ByteCount.ZERO)))
         assertEquals(listOf<Byte>(1) + List(9_000) { 0.toByte() } + 2.toByte(), bytes(sent))
         Staging.giveBack(sent)
     }
@@ -139,7 +141,7 @@ class StaleBytesTests {
     fun bytesSetPastWhereAValueEndedAreNeverSentByALaterValue() {
         dirtied()
         Staging.giveBack(Staging.encoded(Unit, WideSetsPastTheEnd))
-        val sent = Staging.encoded(Unit, Skipping(70, WireSize.Unknown))
+        val sent = Staging.encoded(Unit, Skipping(70, WireSize.atLeast(ByteCount.ZERO)))
         assertEquals(listOf<Byte>(1) + List(70) { 0.toByte() } + 2.toByte(), bytes(sent))
         Staging.giveBack(sent)
     }
@@ -187,7 +189,7 @@ class StaleBytesTests {
                 )
             }
         assertEquals("midway", thrown.exceptionOrNull()?.message)
-        val sent = Staging.encoded(Unit, Skipping(40, WireSize.Unknown))
+        val sent = Staging.encoded(Unit, Skipping(40, WireSize.atLeast(ByteCount.ZERO)))
         assertEquals(listOf<Byte>(1) + List(40) { 0.toByte() } + 2.toByte(), bytes(sent))
         Staging.giveBack(sent)
     }
@@ -195,7 +197,7 @@ class StaleBytesTests {
     @Test
     fun anOverflowRetrySendsZerosInTheSkippedBytes() {
         dirtied()
-        val sent = Staging.encoded(Unit, Skipping(20_000, WireSize.exact(2)))
+        val sent = Staging.encoded(Unit, Skipping(20_000, WireSize.exact(2.bytes)))
         assertEquals(listOf<Byte>(1) + List(20_000) { 0.toByte() } + 2.toByte(), bytes(sent))
         Staging.giveBack(sent)
     }

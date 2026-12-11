@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -276,8 +279,8 @@ class CoreServerCheckVirtualTests {
     }
 
     private fun text(payload: String): ReadBuffer {
-        val out = BufferFactory.Default.allocate(payload.length)
-        out.writeString(payload, Charset.UTF8)
+        val out = BufferFactory.Default.allocate(payload.length.bytes)
+        out.writeString(payload)
         out.resetForRead()
         return out
     }

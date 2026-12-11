@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.orReturn
@@ -55,7 +56,7 @@ fun main(args: Array<String>) {
         ClientSocket
             .connect(host, server.localPort, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
                 val socket = this
-                val message = BufferFactory.Default.allocate(size)
+                val message = BufferFactory.Default.allocate(size.bytes)
 
                 suspend fun trip() {
                     message.resetForWrite()

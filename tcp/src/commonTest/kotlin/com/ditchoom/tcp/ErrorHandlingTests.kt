@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -134,7 +135,7 @@ class ErrorHandlingTests {
             // as the first few writes may succeed if the data fits in the socket buffer
             try {
                 repeat(100) {
-                    client.write("test data that should eventually fail when the buffer is full".toReadBuffer(Charset.UTF8), 1.seconds)
+                    client.write("test data that should eventually fail when the buffer is full".toReadBuffer(), 1.seconds)
                     kotlinx.coroutines.delay(5)
                 }
             } catch (e: SocketException) {
@@ -301,7 +302,7 @@ class ErrorHandlingTests {
             client.open(server.port(), hostname = "127.0.0.1")
 
             // Write empty buffer - should succeed without error
-            val emptyBuffer = BufferFactory.Default.allocate(0)
+            val emptyBuffer = BufferFactory.Default.allocate(0.bytes)
             val bytesWritten = client.write(emptyBuffer, 1.seconds).wroteBytes()
             assertEquals(0, bytesWritten)
 

@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
@@ -68,7 +72,7 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
             for (left in 0 until payload.size + 2) {
                 withOutbox { outbox ->
                     val before = filledTo(outbox, left)
-                    val from = source.allocate(payload.size).also { it.writeBytes(payload) }
+                    val from = source.allocate(payload.size.bytes).also { it.writeBytes(payload) }
                     from.resetForRead()
                     assertSame(Queued.All, outbox.place(from, Carried, WriteEnd.More))
                     assertEquals(from.limit(), from.position(), "the source was moved past what was taken")
@@ -98,7 +102,7 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
         for (left in listOf(0, 1, FEW, payload.size, payload.size + 1)) {
             withOutbox { outbox ->
                 val before = filledTo(outbox, left)
-                val source = BufferFactory.network().allocate(payload.size + 2)
+                val source = BufferFactory.network().allocate((payload.size + 2).bytes)
                 source.writeBytes(byteArrayOf(9) + payload + byteArrayOf(9))
                 source.position(1)
                 source.setLimit(1 + payload.size)
@@ -145,7 +149,7 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
         ) {
             val start = buffer.position()
             buffer.writeShort(0)
-            buffer.writeString(text, com.ditchoom.buffer.Charset.UTF8)
+            buffer.writeString(text)
             val end = buffer.position()
             midway()
             buffer.position(start)
@@ -156,7 +160,7 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
         override fun wireSize(
             value: Unit,
             context: EncodeContext,
-        ): WireSize = WireSize.Unknown
+        ): WireSize = WireSize.atLeast(ByteCount.ZERO)
     }
 
     /** Writes two chunks' worth of bytes, then throws [failure]. */
@@ -175,6 +179,6 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
         override fun wireSize(
             value: Unit,
             context: EncodeContext,
-        ): WireSize = WireSize.Unknown
+        ): WireSize = WireSize.atLeast(ByteCount.ZERO)
     }
 }

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.codec.EncodeContext
@@ -120,7 +121,7 @@ class Http3DecoderCorpusFuzzTests {
         rng: Random,
         value: Long,
     ): ByteArray {
-        val buf = BufferFactory.Default.allocate(8)
+        val buf = BufferFactory.Default.allocate(8.bytes)
         VarIntCodec.encode(buf, value and ((1L shl 62) - 1), EncodeContext.Empty)
         buf.resetForRead()
         return ByteArray(buf.remaining()) { buf.readByte() }

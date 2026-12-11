@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.Method
 import kotlin.test.Test
@@ -12,7 +13,7 @@ import kotlin.test.assertTrue
  */
 class ClientSmugglingTest {
     private val get = requestHead(Method.Get, "/", "Host" to "h")
-    private val small = H1Settings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(128).withMaxFields(4))
+    private val small = H1Settings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(128.bytes).withMaxFields(4))
 
     private fun refused(
         expected: String,

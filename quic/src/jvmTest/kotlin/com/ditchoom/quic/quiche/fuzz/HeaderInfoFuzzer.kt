@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.fuzz
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -40,15 +41,15 @@ object HeaderInfoFuzzer {
     // Scratch buffers, allocated once and reused across the (hot) fuzz loop. quiche writes the parsed
     // SCID/DCID/token + their lengths here; we never read them back — we only care that the parse
     // itself doesn't crash or corrupt native memory.
-    private val inputBuf: PlatformBuffer by lazy { factory.allocate(INPUT_CAP) }
-    private val versionBuf by lazy { factory.allocate(4) }
-    private val typeBuf by lazy { factory.allocate(1) }
-    private val scidBuf by lazy { factory.allocate(QUIC_MAX_CONN_ID_LEN) }
-    private val scidLenBuf by lazy { factory.allocate(8) }
-    private val dcidBuf by lazy { factory.allocate(QUIC_MAX_CONN_ID_LEN) }
-    private val dcidLenBuf by lazy { factory.allocate(8) }
-    private val tokenBuf by lazy { factory.allocate(MAX_TOKEN_LEN) }
-    private val tokenLenBuf by lazy { factory.allocate(8) }
+    private val inputBuf: PlatformBuffer by lazy { factory.allocate(INPUT_CAP.bytes) }
+    private val versionBuf by lazy { factory.allocate(4.bytes) }
+    private val typeBuf by lazy { factory.allocate(1.bytes) }
+    private val scidBuf by lazy { factory.allocate(QUIC_MAX_CONN_ID_LEN.bytes) }
+    private val scidLenBuf by lazy { factory.allocate(8.bytes) }
+    private val dcidBuf by lazy { factory.allocate(QUIC_MAX_CONN_ID_LEN.bytes) }
+    private val dcidLenBuf by lazy { factory.allocate(8.bytes) }
+    private val tokenBuf by lazy { factory.allocate(MAX_TOKEN_LEN.bytes) }
+    private val tokenLenBuf by lazy { factory.allocate(8.bytes) }
 
     private fun addr(buf: PlatformBuffer): Long = buf.nativeMemoryAccess!!.nativeAddress.toLong()
 

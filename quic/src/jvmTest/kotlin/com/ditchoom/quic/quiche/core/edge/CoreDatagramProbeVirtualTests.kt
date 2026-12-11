@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.quic.IdleTimeout
@@ -80,7 +81,7 @@ class CoreDatagramProbeVirtualTests {
     private fun VirtualPair.over1200(end: End): List<Int> = sentBy(end).map { it.bytes.size }.filter { it > SMALLEST }
 
     private fun bytes(size: Int) =
-        BufferFactory.Default.allocate(size).apply {
+        BufferFactory.Default.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

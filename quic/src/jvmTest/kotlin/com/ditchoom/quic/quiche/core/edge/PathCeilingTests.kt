@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ReceiveCeiling
@@ -101,7 +102,7 @@ class PathCeilingTests {
             "loops whose buffers hold 1500 bytes",
         )
         assertIs<ReceiveCeiling.OfOptions>(
-            options.copy(maxUdpPayloadSize = 9000).ceilingOn(DatagramSize.Probed, jumbo, DatagramClass.Jumbo),
+            options.copy(maxUdpPayloadSize = 9000.bytes).ceilingOn(DatagramSize.Probed, jumbo, DatagramClass.Jumbo),
             "options larger than the ceiling",
         )
     }
@@ -112,7 +113,7 @@ class PathCeilingTests {
         assertEquals(DatagramClass.Jumbo, options.datagramsOn(DatagramSize.Probed, PathCeiling.Known(8972)))
         assertEquals(DatagramClass.Standard, options.datagramsOn(DatagramSize.Probed, PathCeiling.Known(1472)))
         assertEquals(DatagramClass.Standard, options.datagramsOn(DatagramSize.Configured, PathCeiling.Known(8972)))
-        assertEquals(DatagramClass.Jumbo, options.copy(maxUdpPayloadSize = 4000).datagramsOn(DatagramSize.Configured, PathCeiling.Unknown))
+        assertEquals(DatagramClass.Jumbo, options.copy(maxUdpPayloadSize = 4000.bytes).datagramsOn(DatagramSize.Configured, PathCeiling.Unknown))
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
@@ -71,7 +73,7 @@ class CoreStreamReadMemorySoakTests {
                     val client = connectCore(server.port, loops = loops, options = options)
                     val stream = client.connection.openStream()
                     // One send buffer for the whole soak, caller-owned and reused: nothing the write side allocates drifts in.
-                    val out = BufferFactory.network().allocate(PAYLOAD.length)
+                    val out = BufferFactory.network().allocate(PAYLOAD.length.bytes)
                     try {
                         repeat(WARMUP_READS) { stream.echoRound(out) }
                         settleAndCollect()
@@ -115,7 +117,7 @@ class CoreStreamReadMemorySoakTests {
     /** One lock-step round trip: writes [PAYLOAD], reads it back through the scoped read, and returns how many bytes came back. */
     private suspend fun QuicByteStream.echoRound(out: PlatformBuffer): Int {
         out.resetForWrite()
-        out.writeString(PAYLOAD, Charset.UTF8)
+        out.writeString(PAYLOAD)
         out.resetForRead()
         writeFully(out, OP_DEADLINE)
         var received = 0

@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -176,7 +178,7 @@ class SimpleSocketTests {
             val clientToServer = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             clientToServer.open(serverPort)
             accepts.client(clientToServer)
-            clientToServer.write(text.toReadBuffer(Charset.UTF8), 1.seconds)
+            clientToServer.write(text.toReadBuffer(), 1.seconds)
             accepts.note("client wrote ${text.length} bytes: $clientToServer")
             try {
                 serverToClientMutex.lockWithTimeout()
@@ -539,7 +541,7 @@ class ClientCancellationTests {
                 launch(Dispatchers.Default) {
                     try {
                         // Write lots of data to fill the buffer and block
-                        val largeData = "x".repeat(1024 * 1024).toReadBuffer(Charset.UTF8)
+                        val largeData = "x".repeat(1024 * 1024).toReadBuffer()
                         repeat(100) {
                             client.write(largeData, 30.seconds)
                             largeData.resetForRead()
@@ -611,7 +613,7 @@ class ClientCancellationTests {
             clientConnected.lockWithTimeout()
 
             // Allocate a buffer and start a read into it
-            val buffer = BufferFactory.Default.allocate(1024)
+            val buffer = BufferFactory.Default.allocate(1024.bytes)
 
             val readJob =
                 launch(Dispatchers.Default) {

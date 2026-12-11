@@ -1,5 +1,8 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -25,11 +28,11 @@ import kotlin.test.assertIs
 internal suspend fun assertSendReturnsPooledChunkToPool() {
     // Seeded from the module's own per-platform factory, so the pool hands out native memory and the send
     // path stays the no-copy one this test is about (pool accounting, not buffer provenance).
-    val pool = BufferPool(maxPoolSize = 16, defaultBufferSize = 8 * 1024, factory = defaultDatagramBufferFactory)
+    val pool = BufferPool(maxPoolSize = 16, defaultBufferSize = (8 * 1024).bytes, factory = defaultDatagramBufferFactory)
 
     // Control: acquire and release WITHOUT sending. Establishes that this pool recycles at all, so a
     // failure below is attributable to the send and not to the pool or the release call.
-    val control = pool.allocate(64, ByteOrder.BIG_ENDIAN)
+    val control = pool.allocate(64.bytes, ByteOrder.BIG_ENDIAN)
     control.writeString("hello")
     control.resetForRead()
     control.freeNativeMemory()
@@ -39,7 +42,7 @@ internal suspend fun assertSendReturnsPooledChunkToPool() {
     val receiver = UdpSocket.bind("127.0.0.1", 0)
     try {
         // Subject: same allocate, same release — the only difference is that it was sent.
-        val subject = pool.allocate(64, ByteOrder.BIG_ENDIAN)
+        val subject = pool.allocate(64.bytes, ByteOrder.BIG_ENDIAN)
         subject.writeString("hello")
         subject.resetForRead()
         val before = subject.remaining()

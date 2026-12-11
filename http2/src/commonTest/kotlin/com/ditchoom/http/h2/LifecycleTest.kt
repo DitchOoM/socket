@@ -1,5 +1,6 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
@@ -86,7 +87,7 @@ class LifecycleTest {
 
     @Test
     fun dataForACancelledStreamIsDroppedAndItsWindowCreditedBack() {
-        val rig = Rig(settings = H2Settings.Default.withConnectionWindow(65_535))
+        val rig = Rig(settings = H2Settings.Default.withConnectionWindow(65_535.bytes))
         val (stream, a) = rig.open(get)
         rig.frames()
         rig.feed(headers(1, 0, status200))

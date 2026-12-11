@@ -1,5 +1,8 @@
 package com.ditchoom.testkit.echo
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -41,8 +44,8 @@ class EchoWriteFullyTests {
     }
 
     private suspend fun ScriptedSink.echo(payload: String): EchoWrite {
-        val out = BufferFactory.Default.allocate(payload.length)
-        out.writeString(payload, Charset.UTF8)
+        val out = BufferFactory.Default.allocate(payload.length.bytes)
+        out.writeString(payload)
         out.resetForRead()
         return writeEcho(out, 5.seconds)
     }

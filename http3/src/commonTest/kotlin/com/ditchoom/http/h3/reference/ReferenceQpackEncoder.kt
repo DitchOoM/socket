@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.reference
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.pool.BufferPool
@@ -90,7 +91,7 @@ internal class ReferenceQpackEncoder(
             val base = requiredInsertCount.value
 
             val size = prefixUpperBound + ops.sumOf { it.maxSize(base) }
-            val buffer = pool.allocate(size)
+            val buffer = pool.allocate(size.bytes)
             QpackFieldSectionPrefix.encode(buffer, requiredInsertCount, base, table.maxEntries)
             for (op in ops) op.encode(buffer, base)
             buffer.resetForRead()

@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicAppErrorCode
@@ -381,7 +383,7 @@ private suspend fun sendFile(
     file: File,
 ): StreamWrite {
     val chunk = 64 * 1024
-    val buf = connection.bufferFactory.allocate(chunk)
+    val buf = connection.bufferFactory.allocate(chunk.bytes)
     try {
         var left = file.length()
         if (left == 0L) return send.seam.writeEnd()
