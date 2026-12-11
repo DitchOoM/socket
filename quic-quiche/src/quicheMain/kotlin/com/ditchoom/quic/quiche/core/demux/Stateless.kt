@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
@@ -15,7 +16,6 @@ import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.replyFrom
-import com.ditchoom.transport.loop.Nanos
 
 /** Whether a server checks and issues address-validation tokens, and with what. */
 internal sealed interface Tokens {

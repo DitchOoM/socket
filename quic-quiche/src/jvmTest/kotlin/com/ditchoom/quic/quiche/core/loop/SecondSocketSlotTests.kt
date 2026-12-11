@@ -1,5 +1,12 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.ReadyTokens
+import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.WakeCause
+import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.testing.ConnRig
@@ -8,13 +15,6 @@ import com.ditchoom.quic.quiche.core.testing.TEST_NETWORK
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.NextDue
-import com.ditchoom.transport.loop.Poller
-import com.ditchoom.transport.loop.ReadyTokens
-import com.ditchoom.transport.loop.SocketRef
-import com.ditchoom.transport.loop.WakeCause
-import com.ditchoom.transport.loop.WriteInterest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

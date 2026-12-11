@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Pushed
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
@@ -21,9 +24,6 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.transport.loop.LoopPort
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Pushed
 import kotlinx.coroutines.Runnable
 
 /**

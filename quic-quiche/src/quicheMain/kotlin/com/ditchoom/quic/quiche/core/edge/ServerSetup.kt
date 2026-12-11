@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.loop.Poller
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
@@ -64,7 +65,6 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.transport.loop.Poller
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.channels.Channel

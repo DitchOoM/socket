@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.LincheckBudget
 import com.ditchoom.quic.quiche.QuicheApi
@@ -15,7 +16,6 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
-import com.ditchoom.transport.loop.Nanos
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation

@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.network
@@ -15,7 +16,6 @@ import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.loop.Nanos
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull

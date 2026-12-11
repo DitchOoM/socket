@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.WorkInbox
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.ConnLife
 import com.ditchoom.quic.quiche.core.sched.SendLedger
 import com.ditchoom.quic.quiche.core.stream.StreamTable
-import com.ditchoom.transport.loop.WorkInbox
 
 /** The components of one connection, each held here and nowhere else. An immutable record; [Turn] orders them. */
 internal class ConnParts(

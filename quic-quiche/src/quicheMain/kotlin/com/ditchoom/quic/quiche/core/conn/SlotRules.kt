@@ -1,14 +1,14 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
+import com.ditchoom.io.loop.since
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.core.time.WaitResolution
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Span
-import com.ditchoom.transport.loop.since
 import kotlin.jvm.JvmInline
 
 /** Whether a connection obeys the send times quiche's pacer gives each datagram. */

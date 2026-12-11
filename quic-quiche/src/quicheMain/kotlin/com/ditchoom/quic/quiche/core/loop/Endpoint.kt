@@ -1,5 +1,10 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.Span
+import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.conn.Collected
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -18,11 +23,6 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.transport.loop.LoopPort
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Poller
-import com.ditchoom.transport.loop.Span
-import com.ditchoom.transport.loop.WriteInterest
 import kotlinx.coroutines.Runnable
 
 /**

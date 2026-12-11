@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.ACTIVE_PATH_INDEX_SHIFT
 import com.ditchoom.quic.quiche.ACTIVE_PATH_PROBES_MASK
 import com.ditchoom.quic.quiche.NO_ACTIVE_PATH
-import com.ditchoom.transport.loop.Span
 import kotlin.jvm.JvmInline
 
 /**

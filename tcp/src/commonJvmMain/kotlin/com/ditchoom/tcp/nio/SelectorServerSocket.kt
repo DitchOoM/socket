@@ -1,7 +1,11 @@
-@file:OptIn(InternalSocketLoopApi::class)
+@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.tcp.nio
 
+import com.ditchoom.io.loop.ChannelLoopGroup
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.Readiness
+import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
 import com.ditchoom.tcp.internal.seat.SeatServerToClientSocket
@@ -11,10 +15,6 @@ import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.loop.ChannelLoopGroup
-import com.ditchoom.transport.loop.InternalSocketLoopApi
-import com.ditchoom.transport.loop.Readiness
-import com.ditchoom.transport.loop.edge.ReadinessSeat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext

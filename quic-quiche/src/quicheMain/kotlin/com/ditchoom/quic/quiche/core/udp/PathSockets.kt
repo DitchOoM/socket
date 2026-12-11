@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.DeadlineNode
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.SocketRefusal
-import com.ditchoom.transport.loop.DeadlineNode
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Span
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds

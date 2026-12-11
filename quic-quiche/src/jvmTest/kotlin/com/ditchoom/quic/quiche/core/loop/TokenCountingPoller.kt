@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.NextDue
-import com.ditchoom.transport.loop.Poller
-import com.ditchoom.transport.loop.ReadyTokens
-import com.ditchoom.transport.loop.SocketRef
-import com.ditchoom.transport.loop.WakeCause
-import com.ditchoom.transport.loop.WriteInterest
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.ReadyTokens
+import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.WakeCause
+import com.ditchoom.io.loop.WriteInterest
 
 /** A poller that counts what was added and removed, by token. */
 internal class TokenCountingPoller : Poller {

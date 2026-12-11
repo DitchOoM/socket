@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.ProbeOutcome
@@ -18,7 +19,6 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Nanos
 
 /**
  * A client's paths. A move is made before it breaks: the new endpoint's socket opens beside the carrying one and its path

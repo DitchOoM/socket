@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuichePairByHand
@@ -13,8 +15,6 @@ import com.ditchoom.quic.quiche.core.path.SilenceRule
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Span
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals

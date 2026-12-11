@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Span
 import com.ditchoom.network.AddressOwner
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
@@ -16,7 +17,6 @@ import com.ditchoom.quic.quiche.core.observe.CallerSide
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.hostLiteral
-import com.ditchoom.transport.loop.Span
 
 /** What the network feed does about one reading of the monitor and the route. */
 internal enum class HomeStep {

@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketLoopApi::class)
+@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
@@ -9,7 +9,7 @@ import com.ditchoom.io.chunk.Entry
 import com.ditchoom.io.chunk.GatherStart
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
-import com.ditchoom.transport.loop.InternalSocketLoopApi
+import com.ditchoom.io.InternalIoApi
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions

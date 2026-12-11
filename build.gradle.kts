@@ -751,8 +751,8 @@ project(":udp") {
     }
 }
 
-// :transport-loop gets the same isolated task, for the inbox, the deadlines and the readiness waits the transports share.
-project(":transport-loop") {
+// :io-loop gets the same isolated task, for the inbox, the deadlines and the readiness waits the transports share.
+project(":io-loop") {
     tasks.register<Test>("lincheckTest") {
         description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
         group = "verification"
@@ -775,8 +775,8 @@ project(":transport-loop") {
     }
 }
 
-// :transport-loop's allocation gates again with C2 off, as the root module's (jvmAllocationC1Test above). Part of `check`.
-project(":transport-loop") {
+// :io-loop's allocation gates again with C2 off, as the root module's (jvmAllocationC1Test above). Part of `check`.
+project(":io-loop") {
     tasks.register<Test>("jvmAllocationC1Test") {
         description = "Runs the shared loop's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
         group = "verification"
@@ -788,7 +788,7 @@ project(":transport-loop") {
         tasks.named<Test>("jvmAllocationC1Test") {
             testClassesDirs = jvmTestTask.testClassesDirs
             classpath = jvmTestTask.classpath
-            filter { includeTestsMatching("com.ditchoom.transport.loop.*AllocationTest") }
+            filter { includeTestsMatching("com.ditchoom.io.loop.*AllocationTest") }
         }
         tasks.named("check") { dependsOn("jvmAllocationC1Test") }
     }

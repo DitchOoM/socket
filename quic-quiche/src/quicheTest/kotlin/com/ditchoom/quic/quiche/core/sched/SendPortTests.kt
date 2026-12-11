@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
+import com.ditchoom.io.loop.SleepPlan
 import com.ditchoom.quic.quiche.core.observe.CallerCounts
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.FlightRing
@@ -21,9 +24,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.core.udp.UdpError
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.NextDue
-import com.ditchoom.transport.loop.SleepPlan
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

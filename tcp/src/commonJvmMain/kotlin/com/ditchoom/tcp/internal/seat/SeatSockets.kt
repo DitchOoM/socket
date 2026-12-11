@@ -1,7 +1,8 @@
-@file:OptIn(InternalSocketLoopApi::class)
+@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.tcp.internal.nio.util.openSocketChannel
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.transport.AttemptVerdict
@@ -9,7 +10,6 @@ import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.connectRace
-import com.ditchoom.transport.loop.InternalSocketLoopApi
 import kotlinx.coroutines.withTimeout
 import java.net.InetAddress
 import java.net.InetSocketAddress

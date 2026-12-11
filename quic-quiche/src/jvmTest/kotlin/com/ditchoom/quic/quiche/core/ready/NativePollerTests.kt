@@ -2,6 +2,11 @@ package com.ditchoom.quic.quiche.core.ready
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.NextDue
+import com.ditchoom.io.loop.ReadyTokens
+import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.WakeCause
+import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.NetBinding
 import com.ditchoom.quic.quiche.SendTarget
@@ -18,11 +23,6 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.transport.loop.NextDue
-import com.ditchoom.transport.loop.ReadyTokens
-import com.ditchoom.transport.loop.SocketRef
-import com.ditchoom.transport.loop.WakeCause
-import com.ditchoom.transport.loop.WriteInterest
 import java.net.InetSocketAddress
 import java.util.function.IntSupplier
 import kotlin.test.Test

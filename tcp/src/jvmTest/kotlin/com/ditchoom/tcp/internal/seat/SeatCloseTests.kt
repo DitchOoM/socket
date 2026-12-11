@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.loop.InternalSocketLoopApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
@@ -7,11 +7,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.loop.ChannelLoop
+import com.ditchoom.io.loop.LoopStopped
+import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.loop.ChannelLoop
-import com.ditchoom.transport.loop.LoopStopped
-import com.ditchoom.transport.loop.LoopTask
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +32,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.io.InternalIoApi
 
 /**
  * How a seat ends: whatever closes it (a cancelled write, a close from a cancelled caller, a close with TLS bytes

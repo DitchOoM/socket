@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
-import com.ditchoom.transport.loop.Nanos
 
 /** The most datagrams one batch receive is lent at once, and so the most datagram slots a connection holds. */
 internal const val LEND_WINDOW = 256

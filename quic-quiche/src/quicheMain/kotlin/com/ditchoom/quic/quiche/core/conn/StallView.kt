@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.Wire
 import com.ditchoom.quic.quiche.core.observe.FlightKind
-import com.ditchoom.transport.loop.Nanos
 import kotlin.time.Duration
 
 /**

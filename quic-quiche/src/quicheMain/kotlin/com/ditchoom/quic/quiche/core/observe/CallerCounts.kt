@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.observe
 
-import com.ditchoom.transport.loop.WakeCounter
+import com.ditchoom.io.loop.WakeCounter
 
 /** What threads other than the loop did to a loop: any thread counts, tests read. */
 internal class CallerCounts : WakeCounter {

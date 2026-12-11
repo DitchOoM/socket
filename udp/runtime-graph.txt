@@ -14,7 +14,7 @@ jvmRuntimeElements com.ditchoom:buffer
 jvmRuntimeElements com.ditchoom:buffer-codec
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements transport
-jvmRuntimeElements transport-loop
+jvmRuntimeElements io-loop
 linuxArm64ApiElements com.ditchoom:buffer
 linuxArm64ApiElements com.ditchoom:buffer-codec
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
@@ -34,7 +34,7 @@ releaseRuntimeElements com.ditchoom:buffer
 releaseRuntimeElements com.ditchoom:buffer-codec
 releaseRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 releaseRuntimeElements transport
-releaseRuntimeElements transport-loop
+releaseRuntimeElements io-loop
 tvosArm64ApiElements com.ditchoom:buffer
 tvosArm64ApiElements com.ditchoom:buffer-codec
 tvosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core

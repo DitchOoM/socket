@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.loop.NextDue
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -11,7 +12,6 @@ import com.ditchoom.quic.quiche.core.stream.Waiter
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.transport.loop.NextDue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

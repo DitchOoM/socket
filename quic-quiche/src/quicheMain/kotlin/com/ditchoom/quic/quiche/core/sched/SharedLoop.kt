@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PortWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.CallerCounts
-import com.ditchoom.transport.loop.LoopPort
-import com.ditchoom.transport.loop.Poller
-import com.ditchoom.transport.loop.PortWork
 
-/** A loop's port (the shared one, :transport-loop) for [LoopWork], counting the wakes other threads make in [callers]. */
+/** A loop's port (the shared one, :io-loop) for [LoopWork], counting the wakes other threads make in [callers]. */
 internal fun loopPort(
     poller: Poller,
     callers: CallerCounts = CallerCounts(),

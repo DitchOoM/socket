@@ -117,13 +117,13 @@ public class CoreDefaultsCheck {
                 }
             }
         }
-        // The owned loop the transports share (:transport-loop): the seven defaults as line rules, under both rule sets. The
+        // The owned loop the transports share (:io-loop): the seven defaults as line rules, under both rule sets. The
         // composition rules are the QUIC core's design (its pieces and wiring), so they stay on core/.
-        Path loopSrc = Path.of(root, "transport-loop", "src");
+        Path loopSrc = Path.of(root, "io-loop", "src");
         List<Path> loopFiles = new ArrayList<>();
         try (Stream<Path> sets = Files.list(loopSrc)) {
             for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).toList()) {
-                Path loop = set.resolve("kotlin/com/ditchoom/transport/loop");
+                Path loop = set.resolve("kotlin/com/ditchoom/io/loop");
                 if (!Files.isDirectory(loop)) continue;
                 try (Stream<Path> walk = Files.walk(loop)) {
                     walk.filter(p -> p.toString().endsWith(".kt")).sorted().forEach(loopFiles::add);
@@ -131,7 +131,7 @@ public class CoreDefaultsCheck {
             }
         }
         if (loopFiles.isEmpty()) {
-            System.err.println("CoreDefaultsCheck: no transport-loop source file found under " + loopSrc + "; refusing to pass an empty scan");
+            System.err.println("CoreDefaultsCheck: no io-loop source file found under " + loopSrc + "; refusing to pass an empty scan");
             System.exit(1);
         }
         if (files.isEmpty()) {
@@ -235,7 +235,7 @@ public class CoreDefaultsCheck {
             perRule.forEach((rule, n) -> System.out.println("  rule " + rule + ": " + n));
         }
         System.out.println("CoreDefaultsCheck (" + (all ? "all" : "legacy") + " rules): " + files.size() + " files, "
-            + loopFiles.size() + " transport-loop files, " + tests.size() + " QUIC test files, " + sansIo.size() + " sans-io files, "
+            + loopFiles.size() + " io-loop files, " + tests.size() + " QUIC test files, " + sansIo.size() + " sans-io files, "
             + findings.size() + " violations");
         if (!findings.isEmpty()) System.exit(1);
     }
@@ -578,7 +578,7 @@ public class CoreDefaultsCheck {
         "Newest", "PublicCallsOnly", "WithoutSegments", "OneDatagramPerCall",
         // LowestOwnId, OwnIdRoom (OwnIdFacts.kt): quiche's own-id facts.
         "Carrying", "NotCarrying", "Open", "Full",
-        // SleepPlan, WakeCause, WriteInterest, SelectedKeys (:transport-loop): the shared loop's answers.
+        // SleepPlan, WakeCause, WriteInterest, SelectedKeys (:io-loop): the shared loop's answers.
         "Await", "Skip", "Readable", "Writable", "Woken", "Deadline", "None", "Wanted", "ByConsumer", "BySet");
 
     /** `when` over an open platform type (Throwable, IOException) may keep its `else`. */
@@ -1269,7 +1269,7 @@ public class CoreDefaultsCheck {
     /** Rule L's tripwire. */
     static final int MAX_LINES = 600;
 
-    /** L on its own, for the owned loop (:transport-loop) and the TCP seat, which the composition rules do not parse. */
+    /** L on its own, for the owned loop (:io-loop) and the TCP seat, which the composition rules do not parse. */
     static List<Finding> sizeFindings(String path, String text) {
         int lines = text.isEmpty() ? 0 : (int) text.chars().filter(c -> c == '\n').count() + (text.endsWith("\n") ? 0 : 1);
         return lines > MAX_LINES ? List.of(new Finding(path, MAX_LINES + 1, "L", lines + " lines: more than one job? split by responsibility")) : List.of();
@@ -1289,8 +1289,8 @@ public class CoreDefaultsCheck {
         String big = "val a = 1\n".repeat(MAX_LINES) + "val b = 2\n";
         String fits = "val a = 1\n".repeat(MAX_LINES - 1) + "val b = 2\n";
         for (String path : List.of(
-                "transport-loop/src/commonMain/kotlin/com/ditchoom/transport/loop/Big.kt",
-                "transport-loop/src/commonJvmMain/kotlin/com/ditchoom/transport/loop/edge/Big.kt")) {
+                "io-loop/src/commonMain/kotlin/com/ditchoom/io/loop/Big.kt",
+                "io-loop/src/commonJvmMain/kotlin/com/ditchoom/io/loop/edge/Big.kt")) {
             if (checkLoopFile(path, big).stream().noneMatch(f -> f.rule().equals("L"))) {
                 System.err.println("SELFTEST: rule L missed an over-limit loop file " + path);
                 failures++;
@@ -1533,10 +1533,10 @@ public class CoreDefaultsCheck {
     static final Set<String> UNPUBLISHED = Set.of("quic-quiche-sim", "ios-probe", "benchmarks", "buildSrc", "test-harness");
 
     /**
-     * Published, but every public declaration is an opt-in internal API between the transports (`@InternalSocketLoopApi`),
+     * Published, but every public declaration is an opt-in internal API between the transports (`@InternalIoApi`),
      * never a result an application compares: rule K's equality promise is not theirs to keep.
      */
-    static final Set<String> TRANSPORT_INTERNAL = Set.of("transport-loop");
+    static final Set<String> TRANSPORT_INTERNAL = Set.of("io-loop");
 
     /**
      * Production sources that draw from a seeded generator by design, each with what its seed decides: the fault

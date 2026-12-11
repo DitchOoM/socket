@@ -1,13 +1,13 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.sched.loopPort
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.time.WakeSink
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.NextDue
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test
 import kotlin.test.assertEquals

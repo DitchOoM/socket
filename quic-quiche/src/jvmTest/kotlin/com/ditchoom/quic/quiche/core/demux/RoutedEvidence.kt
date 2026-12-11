@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.quic.quiche.core.conn.ArmedDeadline
 import com.ditchoom.quic.quiche.core.conn.LingerView
 import com.ditchoom.quic.quiche.core.edge.CoreServer
@@ -7,7 +8,6 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.Wire
 import com.ditchoom.quic.quiche.core.sched.LoopWork
-import com.ditchoom.transport.loop.LoopPort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlin.time.Duration

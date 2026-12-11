@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -10,7 +11,6 @@ import com.ditchoom.quic.quiche.core.sched.HandlerLane
 import com.ditchoom.quic.quiche.core.sched.HandlerObservation
 import com.ditchoom.quic.quiche.core.sched.HandlerSite
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.transport.loop.reportOnThisThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers

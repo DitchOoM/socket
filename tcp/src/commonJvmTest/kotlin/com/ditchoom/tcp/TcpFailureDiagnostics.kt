@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * Prints, only when a test of the class that applies it fails, what this JVM looked like at that moment: the
  * tests that ran just before (a leaked socket or loop from one of them is the usual way a failure appears only
  * in a full run), and the live threads by kind and state (the shared
- * owned loops are the `transport-loop` threads). A passing test costs one queue append.
+ * owned loops are the `io-loop` threads). A passing test costs one queue append.
  */
 class TcpFailureDiagnostics : TestWatcher() {
     override fun starting(description: Description) {
@@ -40,7 +40,7 @@ class TcpFailureDiagnostics : TestWatcher() {
 
     private fun kindOf(name: String) =
         when {
-            name.startsWith("transport-loop") -> "transport-loop"
+            name.startsWith("io-loop") -> "io-loop"
             name.startsWith("DefaultDispatcher-worker") -> "DefaultDispatcher-worker"
             name.startsWith("Thread-") -> "Thread-N"
             else -> name.replace(Regex("[-# ]?\\d+$"), "")

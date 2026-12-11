@@ -1,6 +1,9 @@
 package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.PinAnswer
 import com.ditchoom.quic.quiche.QuicheApi
@@ -28,9 +31,6 @@ import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.UdpError
-import com.ditchoom.transport.loop.LoopPort
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.NextDue
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test
 import kotlin.test.assertEquals

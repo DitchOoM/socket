@@ -1,11 +1,11 @@
-@file:OptIn(InternalSocketLoopApi::class)
+@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.transport.loop.HostSetting
-import com.ditchoom.transport.loop.InternalSocketLoopApi
-import com.ditchoom.transport.loop.LoopClock
-import com.ditchoom.transport.loop.hostSetting
+import com.ditchoom.io.loop.HostSetting
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.LoopClock
+import com.ditchoom.io.loop.hostSetting
 
 /** What a link's gather write costs: [Cheap] (write at once) or [Dear] (batch the writers in a turn). */
 internal enum class SendCostLevel { Cheap, Dear }

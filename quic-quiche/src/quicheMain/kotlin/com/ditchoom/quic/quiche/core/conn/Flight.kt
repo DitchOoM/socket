@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -19,7 +20,6 @@ import com.ditchoom.trace.EndedFlight
 import com.ditchoom.trace.Evidence
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.FlightSide
-import com.ditchoom.transport.loop.Nanos
 import com.ditchoom.transport.trace.TraceDirection
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TracePath

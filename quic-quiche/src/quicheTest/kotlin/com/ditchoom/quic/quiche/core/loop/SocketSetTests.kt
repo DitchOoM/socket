@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.udp.Arrivals
 import com.ditchoom.quic.quiche.core.udp.ArrivedOn
@@ -20,7 +21,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.UnknownHostAddresses
 import com.ditchoom.quic.quiche.core.udp.Watch
 import com.ditchoom.quic.quiche.core.udp.plannerFor
-import com.ditchoom.transport.loop.Nanos
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

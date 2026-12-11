@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QUICHE_ERR_OUT_OF_IDENTIFIERS
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.Confined
-import com.ditchoom.transport.loop.Nanos
 
 /** What a client last heard of its peer: the datagrams that had reached its socket ([recv]), as of [at]. */
 internal class Heard(

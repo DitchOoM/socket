@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
@@ -15,7 +16,6 @@ import com.ditchoom.trace.LoopAnswer
 import com.ditchoom.trace.LoopRead
 import com.ditchoom.trace.LoopStop
 import com.ditchoom.trace.StartedLoop
-import com.ditchoom.transport.loop.LoopPort
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

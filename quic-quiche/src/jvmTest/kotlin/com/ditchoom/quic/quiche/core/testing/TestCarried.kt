@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.io.loop.Span
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.quiche.PathKey
@@ -7,7 +8,6 @@ import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
 import com.ditchoom.quic.quiche.core.path.FeedWake
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Span
 
 /** The network a test client's first socket opened on, and its moves ask for. */
 internal val TEST_NETWORK: NetworkId = NetworkId.Link(NetworkKind.Wifi, 1L)

@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.SelectorPoller
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
 import com.ditchoom.quic.quiche.core.testing.loopOver
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.SelectorPoller
 import kotlinx.coroutines.Runnable
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch

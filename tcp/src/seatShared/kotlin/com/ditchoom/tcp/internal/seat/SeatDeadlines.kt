@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketLoopApi::class)
+@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
@@ -6,14 +6,14 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.chunk.WriterResume
+import com.ditchoom.io.loop.ChannelLoop
+import com.ditchoom.io.loop.DeadlineNode
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Rearmable
+import com.ditchoom.io.loop.Wanted
 import com.ditchoom.io.observedStall
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.loop.ChannelLoop
-import com.ditchoom.transport.loop.DeadlineNode
-import com.ditchoom.transport.loop.InternalSocketLoopApi
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Rearmable
-import com.ditchoom.transport.loop.Wanted
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Runnable

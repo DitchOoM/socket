@@ -445,7 +445,7 @@ kotlin {
         val seatShared by creating {
             dependsOn(commonMain.get())
             // The owned loop the seat runs on (JVM and Android: NIO's selector; Linux: epoll).
-            dependencies { implementation(project(":transport-loop")) }
+            dependencies { implementation(project(":io-loop")) }
         }
         val commonJvmMain by creating {
             dependsOn(seatShared)
@@ -481,7 +481,7 @@ kotlin {
         if (appleTargets) {
             val appleNativeImplDir = file("src/appleNativeImpl/kotlin")
             // The Network.framework waits' timer thread runs the loop's deadline heap (AppleDeadlineTimer in appleLoopTimer):
-            // on the targets :transport-loop has. tvOS and watchOS have none, and keep a delay per wait (appleDelayTimer).
+            // on the targets :io-loop has. tvOS and watchOS have none, and keep a delay per wait (appleDelayTimer).
             val appleLoopTimerDir = file("src/appleLoopTimer/kotlin")
             val appleDelayTimerDir = file("src/appleDelayTimer/kotlin")
             listOf(
@@ -497,7 +497,7 @@ kotlin {
                 findByName(sourceSetName)?.kotlin?.srcDir(posixNativeImplDir)
                 if (sourceSetName.startsWith("macos") || sourceSetName.startsWith("ios")) {
                     findByName(sourceSetName)?.kotlin?.srcDir(appleLoopTimerDir)
-                    findByName(sourceSetName)?.dependencies { implementation(project(":transport-loop")) }
+                    findByName(sourceSetName)?.dependencies { implementation(project(":io-loop")) }
                 } else {
                     findByName(sourceSetName)?.kotlin?.srcDir(appleDelayTimerDir)
                 }

@@ -1,6 +1,14 @@
 package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.ReadyTokens
+import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.WakeCause
+import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
@@ -21,14 +29,6 @@ import com.ditchoom.trace.EndedLoop
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.KeepStart
 import com.ditchoom.trace.KeptRecord
-import com.ditchoom.transport.loop.LoopPort
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.NextDue
-import com.ditchoom.transport.loop.Poller
-import com.ditchoom.transport.loop.ReadyTokens
-import com.ditchoom.transport.loop.SocketRef
-import com.ditchoom.transport.loop.WakeCause
-import com.ditchoom.transport.loop.WriteInterest
 import com.ditchoom.transport.trace.TraceEvent
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test

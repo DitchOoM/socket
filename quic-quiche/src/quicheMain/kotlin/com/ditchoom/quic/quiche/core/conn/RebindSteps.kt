@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.path.ClientPaths
 import com.ditchoom.quic.quiche.core.path.MoveGate
@@ -8,7 +9,6 @@ import com.ditchoom.quic.quiche.core.path.Rebind
 import com.ditchoom.quic.quiche.core.path.Rebound
 import com.ditchoom.quic.quiche.core.path.SecondHeld
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Nanos
 
 // A client's rebinds of a silent path ([com.ditchoom.quic.quiche.core.path.Rebinds]), served from its work and its turn.
 // A connection past its close point asks for no socket: quiche holds the close on the one it has.

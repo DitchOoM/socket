@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathFailure
 import com.ditchoom.quic.QuicStatsRead
@@ -20,7 +21,6 @@ import com.ditchoom.quic.quiche.core.path.Window
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Nanos
 
 // What every role's paths answer, asked the same way: each is one `when` over the slot.
 

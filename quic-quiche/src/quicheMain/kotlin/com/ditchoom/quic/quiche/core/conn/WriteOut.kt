@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_DONE
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_INVALID_STATE
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.transport.loop.Nanos
 import kotlin.jvm.JvmInline
 
 /**

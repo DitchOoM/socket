@@ -16,7 +16,7 @@ plugins {
 //
 // Depends on :transport (the root module) for the connect vocabulary, the datagram close reason QuicError extends and the
 // trace model (TraceSink, TraceEvent) QuicTraceCapture carries, and on :network-monitor for the migration policy. It depends
-// on neither :trace, :udp, :transport-loop nor any engine.
+// on neither :trace, :udp, :io-loop nor any engine.
 
 // K/N targets: Apple on a macOS host, Linux on a Linux host, unless `-PappleTargets=false` /
 // `-PlinuxTargets=false` (see the root build.gradle.kts).

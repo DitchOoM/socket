@@ -1,21 +1,21 @@
-@file:OptIn(InternalSocketLoopApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(InternalIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriterResume
+import com.ditchoom.io.loop.ChannelLoop
+import com.ditchoom.io.loop.ChannelLoopGroup
+import com.ditchoom.io.loop.ChannelSeat
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.LoopStopped
+import com.ditchoom.io.loop.LoopTask
+import com.ditchoom.io.loop.Ops
+import com.ditchoom.io.loop.SeatKey
+import com.ditchoom.io.loop.resumeOffThisThread
 import com.ditchoom.transport.PlatformIOException
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.loop.ChannelLoop
-import com.ditchoom.transport.loop.ChannelLoopGroup
-import com.ditchoom.transport.loop.ChannelSeat
-import com.ditchoom.transport.loop.InternalSocketLoopApi
-import com.ditchoom.transport.loop.LoopStopped
-import com.ditchoom.transport.loop.LoopTask
-import com.ditchoom.transport.loop.Ops
-import com.ditchoom.transport.loop.SeatKey
-import com.ditchoom.transport.loop.resumeOffThisThread
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicInt

@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.readString
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.PtoCeiling
@@ -14,7 +15,6 @@ import com.ditchoom.quic.quiche.core.path.PathRead
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.loop.Nanos
 import kotlin.time.Duration.Companion.nanoseconds
 
 internal enum class HandshakeStep { Handshaking, JustEstablished, Established, DeadlinePassed }

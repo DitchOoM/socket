@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.DeadlineNode
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.sched.Closer
@@ -7,9 +10,6 @@ import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.sched.Shutdown
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.transport.loop.DeadlineNode
-import com.ditchoom.transport.loop.LoopPort
-import com.ditchoom.transport.loop.Nanos
 import kotlinx.coroutines.Runnable
 
 /** Where an ended connection's socket stands with the lanes still out of it. */

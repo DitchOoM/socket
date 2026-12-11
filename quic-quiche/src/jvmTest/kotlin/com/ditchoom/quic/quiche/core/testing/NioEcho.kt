@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.io.loop.SelectorPoller
+import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -27,8 +29,6 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendView
 import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.trace.TraceCapture
-import com.ditchoom.transport.loop.SelectorPoller
-import com.ditchoom.transport.loop.SocketRef
 import kotlinx.coroutines.Runnable
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel

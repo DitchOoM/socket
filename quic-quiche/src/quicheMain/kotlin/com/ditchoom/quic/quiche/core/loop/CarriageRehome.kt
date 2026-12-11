@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Poller
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.udp.Reopened
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.transport.loop.Poller
 
 // A rehome names the socket it is about and the network its address is on now. Only a socket that still carries, or a
 // move's second socket, is reopened, and only on a network other than the one it is held on.

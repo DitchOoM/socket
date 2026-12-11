@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.sched.LoopWork
-import com.ditchoom.transport.loop.LoopPort
 
 /** Puts a connection in the loop's next pass. One per connection, queued at most once at a time. */
 internal class ServeConn(

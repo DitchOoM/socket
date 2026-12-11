@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
@@ -16,7 +17,6 @@ import com.ditchoom.quic.quiche.core.path.Outgoing
 import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.transport.loop.Nanos
 import kotlinx.coroutines.Runnable
 
 /** Retries the streams quiche lets go on, and hands up the ones the peer opened, as [arrival]. */

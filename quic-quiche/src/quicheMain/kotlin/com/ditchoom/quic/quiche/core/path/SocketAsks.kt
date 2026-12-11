@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Span
 
 /** What a client whose socket is wanted on another address answers. */
 internal enum class Want {

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.replay.conditions
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.writeFully
 import com.ditchoom.network.networkId
 import com.ditchoom.quic.QuicError
@@ -30,7 +31,6 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.quiche.setThreadVirtualTimeNanos
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.loop.Nanos
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred

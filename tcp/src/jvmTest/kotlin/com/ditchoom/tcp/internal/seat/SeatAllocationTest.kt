@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.transport.loop.InternalSocketLoopApi::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
@@ -7,8 +7,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.PendingWrite
+import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.testkit.evidence.PerfEvidence
-import com.ditchoom.transport.loop.ChannelLoop
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -27,6 +27,7 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
+import com.ditchoom.io.InternalIoApi
 
 /**
  * The seat's steady state allocates nothing on the loop's thread (a read that waits, a write that parks) and nothing

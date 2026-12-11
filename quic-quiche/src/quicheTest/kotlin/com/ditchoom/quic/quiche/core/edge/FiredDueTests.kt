@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.transport.loop.Wanted
+import com.ditchoom.io.loop.Wanted
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
