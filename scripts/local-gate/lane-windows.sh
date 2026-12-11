@@ -63,7 +63,7 @@ status=success
 overall=passed
 for leg in "${legs[@]}"; do
   gate_log "=== leg $leg ($tasks)"
-  "${SSH[@]}" "cd /mnt/c && $PS -NoProfile -ExecutionPolicy Bypass -File '$gatedir_w\\win-run.ps1' -Sha $GATE_COMMIT -Leg $leg -Workers $(gate_gradle_workers) -Tasks $tasks" 2>&1 | tr -d '\r'
+  "${SSH[@]}" "cd /mnt/c && $PS -NoProfile -ExecutionPolicy Bypass -File '$gatedir_w\\win-run.ps1' -Sha $GATE_COMMIT -Leg $leg -Workers $(gate_gradle_workers) -Tasks $tasks${GATE_GRADLE_EXTRA:+ -ExtraArgs '$GATE_GRADLE_EXTRA'}" 2>&1 | tr -d '\r'
   rc=${PIPESTATUS[0]}
   gate_log "leg $leg exit $rc"
   [ "$rc" = 0 ] || { status=failure; overall=failed; }

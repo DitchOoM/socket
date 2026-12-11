@@ -10,6 +10,7 @@ param(
   [string]$Leg = 'plain',
   [int]$Workers = 8,
   [string]$Tasks = 'full',
+  [string]$ExtraArgs = '',
   [string]$Root = (Join-Path $env:USERPROFILE 'ditchoom-gate')
 )
 $ErrorActionPreference = 'Stop'
@@ -82,6 +83,7 @@ if (Test-Path $bash) {
 
 # The leg's arguments, as review.yaml's matrix spells them.
 $gargs = @('--no-configuration-cache', "--max-workers=$Workers", '--console=plain', '-PquicheJvmBackend=jni')
+if ($ExtraArgs) { $gargs += @($ExtraArgs -split ' ') }
 if ($Leg -eq 'jdk21') { $gargs += @('-PjvmTestLauncher=21', '-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME') }
 if ($Leg -eq 'jfr') {
   $ring = Join-Path $Root 'jfr-ring'
