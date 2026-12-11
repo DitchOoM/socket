@@ -651,3 +651,53 @@ Opening a recording: `jfr summary <file>`, `jfr print --events jdk.ExecutionSamp
 `{test, metric, value, gate, unit, os, arch, jdk, lane}` records; add a measurement with
 `PerfEvidence.record(Owner::class.java, "test", "metric", value, "bytes")` from a test that depends on `:testkit`.
 Allocation tests in modules that do not (`:http1`, `:http2`, `:sans-io-call`, `:outcome`) are not yet wired.
+
+## 11. The local gate: the CI-only lanes, on our own machines
+
+Four lanes exist only in CI: the Windows JVM job, the Android emulator job, the iOS simulator shards and the QUIC
+interop matrix. `scripts/local-gate.sh` runs the same tasks for one commit on machines of our own, in parallel,
+and prints one table. It is not a CI replacement and registers no GitHub runner: the Windows host and the Linux docker host are
+reached over ssh, and the Android and iOS lanes run on the Mac it is started from.
+
+```
+scripts/local-gate.sh [--lanes windows,android,ios,interop] [--quick|--full] [--out DIR] <commit>
+```
+
+Setup, once: copy `scripts/local-gate/local-gate.env.example` to `.local-gate.env` (gitignored) and name the two ssh aliases,
+`GATE_WINDOWS_HOST` (the Windows host: ssh lands on its WSL side, the Windows side is driven with `powershell.exe`) and
+`GATE_LINUX_DOCKER_HOST` (the machine whose docker runs the interop matrix; it may be the same one). No host name is in the repo.
+The commit under test is read with `git archive`, so an unpushed local commit works.
+
+| Lane | What it mirrors | `--quick` | default | `--full` |
+|---|---|---|---|---|
+| `windows` | `review.yaml` `build-windows`: `-PquicheJvmBackend=jni` with the MinGW-built `quiche_jni.dll`, the rwlock red test, the native-abort agent | `:jvmTest :tcp:jvmTest` | plus `:quic-quiche:jvmTest` (the plain leg) | plus the JFR-ring leg and the JDK 21 test-launcher leg |
+| `android` | `android_integration.yaml` `android-emulator`: `scripts/android-emulator-tests.sh` (CI's own step body) on an arm64 emulator | API 29, `connectedAndroidTest` of every module, no harness | API 29, the CI script with the quic-echo harness, then the harness-coverage audit | APIs 29, 35 and 36 |
+| `ios` | `build-apple.yaml` `kn-tests`: the two iOS simulator shards, in a simulator booted by UDID | `:tcp` and `:udp` | both shards, one worker, `--continue` | plus the tvOS and watchOS shards |
+| `interop` | `quic-interop-gate.yaml`: the pinned runner and peer images, our endpoint image built from the commit, judged by `quic-interop-gate.py` | peers quic-go and ngtcp2, four tests | peers quic-go, ngtcp2, quiche and picoquic, every test | every peer but chrome and haproxy, the whole judge |
+
+Each lane gets a timeout (`GATE_TIMEOUT_MIN_<LANE>`, minutes) and a stall watch (`GATE_STALL_MIN`, default 20 minutes without a write
+to the lane's log), writes `junit-summary.json` in the schema of `.github/scripts/junit-summary.py` (the CI script produces it from the
+JUnit XML the lane collected) and `lane.log` under `build/local-gate/<sha>/<lane>/`. The exit status is 0 only when every lane passed.
+Everything a lane starts it stops again: the emulator by its own pid, the simulator by its own UDID (deleted), the harness server, the
+Windows processes whose command line names `ditchoom-gate`, the interop runner container. Nothing else on a host is touched.
+
+What each lane needs, and what differs from CI:
+
+- **windows.** A Zulu 25 JDK unzipped under `%USERPROFILE%\ditchoom-gate\jdk\` (Zulu 21 for the JDK 21 leg), a checkout of the commit
+  under `...\ditchoom-gate\co\<sha>` on the Windows filesystem, a Gradle home beside it. No installer, PATH or system setting. The DLL
+  is cross-built, as in `build-linux.yaml`, by `scripts/local-gate/remote/win-natives.sh` on the WSL side (Rust with the
+  `x86_64-pc-windows-gnu` target and `mingw-w64`; keep its link step in step with that workflow).
+- **android.** The Mac's SDK and emulator; the system image is installed with `sdkmanager` if the API level has none. An AVD named
+  `ditchoom-gate-api<N>-<pid>` is created for the run and deleted after it (`-no-snapshot -wipe-data`, so no snapshot is ever read or
+  written), on a console port of its own, with every adb call pinned by `ANDROID_SERIAL`: a phone or another emulator on the Mac is never
+  addressed. CI runs x86_64 images under KVM; an Apple-silicon Mac runs arm64-v8a, and the natives are built for that ABI. CI's docker
+  `quic-echo` service runs as the same jar on the Mac's loopback (`10.0.2.2:14433` from the emulator, the docker contract).
+- **ios.** A simulator created for the run, booted, named to Gradle as `IOS_SIMULATOR_BOOTED_UDID`, shut down and deleted at the end.
+  Without a booted device every public-endpoint test skips and reads green, so the lane fails on any skip: CI's two
+  shards skip nothing.
+- **interop.** The runner and tshark run in an image of our own (`ditchoom-gate-runner:*`) that drives the host's docker through its
+  socket, so nothing is installed on the host. The runner's docker networks are fixed, so cells run one after another where CI runs
+  each on its own VM: `--full` is hours. Not mirrored: the `chrome` peer and the held haproxy image (a GHCR token).
+
+Reading a result: the table, then `<lane>/junit-summary.md` (failures with a rerun command) and `<lane>/lane.log`. A lane that cannot
+run reports `error`, never `passed`.

@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Lane "interop": quic-interop-gate.yaml, on the Linux docker host (GATE_LINUX_DOCKER_HOST). Our endpoint image is built there
+# from the commit (the jar from :quic-quiche:quicInteropJar, docker build of test-harness/quic-interop), the quic-interop-runner
+# at the commit peer-images.json pins and every peer image at its pinned digest run in docker, and the results are judged
+# on this machine by CI's own .github/scripts/quic-interop-gate.py against test-harness/quic-interop/expectations.json.
+#   quick     peers quic-go and ngtcp2, both directions, tests handshake,transfer,retry,multiplexing; the verdict judges
+#             only those cells (a filtered copy of the expectations), --stale=fail
+#   standard  peers quic-go, ngtcp2, quiche and picoquic, every test and CI's extra cells (retry, raised streams, migration);
+#             judged on those peers' cells
+#   full      every peer in peers.json; the whole judge, exactly CI's: --stale=fail
+# Not mirrored: the peer `chrome` (a headless-Chrome client image) and the held haproxy image (ghcr.io/ditchoom/haproxy-qns,
+# pulled with CI's GITHUB_TOKEN). Both are left out of a full run, so a full run's judge reports their cells missing.
+# CI runs each cell on its own VM at once; the runner's docker networks are fixed, so here the cells run one after another
+# (a full run is hours; quick and standard are the loop).
+set -uo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+gate_load_config
+host=${GATE_LINUX_DOCKER_HOST:?GATE_LINUX_DOCKER_HOST (ssh alias of the Linux docker host) is not set; see scripts/local-gate/local-gate.env.example}
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+SSH=(ssh -o BatchMode=yes -o RemoteCommand=none -o RequestTTY=no -o ServerAliveInterval=30 -o ServerAliveCountMax=6 "$host")
+started=$SECONDS
+mkdir -p "$GATE_LANE_DIR/results"
+sha12=${GATE_COMMIT:0:12}
+remote_out="\$HOME/ditchoom-gate/interop-out/$sha12-$$"
+peers_json=$GATE_SRC/test-harness/quic-interop/peers.json
+
+case "$GATE_MODE" in
+  quick) peers="quic-go ngtcp2"; tests="handshake,transfer,retry,multiplexing" ;;
+  standard) peers="quic-go ngtcp2 quiche picoquic"; tests="-" ;;
+  full) peers=$(jq -r '.peers | keys[]' "$peers_json" | grep -v -x -e chrome -e haproxy | tr '\n' ' '); tests="-" ;;
+esac
+[ -n "${GATE_INTEROP_PEERS:-}" ] && peers=${GATE_INTEROP_PEERS//,/ }
+cells=""
+for p in $peers; do
+  roles=$(jq -r --arg p "$p" '.peers[$p] | join(" ")' "$peers_json")
+  case " $roles " in *" server "*) cells="$cells our-client:$p" ;; esac
+  case " $roles " in *" client "*) cells="$cells our-server:$p" ;; esac
+done
+gate_log "interop lane: $GATE_MODE; cells:$cells; tests: $tests"
+
+cleanup() { "${SSH[@]}" "docker ps -q --filter name=ditchoom-gate-runner- | xargs -r docker rm -f >/dev/null 2>&1"; }
+trap 'gate_run_cleanups' EXIT
+trap 'gate_log interrupted; exit 143' TERM INT
+gate_on_cleanup cleanup
+
+gate_archive "$GATE_LANE_DIR/src.tgz" || { gate_verdict error "git archive failed"; exit 1; }
+"${SSH[@]}" 'mkdir -p ~/ditchoom-gate/in' || { gate_verdict error "cannot reach the Linux docker host"; exit 1; }
+"${SSH[@]}" "cat > ~/ditchoom-gate/in/interop-src-$sha12.tgz" < "$GATE_LANE_DIR/src.tgz" || { gate_verdict error "upload failed"; exit 1; }
+# The gate's own remote scripts come from this checkout, not from the commit under test (an older commit has none).
+"${SSH[@]}" 'rm -rf ~/ditchoom-gate/in/lg-remote && mkdir -p ~/ditchoom-gate/in/lg-remote && tar -xf - -C ~/ditchoom-gate/in/lg-remote' \
+  < <(tar -cf - -C "$here/remote" interop-cells.sh interop-runner.Dockerfile) || { gate_verdict error "upload failed"; exit 1; }
+"${SSH[@]}" "GATE_MAX_WORKERS=$(gate_gradle_workers) bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz $remote_out '$tests' $cells" \
+  < "$here/remote/interop-run.sh" 2>&1 | sed 's/^/[interop] /'
+rc=${PIPESTATUS[0]}
+gate_log "remote exit $rc"
+"${SSH[@]}" "cd $remote_out 2>/dev/null && tar -cf - ." | tar -xf - -C "$GATE_LANE_DIR/results" 2>/dev/null
+"${SSH[@]}" "rm -rf $remote_out" >/dev/null 2>&1
+
+# Judge. A partial run is judged on the cells it ran: a copy of the expectations with only those peers and tests.
+exp=$GATE_SRC/test-harness/quic-interop/expectations.json
+judge_exp=$exp
+if [ "$GATE_MODE" != full ]; then
+  judge_exp=$GATE_LANE_DIR/expectations-subset.json
+  python3 -I - "$exp" "$judge_exp" "$tests" "$peers" <<'PY'
+import json, sys
+exp, out, tests, peers = sys.argv[1:5]
+keep_tests = None if tests == "-" else set(tests.split(","))
+keep_peers = set(peers.split())
+e = json.load(open(exp))
+sub = {}
+for direction, by_peer in e.items():
+    if not isinstance(by_peer, dict):
+        sub[direction] = by_peer
+        continue
+    sub[direction] = {p: ({t: v for t, v in ts.items() if keep_tests is None or t in keep_tests} if isinstance(ts, dict) else ts)
+                      for p, ts in by_peer.items() if p in keep_peers}
+json.dump(sub, open(out, "w"), indent=1)
+PY
+fi
+python3 "$GATE_SRC/.github/scripts/quic-interop-gate.py" judge "$judge_exp" "$GATE_LANE_DIR/results" --stale=fail > "$GATE_LANE_DIR/judge.md" 2>&1
+jrc=$?
+sed -n '1p;3p' "$GATE_LANE_DIR/judge.md" | tee -a "$GATE_LANE_DIR/lane.log"
+
+python3 -I - "$GATE_LANE_DIR/results" "$GATE_LANE_DIR/junit-summary.json" "$jrc" "$((SECONDS - started))" <<'PY'
+import glob, json, sys
+res, out, jrc, secs = sys.argv[1:5]
+p = f = s = 0
+for path in glob.glob(res + "/*__*.json"):
+    if path.endswith(".evidence.json"):
+        continue
+    try:
+        d = json.load(open(path))
+    except Exception:
+        continue
+    for r in (d.get("results") or [[]])[0]:
+        v = r.get("result")
+        if v == "succeeded":
+            p += 1
+        elif v == "unsupported":
+            s += 1
+        else:
+            f += 1
+json.dump({"schema": 1, "job": "QUIC interop", "lane": "interop", "verdict": "passed" if jrc == "0" else "failed",
+           "totals": {"passed": p, "failed": f, "skipped": s, "flaky": 0, "seconds": float(secs)}, "tasks": [], "failures": [],
+           "failures_omitted": 0, "evidence": [], "job_url": "", "run_url": ""}, open(out, "w"), indent=1)
+PY
+verdict=passed
+[ "$jrc" = 0 ] && [ "$rc" = 0 ] || verdict=failed
+ls "$GATE_LANE_DIR/results"/*.json >/dev/null 2>&1 || verdict=error
+gate_verdict "$verdict" "judge exit $jrc, runner exit $rc; $(sed -n 3p "$GATE_LANE_DIR/judge.md" | cut -c1-160)"

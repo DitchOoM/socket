@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Runs INSIDE the runner container (interop-run.sh starts it): the body of quic-interop-gate.yaml's "Run" step for each
+# requested cell, one after the other (the runner's docker networks are fixed, so cells cannot overlap on one docker host).
+# Keep it in step with that step.
+#
+#   env: CELLS="our-client:quic-go our-server:ngtcp2 ..."  TESTS="" or a comma list  IMAGE=<our endpoint image>
+#        WORK=<shared dir>  REPO=<checkout of the commit under test>  RESULTS=<dir>
+set -uo pipefail
+cd "$WORK" || exit 1
+rm -rf runner && cp -R /opt/runner runner
+pins="$REPO/test-harness/quic-interop/peer-images.json"
+python3 "$REPO/.github/scripts/quic-interop-pins.py" apply "$pins" "$WORK/runner"
+cd runner || exit 1
+FILE=implementations_quic.json
+[ -f "$FILE" ] || FILE=implementations.json
+jq --arg img "$IMAGE" '. + {"ditchoom": {"image": $img, "url": "https://github.com/DitchOoM/socket", "role": "both"}}' "$FILE" > /tmp/impl.json && mv /tmp/impl.json "$FILE"
+
+RUNNER_BOUND=30m
+mkdir -p "$RESULTS"
+exp="$REPO/test-harness/quic-interop/expectations.json"
+[ -f "$exp" ] || echo '{}' > "$exp"
+gate="$REPO/.github/scripts/quic-interop-gate.py"
+evidence="$REPO/.github/scripts/quic-interop-evidence.py"
+default_tests=$(jq -r .tests "$REPO/test-harness/quic-interop/peers.json")
+rc_all=0
+
+run_pair() { # <tests> <logs> <json> [runner role flags...]
+  local t=$1 logs=$2 json=$3 log="${3%.json}.runner.log" rc attempt
+  shift 3
+  for attempt in 1 2; do
+    rc=0
+    PYTHONUNBUFFERED=1 timeout --kill-after=2m "$RUNNER_BOUND" python3 run.py "$@" -t "$t" -l "$logs" -j "$json" -d 2>&1 | tee "$log" || rc=$?
+    [ "$rc" = 124 ] || [ "$rc" = 137 ] || break
+    echo "the runner passed its $RUNNER_BOUND bound (attempt $attempt)"
+    docker ps -aq --filter "label=com.docker.compose.project" | xargs -r timeout 60 docker rm -f >/dev/null 2>&1 || true
+    rm -rf "$logs" "$json"
+  done
+  if [ ! -s "$json" ]; then
+    echo "the interop runner wrote no results for $(basename "$json") (exit $rc)"
+    not_run+=("$(basename "$json")")
+  elif ! why=$(python3 "$gate" ran "$json"); then
+    echo "interop cell did not run: $(basename "$json"): $why"
+    not_run+=("$(basename "$json")")
+  fi
+}
+
+for cell in $CELLS; do
+  DIRECTION=${cell%%:*}; PEER=${cell#*:}
+  echo "##### cell $DIRECTION · $PEER"
+  I="$WORK/interop/${DIRECTION}__${PEER}"
+  rm -rf "$I"; mkdir -p "$I"
+  not_run=()
+  impl=implementations_quic.json
+  [ -f "$impl" ] || impl=implementations.json
+  peer_image=$(jq -er --arg p "$PEER" '.[$p].image' "$impl") || { echo "no such peer $PEER"; rc_all=1; continue; }
+  pull_failed=0
+  for img in "$peer_image" $(grep -oE '^\s*image: *[^$[:space:]]+' docker-compose.yml | awk '{print $2}' | sort -u); do
+    for attempt in 1 2 3 4; do
+      docker pull --quiet "$img" >/dev/null && break
+      [ "$attempt" = 4 ] && { echo "peer image did not pull: $img"; pull_failed=1; }
+      sleep $((attempt * 10))
+    done
+  done
+  [ "$pull_failed" = 0 ] || { rc_all=1; continue; }
+  case "$DIRECTION" in
+    our-client) roles=(-c ditchoom -s "$PEER") ;;
+    our-server) roles=(-s ditchoom -c "$PEER") ;;
+  esac
+  tests=${TESTS:-$default_tests}
+  run_pair "$tests" "$I/logs" "$RESULTS/${DIRECTION}__${PEER}.json" "${roles[@]}"
+  if [ -z "$TESTS" ] && [ -s "$RESULTS/${DIRECTION}__${PEER}.json" ]; then
+    again=$(python3 "$gate" retry "$exp" "$DIRECTION" "$PEER" "$RESULTS/${DIRECTION}__${PEER}.json")
+    if [ -n "$again" ]; then
+      echo "retrying: $again"
+      run_pair "$again" "$I/logs-retry" "$RESULTS/${DIRECTION}__${PEER}.retry" "${roles[@]}"
+    fi
+  fi
+  python3 -I "$evidence" "$I/logs" "$DIRECTION" "$PEER" "$RESULTS/${DIRECTION}__${PEER}.evidence.json" "$I/logs-retry"
+  if [ "$DIRECTION" = our-server ] && [ -z "$TESTS" ]; then
+    export SERVER_PARAMS=streams=raised
+    raised="our-server-raised-streams"
+    run_pair multiplexing "$I/logs-raised-streams" "$RESULTS/${raised}__${PEER}.json" "${roles[@]}"
+    if [ -s "$RESULTS/${raised}__${PEER}.json" ]; then
+      again=$(python3 "$gate" retry "$exp" "$raised" "$PEER" "$RESULTS/${raised}__${PEER}.json")
+      [ -z "$again" ] || run_pair "$again" "$I/logs-raised-streams-retry" "$RESULTS/${raised}__${PEER}.retry" "${roles[@]}"
+    fi
+    unset SERVER_PARAMS
+    python3 -I "$evidence" "$I/logs-raised-streams" "$raised" "$PEER" "$RESULTS/${raised}__${PEER}.evidence.json" "$I/logs-raised-streams-retry"
+  fi
+  if [ "$DIRECTION" = our-client ] && [ -z "$TESTS" ]; then
+    export CLIENT_PARAMS=migrate=active
+    run_pair transfer "$I/logs-migrating" "$RESULTS/our-client-migrating__${PEER}.json" "${roles[@]}"
+    unset CLIENT_PARAMS
+    python3 -I "$evidence" "$I/logs-migrating" our-client-migrating "$PEER" "$RESULTS/our-client-migrating__${PEER}.evidence.json"
+  fi
+  [ "${#not_run[@]}" -eq 0 ] || { echo "no test ran in: ${not_run[*]}"; rc_all=1; }
+done
+exit $rc_all
