@@ -40,6 +40,8 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.WriteResult
 import com.ditchoom.transport.descriptorExhaustion
+import com.ditchoom.transport.io.NotNow
+import com.ditchoom.transport.io.NowWrite
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.io.OwnedChunks
 import com.ditchoom.transport.io.PackingWriter
@@ -59,6 +61,7 @@ import kotlin.concurrent.Volatile
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.ref.createCleaner
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Base socket wrapper using Apple's Network.framework with zero-copy buffer integration.
@@ -152,6 +155,9 @@ open class NWSocketWrapper(
     private suspend fun readRaw(deadline: Duration): ReadBuffer {
         if (closedLocally) throw SocketClosedException.General("Socket is closed")
         val conn = connection ?: throw SocketClosedException.General("Socket is closed")
+        // A send that failed after its write returned: this read is where the caller learns of it.
+        val sendFailure = packerCell.value?.sink?.failure()
+        if (sendFailure != null) throw sendFailure
         return readMutex.withLock {
             val pending = inFlightRead ?: startReceive(conn).also { inFlightRead = it }
             val waited =
@@ -229,13 +235,20 @@ open class NWSocketWrapper(
      * packing). Built on the first write, once the connection exists.
      */
     private fun packerFor(conn: nw_connection_t): PackingWriter {
-        packerCell.value?.let { return it }
-        val sink = NwGatherSink(conn)
-        val made = PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
-        return if (packerCell.compareAndSet(null, made)) made else packerCell.value!!
+        packerCell.value?.let { return it.writer }
+        val nw = NwGatherSink(conn)
+        val sink = EarlySendSink(nw).also { nw.sink = it }
+        val made = Sending(PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }, sink)
+        return if (packerCell.compareAndSet(null, made)) made.writer else packerCell.value!!.writer
     }
 
-    private val packerCell = AtomicReference<PackingWriter?>(null)
+    /** The writer of this connection and the sink that records a send which failed after its write returned. */
+    private class Sending(
+        val writer: PackingWriter,
+        val sink: EarlySendSink,
+    )
+
+    private val packerCell = AtomicReference<Sending?>(null)
 
     /**
      * Writes [buffer]'s remaining bytes and advances its position past them, matching the JVM NIO contract. The
@@ -253,21 +266,52 @@ open class NWSocketWrapper(
         // (RFC_WRITE_TIMEOUT_CONTRACT §1). An opt-in Bounded(d) write that blows its own deadline is DESTRUCTIVE
         // (RFC §4): Network.framework has no per-send cancel, so cancel the connection. A caller's enclosing timeout
         // is a cancellation from outside and, like any other, leaves the connection open.
-        val written =
-            if (deadline.isInfinite()) {
-                packer.write(buffer)
-            } else {
-                when (val waited = withinDeadline(deadline) { packer.write(buffer) }) {
-                    is WithinDeadline.Completed -> waited.value
-                    WithinDeadline.Expired -> {
-                        closeInternal()
-                        throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
-                    }
-                }
-            }
+        val written = writePacked(packer, buffer, deadline)
         // Moved here, by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
         return WriteResult.Wrote.of(written, buffer.remaining())
+    }
+
+    /**
+     * The bytes of [buffer] through [packer], as many as it had remaining. A link that is free takes them with no
+     * suspension and no deadline armed: the write is over once `nw_connection_send` has taken its copy ([EarlySendSink]).
+     * Only a write that must wait (a send in flight past the early bound, or another write holding the link) waits under
+     * [deadline].
+     */
+    private suspend fun writePacked(
+        packer: PackingWriter,
+        buffer: ReadBuffer,
+        deadline: Duration,
+    ): Int {
+        val total = buffer.remaining()
+        val now = if (total == 0) NotNow else packer.writeNow(buffer)
+        when (now) {
+            Unit -> return total
+            is Throwable -> throw now
+            is NowWrite -> {
+                if (deadline.isInfinite()) now.await() else awaitWriteWithin(deadline) { now.await() }
+                return total
+            }
+        }
+        // The default Deadline.UntilClosed passes an infinite deadline: suspend on back-pressure
+        // (RFC_WRITE_TIMEOUT_CONTRACT §1), with nothing armed and no lambda made.
+        return if (deadline.isInfinite()) packer.write(buffer) else awaitWriteWithin(deadline) { packer.write(buffer) }
+    }
+
+    private suspend fun <T> awaitWriteWithin(
+        deadline: Duration,
+        wait: suspend () -> T,
+    ): T {
+        // An opt-in Bounded(d) write that blows its own deadline is DESTRUCTIVE (RFC §4): Network.framework has no
+        // per-send cancel, so cancel the connection. A caller's enclosing timeout is a cancellation from outside and,
+        // like any other, leaves the connection open.
+        return when (val waited = withinDeadline(deadline) { wait() }) {
+            is WithinDeadline.Completed -> waited.value
+            WithinDeadline.Expired -> {
+                closeInternal()
+                throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+            }
+        }
     }
 
     /**
@@ -302,13 +346,31 @@ open class NWSocketWrapper(
         }
     }
 
+    /**
+     * Waits for Network.framework to have written the sends in flight to the socket: cancelling the connection drops the
+     * ones it has not, and a write that returned (it completes once `nw_connection_send` took its copy) owes its bytes
+     * to the peer. Bounded by the write policy's deadline, or [CLOSE_FLUSH] when that is unbounded, so a peer that reads
+     * nothing cannot hold a close for ever; what is still unwritten then is dropped, as a cancelled connection always did.
+     */
+    private suspend fun flushSends() {
+        val sink = packerCell.value?.sink ?: return
+        val sent = sink.whenSent()
+        if (sent.isCompleted) return
+        val bound = writePolicy.toDuration().let { if (it.isInfinite()) CLOSE_FLUSH else it }
+        sent.awaitWithin(bound, AppleDeadlineTimer)
+    }
+
     override suspend fun close() {
         scopedReads.close()
+        flushSends()
         closeInternal()
-        packerCell.value?.close(SocketClosedException.General("Socket is closed"))
+        packerCell.value?.writer?.close(SocketClosedException.General("Socket is closed"))
     }
 
     companion object {
+        /** The longest a close waits for sends in flight when the write policy sets no bound. */
+        private val CLOSE_FLUSH = 10.seconds
+
         @OptIn(InternalSocketApi::class)
         fun mapSocketException(
             errorDomain: Int,
