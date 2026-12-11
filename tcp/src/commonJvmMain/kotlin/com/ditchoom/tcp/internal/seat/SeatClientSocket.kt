@@ -197,6 +197,10 @@ internal abstract class SeatClientSocket(
         }
     }
 
+    override fun resetNow() {
+        if (::seat.isInitialized) seat.abort()
+    }
+
     /** The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel, whatever the seat did. */
     override suspend fun close() {
         try {

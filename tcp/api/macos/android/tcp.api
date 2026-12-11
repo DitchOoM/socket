@@ -82,6 +82,7 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferClientSocket : com/ditchoom
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/transport/TransportConfig;)V
 	public synthetic fun <init> (Lcom/ditchoom/transport/TransportConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun abort ()V
 	protected final fun applySocketOptions (Lcom/ditchoom/transport/IoTuning;)V
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun getConfig ()Lcom/ditchoom/transport/TransportConfig;
@@ -96,6 +97,7 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferClientSocket : com/ditchoom
 	protected final fun isSocketInitialized ()Z
 	public fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun read-8Mi8wO0 (Lcom/ditchoom/buffer/BaseJvmBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected abstract fun resetNow ()V
 	protected final fun setSocket (Ljava/nio/channels/NetworkChannel;)V
 	public fun toString ()Ljava/lang/String;
 	public fun write (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

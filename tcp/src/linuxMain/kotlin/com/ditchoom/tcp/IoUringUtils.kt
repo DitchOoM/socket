@@ -101,6 +101,17 @@ internal fun setNonBlocking(sockfd: Int) {
     checkSocketResult(fcntl(sockfd, F_SETFL, flags or O_NONBLOCK), "fcntl(F_SETFL)")
 }
 
+/** Makes the next close of [sockfd] reset the connection (`SO_LINGER` on, zero seconds): what is unsent is dropped. Best effort. */
+@OptIn(ExperimentalForeignApi::class)
+internal fun setLingerReset(sockfd: Int) {
+    memScoped {
+        val linger = alloc<linger>()
+        linger.l_onoff = 1
+        linger.l_linger = 0
+        setsockopt(sockfd, SOL_SOCKET, SO_LINGER, linger.ptr, sizeOf<linger>().convert())
+    }
+}
+
 /**
  * Disable Nagle's algorithm for low-latency sends.
  * Without this, small writes are delayed ~200ms waiting for ACKs (Nagle + delayed ACK interaction).

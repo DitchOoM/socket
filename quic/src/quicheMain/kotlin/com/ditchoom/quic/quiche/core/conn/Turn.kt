@@ -226,7 +226,7 @@ internal class Turn(
             is HandshakeServe.Over -> {
                 val end = c.handshakeEnd(served, now, paths)
                 c.closeHandshake(end, now)
-                if (c.writeClose(now, out, paths) == CloseSent.Yes) return Collected.CloseOut
+                if (c.writeClose(now, out, paths) === CloseSent.Yes) return Collected.CloseOut
                 finish(now, end)
                 return Collected.Everything
             }
@@ -238,22 +238,22 @@ internal class Turn(
                 return Collected.Everything
             }
         }
-        if (c.stepPaths(now) == PathStep.NoUsablePath) {
+        if (c.stepPaths(now) === PathStep.NoUsablePath) {
             finish(now, ConnEnd.NoUsablePath)
             return Collected.Everything
         }
-        if (c.firstFlight() == FlightGate.Held) return Collected.Everything
-        c.ackStep(now).let { if (it != AckStep.Write) return it.collected() }
+        if (c.firstFlight() === FlightGate.Held) return Collected.Everything
+        c.ackStep(now).let { if (it !== AckStep.Write) return it.collected() }
         val wrote = c.writeOut(out, paths)
         c.wrote(now)
-        if (c.flushStep(now, out, paths) == LifeStep.Closed) {
+        if (c.flushStep(now, out, paths) === LifeStep.Closed) {
             finish(now, c.quicheEnded(now, LifeStep.Closed, paths))
             return Collected.Everything
         }
         val close = if (c.life.linger.sending()) c.keepClose(now, out) else CloseSent.No
         // A clock mismatch or a refused datagram is our own failure: the peer is told with INTERNAL_ERROR, as for any processing failure.
         wrote.ends(c.egress, ours = { fail(now, it) }, refused = { finish(now, c.closeRefused(now)) })
-        return if (close == CloseSent.Yes) Collected.CloseOut else wrote.collected()
+        return if (close === CloseSent.Yes) Collected.CloseOut else wrote.collected()
     }
 
     /** [over], where quiche may fail again while the connection is already ending: then nothing more goes out. */

@@ -101,6 +101,12 @@ class MockClientToServerSocket(
         readQueue.close()
     }
 
+    override fun abort() {
+        scopedReads.close()
+        open = false
+        readQueue.close()
+    }
+
     override suspend fun localPort() = 12345
 
     override suspend fun remotePort() = 80

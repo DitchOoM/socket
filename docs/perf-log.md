@@ -881,3 +881,60 @@ The median difference is -6.2 MiB/s (-0.5%), inside both sides' spread (about 54
 | stream per request p99 | 312 178 172 167 427 425 | 367 181 168 175 167 166 | 245 / 172 (load noise) |
 
 **Reading:** p50s are equal inside the spread (-0.16 and -0.26 us); p99s vary by load more than by side.
+
+
+## 2026-12-11: native TCP, no `withTimeout` per call and an Apple write that ends at `nw_connection_send` (base `7d6911c7a`)
+
+**Question:** the native profile (Kotlin/Native, release link) put `withinDeadline` at 120 of the 184 objects of a `tcpRoundTrip64` and 13.7% of its CPU samples (a timeout coroutine, `JobSupport.Finishing`, a `Worker` job and a wake of the Worker thread, four times a round trip), and the Apple write at 17.5 us of the 59 us. What do the three changes cost or save: (1) reads and writes that arm no per-call `withTimeout`, (2) an Apple write that completes when `nw_connection_send` took its copy, (3) `===` for enum entries on the QUIC loop's passes?
+
+**What changed:**
+1. Apple reads wait through `CompletableDeferred.awaitWithin`: nothing armed when the receive is already complete, else one wait object, one `DeadlineQueue` node on one process-wide timer thread (macOS and iOS; tvOS and watchOS keep a `delay` per wait, `:transport-loop` has no target for them) and the two handles the continuation and the deferred keep. A bound later than the one the timer thread sleeps for wakes nothing. Writes (Apple and Linux, common `PackingWriter.writeWithin`) try `writeNow` first: a link that takes the bytes at once answers with no suspension and no deadline armed; only a write that must wait runs under `withinDeadline`. Node and the JVM seat are unchanged (Node's `withTimeout` is `setTimeout`; the JVM seat has its own loop deadlines).
+2. `EarlySendSink` completes a gather's writers when the platform has the copy. A send that fails later closes the writer: the next write fails with it and the next read throws it. Bound: 4 early sends of at most 64 KiB (256 KiB of copies); the next gather is late and waits for the platform's completion. `close()` returns at once and the sends in flight drain in the background: the socket is closed to callers, the writer takes nothing more, a final context follows the queued sends on plain TCP, and the connection is cancelled when every send is answered, when a bounded write policy's deadline passes (an unbounded policy: until sent or NW fails it), or when the connection fails. Cancelling an NW connection drops the sends it has not written to the socket (23 lost echoes in the full macOS suite before the drain existed).
+3. `==` to `===` on ten enum comparisons in `Turn.serve`, `Endpoint.serve`, `Loop.passInside`.
+
+**Method:** `benchmarks/native` (`scripts/native-bench`), release executables of base `7d6911c7a` and head, one process per benchmark per side per round, order alternating each round, 3 s warm-up and 5 x 1 s iterations. macOS: the laptop (Apple M-series, load 2 to 5 from other sessions, so the rounds are interleaved), 8 rounds. Linux: the x86-64 WSL2 box, pinned to cores 4 to 11, 8 rounds (objects/op from the second run, 6 rounds, of the final head). Objects/op from the harness' allocation counter (8 measured rounds of one run, then medians over rounds). JVM: `benchmarks/jvm` JMH jars of base and head, JDK 21 launcher, FFM backend, 5 warm-up and 10 measured 1 s iterations, one fork, 6 rounds alternating base/head on the Mac Studio (load 3 to 9 from other sessions).
+
+| Benchmark (macOS, laptop) | base, per round | head, per round | medians base / head |
+|---|---|---|---|
+| tcpRoundTrip64 p50 us | 58.79 58.38 58.50 58.58 58.42 59.58 59.08 59.46 | 52.75 48.33 47.67 47.96 48.58 48.38 48.38 48.75 | 58.69 / 48.38 (-17.6%) |
+| tcpRoundTrip64 p99 us (medians) | | | 71.9 / 61.5 (-14.5%) |
+| tcpBurst16 msgs/s | 546289 550772 557818 555570 551447 514044 538951 535080 | 724209 720480 704108 706171 744941 744528 753890 701964 | 548.5k / 722.3k (+31.7%) |
+| quicLongLived64 p50 us | 70.96 65.63 64.79 65.29 71.13 66.58 66.38 66.13 | 69.38 66.29 64.63 66.63 68.46 67.13 67.17 68.13 | 66.25 / 67.15 (+1.4%, inside the spread) |
+
+A first 8-round run of the same pair, taken before the writes were routed through `writeWithin` (identical on the Apple path), read tcpRoundTrip64 p50 58.75 / 47.15 us, tcpBurst16 +31.9%, quicLongLived64 +0.2%. The final head, 2 more rounds: p50 58.2 58.4 / 51.7 47.1 us, burst 553k 555k / 738k 736k.
+
+| Objects per op | base | head |
+|---|---|---|
+| macOS tcpRoundTrip64 | 184.0 | 69.0 |
+| macOS tcpBurst16 (1024 messages) | 16725 | 15193 |
+| Linux tcpRoundTrip64 | 190.7 | 120.1 |
+| Linux tcpBurst16 (1024 messages) | 16790 | 16400 (inside the spread) |
+
+Linux latency (WSL2, io_uring, 150 us a round trip): tcpRoundTrip64 p50 155.7 / 150.7 us (-3.2%, neutral), tcpBurst16 209.6k / 207.6k msgs/s (neutral); quicLongLived64 p50 183 / 203 us in one 8-round run and 198.5 / 184 us in another (WSL2 spread, 165 to 213 us), neutral. The Linux objects saved are the two writes' deadlines (its reads never used `withinDeadline`); no Linux profile was taken of where its 150 us goes.
+
+| JVM JMH (JDK 21, FFM), p50 us per round | base | head | medians |
+|---|---|---|---|
+| TcpRoundTrip 64 B | 31.81 32.06 32.48 32.10 32.06 32.16 | 31.78 31.81 32.64 32.22 31.65 32.16 | 32.08 / 31.98 |
+| QuicLongLivedStreamRoundTrip 64 B | 43.65 43.78 43.65 45.18 41.86 41.86 | 43.97 43.84 43.65 43.65 42.94 46.85 | 43.65 / 43.74 |
+
+**Reading:** the round trip drops 10 us on macOS (-17.6%; the profile's what-if with the four deadlines removed was 46.6 us, with only the write change 51 us, so the two do overlap, as predicted); objects 184 to 69. The burst gains 31.7% because the write no longer waits for NW's completion hand-off. QUIC and the JVM are unchanged inside the spread. The Linux gain is allocation only (-37% objects per round trip); its latency did not move beyond the spread.
+
+**Left as it was:** Node's reads and writes and the JVM NIO2 selector path keep `withinDeadline` (cheap there); a macOS write that must wait (a late gather or a link another write holds) and a Linux write that must wait still run under `withinDeadline`; the Linux reads use io_uring's own timeout.
+
+## 2026-12-11: `ClientSocket.abort()` costs a read and a write nothing (base `f34c044f3`, head `4314b03f4`)
+
+**Question:** `abort()` (a reset that drops what is unsent, ends a close's background drain and fails what is parked) is new on every TCP socket; the owner's bar is zero cost on the read and write paths.
+
+**What changed:** nothing on a read or a write: `abort()` only works when called. JVM/Android queue one command (`Job.Abort`) for the seat's loop (`SO_LINGER` 0, then close), Apple force-cancels the connection alone (the graceful cancel `close` asks for first would end with a FIN) and pre-sets the send sink's failure so a send parked in NW fails as closed, Linux sets `SO_LINGER {1, 0}` and closes through the ring as `close` does, Node uses `resetAndDestroy`. The Apple close change of the same day (`close()` returns at once; the sends in flight drain in the background and the connection is cancelled when they are answered, when a bounded write policy's deadline passes, or when the connection fails) is in both heads.
+
+**Method:** the same as the entry above, macOS on the laptop with its other load running (1-min load 2.7 to 4.5), 6 interleaved rounds, then JVM JMH on JDK 21 (FFM), 5 interleaved rounds, 5 warm-up and 10 measured iterations of 1 s.
+
+| Benchmark | before, per round | after, per round | medians before / after |
+|---|---|---|---|
+| macOS tcpRoundTrip64 p50 us | 51.04 48.29 48.63 49.04 48.63 48.75 | 50.63 48.25 48.38 48.50 48.58 48.08 | 48.69 / 48.44 (-0.5%) |
+| macOS tcpRoundTrip64 p99 us (medians) | | | 79.4 / 66.8 (inside the spread, 64 to 84) |
+| macOS tcpBurst16 msgs/s | 575.8k 543.7k 638.0k 547.6k 700.0k 680.3k | 682.4k 624.4k 619.9k 660.2k 634.6k 629.6k | 606.9k / 632.1k (+4.2%, inside the spread) |
+| JMH TcpRoundTrip 64 B p50 us | 31.81 32.29 40.45 31.87 31.74 | 30.11 32.03 41.09 31.74 31.74 | 31.87 / 31.74 |
+| JMH QuicLongLivedStreamRoundTrip 64 B p50 us | 43.33 43.14 44.74 43.33 43.52 | 43.58 43.65 48.32 43.58 43.20 | 43.33 / 43.58 (+0.6%, inside the spread) |
+
+**Reading:** inside the spread on every row, as designed (the third JMH round is a slow host round on both sides). Rejected: an `aborted` flag read by the read and write paths (a branch for a rare call), so the already-closed state each path checks is the only thing `abort()` flips.

@@ -1,6 +1,7 @@
 public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/tcp/ClientSocket {
 	public fun <init> (Lcom/ditchoom/transport/Deadline;Lcom/ditchoom/transport/Deadline;)V
 	public synthetic fun <init> (Lcom/ditchoom/transport/Deadline;Lcom/ditchoom/transport/Deadline;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun abort ()V
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun enqueue (Ljava/lang/String;)V

@@ -480,6 +480,10 @@ kotlin {
         val posixNativeTestDir = file("src/posixNativeTest/kotlin")
         if (appleTargets) {
             val appleNativeImplDir = file("src/appleNativeImpl/kotlin")
+            // The Network.framework waits' timer thread runs the loop's deadline heap (AppleDeadlineTimer in appleLoopTimer):
+            // on the targets :transport-loop has. tvOS and watchOS have none, and keep a delay per wait (appleDelayTimer).
+            val appleLoopTimerDir = file("src/appleLoopTimer/kotlin")
+            val appleDelayTimerDir = file("src/appleDelayTimer/kotlin")
             listOf(
                 "macosArm64Main",
                 "iosArm64Main",
@@ -491,6 +495,12 @@ kotlin {
             ).forEach { sourceSetName ->
                 findByName(sourceSetName)?.kotlin?.srcDir(appleNativeImplDir)
                 findByName(sourceSetName)?.kotlin?.srcDir(posixNativeImplDir)
+                if (sourceSetName.startsWith("macos") || sourceSetName.startsWith("ios")) {
+                    findByName(sourceSetName)?.kotlin?.srcDir(appleLoopTimerDir)
+                    findByName(sourceSetName)?.dependencies { implementation(project(":transport-loop")) }
+                } else {
+                    findByName(sourceSetName)?.kotlin?.srcDir(appleDelayTimerDir)
+                }
             }
             findByName("appleTest")?.kotlin?.srcDir(posixNativeTestDir)
             findByName("appleTest")?.kotlin?.srcDir(generateAppleTestCertificate)

@@ -168,6 +168,11 @@ internal class NetSocket private constructor(
         wire.leg.load()?.close()
     }
 
+    override fun abort() {
+        super<FakeClientSocket>.abort()
+        wire.leg.load()?.close()
+    }
+
     override suspend fun localPort(): Int = local
 
     override suspend fun remotePort(): Int = remote

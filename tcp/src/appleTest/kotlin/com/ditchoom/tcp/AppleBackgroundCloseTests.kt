@@ -1,0 +1,192 @@
+package com.ditchoom.tcp
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.tcp.harness.NonDrainingPeer
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.readBuffer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/**
+ * `close()` on Network.framework returns at once; the sends it had in flight drain in the background, and the connection is
+ * cancelled when they are answered, when a bounded write policy's deadline passes, or when the connection fails. Each test
+ * counts the connections not yet cancelled ([NwConnectionRelease.unreleased]) to see the drain from outside.
+ */
+class AppleBackgroundCloseTests {
+    private fun config(policy: Deadline) =
+        TransportConfig.Default
+            .withWritePolicy(policy)
+            .withConnectTimeout(5.seconds)
+            .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER))
+
+    private fun chunk(size: Int): ReadBuffer {
+        val b = BufferFactory.Default.allocate(size)
+        b.position(size)
+        b.resetForRead()
+        return b
+    }
+
+    /**
+     * Writes until a write parks on the peer that reads nothing, so sends are in flight in Network.framework and the sink has
+     * its early sends outstanding. The parked write is left for the close to fail.
+     */
+    private suspend fun kotlinx.coroutines.CoroutineScope.fillUntilParked(client: ClientSocket) {
+        var writes = 0
+        val job =
+            launch(Dispatchers.Default) {
+                // Ends by the close failing the parked write, or the peer going: neither is this test's failure.
+                try {
+                    while (true) {
+                        client.write(chunk(64 * 1024), Duration.INFINITE)
+                        writes++
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+        var seen = -1
+        while (seen != writes) {
+            seen = writes
+            delay(700.milliseconds)
+        }
+        assertTrue(job.isActive, "the writer ended before it parked")
+    }
+
+    private suspend fun awaitUnreleased(
+        atMost: Int,
+        within: Duration,
+    ): Boolean =
+        withTimeoutOrNull(within) {
+            while (NwConnectionRelease.unreleased.value > atMost) delay(20.milliseconds)
+            true
+        } == true
+
+    private suspend fun connect(
+        peer: NonDrainingPeer,
+        policy: Deadline,
+    ): ClientSocket {
+        val client = ClientSocket.allocate(config(policy))
+        client.open(peer.port, "127.0.0.1")
+        peer.awaitAccepted()
+        return client
+    }
+
+    @Test
+    fun closeReturnsAtOnceWithSendsInFlightAndTheDrainHoldsTheConnection() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            val base = NwConnectionRelease.unreleased.value
+            val peer = NonDrainingPeer.start()
+            val client = connect(peer, Deadline.UntilClosed)
+            fillUntilParked(client)
+            val own = NwConnectionRelease.unreleased.value - 1
+            val started = TimeSource.Monotonic.markNow()
+            client.close()
+            assertTrue(started.elapsedNow() < 1.seconds, "close waited: ${started.elapsedNow()}")
+            assertTrue(!awaitUnreleased(own, 1.seconds), "the drain cancelled the connection while the peer had read nothing")
+            assertFailsWith<SocketClosedException> { client.write(chunk(16), Duration.INFINITE) }
+            peer.close()
+            assertTrue(awaitUnreleased(base, 10.seconds), "the connection was not released after the peer went")
+        }
+
+    @Test
+    fun boundedDrainCancelsAtTheWritePolicyDeadline() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            val peer = NonDrainingPeer.start()
+            val client = connect(peer, Deadline.Within(1.seconds))
+            val base = NwConnectionRelease.unreleased.value - 1 // the client's own, which the drain releases
+            fillUntilParked(client)
+            val started = TimeSource.Monotonic.markNow()
+            client.close()
+            assertTrue(!awaitUnreleased(base, 500.milliseconds), "cancelled before the deadline")
+            assertTrue(awaitUnreleased(base, 5.seconds), "the bounded drain outlived its deadline with the peer still silent")
+            assertTrue(started.elapsedNow() >= 900.milliseconds, "cancelled early: ${started.elapsedNow()}")
+            peer.close()
+        }
+
+    @Test
+    fun unboundedDrainEndsWhenTheConnectionFails() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            val base = NwConnectionRelease.unreleased.value
+            val peer = NonDrainingPeer.start()
+            val client = connect(peer, Deadline.UntilClosed)
+            fillUntilParked(client)
+            val own = NwConnectionRelease.unreleased.value - 1
+            client.close()
+            assertTrue(!awaitUnreleased(own, 2.seconds), "an unbounded drain ended with the peer silent")
+            peer.close()
+            assertTrue(awaitUnreleased(base, 10.seconds), "the connection failing did not end the drain")
+        }
+
+    @Test
+    fun anAbortEndsADrainThatIsRunning() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            val peer = NonDrainingPeer.start()
+            val client = connect(peer, Deadline.UntilClosed)
+            fillUntilParked(client)
+            val own = NwConnectionRelease.unreleased.value - 1
+            client.close()
+            assertTrue(!awaitUnreleased(own, 1.seconds), "the drain ended with the peer silent")
+            client.abort()
+            assertTrue(awaitUnreleased(own, 3.seconds), "the abort did not end the drain")
+            peer.close()
+        }
+
+    @Test
+    fun everyByteWrittenBeforeCloseReachesADrainingPeer() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val base = NwConnectionRelease.unreleased.value
+            val peer = NonDrainingPeer.start()
+            val client = connect(peer, Deadline.UntilClosed)
+            val server = peer.awaitAccepted()
+            val own = NwConnectionRelease.unreleased.value - 1
+            val total = 4 * 1024 * 1024
+            var got = 0L
+            val reader =
+                launch(Dispatchers.Default) {
+                    try {
+                        while (got < total) got += server.readBuffer(5.seconds).remaining()
+                    } catch (_: SocketTimeoutException) {
+                    }
+                }
+            var written = 0
+            while (written < total) {
+                client.write(chunk(64 * 1024), Duration.INFINITE)
+                written += 64 * 1024
+            }
+            client.close()
+            reader.join()
+            assertEquals(total.toLong(), got)
+            assertTrue(awaitUnreleased(own, 10.seconds), "the drain did not end once the peer had read everything")
+            peer.close()
+        }
+
+    @Test
+    fun manyClosesAgainstNonDrainingPeersLeaveNothingHeldOnceTheyGo() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val base = NwConnectionRelease.unreleased.value
+            val peers = List(8) { NonDrainingPeer.start() }
+            for (peer in peers) {
+                val client = connect(peer, Deadline.UntilClosed)
+                fillUntilParked(client)
+                client.close()
+            }
+            assertTrue(NwConnectionRelease.unreleased.value > base, "no drain was running")
+            for (peer in peers) peer.close()
+            assertTrue(awaitUnreleased(base, 15.seconds), "connections still held: ${NwConnectionRelease.unreleased.value - base}")
+        }
+}

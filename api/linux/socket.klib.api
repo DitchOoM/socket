@@ -186,6 +186,8 @@ abstract interface com.ditchoom.tcp/ClientSocket : com.ditchoom.transport/ByteIn
     abstract val tls // com.ditchoom.tcp/ClientSocket.tls|{}tls[0]
         abstract fun <get-tls>(): com.ditchoom.tcp/Tls // com.ditchoom.tcp/ClientSocket.tls.<get-tls>|<get-tls>(){}[0]
 
+    abstract fun abort() // com.ditchoom.tcp/ClientSocket.abort|abort(){}[0]
+
     final object Companion // com.ditchoom.tcp/ClientSocket.Companion|null[0]
 }
 

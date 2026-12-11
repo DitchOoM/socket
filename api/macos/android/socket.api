@@ -23,6 +23,7 @@ public final class com/ditchoom/tcp/CertificateCheck$Skipped : com/ditchoom/tcp/
 
 public abstract interface class com/ditchoom/tcp/ClientSocket : com/ditchoom/transport/ByteIn, com/ditchoom/transport/ByteOut, com/ditchoom/transport/SocketController {
 	public static final field Companion Lcom/ditchoom/tcp/ClientSocket$Companion;
+	public abstract fun abort ()V
 	public abstract fun getTls ()Lcom/ditchoom/tcp/Tls;
 }
 

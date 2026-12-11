@@ -114,7 +114,7 @@ internal class Endpoint(
     ): Stay {
         noticeSocket(poller, seats)
         // Every ready socket of this pass was read: only now may a server's poller set change.
-        if (carries() == Carries.Live) seat.planSockets(now, seats)
+        if (carries() === Carries.Live) seat.planSockets(now, seats)
         when (carries()) {
             Carries.Live -> socket.flushWaiting(seats.flight.ring, now)
             // Lanes handed over for a socket that sends no more are dropped, so none stays owed and holds its close.
@@ -129,14 +129,14 @@ internal class Endpoint(
         }
         out.served()
         // No spare could keep what the socket refused: dropped, it holds no connection, and one with work again is served now.
-        if (send.pending == 0 && route.sent() == Collected.MoreWaiting) port.poke()
+        if (send.pending == 0 && route.sent() === Collected.MoreWaiting) port.poke()
         when (val now = seat.carriage()) {
             // Past the close point nothing the left socket holds matters: its drain ends.
             is Carriage.Draining -> if (!route.runs()) step(BesideEvent.DrainOver(now.left.ticket), poller, seats)
             is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
         }
         noticeSocket(poller, seats)
-        if (route.ended() && (!out.holds() || carries() != Carries.Live) && !socket.hasWaiting()) {
+        if (route.ended() && (!out.holds() || carries() !== Carries.Live) && !socket.hasWaiting()) {
             when (carries()) {
                 Carries.Gone -> Unit
                 Carries.Live, Carries.Dead ->
@@ -150,7 +150,7 @@ internal class Endpoint(
                         is Shutdown.LanesOut, is Shutdown.Sending -> Unit
                     }
             }
-            if (carries() == Carries.Gone) {
+            if (carries() === Carries.Gone) {
                 left()
                 return Stay.Left
             }
@@ -221,7 +221,7 @@ internal class Endpoint(
     ) {
         try {
             endConn(end)
-            if (carries() != Carries.Gone) {
+            if (carries() !== Carries.Gone) {
                 step(SocketEvent.Leave, poller, seats)
                 closing.stopped()
             }
@@ -246,7 +246,7 @@ internal class Endpoint(
         when (val health = socket.health()) {
             is SocketHealth.Live -> route.refused(socket.ledger.takeNews())
             is SocketHealth.Dead ->
-                if (carries() == Carries.Live) step(SocketEvent.CarryingDied(ConnEnd.SocketFailed(health.fault)), poller, seats)
+                if (carries() === Carries.Live) step(SocketEvent.CarryingDied(ConnEnd.SocketFailed(health.fault)), poller, seats)
         }
     }
 
@@ -292,8 +292,8 @@ internal class Endpoint(
 
     private fun refreshInterest(poller: Poller) {
         val wanted =
-            if (carries() == Carries.Live && (out.holds() || socket.hasWaiting())) WriteInterest.Wanted else WriteInterest.None
-        if (wanted == interest) return
+            if (carries() === Carries.Live && (out.holds() || socket.hasWaiting())) WriteInterest.Wanted else WriteInterest.None
+        if (wanted === interest) return
         interest = wanted
         poller.interest(token, wanted)
     }

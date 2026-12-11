@@ -152,6 +152,9 @@ open class NWSocketWrapper(
     private suspend fun readRaw(deadline: Duration): ReadBuffer {
         if (closedLocally) throw SocketClosedException.General("Socket is closed")
         val conn = connection ?: throw SocketClosedException.General("Socket is closed")
+        // A send that failed after its write returned: this read is where the caller learns of it.
+        val sendFailure = packerCell.value?.sink?.failure()
+        if (sendFailure != null) throw sendFailure
         return readMutex.withLock {
             val pending = inFlightRead ?: startReceive(conn).also { inFlightRead = it }
             val waited =
@@ -159,7 +162,7 @@ open class NWSocketWrapper(
                     if (deadline.isInfinite()) {
                         WithinDeadline.Completed(pending.await())
                     } else {
-                        withinDeadline(deadline) { pending.await() }
+                        pending.awaitWithin(deadline, AppleDeadlineTimer)
                     }
                 } catch (e: Throwable) {
                     // Only a receive that itself failed or hit EOF (its deferred completed exceptionally)
@@ -229,13 +232,20 @@ open class NWSocketWrapper(
      * packing). Built on the first write, once the connection exists.
      */
     private fun packerFor(conn: nw_connection_t): PackingWriter {
-        packerCell.value?.let { return it }
-        val sink = NwGatherSink(conn)
-        val made = PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
-        return if (packerCell.compareAndSet(null, made)) made else packerCell.value!!
+        packerCell.value?.let { return it.writer }
+        val nw = NwGatherSink(conn)
+        val sink = EarlySendSink(nw).also { nw.sink = it }
+        val made = Sending(PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }, sink)
+        return if (packerCell.compareAndSet(null, made)) made.writer else packerCell.value!!.writer
     }
 
-    private val packerCell = AtomicReference<PackingWriter?>(null)
+    /** The writer of this connection and the sink that records a send which failed after its write returned. */
+    private class Sending(
+        val writer: PackingWriter,
+        val sink: EarlySendSink,
+    )
+
+    private val packerCell = AtomicReference<Sending?>(null)
 
     /**
      * Writes [buffer]'s remaining bytes and advances its position past them, matching the JVM NIO contract. The
@@ -253,18 +263,15 @@ open class NWSocketWrapper(
         // (RFC_WRITE_TIMEOUT_CONTRACT §1). An opt-in Bounded(d) write that blows its own deadline is DESTRUCTIVE
         // (RFC §4): Network.framework has no per-send cancel, so cancel the connection. A caller's enclosing timeout
         // is a cancellation from outside and, like any other, leaves the connection open.
-        val written =
-            if (deadline.isInfinite()) {
-                packer.write(buffer)
-            } else {
-                when (val waited = withinDeadline(deadline) { packer.write(buffer) }) {
-                    is WithinDeadline.Completed -> waited.value
-                    WithinDeadline.Expired -> {
-                        closeInternal()
-                        throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
-                    }
-                }
-            }
+        // An opt-in Bounded(d) write that blows its own deadline is DESTRUCTIVE (RFC §4): Network.framework has no
+        // per-send cancel, so cancel the connection. A caller's enclosing timeout is a cancellation from outside and,
+        // like any other, leaves the connection open. A link that is free takes the bytes with nothing armed: the write
+        // is over once nw_connection_send has taken its copy (EarlySendSink).
+        val written = packer.writeWithin(buffer, deadline)
+        if (written == WRITE_EXPIRED) {
+            closeInternal()
+            throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+        }
         // Moved here, by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
         return WriteResult.Wrote.of(written, buffer.remaining())
@@ -302,10 +309,47 @@ open class NWSocketWrapper(
         }
     }
 
+    /**
+     * Returns at once; what is still in flight drains in the background. The socket is closed from here on (reads and writes
+     * fail as closed), the writer takes no more bytes, and the connection is cancelled by the first of: every send in flight
+     * (and the final context sent after them, on plain TCP) answered, the write policy's deadline (a bounded policy only), or
+     * the connection failing, which answers every send too. A cancel drops the sends Network.framework has not written to the
+     * socket, and a write that returned owes its bytes to the peer, so the connection is not cancelled before they are.
+     * The drain holds the connection's release and the send sink, nothing of the caller or of this socket.
+     */
     override suspend fun close() {
         scopedReads.close()
-        closeInternal()
-        packerCell.value?.close(SocketClosedException.General("Socket is closed"))
+        val sending = packerCell.value
+        val held = holding
+        if (sending == null || held !is Holding.Connection || closedLocally) {
+            closeInternal()
+            sending?.writer?.close(SocketClosedException.General("Socket is closed"))
+            return
+        }
+        closedLocally = true
+        connectionReady = false
+        sending.writer.close(SocketClosedException.General("Socket is closed"))
+        drain(held.release, sending.sink, connection, config.tls == null, writePolicy.toDuration())
+    }
+
+    /**
+     * Resets the connection now: `nw_connection_force_cancel` on the connection's queue, which drops what is unsent and ends
+     * a drain that [close] left running (it cancels through the same release). The writer fails what is parked on it.
+     */
+    override fun abort() {
+        scopedReads.close()
+        closedLocally = true
+        connectionReady = false
+        val closed = SocketClosedException.General("Socket is closed")
+        // Before the connection's own failure for the cancel: what is parked on a send fails as closed.
+        packerCell.value?.let {
+            it.sink.end(closed)
+            it.writer.close(closed)
+        }
+        when (val held = holding) {
+            is Holding.Connection -> held.release.abort()
+            Holding.Unset -> Unit
+        }
     }
 
     companion object {
@@ -392,6 +436,32 @@ open class NWSocketWrapper(
 }
 
 /**
+ * Cancels [release]'s connection when every send [sink] has started was answered, or after [bound] when that is finite.
+ * A top-level function: nothing of the closing socket is captured.
+ */
+@OptIn(ExperimentalForeignApi::class)
+private fun drain(
+    release: NwConnectionRelease,
+    sink: EarlySendSink,
+    conn: nw_connection_t,
+    sendFinal: Boolean,
+    bound: Duration,
+) {
+    val sent = sink.whenSent()
+    if (sent.isCompleted) {
+        release.cancel()
+        return
+    }
+    val timer = if (bound.isInfinite()) null else AppleDeadlineTimer.arm(bound.inWholeNanoseconds) { release.cancel() }
+    sent.invokeOnCompletion {
+        timer?.dispose()
+        release.cancel()
+    }
+    // Queued after the sends in flight: its answer is theirs too, and a connection that fails answers it.
+    if (sendFinal && conn != null) nw_helper_send_tcp_final(conn) { _, _, _ -> release.cancel() }
+}
+
+/**
  * Cancels one `nw_connection_t`, once. A started connection holds its descriptor until it is cancelled,
  * so every path that ends the connection (a close, a failed read or write, the owning socket being
  * collected) goes through here.
@@ -402,11 +472,34 @@ internal class NwConnectionRelease(
 ) {
     private val cancelled = AtomicInt(0)
 
+    init {
+        unreleased.addAndGet(1)
+    }
+
     fun cancel() {
         if (!cancelled.compareAndSet(0, 1)) return
+        unreleased.addAndGet(-1)
         val conn = connection ?: return
         nw_helper_cancel(conn)
         nw_helper_force_cancel(conn)
+    }
+
+    private val aborted = AtomicInt(0)
+
+    /**
+     * Resets the connection: `nw_connection_force_cancel` alone, without the graceful cancel [cancel] asks for first, which
+     * would end it with a FIN. Works on a connection [cancel] already began to close, once.
+     */
+    fun abort() {
+        if (!aborted.compareAndSet(0, 1)) return
+        val conn = connection ?: return
+        if (cancelled.compareAndSet(0, 1)) unreleased.addAndGet(-1)
+        nw_helper_force_cancel(conn)
+    }
+
+    internal companion object {
+        /** Connections wrapped and not yet cancelled, for the leak test. */
+        val unreleased = AtomicInt(0)
     }
 }
 

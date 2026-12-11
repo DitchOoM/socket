@@ -114,6 +114,7 @@ open class com.ditchoom.tcp/NWSocketWrapper : com.ditchoom.tcp/ClientSocket { //
     open val writePolicy // com.ditchoom.tcp/NWSocketWrapper.writePolicy|{}writePolicy[0]
         open fun <get-writePolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.tcp/NWSocketWrapper.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 
+    open fun abort() // com.ditchoom.tcp/NWSocketWrapper.abort|abort(){}[0]
     open suspend fun close() // com.ditchoom.tcp/NWSocketWrapper.close|close(){}[0]
     open suspend fun localPort(): kotlin/Int // com.ditchoom.tcp/NWSocketWrapper.localPort|localPort(){}[0]
     open suspend fun remotePort(): kotlin/Int // com.ditchoom.tcp/NWSocketWrapper.remotePort|remotePort(){}[0]
@@ -270,6 +271,7 @@ open class com.ditchoom.tcp/NodeSocket : com.ditchoom.tcp/ClientSocket { // com.
         open fun <get-writePolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.tcp/NodeSocket.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 
     final fun cleanSocket(com.ditchoom.tcp/Socket) // com.ditchoom.tcp/NodeSocket.cleanSocket|cleanSocket(com.ditchoom.tcp.Socket){}[0]
+    open fun abort() // com.ditchoom.tcp/NodeSocket.abort|abort(){}[0]
     open suspend fun close() // com.ditchoom.tcp/NodeSocket.close|close(){}[0]
     open suspend fun localPort(): kotlin/Int // com.ditchoom.tcp/NodeSocket.localPort|localPort(){}[0]
     open suspend fun remotePort(): kotlin/Int // com.ditchoom.tcp/NodeSocket.remotePort|remotePort(){}[0]
