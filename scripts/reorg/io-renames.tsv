@@ -1,0 +1,11 @@
+# type	old	new   (rename-types.py: whole-word, every tracked text file but the recorded evidence)
+# The decided F1 renames, 2026-12-11: bare = contract, suffix = engine. ChunkedReads/ChunkedSends is scoped to the
+# files that mean the CLASS (io-layer.py prep), because the sansio interfaces LinkReads/LinkWrites keep their names.
+type	PumpLink	ByteLink
+type	PumpLane	DriverLane
+type	PumpBounds	DriveBounds
+type	Pump	Driver
+type	pumpSession	drive
+type	PumpLaneCreditTests	DriverLaneCreditTests
+type	PumpLaneSpinTests	DriverLaneSpinTests
+type	PumpLaneAllocationTest	DriverLaneAllocationTest
