@@ -10,16 +10,16 @@ plugins {
 
 // The quiche libraries com.ditchoom:quic loads on a JVM, one artifact per host, so an app ships the hosts it runs
 // on. Each jar holds META-INF/native/<host>/, where HostNatives (quic) looks; `quic-quiche-natives-all` depends on
-// every one. Nothing here compiles: the libraries are the ones :quic, or CI's native jobs, put in
-// quic/libs/quiche/<host>/lib. A host's artifact publishes only from a machine that has its libraries: in CI the
+// every one. Nothing here compiles: the libraries are the ones :quic-quiche, or CI's native jobs, put in
+// quic-quiche/libs/quiche/<host>/lib. A host's artifact publishes only from a machine that has its libraries: in CI the
 // macOS ones from the Apple publish job, the rest from the Linux one; validate-artifacts.yaml fails a release that lacks
 // one (.github/scripts/verify-quiche-jvm-natives.sh).
 
 repositories { mavenCentral() }
 
-evaluationDependsOn(":quic")
+evaluationDependsOn(":quic-quiche")
 
-val quic = project(":quic")
+val quic = project(":quic-quiche")
 val hosts = listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64", "windows-x64")
 val thisHost =
     (if (System.getProperty("os.name").startsWith("Mac")) "macos" else "linux") +

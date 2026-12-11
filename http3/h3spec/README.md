@@ -29,7 +29,7 @@ native lib onto the classpath, exactly like `:http3:jvmTest`). Env knobs: `H3SPE
 ## Run locally
 
 ```bash
-# Needs Docker + a built :quic quiche native on this host.
+# Needs Docker + a built :quic-quiche quiche native on this host.
 http3/h3spec/run-h3spec.sh
 # custom port / extra h3spec flags:
 H3SPEC_PORT=4567 H3SPEC_ARGS='-d' http3/h3spec/run-h3spec.sh

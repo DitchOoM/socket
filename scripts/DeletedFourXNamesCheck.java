@@ -107,32 +107,32 @@ public class DeletedFourXNamesCheck {
 
     static void selftest() throws IOException {
         Path root = Files.createTempDirectory("deleted-four-x-names");
-        write(root, "quic/src/commonMain/kotlin/Api.kt", "package p\n/** A QuicConnection. */\ninterface QuicConnection\n");
-        write(root, "quic/api/jvm/quic.api", "public abstract interface class com/ditchoom/quic/QuicConnection {\n}\n");
-        write(root, "quic/src/commonTest/kotlin/T.kt", "val x = QuicScope\n");
+        write(root, "quic-quiche/src/commonMain/kotlin/Api.kt", "package p\n/** A QuicConnection. */\ninterface QuicConnection\n");
+        write(root, "quic-quiche/api/jvm/quic.api", "public abstract interface class com/ditchoom/quic/QuicConnection {\n}\n");
+        write(root, "quic-quiche/src/commonTest/kotlin/T.kt", "val x = QuicScope\n");
         expect(root, 0, "a clean tree passes, and a test source set is not scanned");
 
-        write(root, "quic/src/commonMain/kotlin/Code.kt", "package p\nval x: QuicScope? = null\n");
+        write(root, "quic-quiche/src/commonMain/kotlin/Code.kt", "package p\nval x: QuicScope? = null\n");
         expect(root, 1, "a deleted type in code fails");
-        write(root, "quic/src/commonMain/kotlin/Code.kt", "package p\n/** Use [QuicByteStreamMux] here. */\nval x = 1\n");
+        write(root, "quic-quiche/src/commonMain/kotlin/Code.kt", "package p\n/** Use [QuicByteStreamMux] here. */\nval x = 1\n");
         expect(root, 1, "a deleted type in a KDoc fails");
-        write(root, "quic/src/commonMain/kotlin/Code.kt", "package p\nval x = \"withQuicConnection\"\n");
+        write(root, "quic-quiche/src/commonMain/kotlin/Code.kt", "package p\nval x = \"withQuicConnection\"\n");
         expect(root, 1, "a deleted entry point in a string fails");
-        write(root, "quic/src/commonMain/kotlin/Code.kt", "package p\nclass QuicScopeLike\nval QuicServers = 1\n");
+        write(root, "quic-quiche/src/commonMain/kotlin/Code.kt", "package p\nclass QuicScopeLike\nval QuicServers = 1\n");
         expect(root, 0, "a longer identifier is not the deleted name");
-        Files.delete(root.resolve("quic/src/commonMain/kotlin/Code.kt"));
+        Files.delete(root.resolve("quic-quiche/src/commonMain/kotlin/Code.kt"));
 
-        write(root, "quic/src/jvmMain/kotlin/Other.kt", "package p\nval e = UnsupportedQuicEngine\n");
+        write(root, "quic-quiche/src/jvmMain/kotlin/Other.kt", "package p\nval e = UnsupportedQuicEngine\n");
         expect(root, 1, "any *Main source set is scanned");
-        Files.delete(root.resolve("quic/src/jvmMain/kotlin/Other.kt"));
+        Files.delete(root.resolve("quic-quiche/src/jvmMain/kotlin/Other.kt"));
 
         write(root, "src/commonMain/kotlin/Root.kt", "package p\n// MigrationResult\n");
         expect(root, 1, "the root project is scanned");
         Files.delete(root.resolve("src/commonMain/kotlin/Root.kt"));
 
-        write(root, "quic/api/jvm/quic.api", "public final class com/ditchoom/quic/quiche/QuicPathState {\n}\n");
+        write(root, "quic-quiche/api/jvm/quic.api", "public final class com/ditchoom/quic/quiche/QuicPathState {\n}\n");
         expect(root, 1, "an ABI dump naming a deleted type fails");
-        write(root, "quic/api/jvm/quic.api", "public abstract interface class com/ditchoom/quic/QuicConnection {\n}\n");
+        write(root, "quic-quiche/api/jvm/quic.api", "public abstract interface class com/ditchoom/quic/QuicConnection {\n}\n");
         expect(root, 0, "the fixed dump passes");
 
         Path empty = Files.createTempDirectory("deleted-four-x-names-empty");

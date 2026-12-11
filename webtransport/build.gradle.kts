@@ -110,7 +110,7 @@ kotlin {
 
     if (appleTargets) {
         // Apple QUIC is quiche, provided transitively via :http3 →
-        // :quic, whose Quiche cinterop klib EMBEDS libquiche.a and carries the Apple
+        // :quic-quiche, whose Quiche cinterop klib EMBEDS libquiche.a and carries the Apple
         // frameworks in its manifest linkerOpts, so the WebTransport conformance test.kexe links quiche +
         // frameworks straight from that klib. tvOS/watchOS have no quiche target.
         macosArm64()
@@ -125,7 +125,7 @@ kotlin {
     if (linuxTargets) {
         // The linuxX64Test binary stands up a real QUIC server + client (via :testsuite's
         // WebTransportTestSuite → withHttp3Server / connectMultiplexed), which calls into quiche, now
-        // linked from the :quic Quiche klib's embedded libquiche.a (Gap A) — the old
+        // linked from the :quic-quiche Quiche klib's embedded libquiche.a (Gap A) — the old
         // repo-absolute whole-archive here is redundant and removed. BoringSSL is contributed
         // transitively by the base :socket: cinterop's staticLibraries, as before.
         linuxX64()
@@ -136,7 +136,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             // The neutral API speaks only buffer types (the Phase-3a byte trichotomy) + coroutines.
-            // No :http3 / :quic here — those would leak QUIC onto the browser classpath.
+            // No :http3 / :quic-quiche here — those would leak QUIC onto the browser classpath.
             api(libs.buffer)
             // socket-core (Transport SPI + SocketException hierarchy) — NOT the QUIC stack. Needed so
             // WebTransportTransport can implement the transport-agnostic Transport interface and map its
@@ -241,12 +241,12 @@ android {
 
 // The WebTransport conformance suite (:testsuite's WebTransportTestSuite) stands up a real
 // QUIC server + client, which on JDK 21+ loads quiche via FFM as a classloader resource under
-// META-INF/native/<platform>/. :quic stages those natives onto its OWN jvmTest classpath
+// META-INF/native/<platform>/. :quic-quiche stages those natives onto its OWN jvmTest classpath
 // but doesn't export them to dependents (they're not in the base jvmJar), so reuse the same staged dir
 // here and depend on its staging task — exactly as :http3 does for its loopback/interop tests.
 // Without it the tests fail with "no native lib could be loaded" instead of running.
 afterEvaluate {
-    val quicProject = project(":quic")
+    val quicProject = project(":quic-quiche")
     val stagedNatives = quicProject.layout.buildDirectory.dir("generated-native-resources/jvmMain")
     tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
         dependsOn(quicProject.tasks.named("stageQuicheNativeResources"))

@@ -264,7 +264,7 @@ services:
     restart: unless-stopped
 
   # L7 — QUIC echo server. JVM-based, wraps QuicEchoTestServer from
-  # quic test sources (built by :quic:quicEchoJar, which is
+  # quic test sources (built by :quic-quiche:quicEchoJar, which is
   # a dependsOn of harnessUp). UDP only; replaces cloudflare-quic.com in
   # QuicIntegrationTests via QuicHarnessIntegrationTests.
   #

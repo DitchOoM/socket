@@ -88,7 +88,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Build the benchmark jar
-        run: ./gradlew :quic:quicEchoJar -PlinuxTargets=false --no-configuration-cache
+        run: ./gradlew :quic-quiche:quicEchoJar -PlinuxTargets=false --no-configuration-cache
 
       - name: Run on clean loopback
         env:
@@ -221,7 +221,7 @@ jobs:
           fi
           echo "has-bench=true" >> "$GITHUB_OUTPUT"
           mkdir -p "$RUNNER_TEMP/base/quic/libs"
-          cp -a quic/libs/quiche "$RUNNER_TEMP/base/quic/libs/"
+          cp -a quic-quiche/libs/quiche "$RUNNER_TEMP/base/quic/libs/"
           find "$RUNNER_TEMP/base/quic/libs/quiche" -name '.*built-*' -exec touch {} +
 
       # Base, head, base, head: interleaved per backend so a neighbour that slows the runner for a few

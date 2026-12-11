@@ -56,7 +56,7 @@ kotlin {
     }
 
     // Apple targets only build on macOS; the Linux-native target only on Linux — the same host
-    // gating :quic / :http3 use, so the consumer's target set matches what each host
+    // gating :quic-quiche / :http3 use, so the consumer's target set matches what each host
     // actually published.
     if (isMacOS) {
         macosArm64()

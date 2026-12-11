@@ -27,9 +27,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 DEFAULT_KOTLIN = os.path.join(
-    ROOT, "quic/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt"
+    ROOT, "quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt"
 )
-DEFAULT_C = os.path.join(ROOT, "quic/src/jni/quiche_jni.c")
+DEFAULT_C = os.path.join(ROOT, "quic-quiche/src/jni/quiche_jni.c")
 
 JNI_TYPES = {
     "Long": "jlong",

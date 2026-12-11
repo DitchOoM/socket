@@ -4,7 +4,7 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
-import com.ditchoom.quic.peerCertificates
+import com.ditchoom.quic.quiche.peerCertificates
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.testsuite.mainthread.QuicFixtures.echoRoundTrip
 import com.ditchoom.testsuite.mainthread.QuicFixtures.serveEcho

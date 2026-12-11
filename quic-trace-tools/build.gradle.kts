@@ -16,7 +16,7 @@ plugins {
 // R8/asm MUST NOT land on the Gradle plugin/buildSrc classpath — AGP already bundles its own R8
 // there and the two would collide. Isolating the dep in this module's runtime classpath keeps it
 // clear of the plugin classpath while still letting us reuse the typed `TraceEvent` model from
-// :quic (so deobfuscation rewrites the State.name / Error.type tokens on the typed event,
+// :quic-quiche (so deobfuscation rewrites the State.name / Error.type tokens on the typed event,
 // not by blind string surgery).
 //
 // What it covers: any trace whose class-name tokens were obfuscated by ProGuard/R8 — an Android/ART
@@ -46,10 +46,10 @@ tasks.withType<JavaCompile>().configureEach { options.release.set(21) }
 
 dependencies {
     // `api`: TraceDeobfuscator's surface exposes TraceEvent (now in the neutral :trace),
-    // so consumers need it transitively. :quic stays for the QUIC-side capture symbols the
+    // so consumers need it transitively. :quic-quiche stays for the QUIC-side capture symbols the
     // retrace tooling references in prose/tests.
     api(project(":trace"))
-    api(project(":quic"))
+    api(project(":quic-quiche"))
     // `implementation`: R8 is fully encapsulated in R8ClassResolver (never in a public signature).
     // It is still runtime-transitive, so a consumer must add `google()` to resolve it.
     implementation(libs.r8)

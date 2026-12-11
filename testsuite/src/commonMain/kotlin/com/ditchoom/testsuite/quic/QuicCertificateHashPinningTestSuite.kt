@@ -12,7 +12,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServerCertificateConstraintSupport
 import com.ditchoom.quic.connect
-import com.ditchoom.quic.peerCertificates
+import com.ditchoom.quic.quiche.peerCertificates
 import com.ditchoom.quic.serverCertificateConstraintSupport
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.quic.trust.PeerCertificate

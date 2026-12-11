@@ -77,7 +77,7 @@ pluginManagement {
 
 rootProject.name = "socket"
 include(":network-monitor")
-include(":quic")
+include(":quic-quiche")
 for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64", "windows-x64", "all")) {
     include(":quic-quiche-natives:$host")
 }

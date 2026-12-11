@@ -35,7 +35,7 @@ repositories {
 // Deliberately liburing-ONLY on Linux and Network.framework-ONLY on Apple: UDP has no TLS, so unlike
 // root :socket's LinuxSockets.def (which bundles BoringSSL for K/N TLS) the UDP datapath needs neither
 // OpenSSL nor BoringSSL. We reuse root :socket's already-built liburing static lib (the `.a` is
-// TLS-free — exactly how :quic gets io_uring transitively) instead of duplicating the
+// TLS-free — exactly how :quic-quiche gets io_uring transitively) instead of duplicating the
 // download/build machinery.
 
 // Configure the Linux io_uring cinterop (liburing static lib + POSIX socket/cmsg C shims, NO OpenSSL).
@@ -127,7 +127,7 @@ fun Sync.ioUringCopy(
     filter { line ->
         line
             .replace("com.ditchoom.tcp.uring", "com.ditchoom.udp")
-            // Public, so :quic's Linux test relays (IoUringUdpChannel) submit on the engine this module ships.
+            // Public, so :quic-quiche's Linux test relays (IoUringUdpChannel) submit on the engine this module ships.
             .replace("internal object IoUringManager", "object IoUringManager")
     }
 }
@@ -135,7 +135,7 @@ val generateIoUring by tasks.registering(Sync::class) {
     ioUringCopy("src/linuxIoUringShared", "generated/ioUring/kotlin")
     val manager = destinationDir.resolve("IoUringManager.kt")
     doLast {
-        check("\nobject IoUringManager {" in manager.readText()) { "IoUringManager was not made public for :quic's tests" }
+        check("\nobject IoUringManager {" in manager.readText()) { "IoUringManager was not made public for :quic-quiche's tests" }
     }
 }
 val generateIoUringTest by tasks.registering(Sync::class) {
@@ -172,7 +172,7 @@ kotlin {
     }
 
     // No raw UDP here (UdpSocket throws, as in a JS browser): the target exists for the datagram types, which
-    // :quic's common API names on every target it has.
+    // :quic-quiche's common API names on every target it has.
     wasmJs {
         nodejs {
             testTask {

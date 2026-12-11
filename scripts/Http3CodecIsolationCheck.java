@@ -20,7 +20,7 @@ import java.util.stream.Stream;
  * HTTP/3's frames and field sections are in :http3, which cannot name QUIC: its module does not depend on it. What is
  * left here are the files in [CODEC_FILES], the WebTransport wire and QPACK's coroutine drivers, written for any
  * transport. One of them may not mention package `com.ditchoom.quic.quiche` (an import or a qualified name), nor any
- * public top-level type declared under that package in :quic, nor any non-private top-level type of a binding
+ * public top-level type declared under that package in :quic-quiche, nor any non-private top-level type of a binding
  * file (a main-source file not listed): it would drag the transport in with it. A listed file that does not exist is a
  * failure: the scan must not shrink unnoticed.
  */
@@ -188,7 +188,7 @@ public class Http3CodecIsolationCheck {
 
     static void selftest() throws IOException {
         Path root = Files.createTempDirectory("http3-codec-isolation");
-        write(root, "quic/src/commonMain/kotlin/com/ditchoom/quic/quiche/Ids.kt",
+        write(root, "quic-quiche/src/commonMain/kotlin/com/ditchoom/quic/quiche/Ids.kt",
             "package com.ditchoom.quic.quiche\nvalue class QuicStreamId(val id: Long)\ninternal class HiddenQuic\n");
         write(root, H3 + "Frame.kt", BP + "// QuicStreamId in a comment\nval s = \"QuicStreamId\"\nclass Mine { val h = HiddenQuic }\n");
         write(root, H3 + "Conn.kt", BP + "import com.ditchoom.quic.QuicStreamId\nval x = QuicStreamId(1)\nclass Connection\n");

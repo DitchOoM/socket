@@ -4,7 +4,7 @@
 #
 #   scripts/native-bench/apply-harness.sh <target worktree>
 #
-# The harness is copied from the checkout this script lives in. It uses only the public API of :tcp and :quic, which has been
+# The harness is copied from the checkout this script lives in. It uses only the public API of :tcp and :quic-quiche, which has been
 # stable across the alpha06 commits; a commit that changes it needs the harness adapted here first.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../.." && pwd)"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The race-free first use of a winpthreads rwlock (quic/src/jni/qj_win_rwlock.c), proven on Windows.
+# The race-free first use of a winpthreads rwlock (quic-quiche/src/jni/qj_win_rwlock.c), proven on Windows.
 #
 #   win-rwlock-selftest.sh flags          the linker flags quiche_jni.dll is linked with to route every rwlock
 #                                         call through qj_win_rwlock.c (build-linux.yaml uses these)

@@ -8,7 +8,7 @@
 //
 // -PbenchMinify=false turns R8 off, for the with/without comparison. -PbenchDefaultProguardFile=false drops
 // AGP's proguard-android-optimize.txt, leaving only the libraries' consumer rules: the configuration
-// that proves :quic's consumer-rules.pro keeps JNI working on its own, for an app that
+// that proves :quic-quiche's consumer-rules.pro keeps JNI working on its own, for an app that
 // does not use AGP's default file.
 //
 // On an emulator, Microbenchmark refuses to report unless told to: CI passes
@@ -33,9 +33,9 @@ val minify = providers.gradleProperty("benchMinify").map(String::toBooleanStrict
 val defaultProguardFile = providers.gradleProperty("benchDefaultProguardFile").map(String::toBooleanStrict).getOrElse(true)
 val androidxBenchmarkVersion = providers.gradleProperty("androidxBenchmarkVersion").get()
 
-// Copies the committed test certificate pair (quic/testcerts, valid to 2047) into a
+// Copies the committed test certificate pair (quic-quiche/testcerts, valid to 2047) into a
 // generated resource dir as certs/cert.crt and certs/cert.key, which the code reads as Java resources.
-// Not :quic's androidInstrumentedTest resources: that dir also receives certs its own
+// Not :quic-quiche's androidInstrumentedTest resources: that dir also receives certs its own
 // tasks generate, which this module must neither depend on nor race.
 abstract class CopyBenchmarkCerts : DefaultTask() {
     @get:InputFiles
@@ -54,7 +54,7 @@ abstract class CopyBenchmarkCerts : DefaultTask() {
     }
 }
 
-val testCerts = rootProject.files("quic/testcerts/cert.crt", "quic/testcerts/cert.key")
+val testCerts = rootProject.files("quic-quiche/testcerts/cert.crt", "quic-quiche/testcerts/cert.key")
 
 // Out of the repo-wide `connectedAndroidTest` / `connectedCheck`: android_integration.yaml's emulator
 // lane runs those aggregates across every project, and benchmarks are not instrumented tests. They run
@@ -86,7 +86,7 @@ android {
             (this as com.android.build.api.dsl.LibraryBuildType).androidTest.enableMinification = minify
             // The test APK is the app here: it holds the library code, the dependencies and the
             // benchmarks, and these are the rules R8 shrinks it with, on top of every dependency's
-            // consumer rules (:quic's consumer-rules.pro among them).
+            // consumer rules (:quic-quiche's consumer-rules.pro among them).
             val rules =
                 listOfNotNull(
                     getDefaultProguardFile("proguard-android-optimize.txt").takeIf { defaultProguardFile },
@@ -130,7 +130,7 @@ dependencies {
     if (benchLibVersion.isPresent) {
         androidTestImplementation("com.ditchoom:quic:${benchLibVersion.get()}")
     } else {
-        androidTestImplementation(project(":quic"))
+        androidTestImplementation(project(":quic-quiche"))
         // The TCP loopback and client-comparison benchmarks; a release before the split carries TCP in its root artifact.
         androidTestImplementation(project(":tcp"))
     }

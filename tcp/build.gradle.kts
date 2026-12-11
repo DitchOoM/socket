@@ -155,7 +155,7 @@ linkerOpts.linux = -lpthread -ldl --unresolved-symbols=ignore-in-object-files"""
 // The io_uring engine: one source, src/linuxIoUringShared (tests: src/linuxIoUringSharedTest), also
 // compiled by :udp. Each module takes its own copy in its own package, because two klibs
 // declaring the same internal name cannot link into one binary. The package rewrite also selects the
-// module's own cinterop. This module's IoUringManager is public: :quic submits through it.
+// module's own cinterop. This module's IoUringManager is public: :quic-quiche submits through it.
 fun Sync.ioUringCopy(
     source: String,
     target: String,
@@ -173,7 +173,7 @@ val generateIoUring by tasks.registering(Sync::class) {
     ioUringCopy("src/linuxIoUringShared", "generated/ioUring/kotlin")
     val manager = destinationDir.resolve("IoUringManager.kt")
     doLast {
-        check("\nobject IoUringManager {" in manager.readText()) { "IoUringManager was not made public for :quic's tests" }
+        check("\nobject IoUringManager {" in manager.readText()) { "IoUringManager was not made public for :quic-quiche's tests" }
     }
 }
 val generateIoUringTest by tasks.registering(Sync::class) {
@@ -709,7 +709,7 @@ kotlin.sourceSets.named("commonTest") {
                 .get()
         },
     )
-    // The random model of the byte verbs (TextCodec, bytesOf), which :socket's and :quic's tests run too.
+    // The random model of the byte verbs (TextCodec, bytesOf), which :socket's and :quic-quiche's tests run too.
     kotlin.srcDir(rootProject.layout.projectDirectory.dir("src/scopedIoModel/kotlin"))
 }
 tasks.withType<org.gradle.api.tasks.testing.AbstractTestTask>().configureEach {

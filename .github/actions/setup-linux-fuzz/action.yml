@@ -13,7 +13,7 @@ description: >-
 
   ⚠️ This composite writes exactly ONE cache — `cargo-fuzz-bin-<os>-v1` — and restores everything
   else read-only. It used to use read-write `actions/cache` on keys `natives` owns, with a DIFFERENT
-  version token and a hashFiles set missing quic/build.gradle.kts (the file whose
+  version token and a hashFiles set missing quic-quiche/build.gradle.kts (the file whose
   SHA-256 is quichePatchDigest). The result was not "cache misses": it was a self-sustaining orphan
   cache lineage (quiche-linux-x64-v7-*, quiche-cargo-target-v2-*) that these lanes wrote and read
   back, i.e. they fuzzed a libquiche nobody else in the run shipped. See #338.
@@ -67,8 +67,8 @@ runs:
     # build-linux.yaml's `natives` job; restore-only for the same single-writer reason.
     #
     # The quiche LIBRARY caches that used to sit here are deliberately gone, not merely repointed:
-    # these lanes never read quic/libs/quiche or quic/build/quiche —
-    # cargo-fuzz builds its instrumented quiche under quic/fuzz/native/target. The
+    # these lanes never read quic-quiche/libs/quiche or quic-quiche/build/quiche —
+    # cargo-fuzz builds its instrumented quiche under quic-quiche/fuzz/native/target. The
     # boringssl-linux-{x64,arm64}-v4 steps went with them: no such entry has existed in the repo's
     # cache for as long as it has been measured, and the jobs logged "Path Validation Error … do(es)
     # not exist" for them at post-job.
