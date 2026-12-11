@@ -95,7 +95,7 @@ class CoreEntryTests {
     fun aDeadFirstCandidateCostsOneAttemptAndTheLiveOneWins() =
         recordedBlocking {
             serving(serverOptions) { listener ->
-                val dead = QuicEndpoint(ResolvedAddress("2001:db8::1", IpFamily.V6), listener.port)
+                val dead = QuicCandidate(ResolvedAddress("2001:db8::1", IpFamily.V6), listener.port)
                 val live = local(listener.port)
                 val started = TimeSource.Monotonic.markNow()
                 val connected =
@@ -404,7 +404,7 @@ class CoreEntryTests {
                 serveQuicOnCore(0, "::", platformTlsConfig(), serverOptions) { listener ->
                     val serving = launch { listener.serve { handleStreams(::echo) } }
                     for (address in listOf(ResolvedAddress(LOOPBACK, IpFamily.V4), ResolvedAddress("::1", IpFamily.V6))) {
-                        val endpoint = QuicEndpoint(address, listener.port)
+                        val endpoint = QuicCandidate(address, listener.port)
                         val client =
                             connectQuicOnCore(
                                 QuicPeer.Candidates(listOf(endpoint), "localhost"),
@@ -449,7 +449,7 @@ class CoreEntryTests {
     ): QuicConnect<QuicConnection> =
         connectQuicOnCore(QuicPeer.Candidates(listOf(local(port)), "localhost"), options, TransportConfig.Default, WAIT)
 
-    private fun local(port: Int) = QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)
+    private fun local(port: Int) = QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)
 
     private fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
 

@@ -77,7 +77,7 @@ class CoreRefusedServerTicketTests {
                             },
                         ),
                 )
-            val peer = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
+            val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
             return connectQuicOnCore(peer, options, TransportConfig.Default, WAIT) { }
         } finally {
             serving.cancel()

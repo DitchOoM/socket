@@ -116,7 +116,7 @@ class CoreRaceLoserFdLeakTests {
         FirstFlightGate(serverPorts).use { gate ->
             val peer =
                 QuicPeer.Candidates(
-                    gate.ports.map { QuicEndpoint(ResolvedAddress("127.0.0.1", IpFamily.V4), it) },
+                    gate.ports.map { QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), it) },
                     serverName = "localhost",
                 )
             val transport = TransportConfig.Default.withConnectPacing(ConnectPacing.Simultaneous)

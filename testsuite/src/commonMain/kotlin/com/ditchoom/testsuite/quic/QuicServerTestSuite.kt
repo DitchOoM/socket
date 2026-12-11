@@ -367,7 +367,7 @@ abstract class QuicServerTestSuite {
                         // 127.0.0.1 rather than "localhost": the shared adapter matches each datagram's source against
                         // the peer, and a name that resolved to ::1 while the server bound 127.0.0.1 would look like a
                         // hang rather than a mismatch.
-                        val peer = QuicEndpoint(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port)
+                        val peer = QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port)
                         val connection =
                             QuicConnection
                                 .connect(Quiche, mux.quic, peer, "localhost", Alpn("client-shared"), options, 10.seconds)
@@ -458,7 +458,7 @@ abstract class QuicServerTestSuite {
                             val socket = SourceRecordingChannel(UdpSocket.bind(localHost = client))
                             try {
                                 val family = if (':' in dialled) IpFamily.V6 else IpFamily.V4
-                                val peer = QuicEndpoint(ResolvedAddress(dialled, family), listener.port)
+                                val peer = QuicCandidate(ResolvedAddress(dialled, family), listener.port)
                                 val connection =
                                     QuicConnection
                                         .connect(

@@ -82,7 +82,7 @@ class CoreLentReleaseTests {
         channel: AddressedDatagramChannel,
         port: Int,
     ): QuicConnection {
-        val at = QuicEndpoint(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), port)
+        val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), port)
         return assertIs<QuicConnect.Connected<QuicConnection>>(
             connectQuicOnCore(channel, at, "localhost", coreTestOptions, LENT_WAIT),
         ).value

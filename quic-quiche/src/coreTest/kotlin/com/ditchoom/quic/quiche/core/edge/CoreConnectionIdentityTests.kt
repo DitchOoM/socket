@@ -57,7 +57,7 @@ class CoreConnectionIdentityTests {
         }
 
     private suspend fun connect(port: Int): QuicConnection {
-        val peer = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
+        val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
         return assertIs<QuicConnect.Connected<QuicConnection>>(connectQuicOnCore(peer, options, TransportConfig.Default, WAIT)).value
     }
 

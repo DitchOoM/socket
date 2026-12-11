@@ -300,7 +300,7 @@ private suspend fun singleCandidate(url: InteropUrl): QuicPeer.Candidates {
             is Resolution.NoAddress -> throw IllegalStateException("${url.host} has no address")
             is Resolution.Failed -> throw IllegalStateException("${url.host} did not resolve: ${resolution.why}")
         }
-    return QuicPeer.Candidates(listOf(QuicEndpoint(address, url.port)), serverName = url.host)
+    return QuicPeer.Candidates(listOf(QuicCandidate(address, url.port)), serverName = url.host)
 }
 
 /**

@@ -103,7 +103,7 @@ internal suspend fun <R> serveQuic(
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun connectQuic(
     channel: AddressedDatagramChannel,
-    peer: QuicEndpoint,
+    peer: QuicCandidate,
     serverName: String,
     options: QuicOptions,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,

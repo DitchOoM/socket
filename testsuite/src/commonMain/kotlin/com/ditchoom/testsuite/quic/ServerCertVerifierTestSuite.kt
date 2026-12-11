@@ -62,7 +62,7 @@ abstract class ServerCertVerifierTestSuite {
 
     /** One connect to [endpoint] with no bound but [timeout]: the stack's own, not a runner's. */
     protected open suspend fun connectOneCandidate(
-        endpoint: QuicEndpoint,
+        endpoint: QuicCandidate,
         serverName: String,
         options: QuicOptions,
         transport: TransportConfig,
@@ -230,7 +230,7 @@ abstract class ServerCertVerifierTestSuite {
                         val outcome =
                             withTimeoutOrNull(budget + 10.seconds.scaled) {
                                 connectOneCandidate(
-                                    QuicEndpoint(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port),
+                                    QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port),
                                     "127.0.0.1",
                                     silent,
                                     TransportConfig.Default,

@@ -73,7 +73,7 @@ class FakeNetworkQuicTests {
             )
         val listener = served.value
         val handlers = backgroundScope.launch { listener.serve { handleStreams(::sharedPortEcho) } }
-        val at = QuicEndpoint(ResolvedAddress(net.addressOf("chat.test"), IpFamily.V4), SERVER_PORT)
+        val at = QuicCandidate(ResolvedAddress(net.addressOf("chat.test"), IpFamily.V4), SERVER_PORT)
         val connection =
             connectQuicOnCore(FakeDatagramChannel.over(net, clientPort), at, "localhost", options, 30.seconds)
                 .getOrElse { throw AssertionError("not connected across the fake network: $it") }

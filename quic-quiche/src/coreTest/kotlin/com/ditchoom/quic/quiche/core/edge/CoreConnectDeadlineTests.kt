@@ -66,7 +66,7 @@ class CoreConnectDeadlineTests {
             assertTrue(took < TIMEOUT + SLACK, "the connect ended within its $TIMEOUT: it took $took")
         }
 
-    private fun peerAt(port: Int) = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
+    private fun peerAt(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

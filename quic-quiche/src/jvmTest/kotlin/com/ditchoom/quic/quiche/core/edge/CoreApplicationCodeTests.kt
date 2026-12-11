@@ -106,7 +106,7 @@ class CoreApplicationCodeTests {
                             }
                         val peer =
                             QuicPeer.Candidates(
-                                listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)),
+                                listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)),
                                 "localhost",
                             )
                         val connected = connectQuicOnCore(peer, options, TransportConfig.Default, WAIT)

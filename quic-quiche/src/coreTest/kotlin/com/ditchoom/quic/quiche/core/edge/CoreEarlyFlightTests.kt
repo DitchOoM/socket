@@ -92,7 +92,7 @@ class CoreEarlyFlightTests {
                     }
                 }
             try {
-                val peer = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
+                val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
                 val cache = FirstTicket()
                 connectQuicOnCore(peer, options.copy(sessionStore = QuicSessionStore.Supplied(cache)), TransportConfig.Default, WAIT) {
                     withTimeout(WAIT) { cache.issued.await() }

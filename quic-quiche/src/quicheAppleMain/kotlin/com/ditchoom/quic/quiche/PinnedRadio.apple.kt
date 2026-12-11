@@ -36,7 +36,7 @@ internal fun pinnedTo(radio: NetworkKind.Radio): ConnectedUdpOpener {
  * so it decides the [ConnectionFailureReason]: no route and a user's denial are not a refusal.
  */
 internal fun connectFailure(
-    endpoint: QuicEndpoint,
+    endpoint: QuicCandidate,
     refusal: UdpConnectException,
 ): SocketConnectionException =
     when (val error = refusal.error) {

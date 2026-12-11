@@ -85,16 +85,16 @@ class QuicConnectRaceTests {
     private fun v6(
         n: Int,
         port: Int = 443,
-    ) = QuicEndpoint(ResolvedAddress("2001:db8::$n", IpFamily.V6), port)
+    ) = QuicCandidate(ResolvedAddress("2001:db8::$n", IpFamily.V6), port)
 
     private fun v4(
         n: Int,
         port: Int = 443,
-    ) = QuicEndpoint(ResolvedAddress("192.0.2.$n", IpFamily.V4), port)
+    ) = QuicCandidate(ResolvedAddress("192.0.2.$n", IpFamily.V4), port)
 
     /** One connection the scripted engine minted, so the script can tell it was closed. */
     private class Dialled(
-        val endpoint: QuicEndpoint,
+        val endpoint: QuicCandidate,
     ) {
         var closeCalls = 0
             private set
@@ -110,15 +110,15 @@ class QuicConnectRaceTests {
      */
     private class ScriptedEngine(
         private val scope: TestScope,
-        private val answers: Map<QuicEndpoint, Answer>,
+        private val answers: Map<QuicCandidate, Answer>,
     ) {
         val startedAt = ArrayList<Long>()
-        val dialled = ArrayList<QuicEndpoint>()
+        val dialled = ArrayList<QuicCandidate>()
         val identities = ArrayList<String>()
         val minted = ArrayList<Dialled>()
 
         /** Connections the engine minted that nothing has closed — zero except the winner, always. */
-        fun open(): List<QuicEndpoint> = minted.filter { it.closeCalls == 0 }.map { it.endpoint }
+        fun open(): List<QuicCandidate> = minted.filter { it.closeCalls == 0 }.map { it.endpoint }
 
         /** The racer over this engine's single-endpoint connect. */
         suspend fun connectRacing(
@@ -132,7 +132,7 @@ class QuicConnectRaceTests {
             }
 
         private suspend fun connect(
-            endpoint: QuicEndpoint,
+            endpoint: QuicCandidate,
             serverName: String,
             quicOptions: QuicOptions,
         ): Dialled {
@@ -173,7 +173,7 @@ class QuicConnectRaceTests {
     private val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("race")))
 
     private suspend fun TestScope.race(
-        vararg script: Pair<QuicEndpoint, Answer>,
+        vararg script: Pair<QuicCandidate, Answer>,
         pacing: ConnectPacing = ConnectPacing.Staggered.RECOMMENDED,
         serverName: String = "peer.example",
     ): Pair<QuicRacedConnect<Dialled>, ScriptedEngine> {
@@ -425,7 +425,7 @@ class QuicConnectRaceTests {
             val alice = candidatesOf(1)
             val bob = candidatesOf(2)
 
-            fun scriptFor(candidates: List<QuicEndpoint>) =
+            fun scriptFor(candidates: List<QuicCandidate>) =
                 mapOf(
                     candidates[0] to Answer.Silent,
                     candidates[1] to Answer.Fails(45.milliseconds),

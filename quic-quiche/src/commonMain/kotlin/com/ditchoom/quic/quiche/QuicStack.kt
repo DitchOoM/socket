@@ -56,7 +56,7 @@ internal expect suspend fun <R> coreServe(
 @OptIn(ExperimentalDatagramApi::class)
 internal expect suspend fun coreConnectOver(
     channel: AddressedDatagramChannel,
-    peer: QuicEndpoint,
+    peer: QuicCandidate,
     serverName: String,
     options: QuicOptions,
     timeout: Duration,

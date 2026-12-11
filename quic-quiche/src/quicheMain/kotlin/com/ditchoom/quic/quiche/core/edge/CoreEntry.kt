@@ -52,7 +52,7 @@ internal suspend fun connectOnTheCore(
         when (peer) {
             is QuicPeer.Named ->
                 withTimeoutOrNull(deadline.remaining()) {
-                    transport.nameResolution.candidatesFor(peer.hostname).map { QuicEndpoint(it, peer.port) }
+                    transport.nameResolution.candidatesFor(peer.hostname).map { QuicCandidate(it, peer.port) }
                 } ?: return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(QuicPreSendHold.ResolvingName)))
             is QuicPeer.Candidates -> peer.endpoints
         }
@@ -75,7 +75,7 @@ internal suspend fun connectOnTheCore(
 
 /** One core connect to [endpoint], handed out once its handshake completed; a cancelled attempt leaves nothing open. */
 private suspend fun connectOne(
-    endpoint: QuicEndpoint,
+    endpoint: QuicCandidate,
     serverName: String,
     options: QuicOptions,
     api: QuicheApi,
@@ -119,7 +119,7 @@ private suspend fun connectOne(
  */
 internal suspend fun connectOverLent(
     channel: AddressedDatagramChannel,
-    peer: QuicEndpoint,
+    peer: QuicCandidate,
     serverName: String,
     options: QuicOptions,
     deadline: ConnectDeadline,

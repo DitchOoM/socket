@@ -114,8 +114,8 @@ class CorePinnedRadioLifeTests {
                 val peer =
                     QuicPeer.Candidates(
                         listOf(
-                            QuicEndpoint(ResolvedAddress("127.0.0.2", IpFamily.V4), server.port),
-                            QuicEndpoint(ResolvedAddress(RIG_LOOPBACK, IpFamily.V4), server.port),
+                            QuicCandidate(ResolvedAddress("127.0.0.2", IpFamily.V4), server.port),
+                            QuicCandidate(ResolvedAddress(RIG_LOOPBACK, IpFamily.V4), server.port),
                         ),
                         "localhost",
                     )

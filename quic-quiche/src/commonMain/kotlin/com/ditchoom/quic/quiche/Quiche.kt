@@ -60,7 +60,7 @@ object Quiche : QuicEngine {
     @ExperimentalDatagramApi
     suspend fun connectOver(
         channel: AddressedDatagramChannel,
-        peer: QuicEndpoint,
+        peer: QuicCandidate,
         serverName: String,
         options: QuicOptions,
         timeout: Duration,

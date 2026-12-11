@@ -61,7 +61,7 @@ HSPLcom/ditchoom/socket/quic/CommonJvmWithQuicConnectionKt$buildJvmQuicConnectio
 HSPLcom/ditchoom/socket/quic/CommonJvmWithQuicConnectionKt$buildJvmQuicConnection$8;-><init>()V
 HSPLcom/ditchoom/socket/quic/CommonJvmWithQuicConnectionKt$buildJvmQuicConnection$9;-><init>(Ljava/lang/Object;)V
 HSPLcom/ditchoom/socket/quic/CommonJvmWithQuicConnectionKt$buildJvmQuicConnection$opener$1;-><init>(JLkotlinx/coroutines/CompletableJob;Lkotlin/coroutines/Continuation;)V
-HSPLcom/ditchoom/socket/quic/CommonJvmWithQuicConnectionKt;->buildJvmQuicConnection-efNRYWU(Lcom/ditchoom/quic/QuicEndpoint;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/quic/quiche/QuicheApi;Lcom/ditchoom/socket/quic/QuicheDriverTuning;Lcom/ditchoom/socket/quic/QuicClientBinding;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+HSPLcom/ditchoom/socket/quic/CommonJvmWithQuicConnectionKt;->buildJvmQuicConnection-efNRYWU(Lcom/ditchoom/quic/QuicCandidate;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/quic/quiche/QuicheApi;Lcom/ditchoom/socket/quic/QuicheDriverTuning;Lcom/ditchoom/socket/quic/QuicClientBinding;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/CommonJvmWithQuicConnectionKt;->buildJvmQuicConnection_efNRYWU$lambda$3(Lcom/ditchoom/transport/SocketAddress;Lcom/ditchoom/udp/SocketAddressCodec;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/buffer/pool/BufferPool;Lcom/ditchoom/quic/quiche/ConnectedUdpOpener;)Lcom/ditchoom/quic/quiche/UdpSocketChannelFactory;
 HSPLcom/ditchoom/socket/quic/CommonJvmWithQuicServerKt$buildJvmQuicServer$1;-><init>(Lkotlin/coroutines/Continuation;)V
 HSPLcom/ditchoom/socket/quic/CommonJvmWithQuicServerKt;->buildJvmQuicServer$default(Lcom/ditchoom/socket/quic/QuicPortBinding;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/socket/quic/QuicheDriverTuning;Lcom/ditchoom/quic/quiche/QuicheApi;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -362,7 +362,7 @@ HSPLcom/ditchoom/quic/quiche/QlogEnv_commonJvmKt;->qlogDir()Ljava/lang/String;
 HSPLcom/ditchoom/quic/QuicBufferFactoryKt;->network(Lcom/ditchoom/buffer/BufferFactory$Companion;)Lcom/ditchoom/buffer/BufferFactory;
 HSPLcom/ditchoom/quic/QuicBufferFactoryKt;->quicBufferFactory(Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/buffer/BufferFactory;
 HSPLcom/ditchoom/quic/QuicBufferFactoryKt;->requireNativeMemory(Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/BufferFactory;
-HSPLcom/ditchoom/quic/QuicCandidateRace$Unopposed;-><init>(Lcom/ditchoom/quic/QuicEndpoint;)V
+HSPLcom/ditchoom/quic/QuicCandidateRace$Unopposed;-><init>(Lcom/ditchoom/quic/QuicCandidate;)V
 HSPLcom/ditchoom/socket/quic/QuicClientBinding$OwnSocket;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/QuicClientBinding$OwnSocket;-><init>()V
 HSPLcom/ditchoom/socket/quic/QuicClientBinding$OwnSocket;->equals(Ljava/lang/Object;)Z
@@ -407,11 +407,11 @@ HSPLcom/ditchoom/socket/quic/QuicConnectionLifetimeKt;->runUntilClosed-dWUq8MI(L
 HSPLcom/ditchoom/quic/quiche/QuicEarlyDataReason;-><clinit>()V
 HSPLcom/ditchoom/quic/quiche/QuicEarlyDataReason;-><init>()V
 HSPLcom/ditchoom/quic/quiche/QuicEarlyDataReason;->outcome(Lcom/ditchoom/quic/quiche/QuicRole;Lcom/ditchoom/quic/quiche/SessionOffer;ZI)Lcom/ditchoom/quic/QuicResumptionOutcome;
-HSPLcom/ditchoom/quic/QuicEndpoint$WhenMappings;-><clinit>()V
-HSPLcom/ditchoom/quic/QuicEndpoint;-><init>(Lcom/ditchoom/transport/ResolvedAddress;I)V
-HSPLcom/ditchoom/quic/QuicEndpoint;->getAddress()Lcom/ditchoom/transport/ResolvedAddress;
-HSPLcom/ditchoom/quic/QuicEndpoint;->getPort()I
-HSPLcom/ditchoom/quic/QuicEndpoint;->toString()Ljava/lang/String;
+HSPLcom/ditchoom/quic/QuicCandidate$WhenMappings;-><clinit>()V
+HSPLcom/ditchoom/quic/QuicCandidate;-><init>(Lcom/ditchoom/transport/ResolvedAddress;I)V
+HSPLcom/ditchoom/quic/QuicCandidate;->getAddress()Lcom/ditchoom/transport/ResolvedAddress;
+HSPLcom/ditchoom/quic/QuicCandidate;->getPort()I
+HSPLcom/ditchoom/quic/QuicCandidate;->toString()Ljava/lang/String;
 HSPLcom/ditchoom/socket/quic/QuicEngineConnection;->getResumption()Lcom/ditchoom/quic/QuicResumptionOutcome;
 HSPLcom/ditchoom/quic/QuicFullHandshakeReason$NoTicketOffered;-><clinit>()V
 HSPLcom/ditchoom/quic/QuicFullHandshakeReason$NoTicketOffered;-><init>()V
@@ -740,7 +740,7 @@ HSPLcom/ditchoom/socket/quic/QuicheEngine;-><clinit>()V
 HSPLcom/ditchoom/socket/quic/QuicheEngine;-><init>()V
 HSPLcom/ditchoom/socket/quic/QuicheEngine;->bind-zkXUZaI(Lcom/ditchoom/socket/quic/QuicPortBinding;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicheEngine;->bind_zkXUZaI$lambda$0(Lcom/ditchoom/quic/QuicOptions;)Lcom/ditchoom/quic/quiche/trace/TraceCapture;
-HSPLcom/ditchoom/socket/quic/QuicheEngine;->connect-x2RqbK4(Lcom/ditchoom/socket/quic/QuicClientBinding;Lcom/ditchoom/quic/QuicEndpoint;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+HSPLcom/ditchoom/socket/quic/QuicheEngine;->connect-x2RqbK4(Lcom/ditchoom/socket/quic/QuicClientBinding;Lcom/ditchoom/quic/QuicCandidate;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/ditchoom/socket/quic/QuicheEngine;->connect_x2RqbK4$lambda$0(Lcom/ditchoom/quic/quiche/trace/TraceCapture;)Lcom/ditchoom/quic/quiche/trace/TraceCapture;
 HSPLcom/ditchoom/socket/quic/QuicheEngine;->getCapabilities()Lcom/ditchoom/socket/quic/EngineCapabilities;
 HSPLcom/ditchoom/quic/quiche/QuicheMemory$Borrowed;-><init>(JLjava/lang/Object;)V
@@ -1221,8 +1221,8 @@ Lcom/ditchoom/socket/quic/QuicConnectionLifetimeKt$runUntilClosed$2;
 Lcom/ditchoom/socket/quic/QuicConnectionLifetimeKt;
 Lcom/ditchoom/quic/quiche/QuicEarlyDataReason;
 Lcom/ditchoom/quic/session/QuicEarlyDataScope;
-Lcom/ditchoom/quic/QuicEndpoint$WhenMappings;
-Lcom/ditchoom/quic/QuicEndpoint;
+Lcom/ditchoom/quic/QuicCandidate$WhenMappings;
+Lcom/ditchoom/quic/QuicCandidate;
 Lcom/ditchoom/socket/quic/QuicEngine;
 Lcom/ditchoom/socket/quic/QuicEngineConnection;
 Lcom/ditchoom/quic/QuicFullHandshakeReason$NoTicketOffered;

@@ -133,7 +133,7 @@ class CoreSharedPortTests {
         client: SharedPort,
         server: SharedPort,
     ): QuicConnection {
-        val at = QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), server.socket.localAddress.port)
+        val at = QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), server.socket.localAddress.port)
         return connectQuicOnCore(client.socket.quic, at, "localhost", options, WAIT)
             .getOrElse { throw AssertionError("the client on the shared port did not connect: $it") }
     }

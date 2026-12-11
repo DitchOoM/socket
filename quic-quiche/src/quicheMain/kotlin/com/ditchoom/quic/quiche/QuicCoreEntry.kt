@@ -165,7 +165,7 @@ private suspend fun connected(
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun connectQuicOnCore(
     channel: AddressedDatagramChannel,
-    peer: QuicEndpoint,
+    peer: QuicCandidate,
     serverName: String,
     options: QuicOptions,
     timeout: Duration,

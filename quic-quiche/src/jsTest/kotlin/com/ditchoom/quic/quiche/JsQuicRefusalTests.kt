@@ -23,7 +23,7 @@ import kotlin.test.fail
 /** JS has no QUIC: every entry point is refused with [QuicRefusal.Platform.NoQuic], typed, before anything opens. */
 class JsQuicRefusalTests {
     private val tls = QuicTlsConfig(certChainPath = "unused", privKeyPath = "unused")
-    private val local = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress("127.0.0.1", IpFamily.V4), 4433)), "localhost")
+    private val local = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), 4433)), "localhost")
 
     @Test
     fun aConnectIsRefusedAsAValue() =

@@ -248,7 +248,7 @@ class CoreBusyLaneTests {
         assertFailsWith<SocketTimeoutException>("a connect that never sent sent ${packet.length} bytes") { silent.receive(packet) }
     }
 
-    private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
+    private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

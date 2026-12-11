@@ -175,7 +175,7 @@ class CoreConnectionEndContractTests {
         assertIs<QuicServe.Serving<Unit>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, block))
     }
 
-    private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
+    private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
 
     private suspend fun connect(
         port: Int,

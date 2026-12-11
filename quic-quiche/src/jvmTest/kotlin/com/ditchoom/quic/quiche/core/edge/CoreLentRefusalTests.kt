@@ -36,7 +36,7 @@ class CoreLentRefusalTests {
             try {
                 // The desktop JVM pins no radio: the verdict refuses the pin.
                 val pinned = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi))
-                val at = QuicEndpoint(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), UNUSED_PORT)
+                val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), UNUSED_PORT)
                 withLaneHeld {
                     val started = TimeSource.Monotonic.markNow()
                     val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(channel, at, "localhost", pinned, TIMEOUT) }

@@ -100,7 +100,7 @@ class CoreListenerHandlerIsolationTests {
 
     private suspend fun connect(port: Int) = connectQuicOnCore(peer(port), options, TransportConfig.Default, WAIT)
 
-    private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
+    private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

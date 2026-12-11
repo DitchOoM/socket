@@ -28,7 +28,7 @@ import kotlin.time.Duration
 suspend fun QuicConnection.Companion.connect(
     engine: Quiche,
     channel: AddressedDatagramChannel,
-    peer: QuicEndpoint,
+    peer: QuicCandidate,
     serverName: String,
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
