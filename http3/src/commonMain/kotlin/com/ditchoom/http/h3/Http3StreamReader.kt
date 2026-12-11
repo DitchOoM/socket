@@ -109,7 +109,7 @@ internal class Http3StreamReader(
                     val piece = minOf(at.left, bytes.remaining().toLong()).toInt()
                     val payload = bytes.readBytes(piece)
                     framing = if (piece.toLong() == at.left) Framing.AwaitingHeader else Framing.InData(at.left - piece, at.seen + piece)
-                    if (source === Source.Stream) borrow = Borrow.Piece(bytes)
+                    if (source === Source.Stream) borrow = Borrow.Piece(bytes, payload)
                     return Http3Frame.Data(payload)
                 }
             }
@@ -354,7 +354,11 @@ internal class Http3StreamReader(
         when (val now = borrow) {
             Borrow.Nothing -> return
             Borrow.Frame -> stream.receiveDone()
-            is Borrow.Piece -> stream.readKept(now.bytes)
+            is Borrow.Piece -> {
+                // The payload is a counted view of the lent bytes: a pooled chunk goes back only once the view is released too.
+                now.payload.freeIfNeeded()
+                stream.readKept(now.bytes)
+            }
         }
         borrow = Borrow.Nothing
     }
@@ -366,9 +370,10 @@ internal class Http3StreamReader(
         /** A whole frame the stream holds until its receive is done. */
         data object Frame : Borrow
 
-        /** [bytes] the stream lent, a piece of a DATA payload read from them. */
+        /** [bytes] the stream lent, and [payload], the piece of a DATA payload read from them. */
         class Piece(
             val bytes: ReadBuffer,
+            val payload: ReadBuffer,
         ) : Borrow
     }
 
