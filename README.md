@@ -63,13 +63,13 @@ val config = TransportConfig.Default.withNetworkMonitor()
 val transport = ClientSocket.transport("broker.example.com", 1883, config)
 ```
 
-### Sister module: `quic`
+### Sister modules: `quic` and `quic-quiche`
 
-QUIC client and server live in a separate artifact so the `transport` and `tcp` artifacts stay small for TCP-only consumers. Same buffer discipline and the same two forms as TCP: `connect(host, port, …)` and `bind(port, …)`, each answering an `Outcome`. The application protocol (ALPN) is a required `Alpn` argument: QUIC always negotiates one.
+`quic` is the contract (`QuicConnection`, `QuicListener`, options and results); `quic-quiche` is the engine you pass at the call site (`QuicConnection.connect(Quiche, …)`), and depends on `quic`. QUIC client and server live in separate artifacts so the `transport` and `tcp` artifacts stay small for TCP-only consumers. Same buffer discipline and the same two forms as TCP: `connect(host, port, …)` and `bind(port, …)`, each answering an `Outcome`. The application protocol (ALPN) is a required `Alpn` argument: QUIC always negotiates one.
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:quic:<latest-version>")
+    implementation("com.ditchoom:quic-quiche:<latest-version>")
     // On a JVM (not Android): the QUIC library of each host the app runs on, or -all for every one.
     runtimeOnly("com.ditchoom:quic-quiche-natives-linux-x64:<latest-version>")
 }

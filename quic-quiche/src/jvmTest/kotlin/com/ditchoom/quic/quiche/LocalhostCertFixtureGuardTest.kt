@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
  * ([QuicServerTestSuite.pinnedCorrectCaAnchorHandshakeAndEchoSucceed] /
  * [QuicServerTestSuite.pinnedWrongCaAnchorRejectsPeer]) pin.
  *
- * The cert is generated fresh each build by the `:quic:generateLocalhostCert` Gradle task,
+ * The cert is generated fresh each build by the `:quic-quiche:generateLocalhostCert` Gradle task,
  * so it can never expire — but those CA-pinning tests do a *real* TLS chain validation that is
  * unforgiving in two stack-specific ways, and a future tweak to the generation args could silently
  * break one platform while the other stays green:
@@ -27,13 +27,13 @@ class LocalhostCertFixtureGuardTest {
     private fun loadLocalhostCert(): X509Certificate {
         val stream =
             this::class.java.classLoader.getResourceAsStream("certs/localhost.crt")
-                ?: error("certs/localhost.crt not on the test classpath — did :quic:generateLocalhostCert run?")
+                ?: error("certs/localhost.crt not on the test classpath — did :quic-quiche:generateLocalhostCert run?")
         return stream.use {
             CertificateFactory.getInstance("X.509").generateCertificate(it) as X509Certificate
         }
     }
 
-    private val hint = "Fix the keytool args in the :quic:generateLocalhostCert task (quic/build.gradle.kts)."
+    private val hint = "Fix the keytool args in the :quic-quiche:generateLocalhostCert task (quic/build.gradle.kts)."
 
     @Test
     fun localhostCertValidityWithinApple398DayLimit() {

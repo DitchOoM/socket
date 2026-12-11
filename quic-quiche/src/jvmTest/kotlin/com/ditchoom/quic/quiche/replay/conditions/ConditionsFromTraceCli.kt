@@ -46,7 +46,7 @@ private const val DEFAULT_OUT = "src/jvmTest/kotlin/com/ditchoom/quic/quiche/rep
 /**
  * One command from a walk failure to a permanent test: converts the recording to [Conditions], replays them against
  * the core as it is, and writes the fixture and a test that holds the core to the outcome it had. Run through
- * `./gradlew :quic:conditionsFromTrace -Ptrace=<file> -Pname=<TestName>`.
+ * `./gradlew :quic-quiche:conditionsFromTrace -Ptrace=<file> -Pname=<TestName>`.
  */
 fun main(args: Array<String>) {
     val given = HashMap<String, String>()

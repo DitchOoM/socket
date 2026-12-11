@@ -25,7 +25,7 @@ private const val QUICHE_PROTOCOL_VERSION = 0x00000001
  * caller-driven through BOTH JVM backends. The Kotlin seam compiles everywhere, but only the K/N
  * cinterop path was exercised against a patched native library; this validates the JVM FFI surfaces:
  *
- *  - default `:quic:jvmTest` runs the **JNI** backend (`JniQuicheApi` → `quiche_jni.c`
+ *  - default `:quic-quiche:jvmTest` runs the **JNI** backend (`JniQuicheApi` → `quiche_jni.c`
  *    shim → `quiche_set_virtual_time_nanos`);
  *  - `-PquicheJvmBackend=ffm` runs the **FFM** backend (`FfmQuicheApi` Panama downcall into the pure
  *    `libquiche.so`), the production JDK 21+ path.

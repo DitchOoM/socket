@@ -75,7 +75,7 @@ class VendoredQuicheHeaderSyncTest {
      */
     private fun pinnedHeader(): File? {
         val version = pinnedVersion()
-        return listOf(File("build/quiche"), File("quic/build/quiche"))
+        return listOf(File("build/quiche"), File("quic-quiche/build/quiche"))
             .firstOrNull { it.isDirectory }
             ?.let { File(it, "quiche-$version/quiche/include/quiche.h") }
             ?.takeIf { it.isFile }

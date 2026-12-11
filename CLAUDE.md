@@ -46,7 +46,7 @@ Builds with JDK 25: the Gradle launcher, the Kotlin toolchain (`jvmToolchain(25)
 
 ### Modules (5.0 names)
 
-`transport` (root, packages `com.ditchoom.transport`, plus `ClientSocket`/`ServerSocket`/TLS in `com.ditchoom.tcp` and the network-monitor bridge in `.network`), `tcp`, `udp`, `quic` (contract `com.ditchoom.quic`, engine `com.ditchoom.quic.quiche`; one module, the physical split is open), `quic-quiche-natives:<host>`, `quic-quiche-sim` (never published), `quic-trace-tools`, `transport-loop`, `trace`, `testkit`, `testsuite`, `http1`/`http2`/`http3`/`http`, `webtransport`, `network-monitor`, `outcome`, `sans-io*`, `socket-bom`. `scripts/reorg/apply-5.0-names.sh <base>` re-applies the rename onto a newer base.
+`transport` (root, packages `com.ditchoom.transport`, including `ClientSocket`/`ServerSocket`/TLS/`TcpOptions` (the contract; the implementation is `com.ditchoom.tcp` in the `tcp` jar) and the network-monitor bridge in `.network`), `tcp`, `udp`, `quic` (the contract, `com.ditchoom.quic`; no engine, no `transport-loop`), `quic-quiche` (the engine, `com.ditchoom.quic.quiche`, passed at the call site as `QuicConnection.connect(Quiche, …)`), `quic-quiche-natives:<host>`, `quic-quiche-sim` (never published), `quic-trace-tools`, `transport-loop`, `trace`, `testkit`, `testsuite`, `http1`/`http2`/`http3`/`http`, `webtransport`, `network-monitor`, `outcome`, `sans-io*`, `socket-bom`. `scripts/reorg/apply-5.0-names.sh <base>` re-applies the rename onto a newer base.
 
 ### expect/actual Pattern
 

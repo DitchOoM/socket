@@ -106,7 +106,7 @@ public class CoreDefaultsCheck {
             System.err.println("usage: CoreDefaultsCheck [--rules=legacy|all] <repository root> | --selftest");
             System.exit(2);
         }
-        Path src = Path.of(root, "quic", "src");
+        Path src = Path.of(root, "quic-quiche", "src");
         List<Path> files = new ArrayList<>();
         try (Stream<Path> sets = Files.list(src)) {
             for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).toList()) {
@@ -153,7 +153,7 @@ public class CoreDefaultsCheck {
                 String path = Path.of(root).relativize(test).toString();
                 findings.addAll(ruleRecorded(path, Files.readString(test)));
             }
-            for (String module : List.of("quic", "testsuite", "webtransport", "http3")) {
+            for (String module : List.of("quic", "quic-quiche", "testsuite", "webtransport", "http3")) {
                 Path moduleSrc = Path.of(root, module, "src");
                 if (!Files.isDirectory(moduleSrc)) continue;
                 try (Stream<Path> walk = Files.walk(moduleSrc)) {
@@ -1475,7 +1475,7 @@ public class CoreDefaultsCheck {
 
     /** The modules whose tests open QUIC connections. */
     static final List<String> QUIC_MODULES = List.of(
-        "quic", "quic-quiche-sim", "http3", "webtransport", "testsuite");
+        "quic", "quic-quiche", "quic-quiche-sim", "http3", "webtransport", "testsuite");
 
     /** A raw runner: called bare or fully qualified, not a member of some other receiver. */
     static final Pattern RAW_RUNNER = Pattern.compile(

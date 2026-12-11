@@ -23,7 +23,7 @@ import java.nio.ByteOrder
  * native crash inside quiche is caught and saved as a `crash-*` repro input — exactly the class of bug a
  * fixed-vector test can't surface.
  *
- * **Run it** via the `quicHeaderFuzz` Gradle task (see quic/build.gradle.kts). The target uses the
+ * **Run it** via the `quicHeaderFuzz` Gradle task (see quic-quiche/build.gradle.kts). The target uses the
  * `byte[]` entry-point form, so it has **no compile-time dependency on Jazzer** — Jazzer is only needed
  * on the runtime classpath of that task, keeping it off the normal jvmTest dependency set.
  *

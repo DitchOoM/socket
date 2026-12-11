@@ -47,7 +47,7 @@ kotlin {
             // existed on Central but weren't referenced by the root .module); this
             // catches that.
             implementation("com.ditchoom:transport:$socketVersion")
-            implementation("com.ditchoom:quic:$socketVersion")
+            implementation("com.ditchoom:quic-quiche:$socketVersion")
             implementation("com.ditchoom:http3:$socketVersion")
         }
         jvmMain.dependencies {

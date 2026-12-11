@@ -5,13 +5,13 @@ title: QUIC Overview
 
 # QUIC
 
-`quic` is a sister artifact that adds a QUIC (RFC 9000) client and server with the same
+`quic-quiche` is a sister artifact (the engine; the `quic` contract it implements comes with it) that adds a QUIC (RFC 9000) client and server with the same
 suspend-based shape as the core `socket` module — and the same zero-copy buffer
 discipline. It lives in a separate dependency so TCP-only consumers don't pay for it.
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:quic:<latest-version>")
+    implementation("com.ditchoom:quic-quiche:<latest-version>")
 }
 ```
 
@@ -31,13 +31,13 @@ the hosts it runs on. Android, Linux native and Apple need nothing more: their a
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:quic:<latest-version>")
+    implementation("com.ditchoom:quic-quiche:<latest-version>")
     runtimeOnly("com.ditchoom:quic-quiche-natives-linux-x64:<latest-version>")   // the server
     runtimeOnly("com.ditchoom:quic-quiche-natives-macos-arm64:<latest-version>") // a developer's Mac
 }
 ```
 
-Keep them at `quic`'s version; `platform("com.ditchoom:socket-bom:<latest-version>")` does it for you. In a
+Keep them at `quic-quiche`'s version; `platform("com.ditchoom:socket-bom:<latest-version>")` does it for you. In a
 multiplatform build they go in `jvmMain`. Without the host's, every connect and serve is refused with
 `QuicRefusal.Platform.NativesMissing`, which names the artifact to add.
 

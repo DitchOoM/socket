@@ -183,7 +183,7 @@ class PinnedLeafFieldsDerDifferentialTest {
         this::class.java.classLoader
             .getResourceAsStream("certs/$name")
             ?.use { it.readBytes().decodeToString() }
-            ?: error("certs/$name not on the test classpath — did :quic:generatePinnedW3cCerts run?")
+            ?: error("certs/$name not on the test classpath — did :quic-quiche:generatePinnedW3cCerts run?")
 
     private fun pemToDer(pem: String): ByteArray {
         val body =

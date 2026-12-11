@@ -128,7 +128,7 @@ dependencies {
     // engine in quic itself: 5.0.0-alpha06 or later.
     val benchLibVersion = providers.gradleProperty("benchLibVersion")
     if (benchLibVersion.isPresent) {
-        androidTestImplementation("com.ditchoom:quic:${benchLibVersion.get()}")
+        androidTestImplementation("com.ditchoom:quic-quiche:${benchLibVersion.get()}")
     } else {
         androidTestImplementation(project(":quic-quiche"))
         // The TCP loopback and client-comparison benchmarks; a release before the split carries TCP in its root artifact.
