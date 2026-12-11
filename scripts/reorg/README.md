@@ -23,9 +23,30 @@ python3 scripts/reorg/io-layer.py loop      # transport-loop -> io-loop, Interna
 #   python3 scripts/reorg/io-optin.py LOG        # a file that now needs the InternalIoApi opt-in
 #   python3 scripts/reorg/io-open-seams.py LOG   # an `internal` of io that the stream engines left in transport name
 ./gradlew ktlintFormat                          # import order; commit
-python3 scripts/reorg/move-packages.py --public io.1    # rows for the migration map: run on the tree BEFORE `move`
-python3 scripts/reorg/migration-rows.py scripts/reorg/hop6.tsv
+python3 scripts/reorg/migration-rows.py scripts/reorg/hop6.tsv   # the migration map's rows; commit
 ```
+
+`hop6.tsv` is checked in and re-applies as it is: it names the pre-F1 names (PumpLink, pumpSession, LinkReads...), which a
+newer base still carries. Do not regenerate it with `move-packages.py --public io.1/io.2` after `prep`: the renames have
+run by then and the rows would name the new types as their own old names. (To regenerate, run `--public` on the base
+before `prep`, with `PACKAGES_TSV` set to `io-packages.tsv` / `io-loop-packages.tsv`, and add the rename rows.)
+
+Gaps found re-running on integrate/5.0-alpha06 (a6/io-layer-2), all in the hand commits, not the movers (`prep`, `move`
+and `loop` re-ran to byte-identical results: same files, same insertions and deletions as the first run):
+
+- The ByteCount sweep touched the import blocks and `Staging.take` that the hand commits also edit: cherry-picking them
+  conflicts in four files (QuicLoopback in benchmarks/jvm and benchmarks/native, HeldFrames, FakeClientSocket, Staging).
+  Keep both imports; `Staging.take` is `pool.acquireRaw(poolFriendlySize(size).bytes)`.
+- io's own `TestBytes.bytesOf` allocates `text.length.bytes` now (`allocate` takes a ByteCount).
+- `migration-rows.py` is not idempotent (running it twice appends the rows again), and two `artifact` rows of
+  `docs/migration/5.0-reorg.tsv` are edited by hand after it (`socket-network` names that the byte layer is package
+  com.ditchoom.io of com.ditchoom:io; `socket-loop` is `io-loop`). Cherry-pick the docs commit instead of re-running it.
+- The ABI dumps: `./gradlew updateKotlinAbi verifyRuntimeGraph -PupdateRuntimeGraph` (the runtime graph is rewritten by
+  `verifyRuntimeGraph`, not by `updateKotlinAbi`), once on the Mac and once on alien (`PREPUSH_HOST=alien
+  scripts/alien-run.sh HEAD -- <the same tasks>`; the box's worktree is `~/prepush/run/<sha>`, copy its modified
+  `*/api/linux` and `runtime-graph.txt` files back with `git status --short | xargs tar cf -`).
+- Red at the base and unchanged by the move: `compileDebugAndroidTestKotlinAndroid` of tcp and quic-quiche and
+  `:benchmark-android-app:compileDebugKotlin` (ByteCount call sites the sweep left in androidInstrumentedTest and the app).
 
 What stays in `transport`, and why: `ChunkedReads`, `ChunkedSends`, `MemoryLink`, `ByteStreamSugar`, `ReadBufferSource`, `io/WriteRoute`
 and `asFailure` name `SocketException`, `TransportConfig` or the observer, and `io` may not name `transport`. Cutting those
