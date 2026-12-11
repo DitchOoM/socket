@@ -1,0 +1,8 @@
+# step	kind	module	old	what	new	target
+5.3	file	.	com.ditchoom.tcp	CertificateCheck.kt	com.ditchoom.transport
+5.3	file	.	com.ditchoom.tcp	ClientSocket.kt	com.ditchoom.transport
+5.3	file	.	com.ditchoom.tcp	ClientToServerSocket.kt	com.ditchoom.transport
+5.3	file	.	com.ditchoom.tcp	ServerSocket.kt	com.ditchoom.transport
+5.3	file	.	com.ditchoom.tcp	TcpOptions.kt	com.ditchoom.transport
+5.3	file	.	com.ditchoom.tcp	Tls.kt	com.ditchoom.transport
+5.3	file	.	com.ditchoom.tcp	TlsConfig.kt	com.ditchoom.transport
