@@ -11,6 +11,11 @@ rm -rf runner && cp -R /opt/runner runner
 pins="$REPO/test-harness/quic-interop/peer-images.json"
 python3 "$REPO/.github/scripts/quic-interop-pins.py" apply "$pins" "$WORK/runner"
 cd runner || exit 1
+# GATE_INTEROP_CPUS (a shared host): sim, server and client get a third of that many cpus each (compose `cpus:`); the runner container itself is capped by interop-run.sh.
+if [ -n "${GATE_INTEROP_CPUS:-}" ]; then
+  per=$(python3 -I -c 'import sys;print(max(0.5, float(sys.argv[1]) / 3))' "$GATE_INTEROP_CPUS")
+  sed -i -E "s/^(    container_name: (sim|server|client))\$/\\1\\n    cpus: $per/" docker-compose.yml
+fi
 FILE=implementations_quic.json
 [ -f "$FILE" ] || FILE=implementations.json
 jq --arg img "$IMAGE" '. + {"ditchoom": {"image": $img, "url": "https://github.com/DitchOoM/socket", "role": "both"}}' "$FILE" > /tmp/impl.json && mv /tmp/impl.json "$FILE"
