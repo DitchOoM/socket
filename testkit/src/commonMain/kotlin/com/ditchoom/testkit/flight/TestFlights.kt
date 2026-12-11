@@ -819,7 +819,7 @@ object TestFlights {
         val socketsPath = "$directory/$stem.sockets.txt"
         if (!writeTextFile(socketsPath, socketsFileOf(sockets))) return EvidenceWritten.Unwritable(directory)
         val kernelPath = "$directory/$stem.kernel-udp.txt"
-        val kernel = kernelCountersFile(KernelBaseline.current(), readKernelCounters(), concurrentContext())
+        val kernel = kernelCountersFileNow(concurrentContext())
         if (!writeTextFile(kernelPath, kernel)) return EvidenceWritten.Unwritable(directory)
         return EvidenceWritten.Files(listOf(WrittenFile.Sockets(socketsPath), WrittenFile.Kernel(kernelPath)))
     }

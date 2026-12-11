@@ -201,6 +201,20 @@ internal object KernelBaseline {
 }
 
 /**
+ * The counter file at a failure. The end is read before the start is looked at: both reads run one after another on the
+ * counters' thread, so the start's read, asked for when the test began, is done once the end's returns. Looking first
+ * saw a start still being read whenever the test failed sooner than one read takes (two `netstat` runs on Windows,
+ * about 150 ms), and the file then held no counters at all.
+ */
+internal fun kernelCountersFileNow(
+    context: String,
+    read: () -> KernelCounters = ::readKernelCounters,
+): String {
+    val end = read()
+    return kernelCountersFile(KernelBaseline.current(), end, context)
+}
+
+/**
  * The counter file: the start and end reads, what else ran, every [DropCounter] either read has, then every
  * other counter that moved.
  */

@@ -187,6 +187,29 @@ class LossEvidenceTests {
         assertEquals(emptyList(), refused, "ports still held after their only socket closed, while the counters were read")
     }
 
+    /** A start read still running when the test fails is waited for, not written off as unread. */
+    @Test
+    fun aFailureSoonerThanTheStartReadTakesStillHasTheStart() {
+        KernelBaseline.ask()
+        assertIs<Baseline.Taken>(KernelBaseline.awaitTaken(10.seconds), "the first read, which starts what reads need")
+        val held = java.util.concurrent.CountDownLatch(1)
+        val blocked = java.util.concurrent.CountDownLatch(1)
+        offTestThread {
+            blocked.countDown()
+            held.await()
+        }
+        blocked.await()
+        KernelBaseline.ask()
+        assertIs<Baseline.Asked>(KernelBaseline.current(), "the start read waits behind the held read")
+        Thread {
+            Thread.sleep(200)
+            held.countDown()
+        }.start()
+        val file = kernelCountersFileNow("context")
+        assertTrue("not read by the failure" !in file, file)
+        assertTrue("drop counters:" in file || "start: unread" in file, file)
+    }
+
     @Test
     fun aStartThatCouldNotBeReadSaysWhy() {
         val unread = KernelCounters.Unread(Unreadable.NoSource(listOf("/proc/net/snmp", "/usr/sbin/netstat")))
