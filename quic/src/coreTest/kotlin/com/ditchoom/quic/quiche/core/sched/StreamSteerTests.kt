@@ -113,6 +113,19 @@ class StreamSteerTests {
     }
 
     @Test
+    fun aStreamAloneOnItsLoopIsNotMovedForAStepTheLoopClosedItsWindowOver() {
+        // The numbers of a macOS arm64 run: the loop closed the window the stream's one 3 ms step ended in (handler 305,
+        // busy 628) before the step was reported, and the stream's own last window was 7 per mille.
+        val steer = steer()
+        close(busy = 628, handler = 10)
+        assertEquals(StreamSide.Loop, steer.stepped(70_000L))
+        close(busy = 628, handler = 305)
+        close(busy = 628, handler = 305)
+        assertEquals(StreamSide.Loop, steer.stepped(3_121_875L), "the 305 per mille are the stream's own, alone on its loop")
+        assertEquals(emptyList(), moves)
+    }
+
+    @Test
     fun aHeavyStreamOnALoopWithTimeToSpareStays() {
         val steer = steer()
         repeat(20) {

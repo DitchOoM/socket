@@ -54,7 +54,13 @@ internal class StreamSteer(
 
     override fun stepped(nanos: Long): StreamSide {
         val now = load.window()
-        if (now.number != window) closed(now)
+        // This step ended in the window the loop just closed or in the one after it: when it closed since the stream's last
+        // step, the step's time may already be in the closed window's handler share, and is then the stream's own in it.
+        var ownShare = lastPermille
+        if (now.number != window) {
+            closed(now)
+            ownShare = lastPermille + permille(nanos)
+        }
         spent += nanos
         if (nanos > longest) longest = nanos
         if (nanos >= LONG_STEP_NANOS) {
@@ -68,7 +74,7 @@ internal class StreamSteer(
         val needBefore = need
         val mine =
             when (own) {
-                StreamSide.Loop -> if (leaves(now)) StreamSide.Workers else StreamSide.Loop
+                StreamSide.Loop -> if (leaves(now, ownShare)) StreamSide.Workers else StreamSide.Loop
                 StreamSide.Workers -> if (calm >= need) StreamSide.Loop else StreamSide.Workers
             }
         if (mine != own) {
@@ -91,20 +97,27 @@ internal class StreamSteer(
                     mine == was -> MoveWhy.Connection(now.sustainedBusyPermille)
                     was == StreamSide.Workers -> MoveWhy.Return(calmBefore, needBefore)
                     longSteps >= LONG_STEPS -> MoveWhy.LongSteps(longSteps, previousLong / NANOS_PER_MICRO, latestLong / NANOS_PER_MICRO)
-                    else -> MoveWhy.Hog(spent / NANOS_PER_MICRO, now.sustainedBusyPermille, now.handlerPermille, lastPermille)
+                    else -> MoveWhy.Hog(spent / NANOS_PER_MICRO, now.sustainedBusyPermille, now.handlerPermille, ownShare)
                 },
             )
         }
         return next
     }
 
-    private fun leaves(now: LoopWindow): Boolean = longSteps >= LONG_STEPS || hogs(now)
+    private fun leaves(
+        now: LoopWindow,
+        ownShare: Int,
+    ): Boolean = longSteps >= LONG_STEPS || hogs(now, ownShare)
 
-    private fun hogs(now: LoopWindow): Boolean =
+    /** [ownShare] is the stream's part of [now]'s handler steps, per mille: the rest are other streams'. */
+    private fun hogs(
+        now: LoopWindow,
+        ownShare: Int,
+    ): Boolean =
         spent >= HOG_STREAM_NANOS &&
             now.sustainedBusyPermille >= CALM_LOOP_PERMILLE &&
             now.handlerPermille >= HOG_LOOP_PERMILLE &&
-            now.handlerPermille - lastPermille >= HOG_LOOP_PERMILLE / 2
+            now.handlerPermille - ownShare >= HOG_LOOP_PERMILLE / 2
 
     /** The loop closed a window since this stream's last step: the stream's own was calm or not. */
     private fun closed(now: LoopWindow) {
@@ -118,10 +131,12 @@ internal class StreamSteer(
         calm = if (quiet) calm + 1 else 0
         if (quiet) longSteps = 0
         window = now.number
-        lastPermille = (spent * PER_MILLE / LoopCounts.LOAD_WINDOW_NANOS).toInt()
+        lastPermille = permille(spent)
         spent = 0L
         longest = 0L
     }
+
+    private fun permille(nanos: Long): Int = (nanos * PER_MILLE / LoopCounts.LOAD_WINDOW_NANOS).toInt()
 
     companion object {
         /** Where a new stream starts: where its connection's streams are, all on the workers off a saturated loop; else on the loop. */
