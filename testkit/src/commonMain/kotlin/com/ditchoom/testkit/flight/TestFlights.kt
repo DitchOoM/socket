@@ -21,7 +21,7 @@ import com.ditchoom.trace.OpenedSocket
 import com.ditchoom.trace.Recording
 import com.ditchoom.trace.SocketDropsRead
 import com.ditchoom.trace.StartedLoop
-import com.ditchoom.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceEvent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestResult

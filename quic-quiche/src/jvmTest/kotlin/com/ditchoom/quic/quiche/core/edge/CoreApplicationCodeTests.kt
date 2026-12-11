@@ -30,12 +30,12 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.loop.LoopPort
+import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout

@@ -13,8 +13,8 @@ import com.ditchoom.trace.LiveFlights
 import com.ditchoom.trace.LiveRead
 import com.ditchoom.trace.LiveTicket
 import com.ditchoom.trace.LiveWatch
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

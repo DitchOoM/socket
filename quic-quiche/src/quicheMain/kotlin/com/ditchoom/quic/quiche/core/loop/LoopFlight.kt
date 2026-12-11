@@ -5,9 +5,9 @@ import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.observe.handOffAt
 import com.ditchoom.quic.quiche.core.observe.sendGateAt
-import com.ditchoom.trace.TraceEvent
 import com.ditchoom.transport.loop.Nanos
 import com.ditchoom.transport.loop.WakeCause
+import com.ditchoom.transport.trace.TraceEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 

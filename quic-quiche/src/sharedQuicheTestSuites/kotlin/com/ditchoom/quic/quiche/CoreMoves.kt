@@ -13,8 +13,8 @@ import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.read
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds

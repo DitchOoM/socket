@@ -13,11 +13,11 @@ import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.trace.QuicTraceRecorder
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.trace.TraceDirection
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TracePath
-import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.loop.Nanos
+import com.ditchoom.transport.trace.TraceDirection
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TracePath
+import com.ditchoom.transport.trace.TraceSink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.nanoseconds

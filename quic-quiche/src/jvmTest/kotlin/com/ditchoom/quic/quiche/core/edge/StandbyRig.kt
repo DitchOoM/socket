@@ -193,8 +193,8 @@ internal class StandbyRun(
                 kotlinx.coroutines.coroutineScope {
                     launch {
                         pair.client.connection.dumpFlight(
-                            com.ditchoom.trace.TraceSink {
-                                if (it is com.ditchoom.trace.TraceEvent.PathState) {
+                            com.ditchoom.transport.trace.TraceSink {
+                                if (it is com.ditchoom.transport.trace.TraceEvent.PathState) {
                                     marks += "${it.phase}@${it.at.inWholeMilliseconds}:${it.localPort}"
                                 }
                             },
