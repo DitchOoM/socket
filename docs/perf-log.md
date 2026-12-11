@@ -13,6 +13,23 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-11: a sender's finish wait parks as its own OutboxSender.Waiting, its deadline armed on the loop (no withTimeoutOrNull)
+
+Perf: QUIC public stream-per-request, caller bytes per stream (JVM, JDK 25, exact thread allocation counters): echo with suspend reads
+2672.0 -> 2080.0 (the gate's public row 2679.9 -> 2087.9), keeping reads 2713.1 -> 2103.8, loop 15.9 -> 0 and 13.1 -> 0; one-stream
+echoes (368.7, 280.3, 504.3, download read 272.0) unchanged, so the saving is the finite-deadline `finish()` alone, about 592 B a stream.
+Pins lowered by the same headroom ratio (about 4%): 2790 -> 2170, 2820 -> 2190, none raised. The Android gate has no stream-per-request
+row (one-stream echo, datagram, value send, frame echo only), so it was not run. JMH, median of 5 interleaved rounds (min-max), FFM:
+long-lived round trip 64 B p50 43.26 -> 43.39 us (43.07-44.29 / 43.07-45.12), 1 KiB 44.16 -> 44.16 us (44.10-44.67 / 43.78-45.70),
+stream per request p50 106.62 -> 105.73 us (106.24-109.06 / 105.47-105.98), bulk 1327.6 -> 1366.1 MiB/s (1303.3-1395.6 / 1321.6-1430.8);
+every pair's ranges overlap, so no regression and no measured gain in time.
+Design: the wait publishes a `Waiting` (plain continuation, bound, epoch, one watch handle on the caller's job); the stream's feed is
+`Bounded` and, on a run the wait hands the loop, arms the connection's `OpDeadlines` slot for it and lets it go when the gate holds another wait.
+One of the loop's answer, the deadline and the cancellation moves the `Waiting` off the gate; a late one finds another epoch or none.
+Rig: Apple silicon desktop Mac shared with other agents (load 5-10), JDK 25 (JMH launcher 21), loopback; JMH 1 fork, 3 warm-up + 5 x 1 s,
+5 rounds, order alternated (base first on odd rounds); base b2b5cac66, new 2c7869abc. Not measured: Linux, K/N, Android.
+Not done: `SenderGate.standInLine` (a call queued behind another sender with a finite deadline) still uses withTimeoutOrNull.
+
 ## 2026-12-11: a public read parks as its own ReadHold.Waiting (no cancellable continuation, frame or ref cell)
 
 Perf: QUIC public echo on one stream 472.4 -> 368.7 B a call by the caller (suspend reads; scoped read one-stream echo 280.3), download
