@@ -28,6 +28,7 @@ import com.ditchoom.quic.quiche.legacyStreamDeadlinePassed
 import com.ditchoom.transport.ServerCertificateRejectedException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
@@ -73,6 +74,10 @@ internal fun rethrownUnchanged(failure: Throwable): Nothing = throw failure
 /** Raises, on the caller's thread, the cancellation of the job in [context], which a caller that was cancelled has. */
 @OptIn(InternalCoroutinesApi::class)
 internal fun raiseCancelled(context: CoroutineContext): Nothing = throw context.job.getCancellationException()
+
+/** Resumes a caller whose job was cancelled while it waited, cancelled: it throws its job's cancellation. */
+@OptIn(InternalCoroutinesApi::class)
+internal fun Continuation<*>.resumeCancelled() = resumeWithException(context[Job]?.getCancellationException() ?: CancellationException())
 
 /** Raises, on the caller's thread, the cancellation of a read whose caller's job was cancelled while it waited. */
 internal fun raiseReadCancelled(): Nothing = throw CancellationException()

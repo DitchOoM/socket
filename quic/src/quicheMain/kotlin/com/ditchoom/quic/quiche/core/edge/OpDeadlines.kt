@@ -111,6 +111,7 @@ internal class DeadlineSlot(
         is WriteOp -> operation.expired(inside)
         is OpenOp -> operation.expired(inside)
         is ReadInbox -> operation.expired(inside)
+        is OutboxFeed -> operation.expired()
         is Bounded.NoOperation -> Unit
     }
 }

@@ -26,6 +26,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /** A connection as a send queue sees it, for tests: native pool memory, never ended, and a loop the test plays. */
@@ -99,7 +100,14 @@ abstract class SendOutboxContract {
         recordedBlocking {
             fill()
             assertEquals(SenderClaim.Taken, gate.claim())
-            assertSame<StreamRoom>(StreamRoom.DeadlinePassed, outbox.awaitRoom(Deadline.Within(20.milliseconds)))
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitRoom(Deadline.Within(20.milliseconds)) }
+            // The loop runs the feed: it arms the deadline of the wait that parked, which then passes.
+            val feed = host.handed.filterIsInstance<OutboxFeed>().first()
+            val armed = ArrayList<Duration>()
+            feed.reconcile { bound -> Lease.None.also { armed += bound } }
+            assertEquals(listOf(20.milliseconds), armed)
+            feed.expired()
+            assertSame<StreamRoom>(StreamRoom.DeadlinePassed, waiting.await())
             assertSame(OutboxSender.Sending, gate.now())
             gate.release()
         }

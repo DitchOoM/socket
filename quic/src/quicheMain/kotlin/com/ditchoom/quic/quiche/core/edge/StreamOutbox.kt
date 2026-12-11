@@ -32,7 +32,7 @@ internal class StreamOutbox(
 ) : ValueChunks(),
     SendOutbox {
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
-    private val feed = OutboxFeed(this)
+    private val feed = OutboxFeed(this, host)
     private val listener = AtomicReference<RoomListener>(NoRoomListener)
 
     override fun listen(room: RoomListener) = listener.store(room)
@@ -198,6 +198,9 @@ internal class StreamOutbox(
             OUTBOX_CAPACITY - queued() >= OUTBOX_LOW_WATER && slotsFree() >= SEND_SLOTS_LOW_WATER,
         )
 
+    /** A bounded wait parked, or was answered off the loop: the feed runs to arm its deadline or let it go. */
+    override fun waitMoved() = schedule()
+
     private fun schedule() =
         when (scheduleFeed()) {
             StateMove.Moved -> host.handToLoop(feed)
@@ -215,7 +218,7 @@ internal class StreamOutbox(
     /** Chunks the loop freed make room as bytes taken do, so a waiting sender is looked at. */
     override fun loopLeaves() {
         leaveFreeing(LOOP)
-        gate.wake(this)
+        gate.wakeOnLoop(this)
     }
 
     override fun headPiece(): Int = waiting()
@@ -224,7 +227,7 @@ internal class StreamOutbox(
 
     override fun handed(length: Int) {
         took(length)
-        gate.wake(this)
+        gate.wakeOnLoop(this)
         listener.load().roomMade()
     }
 

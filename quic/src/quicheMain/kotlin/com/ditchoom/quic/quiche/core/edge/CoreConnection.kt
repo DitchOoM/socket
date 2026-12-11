@@ -21,6 +21,7 @@ import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
+import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.conn.OpLog
@@ -150,6 +151,14 @@ internal class CoreConnection(
 
     /** Any thread: [work] runs inside, on the loop: a stream's send queue or receiver handing the stream back. */
     override fun handToLoop(work: ConnWork) = conn.submit(work, CallerPlace.HandToLoop)
+
+    override fun armWait(
+        wait: Bounded,
+        bound: Duration,
+        inside: Inside,
+    ): Lease = deadlines.arm(wait, bound, inside)
+
+    override fun letWaitGo(lease: Lease): Lease = deadlines.disarm(lease)
 
     override fun receiverLeft() = handlers.left()
 

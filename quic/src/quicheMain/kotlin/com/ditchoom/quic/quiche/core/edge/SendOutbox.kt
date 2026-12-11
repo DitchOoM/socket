@@ -8,9 +8,11 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
+import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
 
 /**
  * A stream's send queue: the one path a public stream's bytes take to quiche. The sender side is called by the sending
@@ -56,11 +58,17 @@ internal interface SendOutbox : RoomSource {
         end: WriteEnd,
     ): Placed
 
-    /** Asks for our FIN after the bytes queued so far. */
-    fun finishAsked(): Queued.Settled
-
     /** What a wait for [wants] answers now, or [OutboxReadiness.NotYet]. */
     fun ready(wants: OutboxWants): OutboxReadiness
+
+    /** The sender's next wait's number, counted by the sender alone: a cancellation names the wait it is for. */
+    fun nextWait(): Int
+
+    /** Any thread: a wait that holds a deadline on the loop parked or was answered, so the loop arms or lets go the deadline. */
+    fun waitMoved()
+
+    /** Asks for our FIN after the bytes queued so far. */
+    fun finishAsked(): Queued.Settled
 
     /** This side resets the direction: what waits is dropped and its memory goes back. */
     fun resetHere()
@@ -117,6 +125,16 @@ internal interface OutboxHost {
 
     /** Any thread: [work] runs inside the connection, on the loop. */
     fun handToLoop(work: ConnWork)
+
+    /** Inside: lends [wait] a deadline [bound] from now, or [Lease.None] when the bound is infinite or the host keeps none. */
+    fun armWait(
+        wait: Bounded,
+        bound: Duration,
+        inside: Inside,
+    ): Lease = Lease.None
+
+    /** Inside: takes back what [lease] holds; returns [Lease.None]. */
+    fun letWaitGo(lease: Lease): Lease = Lease.None
 }
 
 /** What a move of the direction's state came to: this call moved it, or the state was already past it. */

@@ -54,6 +54,11 @@ internal abstract class SendChunks {
     /** Loop only: the count of the head chunk's first byte. */
     private var headStart = 0L
 
+    /** The sender's waits so far: moved only by the sender. */
+    private var waits = 0
+
+    fun nextWait(): Int = ++waits
+
     /** The chunk goes back to the pool it was lent from. */
     protected abstract fun free(chunk: PlatformBuffer)
 

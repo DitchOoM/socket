@@ -29,7 +29,7 @@ internal class OneBufferOutbox(
 ) : SendOutbox {
     private val lock = Any()
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
-    private val feed = OutboxFeed(this)
+    private val feed = OutboxFeed(this, host)
     private val listener = AtomicReference<RoomListener>(NoRoomListener)
     private var feedHanded = Handing.Idle
     private var memory: Memory = Memory.Held(host.bufferFactory.allocate(INITIAL))
@@ -180,6 +180,12 @@ internal class OneBufferOutbox(
         val hand = synchronized(lock) { feedHanded.also { feedHanded = Handing.Handed } }
         if (hand == Handing.Idle) host.handToLoop(feed)
     }
+
+    private var waits = 0
+
+    override fun nextWait(): Int = ++waits
+
+    override fun waitMoved() = schedule()
 
     override fun fed() = synchronized(lock) { feedHanded = Handing.Idle }
 
