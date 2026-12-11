@@ -1,6 +1,5 @@
 package com.ditchoom.transport
 
-import com.ditchoom.tcp.allocate
 
 interface ClientToServerSocket : ClientSocket {
     /**

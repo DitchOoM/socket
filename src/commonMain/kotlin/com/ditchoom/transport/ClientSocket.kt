@@ -1,6 +1,5 @@
 package com.ditchoom.transport
 
-import com.ditchoom.tcp.transport
 
 /**
  * A client socket that can connect to a remote server.
