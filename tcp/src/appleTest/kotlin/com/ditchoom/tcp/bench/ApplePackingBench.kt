@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.orReturn
@@ -106,7 +107,7 @@ class ApplePackingBench {
         running = true
         repeat(writers) {
             scope.launch {
-                val msg = BufferFactory.Default.allocate(size)
+                val msg = BufferFactory.Default.allocate(size.bytes)
                 repeat(size) { msg.writeByte(7) }
                 try {
                     while (running) {

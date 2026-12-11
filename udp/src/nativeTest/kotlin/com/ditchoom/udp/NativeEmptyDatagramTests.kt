@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -23,7 +24,7 @@ class NativeEmptyDatagramTests {
                 val a = UdpSocket.bind("127.0.0.1", 0)
                 val b = UdpSocket.bind("127.0.0.1", 0)
                 try {
-                    val empty = BufferFactory.managed().allocate(0)
+                    val empty = BufferFactory.managed().allocate(0.bytes)
                     empty.resetForRead()
                     a.send(empty, to = b.localAddress)
                     assertEquals(0, empty.remaining())

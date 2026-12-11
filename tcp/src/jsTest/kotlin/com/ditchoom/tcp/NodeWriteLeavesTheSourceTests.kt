@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -49,7 +50,7 @@ class NodeWriteLeavesTheSourceTests {
                         error("no connection: $it")
                     }
             try {
-                val backing = BufferFactory.Default.allocate(SIZE)
+                val backing = BufferFactory.Default.allocate(SIZE.bytes)
                 repeat(SIZE) { backing.writeByte(it.toByte()) }
                 backing.position(START)
                 backing.setLimit(START + WINDOW)

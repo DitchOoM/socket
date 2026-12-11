@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.transport.IoTuning
@@ -66,7 +68,7 @@ class NWTcpNoDelayTests {
             var totalReceived = 0
             val mark = TimeSource.Monotonic.markNow()
             repeat(rounds) {
-                val sendBuffer = BufferFactory.Default.allocate(payloadSize)
+                val sendBuffer = BufferFactory.Default.allocate(payloadSize.bytes)
                 sendBuffer.writeBytes(payload)
                 sendBuffer.resetForRead()
                 client.write(sendBuffer, 10.seconds)

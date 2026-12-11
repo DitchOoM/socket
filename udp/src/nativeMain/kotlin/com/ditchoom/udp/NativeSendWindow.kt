@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -24,7 +25,7 @@ internal object NativeSendStaging {
         BufferPool(
             threadingMode = ThreadingMode.MultiThreaded,
             maxPoolSize = MAX_POOLED,
-            defaultBufferSize = LARGEST_DATAGRAM,
+            defaultBufferSize = LARGEST_DATAGRAM.bytes,
             factory = BufferFactory.deterministic(),
         )
 
@@ -34,7 +35,7 @@ internal object NativeSendStaging {
         length: Int,
     ): PlatformBuffer {
         val start = source.position()
-        val staged = pool.acquireRaw(maxOf(length, 1))
+        val staged = pool.acquireRaw((maxOf(length, 1)).bytes)
         staged.write(source)
         source.position(start)
         staged.resetForRead()

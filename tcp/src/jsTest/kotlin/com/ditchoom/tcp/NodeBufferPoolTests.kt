@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.transport.SocketClosedException
@@ -45,7 +46,7 @@ class NodeBufferPoolTests {
                         serverReady.unlock()
                         // Send distinct messages: each byte in message N is (N % 256)
                         repeat(messageCount) { i ->
-                            val buf = BufferFactory.Default.allocate(messageSize)
+                            val buf = BufferFactory.Default.allocate(messageSize.bytes)
                             repeat(messageSize) { buf.writeByte((i % 256).toByte()) }
                             buf.resetForRead()
                             client.write(buf, 5.seconds)
@@ -126,7 +127,7 @@ class NodeBufferPoolTests {
                         serverReady.unlock()
                         // Each message: 4-byte sequence number + fill byte pattern
                         repeat(messageCount) { i ->
-                            val buf = BufferFactory.Default.allocate(messageSize)
+                            val buf = BufferFactory.Default.allocate(messageSize.bytes)
                             // Write sequence number as first 4 bytes
                             buf.writeByte(((i shr 24) and 0xFF).toByte())
                             buf.writeByte(((i shr 16) and 0xFF).toByte())

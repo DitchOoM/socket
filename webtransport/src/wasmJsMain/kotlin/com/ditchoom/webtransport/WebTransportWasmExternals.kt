@@ -2,6 +2,7 @@
 
 package com.ditchoom.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.ReadBuffer
@@ -214,7 +215,7 @@ private fun ByteArray.toJsUint8Array(): JsAny {
 /** Copy a `Uint8Array` chunk from a `ReadableStream` into a fresh read-ready native [ReadBuffer]. */
 internal fun JsAny.uint8ArrayToReadBuffer(): ReadBuffer {
     val length = jsArrayLength(this)
-    val buf = BufferFactory.deterministic().allocate(length)
+    val buf = BufferFactory.deterministic().allocate(length.bytes)
     if (length > 0) {
         jsCopyToWasmMemory(wasmMemory, this, (buf as NativeMemoryAccess).nativeAddress.toInt())
         buf.position(length)

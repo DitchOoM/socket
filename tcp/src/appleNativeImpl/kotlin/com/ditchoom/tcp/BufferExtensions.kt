@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MutableDataBuffer
@@ -51,7 +52,7 @@ internal fun ReadBuffer.toNSData(): NSData =
                 NSData()
             } else {
                 val start = position()
-                val scratch = BufferFactory.Default.allocate(remaining)
+                val scratch = BufferFactory.Default.allocate(remaining.bytes)
                 for (i in 0 until remaining) scratch[i] = this[start + i]
                 scratch.position(remaining)
                 scratch.resetForRead()

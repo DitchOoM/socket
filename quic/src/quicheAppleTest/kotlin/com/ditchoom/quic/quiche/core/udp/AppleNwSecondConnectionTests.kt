@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -43,7 +44,7 @@ class AppleNwSecondConnectionTests {
     fun eachDatagramLeavesTheConnectionItsTicketNamesUntilTheSecondIsPromoted() =
         recordedBlocking<Unit> {
             val receiver = ApplePosixUdp.openBoundLoopbackSocket()
-            val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(4 * SIZE))).bytes
+            val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate((4 * SIZE).bytes))).bytes
             try {
                 ApplePosixUdp.setReceiveTimeout(receiver, RECEIVE_WAIT_MILLIS)
                 val port = ApplePosixUdp.boundPortOf(receiver)
@@ -89,7 +90,7 @@ class AppleNwSecondConnectionTests {
     fun aClosedSecondConnectionLeavesTheCarryingOne() =
         recordedBlocking<Unit> {
             val receiver = ApplePosixUdp.openBoundLoopbackSocket()
-            val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(4 * SIZE))).bytes
+            val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate((4 * SIZE).bytes))).bytes
             try {
                 ApplePosixUdp.setReceiveTimeout(receiver, RECEIVE_WAIT_MILLIS)
                 val io = nwSocketIo(NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(receiver), FirstPin.Default)) {}.io
@@ -117,7 +118,7 @@ class AppleNwSecondConnectionTests {
     fun aSecondConnectionPinnedToCellularIsRequiredToUseACellularInterface() =
         recordedBlocking<Unit> {
             val receiver = ApplePosixUdp.openBoundLoopbackSocket()
-            val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(4 * SIZE))).bytes
+            val storage = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate((4 * SIZE).bytes))).bytes
             try {
                 ApplePosixUdp.setReceiveTimeout(receiver, RECEIVE_WAIT_MILLIS)
                 val io = nwSocketIo(NwConnector().connect("127.0.0.1", ApplePosixUdp.boundPortOf(receiver), FirstPin.Default)) {}.io

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.CinteropNetShim
@@ -100,7 +101,7 @@ class CinteropNativeIoTests {
         return io to socket.local
     }
 
-    private fun native(size: Int): NativeBytes = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(size))).bytes
+    private fun native(size: Int): NativeBytes = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(size.bytes))).bytes
 
     private companion object {
         const val BATCH = 8

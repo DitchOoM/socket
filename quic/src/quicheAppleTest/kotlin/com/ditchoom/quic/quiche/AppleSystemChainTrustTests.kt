@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
@@ -39,7 +40,7 @@ class AppleSystemChainTrustTests {
             .drop(1)
             .map { block ->
                 val der = Base64.Mime.decode(block.substringBefore("-----END CERTIFICATE-----").filterNot { it.isWhitespace() })
-                BufferFactory.deterministic().allocate(der.size).apply {
+                BufferFactory.deterministic().allocate(der.size.bytes).apply {
                     der.forEach { writeByte(it) }
                     resetForRead()
                 }

@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
@@ -46,7 +48,7 @@ class UdpNativeConformanceTests {
 
     private fun payload(text: String): PlatformBuffer {
         val bytes = text.encodeToByteArray()
-        val buf = BufferFactory.deterministic().allocate(bytes.size)
+        val buf = BufferFactory.deterministic().allocate(bytes.size.bytes)
         buf.writeBytes(bytes)
         buf.resetForRead()
         return buf

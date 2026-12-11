@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
@@ -39,7 +41,7 @@ class PemFilesFailureNativeTests {
 
     /** Managed memory: a heap buffer with no native address. */
     private fun text(content: String): ReadBuffer =
-        BufferFactory.managed().allocate(content.length).apply {
+        BufferFactory.managed().allocate(content.length.bytes).apply {
             writeString(content)
             resetForRead()
         }

@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
@@ -210,11 +212,11 @@ class CoreAllocationGates {
     /** Wire memory, and a caller's source that has neither address nor array, positioned at [FROM] of a slice. */
     private fun indexedCopyParts(): Pair<NativeBytes, ReadBuffer> {
         val memory =
-            when (val made = NativeBytes.of(BufferFactory.network().allocate(COPY_MEMORY))) {
+            when (val made = NativeBytes.of(BufferFactory.network().allocate(COPY_MEMORY.bytes))) {
                 is Addressed.Native -> made.bytes
                 is Addressed.NotAddressable -> fail("network memory without an address")
             }
-        val heap = BufferFactory.managed().allocate(COPY_MEMORY + SLICED)
+        val heap = BufferFactory.managed().allocate((COPY_MEMORY + SLICED).bytes)
         for (i in 0 until COPY_MEMORY + SLICED) heap.writeByte(i.toByte())
         heap.position(SLICED)
         heap.setLimit(COPY_MEMORY + SLICED - SLICE_TAIL)
@@ -248,7 +250,7 @@ class CoreAllocationGates {
         connection.public().handleStreams { incoming ->
             val (send, receive) = incoming as QuicStream
             while (true) {
-                val tick = receive.receive(TickCodec, FRAME_BOUND) { tick: Tick -> tick }.getOrElse { break }
+                val tick = receive.receive(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
                 send.send(tick, TickCodec)
             }
             send.finish()
@@ -310,7 +312,7 @@ internal interface AllocationGate {
 
 /** [size] bytes counting up, ready to read; a pool's buffer may be larger than asked, so its limit is what is sent. */
 private fun payloadOf(size: Int): PlatformBuffer =
-    BufferFactory.network().allocate(size).apply {
+    BufferFactory.network().allocate(size.bytes).apply {
         repeat(size) { writeByte(it.toByte()) }
         resetForRead()
     }
@@ -369,7 +371,7 @@ private object WholeBuffer : Encoder<ReadBuffer> {
     override fun wireSize(
         value: ReadBuffer,
         context: EncodeContext,
-    ): WireSize = WireSize.exact(value.limit())
+    ): WireSize = WireSize.exact(value.limit().bytes)
 }
 
 private suspend fun datagramRoundTrip(
@@ -392,7 +394,7 @@ private suspend fun frameEcho(
 ) {
     for (i in 0 until batch) send.send(Tick(i.toLong()), TickCodec).orReturn { fail("not sent: $it") }
     for (i in 0 until batch) {
-        if (receive.receive(TickCodec, FRAME_BOUND) { tick: Tick -> tick }.getOrElse { fail("no echo: $it") }.n !=
+        if (receive.receive(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { fail("no echo: $it") }.n !=
             i.toLong()
         ) {
             fail("echo $i")
@@ -412,6 +414,8 @@ private class Tick(
 private object TickCodec : Codec<Tick>, FrameDetector {
     private const val HEADER = 4
 
+    override val wireSize: WireSize = WireSize.atLeast(ByteCount.ZERO)
+
     override fun encode(
         buffer: WriteBuffer,
         value: Tick,
@@ -424,7 +428,7 @@ private object TickCodec : Codec<Tick>, FrameDetector {
     override fun wireSize(
         value: Tick,
         context: EncodeContext,
-    ): WireSize = WireSize.exact(HEADER + Long.SIZE_BYTES)
+    ): WireSize = WireSize.exact((HEADER + Long.SIZE_BYTES).bytes)
 
     override fun decode(
         buffer: ReadBuffer,

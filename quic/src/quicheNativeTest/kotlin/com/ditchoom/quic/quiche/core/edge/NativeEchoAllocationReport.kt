@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -32,7 +33,7 @@ class NativeEchoAllocationReport {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 val stream = client.connection.openStream()
-                val out = BufferFactory.network().allocate(PAYLOAD)
+                val out = BufferFactory.network().allocate(PAYLOAD.bytes)
                 val echo: suspend () -> Unit = {
                     out.resetForWrite()
                     out.position(PAYLOAD)
