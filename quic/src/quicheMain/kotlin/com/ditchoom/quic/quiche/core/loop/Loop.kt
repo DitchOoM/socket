@@ -184,11 +184,11 @@ internal class Loop(
         counts.ran(port.runWork())
         val served = slots.serve(this, now)
         steps = handlers.outbox.end()
-        val backlog = if (steps == Turned.Ran) serveSteps(served) else served
+        val backlog = if (steps === Turned.Ran) serveSteps(served) else served
         port.endPass()
         val due = port.nextDue(now)
         // With datagrams an io holds, or a step that only this loop runs, the next pass is due now.
-        return if (backlog == Backlog.Held || handlers.outbox.owed()) NextDue.at(now.value) else due
+        return if (backlog === Backlog.Held || handlers.outbox.owed()) NextDue.at(now.value) else due
     }
 
     /** Steps run on this thread left their connections' work in [port]: served once, together, in the pass that ran them. */
@@ -267,7 +267,7 @@ internal class Loop(
             SleepPlan.Skip -> {
                 port.endSleep()
                 // A loop whose own steps keep handing it work never sleeps: its sockets are looked at all the same.
-                if (steps == Turned.Ran) counts.woke(poller.await(NextDue.at(now.value), ready, now))
+                if (steps === Turned.Ran) counts.woke(poller.await(NextDue.at(now.value), ready, now))
                 clock.now()
             }
         }
