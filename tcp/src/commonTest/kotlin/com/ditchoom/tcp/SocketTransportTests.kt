@@ -27,6 +27,7 @@ import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.RedialHints
 import com.ditchoom.transport.SSLHandshakeFailedException
@@ -40,6 +41,7 @@ import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.linkEnd
+import com.ditchoom.transport.read
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.receive
 import com.ditchoom.transport.sansio.Frames
@@ -56,9 +58,11 @@ import com.ditchoom.transport.sansio.pattern
 import com.ditchoom.transport.sansio.pumpSession
 import com.ditchoom.transport.sansio.send
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -301,6 +305,47 @@ class SocketTransportTests {
         }
 
     @Test
+    fun aMachineAbortIsSeenByThePeerAsAResetNotAnEndOfStream() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            val peerSaw = CompletableDeferred<Any?>()
+            // The machine aborts on receiving the "abort" frame: the peer echoes it back, then watches how the connection ends.
+            val server =
+                serve { client ->
+                    val frame = client.readCopyOrNull() ?: return@serve
+                    client.writeFully(frame)
+                    frame.freeIfNeeded()
+                    peerSaw.complete(client.readEnd())
+                }
+            val frames = Frames()
+            val session = Session(frames, Limits.Default, Reconnect.Never)
+            val closed =
+                async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
+            session.send(frames, body("abort"))
+            val last = withTimeoutOrNull(10.seconds) { closed.await() }?.last
+            assertIs<End.WeReset>(last, "the session ended with $last")
+            val saw = withTimeoutOrNull(10.seconds) { peerSaw.await() }
+            assertIs<End.PeerReset>(saw, "the peer saw $saw after our abort, not a reset")
+            server.close()
+        }
+
+    @Test
+    fun aGracefulFinishIsSeenByThePeerAsAnEndOfStream() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            val peerSaw = CompletableDeferred<Any?>()
+            val server = serve { client -> peerSaw.complete(client.readEnd()) }
+            val frames = Frames()
+            val session = Session(frames, Limits.Default, Reconnect.Never)
+            val closed =
+                async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
+            session.send(frames, body("hello"))
+            session.finish(frames)
+            val saw = withTimeout(10.seconds) { peerSaw.await() }
+            assertSame(End.PeerFinished, saw, "the peer saw $saw after our graceful finish")
+            withTimeout(10.seconds) { closed.cancelAndJoin() }
+            server.close()
+        }
+
+    @Test
     fun aMachineThatThrowsEndsWithThrewHoldingItAndTheRunnerGetsItThrown() =
         runTestNoTimeSkipping {
             val server = serve { client -> echo(client, Long.MAX_VALUE) }
@@ -452,6 +497,13 @@ class SocketTransportTests {
             seen += chunk.remaining()
             client.writeFully(chunk)
             chunk.freeIfNeeded()
+        }
+    }
+
+    /** Reads until the connection ends and answers how it ended. */
+    private suspend fun ClientSocket.readEnd(): Any? {
+        while (true) {
+            read(Deadline.Within(10.seconds)) { it.copy() }.fold({ }, { return it })
         }
     }
 
