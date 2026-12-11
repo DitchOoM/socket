@@ -11,6 +11,7 @@ param(
   [int]$Workers = 8,
   [string]$Tasks = 'full',
   [string]$ExtraArgs = '',
+  [switch]$SkipRwlockSelftest,
   [string]$Root = (Join-Path $env:USERPROFILE 'ditchoom-gate')
 )
 $ErrorActionPreference = 'Stop'
@@ -62,7 +63,10 @@ Remove-Item Env:\GITHUB_ACTIONS -ErrorAction SilentlyContinue
 $libDir = Join-Path $co 'quic-quiche\libs\quiche\windows-x64\lib'
 New-Item -ItemType Directory -Force -Path $libDir | Out-Null
 $dll = Join-Path $Root 'in\natives\quiche_jni.dll'
-if (Test-Path $dll) {
+if ($SkipRwlockSelftest -and (Test-Path $dll)) {
+  Copy-Item $dll $libDir -Force
+  Write-Host "windows rwlock red test: SKIPPED (-SkipRwlockSelftest: the host's application-control policy blocked the freshly built control.exe)"
+} elseif (Test-Path $dll) {
   Copy-Item $dll $libDir -Force
   $self = Join-Path $Root 'in\natives\win-rwlock-selftest'
   & (Join-Path $self 'wrapped.exe'); $wrapped = $LASTEXITCODE
