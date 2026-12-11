@@ -69,6 +69,20 @@ sealed interface com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom
         final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.toString|toString(){}[0]
     }
 
+    final class PeerSessionLimit : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.<init>|<init>(kotlin.Int){}[0]
+
+        final val attempts // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.attempts|{}attempts[0]
+            final fun <get-attempts>(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.attempts.<get-attempts>|<get-attempts>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.copy|copy(kotlin.Int){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PeerSessionLimit.toString|toString(){}[0]
+    }
+
     final class SessionError : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.SessionError|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportFailure.SessionError.<init>|<init>(kotlin.String){}[0]
 

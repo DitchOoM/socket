@@ -538,6 +538,19 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportConnectFailure { 
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.MalformedResponse.toString|toString(){}[0]
     }
 
+    final class PeerSessionLimit : com.ditchoom.http.h3.webtransport/WebTransportConnectFailure { // com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.PeerSessionLimit|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.PeerSessionLimit.<init>|<init>(kotlin.Int){}[0]
+
+        final val attempts // com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.PeerSessionLimit.attempts|{}attempts[0]
+            final fun <get-attempts>(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.PeerSessionLimit.attempts.<get-attempts>|<get-attempts>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.PeerSessionLimit.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.PeerSessionLimit // com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.PeerSessionLimit.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.PeerSessionLimit.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.PeerSessionLimit.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.PeerSessionLimit.toString|toString(){}[0]
+    }
+
     final class Rejected : com.ditchoom.http.h3.webtransport/WebTransportConnectFailure { // com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.Rejected|null[0]
         constructor <init>(kotlin/Int, kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField>) // com.ditchoom.http.h3.webtransport/WebTransportConnectFailure.Rejected.<init>|<init>(kotlin.Int;kotlin.collections.List<com.ditchoom.http.h3.QpackHeaderField>){}[0]
 

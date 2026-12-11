@@ -221,12 +221,9 @@ internal class CoreReceiveStream(
                 is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> InboxBefore.Nothing
             }
         val lane =
-            when (val entry = connection.handlers.enter()) {
-                is LaneEntry.Entered -> entry.lane
-                is LaneEntry.Refused -> {
-                    unpass(before)
-                    return StreamReceive.NotReceiving.Ended(endNow().asEnd())
-                }
+            connection.handlers.entering({ it }) {
+                unpass(before)
+                return StreamReceive.NotReceiving.Ended(endNow().asEnd())
             }
         val taken =
             when (from) {

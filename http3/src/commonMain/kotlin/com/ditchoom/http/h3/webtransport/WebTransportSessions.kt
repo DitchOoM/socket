@@ -7,6 +7,7 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.quic.QuicStreamId
 import kotlinx.coroutines.CompletableDeferred
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.jvm.JvmInline
@@ -74,6 +75,7 @@ internal class WebTransportSessions(
 ) {
     private val slots = AtomicReference<Map<Long, Slot>>(emptyMap())
     private val changed = AtomicReference(CompletableDeferred<Unit>())
+    private val finishing = AtomicInt(0)
 
     private sealed interface Slot {
         class Live(
@@ -113,6 +115,32 @@ internal class WebTransportSessions(
                 admitted
             }
         }
+
+    /**
+     * Suspends until no session that has ended is still putting its end on its CONNECT stream's wire (its close
+     * capsule, FIN or reset): a CONNECT sent while one is can reach the peer first, which still counts that session.
+     */
+    suspend fun awaitNoneFinishing() {
+        while (true) {
+            val next = watch()
+            if (finishing.load() == 0) return
+            next.await()
+        }
+    }
+
+    /** How many ended sessions still owe their CONNECT stream's wire an end. */
+    internal val finishingCount: Int get() = finishing.load()
+
+    /** A running session ended and its wire end is owed. */
+    internal fun finishingBegan() {
+        finishing.addAndFetch(1)
+    }
+
+    /** A session's wire end is done, or abandoned. */
+    internal fun finishingEnded() {
+        finishing.addAndFetch(-1)
+        signal()
+    }
 
     /** The sessions in the table now. */
     fun live(): List<WebTransportSessionCore> = slots.load().values.mapNotNull { (it as? Slot.Live)?.session }

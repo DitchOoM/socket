@@ -22,17 +22,22 @@ class QueuedOnceLincheckTest {
 
     private val inbox = WorkInbox<Item, ConnEnd>()
     private val reused = Item()
-    private val again = QueuedOnce(reused) { inbox.push(it).also { queued.incrementAndGet() } }
+    private val again = QueuedOnce(reused)
     private val queued = AtomicInteger()
     private var reusedRan = 0
     private var othersPushed = 0
     private var othersRan = 0
 
+    private fun queue(item: Item) {
+        inbox.push(item)
+        queued.incrementAndGet()
+    }
+
     @Operation(nonParallelGroup = "lane")
-    fun handFromLane() = again.hand()
+    fun handFromLane() = again.hand(::queue)
 
     @Operation(nonParallelGroup = "loop")
-    fun handFromLoop() = again.hand()
+    fun handFromLoop() = again.hand(::queue)
 
     @Operation(nonParallelGroup = "writer")
     fun pushOther() {

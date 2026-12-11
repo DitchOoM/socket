@@ -128,6 +128,18 @@ public final class com/ditchoom/webtransport/WebTransportFailure$PeerDoesNotSupp
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/webtransport/WebTransportFailure$PeerSessionLimit : com/ditchoom/webtransport/WebTransportFailure {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/webtransport/WebTransportFailure$PeerSessionLimit;
+	public static synthetic fun copy$default (Lcom/ditchoom/webtransport/WebTransportFailure$PeerSessionLimit;IILjava/lang/Object;)Lcom/ditchoom/webtransport/WebTransportFailure$PeerSessionLimit;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempts ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/webtransport/WebTransportFailure$SessionError : com/ditchoom/webtransport/WebTransportFailure {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;

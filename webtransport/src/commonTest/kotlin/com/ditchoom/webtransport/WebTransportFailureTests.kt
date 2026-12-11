@@ -18,6 +18,7 @@ class WebTransportFailureTests {
             WebTransportFailure.NotEnabledLocally -> "not-enabled-locally"
             WebTransportFailure.PeerDoesNotSupport -> "peer-no-support"
             is WebTransportFailure.ConnectRejected -> "connect-rejected"
+            is WebTransportFailure.PeerSessionLimit -> "peer-session-limit"
             WebTransportFailure.DatagramsNotEnabled -> "datagrams-not-enabled"
             is WebTransportFailure.StreamAborted -> "stream-aborted"
             WebTransportFailure.StreamAbortedWithoutCode -> "stream-aborted-without-code"
@@ -30,6 +31,7 @@ class WebTransportFailureTests {
             WebTransportFailure.NotEnabledLocally,
             WebTransportFailure.PeerDoesNotSupport,
             WebTransportFailure.ConnectRejected(status = 401),
+            WebTransportFailure.PeerSessionLimit(attempts = 4),
             WebTransportFailure.DatagramsNotEnabled,
             WebTransportFailure.StreamAborted(errorCode = 7u),
             WebTransportFailure.StreamAbortedWithoutCode,

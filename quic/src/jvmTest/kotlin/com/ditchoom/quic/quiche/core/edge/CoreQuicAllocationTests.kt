@@ -266,10 +266,10 @@ class CoreQuicAllocationTests {
         const val TEST_CLASS = "com.ditchoom.quic.quiche.core.edge.CoreQuicAllocationTests"
         const val LOOP_GATE_ONE = 8
         const val JDK_LOOP_GATE_ONE = 130
-        const val CALLER_GATE_ONE = 950
+        const val CALLER_GATE_ONE = 736
         const val LOOP_GATE_NEW = 8
         const val JDK_LOOP_GATE_NEW = 260
-        const val CALLER_GATE_NEW = 2_400
+        const val CALLER_GATE_NEW = 2_391
         const val PAYLOAD = 64
         const val WARM_UP = 5_000
         const val MEASURED = 20_000

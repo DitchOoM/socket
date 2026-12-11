@@ -2401,6 +2401,17 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportConnectFailure$
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/h3/webtransport/WebTransportConnectFailure$PeerSessionLimit : com/ditchoom/http/h3/webtransport/WebTransportConnectFailure {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$PeerSessionLimit;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$PeerSessionLimit;IILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$PeerSessionLimit;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempts ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/h3/webtransport/WebTransportConnectFailure$Rejected : com/ditchoom/http/h3/webtransport/WebTransportConnectFailure {
 	public fun <init> (ILjava/util/List;)V
 	public final fun component1 ()I

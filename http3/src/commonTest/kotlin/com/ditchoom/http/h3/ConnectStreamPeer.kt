@@ -70,6 +70,10 @@ internal class ConnectStreamPeer :
 
         data object Reset : Step
 
+        class ResetWith(
+            val code: Long,
+        ) : Step
+
         class Gone(
             val end: QuicConnectionEnd,
         ) : Step
@@ -97,6 +101,11 @@ internal class ConnectStreamPeer :
         script.trySend(Step.Reset)
     }
 
+    /** RESET_STREAM with [code], which the fake core reports as it is. */
+    fun resetWith(code: Long) {
+        script.trySend(Step.ResetWith(code))
+    }
+
     fun connectionGone(end: QuicConnectionEnd) {
         script.trySend(Step.Gone(end))
     }
@@ -111,6 +120,7 @@ internal class ConnectStreamPeer :
             is Step.Bytes -> Outcome.ok(buffer(step.bytes))
             Step.Fin -> Outcome.failed(End.PeerFinished)
             Step.Reset -> Outcome.failed(End.PeerReset(EndCode.None))
+            is Step.ResetWith -> throw PeerStreamReset(step.code)
             is Step.Gone -> throw PeerConnectionGone(step.end)
         }
     }

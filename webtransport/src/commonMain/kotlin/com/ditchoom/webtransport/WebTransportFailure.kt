@@ -41,6 +41,16 @@ sealed interface WebTransportFailure {
         override fun describe(): String = "WebTransport session was rejected with status $status"
     }
 
+    /**
+     * The server keeps one session per connection and rejected the next CONNECT (`H3_REQUEST_REJECTED`) on each of
+     * [attempts] tries, though every session this client ended had finished: the peer's session limit is reached.
+     */
+    data class PeerSessionLimit(
+        val attempts: Int,
+    ) : WebTransportFailure {
+        override fun describe(): String = "the peer's WebTransport session limit is reached ($attempts CONNECTs rejected)"
+    }
+
     /** A datagram was sent but the underlying connection has no datagram support enabled. */
     data object DatagramsNotEnabled : WebTransportFailure {
         override fun describe(): String = "datagrams are not enabled on this WebTransport connection"

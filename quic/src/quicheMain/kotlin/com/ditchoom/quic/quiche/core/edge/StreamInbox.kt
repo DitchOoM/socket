@@ -20,7 +20,6 @@ import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.Waiter
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
@@ -74,7 +73,7 @@ internal class StreamInbox(
     private val deliver = Runnable { deliverOnLane() }
 
     /** The read-again work, queued at most once: the lane hands it after each call and the loop when send room is made. */
-    private val again = QueuedOnce<ConnWork>(Again(), connection::handToLoop)
+    private val again = QueuedOnce<ConnWork>(Again())
 
     override fun run(inside: Inside) {
         takeOver(inside.streams)
@@ -244,7 +243,7 @@ internal class StreamInbox(
         }
         out.store(IDLE)
         // A receiver that took none waits for new bytes, which wake the parked reader, or for send room ([roomMade]).
-        if (pace.load() == InboxPace.Moving) again.hand()
+        if (pace.load() == InboxPace.Moving) again.hand(connection::handToLoop)
     }
 
     /**
@@ -254,7 +253,7 @@ internal class StreamInbox(
     fun roomMade() {
         while (true) {
             when (val now = pace.load()) {
-                InboxPace.Stalled -> if (pace.compareAndSet(now, InboxPace.Moving)) return again.hand()
+                InboxPace.Stalled -> if (pace.compareAndSet(now, InboxPace.Moving)) return again.hand(connection::handToLoop)
                 InboxPace.InCall -> if (pace.compareAndSet(now, InboxPace.RoomInCall)) return
                 InboxPace.Moving, InboxPace.RoomInCall -> return
             }
@@ -281,13 +280,14 @@ internal class StreamInbox(
     }
 
     private fun addressOf(buffer: PlatformBuffer): Long =
-        when (val at = NativeBytes.addressOf(buffer)) {
-            is ReadAddress.At -> at.address
-            is ReadAddress.NotAddressable -> {
+        NativeBytes.addressing(
+            buffer,
+            { it },
+            {
                 buffer.freeNativeMemory()
                 raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.Ended)
-            }
-        }
+            },
+        )
 
     private companion object {
         const val IDLE = 0

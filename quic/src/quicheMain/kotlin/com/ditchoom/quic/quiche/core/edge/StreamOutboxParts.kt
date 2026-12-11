@@ -15,7 +15,6 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.SendRefusal
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** Where a stream's send direction stands for its outbox. */
@@ -160,10 +159,11 @@ internal fun checkedAddress(
 
 /** A chunk the queue took from the pool has an address; memory without one goes back and raises. */
 internal fun nativeOrFreed(chunk: PlatformBuffer) =
-    when (NativeBytes.addressOf(chunk)) {
-        is ReadAddress.At -> Unit
-        is ReadAddress.NotAddressable -> {
+    NativeBytes.addressing(
+        chunk,
+        { },
+        {
             chunk.freeIfNeeded()
             raise(Raised.FactoryNotNative(chunk), QuicCloseCircumstance.Ended)
-        }
-    }
+        },
+    )

@@ -123,6 +123,14 @@ sealed interface WebTransportConnectFailure {
         val code: Long,
     ) : WebTransportConnectFailure
 
+    /**
+     * The server reset the CONNECT stream with `H3_REQUEST_REJECTED` on each of [attempts] CONNECTs, the last of them
+     * after every session this connection ended had finished: the peer's session limit is reached.
+     */
+    data class PeerSessionLimit(
+        val attempts: Int,
+    ) : WebTransportConnectFailure
+
     /** The server's answer broke HTTP/3's rules, as [violation] says. */
     data class MalformedResponse(
         val violation: Http3Violation,

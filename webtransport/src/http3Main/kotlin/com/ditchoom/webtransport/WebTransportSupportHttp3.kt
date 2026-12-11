@@ -167,6 +167,7 @@ internal fun WebTransportConnectFailure.toNeutralFailure(): WebTransportFailure 
             WebTransportFailure.SessionError(
                 "the CONNECT response was malformed: $violation",
             )
+        is WebTransportConnectFailure.PeerSessionLimit -> WebTransportFailure.PeerSessionLimit(attempts)
         WebTransportConnectFailure.DeadlinePassed -> WebTransportFailure.SessionError("the CONNECT response did not arrive in time")
         is WebTransportConnectFailure.ConnectionEnded -> WebTransportFailure.SessionError("the connection ended: $end")
     }
