@@ -200,9 +200,15 @@ class PumpedDeliveryTest {
                 val server = nextRequest()
                 server.send("HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\nhello")
                 assertSame(boom, withTimeout(5.seconds) { call.await() }.exceptionOrNull())
-                // The connection the handler left is ended: the server sees its end.
+                // The connection the handler left is aborted, not finished: the caller left mid-content, so the connection
+                // is retired through Conn.abort (a zero-deadline close, Next.abort), which a transport carries as a reset
+                // (owner 12-11: abort = RST on every platform). The server sees the reset, never a graceful end.
                 server.soTimeout = 5_000
-                assertEquals(-1, server.getInputStream().read(), "the connection was ended")
+                val seen = runCatching { server.getInputStream().read() }
+                assertTrue(
+                    seen.exceptionOrNull() is java.net.SocketException,
+                    "the connection was reset by the client, saw ${seen.getOrNull() ?: seen.exceptionOrNull()}",
+                )
                 val next = async { getText(http) }
                 nextRequest().send("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")
                 assertEquals("ok", withTimeout(5.seconds) { next.await() }.value())
