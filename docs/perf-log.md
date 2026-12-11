@@ -36,6 +36,33 @@ round (the timings here are `TimeSource.Monotonic` around each op).
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-11: Kotlin/Native, first numbers: Kotlin 2.5 and the public read rewrite (new `benchmarks/native`)
+
+Perf (Kotlin 2.4.21 `82a45d641` -> 2.5.0 `c38a03b73`; medians of 8 interleaved rounds, min-max in brackets; macosArm64 on an M5 Pro laptop, load 1.6 to 8):
+QUIC long-lived 64 B p50 65.0 -> 65.8 us (64.0-68.1 / 65.3-69.6), 1 KiB p50 67.2 -> 68.0 (65.7-73.8 / 67.2-74.8), stream per request p50 144.1 -> 144.6
+(143.0-152.7 / 143.8-154.3), bulk 1246 -> 1252 MiB/s (1238-1274 / 1230-1267), TCP 64 B round trip p50 58.0 -> 58.2 (57.9-58.3 / 57.9-58.5), TCP burst
+559k -> 557k msgs/s; objects allocated an op (exact) 46.2 -> 44.3 (64 B), 47.7 -> 45.7 (1 KiB), 300.3 -> 294.3 (stream per request), bulk 19,170 -> 18,440
+(16 MiB), TCP 184 -> 184, burst 16,590 -> 16,680. Latency, throughput: within noise (one cell, TCP round trip mean 58.42 -> 58.77 us, +0.6%, is outside A's
+range 58.25-58.65 because the ranges are 0.4 us wide; its p50 and p99 are inside). Allocation, QUIC: clear, 2% to 4% fewer objects. The same pair on the
+Mac Studio under load 5 to 17 (other agents building): every latency and throughput cell inside the spread, which was 2x to 6x wider (QUIC 64 B p50 73.2 -> 74.9 us
+(69.6-85.9 / 71.0-132.7)); same object counts. linuxX64 (x86_64 under WSL2, JDK-less K/N binary pinned to 8 cores, load 0.6 to 4.6): the first 8 rounds flagged
+QUIC 64 B p50 190.3 -> 202.4 us (157.2-198.0 / 156.3-245.8, +6.4%), 1 KiB -1.6%; 12 more rounds of just those two cells: 189.7 -> 190.4 us (155.7-213.2 /
+159.5-207.0, +0.4%), 1 KiB 197.0 -> 199.6 (172.7-213.2 / 159.0-216.4): not a regression, the first pass was spread. Linux objects an op 36.1 -> 34.1 (64 B),
+37.4 -> 35.4 (1 KiB), 278.8 -> 272.9 (stream per request); bulk 227.8 -> 227.4 MiB/s, TCP round trip p50 157.7 -> 153.4 us, burst 206k -> 206k msgs/s.
+Verdict: Kotlin 2.5 is neutral on speed on macosArm64 and linuxX64, and allocates 2% to 5% fewer objects in QUIC.
+
+Perf (public read rewrite, `c82760dc7` -> `b2b5cac66`, same method): macosArm64 laptop: QUIC long-lived 1 KiB p50 68.3 -> 65.7 us (67.5-69.0 / 65.1-66.9, -3.8%, clear),
+mean 68.8 -> 66.8 (-3.0%, clear), 64 B p50 65.2 -> 64.7 (64.5-65.9 / 64.0-65.7, neutral), stream per request p50 144.9 -> 144.4, bulk 1240 -> 1257 MiB/s (1194-1260 / 1240-1267),
+TCP unchanged (58.1 -> 58.2 us p50, burst 558k -> 559k msgs/s); objects an op 44.2 -> 40.2 (64 B, -9.1%), 45.7 -> 41.6 (1 KiB, -9.1%), 294.3 -> 290.3 (stream per request,
+-1.4%), bulk -4.5%, all clear. Mac Studio under load 7.6 to 17: latency inside a 2x spread (64 B p50 109.5 -> 98.3 us), same counts. linuxX64: objects 34.1 -> 30.1 (-11.8%),
+35.3 -> 31.4 (-11.1%), 272.9 -> 268.9; latency neutral (64 B p50 196.6 -> 193.7 us, 1 KiB 198.6 -> 203.7, stream per request 280.9 -> 290.9 (263.0-298.8 / 251.3-308.0)), bulk
+235.0 -> 230.2 MiB/s (209.4-239.4 / 225.8-238.7). Verdict: the rewrite removes 9% to 12% of the objects of a long-lived round trip on Kotlin/Native; the 1 KiB latency gain
+shows on the quiet laptop only.
+Rig: macosArm64 on an Apple M5 Pro laptop on AC (the verdict), the same binaries on a Mac Studio with other agents building (the loaded comparison); linuxX64 under WSL2 on
+x86_64, 24 cores with the process pinned to 8; K/N release executables of `benchmarks/native` (3 s warm-up, 5 x 1 s iterations a process, one process a benchmark a side a round,
+8 rounds, order alternated every round), one connection loopback; harness dropped into each commit's worktree and uncommitted there. Load before every run is in the raw data.
+Not measured: linuxArm64, iOS, Android-Native; allocation counts objects, not bytes (K/N has no byte counter); TLS, HTTP/3.
+
 ## 2026-12-11: a public read parks as its own ReadHold.Waiting (no cancellable continuation, frame or ref cell)
 
 Perf: QUIC public echo on one stream 472.4 -> 368.7 B a call by the caller (suspend reads; scoped read one-stream echo 280.3), download
