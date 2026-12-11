@@ -103,7 +103,7 @@ class Http3InPlaceReadTests {
     @Test
     fun aFrameLargerThanAReadCanWaitForIsJoinedWhole() =
         recordedTest {
-            val section = List(ReadAtLeast.MAX_BYTES + 3_000) { (it * 7) and 0xFF }
+            val section = List(ReadAtLeast.MAX_BYTES.toIntClamped() + 3_000) { (it * 7) and 0xFF }
             val wire = frameBytes(Http3Frame.Headers(bufferOf(section))) + settingsBytes()
             val reader = readerOver(ScriptedPeer(wire.chunked(1_000)))
             val headers = assertIs<Http3Frame.Headers>(reader.nextFrame())
@@ -263,7 +263,7 @@ class Http3InPlaceReadTests {
         ): Any {
             val next = kept.firstOrNull() ?: held.removeFirstOrNull() ?: return end
             kept = emptyList()
-            if (next.remaining() >= atLeast.bytes) return next
+            if (next.remaining() >= atLeast.bytes.toIntClamped()) return next
             kept = listOf(next)
             return end
         }

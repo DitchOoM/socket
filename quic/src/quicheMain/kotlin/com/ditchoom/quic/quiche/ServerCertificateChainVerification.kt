@@ -182,7 +182,7 @@ private suspend fun readChain(
                 len > capacity -> {
                     der.freeNativeMemory()
                     if (len > MAX_CERT_CAPACITY) {
-                        throw ServerCertificateRejectedException(ServerCertificateRejection.CertificateTooLarge(len, MAX_CERT_CAPACITY))
+                        throw ServerCertificateRejectedException(ServerCertificateRejection.CertificateTooLarge(len.bytes, MAX_CERT_CAPACITY.bytes))
                     }
                     capacity = len
                 }

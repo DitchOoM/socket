@@ -84,7 +84,7 @@ internal value class ReadWant private constructor(
         fun of(
             atLeast: ReadAtLeast,
             unread: Unread,
-        ): ReadWant = ReadWant((unread.ordinal shl UNREAD_SHIFT) or atLeast.bytes)
+        ): ReadWant = ReadWant((unread.ordinal shl UNREAD_SHIFT) or atLeast.bytes.toIntClamped())
 
         /** A receive's read: [need] bytes of a frame in one piece, from one to [FRAME_MAX_BYTES], what is left kept. */
         fun frame(need: Int): ReadWant = ReadWant((Unread.Kept.ordinal shl UNREAD_SHIFT) or need.coerceIn(1, FRAME_MAX_BYTES))

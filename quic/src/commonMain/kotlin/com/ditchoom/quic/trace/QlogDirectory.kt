@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.trace
 
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.ByteCount
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -61,7 +63,7 @@ class QlogDirectory(
     /** The connections that currently have a record, oldest first, with the files each keeps. */
     fun retained(): List<QlogRetained> =
         ledger.load().entries.map { entry ->
-            QlogRetained(entry.name, entry.lifecycle, entry.parts.map { QlogFile(it.segment.path, it.bytes) })
+            QlogRetained(entry.name, entry.lifecycle, entry.parts.map { QlogFile(it.segment.path, it.bytes.bytes) })
         }
 
     internal fun established(name: String) {
@@ -183,7 +185,7 @@ class QlogDirectory(
             for (file in files) {
                 when (val parsed = parse(file.path)) {
                     ParsedName.NotARecord -> Unit
-                    is ParsedName.Segment -> byName.getOrPut(parsed.name) { mutableListOf() } += Part(parsed.segment, file.bytes, order++)
+                    is ParsedName.Segment -> byName.getOrPut(parsed.name) { mutableListOf() } += Part(parsed.segment, file.bytes.inWholeBytes, order++)
                 }
             }
             val inherited =
@@ -194,7 +196,7 @@ class QlogDirectory(
                     }
             if (inherited.isEmpty()) return
             entries.addAll(0, inherited)
-            events += QlogEvent.Inherited(inherited.size, inherited.sumOf { it.parts.size }, inherited.sumOf { it.bytes })
+            events += QlogEvent.Inherited(inherited.size, inherited.sumOf { it.parts.size }, (inherited.sumOf { it.bytes }).bytes)
         }
 
         /**
@@ -220,8 +222,8 @@ class QlogDirectory(
             }
             // What no eviction can reclaim: each live record's head and current segment.
             val liveFloor = entries.filter { it.lifecycle is QlogLifecycle.Live }.sumOf { it.floorBytes }
-            if (liveFloor > budget.directoryBytes) {
-                return refuse(name, QlogRefusal.DirectoryBytes(liveFloor, budget.directoryBytes))
+            if (liveFloor > budget.directoryBytes.inWholeBytes) {
+                return refuse(name, QlogRefusal.DirectoryBytes(liveFloor.bytes, budget.directoryBytes))
             }
             while (entries.size + 1 > budget.directoryConnections) {
                 if (!evictClosed(QlogPressure.DirectoryConnections)) break
@@ -256,7 +258,7 @@ class QlogDirectory(
             val entry = measureCurrent(i, bytesOnDisk)
             relieveBytes()
             val current = entry.parts.last().segment
-            return if (entry.rotation == Rotation.Rotating && bytesOnDisk >= budget.segmentBytes) {
+            return if (entry.rotation == Rotation.Rotating && bytesOnDisk >= budget.segmentBytes.inWholeBytes) {
                 QlogStep.RotateDue(QlogSegment(current.index + 1, segmentPath(name, current.index + 1)), evicted.toList())
             } else {
                 QlogStep.Keep(evicted.toList())
@@ -325,7 +327,7 @@ class QlogDirectory(
 
         /** Evict until the directory is within its bytes, most expendable first; stops when only what must stay is left. */
         private fun relieveBytes() {
-            while (bytes > budget.directoryBytes) {
+            while (bytes > budget.directoryBytes.inWholeBytes) {
                 val gave =
                     evictClosed(QlogPressure.DirectoryBytes, QlogClosed.NeverEstablished) ||
                         dropOldestMiddle() ||
@@ -346,7 +348,7 @@ class QlogDirectory(
                 val lifecycle = entry.lifecycle
                 if (lifecycle !is QlogLifecycle.Closed || lifecycle.how !in kinds) continue
                 entries.removeAt(i)
-                val files = entry.parts.map { QlogFile(it.segment.path, it.bytes) }
+                val files = entry.parts.map { QlogFile(it.segment.path, it.bytes.bytes) }
                 evicted += files
                 events += QlogEvent.Evicted(entry.name, files, lifecycle.how, pressure)
                 return true
@@ -370,7 +372,7 @@ class QlogDirectory(
         ) {
             val entry = entries[i]
             entries[i] = entry.with(parts = entry.parts - part)
-            val file = QlogFile(part.segment.path, part.bytes)
+            val file = QlogFile(part.segment.path, part.bytes.bytes)
             evicted += file
             events += QlogEvent.Truncated(entry.name, file, pressure)
         }
@@ -394,7 +396,7 @@ class QlogRecord internal constructor(
     fun established() = directory.established(name)
 
     /** The current segment holds [bytesOnDisk]; says whether the next is due, and what the directory dropped. */
-    fun observe(bytesOnDisk: Long): QlogStep = directory.observe(name, bytesOnDisk)
+    fun observe(bytesOnDisk: ByteCount): QlogStep = directory.observe(name, bytesOnDisk.inWholeBytes)
 
     /**
      * quiche now writes [next], and the segment it let go of holds [previousBytes] — measured after
@@ -402,8 +404,8 @@ class QlogRecord internal constructor(
      */
     fun rotated(
         next: QlogSegment,
-        previousBytes: Long,
-    ): List<QlogFile> = directory.rotated(name, next, previousBytes)
+        previousBytes: ByteCount,
+    ): List<QlogFile> = directory.rotated(name, next, previousBytes.inWholeBytes)
 
     /** quiche would not open [next]: the current segment goes on growing, and this record stops rotating. */
     fun rotationRefused(next: QlogSegment) = directory.rotationRefused(name, next)
@@ -412,13 +414,13 @@ class QlogRecord internal constructor(
     fun refusedByQuiche() = directory.refusedByQuiche(name)
 
     /** The connection ended with [bytesOnDisk] in its last segment; returns what the directory dropped. */
-    fun close(bytesOnDisk: Long): List<QlogFile> = directory.close(name, bytesOnDisk)
+    fun close(bytesOnDisk: ByteCount): List<QlogFile> = directory.close(name, bytesOnDisk.inWholeBytes)
 }
 
 /** One file of a qlog record, and the bytes the directory counted for it. */
 data class QlogFile(
     val path: String,
-    val bytes: Long,
+    val bytes: ByteCount,
 )
 
 /** One segment of a connection's qlog: its 1-based [index] in the connection's run, and where quiche writes it. */
@@ -477,8 +479,8 @@ sealed interface QlogRefusal {
 
     /** The heads and current segments of the live connections alone fill the directory. */
     data class DirectoryBytes(
-        val liveBytes: Long,
-        val limit: Long,
+        val liveBytes: ByteCount,
+        val limit: ByteCount,
     ) : QlogRefusal {
         override val line: String get() = "DirectoryBytes(liveBytes=$liveBytes limit=$limit)"
     }
@@ -548,7 +550,7 @@ sealed interface QlogEvent {
         val pressure: QlogPressure,
     ) : QlogEvent {
         override val line: String
-            get() = "QLOG-EVICTED conn=$connection files=${files.size} bytes=${files.sumOf { it.bytes }} closed=$closed pressure=$pressure"
+            get() = "QLOG-EVICTED conn=$connection files=${files.size} bytes=${files.sumOf { it.bytes.inWholeBytes }} closed=$closed pressure=$pressure"
     }
 
     /** [connection] got no record. */
@@ -588,7 +590,7 @@ sealed interface QlogEvent {
     data class Inherited(
         val connections: Int,
         val files: Int,
-        val bytes: Long,
+        val bytes: ByteCount,
     ) : QlogEvent {
         override val line: String get() = "QLOG-INHERITED connections=$connections files=$files bytes=$bytes"
     }

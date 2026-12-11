@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.MAX_CERT_CAPACITY
@@ -109,7 +110,7 @@ internal class KeptChain {
     private fun rejectionOf(gap: ChainGap): ServerCertificateRejection =
         when (gap) {
             is ChainGap.TooLong -> ServerCertificateRejection.ChainTooLong(MAX_CHAIN_LENGTH)
-            is ChainGap.TooLarge -> ServerCertificateRejection.CertificateTooLarge(gap.length, MAX_CERT_CAPACITY)
+            is ChainGap.TooLarge -> ServerCertificateRejection.CertificateTooLarge(gap.length.bytes, MAX_CERT_CAPACITY.bytes)
             is ChainGap.Unreadable -> NO_CHAIN
         }
 

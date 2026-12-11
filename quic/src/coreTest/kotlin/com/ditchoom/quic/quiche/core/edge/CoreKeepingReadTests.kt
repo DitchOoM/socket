@@ -50,7 +50,7 @@ class CoreKeepingReadTests {
     fun whatABlockLeavesIsTheStartOfTheNextRead() =
         scripted { cue, receive ->
             cue.send(Send.Bytes(0, 10))
-            assertContentEquals(count(0, 4), receive.keeping(ReadAtLeast.of(10)) { it.take(4) })
+            assertContentEquals(count(0, 4), receive.keeping(ReadAtLeast.of(10.bytes)) { it.take(4) })
             assertContentEquals(count(4, 10), receive.keeping { it.takeAll() })
         }
 
@@ -58,7 +58,7 @@ class CoreKeepingReadTests {
     fun aReadThatTakesNothingLosesNothing() =
         scripted { cue, receive ->
             cue.send(Send.Bytes(0, 10))
-            assertEquals(10, receive.keeping(ReadAtLeast.of(10)) { it.remaining() })
+            assertEquals(10, receive.keeping(ReadAtLeast.of(10.bytes)) { it.remaining() })
             assertEquals(10, receive.keeping { it.remaining() })
             assertContentEquals(count(0, 10), receive.keeping { it.takeAll() })
         }
@@ -67,7 +67,7 @@ class CoreKeepingReadTests {
     fun aReadThatNeedsMoreWaitsForThemAndIsShownTheKeptBytesFirst() =
         scripted { cue, receive ->
             cue.send(Send.Bytes(0, 3))
-            assertEquals(3, receive.keeping(ReadAtLeast.of(3)) { it.remaining() })
+            assertEquals(3, receive.keeping(ReadAtLeast.of(3.bytes)) { it.remaining() })
             // Nothing more was sent: the kept bytes alone do not run the block, and the passed deadline keeps them.
             assertSame<Any>(
                 ScopedRead.DeadlinePassed,
@@ -87,7 +87,7 @@ class CoreKeepingReadTests {
     fun aReadIsShownAFrameInOnePieceHoweverItArrives() =
         scripted { cue, receive ->
             repeat(FRAME / PIECE) { cue.send(Send.Bytes(it * PIECE, (it + 1) * PIECE)) }
-            assertContentEquals(count(0, FRAME), receive.keeping(ReadAtLeast.of(FRAME)) { it.takeAll() })
+            assertContentEquals(count(0, FRAME), receive.keeping(ReadAtLeast.of(FRAME.bytes)) { it.takeAll() })
         }
 
     @Test
@@ -109,7 +109,7 @@ class CoreKeepingReadTests {
                             val length = lent.readShort().toInt() and 0xFFFF
                             if (lent.remaining() < length) {
                                 lent.position(at)
-                                need = ReadAtLeast.of(HEADER + length)
+                                need = ReadAtLeast.of((HEADER + length).bytes)
                                 break
                             }
                             assertEquals(frames[parsed], length, "frame $parsed")
@@ -128,11 +128,11 @@ class CoreKeepingReadTests {
         scripted { cue, receive ->
             cue.send(Send.Bytes(0, 6))
             cue.send(Send.Finish)
-            assertContentEquals(count(0, 2), receive.keeping(ReadAtLeast.of(6)) { it.take(2) })
+            assertContentEquals(count(0, 2), receive.keeping(ReadAtLeast.of(6.bytes)) { it.take(2) })
             // Four are kept and no more will come: a read that needs five is told the end, and the four stay.
             assertSame<Any>(
                 ScopedRead.End.PeerFinished,
-                receive.seam.readKeeping(atLeast = ReadAtLeast.of(5)) { fail("fewer than it needs") }.fold({ it }, { it }),
+                receive.seam.readKeeping(atLeast = ReadAtLeast.of(5.bytes)) { fail("fewer than it needs") }.fold({ it }, { it }),
             )
             assertContentEquals(count(2, 3), receive.keeping { it.take(1) })
             assertContentEquals(count(3, 6), receive.keeping { it.takeAll() })
@@ -145,18 +145,18 @@ class CoreKeepingReadTests {
     fun aReadThatDropsIsShownTheKeptBytesToo() =
         scripted { cue, receive ->
             cue.send(Send.Bytes(0, 10))
-            assertContentEquals(count(0, 4), receive.keeping(ReadAtLeast.of(10)) { it.take(4) })
+            assertContentEquals(count(0, 4), receive.keeping(ReadAtLeast.of(10.bytes)) { it.take(4) })
             assertContentEquals(count(4, 6), receive.seam.read { it.take(2) }.getOrElse { throw AssertionError("no bytes: $it") })
             cue.send(Send.Bytes(10, 12))
             // The dropping read left four; they are gone, and the next bytes are the ones sent after.
-            assertContentEquals(count(10, 12), receive.keeping(ReadAtLeast.of(2)) { it.takeAll() })
+            assertContentEquals(count(10, 12), receive.keeping(ReadAtLeast.of(2.bytes)) { it.takeAll() })
         }
 
     @Test
     fun keptBytesGoFirstToAReceiverRegisteredAfter() =
         scripted { cue, receive ->
             cue.send(Send.Bytes(0, 10))
-            assertContentEquals(count(0, 3), receive.keeping(ReadAtLeast.of(10)) { it.take(3) })
+            assertContentEquals(count(0, 3), receive.keeping(ReadAtLeast.of(10.bytes)) { it.take(3) })
             val rest = Collect()
             assertSame(StreamReceive.Receiving, receive.receive(rest))
             cue.send(Send.Bytes(10, 15))
@@ -170,11 +170,11 @@ class CoreKeepingReadTests {
         scripted { cue, receive ->
             cue.send(Send.Bytes(0, 10))
             cue.send(Send.Finish)
-            assertContentEquals(count(0, 3), receive.keeping(ReadAtLeast.of(10)) { it.take(3) })
+            assertContentEquals(count(0, 3), receive.keeping(ReadAtLeast.of(10.bytes)) { it.take(3) })
             // The read that needs more than the stream will have meets its end, so the receiver comes after the FIN was read.
             assertSame<Any>(
                 ScopedRead.End.PeerFinished,
-                receive.seam.readKeeping(atLeast = ReadAtLeast.of(8)) { fail("fewer than it needs") }.fold({ it }, { it }),
+                receive.seam.readKeeping(atLeast = ReadAtLeast.of(8.bytes)) { fail("fewer than it needs") }.fold({ it }, { it }),
             )
             val rest = Collect()
             assertSame(StreamReceive.Receiving, receive.receive(rest))
@@ -189,7 +189,7 @@ class CoreKeepingReadTests {
             val refused =
                 receive
                     .seam
-                    .readKeeping(atLeast = ReadAtLeast.of(10)) {
+                    .readKeeping(atLeast = ReadAtLeast.of(10.bytes)) {
                         it.take(3)
                         receive.receive(Collect())
                     }.getOrElse { throw AssertionError("no bytes: $it") }
@@ -201,12 +201,12 @@ class CoreKeepingReadTests {
     fun bytesKeptWhenTheConnectionEndsAreReadAfterIt() =
         scripted { cue, receive, client ->
             cue.send(Send.Bytes(0, 15))
-            assertContentEquals(count(0, 3), receive.keeping(ReadAtLeast.of(15)) { it.take(3) })
+            assertContentEquals(count(0, 3), receive.keeping(ReadAtLeast.of(15.bytes)) { it.take(3) })
             cue.send(Send.Close)
             withTimeout(WAIT) { client.state.first { it is ConnectionPhase.Closed } }
             // Twelve are kept: a read that needs more is told the connection ended, and they stay.
             assertIs<ScopedRead.End.ConnectionEnded>(
-                receive.seam.readKeeping(atLeast = ReadAtLeast.of(13)) { fail("fewer than it needs") }.fold({ it }, { it }),
+                receive.seam.readKeeping(atLeast = ReadAtLeast.of(13.bytes)) { fail("fewer than it needs") }.fold({ it }, { it }),
             )
             assertContentEquals(count(3, 5), receive.seam.readKeeping { it.take(2) }.getOrElse { fail("the kept bytes are gone: $it") })
             assertContentEquals(count(5, 15), receive.seam.readKeeping { it.takeAll() }.getOrElse { fail("the rest is gone: $it") })
@@ -218,7 +218,7 @@ class CoreKeepingReadTests {
         scripted { cue, receive, client ->
             cue.send(Send.Bytes(0, 15))
             val taken =
-                receive.keeping(ReadAtLeast.of(15)) {
+                receive.keeping(ReadAtLeast.of(15.bytes)) {
                     cue.send(Send.Close)
                     withTimeout(WAIT) { client.state.first { state -> state is ConnectionPhase.Closed } }
                     it.take(3)
@@ -230,7 +230,7 @@ class CoreKeepingReadTests {
 
     @Test
     fun aStreamsBufferHasRoomForTheMostAReadCanNeed() {
-        assertTrue(LentBytes.ROOM >= ReadAtLeast.MAX_BYTES, "a read may need ${ReadAtLeast.MAX_BYTES} B of a ${LentBytes.ROOM} B buffer")
+        assertTrue(LentBytes.ROOM.bytes >= ReadAtLeast.MAX_BYTES, "a read may need ${ReadAtLeast.MAX_BYTES} B of a ${LentBytes.ROOM} B buffer")
     }
 
     /** What the server does next on the one stream the client opened. */

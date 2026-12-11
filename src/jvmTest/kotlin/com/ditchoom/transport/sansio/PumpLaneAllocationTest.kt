@@ -56,7 +56,7 @@ class PumpLaneAllocationTest {
                 b.position(b.position() + FRAME)
                 owed++
             }
-            return Want.atLeast(FRAME)
+            return Want.atLeast(FRAME.bytes)
         }
 
         override fun onFlush(

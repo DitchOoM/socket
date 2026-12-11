@@ -79,7 +79,7 @@ open class FakeClientSocket internal constructor(
     fun sentText(): String = sent.let { it.readString(it.remaining()) }
 
     /** Sends wait from now on, for [resumeSends] or their deadline, which fails the send as on a socket: [afterBytes] of it have gone by then. */
-    fun stallSends(afterBytes: ByteCount = 0.bytes) = link.stallSends(afterBytes.toIntOrThrow())
+    fun stallSends(afterBytes: ByteCount = 0.bytes) = link.stallSends(afterBytes.toIntOrThrow().bytes)
 
     /** Sends held go on, and later ones are not held. */
     fun resumeSends() = link.resumeSends()

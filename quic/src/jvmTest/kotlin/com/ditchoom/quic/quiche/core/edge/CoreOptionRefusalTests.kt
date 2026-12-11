@@ -50,7 +50,7 @@ class CoreOptionRefusalTests {
     /** The threads the application's trace factory ran on. */
     private val factoryThreads = CopyOnWriteArrayList<Thread>()
 
-    private val budgeted = QlogTarget.Budgeted(QlogDirectory("/qlog", QlogBudget.of(1L shl 20, 2, 1L shl 26, 4)) { }, "conn")
+    private val budgeted = QlogTarget.Budgeted(QlogDirectory("/qlog", QlogBudget.of((1L shl 20).bytes, 2, (1L shl 26).bytes, 4)) { }, "conn")
 
     private fun tracing(
         target: QlogTarget = QlogTarget.Off,

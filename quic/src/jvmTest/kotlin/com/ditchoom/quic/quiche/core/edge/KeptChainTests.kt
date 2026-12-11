@@ -60,7 +60,7 @@ class KeptChainTests {
             rejectionOf(kept(PeerChain.Incomplete(ChainGap.TooLong, LeafPart.Absent))),
         )
         assertEquals<ServerCertificateRejection>(
-            ServerCertificateRejection.CertificateTooLarge(MAX_CERT_CAPACITY + 1, MAX_CERT_CAPACITY),
+            ServerCertificateRejection.CertificateTooLarge((MAX_CERT_CAPACITY + 1).bytes, MAX_CERT_CAPACITY.bytes),
             rejectionOf(kept(PeerChain.Incomplete(ChainGap.TooLarge(MAX_CERT_CAPACITY + 1), LeafPart.Absent))),
         )
         assertEquals(

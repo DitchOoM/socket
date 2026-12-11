@@ -373,7 +373,7 @@ public class MachineHarness(
             val unread = tail - head
             val markPending = marksCount > 0
             if (unread == 0 && !markPending) return
-            val wanted = want.fold({ freshBytes > 0 || reofferedAt != NO_REOFFER }, { unread >= it }, { true }, { false })
+            val wanted = want.fold({ freshBytes > 0 || reofferedAt != NO_REOFFER }, { unread >= it.toIntClamped() }, { true }, { false })
             if (!wanted && !markPending) return
             val limit = if (markPending) markAt[marksFirst] else tail
             val mark = if (markPending) markOfRaw(markOf[marksFirst]) else Mark.None
@@ -394,7 +394,7 @@ public class MachineHarness(
             want = answer
             answer.fold({ }, { }, { holding = HoldState.Held }, { refuse() })
             val left = tail - head
-            val spins = answer.fold({ false }, { it <= left }, { false }, { false })
+            val spins = answer.fold({ false }, { it <= left.bytes }, { false }, { false })
             if (spins && consumed == 0 && offered > 0) {
                 violation(
                     ContractRule.Spin,

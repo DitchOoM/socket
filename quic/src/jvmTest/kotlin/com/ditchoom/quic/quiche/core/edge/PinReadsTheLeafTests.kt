@@ -66,7 +66,7 @@ class PinReadsTheLeafTests {
                 refusalOf(kept(PeerChain.Incomplete(ChainGap.TooLarge(length), LeafPart.TooLarge(length)))),
             )
         assertEquals<CertificateHashPinningFailure>(
-            CertificateHashPinningFailure.CertificateTooLarge(length, MAX_CERT_CAPACITY),
+            CertificateHashPinningFailure.CertificateTooLarge(length.bytes, MAX_CERT_CAPACITY.bytes),
             refusal.failure,
         )
     }

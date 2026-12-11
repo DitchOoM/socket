@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -38,7 +39,7 @@ class CoreQlogBudgetTests {
             val dir = scratchDirectory("core-qlog-budget")
             val reported = AtomicReference(emptyList<QlogEvent>())
             val budget =
-                QlogBudget.of(SEGMENT_BYTES, connectionSegments = 3, directoryBytes = 1024L * SEGMENT_BYTES, directoryConnections = 8)
+                QlogBudget.of(SEGMENT_BYTES.bytes, connectionSegments = 3, directoryBytes = (1024L * SEGMENT_BYTES).bytes, directoryConnections = 8)
             val directory =
                 QlogDirectory(dir, budget) { event ->
                     while (true) {
@@ -72,7 +73,7 @@ class CoreQlogBudgetTests {
             val events = reported.load()
             val dump = "on disk: $sizes\nevents:\n${events.joinToString("\n") { it.line }}"
             assertTrue(
-                sizes.values.all { it <= 3 * SEGMENT_BYTES },
+                sizes.values.all { it <= (3 * SEGMENT_BYTES).bytes },
                 "a qlog file outgrew its segment of $SEGMENT_BYTES bytes by more than twice: the record was not cut into segments.\n$dump",
             )
             assertTrue(sizes.size <= budget.connectionSegments, "more files than the connection keeps.\n$dump")
@@ -91,7 +92,7 @@ class CoreQlogBudgetTests {
                 )
             }
             val retained = directory.retained().single { it.name == "conn-0001" }.files
-            assertEquals(sizes.values.sum(), retained.sumOf { it.bytes }, "the directory's accounts disagree with the disk.\n$dump")
+            assertEquals(sizes.values.sum(), retained.map { it.bytes.inWholeBytes }.sum(), "the directory's accounts disagree with the disk.\n$dump")
         }
 
     /** The file name after the path's last separator: `/`, or `\` where Windows lists the directory. */

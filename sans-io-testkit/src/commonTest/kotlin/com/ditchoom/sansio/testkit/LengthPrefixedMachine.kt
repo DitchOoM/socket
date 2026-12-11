@@ -1,5 +1,6 @@
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
@@ -91,7 +92,7 @@ class LengthPrefixedMachine(
             }
         }
         if (mark == Mark.Finished) peerFinished(bytes.remaining())
-        return if (phase == HEADER && bytes.hasRemaining()) Want.atLeast(LengthPrefixed.HEADER_BYTES) else Want.More
+        return if (phase == HEADER && bytes.hasRemaining()) Want.atLeast(LengthPrefixed.HEADER_BYTES.bytes) else Want.More
     }
 
     private fun peerFinished(headerBytes: Int) {

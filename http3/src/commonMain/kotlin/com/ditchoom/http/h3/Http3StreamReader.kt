@@ -170,7 +170,7 @@ internal class Http3StreamReader(
                             val value = if (whole) varIntAt(got.position(), size) { got[it].toInt() and 0xFF } else 0L
                             stream.readKept(got)
                             if (whole) return value
-                            atLeast = ReadAtLeast.of(size)
+                            atLeast = ReadAtLeast.of(size.bytes)
                         }
                         ScopedRead.End.PeerFinished ->
                             if (atLeast == ReadAtLeast.Any) {
@@ -215,7 +215,7 @@ internal class Http3StreamReader(
             Source.Stream -> Unit
         }
         var held = 0
-        while (held < ReadAtLeast.MAX_BYTES - 1) {
+        while (held.bytes < ReadAtLeast.MAX_BYTES - 1.bytes) {
             when (val got = stream.reading { stream.readNextKeeping(ReadAtLeast.moreThan(held), Duration.INFINITE) }) {
                 is ReadBuffer -> {
                     held = got.remaining()

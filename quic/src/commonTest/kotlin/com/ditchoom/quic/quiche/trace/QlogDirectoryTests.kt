@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.trace
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.trace.QlogBudget
 import com.ditchoom.quic.trace.QlogClosed
 import com.ditchoom.quic.trace.QlogDirectory
@@ -28,7 +29,7 @@ class QlogDirectoryTests {
         connectionSegments: Int = 3,
         directoryBytes: Long = 1_000_000,
         directoryConnections: Int = 100,
-    ) = QlogDirectory("/qlog", QlogBudget.of(segmentBytes, connectionSegments, directoryBytes, directoryConnections)) { events += it }
+    ) = QlogDirectory("/qlog", QlogBudget.of(segmentBytes.bytes, connectionSegments, directoryBytes.bytes, directoryConnections)) { events += it }
 
     private fun QlogDirectory.admit(name: String): QlogRecord =
         assertIs<QlogOpening.Admitted>(open(name), "$name was refused: $events").record
@@ -44,11 +45,11 @@ class QlogDirectoryTests {
         while (written < bytes) {
             inSegment += perStep
             written += perStep
-            when (val step = observe(inSegment)) {
+            when (val step = observe(inSegment.bytes)) {
                 is QlogStep.Keep -> dropped += step.evicted
                 is QlogStep.RotateDue -> {
                     dropped += step.evicted
-                    dropped += rotated(step.next, inSegment)
+                    dropped += rotated(step.next, inSegment.bytes)
                     inSegment = 0
                 }
             }
@@ -90,14 +91,14 @@ class QlogDirectoryTests {
         val walked = dir.admit("conn-0001")
         walked.established()
         walked.write(25_000)
-        walked.close(5_000)
+        walked.close(5_000.bytes)
 
         val dropped = mutableListOf<QlogFile>()
         for (n in 2..11) {
             val name = "conn-" + n.toString().padStart(4, '0')
             val opening = assertIs<QlogOpening.Admitted>(dir.open(name), "attempt $n was refused: $events")
             dropped += opening.evicted
-            dropped += opening.record.close(2_000)
+            dropped += opening.record.close(2_000.bytes)
         }
 
         assertEquals(listOf("conn-0001", "conn-0009", "conn-0010", "conn-0011"), dir.names(), "retained after the storm: $events")
@@ -116,7 +117,7 @@ class QlogDirectoryTests {
         val first = dir.admit("conn-0001")
         first.established()
         first.write(40_000)
-        first.close(10_000)
+        first.close(10_000.bytes)
         val second = dir.admit("conn-0002")
         second.established()
 
@@ -128,7 +129,7 @@ class QlogDirectoryTests {
         assertEquals(emptyList(), events.filterIsInstance<QlogEvent.Evicted>(), "a whole connection went while middles remained")
         assertEquals("conn-0001.sqlog", dir.files("conn-0001").first(), "the first connection's head")
         assertEquals("conn-0001_seg0005.sqlog", dir.files("conn-0001").last(), "the first connection's last segment, where it ended")
-        assertTrue(dir.retained().sumOf { r -> r.files.sumOf { it.bytes } } <= 60_000, "over budget: ${dir.retained()}")
+        assertTrue(dir.retained().sumOf { r -> r.files.sumOf { it.bytes.inWholeBytes } } <= 60_000, "over budget: ${dir.retained()}")
     }
 
     @Test
@@ -152,10 +153,10 @@ class QlogDirectoryTests {
         val dir = directory(segmentBytes = 10_000)
         val conn = dir.admit("conn-0001")
 
-        val due = assertIs<QlogStep.RotateDue>(conn.observe(10_000))
+        val due = assertIs<QlogStep.RotateDue>(conn.observe(10_000.bytes))
         conn.rotationRefused(due.next)
 
-        assertIs<QlogStep.Keep>(conn.observe(50_000), "a record quiche will not rotate must stop asking")
+        assertIs<QlogStep.Keep>(conn.observe(50_000.bytes), "a record quiche will not rotate must stop asking")
         assertEquals(listOf("conn-0001.sqlog"), dir.files("conn-0001"))
         assertEquals(QlogEvent.RotationRefused("conn-0001", "/qlog/conn-0001_seg0002.sqlog"), events.last())
     }
@@ -165,13 +166,13 @@ class QlogDirectoryTests {
         val dir = directory(segmentBytes = 10_000, connectionSegments = 100, directoryBytes = 50_000)
         dir.adopt(
             listOf(
-                QlogFile("/qlog/quiche-server-aa.sqlog", 10_000),
-                QlogFile("/qlog/quiche-server-aa_seg0002.sqlog", 10_000),
-                QlogFile("/qlog/quiche-server-aa_seg0003.sqlog", 10_000),
-                QlogFile("/qlog/qlog-budget.log", 99_999),
+                QlogFile("/qlog/quiche-server-aa.sqlog", 10_000.bytes),
+                QlogFile("/qlog/quiche-server-aa_seg0002.sqlog", 10_000.bytes),
+                QlogFile("/qlog/quiche-server-aa_seg0003.sqlog", 10_000.bytes),
+                QlogFile("/qlog/qlog-budget.log", 99_999.bytes),
             ),
         )
-        assertEquals(QlogEvent.Inherited(connections = 1, files = 3, bytes = 30_000), events.single())
+        assertEquals(QlogEvent.Inherited(connections = 1, files = 3, bytes = 30_000.bytes), events.single())
 
         val conn = dir.admit("quiche-server-bb")
         conn.established()
@@ -191,12 +192,12 @@ class QlogDirectoryTests {
         val dir = directory(segmentBytes = 10_000, connectionSegments = 100, directoryBytes = 50_000)
         dir.adopt(
             listOf(
-                QlogFile("D:\\qlog\\quiche-server-aa.sqlog", 10_000),
-                QlogFile("D:\\qlog\\quiche-server-aa_seg0002.sqlog", 10_000),
-                QlogFile("D:\\qlog\\qlog-budget.log", 99_999),
+                QlogFile("D:\\qlog\\quiche-server-aa.sqlog", 10_000.bytes),
+                QlogFile("D:\\qlog\\quiche-server-aa_seg0002.sqlog", 10_000.bytes),
+                QlogFile("D:\\qlog\\qlog-budget.log", 99_999.bytes),
             ),
         )
-        assertEquals(QlogEvent.Inherited(connections = 1, files = 2, bytes = 20_000), events.single())
+        assertEquals(QlogEvent.Inherited(connections = 1, files = 2, bytes = 20_000.bytes), events.single())
         assertEquals(listOf("quiche-server-aa"), dir.names())
     }
 
@@ -204,14 +205,14 @@ class QlogDirectoryTests {
     fun theRealWalkFitsInsideItsOwnBudget() {
         val budget = QlogBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1)
 
-        assertEquals(3452L * 1024 * 1024, budget.directoryBytes)
-        assertEquals(24_134_400L, budget.segmentBytes, "one hour at the measured rate")
+        assertEquals((3452L * 1024 * 1024).bytes, budget.directoryBytes)
+        assertEquals((24_134_400L).bytes, budget.segmentBytes, "one hour at the measured rate")
         assertEquals(150, budget.connectionSegments)
         assertEquals(4500, budget.directoryConnections)
         // The longest walk connection recorded: 534.87 MB in 1,343.7 min on one Samsung connection.
         val measuredBytesPerMinute = 534_870_000.0 / 1343.7
         assertTrue(
-            75 * 60 * measuredBytesPerMinute <= budget.segmentBytes * budget.connectionSegments,
+            75 * 60 * measuredBytesPerMinute <= budget.segmentBytes.inWholeBytes * budget.connectionSegments,
             "one connection spanning the whole walk at the measured rate must fit its own share",
         )
     }
@@ -221,7 +222,7 @@ class QlogDirectoryTests {
         // Two walking devices, one lane per address family each.
         val budget = QlogBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 4)
 
-        assertEquals(4 * 3452L * 1024 * 1024, budget.directoryBytes)
+        assertEquals((4 * 3452L * 1024 * 1024).bytes, budget.directoryBytes)
         assertEquals(150, budget.connectionSegments, "a connection may fill its own lane's share, not another's")
         assertEquals(18000, budget.directoryConnections)
         assertEquals(
@@ -233,19 +234,19 @@ class QlogDirectoryTests {
 
     @Test
     fun aBudgetFittedToASmallDiskSaysSo() {
-        val budget = QlogBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1).fittedTo(1024L * 1024 * 1024)
+        val budget = QlogBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1).fittedTo((1024L * 1024 * 1024).bytes)
 
-        assertEquals(1024L * 1024 * 1024, budget.directoryBytes)
+        assertEquals((1024L * 1024 * 1024).bytes, budget.directoryBytes)
         assertTrue(budget.line.endsWith("fittedToAvailableMb=1024"), budget.line)
     }
 
     @Test
     fun anInconsistentBudgetIsRaisedToOneThatHoldsAHeadAndACurrentSegment() {
-        val budget = QlogBudget.of(segmentBytes = 1, connectionSegments = 0, directoryBytes = 0, directoryConnections = 0)
+        val budget = QlogBudget.of(segmentBytes = 1.bytes, connectionSegments = 0, directoryBytes = 0.bytes, directoryConnections = 0)
 
-        assertEquals(QlogBudget.MIN_SEGMENT_BYTES, budget.segmentBytes)
+        assertEquals((QlogBudget.MIN_SEGMENT_BYTES).bytes, budget.segmentBytes)
         assertEquals(2, budget.connectionSegments)
-        assertEquals(2 * QlogBudget.MIN_SEGMENT_BYTES, budget.directoryBytes)
+        assertEquals((2 * QlogBudget.MIN_SEGMENT_BYTES).bytes, budget.directoryBytes)
         assertEquals(1, budget.directoryConnections)
     }
 }

@@ -68,7 +68,7 @@ internal suspend fun verifyServerCertificateHashes(
                         // larger than the (already generous) cap can't be obtained to verify — fail closed.
                         if (len > MAX_PEER_CERT_CAPACITY) {
                             throw CertificateHashPinningException(
-                                CertificateHashPinningFailure.CertificateTooLarge(len, MAX_PEER_CERT_CAPACITY),
+                                CertificateHashPinningFailure.CertificateTooLarge(len.bytes, MAX_PEER_CERT_CAPACITY.bytes),
                             )
                         }
                         capacity = len

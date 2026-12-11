@@ -158,9 +158,9 @@ class MemoryLink(
      * Sends wait from now on, until [resumeSends] or their deadline, which fails the send as on a socket: part of it, the first
      * [afterBytes], has gone then.
      */
-    fun stallSends(afterBytes: Int = 0) {
+    fun stallSends(afterBytes: ByteCount = ByteCount.ZERO) {
         val now = sends.load()
-        if (now is Sends.Free) sends.compareAndSet(now, Sends.Stalled(CompletableDeferred(), AtomicInt(afterBytes)))
+        if (now is Sends.Free) sends.compareAndSet(now, Sends.Stalled(CompletableDeferred(), AtomicInt(afterBytes.toIntClamped())))
     }
 
     /** Sends the stall held go on, and later ones are not held. */

@@ -252,7 +252,7 @@ public class H2Client(
             }
             if (b.remaining() < FRAME_HEADER) {
                 if (mark == Mark.Finished) return peerFinishedAt(b.remaining().toLong(), FRAME_HEADER.toLong())
-                return if (b.remaining() == 0) Want.More else Want.atLeast(FRAME_HEADER)
+                return if (b.remaining() == 0) Want.More else Want.atLeast(FRAME_HEADER.bytes)
             }
             val at = b.position()
             val length = ((b[at].toInt() and 0xFF) shl 16) or ((b[at + 1].toInt() and 0xFF) shl 8) or (b[at + 2].toInt() and 0xFF)
@@ -268,14 +268,14 @@ public class H2Client(
                 val step = beginData(b, at, length, flags, stream)
                 if (step == STEP_MORE) {
                     if (mark == Mark.Finished) return peerFinishedAt(b.remaining().toLong(), FRAME_HEADER + length.toLong())
-                    return Want.atLeast(FRAME_HEADER + 1)
+                    return Want.atLeast((FRAME_HEADER + 1).bytes)
                 }
                 if (step == STEP_FAILED) return stopped()
                 continue
             }
             if (b.remaining() < FRAME_HEADER + length) {
                 if (mark == Mark.Finished) return peerFinishedAt(b.remaining().toLong(), FRAME_HEADER + length.toLong())
-                return Want.atLeast(FRAME_HEADER + length)
+                return Want.atLeast((FRAME_HEADER + length).bytes)
             }
             if (type == PING && flags and ACK == 0 && pongCount == PONGS) return Want.Hold
             val start = at + FRAME_HEADER

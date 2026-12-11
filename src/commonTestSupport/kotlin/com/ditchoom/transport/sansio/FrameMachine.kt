@@ -95,7 +95,7 @@ internal class FrameMachine(
         while (bytes.remaining() >= 4) {
             val at = bytes.position()
             val length = bytes.getInt(at)
-            if (bytes.remaining() < 4 + length) return Want.atLeast(4 + length)
+            if (bytes.remaining() < 4 + length) return Want.atLeast((4 + length).bytes)
             bytes.position(at + 4)
             if (keepAll) {
                 val kept = input.keep(length)
@@ -127,7 +127,7 @@ internal class FrameMachine(
             frames.events.trySend("peer finished")
             finishOwed = true
         }
-        return if (bytes.remaining() == 0) Want.More else Want.atLeast(4)
+        return if (bytes.remaining() == 0) Want.More else Want.atLeast(4.bytes)
     }
 
     override fun onFlush(

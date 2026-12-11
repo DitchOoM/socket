@@ -289,7 +289,7 @@ class ContractSuiteCatchesFlawsTest {
                         input: Inlet,
                         mark: Mark,
                         now: Nanos,
-                    ): Want = Want.atLeast(1)
+                    ): Want = Want.atLeast(1.bytes)
 
                     override fun onFlush(
                         out: Outlet,

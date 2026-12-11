@@ -1,5 +1,7 @@
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
@@ -206,25 +208,28 @@ suspend inline fun <R> QuicReadSeam.readKeeping(
 @InternalQuicApi
 @JvmInline
 value class ReadAtLeast private constructor(
-    val bytes: Int,
+    val bytes: ByteCount,
 ) {
     override fun toString(): String = "ReadAtLeast($bytes)"
 
     companion object {
         /** The most bytes a read can wait to have in one piece. */
-        const val MAX_BYTES: Int = 16_384
+        val MAX_BYTES: ByteCount = 16.KiB
 
         /** Whatever the stream has: a read with kept bytes runs its block at once. */
-        val Any: ReadAtLeast = ReadAtLeast(1)
+        val Any: ReadAtLeast = ReadAtLeast(1.bytes)
 
         /** [bytes] of them, held to one at least and [MAX_BYTES] at most. */
-        fun of(bytes: Int): ReadAtLeast = ReadAtLeast(bytes.coerceIn(1, MAX_BYTES))
+        fun of(bytes: ByteCount): ReadAtLeast =
+            ReadAtLeast(if (bytes < ONE) ONE else if (bytes > MAX_BYTES) MAX_BYTES else bytes)
+
+        private val ONE: ByteCount = 1.bytes
 
         /**
          * One byte more than the [left] a block left unread: the next read waits for bytes that block was not shown.
          * At [MAX_BYTES] kept, the block is shown them again at once and must take some.
          */
-        fun moreThan(left: Int): ReadAtLeast = of(left.coerceAtMost(MAX_BYTES - 1) + 1)
+        fun moreThan(left: Int): ReadAtLeast = of((left.coerceAtMost(MAX_BYTES.toIntClamped() - 1) + 1).bytes)
     }
 }
 

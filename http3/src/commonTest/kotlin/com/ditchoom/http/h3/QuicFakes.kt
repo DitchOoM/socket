@@ -167,7 +167,7 @@ internal class FakeReceive(
     override suspend fun readNextKeeping(
         policy: Deadline,
         atLeast: ReadAtLeast,
-    ): Any = keptAtLeast(policy, atLeast.bytes)
+    ): Any = keptAtLeast(policy, atLeast.bytes.toIntClamped())
 
     private suspend fun keptAtLeast(
         policy: Deadline,
