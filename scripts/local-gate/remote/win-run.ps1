@@ -87,7 +87,10 @@ if (Test-Path $bash) {
 
 # The leg's arguments, as review.yaml's matrix spells them.
 $gargs = @('--no-configuration-cache', "--max-workers=$Workers", '--console=plain', '-PquicheJvmBackend=jni')
-if ($ExtraArgs) { $gargs += @($ExtraArgs -split ' ') }
+# -Pname=value arguments travel as ORG_GRADLE_PROJECT_name: PowerShell splits a native argument like -PbufferVersion=7.0.0-x at its first dot.
+foreach ($extra in @($ExtraArgs -split ' ' | Where-Object { $_ })) {
+  if ($extra -match '^-P([^=]+)=(.*)$') { Set-Item -Path ("Env:ORG_GRADLE_PROJECT_" + $Matches[1]) -Value $Matches[2] } else { $gargs += $extra }
+}
 if ($Leg -eq 'jdk21') { $gargs += @('-PjvmTestLauncher=21', '-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME') }
 if ($Leg -eq 'jfr') {
   $ring = Join-Path $Root 'jfr-ring'
