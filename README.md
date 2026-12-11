@@ -25,7 +25,8 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 
 | Layer | Artifact | Package | Holds |
 |-------|----------|---------|-------|
-| Contracts | `transport` | `com.ditchoom.transport` | byte links, config, failures, observer, resolver, the network-monitor bridge (`.network`), the sans-io pump (`.sansio`) |
+| Contracts | `io` | `com.ditchoom.io` | the byte layer: `ByteIn`/`ByteOut` and their verbs, `Deadline`, `ByteLink` and `drive` (internal), the chunk machinery (`.chunk`) |
+| Contracts | `transport` | `com.ditchoom.transport` | config, failures, observer, resolver, the stream engines over `io`'s byte layer, the network-monitor bridge (`.network`) |
 | Contracts | `network-monitor`, `outcome`, `sans-io` | `com.ditchoom.network`, `.outcome`, `.sansio` | unchanged |
 | Transports | `tcp`, `udp` | `com.ditchoom.tcp`, `com.ditchoom.udp` | `ClientSocket`, `ServerSocket`, TLS; datagram channels |
 | Transports | `quic` | `com.ditchoom.quic` (contract) and `.quiche` (engine) | QUIC client and server; one artifact for now, see below |
