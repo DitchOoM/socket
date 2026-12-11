@@ -33,6 +33,7 @@ import platform.posix.AF_UNIX
 import platform.posix.F_GETFD
 import platform.posix.SOCK_STREAM
 import platform.posix.fcntl
+import platform.posix.pthread_self
 import platform.posix.recv
 import platform.posix.socketpair
 import kotlin.test.Test
@@ -177,8 +178,11 @@ class LinuxDirectTcpTests {
                 for (k in 0 until count) {
                     writes += ProbeWrite(filled(8, k)) { if (k + 1 < count) writes[k + 1].go(rig.writer) }
                 }
+                val caller = pthread_self()
                 writes[0].go(rig.writer)
-                assertEquals(INLINE_GATHERS, writes.count { it.done }, "gathers completed on the caller's thread")
+                // Counted by the thread each completed on, not by how many are done when go returns: the ring runs on
+                // another thread meanwhile and may already have finished the rest.
+                assertEquals(INLINE_GATHERS, writes.count { it.completedOn == caller }, "gathers completed on the caller's thread")
                 withTimeout(10.seconds) { writes.last().finished.await() }
                 assertTrue(writes.all { it.done }, "every write completed")
                 rig.drain(count * 8) { i, v -> check(v == (((i % 8) * 31 + i / 8) and 0xFF).toByte()) { "byte $i out of order" } }
@@ -434,6 +438,7 @@ private class ProbeWrite(
     var accesses = 0
     var gaveUp = false
     var done = false
+    var completedOn: ULong? = null
     val finished = CompletableDeferred<Unit>()
     private var live = false
 
@@ -452,6 +457,7 @@ private class ProbeWrite(
     }
 
     override fun written() {
+        completedOn = pthread_self()
         done = true
         finished.complete(Unit)
     }

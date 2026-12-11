@@ -81,7 +81,8 @@ class ReadCancellationTests {
             CoroutineScope(caller + job).launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                 outcome.complete(runCatching { stream.read(30.seconds) })
             }
-            caller.runAll()
+            // No runAll here: the caller ran undispatched and queued nothing, and the connection's resume of it may already
+            // be queued by now; draining would run it before it is seen, and the wait below would find none.
             // The connection takes the read back, then resumes the caller: that resume is a task on the caller's dispatcher.
             (caller.next(10.seconds) ?: fail("a read of a cancelled caller never resumed it")).run()
             caller.runAll()
