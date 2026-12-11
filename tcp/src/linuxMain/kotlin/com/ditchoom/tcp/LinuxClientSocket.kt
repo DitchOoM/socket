@@ -621,19 +621,13 @@ class LinuxClientSocket internal constructor(
         deadline: Duration,
     ): WriteResult {
         if (!descriptor.isOpen) throw SocketClosedException.General("Socket is closed")
-        val written =
-            if (deadline.isInfinite()) {
-                packer.value.write(buffer)
-            } else {
-                // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4).
-                when (val waited = withinDeadline(deadline) { packer.value.write(buffer) }) {
-                    is WithinDeadline.Completed -> waited.value
-                    WithinDeadline.Expired -> {
-                        closeInternal()
-                        throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
-                    }
-                }
-            }
+        // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4). A socket that
+        // takes the bytes at once (the inline non-blocking send) answers with nothing armed.
+        val written = packer.value.writeWithin(buffer, deadline)
+        if (written == WRITE_EXPIRED) {
+            closeInternal()
+            throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+        }
         // Moved by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
         return WriteResult.Wrote.of(written, buffer.remaining())

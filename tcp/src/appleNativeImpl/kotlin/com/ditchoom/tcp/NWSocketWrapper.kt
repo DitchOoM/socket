@@ -40,8 +40,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.WriteResult
 import com.ditchoom.transport.descriptorExhaustion
-import com.ditchoom.transport.io.NotNow
-import com.ditchoom.transport.io.NowWrite
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.io.OwnedChunks
 import com.ditchoom.transport.io.PackingWriter
@@ -266,52 +264,18 @@ open class NWSocketWrapper(
         // (RFC_WRITE_TIMEOUT_CONTRACT §1). An opt-in Bounded(d) write that blows its own deadline is DESTRUCTIVE
         // (RFC §4): Network.framework has no per-send cancel, so cancel the connection. A caller's enclosing timeout
         // is a cancellation from outside and, like any other, leaves the connection open.
-        val written = writePacked(packer, buffer, deadline)
+        // An opt-in Bounded(d) write that blows its own deadline is DESTRUCTIVE (RFC §4): Network.framework has no
+        // per-send cancel, so cancel the connection. A caller's enclosing timeout is a cancellation from outside and,
+        // like any other, leaves the connection open. A link that is free takes the bytes with nothing armed: the write
+        // is over once nw_connection_send has taken its copy (EarlySendSink).
+        val written = packer.writeWithin(buffer, deadline)
+        if (written == WRITE_EXPIRED) {
+            closeInternal()
+            throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+        }
         // Moved here, by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
         return WriteResult.Wrote.of(written, buffer.remaining())
-    }
-
-    /**
-     * The bytes of [buffer] through [packer], as many as it had remaining. A link that is free takes them with no
-     * suspension and no deadline armed: the write is over once `nw_connection_send` has taken its copy ([EarlySendSink]).
-     * Only a write that must wait (a send in flight past the early bound, or another write holding the link) waits under
-     * [deadline].
-     */
-    private suspend fun writePacked(
-        packer: PackingWriter,
-        buffer: ReadBuffer,
-        deadline: Duration,
-    ): Int {
-        val total = buffer.remaining()
-        val now = if (total == 0) NotNow else packer.writeNow(buffer)
-        when (now) {
-            Unit -> return total
-            is Throwable -> throw now
-            is NowWrite -> {
-                if (deadline.isInfinite()) now.await() else awaitWriteWithin(deadline) { now.await() }
-                return total
-            }
-        }
-        // The default Deadline.UntilClosed passes an infinite deadline: suspend on back-pressure
-        // (RFC_WRITE_TIMEOUT_CONTRACT §1), with nothing armed and no lambda made.
-        return if (deadline.isInfinite()) packer.write(buffer) else awaitWriteWithin(deadline) { packer.write(buffer) }
-    }
-
-    private suspend fun <T> awaitWriteWithin(
-        deadline: Duration,
-        wait: suspend () -> T,
-    ): T {
-        // An opt-in Bounded(d) write that blows its own deadline is DESTRUCTIVE (RFC §4): Network.framework has no
-        // per-send cancel, so cancel the connection. A caller's enclosing timeout is a cancellation from outside and,
-        // like any other, leaves the connection open.
-        return when (val waited = withinDeadline(deadline) { wait() }) {
-            is WithinDeadline.Completed -> waited.value
-            WithinDeadline.Expired -> {
-                closeInternal()
-                throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
-            }
-        }
     }
 
     /**
