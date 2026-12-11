@@ -1,6 +1,5 @@
 package com.ditchoom.io.chunk
 
-import com.ditchoom.transport.bytesOf
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch

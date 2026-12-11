@@ -68,6 +68,8 @@ kotlin {
         commonMain.dependencies {
             // api: a deadline's action is a coroutines Runnable and its node a DisposableHandle.
             api(libs.kotlinx.coroutines.core)
+            // The opt-in marker of the I/O layer's internal seams (InternalIoApi).
+            api(project(":io"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

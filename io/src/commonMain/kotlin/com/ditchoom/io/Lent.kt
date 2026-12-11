@@ -17,9 +17,8 @@ import kotlin.jvm.JvmInline
  */
 @JvmInline
 value class Lent
-    @PublishedApi
-    internal constructor(
-        @PublishedApi internal val lease: Long,
+    @InternalIoApi constructor(
+        @InternalIoApi val lease: Long,
     ) {
         /** Bytes not read yet. */
         val remaining: Int get() = bytes().remaining()
@@ -85,4 +84,4 @@ class LentAfterScope internal constructor() : IllegalStateException() {
 }
 
 /** A read of a link was started while another read of it, its block included, was running: a link has one reader. */
-class ReadInProgress internal constructor() : IllegalStateException()
+class ReadInProgress @InternalIoApi constructor() : IllegalStateException()

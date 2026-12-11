@@ -1,7 +1,6 @@
 package com.ditchoom.io
 
 import com.ditchoom.outcome.End
-import com.ditchoom.transport.Ended
 import kotlin.jvm.JvmInline
 
 /** Counts from one up to this are one shared [WriteResult.Wrote] each. */

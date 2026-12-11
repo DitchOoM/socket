@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.io.ScopedReads
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default

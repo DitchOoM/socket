@@ -102,6 +102,7 @@ kotlin {
             // The seam this module shares with the engine and the protocols above it.
             languageSettings.optIn("com.ditchoom.quic.InternalQuicApi")
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
+            languageSettings.optIn("com.ditchoom.io.InternalIoApi")
             languageSettings.optIn("com.ditchoom.sansio.ExperimentalSansIoApi")
         }
     }

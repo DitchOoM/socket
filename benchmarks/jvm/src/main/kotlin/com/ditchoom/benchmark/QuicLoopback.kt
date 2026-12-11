@@ -1,8 +1,9 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class)
 
 package com.ditchoom.benchmark
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach

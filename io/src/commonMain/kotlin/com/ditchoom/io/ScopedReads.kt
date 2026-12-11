@@ -14,7 +14,7 @@ import com.ditchoom.outcome.Failure
  * whose bytes are there allocates nothing.
  */
 @InternalIoApi
-abstract class ScopedReads internal constructor() {
+abstract class ScopedReads @InternalIoApi constructor() {
     /** The bytes lent to the read that has the turn. */
     abstract val lent: Lent
 

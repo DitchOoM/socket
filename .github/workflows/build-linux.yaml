@@ -1208,6 +1208,7 @@ jobs:
             :http3:jvmTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test \
             :http3:testDebugUnitTest :http3:ktlintCheck \
             :webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:linuxX64Test :webtransport:ktlintCheck \
+            :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:linuxX64Test :io:ktlintCheck \
             :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:linuxX64Test :io-loop:ktlintCheck \
             :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:linuxX64Test :udp:ktlintCheck \
             :outcome:jvmTest :outcome:jvmAllocationC1Test :outcome:testDebugUnitTest :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:linuxX64Test :outcome:ktlintCheck :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker \
@@ -2102,7 +2103,7 @@ jobs:
           - name: "root"
             tasks: ":lincheckTest :tcp:lincheckTest"
           - name: "modules"
-            tasks: ":testkit:lincheckTest :io-loop:lincheckTest :udp:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest :http:lincheckTest :http3:lincheckTest"
+            tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest :http:lincheckTest :http3:lincheckTest"
     steps:
       - uses: actions/checkout@v7
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.

@@ -1,5 +1,7 @@
 package com.ditchoom.io.chunk
 
+import com.ditchoom.io.InternalIoApi
+
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 
@@ -7,7 +9,7 @@ import com.ditchoom.buffer.ReadBuffer
  * The bytes a link's reader holds, in one piece: the link's own buffer while one read is enough, and a staged one the
  * reads are copied into once it is not. Touched only by whoever has the link's reading turn.
  */
-internal class HeldChunk(
+@InternalIoApi class HeldChunk(
     private val source: ChunkReads,
 ) {
     private var held: Held = Held.Nothing

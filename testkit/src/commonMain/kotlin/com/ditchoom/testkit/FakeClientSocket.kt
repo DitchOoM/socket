@@ -1,6 +1,9 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.testkit
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readString

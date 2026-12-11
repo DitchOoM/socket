@@ -2,8 +2,6 @@ package com.ditchoom.io
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.transport.ScopedReads
-import com.ditchoom.transport.ScopedSends
 
 /**
  * The receiving half of a link of ordered bytes. Read it with [read], [readEach], [receive] and [receiveEach].

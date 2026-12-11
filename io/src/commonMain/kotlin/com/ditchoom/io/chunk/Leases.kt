@@ -149,4 +149,4 @@ class LeaseTable(
 internal class TooManyLeases : IllegalStateException()
 
 /** The process's. */
-internal val Leases = LeaseTable(firstSlots = 16)
+@InternalIoApi val Leases = LeaseTable(firstSlots = 16)

@@ -1,6 +1,8 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class)
 
 package com.ditchoom.http.h3
+
+import com.ditchoom.io.InternalIoApi
 
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.io.Deadline

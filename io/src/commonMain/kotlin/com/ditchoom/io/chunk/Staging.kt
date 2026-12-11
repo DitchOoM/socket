@@ -2,6 +2,8 @@
 
 package com.ditchoom.io.chunk
 
+import com.ditchoom.io.InternalIoApi
+
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferOverflowException
 import com.ditchoom.buffer.Default
@@ -12,20 +14,19 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.transport.ReadBufferSource
 
 /**
  * Buffers that never leave the library, shared by every link: a value is encoded into one to be sent, and a frame that
  * spans reads is put together in one. Taken and given back on any thread, with no allocation once warm.
  */
-internal object Staging {
+@InternalIoApi object Staging {
     private const val SMALLEST = 4 * 1024
 
     private val pool =
         BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = SMALLEST.bytes, factory = BufferFactory.Default)
 
     /** A write-ready buffer of at least [size] bytes; back with [giveBack], once. */
-    fun take(size: Int): PlatformBuffer = pool.acquireRaw(ReadBufferSource.poolFriendlySize(size).bytes)
+    fun take(size: Int): PlatformBuffer = pool.acquireRaw(poolFriendlySize(size).bytes)
 
     fun giveBack(buffer: PlatformBuffer) = pool.releaseRaw(buffer)
 

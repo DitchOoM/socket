@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.io.ScopedSends
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder

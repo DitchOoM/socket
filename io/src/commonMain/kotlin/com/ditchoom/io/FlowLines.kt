@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
 /** Regroups arbitrarily chunked text into lines, dropping the `\n` or `\r\n` that ends each. */
-internal fun Flow<String>.lines(): Flow<String> =
+@InternalIoApi fun Flow<String>.lines(): Flow<String> =
     flow {
         var remainder = ""
         collect { chunk ->

@@ -1,6 +1,7 @@
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
@@ -10,7 +11,7 @@ import com.ditchoom.io.DecoderFindsNoFrames
 import kotlin.coroutines.cancellation.CancellationException
 
 /** The frames in the bytes a link holds. Touched only by whoever has the link's reading turn. */
-internal class HeldFrames {
+@InternalIoApi class HeldFrames {
     /** The next frame: all here, only its start here, longer than allowed, or with no end that can be found. */
     enum class Next { Whole, Partial, TooLong, Endless }
 
