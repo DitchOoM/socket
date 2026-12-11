@@ -38,7 +38,7 @@ public value class Framing private constructor(
     internal fun rawValue(): Long = raw
 
     override fun toString(): String =
-        fold({ "Framing.None" }, { "Framing.length($it)" }, { "Framing.Chunked" }, { "Framing.UntilClose" }, { "Framing.Switched" })
+        fold({ "Framing.None" }, { "Framing.length(${it.inWholeBytes})" }, { "Framing.Chunked" }, { "Framing.UntilClose" }, { "Framing.Switched" })
 
     public companion object {
         @PublishedApi internal const val NONE: Long = -1

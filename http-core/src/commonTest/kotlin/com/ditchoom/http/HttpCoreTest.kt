@@ -195,7 +195,7 @@ class HttpCoreTest {
         when (why) {
             is Refused -> "refused ${why.status}"
             is HeadTooLarge -> "head ${why.asked} > ${why.allowed}"
-            is ContentTooLarge -> "content > ${why.allowed}"
+            is ContentTooLarge -> "content > ${why.allowed.inWholeBytes}"
             is Undecodable -> "${why.cause}"
             is Unsupported -> "${why.version}"
         }
