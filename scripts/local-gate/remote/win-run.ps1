@@ -10,6 +10,8 @@ param(
   [string]$Leg = 'plain',
   [int]$Workers = 8,
   [string]$Tasks = 'full',
+  [string]$ExtraArgs = '',
+  [switch]$SkipRwlockSelftest,
   [string]$Root = (Join-Path $env:USERPROFILE 'ditchoom-gate')
 )
 $ErrorActionPreference = 'Stop'
@@ -42,7 +44,7 @@ if ($Leg -eq 'jdk21') { $jdk21 = Ensure-Jdk '21' }
 # A fresh checkout per commit, on the Windows filesystem. Another commit's folder is removed first.
 $coRoot = Join-Path $Root 'co'
 New-Item -ItemType Directory -Force -Path $coRoot | Out-Null
-Get-ChildItem $coRoot -Directory | Where-Object { $_.Name -ne $short } | ForEach-Object { Remove-Item -Recurse -Force $_.FullName }
+Get-ChildItem $coRoot -Directory | Where-Object { $_.Name -ne $short } | ForEach-Object { & cmd.exe /c rd /s /q ("\\?\" + $_.FullName) }  # cmd, not Remove-Item: a Kotlin test class path passes 260 characters
 $co = Join-Path $coRoot $short
 if (-not (Test-Path (Join-Path $co 'gradlew.bat'))) {
   New-Item -ItemType Directory -Force -Path $co | Out-Null
@@ -61,7 +63,10 @@ Remove-Item Env:\GITHUB_ACTIONS -ErrorAction SilentlyContinue
 $libDir = Join-Path $co 'quic-quiche\libs\quiche\windows-x64\lib'
 New-Item -ItemType Directory -Force -Path $libDir | Out-Null
 $dll = Join-Path $Root 'in\natives\quiche_jni.dll'
-if (Test-Path $dll) {
+if ($SkipRwlockSelftest -and (Test-Path $dll)) {
+  Copy-Item $dll $libDir -Force
+  Write-Host "windows rwlock red test: SKIPPED (-SkipRwlockSelftest: the host's application-control policy blocked the freshly built control.exe)"
+} elseif (Test-Path $dll) {
   Copy-Item $dll $libDir -Force
   $self = Join-Path $Root 'in\natives\win-rwlock-selftest'
   & (Join-Path $self 'wrapped.exe'); $wrapped = $LASTEXITCODE
@@ -82,6 +87,10 @@ if (Test-Path $bash) {
 
 # The leg's arguments, as review.yaml's matrix spells them.
 $gargs = @('--no-configuration-cache', "--max-workers=$Workers", '--console=plain', '-PquicheJvmBackend=jni')
+# -Pname=value arguments travel as ORG_GRADLE_PROJECT_name: PowerShell splits a native argument like -PbufferVersion=7.0.0-x at its first dot.
+foreach ($extra in @($ExtraArgs -split ' ' | Where-Object { $_ })) {
+  if ($extra -match '^-P([^=]+)=(.*)$') { Set-Item -Path ("Env:ORG_GRADLE_PROJECT_" + $Matches[1]) -Value $Matches[2] } else { $gargs += $extra }
+}
 if ($Leg -eq 'jdk21') { $gargs += @('-PjvmTestLauncher=21', '-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME') }
 if ($Leg -eq 'jfr') {
   $ring = Join-Path $Root 'jfr-ring'
