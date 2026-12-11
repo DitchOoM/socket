@@ -13,6 +13,19 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-11: a public read parks as its own ReadHold.Waiting (no cancellable continuation, frame or ref cell)
+
+Perf: QUIC public echo on one stream 472.4 -> 368.7 B a call by the caller (suspend reads; scoped read one-stream echo 280.3), download
+read 376 -> 272 B, two keeping reads 760 -> 504 B, stream-per-request echo 2840 -> 2680 B, loop 0 B unchanged; clear (allocation is
+exact). ART, public send + scoped read echo: 400.0 -> 280.1 B a call. JMH, median of 6 interleaved rounds (min-max), FFM: long-lived
+stream round trip 64 B 43.98 -> 43.93 us (43.70-44.77 / 43.78-45.38), 1 KiB 45.27 -> 44.89 us (45.09-45.71 / 44.53-45.18), stream per
+request 107.89 -> 107.96 us (107.75-109.04 / 107.63-108.59), bulk 1325.8 -> 1329.8 ops/s (1321.4-1342.8 / 1315.6-1354.5); within noise
+(every pair's ranges overlap).
+Rig: Apple silicon desktop Mac, JDK 25, in-process loopback; allocation = PublicPathAllocationTests (min of one round), ART = Pixel 10a,
+no method tracing; JMH 1 fork, 3 warm-up + 5 x 1 s iterations a round, 6 rounds, order alternated; base c82760dc7, new 066565702 (+ ART pin).
+Not done, measured as the next target: a new stream's `finish()` waits through `withTimeoutOrNull` in `OutboxSender.awaitFor`, about 700 B of
+the 2,680 B per stream; removing it needs a loop-armed deadline (a new bounded op), so it needs its own A/B. Not measured: Linux, K/N.
+
 ## 2026-12-09: TransportConfig.withNetwork (FakeNetwork), connect + 64 B echo + close
 
 Perf: TCP connect + 64 B echo + close, wall 138.8 -> 137.1 us (A/A 137.8), cpu 213.9 -> 217.1 us (A/A 209.1), per connection; within noise
