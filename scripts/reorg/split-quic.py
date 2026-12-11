@@ -2,6 +2,7 @@
 """The module `quic` split into `quic` (the contract) and `quic-quiche` (the engine): rename list 2026-12-09, Table C C1.
 
   split-quic.py rows     write quic-split.tsv for the tree at hand (which files are the contract, and why)
+  split-quic.py texts    rewrite the module's path and Gradle path in scripts, workflows and build files (apply does it too; idempotent)
   split-quic.py apply    move: the whole module directory becomes quic-quiche, the contract's files go back into a new quic
 
 Run it on the tree rename5.py left: the packages are already final (com.ditchoom.quic for the contract,
@@ -109,7 +110,8 @@ def package_rows():
 # these forms are the module.
 DIRS = r"(?:build\.gradle\.kts|gradle\.properties|libs|src|testcerts|fuzz|device-probe|mozilla-ca|api|build|consumer-rules\.pro|runtime-graph\.txt|JS_QUIC_WASM_PLAN\.md|qlog|logs)"
 MODULE_FORMS = [
-    (re.compile(r"(?<![\w./-])quic/(?=" + DIRS + r"(?![\w-]))"), ENGINE + "/"),
+    (re.compile(r"(?<![\w.-])(?<!ditchoom/)quic/(?=" + DIRS + r"(?![\w-]))"), ENGINE + "/"),
+    (re.compile(r"(?<![\w.-])quic-debug(?=-androidTest)"), ENGINE + "-debug"),
     (re.compile(r"(?<![\w.\-/]):quic(?=[:\"'\s,)\]`]|$)"), ":" + ENGINE),
     (re.compile(r"(?<![\w.\-/])project\(\"quic\"\)"), 'project("quic-quiche")'),
 ]
@@ -120,7 +122,7 @@ def rewrite_texts():
         full = os.path.join(ROOT, path)
         if not path or not os.path.isfile(full) or os.path.islink(full) or mp.FROZEN.search(path):
             continue
-        if path.endswith(".kt") or path.startswith(("docs/rfc/", "scripts/reorg/")):
+        if path.endswith(".kt") or path.startswith(("docs/rfc/", "scripts/reorg/", CONTRACT + "/")):
             continue
         try:
             text = open(full, encoding="utf-8").read()
@@ -152,6 +154,6 @@ def apply():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("rows", "apply"):
+    if len(sys.argv) != 2 or sys.argv[1] not in ("rows", "apply", "texts"):
         sys.exit(__doc__)
-    {"rows": rows, "apply": apply}[sys.argv[1]]()
+    {"rows": rows, "apply": apply, "texts": rewrite_texts}[sys.argv[1]]()

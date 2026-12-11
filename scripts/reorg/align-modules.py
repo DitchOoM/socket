@@ -44,6 +44,8 @@ def move():
         target = MOVES.get((module, pkg))
         if target is None:
             continue
+        if not main_set(sset) and "com.ditchoom.udp" in open(os.path.join(ROOT, p), encoding="utf-8").read():
+            continue  # a test of the module's own implementation stays with it (it names classes the new module has not)
         dest = (f"{target}/" if target != "." else "") + p[len(module) + 1 if module != "." else 0:]
         os.makedirs(os.path.dirname(os.path.join(ROOT, dest)), exist_ok=True)
         subprocess.check_call(["git", "mv", p, dest], cwd=ROOT)
