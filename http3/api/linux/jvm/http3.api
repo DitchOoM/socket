@@ -161,29 +161,29 @@ public final class com/ditchoom/http/h3/Http3Fault$FieldNameNotLowercase : com/d
 }
 
 public final class com/ditchoom/http/h3/Http3Fault$FieldSectionExceedsPeerLimit : com/ditchoom/http/h3/Http3Violation {
-	public fun <init> (JJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun copy (JJ)Lcom/ditchoom/http/h3/Http3Fault$FieldSectionExceedsPeerLimit;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/Http3Fault$FieldSectionExceedsPeerLimit;JJILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Fault$FieldSectionExceedsPeerLimit;
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun component2-6dmygjs ()J
+	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/http/h3/Http3Fault$FieldSectionExceedsPeerLimit;
+	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/http/h3/Http3Fault$FieldSectionExceedsPeerLimit;JJILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Fault$FieldSectionExceedsPeerLimit;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrorCode ()J
-	public final fun getLimitBytes ()J
-	public final fun getSizeBytes ()J
+	public final fun getLimitBytes-6dmygjs ()J
+	public final fun getSizeBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h3/Http3Fault$FieldSectionTooLarge : com/ditchoom/http/h3/Http3Violation {
-	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/http/h3/Http3Fault$FieldSectionTooLarge;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/Http3Fault$FieldSectionTooLarge;JILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Fault$FieldSectionTooLarge;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/http/h3/Http3Fault$FieldSectionTooLarge;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/http/h3/Http3Fault$FieldSectionTooLarge;JILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Fault$FieldSectionTooLarge;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrorCode ()J
-	public final fun getLimitBytes ()J
+	public final fun getLimitBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -448,7 +448,7 @@ public final class com/ditchoom/http/h3/Http3FrameCancelPushCodec : com/ditchoom
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/http/h3/Http3Frame$CancelPush;
 	public final fun encode (Lcom/ditchoom/http/h3/Http3Frame$CancelPush;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/http/h3/Http3Frame$CancelPush;Lcom/ditchoom/buffer/codec/EncodeContext;)V
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun frameSize-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
 }
 
 public final class com/ditchoom/http/h3/Http3FrameCodec : com/ditchoom/buffer/codec/FrameDetector {
@@ -456,7 +456,7 @@ public final class com/ditchoom/http/h3/Http3FrameCodec : com/ditchoom/buffer/co
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/http/h3/Http3Frame;
 	public final fun encode (Lcom/ditchoom/http/h3/Http3Frame;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/http/h3/Http3Frame;Lcom/ditchoom/buffer/codec/EncodeContext;)V
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun frameSize-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
 }
 
 public final class com/ditchoom/http/h3/Http3FrameContext : java/lang/Enum {
@@ -480,7 +480,7 @@ public final class com/ditchoom/http/h3/Http3FrameDataCodec : com/ditchoom/buffe
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/http/h3/Http3Frame$Data;
 	public final fun encode (Lcom/ditchoom/http/h3/Http3Frame$Data;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/http/h3/Http3Frame$Data;Lcom/ditchoom/buffer/codec/EncodeContext;)V
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun frameSize-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
 }
 
 public final class com/ditchoom/http/h3/Http3FrameGoAwayCodec : com/ditchoom/buffer/codec/FrameDetector {
@@ -488,26 +488,26 @@ public final class com/ditchoom/http/h3/Http3FrameGoAwayCodec : com/ditchoom/buf
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/http/h3/Http3Frame$GoAway;
 	public final fun encode (Lcom/ditchoom/http/h3/Http3Frame$GoAway;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/http/h3/Http3Frame$GoAway;Lcom/ditchoom/buffer/codec/EncodeContext;)V
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun frameSize-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
 }
 
 public final class com/ditchoom/http/h3/Http3FrameHead : com/ditchoom/buffer/codec/Decoder, com/ditchoom/buffer/codec/FrameDetector {
 	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3FrameHead;
 	public fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/http/h3/Http3FrameHeadValue;
 	public synthetic fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Ljava/lang/Object;
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun frameSize-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
 }
 
 public final class com/ditchoom/http/h3/Http3FrameHeadKt {
 	public static final field MAX_RECEIVED_FRAME_BYTES I
-	public static final fun headSize (ILkotlin/jvm/functions/Function1;)Lcom/ditchoom/buffer/codec/PeekResult;
+	public static final fun headSize (ILkotlin/jvm/functions/Function1;)J
 	public static final fun varIntAt (IILkotlin/jvm/functions/Function1;)J
 }
 
 public final class com/ditchoom/http/h3/Http3FrameHeadValue {
-	public fun <init> (JJI)V
-	public final fun getHeaderBytes ()I
-	public final fun getLength ()J
+	public synthetic fun <init> (JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getHeaderBytes-6dmygjs ()J
+	public final fun getLength-6dmygjs ()J
 	public final fun getType ()J
 }
 
@@ -516,7 +516,7 @@ public final class com/ditchoom/http/h3/Http3FrameHeadersCodec : com/ditchoom/bu
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/http/h3/Http3Frame$Headers;
 	public final fun encode (Lcom/ditchoom/http/h3/Http3Frame$Headers;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/http/h3/Http3Frame$Headers;Lcom/ditchoom/buffer/codec/EncodeContext;)V
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun frameSize-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
 }
 
 public final class com/ditchoom/http/h3/Http3FrameKt {
@@ -528,7 +528,7 @@ public final class com/ditchoom/http/h3/Http3FrameMaxPushIdCodec : com/ditchoom/
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/http/h3/Http3Frame$MaxPushId;
 	public final fun encode (Lcom/ditchoom/http/h3/Http3Frame$MaxPushId;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/http/h3/Http3Frame$MaxPushId;Lcom/ditchoom/buffer/codec/EncodeContext;)V
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun frameSize-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
 }
 
 public final class com/ditchoom/http/h3/Http3FramePushPromiseCodec : com/ditchoom/buffer/codec/FrameDetector {
@@ -536,7 +536,7 @@ public final class com/ditchoom/http/h3/Http3FramePushPromiseCodec : com/ditchoo
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/http/h3/Http3Frame$PushPromise;
 	public final fun encode (Lcom/ditchoom/http/h3/Http3Frame$PushPromise;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/http/h3/Http3Frame$PushPromise;Lcom/ditchoom/buffer/codec/EncodeContext;)V
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun frameSize-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
 }
 
 public final class com/ditchoom/http/h3/Http3FrameSettingsCodec : com/ditchoom/buffer/codec/FrameDetector {
@@ -544,7 +544,7 @@ public final class com/ditchoom/http/h3/Http3FrameSettingsCodec : com/ditchoom/b
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Lcom/ditchoom/http/h3/Http3Frame$Settings;
 	public final fun encode (Lcom/ditchoom/http/h3/Http3Frame$Settings;Lcom/ditchoom/buffer/codec/EncodeContext;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun encodeInto (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/http/h3/Http3Frame$Settings;Lcom/ditchoom/buffer/codec/EncodeContext;)V
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun frameSize-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
 }
 
 public final class com/ditchoom/http/h3/Http3FrameType {
@@ -575,17 +575,20 @@ public final class com/ditchoom/http/h3/Http3FrameType$Companion {
 	public final fun isReservedHttp2 (J)Z
 }
 
-public final class com/ditchoom/http/h3/Http3FrameTypeCodec : com/ditchoom/buffer/codec/Codec {
+public final class com/ditchoom/http/h3/Http3FrameTypeCodec : com/ditchoom/buffer/codec/Codec, com/ditchoom/buffer/codec/FrameDetector {
 	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3FrameTypeCodec;
 	public synthetic fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Ljava/lang/Object;
 	public fun decode-CQw_1XU (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)J
 	public synthetic fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun encode-4PKrTsc (Lcom/ditchoom/buffer/WriteBuffer;JLcom/ditchoom/buffer/codec/EncodeContext;)V
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun frameSize-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
+	public fun getWireSize-sJ9U0M0 ()J
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public fun sizeHint-MruxK1w (JLcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize-D_ghUMc (JLcom/ditchoom/buffer/codec/EncodeContext;)I
-	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public fun wireSize-D_ghUMc (JLcom/ditchoom/buffer/codec/EncodeContext;)J
+	public synthetic fun wireSize-aGmBUVs (Ljava/lang/Object;)J
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)J
+	public fun wireSize-jNiPDYA (J)J
 }
 
 public abstract interface class com/ditchoom/http/h3/Http3ReplaySafety {
@@ -616,11 +619,13 @@ public final class com/ditchoom/http/h3/Http3SettingCodec : com/ditchoom/buffer/
 	public synthetic fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Ljava/lang/Object;
 	public fun encode (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/http/h3/Http3Setting;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public synthetic fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)V
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun getWireSize-sJ9U0M0 ()J
 	public fun sizeHint (Lcom/ditchoom/http/h3/Http3Setting;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize-fFbuUVc (Lcom/ditchoom/http/h3/Http3Setting;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public fun wireSize-aGmBUVs (Lcom/ditchoom/http/h3/Http3Setting;)J
+	public synthetic fun wireSize-aGmBUVs (Ljava/lang/Object;)J
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/http/h3/Http3Setting;Lcom/ditchoom/buffer/codec/EncodeContext;)J
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)J
 }
 
 public final class com/ditchoom/http/h3/Http3SettingId {
@@ -734,15 +739,15 @@ public abstract interface class com/ditchoom/http/h3/Http3TransportFailure$Never
 }
 
 public final class com/ditchoom/http/h3/Http3TransportFailure$NeverThis$TooLarge : com/ditchoom/http/h3/Http3TransportFailure$NeverThis {
-	public synthetic fun <init> (JIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-BQN5DmQ ()J
-	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun copy-7M6wx94 (JII)Lcom/ditchoom/http/h3/Http3TransportFailure$NeverThis$TooLarge;
-	public static synthetic fun copy-7M6wx94$default (Lcom/ditchoom/http/h3/Http3TransportFailure$NeverThis$TooLarge;JIIILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3TransportFailure$NeverThis$TooLarge;
+	public final fun component2-6dmygjs ()J
+	public final fun component3-6dmygjs ()J
+	public final fun copy-q0lvsao (JJJ)Lcom/ditchoom/http/h3/Http3TransportFailure$NeverThis$TooLarge;
+	public static synthetic fun copy-q0lvsao$default (Lcom/ditchoom/http/h3/Http3TransportFailure$NeverThis$TooLarge;JJJILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3TransportFailure$NeverThis$TooLarge;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getMaxBytes ()I
-	public final fun getNeededBytes ()I
+	public final fun getMaxBytes-6dmygjs ()J
+	public final fun getNeededBytes-6dmygjs ()J
 	public final fun getStreamId-BQN5DmQ ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -908,15 +913,15 @@ public final class com/ditchoom/http/h3/Http3Violation$FirstControlFrameNotSetti
 }
 
 public final class com/ditchoom/http/h3/Http3Violation$FrameOverReadBound : com/ditchoom/http/h3/Http3Violation {
-	public fun <init> (JI)V
-	public final fun component1 ()J
-	public final fun component2 ()I
-	public final fun copy (JI)Lcom/ditchoom/http/h3/Http3Violation$FrameOverReadBound;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/Http3Violation$FrameOverReadBound;JIILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Violation$FrameOverReadBound;
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun component2-6dmygjs ()J
+	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/http/h3/Http3Violation$FrameOverReadBound;
+	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/http/h3/Http3Violation$FrameOverReadBound;JJILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Violation$FrameOverReadBound;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBoundBytes ()I
-	public final fun getDeclaredBytes ()J
+	public final fun getBoundBytes-6dmygjs ()J
+	public final fun getDeclaredBytes-6dmygjs ()J
 	public fun getErrorCode ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -932,14 +937,14 @@ public final class com/ditchoom/http/h3/Http3Violation$FrameSizeExceedsAddressab
 }
 
 public final class com/ditchoom/http/h3/Http3Violation$FrameTruncatedAtEnd : com/ditchoom/http/h3/Http3Violation {
-	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/http/h3/Http3Violation$FrameTruncatedAtEnd;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/Http3Violation$FrameTruncatedAtEnd;IILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Violation$FrameTruncatedAtEnd;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/http/h3/Http3Violation$FrameTruncatedAtEnd;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/http/h3/Http3Violation$FrameTruncatedAtEnd;JILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Violation$FrameTruncatedAtEnd;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrorCode ()J
-	public final fun getTrailingBytes ()I
+	public final fun getTrailingBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1133,15 +1138,15 @@ public final class com/ditchoom/http/h3/Http3Violation$QpackInsertCountIncrement
 }
 
 public final class com/ditchoom/http/h3/Http3Violation$QpackInsertExceedsCapacity : com/ditchoom/http/h3/Http3Violation {
-	public fun <init> (JJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun copy (JJ)Lcom/ditchoom/http/h3/Http3Violation$QpackInsertExceedsCapacity;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/Http3Violation$QpackInsertExceedsCapacity;JJILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Violation$QpackInsertExceedsCapacity;
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun component2-6dmygjs ()J
+	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/http/h3/Http3Violation$QpackInsertExceedsCapacity;
+	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/http/h3/Http3Violation$QpackInsertExceedsCapacity;JJILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Violation$QpackInsertExceedsCapacity;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCapacity ()J
-	public final fun getEntrySize ()J
+	public final fun getCapacity-6dmygjs ()J
+	public final fun getEntrySize-6dmygjs ()J
 	public fun getErrorCode ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1516,7 +1521,7 @@ public final class com/ditchoom/http/h3/QpackDecoderInstructionCodec {
 	public static final field INSTANCE Lcom/ditchoom/http/h3/QpackDecoderInstructionCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/http/h3/QpackDecoderInstruction;
 	public final fun encode (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/http/h3/QpackDecoderInstruction;)V
-	public final fun peekLength (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public final fun peekLength-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
 }
 
 public final class com/ditchoom/http/h3/QpackDecoderInstructionEncoder : com/ditchoom/buffer/codec/Encoder {
@@ -1525,8 +1530,8 @@ public final class com/ditchoom/http/h3/QpackDecoderInstructionEncoder : com/dit
 	public synthetic fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun sizeHint (Lcom/ditchoom/http/h3/QpackDecoderInstruction;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize-fFbuUVc (Lcom/ditchoom/http/h3/QpackDecoderInstruction;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/http/h3/QpackDecoderInstruction;Lcom/ditchoom/buffer/codec/EncodeContext;)J
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)J
 }
 
 public final class com/ditchoom/http/h3/QpackEncodedSection {
@@ -1534,7 +1539,7 @@ public final class com/ditchoom/http/h3/QpackEncodedSection {
 }
 
 public final class com/ditchoom/http/h3/QpackEncoder {
-	public fun <init> (JJ)V
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun abandon (Lcom/ditchoom/http/h3/QpackEncodedSection;)V
 	public final fun encodeSection-qYF89eI (Ljava/util/List;JLcom/ditchoom/buffer/pool/BufferPool;)Lcom/ditchoom/http/h3/QpackEncodedSection;
 	public final fun firstSent ()V
@@ -1544,7 +1549,7 @@ public final class com/ditchoom/http/h3/QpackEncoder {
 	public final fun hasUnsent ()Z
 	public final fun receive (Lcom/ditchoom/http/h3/QpackDecoderInstruction;)V
 	public final fun sendInstructions (Lkotlin/jvm/functions/Function1;)V
-	public final fun setCapacity (J)V
+	public final fun setCapacity-LRkh7Os (J)V
 }
 
 public abstract interface class com/ditchoom/http/h3/QpackEncoderInstruction {
@@ -1604,8 +1609,8 @@ public final class com/ditchoom/http/h3/QpackEncoderInstructionCodec {
 	public static final field INSTANCE Lcom/ditchoom/http/h3/QpackEncoderInstructionCodec;
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/pool/BufferPool;)Lcom/ditchoom/http/h3/QpackEncoderInstruction;
 	public final fun encode (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/http/h3/QpackEncoderInstruction;)V
-	public final fun peekLength (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
-	public final fun peekLength (Lcom/ditchoom/buffer/stream/StreamProcessor;II)Lcom/ditchoom/buffer/codec/PeekResult;
+	public final fun peekLength-2BxxA-U (Lcom/ditchoom/buffer/stream/StreamProcessor;II)J
+	public final fun peekLength-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
 }
 
 public final class com/ditchoom/http/h3/QpackEncoderInstructionEncoder : com/ditchoom/buffer/codec/Encoder {
@@ -1614,22 +1619,24 @@ public final class com/ditchoom/http/h3/QpackEncoderInstructionEncoder : com/dit
 	public synthetic fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun sizeHint (Lcom/ditchoom/http/h3/QpackEncoderInstruction;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize-fFbuUVc (Lcom/ditchoom/http/h3/QpackEncoderInstruction;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/http/h3/QpackEncoderInstruction;Lcom/ditchoom/buffer/codec/EncodeContext;)J
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)J
 }
 
 public final class com/ditchoom/http/h3/QpackFieldSectionCodec : com/ditchoom/buffer/codec/Codec {
 	public static final field INSTANCE Lcom/ditchoom/http/h3/QpackFieldSectionCodec;
 	public synthetic fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Ljava/lang/Object;
 	public fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Ljava/util/List;
-	public final fun decodeReceived (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/pool/BufferPool;J)Ljava/util/List;
+	public final fun decodeReceived-7y6eFX0 (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/pool/BufferPool;J)Ljava/util/List;
 	public synthetic fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/util/List;Lcom/ditchoom/buffer/codec/EncodeContext;)V
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
+	public fun getWireSize-sJ9U0M0 ()J
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public fun sizeHint (Ljava/util/List;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize-fFbuUVc (Ljava/util/List;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-aGmBUVs (Ljava/lang/Object;)J
+	public fun wireSize-aGmBUVs (Ljava/util/List;)J
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)J
+	public fun wireSize-fFbuUVc (Ljava/util/List;Lcom/ditchoom/buffer/codec/EncodeContext;)J
 }
 
 public final class com/ditchoom/http/h3/QpackHeaderField {
@@ -1713,13 +1720,16 @@ public final class com/ditchoom/http/h3/VarIntCodec : com/ditchoom/buffer/codec/
 	public synthetic fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun encodedLength (J)I
 	public synthetic fun encodedLength (Ljava/lang/Object;)I
+	public fun frameSize-OQSauW0 (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
+	public fun getWireSize-sJ9U0M0 ()J
 	public final fun lengthFromPrefix (I)I
-	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
-	public fun peekValue (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/VarLenPeek;
+	public fun peekInteger-SNBr1lU (Lcom/ditchoom/buffer/stream/StreamProcessor;I)J
 	public fun sizeHint (JLcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize-fFbuUVc (JLcom/ditchoom/buffer/codec/EncodeContext;)I
-	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public fun wireSize-aGmBUVs (J)J
+	public synthetic fun wireSize-aGmBUVs (Ljava/lang/Object;)J
+	public fun wireSize-fFbuUVc (JLcom/ditchoom/buffer/codec/EncodeContext;)J
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)J
 }
 
 public final class com/ditchoom/http/h3/client/Http3Connection {
@@ -1787,7 +1797,7 @@ public final class com/ditchoom/http/h3/client/Http3Settings {
 	public final fun getH3DatagramEnabled ()Z
 	public final fun getMaxFieldSectionSize ()Ljava/lang/Long;
 	public final fun getQpackBlockedStreams ()J
-	public final fun getQpackMaxTableCapacity ()J
+	public final fun getQpackMaxTableCapacity-6dmygjs ()J
 	public final fun getWtMaxSessions ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1825,6 +1835,7 @@ public final class com/ditchoom/http/h3/server/Http3Server {
 
 public final class com/ditchoom/http/h3/server/Http3ServerConnection {
 	public static final field Companion Lcom/ditchoom/http/h3/server/Http3ServerConnection$Companion;
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/http/h3/QuicLink;Lcom/ditchoom/transport/TransportConfig;JLkotlin/jvm/functions/Function2;Lcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportRouting;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun serve (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -1866,12 +1877,12 @@ public final class com/ditchoom/http/h3/server/Http3ServerResponse {
 }
 
 public final class com/ditchoom/http/h3/server/WithHttp3ServerKt {
-	public static final fun serveHttp3 (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun serveHttp3$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun withHttp3Server (Lcom/ditchoom/quic/QuicEngine;ILcom/ditchoom/quic/QuicTlsConfig;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun withHttp3Server (Lcom/ditchoom/quic/QuicEngine;ILcom/ditchoom/quic/trust/PeerCertificate;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun withHttp3Server$default (Lcom/ditchoom/quic/QuicEngine;ILcom/ditchoom/quic/QuicTlsConfig;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun withHttp3Server$default (Lcom/ditchoom/quic/QuicEngine;ILcom/ditchoom/quic/trust/PeerCertificate;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun serveHttp3-hj1IA0o (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun serveHttp3-hj1IA0o$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun withHttp3Server-QCbSv-I (Lcom/ditchoom/quic/QuicEngine;ILcom/ditchoom/quic/QuicTlsConfig;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun withHttp3Server-QCbSv-I (Lcom/ditchoom/quic/QuicEngine;ILcom/ditchoom/quic/trust/PeerCertificate;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withHttp3Server-QCbSv-I$default (Lcom/ditchoom/quic/QuicEngine;ILcom/ditchoom/quic/QuicTlsConfig;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun withHttp3Server-QCbSv-I$default (Lcom/ditchoom/quic/QuicEngine;ILcom/ditchoom/quic/trust/PeerCertificate;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/http/h3/webtransport/CloseUnsent {
@@ -1940,8 +1951,8 @@ public final class com/ditchoom/http/h3/webtransport/HeaderOnly : com/ditchoom/q
 	public synthetic fun encodedBytes (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public fun sizeHint (Lcom/ditchoom/http/h3/webtransport/HeaderDue$Owed;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize-fFbuUVc (Lcom/ditchoom/http/h3/webtransport/HeaderDue$Owed;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/http/h3/webtransport/HeaderDue$Owed;Lcom/ditchoom/buffer/codec/EncodeContext;)J
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)J
 }
 
 public final class com/ditchoom/http/h3/webtransport/LiveStream {
@@ -1962,12 +1973,12 @@ public abstract interface class com/ditchoom/http/h3/webtransport/MaxPayload {
 }
 
 public final class com/ditchoom/http/h3/webtransport/MaxPayload$Known : com/ditchoom/http/h3/webtransport/MaxPayload {
-	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/http/h3/webtransport/MaxPayload$Known;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/MaxPayload$Known;IILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/MaxPayload$Known;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/http/h3/webtransport/MaxPayload$Known;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/http/h3/webtransport/MaxPayload$Known;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/MaxPayload$Known;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBytes ()I
+	public final fun getBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2117,14 +2128,14 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportAbort$Cancelled
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportAbort$CapsuleTooLarge : com/ditchoom/http/h3/webtransport/WebTransportAbort {
-	public fun <init> (II)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun copy (II)Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$CapsuleTooLarge;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$CapsuleTooLarge;IIILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$CapsuleTooLarge;
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun component2-6dmygjs ()J
+	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$CapsuleTooLarge;
+	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$CapsuleTooLarge;JJILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$CapsuleTooLarge;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getMaxBytes ()I
-	public final fun getNeededBytes ()I
+	public final fun getMaxBytes-6dmygjs ()J
+	public final fun getNeededBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2245,7 +2256,7 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportClose {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode-pVg5ArA ()I
 	public final fun getReason ()Ljava/lang/String;
-	public final fun getReasonBytes ()I
+	public final fun getReasonBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2286,12 +2297,12 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportCloseOf$Made : 
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportCloseOf$ReasonTooLong : com/ditchoom/http/h3/webtransport/WebTransportCloseOf {
-	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf$ReasonTooLong;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf$ReasonTooLong;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf$ReasonTooLong;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf$ReasonTooLong;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf$ReasonTooLong;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf$ReasonTooLong;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBytes ()J
+	public final fun getBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2741,14 +2752,14 @@ public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportNe
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportNeverThis, com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportWrite$NotWritten {
-	public fun <init> (II)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun copy (II)Lcom/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge;IIILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge;
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun component2-6dmygjs ()J
+	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge;
+	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge;JJILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getMaxBytes ()I
-	public final fun getNeededBytes ()I
+	public final fun getMaxBytes-6dmygjs ()J
+	public final fun getNeededBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3318,10 +3329,10 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportStreamsKt {
 	public static final fun endOr (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
 	public static final fun read (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/transport/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun read$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/transport/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun receive (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun receive (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/transport/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun receive$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun receive$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/transport/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun receive-0iRKGT8 (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun receive-0iRKGT8$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun receive-FIk9R4g (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/transport/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun receive-FIk9R4g$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/transport/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun trySend (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportSend;
 	public static synthetic fun trySend$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportSend;
 }
@@ -3414,23 +3425,23 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$Bytes
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$CapsuleTruncated : com/ditchoom/http/h3/webtransport/WebTransportViolation {
-	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CapsuleTruncated;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CapsuleTruncated;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CapsuleTruncated;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CapsuleTruncated;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CapsuleTruncated;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CapsuleTruncated;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBytes ()J
+	public final fun getBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$CloseTooShort : com/ditchoom/http/h3/webtransport/WebTransportViolation {
-	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CloseTooShort;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CloseTooShort;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CloseTooShort;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CloseTooShort;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CloseTooShort;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CloseTooShort;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBytes ()J
+	public final fun getBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3465,12 +3476,12 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$Reaso
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonTooLong : com/ditchoom/http/h3/webtransport/WebTransportViolation {
-	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonTooLong;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonTooLong;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonTooLong;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonTooLong;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonTooLong;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonTooLong;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBytes ()J
+	public final fun getBytes-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
