@@ -35,11 +35,11 @@ import kotlinx.coroutines.isActive
 @InternalQuicApi suspend fun <C> QuicPeer.raceCandidates(
     transport: TransportConfig,
     close: suspend (C) -> Unit,
-    attempt: suspend (QuicEndpoint) -> C,
+    attempt: suspend (QuicCandidate) -> C,
 ): QuicRacedConnect<C> {
     val candidates =
         when (this) {
-            is QuicPeer.Named -> transport.nameResolution.candidatesFor(hostname).map { QuicEndpoint(it, port) }
+            is QuicPeer.Named -> transport.nameResolution.candidatesFor(hostname).map { QuicCandidate(it, port) }
             is QuicPeer.Candidates -> endpoints
         }
     if (candidates.size == 1) {
@@ -140,7 +140,7 @@ private fun QuicError.isAboutThePeersIdentity(): Boolean = this is QuicError.Cry
 @OptIn(InternalSocketApi::class)
 private data class Slot(
     val index: Int,
-    val endpoint: QuicEndpoint,
+    val endpoint: QuicCandidate,
 ) : DialTarget {
     override val dialAddress: ResolvedAddress get() = endpoint.address
     override val dialPort: Int get() = endpoint.port
@@ -165,32 +165,32 @@ private class Attempted<C>(
  * endpoint; [at] is the one place the two are joined.
  */
 private sealed interface Fate {
-    fun at(endpoint: QuicEndpoint): QuicCandidateLoss
+    fun at(endpoint: QuicCandidate): QuicCandidateLoss
 
     data object NeverAttempted : Fate {
-        override fun at(endpoint: QuicEndpoint) = QuicCandidateLoss.NeverAttempted(endpoint)
+        override fun at(endpoint: QuicCandidate) = QuicCandidateLoss.NeverAttempted(endpoint)
     }
 
     data object Abandoned : Fate {
-        override fun at(endpoint: QuicEndpoint) = QuicCandidateLoss.Abandoned(endpoint)
+        override fun at(endpoint: QuicCandidate) = QuicCandidateLoss.Abandoned(endpoint)
     }
 
     data object ClosedAsLate : Fate {
-        override fun at(endpoint: QuicEndpoint) = QuicCandidateLoss.ClosedAsLate(endpoint)
+        override fun at(endpoint: QuicCandidate) = QuicCandidateLoss.ClosedAsLate(endpoint)
     }
 
     data class HandshakeFailed(
         val error: Throwable,
     ) : Fate {
-        override fun at(endpoint: QuicEndpoint) = QuicCandidateLoss.HandshakeFailed(endpoint, error)
+        override fun at(endpoint: QuicCandidate) = QuicCandidateLoss.HandshakeFailed(endpoint, error)
     }
 }
 
 private suspend fun <C> race(
-    candidates: List<QuicEndpoint>,
+    candidates: List<QuicCandidate>,
     transport: TransportConfig,
     close: suspend (C) -> Unit,
-    attempt: suspend (QuicEndpoint) -> C,
+    attempt: suspend (QuicCandidate) -> C,
 ): QuicRacedConnect<C> {
     // One slot per candidate, written only by that candidate's own attempt and read only after the race has joined
     // every attempt: no slot two coroutines can disagree about.

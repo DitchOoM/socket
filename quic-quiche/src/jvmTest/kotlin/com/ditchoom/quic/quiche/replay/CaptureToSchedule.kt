@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.replay
 
 import com.ditchoom.quic.quiche.QuicRole
-import com.ditchoom.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceEvent
 import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds

@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
-import com.ditchoom.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds

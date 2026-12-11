@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer
@@ -50,7 +50,7 @@ internal actual suspend fun <R> coreServe(
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreConnectOver(
     channel: AddressedDatagramChannel,
-    peer: QuicEndpoint,
+    peer: QuicCandidate,
     serverName: String,
     options: QuicOptions,
     timeout: Duration,

@@ -92,7 +92,7 @@ expect "an alias stays" "$kt" "import com.ditchoom.quic.tuning.FlowControl as Wi
 expect "a nested name" "$kt" "import com.ditchoom.network.NetworkId.Link"
 expect "an alpha05 sans-io end moved to outcome" "$kt" "import com.ditchoom.outcome.End"
 expect "transport()" "$kt" "import com.ditchoom.tcp.transport"
-expect "a qualified name in code" "$kt" "val x: com.ditchoom.trace.TraceSink"
+expect "a qualified name in code" "$kt" "val x: com.ditchoom.transport.trace.TraceSink"
 expect "a TCP contract type moved to transport" "$kt" "import com.ditchoom.transport.ClientSocket"
 expect "a longer name is another name" "$kt" "com.ditchoom.socket.NetworkMonitorOfMine"
 expect "a coordinate" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:quic-quiche:5.0.0"'

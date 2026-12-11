@@ -11,7 +11,7 @@ import com.ditchoom.transport.ResolvedAddress
  * the port it bound and the server-reflexive pair a NAT assigned it, which is a different port, and a
  * type that could not say so would make the peer-to-peer case unrepresentable.
  */
-data class QuicEndpoint(
+data class QuicCandidate(
     val address: ResolvedAddress,
     val port: Int,
 ) {
@@ -65,7 +65,7 @@ sealed interface QuicPeer {
      * how its candidates were gathered.
      */
     data class Candidates(
-        val endpoints: List<QuicEndpoint>,
+        val endpoints: List<QuicCandidate>,
         override val serverName: String,
     ) : QuicPeer {
         init {
@@ -84,12 +84,12 @@ sealed interface QuicPeer {
 sealed interface QuicCandidateRace {
     /** One candidate, so nothing to race: it was dialled and it answered. */
     data class Unopposed(
-        val endpoint: QuicEndpoint,
+        val endpoint: QuicCandidate,
     ) : QuicCandidateRace
 
     /** [winner] completed its handshake first; every other candidate ended as [lost] says. */
     data class Raced(
-        val winner: QuicEndpoint,
+        val winner: QuicCandidate,
         val lost: List<QuicCandidateLoss>,
     ) : QuicCandidateRace {
         init {
@@ -105,22 +105,22 @@ sealed interface QuicCandidateRace {
  * is still holding one.
  */
 sealed interface QuicCandidateLoss {
-    val endpoint: QuicEndpoint
+    val endpoint: QuicCandidate
 
     /** The pacer never reached it: the race was decided while it was still waiting its turn. */
     data class NeverAttempted(
-        override val endpoint: QuicEndpoint,
+        override val endpoint: QuicCandidate,
     ) : QuicCandidateLoss
 
     /** Its handshake failed on its own, and the failure said nothing that would stop the others. */
     data class HandshakeFailed(
-        override val endpoint: QuicEndpoint,
+        override val endpoint: QuicCandidate,
         val error: Throwable,
     ) : QuicCandidateLoss
 
     /** Still handshaking when another candidate won; cancelled, and everything it had acquired released. */
     data class Abandoned(
-        override val endpoint: QuicEndpoint,
+        override val endpoint: QuicCandidate,
     ) : QuicCandidateLoss
 
     /**
@@ -128,6 +128,6 @@ sealed interface QuicCandidateLoss {
      * peer: closed with CONNECTION_CLOSE, its socket released and its quiche connection freed.
      */
     data class ClosedAsLate(
-        override val endpoint: QuicEndpoint,
+        override val endpoint: QuicCandidate,
     ) : QuicCandidateLoss
 }

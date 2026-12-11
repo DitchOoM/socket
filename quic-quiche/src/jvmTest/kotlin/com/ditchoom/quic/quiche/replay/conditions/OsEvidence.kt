@@ -5,8 +5,8 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.quiche.trace.TraceAddressRedaction
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.osnet.OsLink
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.osnet.OsLink
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress

@@ -18,11 +18,11 @@ import com.ditchoom.trace.EndedFlight
 import com.ditchoom.trace.Evidence
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.FlightSide
-import com.ditchoom.trace.TraceDirection
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TracePath
-import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.loop.Nanos
+import com.ditchoom.transport.trace.TraceDirection
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TracePath
+import com.ditchoom.transport.trace.TraceSink
 import kotlin.time.Duration.Companion.nanoseconds
 
 /**

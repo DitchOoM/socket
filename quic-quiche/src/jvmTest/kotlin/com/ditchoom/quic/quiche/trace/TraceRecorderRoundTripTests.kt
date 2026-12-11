@@ -8,11 +8,11 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceMigrationOutcome
-import com.ditchoom.trace.TraceMigrationTrigger
-import com.ditchoom.trace.TracePath
-import com.ditchoom.trace.TraceSilencePhase
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceMigrationOutcome
+import com.ditchoom.transport.trace.TraceMigrationTrigger
+import com.ditchoom.transport.trace.TracePath
+import com.ditchoom.transport.trace.TraceSilencePhase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration

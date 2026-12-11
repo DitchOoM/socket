@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicReceiveStream
@@ -92,7 +92,7 @@ class CoreEarlyFlightTests {
                     }
                 }
             try {
-                val peer = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
+                val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
                 val cache = FirstTicket()
                 connectQuicOnCore(peer, options.copy(sessionStore = QuicSessionStore.Supplied(cache)), TransportConfig.Default, WAIT) {
                     withTimeout(WAIT) { cache.issued.await() }

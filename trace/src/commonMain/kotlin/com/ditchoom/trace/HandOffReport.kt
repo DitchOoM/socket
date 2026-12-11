@@ -1,5 +1,7 @@
 package com.ditchoom.trace
 
+import com.ditchoom.transport.trace.TraceEvent
+
 /** A recording to read hand-offs from: a connection's trace or a loop's, named by [label]. */
 data class Recording(
     val label: String,

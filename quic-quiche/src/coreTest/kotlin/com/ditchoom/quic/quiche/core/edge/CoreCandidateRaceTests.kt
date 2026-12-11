@@ -5,12 +5,12 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
@@ -31,8 +31,6 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.EndedFlight
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.FlightSide
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TracePath
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -42,6 +40,8 @@ import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TracePath
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -100,8 +100,8 @@ class CoreCandidateRaceTests {
                 val elapsed = started.elapsedNow()
                 assertEquals(NAME, withTimeout(1.seconds) { asked.await() }, "the name went through the transport's resolver")
                 val race = assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were resolved, so this was a race")
-                assertEquals(QuicEndpoint(v4(LOOPBACK), listener.port), race.winner, "lost: ${race.lost}")
-                assertEquals(listOf(QuicEndpoint(v4(BLACKHOLE), listener.port)), race.lost.map { it.endpoint })
+                assertEquals(QuicCandidate(v4(LOOPBACK), listener.port), race.winner, "lost: ${race.lost}")
+                assertEquals(listOf(QuicCandidate(v4(BLACKHOLE), listener.port)), race.lost.map { it.endpoint })
                 assertTrue(elapsed < 15.seconds, "a candidate that never answers costs one attempt delay, not the 30s budget: $elapsed")
                 assertEquals(
                     ApplicationProtocol("test"),
@@ -122,7 +122,7 @@ class CoreCandidateRaceTests {
             serving(options) { listener ->
                 val peer =
                     QuicPeer.Candidates(
-                        listOf(QuicEndpoint(v4(BLACKHOLE), listener.port), QuicEndpoint(v4(LOOPBACK), listener.port)),
+                        listOf(QuicCandidate(v4(BLACKHOLE), listener.port), QuicCandidate(v4(LOOPBACK), listener.port)),
                         "localhost",
                     )
                 val connected =
@@ -159,7 +159,7 @@ class CoreCandidateRaceTests {
             serving(options) { first ->
                 serving(options) { second ->
                     val jobs = listOf(launch { first.hold() }, launch { second.hold() })
-                    val candidates = listOf(QuicEndpoint(v4(LOOPBACK), first.port), QuicEndpoint(v4(LOOPBACK), second.port))
+                    val candidates = listOf(QuicCandidate(v4(LOOPBACK), first.port), QuicCandidate(v4(LOOPBACK), second.port))
                     val connected =
                         assertIs<QuicConnect.Connected<QuicConnection>>(
                             connectQuicOnCore(
@@ -212,7 +212,7 @@ class CoreCandidateRaceTests {
                 // later and wins.
                 val peer =
                     QuicPeer.Candidates(
-                        listOf(QuicEndpoint(v4(BLACKHOLE), listener.port), QuicEndpoint(v4(LOOPBACK), listener.port)),
+                        listOf(QuicCandidate(v4(BLACKHOLE), listener.port), QuicCandidate(v4(LOOPBACK), listener.port)),
                         "localhost",
                     )
                 val connected =

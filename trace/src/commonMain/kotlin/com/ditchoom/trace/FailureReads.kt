@@ -1,5 +1,7 @@
 package com.ditchoom.trace
 
+import com.ditchoom.transport.trace.TraceEvent
+
 /**
  * An event loop that started while evidence was kept, listed so that a failure reads it while it still runs: a loop a
  * test owns and closes after the failure was captured would otherwise leave no file.

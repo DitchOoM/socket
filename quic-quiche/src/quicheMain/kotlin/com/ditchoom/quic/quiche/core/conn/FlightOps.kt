@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.quic.quiche.core.observe.OpRecord
 import com.ditchoom.quic.quiche.core.observe.OpStage
 import com.ditchoom.quic.quiche.core.observe.word
-import com.ditchoom.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceEvent
 import kotlin.time.Duration
 
 /** [record] as its v1 trace line's event, at [at] since the trace's origin. */

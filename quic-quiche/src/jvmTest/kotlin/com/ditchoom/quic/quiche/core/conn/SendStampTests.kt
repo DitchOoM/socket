@@ -8,10 +8,10 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.loop.LoopPort
 import com.ditchoom.transport.loop.Nanos
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.nanoseconds

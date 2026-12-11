@@ -4,10 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer
@@ -30,12 +30,12 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.loop.LoopPort
+import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -106,7 +106,7 @@ class CoreApplicationCodeTests {
                             }
                         val peer =
                             QuicPeer.Candidates(
-                                listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)),
+                                listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)),
                                 "localhost",
                             )
                         val connected = connectQuicOnCore(peer, options, TransportConfig.Default, WAIT)

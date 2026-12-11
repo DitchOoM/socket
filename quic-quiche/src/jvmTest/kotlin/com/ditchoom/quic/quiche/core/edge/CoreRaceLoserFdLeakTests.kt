@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.quiche.OpenHandleMeter
@@ -116,7 +116,7 @@ class CoreRaceLoserFdLeakTests {
         FirstFlightGate(serverPorts).use { gate ->
             val peer =
                 QuicPeer.Candidates(
-                    gate.ports.map { QuicEndpoint(ResolvedAddress("127.0.0.1", IpFamily.V4), it) },
+                    gate.ports.map { QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), it) },
                     serverName = "localhost",
                 )
             val transport = TransportConfig.Default.withConnectPacing(ConnectPacing.Simultaneous)

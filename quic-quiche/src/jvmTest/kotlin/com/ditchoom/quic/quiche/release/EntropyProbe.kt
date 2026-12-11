@@ -21,7 +21,7 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
 import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeout
 import java.io.File

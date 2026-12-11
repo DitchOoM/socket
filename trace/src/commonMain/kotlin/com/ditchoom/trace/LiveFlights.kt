@@ -2,6 +2,7 @@
 
 package com.ditchoom.trace
 
+import com.ditchoom.transport.trace.TraceEvent
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

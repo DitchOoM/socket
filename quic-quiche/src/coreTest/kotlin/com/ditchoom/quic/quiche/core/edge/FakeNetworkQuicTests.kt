@@ -4,8 +4,8 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseChoice
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
@@ -73,7 +73,7 @@ class FakeNetworkQuicTests {
             )
         val listener = served.value
         val handlers = backgroundScope.launch { listener.serve { handleStreams(::sharedPortEcho) } }
-        val at = QuicEndpoint(ResolvedAddress(net.addressOf("chat.test"), IpFamily.V4), SERVER_PORT)
+        val at = QuicCandidate(ResolvedAddress(net.addressOf("chat.test"), IpFamily.V4), SERVER_PORT)
         val connection =
             connectQuicOnCore(FakeDatagramChannel.over(net, clientPort), at, "localhost", options, 30.seconds)
                 .getOrElse { throw AssertionError("not connected across the fake network: $it") }

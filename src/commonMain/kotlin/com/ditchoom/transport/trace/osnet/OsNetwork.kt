@@ -1,4 +1,4 @@
-package com.ditchoom.trace.osnet
+package com.ditchoom.transport.trace.osnet
 
 import com.ditchoom.network.NetworkInterfaceInfo
 import com.ditchoom.network.NetworkState

@@ -2,12 +2,10 @@
 
 package com.ditchoom.quic.probe
 
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.Utf8
-import com.ditchoom.transport.Deadline
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
@@ -34,6 +32,7 @@ import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trace.QlogBudget
 import com.ditchoom.quic.trace.QlogDeclaration
@@ -75,12 +74,13 @@ import com.ditchoom.testkit.walk.WalkLane
 import com.ditchoom.testkit.walk.WalkPath
 import com.ditchoom.testkit.walk.WalkTargets
 import com.ditchoom.testkit.walk.WalkTargetsParse
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc

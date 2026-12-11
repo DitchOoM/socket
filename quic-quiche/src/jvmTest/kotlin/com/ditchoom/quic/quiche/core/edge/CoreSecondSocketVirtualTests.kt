@@ -25,10 +25,10 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.bufferOrNull
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.HalfCloseable
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

@@ -21,12 +21,12 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.tlsAlert
-import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.loop.DeadlineFired
 import com.ditchoom.transport.loop.LoopPort
 import com.ditchoom.transport.loop.Nanos
 import com.ditchoom.transport.loop.Rearmable
+import com.ditchoom.transport.trace.TraceSink
 
 /** What work running inside a connection may reach. One per connection, handed only to work that is inside. */
 internal class Inside(

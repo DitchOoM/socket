@@ -8,9 +8,9 @@ import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TracePath
-import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TracePath
+import com.ditchoom.transport.trace.TraceSink
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

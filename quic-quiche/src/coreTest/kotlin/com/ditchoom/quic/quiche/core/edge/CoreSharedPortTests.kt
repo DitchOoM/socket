@@ -7,9 +7,9 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
@@ -133,7 +133,7 @@ class CoreSharedPortTests {
         client: SharedPort,
         server: SharedPort,
     ): QuicConnection {
-        val at = QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), server.socket.localAddress.port)
+        val at = QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), server.socket.localAddress.port)
         return connectQuicOnCore(client.socket.quic, at, "localhost", options, WAIT)
             .getOrElse { throw AssertionError("the client on the shared port did not connect: $it") }
     }

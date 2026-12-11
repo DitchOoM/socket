@@ -8,10 +8,10 @@ import com.ditchoom.quic.describe
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TracePath
-import com.ditchoom.trace.TracePathStats
-import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TracePath
+import com.ditchoom.transport.trace.TracePathStats
+import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

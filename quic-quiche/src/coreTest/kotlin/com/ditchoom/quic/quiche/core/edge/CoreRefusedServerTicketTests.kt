@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicServe
@@ -77,7 +77,7 @@ class CoreRefusedServerTicketTests {
                             },
                         ),
                 )
-            val peer = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
+            val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
             return connectQuicOnCore(peer, options, TransportConfig.Default, WAIT) { }
         } finally {
             serving.cancel()

@@ -14,8 +14,8 @@ import com.ditchoom.quic.quiche.core.edge.keepAliveRuleOf
 import com.ditchoom.quic.quiche.core.edge.probeCapOf
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.tuning.InitialCongestionWindow
-import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.trace.TraceSink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

@@ -6,8 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioRefusal
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -36,7 +36,7 @@ class CoreLentRefusalTests {
             try {
                 // The desktop JVM pins no radio: the verdict refuses the pin.
                 val pinned = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi))
-                val at = QuicEndpoint(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), UNUSED_PORT)
+                val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), UNUSED_PORT)
                 withLaneHeld {
                     val started = TimeSource.Monotonic.markNow()
                     val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(channel, at, "localhost", pinned, TIMEOUT) }

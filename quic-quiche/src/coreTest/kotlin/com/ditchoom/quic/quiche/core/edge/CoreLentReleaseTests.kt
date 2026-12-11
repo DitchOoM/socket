@@ -3,10 +3,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
@@ -82,7 +82,7 @@ class CoreLentReleaseTests {
         channel: AddressedDatagramChannel,
         port: Int,
     ): QuicConnection {
-        val at = QuicEndpoint(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), port)
+        val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), port)
         return assertIs<QuicConnect.Connected<QuicConnection>>(
             connectQuicOnCore(channel, at, "localhost", coreTestOptions, LENT_WAIT),
         ).value
