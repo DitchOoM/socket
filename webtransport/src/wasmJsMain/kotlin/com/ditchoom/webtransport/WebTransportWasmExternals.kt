@@ -9,6 +9,8 @@ import com.ditchoom.buffer.deterministic
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.Promise
 import kotlin.wasm.unsafe.UnsafeWasmMemoryApi
+import kotlin.wasm.unsafe.WebAssembly
+import kotlin.wasm.unsafe.wasmMemory
 import kotlin.wasm.unsafe.withScopedMemoryAllocator
 
 // --- External declarations for the browser WebTransport + WHATWG Streams API (wasmJs) ---
@@ -134,13 +136,14 @@ internal external interface WritableStreamDefaultWriterJs : JsAny {
 // The copy (not a view) is mandatory because every WebTransport handoff is async: a zero-copy
 // `Uint8Array` view onto linear memory would be invalidated by `memory.grow()` across the `await`, and
 // the Streams API may retain the chunk past the synchronous call (precedent: buffer-compression's
-// JsInteropActual `toJsByteArray`/`toPlatformBuffer`).
+// JsInteropActual `toJsByteArray`/`toPlatformBuffer`). The memory is passed in as [wasmMemory], never read off
+// the `wasmExports` global: Kotlin 2.4.20 made that global a deprecated Proxy and Kotlin 2.5 no longer defines it.
 
 @JsFun(
     """
-(offset, length) => {
-    const memory = wasmExports.memory.buffer;
-    const src = new Uint8Array(memory, offset, length);
+(memory, offset, length) => {
+    const bytes = memory.buffer;
+    const src = new Uint8Array(bytes, offset, length);
     const copy = new Uint8Array(length);
     copy.set(src);
     return copy;
@@ -148,20 +151,21 @@ internal external interface WritableStreamDefaultWriterJs : JsAny {
 """,
 )
 private external fun jsCopyFromWasmMemory(
+    memory: WebAssembly.Memory,
     offset: Int,
     length: Int,
 ): JsAny
 
 @JsFun(
     """
-(jsArray, dstOffset) => {
-    const memory = wasmExports.memory.buffer;
-    const dst = new Uint8Array(memory, dstOffset, jsArray.length);
+(memory, jsArray, dstOffset) => {
+    const dst = new Uint8Array(memory.buffer, dstOffset, jsArray.length);
     dst.set(jsArray);
 }
 """,
 )
 private external fun jsCopyToWasmMemory(
+    memory: WebAssembly.Memory,
     jsArray: JsAny,
     dstOffset: Int,
 )
@@ -182,7 +186,7 @@ internal fun ReadBuffer.toJsUint8Array(length: Int): JsAny {
     val native = this as? NativeMemoryAccess
     if (native != null) {
         val offset = native.nativeAddress.toInt() + position()
-        return jsCopyFromWasmMemory(offset, length)
+        return jsCopyFromWasmMemory(wasmMemory, offset, length)
     }
     // Non-native buffer (e.g. a managed ByteArrayBuffer): materialize at the boundary, then rewind so
     // position() is unchanged for the caller to advance after the write is accepted.
@@ -203,7 +207,7 @@ private fun ByteArray.toJsUint8Array(): JsAny {
         for (i in 0 until size) {
             (ptr + i).storeByte(this[i])
         }
-        return jsCopyFromWasmMemory(ptr.address.toInt(), size)
+        return jsCopyFromWasmMemory(wasmMemory, ptr.address.toInt(), size)
     }
 }
 
@@ -212,7 +216,7 @@ internal fun JsAny.uint8ArrayToReadBuffer(): ReadBuffer {
     val length = jsArrayLength(this)
     val buf = BufferFactory.deterministic().allocate(length)
     if (length > 0) {
-        jsCopyToWasmMemory(this, (buf as NativeMemoryAccess).nativeAddress.toInt())
+        jsCopyToWasmMemory(wasmMemory, this, (buf as NativeMemoryAccess).nativeAddress.toInt())
         buf.position(length)
     }
     buf.resetForRead()
