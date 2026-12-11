@@ -146,7 +146,7 @@ abstract interface com.ditchoom.udp/DatagramSink { // com.ditchoom.udp/DatagramS
     abstract val isOpen // com.ditchoom.udp/DatagramSink.isOpen|{}isOpen[0]
         abstract fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.udp/DatagramSink.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
     abstract val maxWritableSize // com.ditchoom.udp/DatagramSink.maxWritableSize|{}maxWritableSize[0]
-        abstract fun <get-maxWritableSize>(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/DatagramSink.maxWritableSize.<get-maxWritableSize>|<get-maxWritableSize>(){}[0]
+        abstract fun <get-maxWritableSize>(): kotlin/Int // com.ditchoom.udp/DatagramSink.maxWritableSize.<get-maxWritableSize>|<get-maxWritableSize>(){}[0]
 
     open fun close() // com.ditchoom.udp/DatagramSink.close|close(){}[0]
 }
@@ -273,16 +273,16 @@ sealed interface com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/Datagr
     }
 
     final class TooLarge : com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/DatagramSendError.TooLarge|null[0]
-        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.udp/DatagramSendError.TooLarge.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
+        constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.udp/DatagramSendError.TooLarge.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
 
         final val attempted // com.ditchoom.udp/DatagramSendError.TooLarge.attempted|{}attempted[0]
-            final fun <get-attempted>(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/DatagramSendError.TooLarge.attempted.<get-attempted>|<get-attempted>(){}[0]
+            final fun <get-attempted>(): kotlin/Int // com.ditchoom.udp/DatagramSendError.TooLarge.attempted.<get-attempted>|<get-attempted>(){}[0]
         final val limit // com.ditchoom.udp/DatagramSendError.TooLarge.limit|{}limit[0]
-            final fun <get-limit>(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/DatagramSendError.TooLarge.limit.<get-limit>|<get-limit>(){}[0]
+            final fun <get-limit>(): kotlin/Int // com.ditchoom.udp/DatagramSendError.TooLarge.limit.<get-limit>|<get-limit>(){}[0]
 
-        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/DatagramSendError.TooLarge.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/DatagramSendError.TooLarge.component2|component2(){}[0]
-        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.udp/DatagramSendError.TooLarge // com.ditchoom.udp/DatagramSendError.TooLarge.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
+        final fun component1(): kotlin/Int // com.ditchoom.udp/DatagramSendError.TooLarge.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.udp/DatagramSendError.TooLarge.component2|component2(){}[0]
+        final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.udp/DatagramSendError.TooLarge // com.ditchoom.udp/DatagramSendError.TooLarge.copy|copy(kotlin.Int;kotlin.Int){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/DatagramSendError.TooLarge.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.udp/DatagramSendError.TooLarge.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.udp/DatagramSendError.TooLarge.toString|toString(){}[0]
@@ -824,12 +824,9 @@ final class com.ditchoom.udp/SockAddrLayout { // com.ditchoom.udp/SockAddrLayout
 final class com.ditchoom.udp/SocketAddressCodec : com.ditchoom.buffer.codec/Codec<com.ditchoom.transport/SocketAddress> { // com.ditchoom.udp/SocketAddressCodec|null[0]
     constructor <init>(com.ditchoom.udp/SockAddrLayout) // com.ditchoom.udp/SocketAddressCodec.<init>|<init>(com.ditchoom.udp.SockAddrLayout){}[0]
 
-    final val wireSize // com.ditchoom.udp/SocketAddressCodec.wireSize|{}wireSize[0]
-        final fun <get-wireSize>(): com.ditchoom.buffer.codec/WireSize // com.ditchoom.udp/SocketAddressCodec.wireSize.<get-wireSize>|<get-wireSize>(){}[0]
-
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.transport/SocketAddress // com.ditchoom.udp/SocketAddressCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.transport/SocketAddress, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.udp/SocketAddressCodec.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.transport.SocketAddress;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun wireSize(com.ditchoom.transport/SocketAddress): com.ditchoom.buffer.codec/WireSize // com.ditchoom.udp/SocketAddressCodec.wireSize|wireSize(com.ditchoom.transport.SocketAddress){}[0]
+    final fun wireSize(com.ditchoom.transport/SocketAddress, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.udp/SocketAddressCodec.wireSize|wireSize(com.ditchoom.transport.SocketAddress;com.ditchoom.buffer.codec.EncodeContext){}[0]
 }
 
 final class com.ditchoom.udp/UdpBindException : kotlin/RuntimeException { // com.ditchoom.udp/UdpBindException|null[0]
@@ -952,17 +949,16 @@ sealed class com.ditchoom.udp/MulticastException : kotlin/RuntimeException { // 
 }
 
 final object com.ditchoom.udp/UdpSocket { // com.ditchoom.udp/UdpSocket|null[0]
-    final suspend fun bind(kotlin/String? = ..., kotlin/Int = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/AddressedDatagramChannel // com.ditchoom.udp/UdpSocket.bind|bind(kotlin.String?;kotlin.Int;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory){}[0]
-    final suspend fun bindMulticast(kotlin/Int, com.ditchoom.transport/AddressFamily = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/MulticastDatagramChannel // com.ditchoom.udp/UdpSocket.bindMulticast|bindMulticast(kotlin.Int;com.ditchoom.transport.AddressFamily;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory){}[0]
-    final suspend fun connect(kotlin/String, kotlin/Int, kotlin/String? = ..., kotlin/Int = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/ConnectedDatagramChannel // com.ditchoom.udp/UdpSocket.connect|connect(kotlin.String;kotlin.Int;kotlin.String?;kotlin.Int;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory){}[0]
+    final suspend fun bind(kotlin/String? = ..., kotlin/Int = ..., kotlin/Int = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/AddressedDatagramChannel // com.ditchoom.udp/UdpSocket.bind|bind(kotlin.String?;kotlin.Int;kotlin.Int;com.ditchoom.buffer.BufferFactory){}[0]
+    final suspend fun bindMulticast(kotlin/Int, com.ditchoom.transport/AddressFamily = ..., kotlin/Int = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/MulticastDatagramChannel // com.ditchoom.udp/UdpSocket.bindMulticast|bindMulticast(kotlin.Int;com.ditchoom.transport.AddressFamily;kotlin.Int;com.ditchoom.buffer.BufferFactory){}[0]
+    final suspend fun connect(kotlin/String, kotlin/Int, kotlin/String? = ..., kotlin/Int = ..., kotlin/Int = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/ConnectedDatagramChannel // com.ditchoom.udp/UdpSocket.connect|connect(kotlin.String;kotlin.Int;kotlin.String?;kotlin.Int;kotlin.Int;com.ditchoom.buffer.BufferFactory){}[0]
     final suspend fun resolve(kotlin/String, kotlin/Int): com.ditchoom.transport/SocketAddress // com.ditchoom.udp/UdpSocket.resolve|resolve(kotlin.String;kotlin.Int){}[0]
 }
 
 final const val com.ditchoom.udp/ERRNO_NOT_SURFACED // com.ditchoom.udp/ERRNO_NOT_SURFACED|{}ERRNO_NOT_SURFACED[0]
     final fun <get-ERRNO_NOT_SURFACED>(): kotlin/Int // com.ditchoom.udp/ERRNO_NOT_SURFACED.<get-ERRNO_NOT_SURFACED>|<get-ERRNO_NOT_SURFACED>(){}[0]
-
-final val com.ditchoom.udp/MAX_UDP_DATAGRAM_SIZE // com.ditchoom.udp/MAX_UDP_DATAGRAM_SIZE|{}MAX_UDP_DATAGRAM_SIZE[0]
-    final fun <get-MAX_UDP_DATAGRAM_SIZE>(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/MAX_UDP_DATAGRAM_SIZE.<get-MAX_UDP_DATAGRAM_SIZE>|<get-MAX_UDP_DATAGRAM_SIZE>(){}[0]
+final const val com.ditchoom.udp/MAX_UDP_DATAGRAM_SIZE // com.ditchoom.udp/MAX_UDP_DATAGRAM_SIZE|{}MAX_UDP_DATAGRAM_SIZE[0]
+    final fun <get-MAX_UDP_DATAGRAM_SIZE>(): kotlin/Int // com.ditchoom.udp/MAX_UDP_DATAGRAM_SIZE.<get-MAX_UDP_DATAGRAM_SIZE>|<get-MAX_UDP_DATAGRAM_SIZE>(){}[0]
 
 final fun (com.ditchoom.buffer/ReadBuffer).com.ditchoom.udp/classifyMultiplexedDatagram(): com.ditchoom.udp/MultiplexedProtocol // com.ditchoom.udp/classifyMultiplexedDatagram|classifyMultiplexedDatagram@com.ditchoom.buffer.ReadBuffer(){}[0]
 final fun (com.ditchoom.udp/AddressedDatagramChannel).com.ditchoom.udp/demultiplex(kotlinx.coroutines/CoroutineScope, com.ditchoom.udp/TurnRelays = ..., kotlin/Int = ...): com.ditchoom.udp/MultiplexedUdpSocket // com.ditchoom.udp/demultiplex|demultiplex@com.ditchoom.udp.AddressedDatagramChannel(kotlinx.coroutines.CoroutineScope;com.ditchoom.udp.TurnRelays;kotlin.Int){}[0]
@@ -991,11 +987,6 @@ final object com.ditchoom.udp/IoUringManager { // com.ditchoom.udp/IoUringManage
     final suspend fun submitRegistered(kotlin/Long, kotlinx.coroutines/CompletableDeferred<kotlin/Int>, kotlin.time/Duration? = ..., kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.udp.linux/io_uring_sqe>, kotlin/Unit>): kotlin/Int // com.ditchoom.udp/IoUringManager.submitRegistered|submitRegistered(kotlin.Long;kotlinx.coroutines.CompletableDeferred<kotlin.Int>;kotlin.time.Duration?;kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.udp.linux.io_uring_sqe>,kotlin.Unit>){}[0]
 }
 
-<<<<<<< ours
 // Targets: [linux]
 final val com.ditchoom.udp/linuxSockAddrLayout // com.ditchoom.udp/linuxSockAddrLayout|{}linuxSockAddrLayout[0]
     final fun <get-linuxSockAddrLayout>(): com.ditchoom.udp/SockAddrLayout // com.ditchoom.udp/linuxSockAddrLayout.<get-linuxSockAddrLayout>|<get-linuxSockAddrLayout>(){}[0]
-=======
-// Targets: [apple]
-final suspend fun (com.ditchoom.udp/UdpSocket).com.ditchoom.udp/connect(kotlin/String, kotlin/Int, kotlin/String?, kotlin/Int, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/BufferFactory, com.ditchoom.udp/NwRequiredInterface): com.ditchoom.udp/ConnectedDatagramChannel // com.ditchoom.udp/connect|connect@com.ditchoom.udp.UdpSocket(kotlin.String;kotlin.Int;kotlin.String?;kotlin.Int;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory;com.ditchoom.udp.NwRequiredInterface){}[0]
->>>>>>> theirs

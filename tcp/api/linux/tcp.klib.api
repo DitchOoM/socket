@@ -143,7 +143,6 @@ open class com.ditchoom.tcp/LinuxSocketWrapper : com.ditchoom.tcp/ClientSocket {
     open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.transport/WriteResult // com.ditchoom.tcp/LinuxSocketWrapper.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
 
-<<<<<<< ours
 // Targets: [linux]
 final object com.ditchoom.tcp/IoUringManager { // com.ditchoom.tcp/IoUringManager|null[0]
     final fun cancelOperation(kotlin/Long) // com.ditchoom.tcp/IoUringManager.cancelOperation|cancelOperation(kotlin.Long){}[0]
@@ -157,36 +156,6 @@ final object com.ditchoom.tcp/IoUringManager { // com.ditchoom.tcp/IoUringManage
     final suspend fun submitAndWait(kotlin.time/Duration? = ..., kotlin/Function1<kotlin/Int, kotlin/Unit> = ..., kotlin/Function2<kotlinx.cinterop/CPointer<com.ditchoom.tcp.linux/io_uring_sqe>, kotlin/Long, kotlin/Unit>): kotlin/Int // com.ditchoom.tcp/IoUringManager.submitAndWait|submitAndWait(kotlin.time.Duration?;kotlin.Function1<kotlin.Int,kotlin.Unit>;kotlin.Function2<kotlinx.cinterop.CPointer<com.ditchoom.tcp.linux.io_uring_sqe>,kotlin.Long,kotlin.Unit>){}[0]
     final suspend fun submitNoWait(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.tcp.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.tcp/IoUringManager.submitNoWait|submitNoWait(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.tcp.linux.io_uring_sqe>,kotlin.Unit>){}[0]
     final suspend fun submitRegistered(kotlin/Long, kotlinx.coroutines/CompletableDeferred<kotlin/Int>, kotlin.time/Duration? = ..., kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.tcp.linux/io_uring_sqe>, kotlin/Unit>): kotlin/Int // com.ditchoom.tcp/IoUringManager.submitRegistered|submitRegistered(kotlin.Long;kotlinx.coroutines.CompletableDeferred<kotlin.Int>;kotlin.time.Duration?;kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.tcp.linux.io_uring_sqe>,kotlin.Unit>){}[0]
-=======
-// Targets: [apple]
-open class com.ditchoom.tcp/NWSocketWrapper : com.ditchoom.tcp/ClientSocket { // com.ditchoom.tcp/NWSocketWrapper|null[0]
-    constructor <init>(com.ditchoom.transport/TransportConfig = ...) // com.ditchoom.tcp/NWSocketWrapper.<init>|<init>(com.ditchoom.transport.TransportConfig){}[0]
-
-    open val isOpen // com.ditchoom.tcp/NWSocketWrapper.isOpen|{}isOpen[0]
-        open fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.tcp/NWSocketWrapper.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
-    open val maxFrameBytes // com.ditchoom.tcp/NWSocketWrapper.maxFrameBytes|{}maxFrameBytes[0]
-        open fun <get-maxFrameBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/NWSocketWrapper.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
-    open val readPolicy // com.ditchoom.tcp/NWSocketWrapper.readPolicy|{}readPolicy[0]
-        open fun <get-readPolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.tcp/NWSocketWrapper.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
-    open val scopedReads // com.ditchoom.tcp/NWSocketWrapper.scopedReads|{}scopedReads[0]
-        open fun <get-scopedReads>(): com.ditchoom.transport/ScopedReads // com.ditchoom.tcp/NWSocketWrapper.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
-    open val scopedSends // com.ditchoom.tcp/NWSocketWrapper.scopedSends|{}scopedSends[0]
-        open fun <get-scopedSends>(): com.ditchoom.transport/ScopedSends // com.ditchoom.tcp/NWSocketWrapper.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
-    open val tls // com.ditchoom.tcp/NWSocketWrapper.tls|{}tls[0]
-        open fun <get-tls>(): com.ditchoom.tcp/Tls // com.ditchoom.tcp/NWSocketWrapper.tls.<get-tls>|<get-tls>(){}[0]
-    open val writePolicy // com.ditchoom.tcp/NWSocketWrapper.writePolicy|{}writePolicy[0]
-        open fun <get-writePolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.tcp/NWSocketWrapper.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
-
-    open fun abort() // com.ditchoom.tcp/NWSocketWrapper.abort|abort(){}[0]
-    open suspend fun close() // com.ditchoom.tcp/NWSocketWrapper.close|close(){}[0]
-    open suspend fun localPort(): kotlin/Int // com.ditchoom.tcp/NWSocketWrapper.localPort|localPort(){}[0]
-    open suspend fun remotePort(): kotlin/Int // com.ditchoom.tcp/NWSocketWrapper.remotePort|remotePort(){}[0]
-    open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.transport/WriteResult // com.ditchoom.tcp/NWSocketWrapper.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
-
-    final object Companion { // com.ditchoom.tcp/NWSocketWrapper.Companion|null[0]
-        final fun mapSocketException(kotlin/Int, kotlin/String?, kotlin/String? = ..., kotlin/Int = ...): com.ditchoom.transport/SocketException // com.ditchoom.tcp/NWSocketWrapper.Companion.mapSocketException|mapSocketException(kotlin.Int;kotlin.String?;kotlin.String?;kotlin.Int){}[0]
-    }
->>>>>>> theirs
 }
 
 // Targets: [js]
@@ -322,7 +291,7 @@ open class com.ditchoom.tcp/NodeSocket : com.ditchoom.tcp/ClientSocket { // com.
     open val isOpen // com.ditchoom.tcp/NodeSocket.isOpen|{}isOpen[0]
         open fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.tcp/NodeSocket.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
     open val maxFrameBytes // com.ditchoom.tcp/NodeSocket.maxFrameBytes|{}maxFrameBytes[0]
-        open fun <get-maxFrameBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/NodeSocket.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
+        open fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.tcp/NodeSocket.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
     open val readPolicy // com.ditchoom.tcp/NodeSocket.readPolicy|{}readPolicy[0]
         open fun <get-readPolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.tcp/NodeSocket.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     open val scopedReads // com.ditchoom.tcp/NodeSocket.scopedReads|{}scopedReads[0]
