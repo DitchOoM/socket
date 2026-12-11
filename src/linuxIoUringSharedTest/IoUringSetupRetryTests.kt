@@ -121,6 +121,13 @@ class IoUringSetupRetryTests {
                 failure.message.orEmpty().contains("errno=$ENOMEM"),
                 "the failure must name the errno: ${failure.message}",
             )
+            assertEquals(ENOMEM, failure.errno, "the failure carries the kernel's errno")
+            for (cause in listOf("seccomp", "io_uring_disabled", "5.1")) {
+                assertTrue(
+                    failure.message.orEmpty().contains(cause),
+                    "the failure must name the likely cause '$cause': ${failure.message}",
+                )
+            }
 
             val result =
                 withTimeout(10.seconds) {

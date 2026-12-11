@@ -966,7 +966,10 @@ final fun com.ditchoom.udp/classifyMultiplexedDatagram(kotlin/Byte): com.ditchoo
 
 // Targets: [linux]
 final class com.ditchoom.udp/IoUringUnavailableException : kotlin/RuntimeException { // com.ditchoom.udp/IoUringUnavailableException|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.udp/IoUringUnavailableException.<init>|<init>(kotlin.String){}[0]
+    constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.udp/IoUringUnavailableException.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+
+    final val errno // com.ditchoom.udp/IoUringUnavailableException.errno|{}errno[0]
+        final fun <get-errno>(): kotlin/Int // com.ditchoom.udp/IoUringUnavailableException.errno.<get-errno>|<get-errno>(){}[0]
 }
 
 // Targets: [linux]

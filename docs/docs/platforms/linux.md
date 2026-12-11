@@ -28,6 +28,16 @@ Check your kernel version:
 uname -r
 ```
 
+### Native Linux needs io_uring
+
+Native Linux sockets (TCP, UDP and QUIC) run only on io_uring; there is no epoll fallback. When the kernel gives the process no ring, the first operation fails with `IoUringUnavailableException` (TCP: `com.ditchoom.transport`; UDP: `com.ditchoom.udp`) carrying the kernel's `errno`. The usual causes:
+
+- **A container seccomp profile that blocks io_uring.** Docker 25+ and Kubernetes `RuntimeDefault` do. Allow `io_uring_setup`, `io_uring_enter` and `io_uring_register` in the profile, or for a trusted workload run with `docker run --security-opt seccomp=unconfined`. In Kubernetes set `securityContext.seccompProfile.type: Unconfined`, or point `localhostProfile` at a profile that allows those three syscalls.
+- **The `kernel.io_uring_disabled` sysctl** set to `1` or `2` (`sysctl kernel.io_uring_disabled`; `0` enables it).
+- **A kernel older than 5.1.**
+
+The JVM targets are unaffected.
+
 ### Runtime Dependencies
 
 **None** - both OpenSSL and liburing are statically linked into the library. You only need a compatible kernel (5.1+).
