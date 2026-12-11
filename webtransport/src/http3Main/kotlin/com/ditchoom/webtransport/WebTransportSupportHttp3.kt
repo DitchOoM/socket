@@ -25,6 +25,9 @@ import kotlinx.coroutines.launch
  * The jvm/android/native WebTransport provider, over http3. [connectMultiplexed] holds one HTTP/3 connection open under
  * a detached scope, which [MultiplexedWebTransport.close] ends, and opens each session on it; [connect] is one session
  * whose close also closes that connection.
+ *
+ * It dials with [Quiche], the one engine, until WebTransport takes its engine at the call site (rename list C5); that is why
+ * this source set depends on `:quic-quiche`.
  */
 internal class Http3WebTransportSupport : WebTransportSupport.Multiplexed {
     override suspend fun connect(
