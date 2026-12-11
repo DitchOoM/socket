@@ -93,6 +93,18 @@ class HandlerAllocationTests {
      */
     @Test
     fun theLoopAllocatesLittleInThePoolPerOfferedConnection() {
+        val rounds = List(OFFER_ROUNDS) { offerRound() }
+        println("[handler allocation] offer: loop B/connection in the pool's code per round: " + rounds.joinToString { "%.2f".format(it) })
+        // A real per-offer allocation happens in every round; a compile request's string resolution, once.
+        assertTrue(
+            rounds.min() <= OFFER_GATE,
+            "the loop allocated %.2f B in the pool's code per offered connection at best of $OFFER_ROUNDS rounds (gate %d)"
+                .format(rounds.min(), OFFER_GATE),
+        )
+    }
+
+    /** One window: the loop offers [CONNECTIONS] seats on its own thread, after [WARM_CONNECTIONS] warm ones; B per connection. */
+    private fun offerRound(): Double {
         val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "offer-allocation", ::poolContained)
         val loop = LoopHandlers(Runnable { }, "offer-loop", HandlerPool.DEFAULT_STALL_BOUND)
         val outbox = loop.outbox
@@ -117,12 +129,8 @@ class HandlerAllocationTests {
             val perConnection = (threads.currentThreadAllocatedBytes - before).toDouble() / CONNECTIONS
             val until = System.nanoTime() + HANDLER_RETURNS_WITHIN.inWholeNanoseconds
             while (ran.get() < ids.size && System.nanoTime() < until) Thread.sleep(1)
-            println("[handler allocation] offer: loop %.0f B/connection in the pool's code".format(perConnection))
             assertTrue(ran.get() == ids.size.toLong(), "the pool ran ${ran.get()} of ${ids.size} offers")
-            assertTrue(
-                perConnection <= OFFER_GATE,
-                "the loop allocated %.0f B in the pool's code per offered connection (gate %d)".format(perConnection, OFFER_GATE),
-            )
+            return perConnection
         } finally {
             pool.stop()
         }
@@ -289,6 +297,7 @@ class HandlerAllocationTests {
         const val POOL_GATE_READS = 1_525
         const val CONNECTIONS = 10_000
         const val OFFER_GATE = 720
+        const val OFFER_ROUNDS = 8
         const val ECHO_BYTES = 64
         const val ECHOES = 20_000
 
