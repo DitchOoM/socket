@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
