@@ -235,7 +235,7 @@ class WrapJvmExceptionTests {
     fun readFromClosedSocket_producesSocketClosedException() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
             val serverJob =

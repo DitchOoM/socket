@@ -89,7 +89,7 @@ class ObserverEventsTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val seen = Seen()
-            val server = ServerSocket.bind(0).orReturn { fail("not bound: $it") }
+            val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
             val port = server.port // a closed server's port is no longer known
             try {
                 coroutineScope {
@@ -133,7 +133,7 @@ class ObserverEventsTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val seen = Seen()
-            val closedPort = ServerSocket.bind(0).orReturn { fail("not bound: $it") }.let { it.port.also { _ -> it.close() } }
+            val closedPort = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }.let { it.port.also { _ -> it.close() } }
             val why =
                 ClientSocket
                     .connect(
@@ -156,7 +156,12 @@ class ObserverEventsTests {
             if (!tcp()) return@runTestNoTimeSkipping
             val seen = Seen()
             val bug = IllegalStateException("handler bug")
-            val server = ServerSocket.bind(0, TransportConfig.Default.withObserver(seen.observer)).orReturn { fail("not bound: $it") }
+            val server =
+                ServerSocket
+                    .bindLoopback(
+                        0,
+                        TransportConfig.Default.withObserver(seen.observer),
+                    ).orReturn { fail("not bound: $it") }
             try {
                 coroutineScope {
                     val serving = launch { server.serve { throw bug } }

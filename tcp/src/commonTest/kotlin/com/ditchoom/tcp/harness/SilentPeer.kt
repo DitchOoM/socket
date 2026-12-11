@@ -2,6 +2,7 @@ package com.ditchoom.tcp.harness
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
@@ -86,7 +87,7 @@ class SilentPeer private constructor(
          */
         suspend fun start(config: TransportConfig = TransportConfig.Default): SilentPeer {
             val server = ServerSocket.allocate(config)
-            val flow = server.bind()
+            val flow = server.bindLoopback()
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             val accepted = CompletableDeferred<ClientSocket>()
             scope.launch {

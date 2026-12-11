@@ -114,7 +114,7 @@ class ExceptionIntegrationTests {
     fun readAfterPeerClose_producesSocketClosedException() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
             val serverJob =
@@ -154,7 +154,7 @@ class ExceptionIntegrationTests {
     fun serverImmediateClose_clientReadProducesSocketClosedException() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
             val serverJob =
@@ -212,7 +212,7 @@ class ExceptionIntegrationTests {
                 phases += "+${started.elapsedNow()} $what"
             }
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             phase("server bound on port ${server.port()}")
             val accepts = AcceptLog()
 

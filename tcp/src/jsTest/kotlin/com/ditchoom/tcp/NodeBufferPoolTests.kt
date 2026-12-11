@@ -37,7 +37,7 @@ class NodeBufferPoolTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
 
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val messageCount = 50
             val messageSize = 1024 // 1KB — pooled by Node.js
 
@@ -118,7 +118,7 @@ class NodeBufferPoolTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
 
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val messageCount = 200
             val messageSize = 64 // Very small — high pool reuse probability
 

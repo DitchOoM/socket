@@ -43,7 +43,7 @@ class ForeignReadBufferWriteTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val wanted = 40
             val server = ServerSocket.allocate()
-            val flow = server.bind()
+            val flow = server.bindLoopback()
             val received = CompletableDeferred<List<Byte>>()
             val serverJob =
                 launch(Dispatchers.Default) {

@@ -57,7 +57,7 @@ class LinuxDirectTcpTests {
         block: suspend (client: ClientSocket, peer: ClientSocket) -> T,
     ): T {
         val server = ServerSocket.allocate()
-        val accepted = server.bind()
+        val accepted = server.bindLoopback()
         val serverSide = CompletableDeferred<ClientSocket>()
         val collection = CoroutineScope(Dispatchers.Default).launch { accepted.collect { serverSide.complete(it) } }
         val client = ClientSocket.allocate(config)
@@ -250,7 +250,7 @@ class LinuxDirectTcpTests {
     fun aResetPeerEndsTheReadAsAResetOrClose() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val serverSide = CompletableDeferred<ClientSocket>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
             val raw = connectRawTcpPeer(server.port())

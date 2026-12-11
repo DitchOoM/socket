@@ -26,6 +26,7 @@ import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.Want
 import com.ditchoom.tcp.TransportKind
 import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.tcp.transport
@@ -61,7 +62,7 @@ class ReofferPumpTests {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val serverDone = CompletableDeferred<Unit>()
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             launch(Dispatchers.Default) {
                 accepted.collect { client ->
                     launch {
@@ -98,7 +99,7 @@ class ReofferPumpTests {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val serverDone = CompletableDeferred<Unit>()
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             launch(Dispatchers.Default) {
                 accepted.collect { client ->
                     launch {

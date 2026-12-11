@@ -41,7 +41,7 @@ class LinuxAcceptHandOffTests {
             val baseline = IoUringManager.activeSockets
             val releases = SteppedDispatcher()
             val server = LinuxServerSocket(TransportConfig.Default, releaseContext = releases)
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)
             val collection =
@@ -90,7 +90,7 @@ class LinuxAcceptHandOffTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val baseline = IoUringManager.activeSockets
             val server = LinuxServerSocket(TransportConfig.Default, releaseContext = RunsAtOnce)
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)
             val collection =
@@ -129,7 +129,7 @@ class LinuxAcceptHandOffTests {
     fun aDescriptorAcceptedForACancelledCollectionIsClosed() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)
             val collection =

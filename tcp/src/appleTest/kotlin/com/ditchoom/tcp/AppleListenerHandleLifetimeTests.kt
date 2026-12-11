@@ -92,7 +92,7 @@ class AppleListenerHandleLifetimeTests {
     fun connectionsNobodyAcceptedAreClosedWithTheServer() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val server = ServerSocket.allocate()
-            server.bind() // no collector: every arriving connection is queued and never taken
+            server.bindLoopback() // no collector: every arriving connection is queued and never taken
             val clients =
                 List(3) {
                     ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds)).also {

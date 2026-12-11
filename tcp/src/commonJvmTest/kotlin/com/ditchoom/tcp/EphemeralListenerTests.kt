@@ -98,7 +98,7 @@ class EphemeralListenerTests {
     fun anEphemeralServerSocketAcceptsAnIpv4LoopbackClient() =
         runBlocking {
             val server = SelectorServerSocket()
-            server.bind()
+            server.bindLoopback()
             try {
                 val port = server.port()
                 assertTrue(port > 0)

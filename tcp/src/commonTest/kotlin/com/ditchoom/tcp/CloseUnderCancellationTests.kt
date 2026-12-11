@@ -81,7 +81,7 @@ class CloseUnderCancellationTests {
 
     /** A server whose one connection reads until its end, which [block] gets as `peerEnd`. */
     private suspend fun withPeer(block: suspend CoroutineScope.(port: Int, peerEnd: CompletableDeferred<End>) -> Unit) {
-        val server = ServerSocket.bind(0).orReturn { fail("not bound: $it") }
+        val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
         try {
             coroutineScope {
                 val peerEnd = CompletableDeferred<End>()

@@ -26,7 +26,7 @@ class NodeServerCloseEndsReadsTests {
     fun aReadOnAnAcceptedConnectionEndsWhenTheServerCloses() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val reading = CompletableDeferred<Unit>()
             val readEnded = CompletableDeferred<Result<Failure?>>()
             launch(Dispatchers.Default) {
@@ -53,7 +53,7 @@ class NodeServerCloseEndsReadsTests {
             // to its wait for the server's `close` event before that end (the flow's `awaitClose`) runs. That end used to
             // remove every listener of the server, the one `close` waits on included, so `close` waited forever.
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val collecting = CompletableDeferred<Unit>()
             val serving =
                 launch(Dispatchers.Default) {

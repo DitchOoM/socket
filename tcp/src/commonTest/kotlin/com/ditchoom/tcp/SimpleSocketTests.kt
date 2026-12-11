@@ -9,6 +9,7 @@ import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.HarnessConfig
+import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.ServerSocket
@@ -25,12 +26,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -112,7 +115,7 @@ class SimpleSocketTests {
     fun manyClientsConnectingToOneServer() =
         runTestNoTimeSkipping(timeout = 15.seconds) {
             val server = ServerSocket.allocate()
-            val acceptedClientFlow = server.bind()
+            val acceptedClientFlow = server.bindLoopback()
             val clientCount = 5
             val processedClients = Mutex(locked = true)
             val countMutex = Mutex()
@@ -137,7 +140,7 @@ class SimpleSocketTests {
                 }
             repeat(clientCount) { index ->
                 ClientSocket
-                    .connect("localhost", server.port()) {
+                    .connect(LOOPBACK_V4, server.port()) {
                         val clientToServer = this
                         clientToServer.writeString(index.toString())
                         val read = clientToServer.readString()
@@ -158,7 +161,7 @@ class SimpleSocketTests {
             var serverToClientPort = 0
             var acceptedSocket: ClientSocket? = null
             val serverToClientMutex = Mutex(locked = true)
-            val flow = server.bind()
+            val flow = server.bindLoopback()
             val accepts = AcceptLog()
             launch(Dispatchers.Default) {
                 flow.collect { serverToClient ->
@@ -206,7 +209,7 @@ class SimpleSocketTests {
             var serverToClientPort = 0
             var acceptedSocket: ClientSocket? = null
             val serverToClientMutex = Mutex(locked = true)
-            val acceptedClientFlow = server.bind()
+            val acceptedClientFlow = server.bindLoopback()
             val accepts = AcceptLog()
             launch(Dispatchers.Default) {
                 acceptedClientFlow.collect { serverToClient ->
@@ -256,7 +259,7 @@ class SimpleSocketTests {
         var serverToClientPort = 0
         var acceptedSocket: ClientSocket? = null
         val serverToClientMutex = Mutex(locked = true)
-        val acceptedClientFlow = server.bind()
+        val acceptedClientFlow = server.bindLoopback()
         launch(Dispatchers.Default) {
             acceptedClientFlow.collect { serverToClient ->
                 serverToClient.closeAfter {
@@ -345,9 +348,10 @@ class IPv6SocketTests {
                     }
                 }
 
-            // Connect using localhost (should work via dual-stack or IPv6)
+            // Dial the IPv6 loopback, the address this '::' listener owns outright: "localhost" can resolve to 127.0.0.1, where on
+            // macOS another process's 127.0.0.1-only listener can hold the same port and take the connect.
             val client = ClientSocket.allocate()
-            client.open(server.port(), hostname = "localhost")
+            client.open(server.port(), hostname = "::1")
             client.writeString(text)
             client.close()
 
@@ -362,28 +366,44 @@ class IPv6SocketTests {
         runTestNoTimeSkipping {
             if (!requireIPv6(IPv6SocketTests::class)) return@runTestNoTimeSkipping
 
-            val server = ServerSocket.allocate()
-            val acceptedClientFlow = server.bind() // Default should use dual-stack
+            // The dual-stack wildcard is the subject, so this listener cannot move to 127.0.0.1. On macOS another process's
+            // 127.0.0.1-only listener can hold the same port and take the IPv4 connect, so a round whose IPv4 client is never
+            // heard is run again on a fresh port; a listener that is really deaf over IPv4 stays deaf, fails every round, and
+            // fails the assertions below.
+            var attempt = 0
+            lateinit var server: ServerSocket
+            lateinit var serverJob: Job
             // One signal per accepted client, in accept order. The IPv6 client is opened only after
             // the IPv4 client's signal, so index 0 is the IPv4 client and index 1 the IPv6 one — the
             // test names which family it is asserting about without having to ask the socket.
-            val handled = List(2) { CompletableDeferred<String>() }
-
-            val serverJob =
-                launch(Dispatchers.Default) {
-                    val signals = handled.iterator()
-                    acceptedClientFlow.collect { serverToClient ->
-                        val received = serverToClient.closeAfter { serverToClient.readString() }
-                        if (!signals.hasNext()) fail("the server accepted a third client; the test opens only two")
-                        signals.next().complete(received)
+            lateinit var handled: List<CompletableDeferred<String>>
+            while (true) {
+                attempt++
+                server = ServerSocket.allocate()
+                val acceptedClientFlow = server.bind() // Default should use dual-stack
+                val signals = List(2) { CompletableDeferred<String>() }.also { handled = it }
+                serverJob =
+                    launch(Dispatchers.Default) {
+                        val next = signals.iterator()
+                        acceptedClientFlow.collect { serverToClient ->
+                            val received =
+                                runCatching { serverToClient.closeAfter { serverToClient.readString() } }.getOrNull() ?: return@collect
+                            if (!next.hasNext()) fail("the server accepted a third client; the test opens only two")
+                            next.next().complete(received)
+                        }
                     }
-                }
 
-            // Connect using IPv4 localhost
-            val client1 = ClientSocket.allocate()
-            client1.open(server.port(), hostname = "127.0.0.1")
-            client1.writeString("ipv4")
-            client1.close()
+                // Connect using IPv4 localhost
+                val client1 = ClientSocket.allocate()
+                runCatching {
+                    client1.open(server.port(), hostname = "127.0.0.1")
+                    client1.writeString("ipv4")
+                    client1.close()
+                }
+                if (withTimeoutOrNull(5.seconds.scaled) { handled[0].await() } != null || attempt == 3) break
+                serverJob.cancel()
+                server.close()
+            }
 
             assertEquals(
                 "ipv4",
@@ -415,7 +435,7 @@ class ServerCancellationTests {
     fun serverClosesQuickly() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val acceptedClientFlow = server.bind()
+            val acceptedClientFlow = server.bindLoopback()
 
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -451,7 +471,7 @@ class ClientCancellationTests {
     fun cancelReadCompletesQuickly() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val acceptedClientFlow = server.bind()
+            val acceptedClientFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
             // Server accepts connection but never sends data
@@ -515,7 +535,7 @@ class ClientCancellationTests {
     fun cancelWriteCompletesQuickly() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val acceptedClientFlow = server.bind()
+            val acceptedClientFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
             // Server accepts connection but never reads data (causes write to block)
@@ -595,7 +615,7 @@ class ClientCancellationTests {
     fun cancelledReadBufferIsSafeToFree() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val acceptedClientFlow = server.bind()
+            val acceptedClientFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
             val serverJob =
@@ -655,7 +675,7 @@ class ClientCancellationTests {
             // Run multiple connect-read-cancel cycles to verify no resource leaks
             repeat(3) {
                 val server = ServerSocket.allocate()
-                val acceptedClientFlow = server.bind()
+                val acceptedClientFlow = server.bindLoopback()
                 val clientConnected = Mutex(locked = true)
 
                 val serverJob =

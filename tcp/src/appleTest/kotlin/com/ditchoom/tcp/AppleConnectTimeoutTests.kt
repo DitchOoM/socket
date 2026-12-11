@@ -26,7 +26,7 @@ class AppleConnectTimeoutTests {
     fun aTlsConnectToASilentServerTimesOutAtTheConnectTimeout() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val release = CompletableDeferred<Unit>()
             val serverJob =
                 launch(Dispatchers.Default) {

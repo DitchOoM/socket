@@ -32,7 +32,7 @@ class ConnectShapeAllocationTest {
     @Test
     fun theBlockFormCostsNextToNothingOverTheLongLivedForm() =
         runBlocking {
-            val server = ServerSocket.bind(0).orReturn { fail("not bound: $it") }
+            val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
             val serving = launch { server.serve { writeString(readString(deadline = 5.seconds)) } }
             try {
                 val port = server.port

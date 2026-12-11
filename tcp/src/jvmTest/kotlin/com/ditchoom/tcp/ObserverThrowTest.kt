@@ -34,7 +34,7 @@ class ObserverThrowTest {
             val bug = ObserverBug()
             val throwing = Observer { if (it is Connected) throw bug }
             runBlocking {
-                val server = ServerSocket.bind(0).orReturn { fail("not bound: $it") }
+                val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
                 try {
                     val config = TransportConfig.Default.withObserver(throwing)
                     val answer = ClientSocket.connect("127.0.0.1", server.port, config) { 42 }.orReturn { fail("not connected: $it") }

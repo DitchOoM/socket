@@ -33,7 +33,7 @@ class HalfCloseTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val serverRead = CompletableDeferred<String>()
             val server = newServer()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
                     accepted.collect { socket ->
@@ -62,7 +62,7 @@ class HalfCloseTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val serverRead = CompletableDeferred<String>()
             val server = newServer()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
                     accepted.collect { socket ->

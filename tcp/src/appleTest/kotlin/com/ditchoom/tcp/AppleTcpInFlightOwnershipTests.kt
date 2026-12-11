@@ -57,7 +57,7 @@ class AppleTcpInFlightOwnershipTests {
     fun cancelledReadDoesNotLoseTheBytesItsReceiveCollects() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val server = ServerSocket.allocate()
-            val flow = server.bind()
+            val flow = server.bindLoopback()
             val accepted = CompletableDeferred<ClientSocket>()
             val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
             val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
@@ -85,7 +85,7 @@ class AppleTcpInFlightOwnershipTests {
     fun cancelledWriteDoesNotMoveTheCallersBufferPosition() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             val server = ServerSocket.allocate()
-            val flow = server.bind()
+            val flow = server.bindLoopback()
             val accepted = CompletableDeferred<ClientSocket>()
             val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
             val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
@@ -122,7 +122,7 @@ class AppleTcpInFlightOwnershipTests {
         runTestNoTimeSkipping(timeout = 120.seconds) {
             repeat(5) { round ->
                 val server = ServerSocket.allocate()
-                val flow = server.bind()
+                val flow = server.bindLoopback()
                 val total = CompletableDeferred<Long>()
                 val serverJob =
                     launch(Dispatchers.Default) {

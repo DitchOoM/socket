@@ -33,6 +33,7 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.tcp.AcceptedOnce
 import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ClientSocket
@@ -111,7 +112,7 @@ class H1ServerOverTcpTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val sessions = CompletableDeferred<SessionClosed>()
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
                     accepted.collect { socket ->
@@ -149,7 +150,7 @@ class H1ServerOverTcpTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val second = CompletableDeferred<Failure>()
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
                     accepted.collect { socket ->
@@ -177,7 +178,7 @@ class H1ServerOverTcpTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             // The server finishes after the response `connection: close` asked for; the client reads to that end.
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
                     accepted.collect { socket ->
@@ -200,7 +201,7 @@ class H1ServerOverTcpTests {
             // client knows it is whole only when it reads the server's end, before it closes anything itself.
             val sessions = CompletableDeferred<SessionClosed>()
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
                     accepted.collect { socket ->

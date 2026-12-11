@@ -47,7 +47,7 @@ class JvmExceptionSubtypeTests {
     fun readAfterPeerClose_isEndOfStream() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
             val serverJob =

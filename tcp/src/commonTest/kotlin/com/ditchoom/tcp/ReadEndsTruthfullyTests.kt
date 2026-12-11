@@ -90,7 +90,7 @@ class ReadEndsTruthfullyTests {
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val server = ServerSocket.allocate()
-            val connections = server.bind()
+            val connections = server.bindLoopback()
             // Keep collecting: on some backends (Node) ending the accept flow's collection closes the
             // connections it accepted.
             val first = CompletableDeferred<ClientSocket>()

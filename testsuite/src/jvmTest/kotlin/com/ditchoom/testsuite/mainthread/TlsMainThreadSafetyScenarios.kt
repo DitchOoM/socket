@@ -8,6 +8,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.read
 import com.ditchoom.transport.writeString
 import java.io.File
+import java.net.InetAddress
 import java.nio.file.Files
 import java.security.KeyStore
 import javax.net.ssl.KeyManagerFactory
@@ -58,7 +59,12 @@ abstract class TlsMainThreadSafetyScenarios(
 
     private class LoopbackTlsEchoServer : AutoCloseable {
         private val dir: File = Files.createTempDirectory("main-like-tls").toFile()
-        private val socket = serverContext(dir).serverSocketFactory.createServerSocket(0) as SSLServerSocket
+
+        // Loopback, where the clients dial: a wildcard listener can share its port with another process's 127.0.0.1-only one on macOS.
+        private val socket =
+            serverContext(
+                dir,
+            ).serverSocketFactory.createServerSocket(0, 50, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
         val port: Int = socket.localPort
 
         init {

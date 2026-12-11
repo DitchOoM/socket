@@ -151,9 +151,9 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
             // Keeps the open-socket count above zero: a last close asks the held poller to release its ring
             // and would wait on it.
             val keeper = ServerSocket.allocate()
-            keeper.bind()
+            keeper.bindLoopback()
             val server = ServerSocket.allocate()
-            val connections = server.bind()
+            val connections = server.bindLoopback()
             val number = listenerDescriptorOf(server.port())
             val emitted = Channel<ClientSocket>(Channel.UNLIMITED)
             val hold = PollerHold.engage()
@@ -229,7 +229,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
         coroutineScope {
             val server = ServerSocket.allocate()
             val accepted = Channel<ClientSocket>(Channel.UNLIMITED)
-            val connections = server.bind()
+            val connections = server.bindLoopback()
             val acceptJob = launch(Dispatchers.Default) { connections.collect { accepted.send(it) } }
             val client = ClientSocket.allocate()
             try {

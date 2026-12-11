@@ -24,7 +24,7 @@ class LinuxCancelledWriteTests {
     fun aCancelledWriteReturnsOnlyOnceTheKernelIsDoneWithItsBuffer() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val serverJob =
                 launch(Dispatchers.Default) {
                     accepted.collect { peer ->

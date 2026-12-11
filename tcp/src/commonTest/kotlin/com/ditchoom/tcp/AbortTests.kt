@@ -48,7 +48,7 @@ class AbortTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val server = ServerSocket.allocate()
-            val connections = server.bind()
+            val connections = server.bindLoopback()
             val first = CompletableDeferred<ClientSocket>()
             val accepting = launch(Dispatchers.Default) { connections.collect { first.complete(it) } }
             val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))

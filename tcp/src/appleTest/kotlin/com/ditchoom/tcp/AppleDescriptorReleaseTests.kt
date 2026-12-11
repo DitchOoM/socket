@@ -107,10 +107,11 @@ class AppleDescriptorReleaseTests {
 
     private suspend fun withServer(
         handler: Handler,
+        host: String? = LOOPBACK_V4,
         block: suspend CoroutineScope.(port: Int) -> Unit,
     ) {
         val server = ServerSocket.allocate()
-        val accepted = server.bind()
+        val accepted = server.bind(host = host)
         coroutineScope {
             val collector =
                 launch(Dispatchers.Default) {
@@ -399,7 +400,7 @@ class AppleDescriptorReleaseTests {
         scenario {
             assertReleased("server closes with untaken connections", cycles = 50) {
                 val server = ServerSocket.allocate()
-                server.bind()
+                server.bindLoopback()
                 val peers = List(3) { connectRawTcpPeer(server.port()) }
                 delay(20.milliseconds)
                 server.close()
@@ -410,7 +411,9 @@ class AppleDescriptorReleaseTests {
     @Test
     fun connectRacerLosersAreReleased() =
         scenario {
-            withServer(readThenClose) { port ->
+            // The racer is given both loopback families, so the listener is the dual-stack wildcard: a loopback-only one would
+            // refuse the ::1 attempt and leave the test with no loser to release.
+            withServer(readThenClose, host = null) { port ->
                 val both =
                     HostResolver {
                         Resolution.Resolved(listOf(ResolvedAddress("127.0.0.1", IpFamily.V4), ResolvedAddress("::1", IpFamily.V6)))
