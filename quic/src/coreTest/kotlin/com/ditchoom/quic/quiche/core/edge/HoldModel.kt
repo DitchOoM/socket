@@ -7,10 +7,13 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.OpId
-import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.DisposableHandle
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration.Companion.hours
 
 /**
@@ -55,6 +58,7 @@ internal class HoldModel(
         }
     }
 
+    private val epochs = AtomicInt(0)
     private val settlePending = AtomicInt(0)
     private val lastReturned = AtomicInt(0)
     private val ranAfterLast = AtomicInt(0)
@@ -80,10 +84,10 @@ internal class HoldModel(
 
     /** A read parks for [need] bytes as [caller]: the loop has the buffer and owes it an answer. */
     fun waits(
-        caller: CancellableContinuation<ReadNext>,
+        caller: Continuation<ReadNext>,
         need: Int,
     ) {
-        moved(ReadHold.Idle, ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(need)))
+        moved(ReadHold.Idle, ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(need), 0, DisposableHandle {}))
     }
 
     /** The loop wakes the parked read with what is kept and the stream's end, which it read with them. */
@@ -219,9 +223,67 @@ internal class HoldModel(
         waiting: ReadHold.Waiting,
         to: ReadHold,
         next: ReadNext,
-    ): Landed = if (moved(waiting, to)) Landed.First else Landed.Late
+    ): Landed =
+        if (moved(waiting, to)) {
+            waiting.answered(next)
+            Landed.First
+        } else {
+            Landed.Late
+        }
 
-    override fun wokenAtEnd(waiting: ReadHold.Waiting): Landed = if (ended(waiting) == AtEnd.Moved) Landed.Late else Landed.First
+    override fun wokenAtEnd(waiting: ReadHold.Waiting): Landed =
+        if (ended(waiting) == AtEnd.Moved) {
+            Landed.Late
+        } else {
+            waiting.answered(UNMET)
+            Landed.First
+        }
+
+    /**
+     * A read parks as a caller that counts its resumes and the releases of its watch; false when the buffer was not
+     * the loop's to hold a read.
+     */
+    fun parks(need: Int): ParkedRead {
+        val caller = CountingCaller()
+        val waiting = ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(need), epochs.incrementAndFetch(), caller)
+        return ParkedRead(waiting, caller, moved(ReadHold.Idle, waiting))
+    }
+
+    /** The loop answers the read that waits, if one does, with the bytes it lends; a block has them until it returns. */
+    fun answersWaiting(): Landed {
+        val now = now()
+        if (now !is ReadHold.Waiting) return Landed.Late
+        val landed = woken(now, ReadHold.Lent, LENT)
+        if (landed == Landed.First) blockHas.store(1)
+        return landed
+    }
+
+    /** A parked read's caller: it counts how often it was resumed, and how often its watch was let go. */
+    class CountingCaller :
+        Continuation<ReadNext>,
+        DisposableHandle {
+        val resumed = AtomicInt(0)
+        val let = AtomicInt(0)
+        val cancelled = AtomicInt(0)
+
+        override val context: CoroutineContext = EmptyCoroutineContext
+
+        override fun resumeWith(result: Result<ReadNext>) {
+            resumed.incrementAndFetch()
+            if (result.getOrNull() === ReadNext.Cancelled) cancelled.incrementAndFetch()
+        }
+
+        override fun dispose() {
+            let.incrementAndFetch()
+        }
+    }
+
+    /** A read that parked ([published] says whether the buffer took it), with the caller that waits in it. */
+    class ParkedRead(
+        val waiting: ReadHold.Waiting,
+        val caller: CountingCaller,
+        val published: Boolean,
+    )
 
     companion object {
         private const val NOT_GIVEN = -1

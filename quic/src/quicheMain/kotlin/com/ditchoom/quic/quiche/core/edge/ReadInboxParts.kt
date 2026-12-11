@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
@@ -12,7 +11,9 @@ import com.ditchoom.quic.quiche.core.observe.OpKind
 import com.ditchoom.quic.quiche.core.observe.OpMark
 import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamTable
-import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.DisposableHandle
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 
@@ -45,6 +46,9 @@ internal sealed interface ReadNext {
 
     /** Another read of the stream is still out: a stream has one reader at a time. */
     data object Busy : ReadNext
+
+    /** The read's caller was cancelled while it waited: the read was withdrawn. */
+    data object Cancelled : ReadNext
 
     /** quiche refused the read, or the read's own attempt threw. */
     class Refused(
@@ -92,15 +96,27 @@ internal sealed interface ReadHold {
     /** The loop has it; no read waits. */
     data object Idle : ReadHold
 
-    /** The loop has it; [caller] waits for what it [want]s, at most [bound], as the read [id]. */
+    /**
+     * The loop has it; [caller] waits for what it [want]s, at most [bound], as the read [id], the [epoch]th of its stream.
+     * [watch] is the watch of the caller's job, made before the read was published: the job's cancellation names this
+     * read's [epoch], and whichever of an answer and the cancellation moves it off the hold resumes [caller], once.
+     */
     class Waiting(
-        val caller: CancellableContinuation<ReadNext>,
+        val caller: Continuation<ReadNext>,
         val bound: Duration,
         private val id: OpId,
         val want: ReadWant,
+        val epoch: Int,
+        private val watch: DisposableHandle,
     ) : ReadHold {
         /** The read's mark, made where a stage is written. */
         val mark: OpMark get() = id.of(OpKind.ScopedRead)
+
+        /** The move off the hold was this read's: [caller] takes [next], and its job is watched no more. */
+        fun answered(next: ReadNext) {
+            caller.resume(next)
+            watch.dispose()
+        }
     }
 
     /** A read's block has it. */
@@ -169,20 +185,11 @@ internal sealed interface ReadEnd {
             when (answer) {
                 is ReadNext.Ended -> ReadNext.Unmet(answer.end)
                 is ReadNext.Lent, is ReadNext.Held, is ReadNext.Unmet, is ReadNext.DeadlinePassed, is ReadNext.Closed,
-                is ReadNext.Busy, is ReadNext.Refused,
+                is ReadNext.Busy, is ReadNext.Refused, is ReadNext.Cancelled,
                 -> answer
             }
     }
 }
-
-/** A held buffer that a cancelled caller never took is freed. */
-internal fun ReadNext.freeUntaken() =
-    when (this) {
-        is ReadNext.Held -> bytes.freeIfNeeded()
-        is ReadNext.Lent, is ReadNext.Ended, is ReadNext.Unmet, is ReadNext.DeadlinePassed, is ReadNext.Closed,
-        is ReadNext.Busy, is ReadNext.Refused,
-        -> Unit
-    }
 
 /** Whose the buffer is while a read's block has it: a keeping read at the stream's end hands it back to the loop. */
 internal fun lentAs(

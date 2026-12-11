@@ -50,6 +50,7 @@ private sealed interface ArtPin {
 private fun artPinOf(gate: CoreGate): ArtPin =
     when (gate) {
         CoreGate.OneStreamEcho -> ArtPin.Pinned(caller = 860.0, process = 2_100.0)
+        CoreGate.PublicOneStreamEcho -> ArtPin.Pinned(caller = 320.0, process = 1_250.0)
         CoreGate.DatagramEcho -> ArtPin.Pinned(caller = 640.0, process = 1_450.0)
         // The lent write's pin, which a send that joins the open chunk stays under; re-pinned when alpha04 measures it.
         CoreGate.ValueSend -> ArtPin.Pinned(caller = 140.0, process = 170.0)

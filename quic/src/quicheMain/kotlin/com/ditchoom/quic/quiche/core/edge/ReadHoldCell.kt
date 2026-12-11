@@ -66,18 +66,16 @@ internal abstract class ReadHoldCell {
     /** The connection ended while [waiting] parked: moved by [ended], it is answered as a read made after the end. */
     protected abstract fun wokenAtEnd(waiting: ReadHold.Waiting): Landed
 
-    /** The read's caller was cancelled: a waiting read withdraws; one cancelled as bytes landed keeps them for the next. */
-    fun withdrawn() {
-        while (true) {
-            when (val now = hold.load()) {
-                is ReadHold.Waiting -> if (hold.compareAndSet(now, ReadHold.Idle)) return toLoop()
-                is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.LeavingLent, is ReadHold.SpentLent,
-                -> return returned()
-                is ReadHold.Idle, is ReadHold.EndedKept, is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.Left,
-                is ReadHold.Spent,
-                -> return
-            }
-        }
+    /**
+     * The job of the caller of the [epoch]th read was cancelled, any thread: when that read still waits it withdraws and
+     * its caller is answered [ReadNext.Cancelled]. A read an answer moved first is the caller's to take, and a later
+     * read, which has an epoch of its own, is never touched.
+     */
+    fun cancelledAt(epoch: Int) {
+        val now = hold.load()
+        if (now !is ReadHold.Waiting || now.epoch != epoch || !hold.compareAndSet(now, ReadHold.Idle)) return
+        toLoop()
+        now.answered(ReadNext.Cancelled)
     }
 
     /** The read's block returned, or its caller never ran it: the buffer is the loop's again, or goes back. */

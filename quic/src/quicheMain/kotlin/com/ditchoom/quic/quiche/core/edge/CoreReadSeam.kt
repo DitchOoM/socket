@@ -99,7 +99,7 @@ internal class CoreReadSeam(
             }
         if (!stream.half.isOpen()) raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
         val place = stream.connection.placeOf(currentCoroutineContext())
-        return when (val next = inbox.next(deadlineOf(policy), place, want)) {
+        return when (val next = inbox.took(inbox.next(deadlineOf(policy), place, want))) {
             is ReadNext.Lent -> next.bytes
             is ReadNext.Held -> next.bytes
             is ReadNext.Ended -> stream.ended(next.end)
@@ -107,6 +107,7 @@ internal class CoreReadSeam(
             is ReadNext.Unmet -> next.end
             is ReadNext.DeadlinePassed -> ScopedRead.DeadlinePassed
             is ReadNext.Closed -> raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
+            is ReadNext.Cancelled -> raiseReadCancelled()
             is ReadNext.Busy -> raise(Raised.ReadInProgress(id), QuicCloseCircumstance.Ended)
             is ReadNext.Refused -> raise(next.failure, QuicCloseCircumstance.Ended)
         }

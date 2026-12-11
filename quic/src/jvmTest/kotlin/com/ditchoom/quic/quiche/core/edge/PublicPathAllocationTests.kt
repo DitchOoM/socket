@@ -629,44 +629,32 @@ class PublicPathAllocationTests {
         const val NEW_WARM_UP = 500
         const val NEW_STREAMS = 2_000
 
-        // Public against internal, about 5 % over what JDK 21 on macOS measured: per echo on one stream 360-488 B on the
-        // caller (internal 912), 1 resume, the loop under 1 B; per new-stream echo 2,605-2,742 B (internal 2,392), 3.6-4
-        // resumes (internal 5), 34-39 B on the loop. A read is inlined over `QuicReceiveStream.readNext`, so its block is
-        // no object and neither its result nor the `ScopedRead` is boxed; a write copies into the stream's send queue.
-        // What a new stream adds is the boxed `StreamOpen`, the `CoreBidiStream`, its two direction wrappers and their
-        // state cells, and the stream's send queue and read inbox; on the loop, the parked writeAndFinish's wake.
-        // JNI on JDK 21 measures 2,879.3-2,879.8 B on the caller (the same before and after the session-state and
-        // tcp changes of 12-09), and CI's JNI lanes 2,880.4-2,880.9: the gate sat on that figure with no room.
-        // The 2,880 B are, largest first: the parked first read's child continuation 758 (its parent-handle install) and
-        // its cancellable 83, `readNext`'s block 180, the dispatch wrapper 157, `openStream`'s block 120, the outbox
-        // `awaitFor`/`parkFor` blocks and continuations 358, the two direction wrappers 197 and `SendHalf`/`ReceiveHalf` 119,
-        // the inbox 57 with its `LentBytes` 67, the outbox 57 and `OpenOp` 104, the `finish` block and its states 110,
-        // kotlinx's `ListClosed` 56, and the test's own coroutine blocks 138;
-        // the objects under 50 B each make up the other ~320. The gate is 2.4 % over, as the shapes below.
+        // The public path against the internal one, a little over what JDK 25 on macOS measures: per echo on one stream
+        // 369 B on the caller (internal 632), 1 resume, 0 on the loop; per new-stream echo 2,680 B (internal 2,169),
+        // 4 resumes, 16 B on the loop. A read parks as the read's own `ReadHold.Waiting`, which watches the caller's job
+        // by one handle, so a wait makes no cancellable continuation and no frame of its own; a write copies into the stream's
+        // send queue and allocates nothing. A new stream adds the boxed `StreamOpen`, the `CoreBidiStream`, its two
+        // direction wrappers and their state cells, the send queue and the read inbox, and its `finish`'s timeout.
         const val LOOP_GATE = 8
         const val LOOP_GATE_NEW = 44
         const val JDK_LOOP_GATE_ONE = 130
         const val JDK_LOOP_GATE_NEW = 260
-        const val PUBLIC_CALLER_GATE_ONE = 520
-        const val PUBLIC_CALLER_GATE_NEW = 2_950
+        const val PUBLIC_CALLER_GATE_ONE = 410
+        const val PUBLIC_CALLER_GATE_NEW = 2_790
 
-        // The alpha01 shapes, a little over what JDK 21 on macOS measured: per echo 463-479 B on the caller, 0 on the
-        // loop; per new stream 2,844-2,880 B on the caller (its open and the inbox its first read makes), 34-37 B on the
-        // loop; per download read 352-360 B, 0. A new stream's loop bytes: 24 B, the buffer pool's node for the released
-        // send buffer, and up to 16 B, kotlinx's `Removed` marker when the loop wakes a writeAndFinish that parked (how
-        // often one parks is timing). A spent stream's table entry is reused, so the table does not grow.
-        const val ECHO_CALLER_GATE = 520.0
+        // Per op on the caller, the same shapes a little over what JDK 25 on macOS measures: an echo 369 B, 0 on the loop; a new
+        // stream per echo 2,610-2,710 B and 15-16 B on the loop (the buffer pool's node for the released send buffer, and
+        // kotlinx's `Removed` marker when the loop wakes a writeAndFinish that parked); a download read 272 B.
+        const val ECHO_CALLER_GATE = 410.0
         const val ECHO_LOOP_GATE = 8.0
-        const val NEW_CALLER_GATE = 2_950.0
+        const val NEW_CALLER_GATE = 2_790.0
         const val NEW_LOOP_GATE = 44.0
 
-        // The keeping read, a little over what JDK 21 on macOS measured: two reads per echo, the second lent what the
-        // first left, 760 B on the caller (one more parked read than the echo above), 0 on the loop; a new stream read
-        // to its end with keeping reads costs what the dropping reads do, 2,794 B and 38 B, the last block's return
-        // being the loop's cue to let the ended stream go.
-        const val KEEPING_ECHO_CALLER_GATE = 800.0
-        const val KEEPING_NEW_CALLER_GATE = 2_950.0
-        const val DOWNLOAD_CALLER_GATE = 400.0
+        // The keeping read: two reads per echo, the second lent what the first left, 504 B on the caller and 0 on the loop; a
+        // new stream read to its end with keeping reads costs what the dropping reads do.
+        const val KEEPING_ECHO_CALLER_GATE = 535.0
+        const val KEEPING_NEW_CALLER_GATE = 2_820.0
+        const val DOWNLOAD_CALLER_GATE = 290.0
         const val DOWNLOAD_LOOP_GATE = 8.0
 
         fun payloadOf(size: Int) =

@@ -32,6 +32,7 @@ import kotlinx.coroutines.job
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.startCoroutine
 import kotlin.time.Duration
@@ -72,6 +73,9 @@ internal fun rethrownUnchanged(failure: Throwable): Nothing = throw failure
 /** Raises, on the caller's thread, the cancellation of the job in [context], which a caller that was cancelled has. */
 @OptIn(InternalCoroutinesApi::class)
 internal fun raiseCancelled(context: CoroutineContext): Nothing = throw context.job.getCancellationException()
+
+/** Raises, on the caller's thread, the cancellation of a read whose caller's job was cancelled while it waited. */
+internal fun raiseReadCancelled(): Nothing = throw CancellationException()
 
 /** The exception a zero-length timeout throws, which is what a stream deadline raises everywhere else. */
 @Suppress("UNUSED_PARAMETER") // the bound is the caller's; the exception type is the contract

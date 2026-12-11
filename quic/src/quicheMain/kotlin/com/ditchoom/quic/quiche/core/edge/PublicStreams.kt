@@ -93,7 +93,7 @@ internal class CoreReceiveStream(
         }
 
     override fun settle(asked: ReadNext): Any =
-        when (val next = asked) {
+        when (val next = taken(asked)) {
             is ReadNext.Lent -> next.bytes
             is ReadNext.Held -> next.bytes
             is ReadNext.Unmet -> Short
@@ -102,6 +102,7 @@ internal class CoreReceiveStream(
             // Our stop answered the read it found waiting; a receiver that took the stream did otherwise.
             is ReadNext.Closed ->
                 endedByUs { raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended) }
+            is ReadNext.Cancelled -> raiseReadCancelled()
             is ReadNext.Busy -> readInProgress()
             is ReadNext.Refused ->
                 if (next.failure is Raised.ReadRefused) End.Lost(QuicLoss.ReadRefused) else raise(next.failure, QuicCloseCircumstance.Ended)
@@ -117,6 +118,13 @@ internal class CoreReceiveStream(
     override fun markReplaySafe() {
         reading.compareAndSet(Reading.Gated, Reading.Open)
     }
+
+    /** [asked], once its caller took it: a read that parked records its stage. */
+    private fun taken(asked: ReadNext): ReadNext =
+        when (val now = reading.load()) {
+            is ReadInbox -> now.took(asked)
+            is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> asked
+        }
 
     /** The stream's inbox, which every read that lent bytes went through. */
     fun inbox(): ReadInbox =
