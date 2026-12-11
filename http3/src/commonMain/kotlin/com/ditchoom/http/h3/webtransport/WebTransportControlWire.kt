@@ -101,8 +101,8 @@ internal class ControlWire(
 
     private suspend fun closeAndFinish(close: WebTransportClose): StreamWrite {
         val frame =
-            dataFrame(WebTransportWire.closeSessionCapsuleSize(close.reasonBytes)) {
-                WebTransportWire.writeCloseSessionCapsule(it, close.code.toInt(), close.reason, close.reasonBytes)
+            dataFrame(WebTransportWire.closeSessionCapsuleSize(close.reasonBytes.toIntClamped())) {
+                WebTransportWire.writeCloseSessionCapsule(it, close.code.toInt(), close.reason, close.reasonBytes.toIntClamped())
             }
         return try {
             connect.send.seam.write(frame, SendEnd.Finish, policy)

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.utf8Size
 import com.ditchoom.http.h3.Framing
@@ -16,7 +17,7 @@ class WebTransportClose private constructor(
     val code: UInt,
     val reason: String,
     /** The UTF-8 length of [reason], which the capsule's Length counts. */
-    val reasonBytes: Int,
+    val reasonBytes: ByteCount,
 ) {
     override fun equals(other: Any?): Boolean = other is WebTransportClose && other.code == code && other.reason == reason
 
@@ -26,7 +27,7 @@ class WebTransportClose private constructor(
 
     companion object {
         /** Code 0 and no reason: what a peer's FIN without a capsule means. */
-        val Clean: WebTransportClose = WebTransportClose(0u, "", 0)
+        val Clean: WebTransportClose = WebTransportClose(0u, "", 0.bytes)
 
         /** A close of [code] and [reason], or why there is none: a reason over 1024 UTF-8 bytes does not construct. */
         fun of(
@@ -35,9 +36,9 @@ class WebTransportClose private constructor(
         ): WebTransportCloseOf {
             val bytes = reason.utf8Size()
             return if (bytes > WebTransportWire.MAX_CLOSE_REASON_BYTES) {
-                WebTransportCloseOf.ReasonTooLong(bytes.toLong())
+                WebTransportCloseOf.ReasonTooLong(bytes.toLong().bytes)
             } else {
-                WebTransportCloseOf.Made(WebTransportClose(code, reason, bytes))
+                WebTransportCloseOf.Made(WebTransportClose(code, reason, bytes.bytes))
             }
         }
     }
@@ -52,7 +53,7 @@ sealed interface WebTransportCloseOf {
 
     /** The reason was [bytes] UTF-8 bytes, over the 1024 the draft allows. */
     data class ReasonTooLong(
-        val bytes: Long,
+        val bytes: ByteCount,
     ) : WebTransportCloseOf
 }
 
@@ -118,7 +119,7 @@ sealed interface WebTransportAbort {
 sealed interface WebTransportViolation {
     /** A WT_CLOSE_SESSION whose value was [bytes] long, under the 4-byte code. */
     data class CloseTooShort(
-        val bytes: Long,
+        val bytes: ByteCount,
     ) : WebTransportViolation
 
     /** A WT_CLOSE_SESSION reason that is not UTF-8. */
@@ -126,7 +127,7 @@ sealed interface WebTransportViolation {
 
     /** A WT_CLOSE_SESSION reason of [bytes] bytes, over 1024. */
     data class ReasonTooLong(
-        val bytes: Long,
+        val bytes: ByteCount,
     ) : WebTransportViolation
 
     /** Stream data after WT_CLOSE_SESSION. */
@@ -134,7 +135,7 @@ sealed interface WebTransportViolation {
 
     /** The stream ended inside a capsule, [bytes] of it read. */
     data class CapsuleTruncated(
-        val bytes: Long,
+        val bytes: ByteCount,
     ) : WebTransportViolation
 
     /** An HTTP/3 frame of [wireType] that has no place on a CONNECT stream once the session is up. */

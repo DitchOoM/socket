@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.writeText
@@ -139,12 +140,12 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
     public fun decodeReceived(
         buffer: ReadBuffer,
         scratchPool: BufferPool,
-        limit: Long,
+        limit: ByteCount,
     ): List<QpackHeaderField> =
         try {
-            decodeBounded(buffer, DecodeContext.Empty.with(QpackScratchPoolKey, scratchPool), limit)
+            decodeBounded(buffer, DecodeContext.Empty.with(QpackScratchPoolKey, scratchPool), limit.inWholeBytes)
         } catch (e: FieldSectionOverrun) {
-            throw Http3StreamException(Http3Fault.FieldSectionTooLarge(limit.bytes))
+            throw Http3StreamException(Http3Fault.FieldSectionTooLarge(limit))
         } catch (e: DecodeException) {
             throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
         }

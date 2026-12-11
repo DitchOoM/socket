@@ -130,7 +130,7 @@ internal class ConnectStreamReader(
                 Capsuling.Header -> capsules.available().toLong()
                 is Capsuling.Skip -> at.seen
             }
-        if (inCapsule > 0) return violated(WebTransportViolation.CapsuleTruncated(inCapsule))
+        if (inCapsule > 0) return violated(WebTransportViolation.CapsuleTruncated(inCapsule.bytes))
         return ConnectRead.Over(WebTransportSessionEnd.ByPeer(WebTransportClose.Clean))
     }
 
@@ -138,8 +138,8 @@ internal class ConnectStreamReader(
     // here; an unknown one is skipped (RFC 9114 §9), except an HTTP/2 type, and WT_STREAM, which only opens a stream.
     private fun framingFor(head: Http3FrameHeadValue): Framed {
         val type = head.type
-        val length = head.length
-        val headerBytes = head.headerBytes.toLong()
+        val length = head.length.inWholeBytes
+        val headerBytes = head.headerBytes.inWholeBytes
         return when {
             type == Http3FrameType.DATA ->
                 Framed.Next(if (length == 0L) Framing.Header else Framing.Data(length, headerBytes))
@@ -189,10 +189,10 @@ internal class ConnectStreamReader(
         length: Long,
         header: Int,
     ): Parsed {
-        if (length < CLOSE_CODE_BYTES) return Parsed.Read(violated(WebTransportViolation.CloseTooShort(length)))
+        if (length < CLOSE_CODE_BYTES) return Parsed.Read(violated(WebTransportViolation.CloseTooShort(length.bytes)))
         val reasonBytes = length - CLOSE_CODE_BYTES
         if (reasonBytes > WebTransportWire.MAX_CLOSE_REASON_BYTES) {
-            return Parsed.Read(violated(WebTransportViolation.ReasonTooLong(reasonBytes)))
+            return Parsed.Read(violated(WebTransportViolation.ReasonTooLong(reasonBytes.bytes)))
         }
         if (capsules.available() < header + length) return Parsed.NeedMore
         val info =

@@ -2,6 +2,8 @@
 
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
@@ -106,7 +108,7 @@ data class Http3Settings(
 ) {
     private fun value(id: Long): Long? = entries.firstOrNull { it.identifier == id }?.value
 
-    val qpackMaxTableCapacity: Long get() = value(Http3SettingId.QPACK_MAX_TABLE_CAPACITY) ?: 0L
+    val qpackMaxTableCapacity: ByteCount get() = (value(Http3SettingId.QPACK_MAX_TABLE_CAPACITY) ?: 0L).bytes
     val qpackBlockedStreams: Long get() = value(Http3SettingId.QPACK_BLOCKED_STREAMS) ?: 0L
     val maxFieldSectionSize: Long? get() = value(Http3SettingId.MAX_FIELD_SECTION_SIZE)
     val enableConnectProtocol: Boolean get() = value(Http3SettingId.ENABLE_CONNECT_PROTOCOL) == 1L
@@ -699,8 +701,8 @@ class Http3Connection private constructor(
                     return@launch
                 }
             val peerMax = settings.qpackMaxTableCapacity
-            if (peerMax <= 0) return@launch
-            val capacity = minOf(QPACK_MAX_TABLE_CAPACITY, peerMax)
+            if (peerMax <= 0.bytes) return@launch
+            val capacity = minOf(QPACK_MAX_TABLE_CAPACITY.bytes, peerMax)
             val newEncoder = QpackEncoderDriver(peerMax, settings.qpackBlockedStreams) { writeEncoderInstruction(it) }
             try {
                 newEncoder.setCapacity(capacity)

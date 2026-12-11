@@ -309,7 +309,7 @@ class Http3ServerConnectionTests {
         config: TransportConfig,
         qpackCapacity: Long,
         onRequest: suspend Http3ServerExchange.() -> Unit,
-    ): Http3ServerConnection = Http3ServerConnection(scope, QuicLink(connection, config), config, qpackCapacity, onRequest)
+    ): Http3ServerConnection = Http3ServerConnection(scope, QuicLink(connection, config), config, qpackCapacity.bytes, onRequest)
 
     private suspend fun FakeQuicConnection.awaitCloseCode(): Long = withTimeout(5.seconds) { closeErrorCode.await() }
 
@@ -594,7 +594,7 @@ class Http3ServerConnectionTests {
                             this,
                             QuicLink(fake, TransportConfig.Default),
                             TransportConfig.Default,
-                            0,
+                            0.bytes,
                             onRequest = {
                                 promised = push("/pushed.css") { throw bug }
                                 response.send(200)
@@ -840,8 +840,8 @@ class Http3ServerConnectionTests {
             // server's decoder, and a request field section whose x-after-silence line (and :authority) is a
             // dynamic reference to those inserts — Required Insert Count > 0, so the decode depends on them.
             val clientInstructions = mutableListOf<QpackEncoderInstruction>()
-            val clientEncoder = QpackEncoderDriver(peerMaxCapacity = 4096, peerMaxBlockedStreams = 100) { clientInstructions += it }
-            clientEncoder.setCapacity(4096)
+            val clientEncoder = QpackEncoderDriver(peerMaxCapacity = 4096.bytes, peerMaxBlockedStreams = 100) { clientInstructions += it }
+            clientEncoder.setCapacity(4096.bytes)
             val section =
                 clientEncoder.encodeSection(
                     getPseudoFields + QpackHeaderField("x-after-silence", "applied"),
@@ -1245,8 +1245,8 @@ class Http3ServerConnectionTests {
             // A client-side encoder produces a field section whose Required Insert Count is above zero: it
             // references dynamic entries, so decoding it needs inserts the aborted pump can never apply.
             val clientInstructions = mutableListOf<QpackEncoderInstruction>()
-            val clientEncoder = QpackEncoderDriver(peerMaxCapacity = 4096, peerMaxBlockedStreams = 100) { clientInstructions += it }
-            clientEncoder.setCapacity(4096)
+            val clientEncoder = QpackEncoderDriver(peerMaxCapacity = 4096.bytes, peerMaxBlockedStreams = 100) { clientInstructions += it }
+            clientEncoder.setCapacity(4096.bytes)
             val section =
                 clientEncoder.encodeSection(getPseudoFields + QpackHeaderField("x-dynamic", "referenced"), Http3StreamId(0), BufferPool())
             assertTrue(

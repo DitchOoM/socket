@@ -111,7 +111,7 @@ internal fun TestScope.serverRig(
     val link = QuicLink(connection, config)
     val sessions = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
     val routing = WebTransportRouting.On(WebTransportEndpoint(sessions, holds, config))
-    launch { Http3ServerConnection(this, link, config, 0, onRequest, webTransport = routing).serve() }
+    launch { Http3ServerConnection(this, link, config, 0.bytes, onRequest, webTransport = routing).serve() }
     return WebTransportRig(connection, peerStreams, sessions, holds, link.pool)
 }
 

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.pool.BufferPool
@@ -55,7 +56,7 @@ class QpackEncoderTests {
         /** Log of every encoder-stream instruction emitted, for asserting the encoding strategy. */
         val encoderInstructions = mutableListOf<QpackEncoderInstruction>()
         val encoder =
-            QpackEncoderDriver(maxCapacity, maxBlockedStreams) {
+            QpackEncoderDriver(maxCapacity.bytes, maxBlockedStreams) {
                 encoderInstructions += it
                 encoderToDecoder.addLast(it)
             }
@@ -115,7 +116,7 @@ class QpackEncoderTests {
     fun repeatedCustomHeaderBecomesDynamicReferenceOnSecondRequest() =
         recordedTest {
             val p = wired()
-            p.encoder.setCapacity(4096)
+            p.encoder.setCapacity(4096.bytes)
             val fields = listOf(QpackHeaderField(":method", "GET"), QpackHeaderField("x-custom", "repeated-value"))
 
             // Request 1: x-custom is new → inserted into the dynamic table, encoded literally this time.
@@ -156,7 +157,7 @@ class QpackEncoderTests {
         recordedTest {
             val decoderStream = ArrayDeque<QpackDecoderInstruction>()
             val encoderStream = ArrayDeque<QpackEncoderInstruction>()
-            val encoder = QpackEncoderDriver(4096, peerMaxBlockedStreams = 4) { encoderStream.addLast(it) }
+            val encoder = QpackEncoderDriver(4096.bytes, peerMaxBlockedStreams = 4) { encoderStream.addLast(it) }
             // The yield is where a real write suspends; it is what lets the parked decode resume between
             // the two emissions rather than after both, which is the ordering that used to be fatal.
             // Set while the increment's write is suspended, to prove the decode really was concurrent
@@ -179,7 +180,7 @@ class QpackEncoderTests {
                     },
                 )
 
-            encoder.setCapacity(4096)
+            encoder.setCapacity(4096.bytes)
             // Blocked streams are permitted, so this section may reference the insert it just made —
             // giving it a Required Insert Count that covers a not-yet-acknowledged insertion.
             val section = encoder.encodeSection(listOf(QpackHeaderField("x-custom", "v")), streamId = Http3StreamId(0L), pool)
@@ -232,7 +233,7 @@ class QpackEncoderTests {
 
                 val decoderStream = ArrayDeque<QpackDecoderInstruction>()
                 val encoderStream = ArrayDeque<QpackEncoderInstruction>()
-                val encoder = QpackEncoderDriver(4096, peerMaxBlockedStreams = 8) { encoderStream.addLast(it) }
+                val encoder = QpackEncoderDriver(4096.bytes, peerMaxBlockedStreams = 8) { encoderStream.addLast(it) }
                 val decoder =
                     QpackDecoderDriver(
                         QpackDecoder(4096),
@@ -242,7 +243,7 @@ class QpackEncoderTests {
                         },
                     )
 
-                encoder.setCapacity(4096)
+                encoder.setCapacity(4096.bytes)
                 // Distinct field values per seed and index, so each section forces its own insertion
                 // rather than reusing an entry an earlier one already put in the table.
                 val sections =
@@ -278,7 +279,7 @@ class QpackEncoderTests {
     fun manyDistinctHeadersRoundTripAndFillTableWithoutEviction() =
         recordedTest {
             val p = wired(maxCapacity = 200) // ~5 small entries before it's full
-            p.encoder.setCapacity(200)
+            p.encoder.setCapacity(200.bytes)
             for (i in 0 until 10) {
                 val fields = listOf(QpackHeaderField("x-h$i", "v$i"))
                 assertEquals(fields, roundTrip(p, fields, streamId = i.toLong()))
@@ -292,7 +293,7 @@ class QpackEncoderTests {
         recordedTest {
             // capacity 72 holds exactly two 36-octet entries; a third forces eviction of the oldest.
             val p = wired(maxCapacity = 72)
-            p.encoder.setCapacity(72)
+            p.encoder.setCapacity(72.bytes)
             val a = QpackHeaderField("aa", "11")
             val b = QpackHeaderField("bb", "22")
             val c = QpackHeaderField("cc", "33")
@@ -319,7 +320,7 @@ class QpackEncoderTests {
     fun inFlightSectionPreventsEvictionOfItsReferencedEntry() =
         recordedTest {
             val p = wired(maxCapacity = 72) // two 36-octet entries
-            p.encoder.setCapacity(72)
+            p.encoder.setCapacity(72.bytes)
             val a = QpackHeaderField("aa", "11")
             val b = QpackHeaderField("bb", "22")
             val c = QpackHeaderField("cc", "33")
@@ -353,7 +354,7 @@ class QpackEncoderTests {
     fun streamCancellationReleasesPinnedEntryForEviction() =
         recordedTest {
             val p = wired(maxCapacity = 72)
-            p.encoder.setCapacity(72)
+            p.encoder.setCapacity(72.bytes)
             val a = QpackHeaderField("aa", "11")
             val b = QpackHeaderField("bb", "22")
             val c = QpackHeaderField("cc", "33")
@@ -386,7 +387,7 @@ class QpackEncoderTests {
             // section — the section's Required Insert Count then exceeds what the decoder has, so the
             // decoder must block until the encoder-stream insert arrives. (Non-blocking would be literal.)
             val p = wired(maxBlockedStreams = 100)
-            p.encoder.setCapacity(4096)
+            p.encoder.setCapacity(4096.bytes)
             val fields = listOf(QpackHeaderField(":method", "GET"), QpackHeaderField("x-custom", "v1"))
 
             val section = p.encoder.encodeSection(fields, streamId = Http3StreamId(0L), pool)
@@ -406,7 +407,7 @@ class QpackEncoderTests {
             // An entry that is present but still unacknowledged is referenced directly (blocking) rather
             // than inserting a wasteful duplicate, as the non-blocking path would.
             val p = wired(maxBlockedStreams = 100)
-            p.encoder.setCapacity(4096)
+            p.encoder.setCapacity(4096.bytes)
             val field = QpackHeaderField("x-c", "v")
 
             // Stream 0: insert + reference x-c (abs 0); deliver the insert and decode, but hold the ack
@@ -427,7 +428,7 @@ class QpackEncoderTests {
             // Budget of 1: the first new-header stream becomes blocking; a second one, while the first is
             // still unacknowledged, exceeds the budget and must fall back to a non-blocking literal.
             val p = wired(maxBlockedStreams = 1)
-            p.encoder.setCapacity(4096)
+            p.encoder.setCapacity(4096.bytes)
 
             val s0 = p.encoder.encodeSection(listOf(QpackHeaderField("x-a", "1")), streamId = Http3StreamId(0L), pool)
             val s4 = p.encoder.encodeSection(listOf(QpackHeaderField("x-b", "2")), streamId = Http3StreamId(4L), pool)
@@ -454,7 +455,7 @@ class QpackEncoderTests {
         recordedTest {
             // capacity 512 ⇒ draining reserve = 64 octets → only the single oldest 50-octet entry drains.
             val p = wired(maxCapacity = 512, maxBlockedStreams = 100)
-            p.encoder.setCapacity(512)
+            p.encoder.setCapacity(512.bytes)
 
             fun f(i: Int) = QpackHeaderField("name-${i.toString().padStart(4, '0')}", "val-${i.toString().padStart(5, '0')}") // 50 octets
 
@@ -481,7 +482,7 @@ class QpackEncoderTests {
             // A near-empty table has no eviction pressure, so even a positionally-draining entry is
             // referenced directly — no wasteful Duplicate.
             val p = wired(maxCapacity = 4096, maxBlockedStreams = 100)
-            p.encoder.setCapacity(4096)
+            p.encoder.setCapacity(4096.bytes)
             val f = QpackHeaderField("x", "y")
 
             assertEquals(listOf(f), roundTrip(p, listOf(f), streamId = 0))
@@ -500,7 +501,7 @@ class QpackEncoderTests {
     fun anAcknowledgedStreamLeavesNoOutstandingEntry() =
         recordedTest {
             val p = wired(maxCapacity = 4096, maxBlockedStreams = 100)
-            p.encoder.setCapacity(4096)
+            p.encoder.setCapacity(4096.bytes)
             val f = QpackHeaderField("x", "y")
             for (stream in 0L until 64L) assertEquals(listOf(f), roundTrip(p, listOf(f), streamId = 4 * stream))
             assertEquals(0, p.encoder.outstandingStreams(), "every section was acknowledged")
@@ -509,7 +510,7 @@ class QpackEncoderTests {
     @Test
     fun insertCountIncrementPastInsertsIsDecoderStreamError() =
         recordedTest {
-            val encoder = QpackEncoderDriver(4096) { }
+            val encoder = QpackEncoderDriver(4096.bytes) { }
             val e =
                 assertFailsWith<Http3StreamException> {
                     encoder.processDecoderInstruction(QpackDecoderInstruction.InsertCountIncrement(InsertCountDelta(5)))
@@ -520,7 +521,7 @@ class QpackEncoderTests {
     @Test
     fun sectionAckWithNoOutstandingSectionIsDecoderStreamError() =
         recordedTest {
-            val encoder = QpackEncoderDriver(4096) { }
+            val encoder = QpackEncoderDriver(4096.bytes) { }
             val e =
                 assertFailsWith<Http3StreamException> {
                     encoder.processDecoderInstruction(QpackDecoderInstruction.SectionAck(Http3StreamId(0L)))

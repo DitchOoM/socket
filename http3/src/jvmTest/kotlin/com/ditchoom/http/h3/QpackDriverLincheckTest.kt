@@ -85,10 +85,10 @@ abstract class EncoderStreamModel {
 }
 
 class EncoderDriverModel : EncoderStreamModel() {
-    private val driver = QpackEncoderDriver(4096, 100) { sent.add(it) }
+    private val driver = QpackEncoderDriver(4096.bytes, 100) { sent.add(it) }
 
     init {
-        atStart { driver.setCapacity(4096) }
+        atStart { driver.setCapacity(4096.bytes) }
     }
 
     override suspend fun encode(
@@ -99,7 +99,7 @@ class EncoderDriverModel : EncoderStreamModel() {
 
 /** Control: encoded one at a time, sent after the lock is let go, so two sections' inserts can leave in the other order. */
 class SendsUnlockedModel : EncoderStreamModel() {
-    private val encoder = QpackEncoder(4096, 100).also { it.setCapacity(4096) }
+    private val encoder = QpackEncoder(4096.bytes, 100).also { it.setCapacity(4096.bytes) }
 
     override suspend fun encode(
         fields: List<QpackHeaderField>,

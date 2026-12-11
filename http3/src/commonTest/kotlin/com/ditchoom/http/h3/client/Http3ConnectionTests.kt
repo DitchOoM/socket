@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.writeString
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.bytes
@@ -972,7 +973,7 @@ class Http3ConnectionTests {
 
                 val settings = bootstrapClient(this, scope, TransportConfig.Default).peerSettings()
 
-                assertEquals(0L, settings.qpackMaxTableCapacity)
+                assertEquals(ByteCount.ZERO, settings.qpackMaxTableCapacity)
                 assertEquals(16384L, settings.maxFieldSectionSize)
                 assertTrue(settings.enableConnectProtocol, "ENABLE_CONNECT_PROTOCOL=1 should parse as true")
             }
@@ -1824,7 +1825,7 @@ class Http3ConnectionTests {
 
                 val connection = bootstrapClient(this, scope, TransportConfig.Default)
                 val settings = withTimeout(5.seconds) { connection.peerSettings() }
-                assertEquals(0L, settings.qpackMaxTableCapacity, "GREASE frame ignored; SETTINGS parsed normally")
+                assertEquals(ByteCount.ZERO, settings.qpackMaxTableCapacity, "GREASE frame ignored; SETTINGS parsed normally")
             }
         }
 

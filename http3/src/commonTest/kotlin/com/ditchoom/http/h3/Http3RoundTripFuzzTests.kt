@@ -82,7 +82,7 @@ class Http3RoundTripFuzzTests {
             val pool = pool()
             val e = SeededEntropy(0x77_3020_0003)
             val pair = QpackPair(capacity = 4096, maxBlockedStreams = 16)
-            pair.encoder.setCapacity(4096)
+            pair.encoder.setCapacity(4096.bytes)
             pair.pump()
             repeat(3000) { i ->
                 val fields = headerFields(e)
@@ -102,7 +102,7 @@ class Http3RoundTripFuzzTests {
             val pool = pool()
             val e = SeededEntropy(0x77_3020_0004)
             val pair = QpackPair(capacity = 256, maxBlockedStreams = 16)
-            pair.encoder.setCapacity(256)
+            pair.encoder.setCapacity(256.bytes)
             pair.pump()
             repeat(3000) { i ->
                 val fields = headerFields(e)
@@ -126,7 +126,7 @@ class Http3RoundTripFuzzTests {
             val pool = pool()
             repeat(300) { i ->
                 val pair = QpackPair(capacity = 4096, maxBlockedStreams = 16)
-                pair.encoder.setCapacity(4096)
+                pair.encoder.setCapacity(4096.bytes)
                 pair.pump()
                 val fields = listOf(QpackHeaderField(":method", "GET"), QpackHeaderField("x-block-$i", "value-$i"))
                 val streamId = (i * 4).toLong()
@@ -152,7 +152,7 @@ class Http3RoundTripFuzzTests {
             repeat(2000) { i ->
                 val fields = headerFields(e)
                 val pair = QpackPair(capacity = 4096, maxBlockedStreams = 16)
-                pair.encoder.setCapacity(4096)
+                pair.encoder.setCapacity(4096.bytes)
                 pair.pump()
 
                 val section = pair.encoder.encodeSection(fields, streamId = Http3StreamId(0L), pool = pool)

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.pool.BufferPool
@@ -36,8 +37,8 @@ class QpackEncoderRfcTests {
         maxCapacity: Long,
         blocked: Long,
         capacity: Long = maxCapacity,
-    ) = Wire(QpackEncoder(maxCapacity, blocked), QpackRfcModel(maxCapacity)).also {
-        it.encoder.setCapacity(capacity)
+    ) = Wire(QpackEncoder(maxCapacity.bytes, blocked), QpackRfcModel(maxCapacity)).also {
+        it.encoder.setCapacity(capacity.bytes)
         it.flush()
     }
 
@@ -129,11 +130,11 @@ class QpackEncoderRfcTests {
         val w = wire(maxCapacity = 400, blocked = 0)
         for (i in 0 until 3) w.encode(0, field(i))
         val before = w.instructions.size
-        w.encoder.setCapacity(40)
+        w.encoder.setCapacity(40.bytes)
         w.flush()
         assertEquals(before, w.instructions.size, "no Set Dynamic Table Capacity that evicts unacknowledged entries")
         w.increment(3)
-        w.encoder.setCapacity(40)
+        w.encoder.setCapacity(40.bytes)
         w.flush()
         assertEquals(QpackEncoderInstruction.SetCapacity(40), w.instructions.last())
         assertEquals(emptyList(), w.model.violations)
@@ -198,7 +199,7 @@ class QpackEncoderRfcTests {
                             w.increment(random.nextLong(1, w.model.inserted - w.model.knownReceived + 1))
                         }
                     else -> {
-                        w.encoder.setCapacity(random.nextLong(1, maxCapacity + 1))
+                        w.encoder.setCapacity((random.nextLong(1, maxCapacity + 1)).bytes)
                         w.flush()
                     }
                 }

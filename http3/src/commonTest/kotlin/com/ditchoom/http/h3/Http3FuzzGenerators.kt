@@ -243,7 +243,7 @@ object Http3FuzzGenerators {
     ) {
         private val encoderToDecoder = ArrayDeque<QpackEncoderInstruction>()
         private val decoderToEncoder = ArrayDeque<QpackDecoderInstruction>()
-        internal val encoder = QpackEncoderDriver(capacity, maxBlockedStreams) { encoderToDecoder.addLast(it) }
+        internal val encoder = QpackEncoderDriver(capacity.bytes, maxBlockedStreams) { encoderToDecoder.addLast(it) }
         internal val decoder = QpackDecoderDriver(QpackDecoder(capacity), RecordingQpackDecoderStream { decoderToEncoder.addLast(it) })
 
         suspend fun pump() {
@@ -289,7 +289,7 @@ object Http3FuzzGenerators {
         val fields = headerFields(e)
         val pair = QpackPair(capacity, maxBlockedStreams)
         if (capacity > 0) {
-            pair.encoder.setCapacity(capacity)
+            pair.encoder.setCapacity(capacity.bytes)
             pair.pump()
         }
         val decoded = pair.roundTrip(fields, streamId = 0, pool = pool)

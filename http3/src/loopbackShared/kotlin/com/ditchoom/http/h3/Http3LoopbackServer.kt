@@ -216,11 +216,11 @@ internal class Http3LoopbackServer(
         val first = reader.nextFrame()
         if (qpackCapacity > 0 && first is Http3Frame.Settings) {
             val clientMax = Http3Settings(first.entries).qpackMaxTableCapacity
-            if (clientMax > 0) {
+            if (clientMax > 0.bytes) {
                 serverEncoder =
                     QpackEncoderDriver(
                         clientMax,
-                    ) { writeQpackEncoderInstruction(it) }.also { it.setCapacity(minOf(qpackCapacity, clientMax)) }
+                    ) { writeQpackEncoderInstruction(it) }.also { it.setCapacity(minOf(qpackCapacity.bytes, clientMax)) }
             }
         }
         // Capture MAX_PUSH_ID so we know whether (and how much) the client lets us push; ignore the rest.
@@ -248,7 +248,7 @@ internal class Http3LoopbackServer(
                 if (decoder != null) {
                     decoder.decodeSection(first.encodedFieldSection, Http3StreamId(stream.streamId.id), pool)
                 } else {
-                    QpackFieldSectionCodec.decodeReceived(first.encodedFieldSection, pool, Long.MAX_VALUE)
+                    QpackFieldSectionCodec.decodeReceived(first.encodedFieldSection, pool, Long.MAX_VALUE.bytes)
                 }
             // Drain request DATA frames (the body) until the client's FIN ends the stream.
             val body = StringBuilder()

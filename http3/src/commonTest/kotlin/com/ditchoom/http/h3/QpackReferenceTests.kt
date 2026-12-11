@@ -84,13 +84,13 @@ class QpackReferenceTests {
                         sentByReference += bytesOf(it)
                         met(it::class.simpleName!!)
                     }
-                val encoder = QpackEncoder(traffic.maxCapacity, traffic.maxBlocked)
+                val encoder = QpackEncoder(traffic.maxCapacity.bytes, traffic.maxBlocked)
                 repeat(EncoderTraffic.STEPS) { i ->
                     val where = "seed $seed, step $i"
                     when (val step = traffic.step(i)) {
                         is EncoderStep.Capacity -> {
                             reference.setCapacity(step.capacity)
-                            encoder.setCapacity(step.capacity)
+                            encoder.setCapacity(step.capacity.bytes)
                         }
                         is EncoderStep.Encode -> {
                             val expected = reference.encodeSection(step.fields, step.streamId, pool).taken()
@@ -313,11 +313,11 @@ class QpackReferenceTests {
                 val capacity = longArrayOf(0, 128, 256, 4096)[random.nextInt(4)]
                 val limit = longArrayOf(200, 1000, 64 * 1024)[random.nextInt(3)]
                 val maxBlocked = longArrayOf(0, 1, 100)[random.nextInt(3)]
-                val peer = QpackEncoder(capacity, 100)
+                val peer = QpackEncoder(capacity.bytes, 100)
                 val reference = Reference(this, capacity, limit, maxBlocked)
                 val driven = Driven(capacity, limit, maxBlocked)
                 val encoderStream = ArrayDeque<QpackEncoderInstruction>()
-                peer.setCapacity(capacity)
+                peer.setCapacity(capacity.bytes)
                 peer.sendInstructions { encoderStream += it }
                 repeat(DECODER_STEPS) { i ->
                     val where = "seed $seed, step $i"

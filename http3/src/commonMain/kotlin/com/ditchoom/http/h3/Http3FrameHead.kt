@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
@@ -16,8 +18,8 @@ public const val MAX_RECEIVED_FRAME_BYTES: Int = 16 * 1024 * 1024 - 1
 @InternalHttpApi
 public class Http3FrameHeadValue(
     public val type: Long,
-    public val length: Long,
-    public val headerBytes: Int,
+    public val length: ByteCount,
+    public val headerBytes: ByteCount,
 )
 
 /** An HTTP/3 frame's head alone, received as a frame of its own: the payload after it stays with the stream. */
@@ -35,7 +37,7 @@ public object Http3FrameHead : Decoder<Http3FrameHeadValue>, FrameDetector {
         val start = buffer.position()
         val type = VarIntCodec.decode(buffer, context)
         val length = VarIntCodec.decode(buffer, context)
-        return Http3FrameHeadValue(type, length, buffer.position() - start)
+        return Http3FrameHeadValue(type, length.bytes, (buffer.position() - start).bytes)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.h3.Http3ReplaySafety
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.client.H3
@@ -55,7 +56,7 @@ suspend fun <R> withHttp3Server(
     host: String = ANY_ADDRESS,
     quicOptions: QuicOptions = QuicOptions.Default,
     connectionOptions: TransportConfig = TransportConfig.Default,
-    qpackCapacity: Long = 0,
+    qpackCapacity: ByteCount = ByteCount.ZERO,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     webTransport: WebTransportUse = WebTransportUse.Off,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
@@ -77,7 +78,7 @@ suspend fun <R> withHttp3Server(
     host: String = ANY_ADDRESS,
     quicOptions: QuicOptions = QuicOptions.Default,
     connectionOptions: TransportConfig = TransportConfig.Default,
-    qpackCapacity: Long = 0,
+    qpackCapacity: ByteCount = ByteCount.ZERO,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     webTransport: WebTransportUse = WebTransportUse.Off,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
@@ -99,7 +100,7 @@ suspend fun <R> withHttp3Server(
 /** Serves every connection of this listener while [block] runs; when [block] ends the serving stops. */
 private suspend fun <R> QuicListener.runHttp3Server(
     connectionOptions: TransportConfig,
-    qpackCapacity: Long,
+    qpackCapacity: ByteCount,
     replaySafety: Http3ReplaySafety,
     webTransport: Http3WebTransport,
     onRequest: suspend Http3ServerExchange.() -> Unit,
@@ -149,7 +150,7 @@ private suspend fun <R> QuicListener.runHttp3Server(
  */
 suspend fun QuicConnection.serveHttp3(
     connectionOptions: TransportConfig = TransportConfig.Default,
-    qpackCapacity: Long = 0,
+    qpackCapacity: ByteCount = ByteCount.ZERO,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     webTransport: WebTransportUse = WebTransportUse.Off,
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
@@ -178,7 +179,7 @@ internal class Http3WebTransport(
 internal suspend fun serveHttp3(
     link: QuicLink,
     connectionOptions: TransportConfig,
-    qpackCapacity: Long,
+    qpackCapacity: ByteCount,
     replaySafety: Http3ReplaySafety,
     webTransport: Http3WebTransport = Http3WebTransport.Off,
     onRequest: suspend Http3ServerExchange.() -> Unit,

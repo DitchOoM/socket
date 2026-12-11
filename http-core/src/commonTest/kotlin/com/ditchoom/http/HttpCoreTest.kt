@@ -212,7 +212,7 @@ class HttpCoreTest {
         assertEquals("later: 503 After(2s)", text(Later(Status.ServiceUnavailable, RetryHint.After(2.seconds), Evidence.None)))
         assertEquals("never: refused 404", text(Refused(Status.NotFound, Evidence.None)))
         assertEquals("never: head 9 > 8", text(HeadTooLarge(HttpLimit.HeadBytes, 9, 8)))
-        assertEquals("never: content > 8", text(ContentTooLarge(8)))
+        assertEquals("never: content > 8", text(ContentTooLarge(8.bytes)))
         assertEquals("never: HTTP/1.0", text(Unsupported(HttpVersion.Http10)))
         val refused = IllegalArgumentException("not JSON")
         assertEquals("never: $refused", text(Undecodable(refused, Evidence.None)))

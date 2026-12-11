@@ -163,7 +163,7 @@ abstract class Http3LoopbackHarness {
                 tlsConfig = tlsConfig,
                 quicOptions = quicOptions,
                 connectionOptions = connectionOptions,
-                qpackCapacity = qpackCapacity,
+                qpackCapacity = qpackCapacity.bytes,
                 webTransport = webTransport,
                 onWebTransport = onWebTransport,
                 onRequest = onRequest,

@@ -501,7 +501,7 @@ public class Exchange internal constructor(
                 Reception.O_ANSWERED -> Unit
                 else -> return CallResult.failed(interrupted(r.end))
             }
-            if (r.tooLarge != 0) return CallResult.failed(ContentTooLarge(maxContent))
+            if (r.tooLarge != 0) return CallResult.failed(ContentTooLarge(maxContent.bytes))
             val s = Status(r.status)
             val view = r.contentView()
             val from = view.position()

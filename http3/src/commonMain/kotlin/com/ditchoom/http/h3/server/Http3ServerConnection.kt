@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
@@ -92,7 +94,7 @@ class Http3ServerConnection internal constructor(
     private val scope: CoroutineScope,
     private val link: QuicLink,
     private val config: TransportConfig,
-    private val qpackCapacity: Long,
+    private val qpackCapacity: ByteCount,
     private val onRequest: suspend Http3ServerExchange.() -> Unit,
     // Which requests that arrived as 0-RTT run before the handshake is confirmed; the rest wait for it.
     private val replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
@@ -115,8 +117,8 @@ class Http3ServerConnection internal constructor(
         }
 
     private val serverDecoder: QpackDecoderDriver? =
-        if (qpackCapacity > 0) {
-            QpackDecoderDriver(QpackDecoder(qpackCapacity, DEFAULT_MAX_FIELD_SECTION_SIZE, BLOCKED_STREAMS), decoderAcks) {
+        if (qpackCapacity > ByteCount.ZERO) {
+            QpackDecoderDriver(QpackDecoder(qpackCapacity.inWholeBytes, DEFAULT_MAX_FIELD_SECTION_SIZE, BLOCKED_STREAMS), decoderAcks) {
                 Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd()))
             }
         } else {
@@ -172,7 +174,7 @@ class Http3ServerConnection internal constructor(
     suspend fun serve(): QuicConnectionEnd {
         try {
             writeControlStreamHeader(link.openUniStream())
-            if (qpackCapacity > 0) {
+            if (qpackCapacity > ByteCount.ZERO) {
                 qpackEncoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_ENCODER) }
                 qpackDecoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_DECODER) }
             }
@@ -361,7 +363,7 @@ class Http3ServerConnection internal constructor(
     private suspend fun readClientDecoderInstructions(stream: H3Stream) =
         readCriticalQpackStream(QpackStream.DECODER) {
             val reader = QpackInstructionReader.decoder(stream)
-            val noInsertsEncoder = QpackEncoderDriver(0) {}
+            val noInsertsEncoder = QpackEncoderDriver(0.bytes) {}
             while (true) {
                 // Read FIRST, then dispatch. `serverEncoder?.process(reader.next() ?: break)` reads like a
                 // loop over instructions, but a safe call does not evaluate its argument when the receiver is
@@ -453,9 +455,9 @@ class Http3ServerConnection internal constructor(
                     val clientSettings = validatePeerSettings(first.entries)
                     clientSettings.maxFieldSectionSize?.let { clientFieldSectionLimit = it }
                     this.clientSettings.complete(clientSettings)
-                    if (qpackCapacity > 0) {
+                    if (qpackCapacity > ByteCount.ZERO) {
                         val clientMax = clientSettings.qpackMaxTableCapacity
-                        if (clientMax > 0) {
+                        if (clientMax > 0.bytes) {
                             serverEncoder =
                                 QpackEncoderDriver(clientMax, clientSettings.qpackBlockedStreams) { writeQpackEncoderInstruction(it) }
                                     .also { it.setCapacity(minOf(qpackCapacity, clientMax)) }
@@ -779,7 +781,7 @@ class Http3ServerConnection internal constructor(
         return if (decoder != null) {
             decoder.decodeSection(section, streamId, pool, reader)
         } else {
-            QpackFieldSectionCodec.decodeReceived(section, pool, DEFAULT_MAX_FIELD_SECTION_SIZE)
+            QpackFieldSectionCodec.decodeReceived(section, pool, DEFAULT_MAX_FIELD_SECTION_SIZE.bytes)
         }
     }
 
@@ -872,8 +874,8 @@ class Http3ServerConnection internal constructor(
     private suspend fun writeControlStreamHeader(control: H3Stream) {
         val entries =
             mutableListOf(
-                Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, qpackCapacity),
-                Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, if (qpackCapacity > 0) BLOCKED_STREAMS else 0L),
+                Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, qpackCapacity.inWholeBytes),
+                Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, if (qpackCapacity > ByteCount.ZERO) BLOCKED_STREAMS else 0L),
                 Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, DEFAULT_MAX_FIELD_SECTION_SIZE),
             )
         when (val wt = webTransport) {

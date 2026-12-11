@@ -173,7 +173,7 @@ class Http3BlockedSectionTests {
                         uniSinks(*serverUniIds),
                         incoming = flow { for (s in listOf(control, encoder, decoder, peerStream(0, request))) emit(s) },
                     )
-                Http3ServerConnection(this, QuicLink(connection, config), config, 4096, onRequest = { reached = true }).serve()
+                Http3ServerConnection(this, QuicLink(connection, config), config, 4096.bytes, onRequest = { reached = true }).serve()
                 assertTrue(!connection.closeErrorCode.isCompleted, "a reset stream is the stream's end, not the connection's")
             }
             assertTrue(!reached)

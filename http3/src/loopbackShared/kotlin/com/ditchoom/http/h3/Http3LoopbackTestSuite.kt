@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.bytes
@@ -978,7 +979,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 withTimeout(5.seconds.scaled) { peerSettings() }
                             }
                         // Our server advertises a static-table-only QPACK config (capacity 0).
-                        assertEquals(0L, settings.qpackMaxTableCapacity)
+                        assertEquals(ByteCount.ZERO, settings.qpackMaxTableCapacity)
                         assertEquals(0L, settings.qpackBlockedStreams)
                     } finally {
                         serverJob.cancel()
