@@ -148,9 +148,10 @@ abstract class PtoProbeTestSuite {
             }
             repeat(streams.size) {
                 val probes = pair.clientPto()
-                // Two datagrams a PTO (RFC 9002 §6.2.4), and a confirmed server reads only the second.
-                assertEquals(listOf(listOf("Handshake"), listOf("1-RTT")), probes.map { p -> p.packetTypes }, "PTO $it")
-                pair.deliver(probes, pair.server)
+                // Two datagrams a PTO (RFC 9002 §6.2.4): the probe with a request behind it, for a server that has
+                // not got the Finished, and a request alone, which is all a confirmed server reads.
+                assertEquals(listOf(listOf("Handshake", "1-RTT"), listOf("1-RTT")), probes.map { p -> p.packetTypes }, "PTO $it")
+                pair.deliver(probes.drop(1), pair.server)
             }
             assertEquals(streams.map { 7 to true }, streams.map { pair.readAll(pair.server, it) })
         }

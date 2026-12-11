@@ -791,7 +791,9 @@ class CoreRecordingReplayTests {
      * A kept local recording (macOS JDK 21 FFM) whose client never read the server's first flight: it sent its Initial
      * again at 999.56 ms, so its handshake took three datagrams, and the link lost the third, which finished it. The
      * payload left 0.6 ms later on its own, written then, not with the handshake's last datagram (local gate: "our
-     * datagram 3 [OneRtt], captured at 1.044525375s, was not sent").
+     * datagram 3 [OneRtt], captured at 1.044525375s, was not sent"). The kept recording ends when the client parks its
+     * read: its later Handshake probe was recorded when a PTO sent it alone, and a PTO now sends it with a copy of the
+     * request behind it ([QuichePatchHandshakeTests]), which no recording of the old wire can follow.
      */
     @Test
     fun aWriteAfterAHandshakeOfThreeDatagramsIsReplayedAfterTheHandshakesLast() =
@@ -802,7 +804,11 @@ class CoreRecordingReplayTests {
                 client.filterIsInstance<TraceEvent.DgramOut>().count { carriesInitial(it.payloadHex) },
                 "the recorded client sent its Initial twice, then finished the handshake",
             )
-            assertFollowedWholeTwice(keptRun("handshake-flight-lost-initial-retransmitted"))
+            val run = keptRun("handshake-flight-lost-initial-retransmitted")
+            val first = replayRecording(jvmMigrationSimEnv(), run)
+            val second = replayRecording(jvmMigrationSimEnv(), run)
+            assertEquals(RunCourse.FollowedRecording, first.course, "the replay follows both recordings to their ends\n${first.describe()}")
+            assertEquals(first.describe(), second.describe(), "the same run replays the same way")
         }
 
     private fun keptRecording(name: String): List<TraceEvent> =
