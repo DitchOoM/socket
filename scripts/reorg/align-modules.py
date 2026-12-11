@@ -19,7 +19,7 @@ ROOT = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], cwd=HERE
 # (module that has the files today, exact package) -> module that owns the package
 MOVES = {("udp", "com.ditchoom.transport"): "."}
 # (module, package) -> why it stays: `transport` (root) names these types itself, so `tcp`, which depends on root, cannot own them yet.
-BLOCKED = {(".", "com.ditchoom.tcp"): "TransportConfig, SocketNetwork, MemoryLink, PumpLink and the observer events name them"}
+BLOCKED = {}
 # Modules that deliberately share a package with the engine they simulate.
 SHARED = {"quic-quiche-sim"}
 SRC = re.compile(r"^(?P<module>.*?)/?src/(?P<set>[^/]+)/kotlin/(?P<rest>.*\.kt)$")
