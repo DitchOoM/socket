@@ -920,3 +920,21 @@ Linux latency (WSL2, io_uring, 150 us a round trip): tcpRoundTrip64 p50 155.7 / 
 **Reading:** the round trip drops 10 us on macOS (-17.6%; the profile's what-if with the four deadlines removed was 46.6 us, with only the write change 51 us, so the two do overlap, as predicted); objects 184 to 69. The burst gains 31.7% because the write no longer waits for NW's completion hand-off. QUIC and the JVM are unchanged inside the spread. The Linux gain is allocation only (-37% objects per round trip); its latency did not move beyond the spread.
 
 **Left as it was:** Node's reads and writes and the JVM NIO2 selector path keep `withinDeadline` (cheap there); a macOS write that must wait (a late gather or a link another write holds) and a Linux write that must wait still run under `withinDeadline`; the Linux reads use io_uring's own timeout.
+
+## 2026-12-11: `ClientSocket.abort()` costs a read and a write nothing (base `f34c044f3`, head `4314b03f4`)
+
+**Question:** `abort()` (a reset that drops what is unsent, ends a close's background drain and fails what is parked) is new on every TCP socket; the owner's bar is zero cost on the read and write paths.
+
+**What changed:** nothing on a read or a write: `abort()` only works when called. JVM/Android queue one command (`Job.Abort`) for the seat's loop (`SO_LINGER` 0, then close), Apple force-cancels the connection alone (the graceful cancel `close` asks for first would end with a FIN) and pre-sets the send sink's failure so a send parked in NW fails as closed, Linux sets `SO_LINGER {1, 0}` and closes through the ring as `close` does, Node uses `resetAndDestroy`. The Apple close change of the same day (`close()` returns at once; the sends in flight drain in the background and the connection is cancelled when they are answered, when a bounded write policy's deadline passes, or when the connection fails) is in both heads.
+
+**Method:** the same as the entry above, macOS on the laptop with its other load running (1-min load 2.7 to 4.5), 6 interleaved rounds, then JVM JMH on JDK 21 (FFM), 5 interleaved rounds, 5 warm-up and 10 measured iterations of 1 s.
+
+| Benchmark | before, per round | after, per round | medians before / after |
+|---|---|---|---|
+| macOS tcpRoundTrip64 p50 us | 51.04 48.29 48.63 49.04 48.63 48.75 | 50.63 48.25 48.38 48.50 48.58 48.08 | 48.69 / 48.44 (-0.5%) |
+| macOS tcpRoundTrip64 p99 us (medians) | | | 79.4 / 66.8 (inside the spread, 64 to 84) |
+| macOS tcpBurst16 msgs/s | 575.8k 543.7k 638.0k 547.6k 700.0k 680.3k | 682.4k 624.4k 619.9k 660.2k 634.6k 629.6k | 606.9k / 632.1k (+4.2%, inside the spread) |
+| JMH TcpRoundTrip 64 B p50 us | 31.81 32.29 40.45 31.87 31.74 | 30.11 32.03 41.09 31.74 31.74 | 31.87 / 31.74 |
+| JMH QuicLongLivedStreamRoundTrip 64 B p50 us | 43.33 43.14 44.74 43.33 43.52 | 43.58 43.65 48.32 43.58 43.20 | 43.33 / 43.58 (+0.6%, inside the spread) |
+
+**Reading:** inside the spread on every row, as designed (the third JMH round is a slow host round on both sides). Rejected: an `aborted` flag read by the read and write paths (a branch for a rare call), so the already-closed state each path checks is the only thing `abort()` flips.
