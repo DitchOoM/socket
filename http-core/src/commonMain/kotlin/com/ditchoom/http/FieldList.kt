@@ -1,5 +1,6 @@
 package com.ditchoom.http
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -23,7 +24,7 @@ public class FieldList(
     private var starts = IntArray(8)
     private var ends = IntArray(8)
 
-    @PublishedApi internal var arena: PlatformBuffer = factory.allocate(256)
+    @PublishedApi internal var arena: PlatformBuffer = factory.allocate(256.bytes)
 
     override val size: Int get() = names.size
 
@@ -95,7 +96,7 @@ public class FieldList(
     private fun reserve(length: Int): Int {
         val used = arena.position()
         if (arena.limit() - used < length) {
-            val grown = factory.allocate(maxOf(arena.capacity * 2, used + length))
+            val grown = factory.allocate((maxOf(arena.capacity * 2, used + length)).bytes)
             arena.position(0)
             arena.setLimit(used)
             grown.write(arena)

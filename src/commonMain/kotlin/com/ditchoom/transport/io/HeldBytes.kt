@@ -1,6 +1,7 @@
 package com.ditchoom.transport.io
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 
 /** The bytes a receive holds, as the [StreamProcessor] a [com.ditchoom.buffer.codec.FrameDetector] peeks; reads move [bytes]. */

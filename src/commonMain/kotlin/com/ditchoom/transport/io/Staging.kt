@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport.io
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferOverflowException
 import com.ditchoom.buffer.Default
@@ -21,10 +22,10 @@ internal object Staging {
     private const val SMALLEST = 4 * 1024
 
     private val pool =
-        BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = SMALLEST, factory = BufferFactory.Default)
+        BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = SMALLEST.bytes, factory = BufferFactory.Default)
 
     /** A write-ready buffer of at least [size] bytes; back with [giveBack], once. */
-    fun take(size: Int): PlatformBuffer = pool.acquireRaw(ReadBufferSource.poolFriendlySize(size))
+    fun take(size: Int): PlatformBuffer = pool.acquireRaw(ReadBufferSource.poolFriendlySize(size).bytes)
 
     fun giveBack(buffer: PlatformBuffer) = pool.releaseRaw(buffer)
 
@@ -34,7 +35,7 @@ internal object Staging {
         encoder: Encoder<T>,
     ): PlatformBuffer {
         var size =
-            encoder.wireSize(value, EncodeContext.Empty).fold(exact = { it }, unknown = { encoder.sizeHint(value, EncodeContext.Empty) })
+            encoder.wireSize(value, EncodeContext.Empty).likely.toIntClamped()
         while (true) {
             val buffer = take(size)
             val writer = GapZeroingWriter.over(buffer)

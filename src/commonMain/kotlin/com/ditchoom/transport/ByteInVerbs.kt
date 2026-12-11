@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.outcome.End
@@ -85,7 +86,7 @@ suspend inline fun ByteIn.readEach(
  */
 suspend inline fun <T, D, R> ByteIn.receive(
     decoder: D,
-    maxFrameBytes: Int = this.maxFrameBytes,
+    maxFrameBytes: ByteCount = this.maxFrameBytes,
     policy: Deadline = readPolicy,
     block: (T) -> R,
 ): Outcome<R> where D : Decoder<T>, D : FrameDetector {
@@ -117,7 +118,7 @@ suspend inline fun <T, D, R> ByteIn.receive(
  */
 suspend inline fun <T, D> ByteIn.receiveEach(
     decoder: D,
-    maxFrameBytes: Int = this.maxFrameBytes,
+    maxFrameBytes: ByteCount = this.maxFrameBytes,
     policy: Deadline = Deadline.UntilClosed,
     block: (T) -> Unit,
 ): Failure where D : Decoder<T>, D : FrameDetector {

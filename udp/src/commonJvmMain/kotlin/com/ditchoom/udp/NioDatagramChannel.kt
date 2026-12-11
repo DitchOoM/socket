@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -245,7 +246,7 @@ internal abstract class NioDatagramChannelCore(
                 // The read below may not suspend at all, so it is not the cancellation point the wait
                 // always was: check here, as entering the wait did.
                 currentCoroutineContext().ensureActive()
-                val buffer = bufferFactory.allocate(receiveBufferSize)
+                val buffer = bufferFactory.allocate(receiveBufferSize.bytes)
                 payload = buffer
                 val byteBuffer = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
                 byteBuffer.clear()

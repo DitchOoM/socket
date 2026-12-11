@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport.sansio
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.End
@@ -77,8 +78,8 @@ private class Pump(
     private val memory = FactoryChunkMemory(BufferFactory.Default)
     private val starved = StarveLatch(signal)
     private val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory, starved::recycled)
-    private val stagingA = BufferFactory.Default.allocate(bounds.stagingBytes)
-    private val stagingB = BufferFactory.Default.allocate(bounds.stagingBytes)
+    private val stagingA = BufferFactory.Default.allocate(bounds.stagingBytes.bytes)
+    private val stagingB = BufferFactory.Default.allocate(bounds.stagingBytes.bytes)
     private val wake = LaneWake { signal.post(PumpLane.WAKE) }
     private val lane = PumpLane(session, link, pool, memory, bounds, stagingA, stagingB, wake)
 

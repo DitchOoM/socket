@@ -1,5 +1,7 @@
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -57,7 +59,7 @@ public class MachineHarness(
     public constructor(machine: Machine) : this(machine, VirtualClock(), DEFAULT_BOUND, DEFAULT_BOUND)
 
     // ── input: [head, tail) unread in `inBuf`; kept slices live below `head` ─────────────────────────────────────────
-    private val inBuf: PlatformBuffer = BufferFactory.managed().allocate(holdBound)
+    private val inBuf: PlatformBuffer = BufferFactory.managed().allocate(holdBound.bytes)
     private val inView: PlatformBuffer = wholeView(inBuf)
     private var head = 0
     private var tail = 0
@@ -85,7 +87,7 @@ public class MachineHarness(
     private var keptBytes = 0L
 
     // ── output: [0, outLen) written since the last take ─────────────────────────────────────────────────────────────
-    private val outBuf: PlatformBuffer = BufferFactory.managed().allocate(outputCapacity)
+    private val outBuf: PlatformBuffer = BufferFactory.managed().allocate(outputCapacity.bytes)
     private var outLen = 0
     private var roomNow = 0
     private val cutAt = IntArray(MARKS)
@@ -274,7 +276,7 @@ public class MachineHarness(
 
     /** The output written since the last take, as a buffer the caller owns (cuts not shown). Clears it. */
     public fun writtenBytes(): ReadBuffer {
-        val copy = BufferFactory.managed().allocate(outLen)
+        val copy = BufferFactory.managed().allocate(outLen.bytes)
         outBuf.position(0)
         outBuf.setLimit(outLen)
         copy.write(outBuf)

@@ -393,6 +393,7 @@ kotlin {
             // The byte contract (ReadBuffer, the codecs the byte verbs take) and the coroutines every suspend verb names.
             api(libs.buffer)
             api(libs.buffer.codec)
+            api(libs.buffer.text)
             api(libs.kotlinx.coroutines.core)
             // The sans-io contract the transports implement: the receive-chunk pool lends its chunks as `Kept`.
             api(project(":sans-io"))

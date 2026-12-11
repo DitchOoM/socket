@@ -2,6 +2,8 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -36,7 +38,7 @@ class LinkReads(
     private val source: ChunkReads,
     private val leases: LeaseTable = Leases,
     /** The most bytes held for a block that uses none of them. */
-    var mostUnused: Int = DEFAULT_MAX_FRAME_BYTES,
+    var mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
 ) : ScopedReads() {
     private val stripe = leases.stripe()
 
@@ -117,7 +119,7 @@ class LinkReads(
 
     override fun <D> frameNow(
         decoder: D,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
     ): Any where D : Decoder<*>, D : FrameDetector {
         if (!turn.start()) return LinkFailures.weClosed
         return within { lookForFrame(decoder, maxFrameBytes) }
@@ -125,7 +127,7 @@ class LinkReads(
 
     override suspend fun <D> frameWaiting(
         decoder: D,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
         policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector = waiting(policy) { lookForFrame(decoder, maxFrameBytes) }
 
@@ -208,7 +210,7 @@ class LinkReads(
 
     private fun copyKept(): Outcome<ReadBuffer> =
         try {
-            val own = BufferFactory.Default.allocate(held.remaining)
+            val own = BufferFactory.Default.allocate(held.remaining.bytes)
             own.write(held.bytes)
             own.resetForRead()
             Outcome.ok(own)
@@ -235,7 +237,7 @@ class LinkReads(
                 unused.lend(held.remaining)
                 return lend()
             }
-            if (unused.needed > mostUnused) return unreadable(End.Overrun(Limit.HeldBytes, mostUnused.toLong()))
+            if (unused.needed.bytes > mostUnused) return unreadable(End.Overrun(Limit.HeldBytes, mostUnused.inWholeBytes))
             val got = more()
             if (got !== this) return got
         }
@@ -258,12 +260,12 @@ class LinkReads(
 
     private fun <D> lookForFrame(
         decoder: D,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
     ): Any where D : Decoder<*>, D : FrameDetector {
         while (true) {
             when (frames.find(held.bytes, decoder, maxFrameBytes)) {
                 HeldFrames.Next.Whole -> return decode(decoder)
-                HeldFrames.Next.TooLong -> return unreadable(End.Overrun(Limit.MessageBytes, maxFrameBytes.toLong()))
+                HeldFrames.Next.TooLong -> return unreadable(End.Overrun(Limit.MessageBytes, maxFrameBytes.inWholeBytes))
                 HeldFrames.Next.Endless -> return unreadable(LinkFailures.endless)
                 HeldFrames.Next.Partial -> Unit
             }
@@ -410,5 +412,5 @@ internal sealed class LinkTally {
 fun ScopedReads(
     source: ChunkReads,
     leases: LeaseTable = Leases,
-    unreadBound: Int = DEFAULT_MAX_FRAME_BYTES,
+    unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,
 ): LinkReads = LinkReads(source, leases, unreadBound)

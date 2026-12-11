@@ -1,5 +1,8 @@
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -33,7 +36,7 @@ import kotlin.time.Duration
 @OptIn(ExperimentalAtomicApi::class)
 class MemoryLink(
     /** The most unread bytes a read keeps, and the largest message `receive` takes by default. */
-    val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
+    val maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     /** Told of each send as it is made, in order: a copy the callee keeps, which is how a test network carries bytes to a peer. */
     private val onSent: (ReadBuffer) -> Unit = {},
 ) {
@@ -84,7 +87,7 @@ class MemoryLink(
 
     /** What the peer sends next, as one chunk. [bytes] are copied: the caller keeps them. */
     fun enqueue(bytes: ReadBuffer) {
-        val copy = BufferFactory.Default.allocate(bytes.remaining())
+        val copy = BufferFactory.Default.allocate(bytes.remaining().bytes)
         val at = bytes.position()
         copy.write(bytes)
         bytes.position(at)
@@ -94,7 +97,7 @@ class MemoryLink(
 
     /** What the peer sends next, as one chunk: [text] in UTF-8. */
     fun enqueue(text: String) {
-        val bytes = BufferFactory.Default.allocate(text.length * MOST_UTF8_PER_CHAR)
+        val bytes = BufferFactory.Default.allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
         bytes.writeString(text)
         bytes.resetForRead()
         arrivals.trySend(Step.Chunk(bytes))
@@ -141,7 +144,7 @@ class MemoryLink(
     val sent: ReadBuffer
         get() {
             val chunks = outgoing.load()
-            val all = BufferFactory.Default.allocate(chunks.sumOf { it.remaining() })
+            val all = BufferFactory.Default.allocate((chunks.sumOf { it.remaining() }).bytes)
             for (chunk in chunks) {
                 val at = chunk.position()
                 all.write(chunk)
@@ -294,7 +297,7 @@ class MemoryLink(
     }
 
     private fun record(bytes: ReadBuffer) {
-        val copy: PlatformBuffer = BufferFactory.Default.allocate(bytes.remaining())
+        val copy: PlatformBuffer = BufferFactory.Default.allocate(bytes.remaining().bytes)
         copy.write(bytes)
         copy.resetForRead()
         while (true) {

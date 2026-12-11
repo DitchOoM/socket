@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport.io
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -27,7 +28,7 @@ internal interface ChunkMemory {
 internal class FactoryChunkMemory(
     private val factory: BufferFactory,
 ) : ChunkMemory {
-    override fun allocate(size: Int): PlatformBuffer = factory.allocate(size)
+    override fun allocate(size: Int): PlatformBuffer = factory.allocate(size.bytes)
 
     override fun free(buffer: PlatformBuffer) = buffer.freeNativeMemory()
 }

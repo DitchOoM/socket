@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.transport.IoTuning
 
 /** A TCP socket option [IoTuning] can turn on. */
@@ -22,6 +23,6 @@ sealed interface KernelBuffer {
     /** Set to [size] bytes; the kernel may round or cap it. */
     @ConsistentCopyVisibility
     data class Bytes internal constructor(
-        val size: Int,
+        val size: ByteCount,
     ) : KernelBuffer
 }

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -133,7 +134,7 @@ public class H2Client(
     private var padLeft = 0
     private var dataFlags = 0
     private var dataSlot: Slot = NoSlot
-    private var block: PlatformBuffer = factory.allocate(minOf(settings.maxFrameSize, settings.headLimits.maxHeadBytes) + 64)
+    private var block: PlatformBuffer = factory.allocate((minOf(settings.maxFrameSize, settings.headLimits.maxHeadBytes) + 64).bytes)
     private var blockStream = 0
     private var blockFlags = 0
     private var inBlock = 0

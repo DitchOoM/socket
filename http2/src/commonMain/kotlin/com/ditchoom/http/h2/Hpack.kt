@@ -1,5 +1,6 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -205,7 +206,7 @@ internal class DynamicTable(
     var count = 0
         private set
 
-    val store: PlatformBuffer = factory.allocate(maxOf(64, capacity * 2))
+    val store: PlatformBuffer = factory.allocate((maxOf(64, capacity * 2)).bytes)
     private val slots = capacity / ENTRY_OVERHEAD + 1
     private val starts = IntArray(slots)
     private val nameLengths = IntArray(slots)
@@ -402,7 +403,7 @@ internal class HpackDecoder(
     var sizeLimit = tableCapacity
 
     private val listLimit = limits.maxHeadBytes
-    private val arena: PlatformBuffer = factory.allocate(limits.maxHeadBytes)
+    private val arena: PlatformBuffer = factory.allocate(limits.maxHeadBytes.bytes)
     val fields = DecodedFields(limits.maxFields).also { it.arena = arena }
 
     /** The `:status` of the last block, or [NO_STATUS]. */
@@ -702,7 +703,7 @@ internal class HpackEncoder(
     private var smallestUpdate = NO_UPDATE
 
     /** The encoded block, position 0 to its end. */
-    var block: PlatformBuffer = factory.allocate(1024)
+    var block: PlatformBuffer = factory.allocate(1024.bytes)
         private set
 
     /** The peer's SETTINGS_HEADER_TABLE_SIZE arrived: the table this side uses is that, at most its own capacity. */
@@ -968,7 +969,7 @@ internal class HpackEncoder(
     private fun ensure(bytes: Int) {
         if (block.remaining() >= bytes) return
         val used = block.position()
-        val grown = factory.allocate(maxOf(block.capacity * 2, used + bytes + 64))
+        val grown = factory.allocate((maxOf(block.capacity * 2, used + bytes + 64)).bytes)
         for (i in 0 until used) grown[i] = block[i]
         grown.position(used)
         block = grown

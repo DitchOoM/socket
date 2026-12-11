@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport.io
 
+import com.ditchoom.buffer.writeString
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
@@ -108,14 +109,6 @@ internal class GapZeroingWriter private constructor() : WriteBuffer {
         length: Int,
     ): WriteBuffer {
         into.writeBytes(bytes, offset, length)
-        return this
-    }
-
-    override fun writeString(
-        text: CharSequence,
-        charset: Charset,
-    ): WriteBuffer {
-        into.writeString(text, charset)
         return this
     }
 
