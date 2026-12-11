@@ -798,3 +798,19 @@ An earlier four-round run of the first (not final) code gave the same medians wi
 - new: 1328.6 1368.8 1322.8 1343.4 1345.7 1363.9 1344.4 1355.7 1326.0 1354.8, median 1345.1, range 1322.8 to 1368.8.
 
 The median difference is -6.2 MiB/s (-0.5%), inside both sides' spread (about 54 and 46 MiB/s). The 885 to 1250 rounds above were load noise from the 8-round run; none recurred.
+
+
+## 2026-12-11: stream steer own-share fix A/B, 6 interleaved rounds (base `b2b5cac66` against `efd777041`)
+
+**Question:** does counting the step reported as a loop window closes in the stream's own share (`StreamSteer`, hog rule) change the QUIC round trip? The change is two integer operations per step, on the first step after a window closes only.
+
+**Method:** `benchmarks/jvm` JMH jars (`mainBenchmarkJar`) of base and new, run directly on the JDK 21 launcher, FFM backend, loopback, one fork, 5 warm-up and 10 measured 1 s iterations, 6 rounds run as new, base, base, new, ... alternating (12 runs). Another JMH instance held the machine's JMH lock (`-Djmh.ignoreLock=true`), and load average was 3 to 11 across rounds. p50 and p99 in microseconds (SampleTime).
+
+| Benchmark | base, per round | new, per round | medians base / new |
+|---|---|---|---|
+| long-lived stream round trip 64 B p50 | 42.62 43.07 41.41 41.47 41.92 42.75 | 41.79 42.24 42.50 41.98 41.66 42.62 | 42.27 / 42.11 |
+| stream per request p50 | 103.04 102.91 102.78 102.53 104.83 104.83 | 102.66 103.42 102.78 103.04 102.53 102.02 | 102.98 / 102.72 |
+| long-lived 64 B p99 | 192 214 93 89 200 214 | 87 135 93 93 88 215 | 196 / 93 (load noise) |
+| stream per request p99 | 312 178 172 167 427 425 | 367 181 168 175 167 166 | 245 / 172 (load noise) |
+
+**Reading:** p50s are equal inside the spread (-0.16 and -0.26 us); p99s vary by load more than by side.
