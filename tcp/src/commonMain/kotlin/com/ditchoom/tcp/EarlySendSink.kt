@@ -7,8 +7,8 @@ import com.ditchoom.transport.io.GatherSink
 import com.ditchoom.transport.io.PackingWriter
 import com.ditchoom.transport.io.PendingWrite
 import kotlinx.coroutines.CompletableDeferred
-import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
@@ -42,7 +42,7 @@ internal interface CopyingSend {
  * socket-buffer scale, so a producer that outruns the peer parks within a few hundred KiB, as it did when one send at a time
  * was allowed.
  */
-internal class EarlySendSink(
+internal open class EarlySendSink(
     private val platform: CopyingSend,
     private val maxEarlySends: Int = MAX_EARLY_SENDS,
     private val maxEarlyBytes: Long = MAX_EARLY_BYTES,
@@ -52,10 +52,20 @@ internal class EarlySendSink(
     /** Sends the platform has not answered: incremented before a send starts by the queue's owner, decremented by [completed]. */
     private val outstanding = AtomicInt(0)
 
-    /** A late gather is in flight: its writers wait for the completion that brings [outstanding] to zero. */
-    private val late = AtomicBoolean(false)
+    /** Sends started, successfully, in order: the number the send now starting will have. Moved by the queue's owner only. */
+    private val started = AtomicLong(0L)
 
-    /** The bytes of the late gather in flight; set before [late] is, read after it. */
+    /** Completions the platform has made, in order: the number of the send each answers. */
+    private val completions = AtomicLong(0L)
+
+    /**
+     * The number of the late gather in flight, whose writers wait for the completion with that number; 0 when none is.
+     * Identified by number and not by a count reaching zero: a completion that brought the count to zero and was slow to look
+     * would otherwise take a later late gather's flag for its own.
+     */
+    private val lateSeq = AtomicLong(0L)
+
+    /** The bytes of the late gather in flight; set before [lateSeq] is, read after it. */
     private var lateBytes = 0L
 
     private val failed = AtomicReference<Throwable?>(null)
@@ -81,6 +91,9 @@ internal class EarlySendSink(
     /** Sends in the platform now, for tests and counters. */
     val sendsOutstanding: Int get() = outstanding.load()
 
+    /** Whether a gather of [total] bytes is early: within both bounds. Open for the model check's control only. */
+    internal open fun isEarly(total: Long): Boolean = total <= maxEarlyBytes && outstanding.load() < maxEarlySends
+
     override fun gather(
         first: PendingWrite,
         count: Int,
@@ -94,16 +107,18 @@ internal class EarlySendSink(
                 total += w.unsent
                 if (i + 1 < n) w = w.nextInBatch!!
             }
-            val early = total <= maxEarlyBytes && outstanding.load() < maxEarlySends
-            // Counted before the flag, so an earlier send's completion that finds the count at zero is never taken for this one's.
+            val early = isEarly(total)
             outstanding.incrementAndFetch()
+            val seq = started.incrementAndFetch()
             if (!early) {
                 lateBytes = total
-                late.store(true)
+                lateSeq.store(seq)
             }
             if (!platform.send(from, n, total)) {
+                // No completion will come for it: its number goes back, and it is not the late gather.
                 outstanding.decrementAndFetch()
-                late.store(false)
+                started.decrementAndFetch()
+                lateSeq.store(0L)
                 writer.gatherFailed(SocketIOException("Could not allocate a $total-byte send"))
                 return
             }
@@ -118,13 +133,15 @@ internal class EarlySendSink(
 
     /** The platform answered the oldest send: [cause] when it failed. From any thread. */
     fun completed(cause: Throwable?) {
-        val left = outstanding.decrementAndFetch()
-        if (left == 0) idle.load()?.complete(Unit)
+        val number = completions.incrementAndFetch()
+        outstanding.decrementAndFetch()
+        // Read again, not taken from the decrement: a send may have started since, and then its completion is the one that ends the wait.
+        if (outstanding.load() == 0) idle.load()?.complete(Unit)
         if (cause != null && failed.compareAndSet(null, cause)) {
             // No gather's writers wait on an early send: the next write answers it, and queued ones now.
             writer.close(cause)
         }
-        if (left == 0 && late.compareAndSet(true, false)) {
+        if (number == lateSeq.load() && lateSeq.compareAndSet(number, 0L)) {
             val ended = failed.load()
             if (ended != null) writer.gatherFailed(ended) else writer.gatherDone(lateBytes)
         }
