@@ -344,7 +344,7 @@ type	com.ditchoom.buffer.flow.ConnectedDatagramSource	com.ditchoom.udp.Connected
 type	com.ditchoom.buffer.flow.Datagram	com.ditchoom.udp.Datagram
 type	com.ditchoom.buffer.flow.DatagramCapabilities	com.ditchoom.udp.DatagramCapabilities
 type	com.ditchoom.buffer.flow.DatagramChannel	com.ditchoom.udp.DatagramChannel
-type	com.ditchoom.buffer.flow.DatagramCloseReason	com.ditchoom.udp.DatagramCloseReason
+type	com.ditchoom.buffer.flow.DatagramCloseReason	com.ditchoom.transport.DatagramCloseReason
 type	com.ditchoom.buffer.flow.DatagramReadResult	com.ditchoom.udp.DatagramReadResult
 type	com.ditchoom.buffer.flow.DatagramSendOptions	com.ditchoom.udp.DatagramSendOptions
 type	com.ditchoom.buffer.flow.DatagramSink	com.ditchoom.udp.DatagramSink
@@ -580,8 +580,8 @@ type	com.ditchoom.socket.CertificateHashPinningException	com.ditchoom.transport.
 type	com.ditchoom.socket.CertificateHashPinningFailure	com.ditchoom.transport.CertificateHashPinningFailure
 type	com.ditchoom.socket.ChainFault	com.ditchoom.transport.ChainFault
 type	com.ditchoom.socket.ChainVerdict	com.ditchoom.transport.ChainVerdict
-type	com.ditchoom.socket.ClientSocket	com.ditchoom.tcp.ClientSocket
-type	com.ditchoom.socket.ClientToServerSocket	com.ditchoom.tcp.ClientToServerSocket
+type	com.ditchoom.socket.ClientSocket	com.ditchoom.transport.ClientSocket
+type	com.ditchoom.socket.ClientToServerSocket	com.ditchoom.transport.ClientToServerSocket
 type	com.ditchoom.socket.ConnectFailed	com.ditchoom.transport.ConnectFailed
 type	com.ditchoom.socket.ConnectPacing	com.ditchoom.transport.ConnectPacing
 type	com.ditchoom.socket.ConnectPhase	com.ditchoom.transport.ConnectPhase
@@ -609,7 +609,7 @@ type	com.ditchoom.socket.InvalidApplicationProtocol	com.ditchoom.transport.Inval
 type	com.ditchoom.socket.InvalidApplicationProtocolException	com.ditchoom.transport.InvalidApplicationProtocolException
 type	com.ditchoom.socket.IoTuning	com.ditchoom.transport.IoTuning
 type	com.ditchoom.socket.IpFamily	com.ditchoom.transport.IpFamily
-type	com.ditchoom.socket.KernelBuffer	com.ditchoom.tcp.KernelBuffer
+type	com.ditchoom.socket.KernelBuffer	com.ditchoom.transport.KernelBuffer
 type	com.ditchoom.socket.Lent	com.ditchoom.transport.Lent
 type	com.ditchoom.socket.LentAfterScope	com.ditchoom.transport.LentAfterScope
 type	com.ditchoom.socket.LinkEnd	com.ditchoom.transport.LinkEnd
@@ -634,7 +634,7 @@ type	com.ditchoom.socket.PlatformIOException	com.ditchoom.transport.PlatformIOEx
 type	com.ditchoom.socket.PlatformVerifyError	com.ditchoom.transport.PlatformVerifyError
 type	com.ditchoom.socket.PresentedCertificate	com.ditchoom.transport.PresentedCertificate
 type	com.ditchoom.socket.PresentedChain	com.ditchoom.transport.PresentedChain
-type	com.ditchoom.socket.ProtocolNegotiation	com.ditchoom.tcp.ProtocolNegotiation
+type	com.ditchoom.socket.ProtocolNegotiation	com.ditchoom.transport.ProtocolNegotiation
 type	com.ditchoom.socket.ReadBufferSource	com.ditchoom.transport.ReadBufferSource
 type	com.ditchoom.socket.ReadInProgress	com.ditchoom.transport.ReadInProgress
 type	com.ditchoom.socket.RedialHints	com.ditchoom.transport.RedialHints
@@ -648,7 +648,7 @@ type	com.ditchoom.socket.ScopedReads	com.ditchoom.transport.ScopedReads
 type	com.ditchoom.socket.ScopedSends	com.ditchoom.transport.ScopedSends
 type	com.ditchoom.socket.ServerCertificateRejectedException	com.ditchoom.transport.ServerCertificateRejectedException
 type	com.ditchoom.socket.ServerCertificateRejection	com.ditchoom.transport.ServerCertificateRejection
-type	com.ditchoom.socket.ServerSocket	com.ditchoom.tcp.ServerSocket
+type	com.ditchoom.socket.ServerSocket	com.ditchoom.transport.ServerSocket
 type	com.ditchoom.socket.SlowStep	com.ditchoom.transport.SlowStep
 type	com.ditchoom.socket.SocketClosedException	com.ditchoom.transport.SocketClosedException
 type	com.ditchoom.socket.SocketConnectionException	com.ditchoom.transport.SocketConnectionException
@@ -665,12 +665,12 @@ type	com.ditchoom.socket.StepHeld	com.ditchoom.transport.StepHeld
 type	com.ditchoom.socket.StepSite	com.ditchoom.transport.StepSite
 type	com.ditchoom.socket.StillWaiting	com.ditchoom.transport.StillWaiting
 type	com.ditchoom.socket.SystemTrustFailure	com.ditchoom.transport.SystemTrustFailure
-type	com.ditchoom.socket.TcpOption	com.ditchoom.tcp.TcpOption
+type	com.ditchoom.socket.TcpOption	com.ditchoom.transport.TcpOption
 type	com.ditchoom.socket.TimeoutContext	com.ditchoom.transport.TimeoutContext
-type	com.ditchoom.socket.Tls	com.ditchoom.tcp.Tls
-type	com.ditchoom.socket.TlsConfig	com.ditchoom.tcp.TlsConfig
-type	com.ditchoom.socket.TlsResumption	com.ditchoom.tcp.TlsResumption
-type	com.ditchoom.socket.TlsVersion	com.ditchoom.tcp.TlsVersion
+type	com.ditchoom.socket.Tls	com.ditchoom.transport.Tls
+type	com.ditchoom.socket.TlsConfig	com.ditchoom.transport.TlsConfig
+type	com.ditchoom.socket.TlsResumption	com.ditchoom.transport.TlsResumption
+type	com.ditchoom.socket.TlsVersion	com.ditchoom.transport.TlsVersion
 type	com.ditchoom.socket.TransportConfig	com.ditchoom.transport.TransportConfig
 type	com.ditchoom.socket.TrustFailure	com.ditchoom.transport.TrustFailure
 type	com.ditchoom.socket.TrustStoreUsed	com.ditchoom.transport.TrustStoreUsed
@@ -1204,7 +1204,7 @@ type	com.ditchoom.socket.udp.ConnectedDatagramSource	com.ditchoom.udp.ConnectedD
 type	com.ditchoom.socket.udp.Datagram	com.ditchoom.udp.Datagram
 type	com.ditchoom.socket.udp.DatagramCapabilities	com.ditchoom.udp.DatagramCapabilities
 type	com.ditchoom.socket.udp.DatagramChannel	com.ditchoom.udp.DatagramChannel
-type	com.ditchoom.socket.udp.DatagramCloseReason	com.ditchoom.udp.DatagramCloseReason
+type	com.ditchoom.socket.udp.DatagramCloseReason	com.ditchoom.transport.DatagramCloseReason
 type	com.ditchoom.socket.udp.DatagramReadResult	com.ditchoom.udp.DatagramReadResult
 type	com.ditchoom.socket.udp.DatagramSendAttempt	com.ditchoom.udp.DatagramSendAttempt
 type	com.ditchoom.socket.udp.DatagramSendError	com.ditchoom.udp.DatagramSendError
@@ -1280,7 +1280,7 @@ member	com.ditchoom.data.readString	com.ditchoom.transport.readString
 member	com.ditchoom.data.writeString	com.ditchoom.transport.writeString
 member	com.ditchoom.socket.ScopedReads	com.ditchoom.transport.ScopedReads
 member	com.ditchoom.socket.ScopedSends	com.ditchoom.transport.ScopedSends
-member	com.ditchoom.socket.agreedOn	com.ditchoom.tcp.agreedOn
+member	com.ditchoom.socket.agreedOn	com.ditchoom.transport.agreedOn
 member	com.ditchoom.socket.attemptLog	com.ditchoom.transport.attemptLog
 member	com.ditchoom.socket.benchmark.main	com.ditchoom.benchmark.main
 member	com.ditchoom.socket.candidatesFor	com.ditchoom.transport.candidatesFor
@@ -1311,7 +1311,7 @@ member	com.ditchoom.socket.loop.selectedKeysOfThisRuntime	com.ditchoom.transport
 member	com.ditchoom.socket.loop.since	com.ditchoom.transport.loop.since
 member	com.ditchoom.socket.loop.socketRefOf	com.ditchoom.transport.loop.socketRefOf
 member	com.ditchoom.socket.network.withNetworkMonitor	com.ditchoom.transport.network.withNetworkMonitor
-member	com.ditchoom.socket.noneAgreed	com.ditchoom.tcp.noneAgreed
+member	com.ditchoom.socket.noneAgreed	com.ditchoom.transport.noneAgreed
 member	com.ditchoom.socket.observedStall	com.ditchoom.transport.observedStall
 member	com.ditchoom.socket.openLeaseCount	com.ditchoom.transport.openLeaseCount
 member	com.ditchoom.socket.quic.bind	com.ditchoom.quic.bind
@@ -1425,7 +1425,7 @@ facade	com.ditchoom.socket.LocalStallKt	com.ditchoom.transport.LocalStallKt
 facade	com.ditchoom.socket.NodeEnvironmentKt	com.ditchoom.transport.NodeEnvironmentKt
 facade	com.ditchoom.socket.ObserverRuntimeKt	com.ditchoom.transport.ObserverRuntimeKt
 facade	com.ditchoom.socket.StallReportKt	com.ditchoom.transport.StallReportKt
-facade	com.ditchoom.socket.TlsKt	com.ditchoom.tcp.TlsKt
+facade	com.ditchoom.socket.TlsKt	com.ditchoom.transport.TlsKt
 facade	com.ditchoom.socket.benchmark.HttpRequestLoadKt	com.ditchoom.benchmark.HttpRequestLoadKt
 facade	com.ditchoom.socket.benchmark.QuicMultiConnectionLoadKt	com.ditchoom.benchmark.QuicMultiConnectionLoadKt
 facade	com.ditchoom.socket.benchmark.ShrunkConsumerProbeKt	com.ditchoom.benchmark.ShrunkConsumerProbeKt
@@ -1530,3 +1530,32 @@ builder	com.ditchoom.socket.TlsConfig(verifyCertificates = )	certificateCheck: C
 builder	com.ditchoom.socket.TlsConfig(verifyHostname = )	certificateCheck: CertificateCheck.Required(HostnameCheck.Skipped) for false (true is the default), through TlsConfig.Default.withCertificateCheck(…)
 builder	com.ditchoom.socket.TlsConfig(allowExpiredCertificates = )	certificateCheck: CertificateCheck.Skipped for true (false is the default), through TlsConfig.Default.withCertificateCheck(…)
 builder	com.ditchoom.socket.TlsConfig(allowSelfSigned = )	certificateCheck: CertificateCheck.Skipped for true (false is the default), through TlsConfig.Default.withCertificateCheck(…)
+artifact	com.ditchoom:socket-network	com.ditchoom:transport (folded; the network-monitor bridge is in package com.ditchoom.transport.network)
+artifact	com.ditchoom:socket-http3	com.ditchoom:http3 (merged; its client, server and WebTransport side are packages com.ditchoom.http.h3.client/.server/.webtransport)
+artifact	com.ditchoom:socket-loop	com.ditchoom:transport-loop
+artifact	com.ditchoom:socket-trace	com.ditchoom:trace
+artifact	com.ditchoom:socket-testkit	com.ditchoom:testkit
+artifact	com.ditchoom:socket-testsuite	com.ditchoom:testsuite
+artifact	com.ditchoom:socket-webtransport	com.ditchoom:webtransport
+artifact	com.ditchoom:socket-quic-trace-tools	com.ditchoom:quic-trace-tools
+artifact	com.ditchoom:socket-bom	com.ditchoom:socket-bom (kept)
+type	com.ditchoom.tcp.CertificateCheck	com.ditchoom.transport.CertificateCheck
+type	com.ditchoom.tcp.ClientSocket	com.ditchoom.transport.ClientSocket
+type	com.ditchoom.tcp.ClientToServerSocket	com.ditchoom.transport.ClientToServerSocket
+type	com.ditchoom.tcp.HostnameCheck	com.ditchoom.transport.HostnameCheck
+type	com.ditchoom.tcp.KernelBuffer	com.ditchoom.transport.KernelBuffer
+type	com.ditchoom.tcp.ProtocolNegotiation	com.ditchoom.transport.ProtocolNegotiation
+type	com.ditchoom.tcp.ServerSocket	com.ditchoom.transport.ServerSocket
+type	com.ditchoom.tcp.TcpOption	com.ditchoom.transport.TcpOption
+type	com.ditchoom.tcp.Tls	com.ditchoom.transport.Tls
+type	com.ditchoom.tcp.TlsConfig	com.ditchoom.transport.TlsConfig
+type	com.ditchoom.tcp.TlsResumption	com.ditchoom.transport.TlsResumption
+type	com.ditchoom.tcp.TlsVersion	com.ditchoom.transport.TlsVersion
+member	com.ditchoom.tcp.agreedOn	com.ditchoom.transport.agreedOn
+member	com.ditchoom.tcp.noneAgreed	com.ditchoom.transport.noneAgreed
+facade	com.ditchoom.tcp.TlsKt	com.ditchoom.transport.TlsKt
+type	com.ditchoom.udp.DatagramCloseReason	com.ditchoom.transport.DatagramCloseReason
+type	com.ditchoom.udp.SocketAddress	com.ditchoom.transport.SocketAddress
+type	com.ditchoom.udp.SocketAddressResolver	com.ditchoom.transport.SocketAddressResolver
+type	com.ditchoom.udp.ExperimentalDatagramApi	com.ditchoom.transport.ExperimentalDatagramApi
+type	com.ditchoom.udp.LocalAddress	com.ditchoom.transport.LocalAddress
