@@ -116,9 +116,17 @@
       "multiplexing": "pass",
       "rebind-addr": {
         "flaky": {
-          "why": "peer: as rebind-port; the runner fails the test when aioquic's first packet to our client's new address carries no PATH_CHALLENGE, a check of the server's own packets; our client answers both challenges, downloads every file and exits 0 (run 46695618655, attempt 1, retry and repeat 2)",
+          "why": "peer: as rebind-port; the runner fails the test when aioquic's first packet to our client's new address carries no PATH_CHALLENGE, a check of the server's own packets; our client answers both challenges, downloads every file and exits 0 (run 46695618655, attempt 1, retry and repeat 2); or peer and simulator, as rebind-port: the simulator dropped aioquic's first datagram to the new address, its PATH_CHALLENGE, aioquic validated the path with a later challenge, our client answered both challenges that reached it, downloaded every file and exited 0, and the runner fails any challenge without a response (run 48730266695)",
           "signature": {
-            "kind": "peer-server-did-not-challenge-new-path-first"
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-server-did-not-challenge-new-path-first"
+              },
+              {
+                "kind": "peer-challenge-to-new-address-lost"
+              }
+            ]
           }
         }
       },

@@ -1165,6 +1165,18 @@ for t in rebind-addr rebind-port; do
   expect "picoquic $t expects its lost challenge" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["picoquic"][sys.argv[2]]["flaky"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "peer-challenge-to-new-address-lost"
 done
 
+# Run 48730266695, our client against aioquic, rebind-addr: aioquic's first datagram to the first new address (its
+# PATH_CHALLENGE, 1.09 s) is on the server-side capture and never on ours; it validated the path with a later
+# challenge, our client answered both challenges that reached it, downloaded every file and exited 0, and the runner
+# failed the test for the lost one. The expectation had only the "did not challenge first" signature, so the cell
+# read as an unexplained failure.
+aq="$lost/aioquic-rebind-addr.evidence.json"
+check_kind "aioquic's first datagram to a rebound address lost" "$tonew" our-client "$(cat "$aq")" Matched
+check_kind "an aioquic challenge we received and did not answer is ours" "$tonew" our-client "$(sed 's/"path_responses_tx": 2/"path_responses_tx": 1/' "$aq")" NotMatched
+check_kind "an aioquic rebinding our client failed is not the signature" "$tonew" our-client "$(sed 's/"client": 0/"client": 1/' "$aq")" NotMatched
+check_kind "a delivered aioquic first datagram is not the signature" "$tonew" our-client "$(sed 's/"first_delivered": false/"first_delivered": true/' "$aq")" NotMatched
+expect "aioquic rebind-addr expects its first packet unchallenged or its challenge lost" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["aioquic"]["rebind-addr"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-challenge-to-new-address-lost', 'peer-server-did-not-challenge-new-path-first']"
+
 # Run 46805783156, our client against lsquic, our-client-migrating: four moves succeeded; at the fourth, lsquic's
 # PATH_CHALLENGE to our new port (its first datagram there) was lost in the simulator and never repeated, lsquic sent
 # one more datagram there (its PATH_RESPONSE) and kept sending to the old port, and our client idled out.
