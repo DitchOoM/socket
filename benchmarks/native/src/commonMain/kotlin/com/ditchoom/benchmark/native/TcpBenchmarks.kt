@@ -1,0 +1,162 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalAtomicApi::class)
+
+package com.ditchoom.benchmark.native
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.BoundServer
+import com.ditchoom.tcp.ClientSocket
+import com.ditchoom.tcp.ServerSocket
+import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.bind
+import com.ditchoom.tcp.connect
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.read
+import com.ditchoom.transport.writeFully
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
+
+/** The long-lived TCP round trip of benchmarks/jvm's TcpRoundTrip: [size] bytes written, echoed, read back. */
+internal class TcpRoundTrip(
+    private val size: Int,
+) : Bench("tcpRoundTrip$size", Bench.Kind.Latency) {
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var server: BoundServer
+    private lateinit var client: ClientSocket
+    private lateinit var request: PlatformBuffer
+
+    override suspend fun setUp(config: Config) {
+        server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        serverScope.launch { server.serve { echo(this) } }
+        client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        request = BufferFactory.Default.allocate(size)
+        repeat(size) { request.writeByte('r'.code.toByte()) }
+        request.resetForRead()
+    }
+
+    override suspend fun tearDown() {
+        client.close()
+        server.close()
+        serverScope.cancel()
+        request.freeIfNeeded()
+    }
+
+    override suspend fun op() {
+        request.position(0)
+        client.writeFully(request, IO_TIMEOUT)
+        var got = 0
+        while (got < size) {
+            got +=
+                client
+                    .read(Deadline.Within(IO_TIMEOUT)) {
+                        val n = it.remaining
+                        it.skip()
+                        n
+                    }.fold({ it }, { break })
+        }
+    }
+
+    private suspend fun echo(peer: ClientSocket) {
+        try {
+            while (true) {
+                peer
+                    .read(Deadline.Within(IO_TIMEOUT * 20)) { lent -> peer.writeFully(lent.unguarded(), IO_TIMEOUT) }
+                    .fold({ }, { break })
+            }
+        } catch (_: Exception) {
+            // Teardown closed the connection.
+        } finally {
+            peer.close()
+        }
+    }
+}
+
+/**
+ * benchmarks/jvm's TcpBurst: many small writes from concurrent callers on one connection until the peer has read every byte.
+ * One op is [WRITERS] * [PER_WRITER] messages of 16 bytes; the score is messages a second.
+ */
+internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp = WRITERS * PER_WRITER, unit = "msgs") {
+    private val size = 16
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var server: BoundServer
+    private lateinit var client: ClientSocket
+    private val received = AtomicLong(0)
+    private lateinit var messages: Array<PlatformBuffer>
+
+    override val allocationOps: Int = 50
+
+    override suspend fun setUp(config: Config) {
+        server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        serverScope.launch { server.serve { drain(this) } }
+        client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        messages =
+            Array(WRITERS * PER_WRITER) {
+                BufferFactory.Default.allocate(size).also { b ->
+                    repeat(size) { b.writeByte(7) }
+                    b.resetForRead()
+                }
+            }
+    }
+
+    override suspend fun tearDown() {
+        client.close()
+        server.close()
+        serverScope.cancel()
+        messages.forEach { it.freeIfNeeded() }
+    }
+
+    override suspend fun op() {
+        val target = received.load() + WRITERS.toLong() * PER_WRITER * size
+        withContext(Dispatchers.Default) {
+            coroutineScope {
+                repeat(WRITERS) { w ->
+                    launch {
+                        repeat(PER_WRITER) { i ->
+                            val m = messages[w * PER_WRITER + i]
+                            m.position(0)
+                            client.writeFully(m, Duration.INFINITE)
+                        }
+                    }
+                }
+            }
+        }
+        while (received.load() < target) yield()
+    }
+
+    private suspend fun drain(peer: ClientSocket) {
+        try {
+            while (true) {
+                received.addAndFetch(
+                    peer
+                        .read(Deadline.UntilClosed) {
+                            val n = it.remaining
+                            it.skip()
+                            n.toLong()
+                        }.fold({ it }, { break }),
+                )
+            }
+        } catch (_: Exception) {
+            // Teardown closed the connection.
+        } finally {
+            peer.close()
+        }
+    }
+
+    private companion object {
+        const val WRITERS = 16
+        const val PER_WRITER = 64
+    }
+}

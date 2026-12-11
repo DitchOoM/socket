@@ -10,6 +10,29 @@ What was tried for speed and memory, what it measured, and what became of it, ne
 A change is *clear* when the old and new rounds' ranges don't overlap; otherwise it is *noise*. Negative results are entries too.
 Say what was not measured. No host names, addresses or serial numbers.
 
+**Native benchmark (Kotlin/Native).** `benchmarks/native` (`:benchmark-native`) is a release executable, `knbench.kexe`, per native target
+(macosArm64, linuxX64), with the shapes of `benchmarks/jvm` written once in common code: QUIC long-lived stream round trip (64 B, 1 KiB),
+stream per request, bulk (16 MiB a stream) and TCP round trip (64 B) and burst (16 writers x 64 messages of 16 B). It is a plain executable,
+not kotlinx-benchmark: that has no percentile mode and no suspending lifecycle, and the numbers here are p50/p99 of single suspending ops.
+A process runs one benchmark: 3 s warm-up, then 5 iterations of 1 s; each op is timed on its own (mean, p50, p99), the throughput ones report
+units a second; then an allocation pass counts the objects allocated per op by every thread of the process, from the collector's own account of
+two collections with the collector held off between them (exact, the way quic's allocation gates count; K/N has no byte counter, whole pages
+only), and the number of collections during the timed iterations. Output is one `KNB-JSON {...}` line. The whole loop runs in one `runBlocking`
+(the JVM benchmarks use one `runBlocking` an op), the server on `Dispatchers.Default`. Debug binaries are refused: only release links.
+
+    # build one commit's binary with the harness dropped in and left uncommitted on that commit (a worktree of <ref> under <out>)
+    scripts/native-bench/build.sh macosArm64 <ref> <label> <out dir>
+    KNB_LINUX_HOST=<ssh alias> scripts/native-bench/build.sh linuxX64 <ref> <label> <out dir>   # through scripts/alien-run.sh
+    # interleaved rounds: one process a benchmark a side, the sides alternating who goes first every round, load recorded
+    scripts/native-bench/ab.sh --a <old.kexe> --b <new.kexe> --out <dir> --rounds 8 [--host <ssh alias> --cpuset 4-11] [--bench quicBulk,...]
+
+`ab.sh` writes `<dir>/runs.jsonl` (raw) and `<dir>/summary.md` (`summary.py`): per benchmark and metric each side's median over the rounds
+and its min-max, and the verdict by the range rule below. Run it with nothing else of yours building (Gradle on the same host moves the
+numbers); other agents' load is recorded, not waited out. A hand run: `knbench.kexe --list`, `--bench <names|all> --cert-dir quic/testcerts`.
+Verdict rule: a REGRESSION only when the new side's median lies outside the old side's min-max in the worse direction (an improvement the
+mirror); object counts under 1% apart are neutral, collection counts are information. Do not trust a K/N number from a debug binary or from one
+round (the timings here are `TimeSource.Monotonic` around each op).
+
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 

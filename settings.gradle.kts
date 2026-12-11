@@ -110,6 +110,8 @@ include(":ios-probe")
 // Benchmarks: never published, never on a production or test classpath. Each module's build file says what it measures.
 include(":benchmark-jvm")
 project(":benchmark-jvm").projectDir = file("benchmarks/jvm")
+include(":benchmark-native")
+project(":benchmark-native").projectDir = file("benchmarks/native")
 include(":benchmark-android")
 project(":benchmark-android").projectDir = file("benchmarks/android-micro")
 include(":benchmark-android-app")
