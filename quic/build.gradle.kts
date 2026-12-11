@@ -101,6 +101,8 @@ kotlin {
                 implementation(project(":testkit"))
             }
         }
+        // commonJvmTest: the tests that need a JVM (a thread to build off); the module has no Android unit-test target.
+        jvmTest.get().kotlin.srcDir("src/commonJvmTest/kotlin")
         all {
             // The seam this module shares with the engine and the protocols above it.
             languageSettings.optIn("com.ditchoom.quic.InternalQuicApi")
