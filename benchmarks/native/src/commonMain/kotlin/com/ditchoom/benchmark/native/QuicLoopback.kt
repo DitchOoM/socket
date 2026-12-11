@@ -1,0 +1,173 @@
+@file:OptIn(InternalSocketApi::class)
+
+package com.ditchoom.benchmark.native
+
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.MigrationPolicy
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicIncomingStream
+import com.ditchoom.quic.QuicListener
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicReceiveStream
+import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.bind
+import com.ditchoom.quic.connect
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.send
+import com.ditchoom.quic.tuning.FlowControl
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.read
+import com.ditchoom.transport.readEach
+import com.ditchoom.transport.send
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/** A stream whose first byte is this is echoed; any other stream is drained and answered with FIN alone. */
+internal const val ECHO_MARKER: Byte = 'E'.code.toByte()
+
+internal val IO_TIMEOUT: Duration = 30.seconds
+
+/**
+ * One in-process QUIC server on 127.0.0.1 and one client connection to it, both held open for the life of a benchmark so it
+ * measures steady-state stream traffic, not handshakes. The JVM module's QuicLoopback, with a coroutine where it has a thread:
+ * QuicListener.bind and QuicConnection.connect are scoped blocks, so a coroutine on the shared pool parks inside both until
+ * [close], and the connection escapes to the benchmark's own coroutine.
+ */
+internal class QuicLoopback(
+    certDir: String,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val ready = CompletableDeferred<QuicConnection>()
+    private val stop = CompletableDeferred<Unit>()
+    private val tls = QuicTlsConfig(certChainPath = "$certDir/cert.crt", privKeyPath = "$certDir/cert.key")
+
+    private val runner =
+        scope.launch {
+            try {
+                QuicListener
+                    .bind(0, ALPN, tls, OPTIONS, "127.0.0.1") {
+                        val listener = this
+                        val serving = launch { listener.serve { handleStreams { sinkOrEcho(it) } } }
+                        coroutineScope {
+                            QuicConnection
+                                .connect("127.0.0.1", listener.port, ALPN, OPTIONS, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
+                                    ready.complete(this)
+                                    stop.await()
+                                }.getOrElse {
+                                    ready.completeExceptionally(IllegalStateException("the loopback client did not connect: $it"))
+                                    Unit
+                                }
+                        }
+                        serving.cancel()
+                    }.getOrElse {
+                        ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it"))
+                        Unit
+                    }
+            } catch (t: Throwable) {
+                ready.completeExceptionally(t)
+            }
+        }
+
+    suspend fun client(): QuicConnection = ready.await()
+
+    suspend fun close() {
+        stop.complete(Unit)
+        withTimeoutOrNull(10_000) { runner.join() }
+        scope.cancel()
+    }
+
+    companion object {
+        val ALPN = Alpn("bench")
+
+        val OPTIONS =
+            QuicOptions.Default
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(10.minutes))
+                .withMigration(MigrationPolicy.Forbidden)
+                .withFlowControl(
+                    FlowControl(
+                        initialMaxData = 64L * 1024 * 1024,
+                        initialMaxStreamDataBidiLocal = 16L * 1024 * 1024,
+                        initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
+                    ),
+                ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
+    }
+}
+
+/** Opens a stream or stops the benchmark: a benchmark has nothing to do on a connection that opens none. */
+internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
+
+internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.ReadBuffer) = send(buffer, Deadline.Within(IO_TIMEOUT))
+
+internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: com.ditchoom.buffer.ReadBuffer) =
+    send(buffer, SendEnd.Finish, Deadline.Within(IO_TIMEOUT))
+
+/** Reads until [expected] bytes have arrived; a stream that ends or stalls first stops the benchmark. */
+internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {
+    var got = 0
+    val policy = Deadline.Within(IO_TIMEOUT)
+    while (got < expected) {
+        read(policy) {
+            got +=
+                it.remaining.also { _ ->
+                    it.skip()
+                }
+        }.fold({ }, { error("the stream ended after $got of $expected bytes: $it") })
+    }
+    return got
+}
+
+/** Reads until the peer's FIN and returns how many bytes arrived before it; a reset or a stall stops the benchmark. */
+internal suspend fun QuicReceiveStream.readToEnd(): Int {
+    var got = 0
+    val policy = Deadline.Within(IO_TIMEOUT)
+    while (true) {
+        val read = read(policy) { got += it.remaining.also { _ -> it.skip() } }
+        read.fold({ }, { end -> if (end == End.PeerFinished) return got else error("the stream did not end in a FIN: $end") })
+    }
+}
+
+/** A stream whose first byte is [ECHO_MARKER] is echoed chunk by chunk, any other is drained, and either is finished once the client's FIN arrives. */
+private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
+    val policy = Deadline.Within(10.minutes)
+    when (incoming) {
+        is QuicReceiveStream -> incoming.readEach { it.skip() }
+        is QuicStream -> {
+            val send = incoming.send
+            var echo = false
+            var first = true
+            while (true) {
+                val read =
+                    incoming.receive.read(policy) { chunk ->
+                        if (first) {
+                            first = false
+                            echo = chunk[0] == ECHO_MARKER
+                        }
+                        if (echo) send.send(chunk.unguarded(), Deadline.Within(IO_TIMEOUT))
+                        chunk.skip()
+                    }
+                if (read.fold({ false }, { true })) break
+            }
+        }
+    }
+}
