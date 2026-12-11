@@ -25,6 +25,7 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.SeamReceiveStream
 import com.ditchoom.http.h3.ValueSend
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.NotNow
@@ -40,7 +41,6 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamRoomWait
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test

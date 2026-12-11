@@ -3,12 +3,12 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.chunk.CancelledCaller
+import com.ditchoom.io.chunk.GatherSink
+import com.ditchoom.io.chunk.GatherStart
+import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.transport.PlatformIOException
-import com.ditchoom.transport.io.CancelledCaller
-import com.ditchoom.transport.io.GatherSink
-import com.ditchoom.transport.io.GatherStart
-import com.ditchoom.transport.io.PackingWriter
-import com.ditchoom.transport.io.PendingWrite
 import com.ditchoom.transport.loop.InternalSocketLoopApi
 import com.ditchoom.transport.loop.LoopClock
 import kotlin.concurrent.Volatile

@@ -5,9 +5,10 @@ package com.ditchoom.transport
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.transport.io.NotNow
-import com.ditchoom.transport.io.NowWrite
-import com.ditchoom.transport.io.Staging
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.chunk.NowWrite
+import com.ditchoom.io.chunk.Staging
 import com.ditchoom.transport.io.WriteRoute
 
 /** The [ScopedSends] of a link that writes one buffer after another through [route]. */

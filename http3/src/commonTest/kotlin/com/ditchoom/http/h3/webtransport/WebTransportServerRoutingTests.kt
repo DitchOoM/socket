@@ -221,7 +221,7 @@ class WebTransportServerRoutingTests {
                 serverRig(
                     config =
                         TransportConfig.Default.withReadPolicy(
-                            com.ditchoom.transport.Deadline
+                            com.ditchoom.io.Deadline
                                 .Within(2.seconds),
                         ),
                 )

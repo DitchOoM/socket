@@ -1,6 +1,6 @@
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.transport.LocalStall
+import com.ditchoom.io.LocalStall
 import kotlin.time.Duration
 
 /** Whether a wait's deadline passed, and what the loop showed then. */

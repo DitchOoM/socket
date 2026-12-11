@@ -14,6 +14,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.receive
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
@@ -57,8 +59,6 @@ import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher

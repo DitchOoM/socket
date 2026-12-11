@@ -5,9 +5,10 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.ScopedSends
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
 
@@ -67,7 +68,7 @@ abstract class QuicSends : ScopedSends() {
     final override fun sendDone(bytes: PlatformBuffer) = Unit
 }
 
-/** [send][com.ditchoom.transport.send], saying whether the stream finishes after [bytes]: with [SendEnd.Finish] our FIN is in their last packet. */
+/** [send][com.ditchoom.io.send], saying whether the stream finishes after [bytes]: with [SendEnd.Finish] our FIN is in their last packet. */
 suspend inline fun QuicSendStream.send(
     bytes: ReadBuffer,
     end: SendEnd,

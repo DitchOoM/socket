@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
@@ -22,7 +23,6 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.transport.Deadline
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

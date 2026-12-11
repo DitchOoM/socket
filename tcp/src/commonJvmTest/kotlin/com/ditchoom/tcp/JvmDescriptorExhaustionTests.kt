@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.DescriptorExhaustion
+import com.ditchoom.io.DescriptorLimit
+import com.ditchoom.io.DescriptorTable
 import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.DescriptorExhaustion
-import com.ditchoom.transport.DescriptorLimit
-import com.ditchoom.transport.DescriptorTable
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException

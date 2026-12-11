@@ -1,10 +1,10 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.read
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Untrusted
-import com.ditchoom.transport.read
 import java.net.InetAddress
 import java.net.SocketException
 import java.util.concurrent.ConcurrentHashMap

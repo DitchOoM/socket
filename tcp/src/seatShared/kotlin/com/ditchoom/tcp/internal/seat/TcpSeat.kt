@@ -3,10 +3,10 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.chunk.WriterResume
 import com.ditchoom.transport.PlatformIOException
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.io.PackingWriter
-import com.ditchoom.transport.io.WriterResume
 import com.ditchoom.transport.loop.ChannelLoop
 import com.ditchoom.transport.loop.ChannelLoopGroup
 import com.ditchoom.transport.loop.ChannelSeat

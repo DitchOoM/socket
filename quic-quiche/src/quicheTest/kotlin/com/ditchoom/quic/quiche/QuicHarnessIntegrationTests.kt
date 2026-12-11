@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
@@ -36,7 +37,6 @@ import com.ditchoom.testsuite.quic.QuicHarnessAvailability
 import com.ditchoom.testsuite.quic.isAppleKNative
 import com.ditchoom.testsuite.quic.quicHarnessAvailability
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.HalfCloseable
+import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
@@ -24,8 +26,6 @@ import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.HalfCloseable
-import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first

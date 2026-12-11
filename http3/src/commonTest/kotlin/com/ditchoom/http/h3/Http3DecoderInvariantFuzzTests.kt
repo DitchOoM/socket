@@ -7,12 +7,12 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.WriteResult
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.fail

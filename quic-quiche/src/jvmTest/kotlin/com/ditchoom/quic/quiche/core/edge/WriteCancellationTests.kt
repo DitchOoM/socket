@@ -94,7 +94,7 @@ class WriteCancellationTests {
     fun aWriteWhoseCallerWasAlreadyCancelledNeverTouchesItsBuffer() =
         withClient { client ->
             val stream = client.connection.openStream()
-            val outcome = CompletableDeferred<Result<com.ditchoom.transport.WriteResult>>()
+            val outcome = CompletableDeferred<Result<com.ditchoom.io.WriteResult>>()
             val job = Job()
             job.cancel()
             val small = buffer(PAYLOAD)

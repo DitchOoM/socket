@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicAbortCodes
@@ -33,7 +34,6 @@ import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay

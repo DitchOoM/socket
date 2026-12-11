@@ -6,13 +6,13 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
-import com.ditchoom.transport.read
 import kotlinx.coroutines.runBlocking
 import java.io.DataOutputStream
 import java.net.InetAddress

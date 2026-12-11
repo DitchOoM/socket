@@ -6,8 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.testkit.evidence.PerfEvidence
-import com.ditchoom.transport.io.PendingWrite
 import com.ditchoom.transport.loop.ChannelLoop
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi

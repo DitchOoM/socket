@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.stream
 
+import com.ditchoom.io.LocalStall
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
@@ -10,7 +11,6 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
 import com.ditchoom.quic.quiche.core.testing.testLoopMemory
-import com.ditchoom.transport.LocalStall
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

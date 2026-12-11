@@ -2,10 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.chunk.GatherSink
+import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.io.GatherSink
-import com.ditchoom.transport.io.PackingWriter
-import com.ditchoom.transport.io.PendingWrite
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong

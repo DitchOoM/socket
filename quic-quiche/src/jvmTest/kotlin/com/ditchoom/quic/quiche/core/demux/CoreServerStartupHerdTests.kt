@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
@@ -42,7 +43,6 @@ import com.ditchoom.quic.quiche.setThreadVirtualTimeNanos
 import com.ditchoom.quic.quiche.testScid
 import com.ditchoom.quic.quiche.toNativeSockAddr
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.loop.Nanos
 import kotlinx.coroutines.async
 import kotlinx.coroutines.yield

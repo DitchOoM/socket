@@ -5,10 +5,10 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.transport.io.Entry
-import com.ditchoom.transport.io.GatherStart
-import com.ditchoom.transport.io.PackingWriter
-import com.ditchoom.transport.io.PendingWrite
+import com.ditchoom.io.chunk.Entry
+import com.ditchoom.io.chunk.GatherStart
+import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.transport.loop.InternalSocketLoopApi
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen

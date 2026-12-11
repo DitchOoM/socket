@@ -8,13 +8,13 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3FrameType
 import com.ditchoom.http.h3.VarIntCodec
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.transport.Deadline
 
 /** What a control capsule's write came to. */
 internal sealed interface WireWrite {

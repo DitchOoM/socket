@@ -6,9 +6,9 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.BytesWritten
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.BytesWritten
 import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.NoApplicationProtocolException

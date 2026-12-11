@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.network
@@ -16,7 +17,6 @@ import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Deadline
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -9,6 +9,13 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.LocalStall
+import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.WriteResult
+import com.ditchoom.io.chunk.OwnedChunks
+import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ApplicationProtocol
@@ -18,10 +25,8 @@ import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ClientToServerSocket
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
@@ -45,12 +50,9 @@ import com.ditchoom.transport.TlsResumption
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
-import com.ditchoom.transport.WriteResult
 import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.connectRace
-import com.ditchoom.transport.io.OwnedChunks
-import com.ditchoom.transport.io.PackingWriter
 import com.ditchoom.transport.noneAgreed
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred

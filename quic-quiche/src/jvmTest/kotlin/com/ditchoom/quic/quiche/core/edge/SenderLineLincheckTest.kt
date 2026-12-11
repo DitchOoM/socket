@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.quiche.LincheckBudget
-import com.ditchoom.transport.Deadline
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation

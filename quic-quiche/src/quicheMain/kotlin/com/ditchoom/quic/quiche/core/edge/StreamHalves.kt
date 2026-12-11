@@ -6,6 +6,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -16,8 +18,6 @@ import com.ditchoom.quic.quiche.core.observe.CallerSide
 import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

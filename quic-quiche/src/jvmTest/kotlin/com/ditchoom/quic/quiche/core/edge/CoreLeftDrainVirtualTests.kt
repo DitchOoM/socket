@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.HalfCloseable
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -18,7 +19,6 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.HalfCloseable
 import com.ditchoom.transport.loop.Nanos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

@@ -1,19 +1,19 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.DescriptorTable
+import com.ditchoom.io.LocalStall
+import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.DescriptorTable
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.KernelBuffer
-import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TcpOption
-import com.ditchoom.transport.descriptorExhaustion
 import kotlinx.cinterop.*
 
 /**

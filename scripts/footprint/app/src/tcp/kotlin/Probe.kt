@@ -1,6 +1,7 @@
 package fp.app
 
 import com.ditchoom.buffer.*
+import com.ditchoom.io.*
 import com.ditchoom.network.*
 import com.ditchoom.tcp.*
 import com.ditchoom.transport.*

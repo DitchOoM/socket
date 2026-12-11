@@ -16,6 +16,8 @@ import com.ditchoom.http.h3.webtransport.RawStream
 import com.ditchoom.http.h3.webtransport.StreamHandOver
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.receive
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.Resettable
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
@@ -39,8 +41,6 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.Resettable
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

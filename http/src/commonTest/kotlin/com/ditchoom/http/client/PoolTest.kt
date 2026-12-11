@@ -9,6 +9,7 @@ import com.ditchoom.http.Refused
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Undecodable
 import com.ditchoom.http.h1.H1Frame
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EvidenceReleased
@@ -19,7 +20,6 @@ import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy

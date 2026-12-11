@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.FrameSlot
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.QuicAppErrorCode
@@ -22,7 +23,6 @@ import com.ditchoom.quic.StreamReceive
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import java.lang.management.ManagementFactory
 import kotlin.test.Test

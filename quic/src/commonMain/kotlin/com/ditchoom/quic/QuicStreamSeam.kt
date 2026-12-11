@@ -7,8 +7,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.DeadlinePassed
-import com.ditchoom.transport.Deadline
 import kotlin.jvm.JvmInline
 
 // The stream calls HTTP/3 and WebTransport are written on, with the answers they branch on, until they move to the verbs

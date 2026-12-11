@@ -9,6 +9,8 @@ import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.leaseSlotCount
+import com.ditchoom.io.openLeaseCount
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.ConnWork
@@ -17,8 +19,6 @@ import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.leaseSlotCount
-import com.ditchoom.transport.openLeaseCount
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout

@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.life
 
+import com.ditchoom.io.LocalStall
+import com.ditchoom.io.observedStall
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.loop.LoopPort
 import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.observedStall
 
 /**
  * What the loop of this port shows at [now], read from the loop's own thread as a connection ends: the lateness of the

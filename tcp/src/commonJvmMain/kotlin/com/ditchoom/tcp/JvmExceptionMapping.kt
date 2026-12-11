@@ -1,9 +1,10 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.DescriptorErrno
+import com.ditchoom.io.LocalStall
+import com.ditchoom.io.descriptorErrnoOf
 import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.DescriptorErrno
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SocketClosedException
@@ -11,7 +12,6 @@ import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketUnknownHostException
-import com.ditchoom.transport.descriptorErrnoOf
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException

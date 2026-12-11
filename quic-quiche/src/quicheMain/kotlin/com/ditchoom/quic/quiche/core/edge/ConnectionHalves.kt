@@ -2,10 +2,10 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.quiche.core.stream.kindOf
-import com.ditchoom.transport.Deadline
 
 /**
  * A connection's streams in the core's own shapes: an open of a bidirectional stream gives both halves, an open of a

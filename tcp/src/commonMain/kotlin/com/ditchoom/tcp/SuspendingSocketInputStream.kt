@@ -6,16 +6,16 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readBytes
+import com.ditchoom.io.ByteIn
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.LocalStall
+import com.ditchoom.io.read
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ByteIn
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
-import com.ditchoom.transport.read
 import kotlin.time.Duration
 
 /**

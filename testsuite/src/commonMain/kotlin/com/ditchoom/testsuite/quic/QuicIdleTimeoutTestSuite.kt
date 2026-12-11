@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
@@ -27,7 +28,6 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.udp.UdpSocket

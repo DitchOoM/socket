@@ -1,5 +1,7 @@
 package com.ditchoom.transport
 
+import com.ditchoom.io.DescriptorExhaustion
+
 /**
  * The exhaustive, transport- and platform-neutral *cause* of a connection-establishment or I/O
  * failure — the structured discriminator; the free-form `platformError: String` is diagnostic detail

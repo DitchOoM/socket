@@ -38,6 +38,9 @@ import com.ditchoom.http.h3.client.Http3ConnectionTests
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.resetCode
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
@@ -46,10 +49,7 @@ import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.testkit.buffer
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

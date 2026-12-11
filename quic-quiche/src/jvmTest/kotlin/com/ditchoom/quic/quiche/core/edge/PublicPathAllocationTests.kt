@@ -5,6 +5,10 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.HalfCloseable
+import com.ditchoom.io.read
+import com.ditchoom.io.send
+import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
@@ -32,14 +36,10 @@ import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.isPeerFinished
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.HalfCloseable
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.read
-import com.ditchoom.transport.send
-import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.Job
 import java.lang.management.ManagementFactory
 import java.time.Instant

@@ -1,6 +1,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.http.h1.H1Client
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
@@ -12,7 +13,6 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull

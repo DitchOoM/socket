@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
@@ -18,7 +19,6 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.harness.NetworkHarnessScope
 import com.ditchoom.testsuite.harness.withNetworkHarness
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test

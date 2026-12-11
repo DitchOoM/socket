@@ -3,6 +3,10 @@
 package com.ditchoom.benchmark
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
+import com.ditchoom.io.readEach
+import com.ditchoom.io.send
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -25,12 +29,8 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.QuicheBinding
 import com.ditchoom.quic.quiche.loadedQuicheBinding
 import com.ditchoom.quic.tuning.FlowControl
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.read
-import com.ditchoom.transport.readEach
-import com.ditchoom.transport.send
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel

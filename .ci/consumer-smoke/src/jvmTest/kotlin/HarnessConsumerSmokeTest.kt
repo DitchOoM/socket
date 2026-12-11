@@ -1,13 +1,13 @@
 package consumer.smoke
 
 import com.ditchoom.buffer.Charset
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.testsuite.harness.withNetworkHarness
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.read
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest

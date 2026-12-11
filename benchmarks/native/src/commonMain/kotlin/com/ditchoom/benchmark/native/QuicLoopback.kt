@@ -3,6 +3,10 @@
 package com.ditchoom.benchmark.native
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
+import com.ditchoom.io.readEach
+import com.ditchoom.io.send
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -19,19 +23,15 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.send
 import com.ditchoom.quic.tuning.FlowControl
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.read
-import com.ditchoom.transport.readEach
-import com.ditchoom.transport.send
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

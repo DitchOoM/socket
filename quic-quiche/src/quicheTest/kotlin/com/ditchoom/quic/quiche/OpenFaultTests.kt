@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.DescriptorTable
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicSocketFault
-import com.ditchoom.transport.DescriptorTable
 import com.ditchoom.udp.UdpConnectError
 import com.ditchoom.udp.UdpConnectException
 import kotlin.test.Test
