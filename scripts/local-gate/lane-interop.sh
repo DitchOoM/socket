@@ -14,6 +14,8 @@
 # Shared hosts (all optional, from .local-gate.env): GATE_INTEROP_CPUS caps the runner and the cells' containers to that many cpus
 # in all; GATE_INTEROP_CLEAN_IMAGES=1 removes every image the run added; GATE_INTEROP_MIN_FREE_GB (default 10) refuses to start
 # when the host has less free; everything remote runs under `nice -n 10`. Nothing the lane did not create is touched.
+# GATE_INTEROP_PEERS, GATE_INTEROP_TESTS and GATE_INTEROP_CELLS (comma lists; a cell is our-client:<peer> or our-server:<peer>) narrow a run; GATE_INTEROP_KEEP_LOGS=1 brings each
+# cell's runner logs (both endpoints' output, qlogs, key logs, pcaps) home in results/logs__<direction>__<peer>, for a failure to be read from.
 # CI runs each cell on its own VM at once; the runner's docker networks are fixed, so here the cells run one after another
 # (a full run is hours; quick and standard are the loop).
 set -uo pipefail
@@ -38,12 +40,14 @@ case "$GATE_MODE" in
   full) peers=$(jq -r '.peers | keys[]' "$peers_json" | grep -v -x -e chrome -e haproxy | tr '\n' ' '); tests="-" ;;
 esac
 [ -n "${GATE_INTEROP_PEERS:-}" ] && peers=${GATE_INTEROP_PEERS//,/ }
+[ -n "${GATE_INTEROP_TESTS:-}" ] && tests=$GATE_INTEROP_TESTS
 cells=""
 for p in $peers; do
   roles=$(jq -r --arg p "$p" '.peers[$p] | join(" ")' "$peers_json")
   case " $roles " in *" server "*) cells="$cells our-client:$p" ;; esac
   case " $roles " in *" client "*) cells="$cells our-server:$p" ;; esac
 done
+[ -n "${GATE_INTEROP_CELLS:-}" ] && cells=" ${GATE_INTEROP_CELLS//,/ }"
 gate_log "interop lane: $GATE_MODE; cells:$cells; tests: $tests"
 
 cleanup() { "${SSH[@]}" "docker ps -q --filter name=ditchoom-gate-runner- | xargs -r docker rm -f >/dev/null 2>&1"; }
@@ -71,7 +75,7 @@ if [ "$build_host" != "$host" ]; then
   "${SSHB[@]}" 'docker save ditchoom-gate-interop:local ditchoom-gate-runner:current' | "${SSH[@]}" 'docker load' >/dev/null \
     || { gate_verdict error "streaming the endpoint and runner images failed"; exit 1; }
 fi
-env_remote="GATE_INTEROP_CPUS=${GATE_INTEROP_CPUS:-} GATE_INTEROP_CLEAN_IMAGES=${GATE_INTEROP_CLEAN_IMAGES:-0} GATE_INTEROP_MIN_FREE_GB=${GATE_INTEROP_MIN_FREE_GB:-10}"
+env_remote="GATE_INTEROP_CPUS=${GATE_INTEROP_CPUS:-} GATE_INTEROP_CLEAN_IMAGES=${GATE_INTEROP_CLEAN_IMAGES:-0} GATE_INTEROP_MIN_FREE_GB=${GATE_INTEROP_MIN_FREE_GB:-10} GATE_INTEROP_KEEP_LOGS=${GATE_INTEROP_KEEP_LOGS:-0}"
 "${SSH[@]}" "$env_remote nice -n 10 bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz $remote_out '$tests' $cells" \
   < "$here/remote/interop-run.sh" 2>&1 | sed 's/^/[interop] /'
 rc=${PIPESTATUS[0]}

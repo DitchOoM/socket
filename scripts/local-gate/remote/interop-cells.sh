@@ -80,6 +80,8 @@ for cell in $CELLS; do
       run_pair "$again" "$I/logs-retry" "$RESULTS/${DIRECTION}__${PEER}.retry" "${roles[@]}"
     fi
   fi
+  # GATE_INTEROP_KEEP_LOGS=1: the cell's whole log directory (and the retry's) is kept beside the results.
+  [ "${GATE_INTEROP_KEEP_LOGS:-0}" != 1 ] || cp -R "$I" "$RESULTS/logs__${DIRECTION}__${PEER}"
   python3 -I "$evidence" "$I/logs" "$DIRECTION" "$PEER" "$RESULTS/${DIRECTION}__${PEER}.evidence.json" "$I/logs-retry"
   if [ "$DIRECTION" = our-server ] && [ -z "$TESTS" ]; then
     export SERVER_PARAMS=streams=raised
