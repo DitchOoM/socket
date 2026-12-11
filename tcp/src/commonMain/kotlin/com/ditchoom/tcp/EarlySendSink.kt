@@ -70,6 +70,11 @@ internal open class EarlySendSink(
 
     private val failed = AtomicReference<Throwable?>(null)
 
+    /** Records that the link was ended on purpose, before the platform's own failure for it: the writers it fails see [cause], not the platform's. */
+    fun end(cause: Throwable) {
+        failed.compareAndSet(null, cause)
+    }
+
     /** What an earlier send failed with, if one did: the next read or write answers it. */
     fun failure(): Throwable? = failed.load()
 

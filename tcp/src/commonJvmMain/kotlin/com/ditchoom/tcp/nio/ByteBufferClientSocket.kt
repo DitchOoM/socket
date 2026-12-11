@@ -214,6 +214,20 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
         closeState.set(CloseState.Closed)
     }
 
+    /**
+     * Resets the connection now (see [ClientSocket.abort]): closed to callers at once, the reset itself a command the owning
+     * loop runs on its next turn. Nothing is staged for a read or a write; they pay nothing for this being here.
+     */
+    override fun abort() {
+        closeState.compareAndSet(CloseState.Open, CloseState.Closing)
+        scopedReads.close()
+        resetNow()
+        closeState.set(CloseState.Closed)
+    }
+
+    /** Ends the channel with a reset, whatever its owner is: the seat queues it for its loop. */
+    protected abstract fun resetNow()
+
     private companion object {
         /** The most bytes [writeAny] stages at once, so a large foreign buffer never holds a large pooled buffer. */
         const val WRITE_STAGING_CHUNK = 64 * 1024

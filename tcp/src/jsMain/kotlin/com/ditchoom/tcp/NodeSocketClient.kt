@@ -291,6 +291,22 @@ open class NodeSocket(
         cleanSocket(socket)
         packer?.close(SocketClosedException.General("Socket is closed"))
     }
+
+    /**
+     * Resets the connection: `resetAndDestroy()` (Node 18.3+) drops what is queued and sends an RST; an older Node can only
+     * destroy, which ends it as a close would. Reads and writes parked on the socket fail closed.
+     */
+    override fun abort() {
+        scopedReads.close()
+        val socket = netSocket ?: return
+        endIncoming(SocketClosedException.General("Socket closed during read"))
+        socket.removeAllListeners()
+        socket.on("error") { _ -> }
+        if (socket.asDynamic().resetAndDestroy != undefined) socket.asDynamic().resetAndDestroy() else socket.destroy()
+        socket.unref()
+        isClosed = true
+        packer?.close(SocketClosedException.General("Socket is closed"))
+    }
 }
 
 class NodeClientSocket internal constructor(

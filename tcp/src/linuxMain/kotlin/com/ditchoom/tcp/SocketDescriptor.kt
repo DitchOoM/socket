@@ -178,6 +178,12 @@ internal class SocketDescriptor(
         if (exit()) release()
     }
 
+    /** [close], after the descriptor was told to reset: the close the ring runs sends an RST and drops what is unsent. */
+    fun abort() {
+        withOpenNowOr(Unit) { fd -> setLingerReset(fd) }
+        close()
+    }
+
     private fun admit(): Int {
         if (!enter()) throw SocketClosedException.General("Socket is closed")
         val fd = descriptor.value

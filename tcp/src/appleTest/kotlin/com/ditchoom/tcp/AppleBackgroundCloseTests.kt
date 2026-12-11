@@ -133,6 +133,20 @@ class AppleBackgroundCloseTests {
         }
 
     @Test
+    fun anAbortEndsADrainThatIsRunning() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            val peer = NonDrainingPeer.start()
+            val client = connect(peer, Deadline.UntilClosed)
+            fillUntilParked(client)
+            val own = NwConnectionRelease.unreleased.value - 1
+            client.close()
+            assertTrue(!awaitUnreleased(own, 1.seconds), "the drain ended with the peer silent")
+            client.abort()
+            assertTrue(awaitUnreleased(own, 3.seconds), "the abort did not end the drain")
+            peer.close()
+        }
+
+    @Test
     fun everyByteWrittenBeforeCloseReachesADrainingPeer() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             val base = NwConnectionRelease.unreleased.value

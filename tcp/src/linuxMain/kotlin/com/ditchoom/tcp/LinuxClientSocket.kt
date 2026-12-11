@@ -829,6 +829,14 @@ class LinuxClientSocket internal constructor(
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }
 
+    /** Resets the connection (see [ClientSocket.abort]): the descriptor lingers zero, then closes as [close] does. */
+    override fun abort() {
+        scopedReads.close()
+        descriptor.abort()
+        closeRequested.complete(Unit)
+        if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
+    }
+
     /**
      * Test hook: user_data of the recv currently parked in io_uring, or 0 if no read is
      * in flight. Lets a deterministic test wait until a read is observably parked before

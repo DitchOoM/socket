@@ -93,6 +93,12 @@ open class FakeClientSocket internal constructor(
         link.close()
     }
 
+    /** What a reset does to a real socket here: the socket is closed and what waits on it ends, as [close] ends it. */
+    override fun abort() {
+        open = false
+        link.close()
+    }
+
     override suspend fun localPort(): Int = LOCAL_PORT
 
     override suspend fun remotePort(): Int = REMOTE_PORT

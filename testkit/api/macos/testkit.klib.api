@@ -2613,6 +2613,7 @@ open class com.ditchoom.testkit/FakeClientSocket : com.ditchoom.tcp/ClientSocket
     final fun sentText(): kotlin/String // com.ditchoom.testkit/FakeClientSocket.sentText|sentText(){}[0]
     final fun stallReads() // com.ditchoom.testkit/FakeClientSocket.stallReads|stallReads(){}[0]
     final fun stallSends(kotlin/Int = ...) // com.ditchoom.testkit/FakeClientSocket.stallSends|stallSends(kotlin.Int){}[0]
+    open fun abort() // com.ditchoom.testkit/FakeClientSocket.abort|abort(){}[0]
     open suspend fun close() // com.ditchoom.testkit/FakeClientSocket.close|close(){}[0]
     open suspend fun localPort(): kotlin/Int // com.ditchoom.testkit/FakeClientSocket.localPort|localPort(){}[0]
     open suspend fun remotePort(): kotlin/Int // com.ditchoom.testkit/FakeClientSocket.remotePort|remotePort(){}[0]

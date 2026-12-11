@@ -15,6 +15,7 @@ import com.ditchoom.transport.loop.InternalSocketLoopApi
 import com.ditchoom.transport.loop.SocketRef
 import java.io.IOException
 import java.net.SocketAddress
+import java.net.StandardSocketOptions
 import java.nio.ByteBuffer
 import java.nio.channels.SocketChannel
 
@@ -67,6 +68,16 @@ internal class NioSeatChannel(
         }
 
     override fun closeNow() = channel.blockingClose()
+
+    override fun abortNow() {
+        try {
+            // A close with a zero linger resets the connection instead of ending it.
+            channel.setOption(StandardSocketOptions.SO_LINGER, 0)
+        } catch (_: Exception) {
+            // Already closed: nothing left to reset.
+        }
+        channel.blockingClose()
+    }
 
     override fun failureOf(failure: Exception): Throwable =
         if (failure is IOException) wrapJvmException(failure) else SocketClosedException.General("Socket failed on its loop", failure)

@@ -332,6 +332,26 @@ open class NWSocketWrapper(
         drain(held.release, sending.sink, connection, config.tls == null, writePolicy.toDuration())
     }
 
+    /**
+     * Resets the connection now: `nw_connection_force_cancel` on the connection's queue, which drops what is unsent and ends
+     * a drain that [close] left running (it cancels through the same release). The writer fails what is parked on it.
+     */
+    override fun abort() {
+        scopedReads.close()
+        closedLocally = true
+        connectionReady = false
+        val closed = SocketClosedException.General("Socket is closed")
+        // Before the connection's own failure for the cancel: what is parked on a send fails as closed.
+        packerCell.value?.let {
+            it.sink.end(closed)
+            it.writer.close(closed)
+        }
+        when (val held = holding) {
+            is Holding.Connection -> held.release.abort()
+            Holding.Unset -> Unit
+        }
+    }
+
     companion object {
         @OptIn(InternalSocketApi::class)
         fun mapSocketException(
@@ -461,6 +481,19 @@ internal class NwConnectionRelease(
         unreleased.addAndGet(-1)
         val conn = connection ?: return
         nw_helper_cancel(conn)
+        nw_helper_force_cancel(conn)
+    }
+
+    private val aborted = AtomicInt(0)
+
+    /**
+     * Resets the connection: `nw_connection_force_cancel` alone, without the graceful cancel [cancel] asks for first, which
+     * would end it with a FIN. Works on a connection [cancel] already began to close, once.
+     */
+    fun abort() {
+        if (!aborted.compareAndSet(0, 1)) return
+        val conn = connection ?: return
+        if (cancelled.compareAndSet(0, 1)) unreleased.addAndGet(-1)
         nw_helper_force_cancel(conn)
     }
 

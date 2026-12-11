@@ -242,4 +242,11 @@ open class LinuxSocketWrapper : ClientSocket {
         closeInternal()
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }
+
+    /** Resets the connection (see [ClientSocket.abort]): the descriptor lingers zero, then closes as [close] does. */
+    override fun abort() {
+        scopedReads.close()
+        descriptor.abort()
+        if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
+    }
 }

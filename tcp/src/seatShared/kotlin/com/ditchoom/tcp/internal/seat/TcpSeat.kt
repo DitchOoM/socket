@@ -18,6 +18,7 @@ import com.ditchoom.transport.loop.SeatKey
 import com.ditchoom.transport.loop.resumeOffThisThread
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -52,7 +53,7 @@ private sealed interface Life {
 }
 
 /** What a seat task does on the loop. */
-private enum class Job { ArmRead, ArmWrite, ArmConnect, Gather, Detach }
+private enum class Job { ArmRead, ArmWrite, ArmConnect, Gather, Detach, Abort }
 
 /**
  * One non-blocking TCP socket seated on a [ChannelLoop]: reads ([reader]) and writes ([writer]) run on the caller's
@@ -82,6 +83,9 @@ internal class TcpSeat(
     private var interest = 0
     private var connecting: Connecting = Connecting.None
     private val life = AtomicReference<Life>(Life.Open)
+
+    /** 1 once an abort was asked for: read by no operation, only by the command it queued. */
+    private val aborts = AtomicInt(0)
 
     private val readDeadline = SeatReadDeadline(loop) { due, stall -> reader.expire(due, stall) }
 
@@ -124,6 +128,22 @@ internal class TcpSeat(
         reader.fail(cause)
         writer.close(cause)
         submit(Job.Detach)
+    }
+
+    /**
+     * Any thread, once: what [close] does, and the loop then resets the connection (dropping what is unsent) in place of a
+     * graceful close. The seat reads nothing and writes nothing more on the caller's account: only the command it queues.
+     */
+    fun abort(cause: Throwable = SocketClosedException.General("Socket is closed.")) {
+        if (!life.compareAndSet(Life.Open, Life.Closed(cause))) {
+            // A close already began and the channel may still be closing gracefully: the reset still goes out.
+            if (aborts.compareAndSet(0, 1)) submit(Job.Abort)
+            return
+        }
+        aborts.store(1)
+        reader.fail(cause)
+        writer.close(cause)
+        submit(Job.Abort)
     }
 
     override fun ready(ops: Int) {
@@ -213,6 +233,11 @@ internal class TcpSeat(
                 Job.Detach -> {
                     gathers.abandon(closedCause())
                     detach()
+                }
+                Job.Abort -> {
+                    gathers.abandon(closedCause())
+                    detach()
+                    channel.abortNow()
                 }
             }
         } catch (e: Exception) {

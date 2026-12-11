@@ -23,6 +23,9 @@ internal interface SeatChannel :
     /** Any thread: the socket is closed now, its input and output shut first. Never throws. */
     fun closeNow()
 
+    /** Loop thread: the connection is reset (what is unsent is dropped, the peer sees an RST) and the socket closed. Never throws. */
+    fun abortNow()
+
     /** What a caller sees of [failure] thrown while the seat used the socket (its own, or the loop's): never a raw OS exception. */
     fun failureOf(failure: Exception): Throwable
 }
