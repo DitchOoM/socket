@@ -37,7 +37,7 @@ class PartialBufferWriteTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
 
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val dataReady = Mutex(locked = true)
             var collected = ByteArray(0)
 
@@ -92,7 +92,7 @@ class PartialBufferWriteTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
 
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val dataReady = Mutex(locked = true)
             var collected = ByteArray(0)
 

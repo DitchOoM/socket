@@ -52,7 +52,7 @@ class ConnectShapeTests {
 
     /** An echo server for [block]: each connection answers what it reads, once. */
     private suspend fun withEcho(block: suspend (port: Int) -> Unit) {
-        val server = ServerSocket.bind(0).orReturn { fail("not bound: $it") }
+        val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
         try {
             kotlinx.coroutines.coroutineScope {
                 val serving = launch { server.serve { writeString(readString(deadline = 5.seconds)) } }
@@ -156,7 +156,7 @@ class ConnectShapeTests {
     fun aRefusedDialIsUnreachableRefused() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
-            val closedPort = ServerSocket.bind(0).orReturn { fail("not bound: $it") }.let { it.port.also { _ -> it.close() } }
+            val closedPort = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }.let { it.port.also { _ -> it.close() } }
             var ran = false
             val why = ClientSocket.connect(LOOPBACK, closedPort) { ran = true }.fold({ fail("connected") }, { it })
             assertFalse(ran, "the block runs only on a connection")
@@ -221,7 +221,7 @@ class ConnectShapeTests {
     fun theBoundBlockUnbindsWhenItReturns() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
-            val port = ServerSocket.bind(0) { port }.orReturn { fail("not bound: $it") }
+            val port = ServerSocket.bindLoopback(0) { port }.orReturn { fail("not bound: $it") }
             val why =
                 ClientSocket.connect(LOOPBACK, port).fold({
                     it.close()
@@ -234,7 +234,7 @@ class ConnectShapeTests {
     fun aPortInUseIsNotBound() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
-            val free = ServerSocket.bind(0).orReturn { fail("not bound: $it") }.let { it.port.also { _ -> it.close() } }
+            val free = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }.let { it.port.also { _ -> it.close() } }
             val first = ServerSocket.bind(free, host = LOOPBACK).orReturn { fail("not bound: $it") }
             try {
                 var ran = false
@@ -251,7 +251,7 @@ class ConnectShapeTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             ServerSocket
-                .bind(0) {
+                .bindLoopback(0) {
                     val serving =
                         launch {
                             serve {

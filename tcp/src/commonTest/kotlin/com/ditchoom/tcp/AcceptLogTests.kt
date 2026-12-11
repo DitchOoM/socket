@@ -24,9 +24,9 @@ class AcceptLogTests {
     fun aServerThatFailsOnAStrangerSaysItWasNotThisTestsClient() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val elsewhere = ServerSocket.allocate()
-            elsewhere.bind()
+            elsewhere.bindLoopback()
             val accepts = AcceptLog()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {

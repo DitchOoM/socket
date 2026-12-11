@@ -71,7 +71,7 @@ class ErrorHandlingTests {
     fun readTimeoutOnNoData() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
             val serverJob =
@@ -112,7 +112,7 @@ class ErrorHandlingTests {
     fun writeToClosedSocket() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
             val serverJob =
@@ -167,7 +167,7 @@ class ErrorHandlingTests {
     fun readFromClosedSocket() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
             val serverJob =
@@ -204,7 +204,7 @@ class ErrorHandlingTests {
     fun serverClosedWhileClientConnected() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
             var serverClientSocket: ClientSocket? = null
 
@@ -235,7 +235,7 @@ class ErrorHandlingTests {
     fun multipleCloseCalls() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
 
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -280,7 +280,7 @@ class ErrorHandlingTests {
     fun zeroLengthWrite() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val dataReceived = Mutex(locked = true)
             var receivedData = ""
 
@@ -322,13 +322,13 @@ class ErrorHandlingTests {
     fun serverBindToUsedPort() =
         runTestNoTimeSkipping {
             val server1 = ServerSocket.allocate()
-            server1.bind()
+            server1.bindLoopback()
             val port = server1.port()
 
             // Try to bind another server to the same port
             try {
                 val server2 = ServerSocket.allocate()
-                server2.bind(port = port)
+                server2.bindLoopback(port = port)
                 // If we get here, the OS allowed it (unlikely)
                 server2.close()
             } catch (e: SocketException) {

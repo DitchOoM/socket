@@ -471,7 +471,7 @@ class SocketTransportTests {
     /** A server on loopback whose every accepted client runs [handle] (with its number from 0) and is then closed. */
     private suspend fun CoroutineScope.serve(handle: suspend (ClientSocket, Int) -> Unit): ServerSocket {
         val server = ServerSocket.allocate()
-        val accepted = server.bind()
+        val accepted = server.bindLoopback()
         launch(Dispatchers.Default) {
             var index = 0
             accepted.collect { client ->

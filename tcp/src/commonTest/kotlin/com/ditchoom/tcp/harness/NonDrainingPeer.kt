@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
@@ -79,7 +80,7 @@ class NonDrainingPeer private constructor(
          */
         suspend fun start(config: TransportConfig = peerConfig()): NonDrainingPeer {
             val server = ServerSocket.allocate(config)
-            val flow = server.bind()
+            val flow = server.bindLoopback()
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             val accepted = CompletableDeferred<ClientSocket>()
             scope.launch {

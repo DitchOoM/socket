@@ -54,6 +54,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.net.InetAddress
 import java.security.KeyFactory
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
@@ -286,7 +287,13 @@ class AndroidMainThreadSafetyTests {
      * scaffolding, not the API under test, and built before the main thread is involved.
      */
     private class LoopbackTlsEchoServer : AutoCloseable {
-        private val socket = serverContext().serverSocketFactory.createServerSocket(0) as SSLServerSocket
+        // Loopback, where the clients dial: a wildcard listener can share its port with another process's 127.0.0.1-only one on macOS.
+        private val socket =
+            serverContext().serverSocketFactory.createServerSocket(
+                0,
+                50,
+                InetAddress.getByName("127.0.0.1"),
+            ) as SSLServerSocket
         val port: Int = socket.localPort
 
         init {

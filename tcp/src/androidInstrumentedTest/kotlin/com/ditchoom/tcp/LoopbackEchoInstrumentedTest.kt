@@ -27,7 +27,7 @@ class LoopbackEchoInstrumentedTest {
         runBlocking {
             withTimeout(10.seconds) {
                 val server = ServerSocket.allocate()
-                val acceptedClientFlow = server.bind()
+                val acceptedClientFlow = server.bindLoopback()
                 val serverDone = Mutex(locked = true)
                 val serverJob =
                     launch(Dispatchers.Default) {

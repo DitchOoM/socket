@@ -25,7 +25,7 @@ class LinuxAcceptDescriptorExhaustionTests {
     fun anAcceptWithNoDescriptorLeftEndsTheFlowWithTheProcessLimit() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val ended = CompletableDeferred<Throwable>()
             val firstAccepted = CompletableDeferred<Unit>()
             val collector =

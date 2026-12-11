@@ -27,7 +27,7 @@ class LinuxCancelledReadKeepsBytesTests {
     fun aClientReadCancelledAfterItsRecvCompletedLeavesTheBytesForTheNextRead() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val serverSide = CompletableDeferred<ClientSocket>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
             val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
@@ -48,7 +48,7 @@ class LinuxCancelledReadKeepsBytesTests {
     fun anAcceptedSocketReadCancelledAfterItsRecvCompletedLeavesTheBytesForTheNextRead() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val server = ServerSocket.allocate()
-            val accepted = server.bind()
+            val accepted = server.bindLoopback()
             val serverSide = CompletableDeferred<ClientSocket>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
             val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))

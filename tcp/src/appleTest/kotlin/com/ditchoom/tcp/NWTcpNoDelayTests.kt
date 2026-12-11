@@ -37,7 +37,7 @@ class NWTcpNoDelayTests {
             val rounds = 100
             val payloadSize = 1024
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
 
             val serverJob =
                 launch(Dispatchers.Default) {

@@ -47,7 +47,7 @@ class LinuxExceptionSubtypeTests {
     fun readAfterGracefulClose_isEndOfStream() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
             val serverJob =
@@ -83,7 +83,7 @@ class LinuxExceptionSubtypeTests {
     fun writeAfterPeerClose_isConnectionResetOrBrokenPipe() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
             val serverJob =

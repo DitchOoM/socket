@@ -70,7 +70,7 @@ class WrapNodeErrorTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
 
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
             val serverJob =
@@ -108,7 +108,7 @@ class WrapNodeErrorTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
 
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
             val serverJob =

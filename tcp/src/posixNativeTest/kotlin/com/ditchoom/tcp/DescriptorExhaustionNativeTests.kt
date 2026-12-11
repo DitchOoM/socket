@@ -32,7 +32,7 @@ class DescriptorExhaustionNativeTests {
             // A peer that needs no accept: a closed loopback port, so the test's own listener never competes for a
             // descriptor at the limit. Only the connect's socket needs one.
             val closed = ServerSocket.allocate()
-            closed.bind()
+            closed.bindLoopback()
             val port = closed.port()
             closed.close()
             // Warm: a first connect sets up what the platform opens once per process.

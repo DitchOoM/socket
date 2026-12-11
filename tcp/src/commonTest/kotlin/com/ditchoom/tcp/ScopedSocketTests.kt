@@ -38,7 +38,7 @@ class ScopedSocketTests {
         coroutineScope {
             val server = ServerSocket.allocate()
             val accepted = CompletableDeferred<ClientSocket>()
-            val flow = server.bind()
+            val flow = server.bindLoopback()
             val serving = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
             val client = ClientSocket.allocate()
             client.open(server.port(), LOOPBACK)

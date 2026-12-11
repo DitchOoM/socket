@@ -31,7 +31,7 @@ class LinuxCloseCancelTests {
     fun closeSubmitsCancelForParkedReadAndCompletesPromptly() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val acceptedClientFlow = server.bind()
+            val acceptedClientFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
             // Server accepts then sits idle (never sends), so the client read parks.

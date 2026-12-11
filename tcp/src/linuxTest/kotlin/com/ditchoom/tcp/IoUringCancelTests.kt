@@ -26,7 +26,7 @@ class IoUringCancelTests {
     fun cancelCompletesQuickly() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val acceptedClientFlow = server.bind()
+            val acceptedClientFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
             val serverJob =
@@ -78,7 +78,7 @@ class IoUringCancelTests {
         runTestNoTimeSkipping {
             repeat(5) { cycle ->
                 val server = ServerSocket.allocate()
-                val acceptedClientFlow = server.bind()
+                val acceptedClientFlow = server.bindLoopback()
                 val clientConnected = Mutex(locked = true)
 
                 val serverJob =

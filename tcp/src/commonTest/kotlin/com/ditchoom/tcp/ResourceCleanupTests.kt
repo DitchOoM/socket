@@ -53,7 +53,7 @@ class ResourceCleanupTests {
             // Windows mapping when that lands.
             if (isWindowsJvm()) return@runTestNoTimeSkipping
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
 
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -91,7 +91,7 @@ class ResourceCleanupTests {
             // under us". Tracked as issue #309.
             if (isWindowsJvm()) return@runTestNoTimeSkipping
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
 
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -136,7 +136,7 @@ class ResourceCleanupTests {
             val server = ServerSocket.allocate()
 
             try {
-                val flow = server.bind()
+                val flow = server.bindLoopback()
                 assertTrue(server.isListening(), "Server should be listening")
 
                 // Simulate an error scenario
@@ -161,7 +161,7 @@ class ResourceCleanupTests {
             // contract is exercised on Linux/macOS JVM + K/Native + JS.
             if (isWindowsJvm()) return@runTestNoTimeSkipping
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
 
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -192,7 +192,7 @@ class ResourceCleanupTests {
     fun coroutineCancellationCleansUpSocket() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val serverAccepted = CompletableDeferred<ClientSocket>()
 
             val serverJob =
@@ -243,7 +243,7 @@ class ResourceCleanupTests {
     fun serverFlowCancellation() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val firstClientHandled = CompletableDeferred<Unit>()
 
             val serverJob =
@@ -281,7 +281,7 @@ class ResourceCleanupTests {
     fun timeoutDoesNotLeakResources() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
 
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -319,7 +319,7 @@ class ResourceCleanupTests {
     fun writeAfterCloseThrows() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
 
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -355,7 +355,7 @@ class ResourceCleanupTests {
     fun serverAcceptsContinuesAfterClientError() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             // One signal per accepted client, in accept order. Client N+1 is opened only after client
             // N's signal, so index N is client N — and "the second client was handled *after* the
             // first one errored" holds by construction rather than by a delay being long enough.

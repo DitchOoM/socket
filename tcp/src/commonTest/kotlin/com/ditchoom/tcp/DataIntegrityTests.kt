@@ -38,7 +38,7 @@ class DataIntegrityTests {
     fun binaryDataTransfer() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val dataReceived = Mutex(locked = true)
 
             // Generate binary data with all byte values
@@ -94,7 +94,7 @@ class DataIntegrityTests {
 
     private suspend fun testLargeDataTransfer(size: Int) {
         val server = ServerSocket.allocate()
-        val serverFlow = server.bind()
+        val serverFlow = server.bindLoopback()
         val transferComplete = Mutex(locked = true)
 
         // Generate random data for this test
@@ -169,7 +169,7 @@ class DataIntegrityTests {
     fun bidirectionalDataTransfer() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val testComplete = Mutex(locked = true)
 
             val clientToServerData = "Hello from client! " + "X".repeat(1000)
@@ -216,7 +216,7 @@ class DataIntegrityTests {
     fun multipleSmallWrites() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val dataReceived = Mutex(locked = true)
 
             val messageCount = 100
@@ -294,7 +294,7 @@ class DataIntegrityTests {
         readDeadline: Duration,
     ) {
         val server = ServerSocket.allocate()
-        val serverFlow = server.bind()
+        val serverFlow = server.bindLoopback()
         val clientConnected = Mutex(locked = true)
 
         val serverJob =
@@ -369,7 +369,7 @@ class DataIntegrityTests {
     fun nullBytesInData() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
-            val serverFlow = server.bind()
+            val serverFlow = server.bindLoopback()
             val dataReceived = Mutex(locked = true)
 
             // Data with embedded null bytes
