@@ -1217,7 +1217,7 @@ jobs:
             :http-ksp:test :http-ksp:ktlintCheck \
             :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:linuxX64Test :http2:ktlintCheck :http2:verifyNoCoroutines \
             :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck \
-            -PquicEchoAllArches=true \
+            -PquicEchoAllArches=true -PjfrEvidence \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           RC=${PIPESTATUS[0]}
           kill "$WD" 2>/dev/null || true
@@ -1423,6 +1423,15 @@ jobs:
             quic/libs/quiche/linux-x64/lib/libquiche_jni.so
           retention-days: 7
           if-no-files-found: ignore
+
+      # Performance evidence for later analysis (TESTING_STRATEGY.md, "CI performance evidence"): the JFR files
+      # the test JVMs wrote and the per-operation numbers the tests measured. Whatever the outcome.
+      - name: Perf evidence
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: ./.github/actions/perf-evidence
+        with:
+          lane: linux
 
       # Last step, after the artifact uploads, so the summary can link what they stored.
       - name: Test summary
@@ -1742,10 +1751,10 @@ jobs:
             ulimit -c unlimited
             sudo mkdir -p /tmp/cores && sudo chmod 1777 /tmp/cores
             echo '/tmp/cores/core.%e.%p' | sudo tee /proc/sys/kernel/core_pattern >/dev/null
-            .github/scripts/gradle-retry.sh :quic:jvmTest ${{ matrix.leg.args }} -PlinuxTargets=false \
+            .github/scripts/gradle-retry.sh :quic:jvmTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
               --continue --no-daemon --no-configuration-cache ${{ inputs.gradle-args }}
           else
-            .github/scripts/gradle-retry.sh :quic:jvmTest ${{ matrix.leg.args }} -PlinuxTargets=false \
+            .github/scripts/gradle-retry.sh :quic:jvmTest ${{ matrix.leg.args }} -PlinuxTargets=false -PjfrEvidence \
               --continue --no-configuration-cache ${{ inputs.gradle-args }}
           fi
 
@@ -1951,6 +1960,15 @@ jobs:
           path: quic/build/perf-gates/
           retention-days: 30
           if-no-files-found: ignore
+
+      # Performance evidence for later analysis (TESTING_STRATEGY.md, "CI performance evidence"): the JFR files
+      # the test JVMs wrote and the per-operation numbers the tests measured. Whatever the outcome.
+      - name: Perf evidence
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: ./.github/actions/perf-evidence
+        with:
+          lane: linux-quiche-jvm-${{ strategy.job-index }}
 
       # Last step, after the artifact uploads, so the summary can link what they stored.
       - name: Test summary

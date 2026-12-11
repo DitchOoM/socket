@@ -1310,6 +1310,39 @@ if (jvmLogs) {
     }
 }
 
+// Evidence for later performance analysis, opt-in with `-PjfrEvidence` (CI's JVM test lanes pass it; local runs do not):
+// every test JVM records with Java Flight Recorder's DEFAULT profile (settings=default, not profile: low overhead) and
+// writes one file per fork, build/jvm-logs/jfr-<task>-<pid>.jfr, when it exits. Open with `jfr print --events
+// jdk.ExecutionSample <file>` or JDK Mission Control (TESTING_STRATEGY.md, "CI performance evidence").
+// Left out, on purpose: lincheckTest (Lincheck fails open under another JVM agent), every allocation gate task, any
+// task named *Allocation* (coreAllocationTest, jvmAllocationC1Test, http3AllocationTest: they assert exact bytes in a JVM that must stay as production runs it),
+// timingSensitiveTest (its timings are the assertion) and jvmSimTest (seeded runs, not a lane's evidence).
+// maxsize bounds the repository kept in memory-mapped chunks, so one long-lived fork cannot write an unbounded file.
+val jfrEvidence = providers.gradleProperty("jfrEvidence").isPresent
+val jfrEvidenceExcluded = setOf("lincheckTest", "timingSensitiveTest", "jvmSimTest")
+if (jfrEvidence) {
+    allprojects {
+        tasks.withType<Test>().configureEach {
+            if (name in jfrEvidenceExcluded || name.contains("Allocation")) return@configureEach
+            val logs = layout.buildDirectory.dir("jvm-logs")
+            val worker = this
+            val task = name
+            doFirst { logs.get().asFile.mkdirs() }
+            jvmArgumentProviders.add(
+                CommandLineArgumentProvider {
+                    val dir =
+                        worker.workingDir
+                            .toPath()
+                            .relativize(logs.get().asFile.toPath())
+                            .toString()
+                            .replace('\\', '/')
+                    listOf("-XX:StartFlightRecording=filename=$dir/jfr-$task-%p.jfr,settings=default,dumponexit=true,maxsize=64m")
+                },
+            )
+        }
+    }
+}
+
 // CI's Windows test lanes start every test JVM with the native abort() reporter agent (.ci/native-abort-agent, built by
 // .github/scripts/native-abort-agent.sh): `-PtestJvmAgent=<jar>`. A report goes to stderr and the worker's
 // build/jvm-logs, which the lanes upload. Unset, nothing changes.

@@ -5,6 +5,7 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.io.PendingWrite
 import com.ditchoom.transport.loop.ChannelLoop
 import kotlinx.coroutines.CoroutineStart
@@ -78,6 +79,14 @@ class SeatAllocationTest {
         peer.close()
         listener.close()
         drain.join(10_000)
+        PerfEvidence.record(
+            SeatAllocationTest::class.java,
+            "inlineWrites",
+            "bytes per round of $WRITES_PER_ROUND inline writes",
+            perRound.min(),
+            "bytes",
+            gate = 0L,
+        )
         assertEquals(0L, perRound.min(), "bytes per round of $WRITES_PER_ROUND inline writes: $perRound")
         assertEquals((WARM_UP + ROUNDS) * WRITES_PER_ROUND, write.done)
     }

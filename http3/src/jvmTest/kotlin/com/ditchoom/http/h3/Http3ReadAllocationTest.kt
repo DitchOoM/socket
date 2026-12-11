@@ -18,6 +18,7 @@ import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.StreamReceive
+import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
 import com.ditchoom.transport.Deadline
@@ -51,6 +52,14 @@ class Http3ReadAllocationTest {
                 }.min()
             }
         println("[http3 read allocation] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))
+        PerfEvidence.record(
+            Http3ReadAllocationTest::class.java,
+            "dataChunkRead",
+            "bytes per DATA chunk read",
+            perChunk,
+            "bytes",
+            MAX_BYTES_PER_CHUNK,
+        )
         assertTrue(perChunk < MAX_BYTES_PER_CHUNK, "reading a DATA chunk allocated %.1f bytes".format(perChunk))
     }
 

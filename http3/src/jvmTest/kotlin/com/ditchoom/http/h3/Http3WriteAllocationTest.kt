@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
 import java.lang.management.ManagementFactory
@@ -42,6 +43,14 @@ class Http3WriteAllocationTest {
                 }.min()
             }
         println("[http3 send allocation, $through] %.1f bytes per %d-byte DATA chunk".format(perChunk, PAYLOAD))
+        PerfEvidence.record(
+            Http3WriteAllocationTest::class.java,
+            "bodyChunkSend",
+            "bytes per DATA chunk sent, $through",
+            perChunk,
+            "bytes",
+            maxBytes,
+        )
         assertTrue(send.taken > 0, "the stream took no bytes: the test proves nothing")
         assertTrue(perChunk < maxBytes, "sending a DATA chunk allocated %.1f bytes".format(perChunk))
     }
