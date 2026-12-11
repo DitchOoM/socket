@@ -1,0 +1,2 @@
+# type	old	new
+type	QuicEndpoint	QuicCandidate
