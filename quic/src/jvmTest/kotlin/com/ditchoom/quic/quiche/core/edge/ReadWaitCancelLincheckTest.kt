@@ -9,6 +9,7 @@ import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Param
 import org.jetbrains.lincheck.datastructures.Validate
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
@@ -23,11 +24,16 @@ import kotlin.test.assertFailsWith
  */
 @Param(name = "count", gen = IntGen::class, conf = "1:4")
 abstract class ReadWaitCancelModel(
-    private val cancelsWithoutTheHold: Boolean,
+    private val control: Control,
 ) {
+    /** What the model is made to get wrong, to show it sees it; [None] is the real code. */
+    enum class Control { None, CancelsWithoutTheHold, DropsBytesLentToACancelledCaller }
+
     private val hold = HoldModel()
     private val parked = ArrayList<HoldModel.ParkedRead>()
     private val latest = AtomicReference<HoldModel.ParkedRead?>(null)
+    private val jobCancelled = AtomicInt(0)
+    private val filled = AtomicInt(0)
 
     @Operation(nonParallelGroup = "reader")
     fun parks(
@@ -42,10 +48,23 @@ abstract class ReadWaitCancelModel(
     @Operation(nonParallelGroup = "reader")
     fun blockReturns() = hold.blockReturns(4)
 
+    /** The caller that was lent bytes takes them: its block runs, or its job was cancelled and it throws without running it. */
+    @Operation(nonParallelGroup = "reader")
+    fun callerTakes() {
+        when {
+            jobCancelled.load() == 0 -> hold.blockReturns(4)
+            control == Control.DropsBytesLentToACancelledCaller -> hold.dropsTheLentBytes()
+            else -> hold.cancelledAfterLend()
+        }
+    }
+
     @Operation(nonParallelGroup = "loop")
     fun holds(
         @Param(name = "count") count: Int,
-    ) = hold.holds(count)
+    ) {
+        // The bytes are counted from the first fill: a second one would start the count again.
+        if (filled.compareAndSet(0, 1)) hold.holds(count)
+    }
 
     @Operation(nonParallelGroup = "loop")
     fun answers() {
@@ -58,7 +77,8 @@ abstract class ReadWaitCancelModel(
     @Operation(nonParallelGroup = "canceller")
     fun cancels() {
         val read = latest.load() ?: return
-        if (cancelsWithoutTheHold) read.waiting.answered(ReadNext.Cancelled) else hold.cancelledAt(read.waiting.epoch)
+        jobCancelled.store(1)
+        if (control == Control.CancelsWithoutTheHold) read.waiting.answered(ReadNext.Cancelled) else hold.cancelledAt(read.waiting.epoch)
     }
 
     @Validate
@@ -70,6 +90,11 @@ abstract class ReadWaitCancelModel(
             check(read.caller.let.load() == resumed) { "the watch was let go ${read.caller.let.load()} times for $resumed resumes" }
             check(read.caller.cancelled.load() <= 1) { "a read was resumed cancelled more than once" }
         }
+        // Every lent byte is consumed by exactly one block or is still the stream's: none twice, none lost, none left with a caller that threw.
+        check(!hold.sawAByteTwice()) { "a byte was seen by two blocks" }
+        check(!hold.lost()) { "a byte was lost" }
+        val lent = hold.now().let { it is ReadHold.Lent || it is ReadHold.LentLast || it is ReadHold.EndedLent }
+        check(!lent || hold.blockOut()) { "bytes lent to a caller that threw were never given back" }
     }
 
     protected fun options(): ModelCheckingOptions =
@@ -78,7 +103,10 @@ abstract class ReadWaitCancelModel(
             .addCustomScenario {
                 initial { actor(ReadWaitCancelModel::holds, 3) }
                 parallel {
-                    thread { actor(ReadWaitCancelModel::parks, 2) }
+                    thread {
+                        actor(ReadWaitCancelModel::parks, 2)
+                        actor(ReadWaitCancelModel::callerTakes)
+                    }
                     thread { actor(ReadWaitCancelModel::answers) }
                     thread { actor(ReadWaitCancelModel::cancels) }
                 }
@@ -87,7 +115,7 @@ abstract class ReadWaitCancelModel(
                 parallel {
                     thread {
                         actor(ReadWaitCancelModel::parks, 2)
-                        actor(ReadWaitCancelModel::blockReturns)
+                        actor(ReadWaitCancelModel::callerTakes)
                         actor(ReadWaitCancelModel::parks, 2)
                     }
                     thread {
@@ -112,6 +140,8 @@ class ReadWaitCancelSpec {
 
     fun blockReturns() = Unit
 
+    fun callerTakes() = Unit
+
     fun holds(count: Int) = Unit
 
     fun answers() = Unit
@@ -122,7 +152,7 @@ class ReadWaitCancelSpec {
 }
 
 @Param(name = "count", gen = IntGen::class, conf = "1:4")
-class ReadWaitCancelLincheckTest : ReadWaitCancelModel(cancelsWithoutTheHold = false) {
+class ReadWaitCancelLincheckTest : ReadWaitCancelModel(Control.None) {
     @Test
     fun aParkedReadsCallerIsResumedOnceWhicheverOfTheAnswerAndTheCancellationComesFirst() {
         options().check(this::class)
@@ -131,9 +161,18 @@ class ReadWaitCancelLincheckTest : ReadWaitCancelModel(cancelsWithoutTheHold = f
 
 /** The control: a cancellation that resumes without winning the read off the hold resumes it twice when an answer came first. The model must catch it. */
 @Param(name = "count", gen = IntGen::class, conf = "1:4")
-class ReadWaitCancelWithoutTheHoldLincheckTest : ReadWaitCancelModel(cancelsWithoutTheHold = true) {
+class ReadWaitCancelWithoutTheHoldLincheckTest : ReadWaitCancelModel(Control.CancelsWithoutTheHold) {
     @Test
     fun theModelCatchesACancellationThatDoesNotTakeTheReadOffTheHold() {
+        assertFailsWith<LincheckAssertionError> { options().check(this::class) }
+    }
+}
+
+/** The control: a cancelled caller that drops the bytes it was lent leaves the hold lent to a block that never runs. The model must catch it. */
+@Param(name = "count", gen = IntGen::class, conf = "1:4")
+class ReadWaitCancelDropsLentBytesLincheckTest : ReadWaitCancelModel(Control.DropsBytesLentToACancelledCaller) {
+    @Test
+    fun theModelCatchesACancelledCallerThatDoesNotGiveBackTheBytesItWasLent() {
         assertFailsWith<LincheckAssertionError> { options().check(this::class) }
     }
 }

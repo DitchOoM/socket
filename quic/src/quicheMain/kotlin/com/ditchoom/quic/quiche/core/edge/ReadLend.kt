@@ -89,11 +89,22 @@ internal class ReadLend(
         return COROUTINE_SUSPENDED
     }
 
-    /** The caller of the read took [next]: the stage is recorded, from the caller's own thread. */
+    /**
+     * The caller of the read took [next], from its own thread, and the stage is recorded. A caller whose job was cancelled
+     * as [next] landed throws instead, as a cancellable wait does: [cancelledAfter] gives back what [next] carried.
+     */
     fun took(next: ReadNext): ReadNext {
         val read = parkedAs.exchange(ReadHold.Idle)
-        if (read is ReadHold.Waiting) connection.ops.took(read.mark, stream.id, next)
-        return next
+        if (read !is ReadHold.Waiting) return next
+        val taken =
+            if (read.caller.context.isActive) {
+                next
+            } else {
+                cancelledAfter(next)
+                ReadNext.Cancelled
+            }
+        connection.ops.took(read.mark, stream.id, taken)
+        return taken
     }
 
     /**

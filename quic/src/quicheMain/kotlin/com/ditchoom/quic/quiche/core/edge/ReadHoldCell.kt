@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.Queue
 import com.ditchoom.quic.quiche.core.stream.Retry
@@ -76,6 +77,20 @@ internal abstract class ReadHoldCell {
         if (now !is ReadHold.Waiting || now.epoch != epoch || !hold.compareAndSet(now, ReadHold.Idle)) return
         toLoop()
         now.answered(ReadNext.Cancelled)
+    }
+
+    /**
+     * The job of a read's caller was cancelled while [next] was on its way to it: the caller throws and its block never
+     * runs, so bytes lent to it stay in the buffer for the next read, first and in order, and a held buffer is freed.
+     */
+    fun cancelledAfter(next: ReadNext) {
+        when (next) {
+            is ReadNext.Lent -> returned()
+            is ReadNext.Held -> next.bytes.freeIfNeeded()
+            is ReadNext.Ended, is ReadNext.Unmet, is ReadNext.DeadlinePassed, is ReadNext.Closed, is ReadNext.Busy,
+            is ReadNext.Refused, is ReadNext.Cancelled,
+            -> Unit
+        }
     }
 
     /** The read's block returned, or its caller never ran it: the buffer is the loop's again, or goes back. */

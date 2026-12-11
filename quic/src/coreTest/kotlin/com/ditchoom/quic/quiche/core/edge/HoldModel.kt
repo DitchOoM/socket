@@ -105,6 +105,28 @@ internal class HoldModel(
         returned()
     }
 
+    /** How many bytes blocks took. */
+    fun seenCount(): Int = seen.load()
+
+    /** How many bytes the stream still keeps. */
+    fun kept(): Int = keptCount()
+
+    /** A block has the bytes the loop lent and has not returned. */
+    fun blockOut(): Boolean = blockHas.load() == 1
+
+    /** The caller of the read the loop lent bytes to was cancelled before its block ran: the block never runs, the bytes stay. */
+    fun cancelledAfterLend() {
+        if (blockHas.compareAndSet(1, 0)) cancelledAfter(LENT)
+    }
+
+    /** The control: the same caller drops the bytes it was lent, as a cancellation that forgot to give them back would. */
+    fun dropsTheLentBytes() {
+        blockHas.compareAndSet(1, 0)
+    }
+
+    /** Bytes the loop lent were seen more than once. */
+    fun sawAByteTwice(): Boolean = seenTwice.load() > 0
+
     /** How often the loop was handed the buffer, and how often the stream was settled from the thread the read was made on. */
     val handedToLoop = AtomicInt(0)
     val settled = AtomicInt(0)

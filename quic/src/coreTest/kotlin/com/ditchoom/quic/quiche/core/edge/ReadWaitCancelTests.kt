@@ -52,6 +52,29 @@ class ReadWaitCancelTests {
     }
 
     @Test
+    fun aCallerCancelledAfterTheLendThrowsWithoutItsBlockAndTheNextReadGetsTheSameBytesFirst() {
+        val hold = HoldModel()
+        val read = parked(hold)
+        assertSame(Landed.First, hold.answersWaiting())
+        assertEquals(1, read.caller.resumed.load())
+        // The job is cancelled after the answer landed: nothing the watch does reaches the read, the caller's take does.
+        hold.cancelledAt(read.waiting.epoch)
+        assertSame(ReadHold.Lent, hold.now())
+        hold.cancelledAfterLend()
+        assertSame(ReadHold.Idle, hold.now(), "the bytes lent to the cancelled caller were not given back")
+        assertEquals(false, hold.blockOut())
+        assertEquals(0, hold.seenCount(), "the cancelled caller's block ran")
+        assertEquals(4, hold.kept(), "the bytes lent to the cancelled caller are not all still the stream's")
+        val next = hold.parks(4)
+        assertEquals(true, next.published)
+        assertSame(Landed.First, hold.answersWaiting())
+        hold.blockReturns(4)
+        assertEquals(4, hold.seenCount(), "the next read did not get the bytes the cancelled one was lent")
+        assertEquals(false, hold.sawAByteTwice())
+        assertEquals(false, hold.lost())
+    }
+
+    @Test
     fun aCancellationOfAnEarlierReadNeverTouchesTheNextOne() {
         val hold = HoldModel()
         val first = parked(hold)
