@@ -18,6 +18,16 @@ jvmRuntimeElements com.ditchoom:buffer-codec
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements outcome
 jvmRuntimeElements sans-io
+linuxArm64ApiElements com.ditchoom:buffer
+linuxArm64ApiElements com.ditchoom:buffer-codec
+linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxArm64ApiElements outcome
+linuxArm64ApiElements sans-io
+linuxX64ApiElements com.ditchoom:buffer
+linuxX64ApiElements com.ditchoom:buffer-codec
+linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxX64ApiElements outcome
+linuxX64ApiElements sans-io
 macosArm64ApiElements com.ditchoom:buffer
 macosArm64ApiElements com.ditchoom:buffer-codec
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core

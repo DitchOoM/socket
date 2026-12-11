@@ -4,7 +4,9 @@ iosSimulatorArm64ApiElements io
 iosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements io
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxArm64ApiElements io
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxX64ApiElements io
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements io
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core

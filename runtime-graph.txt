@@ -34,6 +34,8 @@ jvmRuntimeElements sans-io
 linuxArm64ApiElements com.ditchoom.boringssl:boringssl-canonical
 linuxArm64ApiElements com.ditchoom:buffer
 linuxArm64ApiElements com.ditchoom:buffer-codec
+linuxArm64ApiElements com.ditchoom:buffer-text
+linuxArm64ApiElements io
 linuxArm64ApiElements network-monitor
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxArm64ApiElements outcome
@@ -41,6 +43,8 @@ linuxArm64ApiElements sans-io
 linuxX64ApiElements com.ditchoom.boringssl:boringssl-canonical
 linuxX64ApiElements com.ditchoom:buffer
 linuxX64ApiElements com.ditchoom:buffer-codec
+linuxX64ApiElements com.ditchoom:buffer-text
+linuxX64ApiElements io
 linuxX64ApiElements network-monitor
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxX64ApiElements outcome
