@@ -21,7 +21,6 @@ import com.ditchoom.trace.EndedLoop
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.KeepStart
 import com.ditchoom.trace.KeptRecord
-import com.ditchoom.trace.TraceEvent
 import com.ditchoom.transport.loop.LoopPort
 import com.ditchoom.transport.loop.Nanos
 import com.ditchoom.transport.loop.NextDue
@@ -30,6 +29,7 @@ import com.ditchoom.transport.loop.ReadyTokens
 import com.ditchoom.transport.loop.SocketRef
 import com.ditchoom.transport.loop.WakeCause
 import com.ditchoom.transport.loop.WriteInterest
+import com.ditchoom.transport.trace.TraceEvent
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -168,7 +168,7 @@ class RebindFeedTests {
             }
 
         fun marks(): List<String> {
-            val recorded = ArrayList<com.ditchoom.trace.TraceEvent>()
+            val recorded = ArrayList<com.ditchoom.transport.trace.TraceEvent>()
             rig.conn.submit(
                 object : ConnWork() {
                     override fun run(inside: Inside) = inside.dump { recorded += it }
@@ -177,7 +177,7 @@ class RebindFeedTests {
                 },
             )
             rig.pass(now)
-            return recorded.filterIsInstance<com.ditchoom.trace.TraceEvent.PathState>().map { it.phase }
+            return recorded.filterIsInstance<com.ditchoom.transport.trace.TraceEvent.PathState>().map { it.phase }
         }
     }
 

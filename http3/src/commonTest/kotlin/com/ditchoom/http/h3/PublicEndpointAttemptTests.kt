@@ -7,7 +7,7 @@ import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trust.PeerCertificateChain
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceEvent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

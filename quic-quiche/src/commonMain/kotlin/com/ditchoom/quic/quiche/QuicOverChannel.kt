@@ -3,8 +3,8 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DEFAULT_CONNECT_TIMEOUT
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
@@ -28,7 +28,7 @@ import kotlin.time.Duration
 suspend fun QuicConnection.Companion.connect(
     engine: Quiche,
     channel: AddressedDatagramChannel,
-    peer: QuicEndpoint,
+    peer: QuicCandidate,
     serverName: String,
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,

@@ -6,8 +6,8 @@ import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.sendAt
 import com.ditchoom.quic.quiche.core.path.AtLimit
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
 import kotlin.time.Duration
 
 /** The trace's [TraceEvent.Error.type] for a [PacingClockMismatch]: its qualified name. */

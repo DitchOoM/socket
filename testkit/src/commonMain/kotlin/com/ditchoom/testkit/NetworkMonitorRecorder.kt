@@ -10,8 +10,8 @@ import com.ditchoom.network.ObservationSequence
 import com.ditchoom.network.ReachResolution
 import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.network.permits
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel

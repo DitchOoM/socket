@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicHandshakeReached
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicPeer
@@ -66,7 +66,7 @@ class CoreConnectDeadlineTests {
             assertTrue(took < TIMEOUT + SLACK, "the connect ended within its $TIMEOUT: it took $took")
         }
 
-    private fun peerAt(port: Int) = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
+    private fun peerAt(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

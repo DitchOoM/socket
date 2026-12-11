@@ -9,9 +9,9 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trySend
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.skip.SkipReason
-import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException

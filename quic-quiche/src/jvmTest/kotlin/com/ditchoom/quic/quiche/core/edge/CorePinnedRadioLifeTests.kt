@@ -16,11 +16,11 @@ import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.PinnedRadioRefusal
 import com.ditchoom.quic.PinnedRadioUnavailable
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
@@ -114,8 +114,8 @@ class CorePinnedRadioLifeTests {
                 val peer =
                     QuicPeer.Candidates(
                         listOf(
-                            QuicEndpoint(ResolvedAddress("127.0.0.2", IpFamily.V4), server.port),
-                            QuicEndpoint(ResolvedAddress(RIG_LOOPBACK, IpFamily.V4), server.port),
+                            QuicCandidate(ResolvedAddress("127.0.0.2", IpFamily.V4), server.port),
+                            QuicCandidate(ResolvedAddress(RIG_LOOPBACK, IpFamily.V4), server.port),
                         ),
                         "localhost",
                     )

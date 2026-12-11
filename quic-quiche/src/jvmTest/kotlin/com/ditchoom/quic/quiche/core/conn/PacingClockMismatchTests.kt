@@ -17,10 +17,10 @@ import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.trace.TraceCapture
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.loop.Nanos
 import com.ditchoom.transport.loop.NextDue
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

@@ -1,9 +1,9 @@
-package com.ditchoom.trace
+package com.ditchoom.transport.trace
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkState
-import com.ditchoom.trace.osnet.OsNetworkFacts
+import com.ditchoom.transport.trace.osnet.OsNetworkFacts
 import kotlin.time.Duration
 import com.ditchoom.transport.Liveness as TransportLiveness
 

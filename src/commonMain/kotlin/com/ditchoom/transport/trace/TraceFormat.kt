@@ -1,4 +1,4 @@
-package com.ditchoom.trace
+package com.ditchoom.transport.trace
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.network.BlockReason
@@ -9,7 +9,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
-import com.ditchoom.trace.osnet.decodeOsNetworkFacts
+import com.ditchoom.transport.trace.osnet.decodeOsNetworkFacts
 import kotlin.time.Duration.Companion.nanoseconds
 import com.ditchoom.transport.Liveness as TransportLiveness
 

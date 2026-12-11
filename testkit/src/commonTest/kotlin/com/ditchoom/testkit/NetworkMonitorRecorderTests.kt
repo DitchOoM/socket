@@ -17,8 +17,8 @@ import com.ditchoom.network.ObservationSequence
 import com.ditchoom.network.ReachResolution
 import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.network.networkMonitorScript
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow

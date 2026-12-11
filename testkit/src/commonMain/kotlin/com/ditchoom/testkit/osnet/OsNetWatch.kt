@@ -6,11 +6,11 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
 import com.ditchoom.testkit.echo.DeviceSignals
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
-import com.ditchoom.trace.osnet.CellularSignal
-import com.ditchoom.trace.osnet.OsNetworkFacts
-import com.ditchoom.trace.osnet.OsNetworkSource
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
+import com.ditchoom.transport.trace.osnet.CellularSignal
+import com.ditchoom.transport.trace.osnet.OsNetworkFacts
+import com.ditchoom.transport.trace.osnet.OsNetworkSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.time.Duration
 

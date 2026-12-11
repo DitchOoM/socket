@@ -12,7 +12,7 @@ import com.ditchoom.trace.OpenedSocket
 import com.ditchoom.trace.SocketDropsRead
 import com.ditchoom.trace.SocketRead
 import com.ditchoom.trace.StartedLoop
-import com.ditchoom.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceEvent
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions

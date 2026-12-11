@@ -16,7 +16,7 @@ import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicReference

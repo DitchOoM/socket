@@ -4,7 +4,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.quic.QuicEndpoint
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.describe
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NetworkAccess
@@ -37,7 +37,7 @@ internal fun pinnedTo(radio: NetworkKind.Radio): ConnectedUdpOpener {
  * so it decides the [ConnectionFailureReason]: no route and a user's denial are not a refusal.
  */
 internal fun connectFailure(
-    endpoint: QuicEndpoint,
+    endpoint: QuicCandidate,
     refusal: UdpConnectException,
 ): SocketConnectionException =
     when (val error = refusal.error) {

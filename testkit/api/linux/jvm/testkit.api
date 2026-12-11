@@ -32,8 +32,8 @@ public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/transport/Clie
 
 public final class com/ditchoom/testkit/NetworkMonitorRecorder {
 	public static final field Companion Lcom/ditchoom/testkit/NetworkMonitorRecorder$Companion;
-	public fun <init> (Lcom/ditchoom/trace/TraceSink;Lkotlin/jvm/functions/Function0;)V
-	public synthetic fun <init> (Lcom/ditchoom/trace/TraceSink;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/transport/trace/TraceSink;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/trace/TraceSink;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun capability (Lcom/ditchoom/network/MonitorCapability;)V
 	public final fun observe (Lcom/ditchoom/network/NetworkMonitor;Lkotlinx/coroutines/CoroutineScope;)Lkotlinx/coroutines/Job;
 	public final fun state (Lcom/ditchoom/network/NetworkState;)V
@@ -1646,24 +1646,24 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/transport
 }
 
 public final class com/ditchoom/testkit/osnet/OsNetWatch {
-	public fun <init> (Lcom/ditchoom/trace/osnet/OsNetworkSource;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/trace/TraceSink;Lcom/ditchoom/testkit/echo/DeviceSignals;)V
-	public synthetic fun <init> (Lcom/ditchoom/trace/osnet/OsNetworkSource;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/trace/TraceSink;Lcom/ditchoom/testkit/echo/DeviceSignals;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/transport/trace/osnet/OsNetworkSource;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/transport/trace/TraceSink;Lcom/ditchoom/testkit/echo/DeviceSignals;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/trace/osnet/OsNetworkSource;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/transport/trace/TraceSink;Lcom/ditchoom/testkit/echo/DeviceSignals;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun declare (Lcom/ditchoom/network/MonitorCapability;)V
 	public final fun follow (Lcom/ditchoom/network/NetworkMonitor;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun sample (Lcom/ditchoom/network/NetworkState;)V
-	public final fun seed (Lcom/ditchoom/trace/TraceSink;)V
+	public final fun seed (Lcom/ditchoom/transport/trace/TraceSink;)V
 }
 
 public final class com/ditchoom/testkit/osnet/OsNetworkFixtures {
 	public static final field INSTANCE Lcom/ditchoom/testkit/osnet/OsNetworkFixtures;
-	public final fun getAirplaneMode ()Lcom/ditchoom/trace/osnet/OsNetworkFacts;
+	public final fun getAirplaneMode ()Lcom/ditchoom/transport/trace/osnet/OsNetworkFacts;
 	public final fun getAll ()Ljava/util/List;
-	public final fun getCellularWithGlobalV6 ()Lcom/ditchoom/trace/osnet/OsNetworkFacts;
-	public final fun getIosWifiWithCellularIdle ()Lcom/ditchoom/trace/osnet/OsNetworkFacts;
-	public final fun getNoCellularRadio ()Lcom/ditchoom/trace/osnet/OsNetworkFacts;
-	public final fun getRegisteredNoBearer ()Lcom/ditchoom/trace/osnet/OsNetworkFacts;
-	public final fun getWifiNoGlobalV6 ()Lcom/ditchoom/trace/osnet/OsNetworkFacts;
-	public final fun getWifiScanning ()Lcom/ditchoom/trace/osnet/OsNetworkFacts;
+	public final fun getCellularWithGlobalV6 ()Lcom/ditchoom/transport/trace/osnet/OsNetworkFacts;
+	public final fun getIosWifiWithCellularIdle ()Lcom/ditchoom/transport/trace/osnet/OsNetworkFacts;
+	public final fun getNoCellularRadio ()Lcom/ditchoom/transport/trace/osnet/OsNetworkFacts;
+	public final fun getRegisteredNoBearer ()Lcom/ditchoom/transport/trace/osnet/OsNetworkFacts;
+	public final fun getWifiNoGlobalV6 ()Lcom/ditchoom/transport/trace/osnet/OsNetworkFacts;
+	public final fun getWifiScanning ()Lcom/ditchoom/transport/trace/osnet/OsNetworkFacts;
 }
 
 public abstract interface class com/ditchoom/testkit/skip/SkipGate {
@@ -2343,7 +2343,7 @@ public abstract interface class com/ditchoom/testkit/walk/WalkPath {
 }
 
 public final class com/ditchoom/testkit/walk/WalkPath$Companion {
-	public final fun of (Lcom/ditchoom/trace/TraceEvent$PathState;)Lcom/ditchoom/testkit/walk/WalkPath;
+	public final fun of (Lcom/ditchoom/transport/trace/TraceEvent$PathState;)Lcom/ditchoom/testkit/walk/WalkPath;
 }
 
 public final class com/ditchoom/testkit/walk/WalkPath$Failed : com/ditchoom/testkit/walk/WalkPath {

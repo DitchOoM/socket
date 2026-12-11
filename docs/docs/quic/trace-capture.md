@@ -45,8 +45,8 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QuicTraceCapture
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
 import java.io.File
 import kotlin.time.Duration.Companion.seconds
 

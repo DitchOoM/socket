@@ -8,7 +8,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.quic.QuicEndpoint
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -54,7 +54,7 @@ class CoreLentSetupFailureTests {
                 // Both on one loop: the owned connection started it, so only the lent io's slots need the failing memory.
                 val owned = connectCore(listener.port, loops = loops)
                 assertSharedPortEchoes(owned.connection.public(), 0)
-                val at = QuicEndpoint(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), listener.port)
+                val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), listener.port)
                 // The entry a connectQuic over a channel runs, with memory whose datagram slots have no address.
                 val failed =
                     runCatching {

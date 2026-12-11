@@ -2,8 +2,8 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.quic.describe
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

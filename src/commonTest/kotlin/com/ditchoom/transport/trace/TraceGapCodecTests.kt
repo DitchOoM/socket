@@ -1,4 +1,4 @@
-package com.ditchoom.trace
+package com.ditchoom.transport.trace
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.network.InternetAccess

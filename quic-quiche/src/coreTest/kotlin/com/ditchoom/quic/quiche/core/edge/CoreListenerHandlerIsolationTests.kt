@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicServe
@@ -101,7 +101,7 @@ class CoreListenerHandlerIsolationTests {
 
     private suspend fun connect(port: Int) = connectQuicOnCore(peer(port), options, TransportConfig.Default, WAIT)
 
-    private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
+    private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

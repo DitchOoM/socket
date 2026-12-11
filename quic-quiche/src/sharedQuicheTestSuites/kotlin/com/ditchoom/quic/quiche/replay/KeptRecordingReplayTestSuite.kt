@@ -4,7 +4,7 @@ import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

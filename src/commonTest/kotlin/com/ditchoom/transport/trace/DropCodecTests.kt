@@ -1,4 +1,4 @@
-package com.ditchoom.trace
+package com.ditchoom.transport.trace
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

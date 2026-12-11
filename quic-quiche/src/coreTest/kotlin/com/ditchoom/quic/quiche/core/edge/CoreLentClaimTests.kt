@@ -5,8 +5,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
@@ -41,7 +41,7 @@ class CoreLentClaimTests {
             val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             try {
                 val (listener, handlers) = echoingListener(shared.quic)
-                val at = QuicEndpoint(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), 1)
+                val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), 1)
                 val connect = connectQuicOnCore(shared.quic, at, "localhost", coreTestOptions, LENT_WAIT)
                 assertEquals<QuicRefusal>(QuicRefusal.InUse.Channel, assertIs<QuicConnect.Refused>(connect).refusal)
                 val serve = serveQuicOnCore(shared.quic, platformTlsConfig(), coreTestOptions)

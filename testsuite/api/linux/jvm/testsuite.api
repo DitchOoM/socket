@@ -452,7 +452,7 @@ public abstract class com/ditchoom/testsuite/quic/ServerCertVerifierTestSuite {
 	public final fun aChainThePlatformRefusesNeverReachesTheVerifier ()V
 	public final fun aRejectionFailsTheConnectBeforeTheBlockRuns ()V
 	public final fun aVerifierThatNeverAnswersEndsTheConnectAtTheHandshakeBudget ()V
-	protected fun connectOneCandidate-7UMyQMs (Lcom/ditchoom/quic/QuicEndpoint;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected fun connectOneCandidate-7UMyQMs (Lcom/ditchoom/quic/QuicCandidate;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun theVerifierSeesTheWholeChainLeafFirst ()V
 	public abstract fun twoCertificateChainPem ()Ljava/lang/String;
 	public abstract fun twoCertificateChainTlsConfig ()Lcom/ditchoom/quic/QuicTlsConfig;

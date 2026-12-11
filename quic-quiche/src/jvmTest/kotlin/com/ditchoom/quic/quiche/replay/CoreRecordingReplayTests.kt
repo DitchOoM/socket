@@ -51,11 +51,11 @@ import com.ditchoom.testkit.flight.TestName
 import com.ditchoom.testkit.flight.TraceFile
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.trace.TraceDirection
-import com.ditchoom.trace.TraceEvent
-import com.ditchoom.trace.TracePath
-import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.trace.TraceDirection
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TracePath
+import com.ditchoom.transport.trace.TraceSink
 import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -2,11 +2,11 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
-import com.ditchoom.quic.QuicEndpoint
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicListener
@@ -114,7 +114,7 @@ class CoreServerClosesAfterHandshakeTests {
         options: QuicOptions,
     ): QuicConnect<QuicConnection> =
         connectQuicOnCore(
-            QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost"),
+            QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost"),
             options,
             TransportConfig.Default,
             WAIT,
