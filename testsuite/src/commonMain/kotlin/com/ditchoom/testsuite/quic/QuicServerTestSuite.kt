@@ -1,6 +1,8 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.quiche.bind
+import com.ditchoom.quic.quiche.connect
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default

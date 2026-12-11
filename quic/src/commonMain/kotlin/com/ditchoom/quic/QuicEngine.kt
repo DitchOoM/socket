@@ -3,7 +3,6 @@ package com.ditchoom.quic
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.udp.AddressedDatagramChannel
 import kotlin.time.Duration
 
 /**
@@ -55,24 +54,4 @@ interface QuicEngine {
         options: QuicOptions,
         block: suspend (QuicListener) -> R,
     ): QuicServe<R>
-
-    /** Connects to [peer] over [channel], a datagram channel the caller bound and keeps. */
-    @InternalQuicApi
-    @ExperimentalDatagramApi
-    suspend fun connectOver(
-        channel: AddressedDatagramChannel,
-        peer: QuicEndpoint,
-        serverName: String,
-        options: QuicOptions,
-        timeout: Duration,
-    ): QuicConnect<QuicConnection>
-
-    /** Serves QUIC over [channel], a datagram channel the caller bound and keeps. */
-    @InternalQuicApi
-    @ExperimentalDatagramApi
-    suspend fun serveOver(
-        channel: AddressedDatagramChannel,
-        tls: QuicTlsConfig,
-        options: QuicOptions,
-    ): QuicServe<QuicListener>
 }

@@ -86,9 +86,6 @@ kotlin {
             api(project(":network-monitor"))
             // api: QuicTraceCapture's public surface exposes TraceSink.
             api(project(":trace"))
-            // api: the shared-port connect and serve take an AddressedDatagramChannel, and QuicError is a
-            // DatagramCloseReason. The API is @ExperimentalDatagramApi; the UDP datapath is the engine's.
-            api(project(":udp"))
             implementation(libs.kotlinx.coroutines.core)
             // secure(): buffers that wipe their whole backing on free (the session ticket key).
             implementation(libs.buffer.crypto)

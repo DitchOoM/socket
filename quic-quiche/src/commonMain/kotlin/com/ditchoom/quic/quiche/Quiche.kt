@@ -58,7 +58,7 @@ object Quiche : QuicEngine {
     ): QuicServe<R> = coreServe(port, host, tls, options, block)
 
     @ExperimentalDatagramApi
-    override suspend fun connectOver(
+    suspend fun connectOver(
         channel: AddressedDatagramChannel,
         peer: QuicEndpoint,
         serverName: String,
@@ -67,7 +67,7 @@ object Quiche : QuicEngine {
     ): QuicConnect<QuicConnection> = coreConnectOver(channel, peer, serverName, options, timeout)
 
     @ExperimentalDatagramApi
-    override suspend fun serveOver(
+    suspend fun serveOver(
         channel: AddressedDatagramChannel,
         tls: QuicTlsConfig,
         options: QuicOptions,

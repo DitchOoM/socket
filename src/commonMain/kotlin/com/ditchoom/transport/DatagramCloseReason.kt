@@ -1,12 +1,7 @@
 package com.ditchoom.transport
 
-import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.udp.DatagramReadResult
-import kotlin.jvm.JvmInline
-
 /**
- * Why a datagram source stopped producing — the typed, non-null [DatagramReadResult.Closed.reason].
+ * Why a datagram source stopped producing — the typed, non-null `DatagramReadResult.Closed.reason`.
  *
  * **Deliberately an open interface, not sealed:** downstream transports participate by supertyping —
  * e.g. `:quic` declares `sealed interface QuicError : DatagramCloseReason`, so a QUIC datagram
