@@ -1975,8 +1975,11 @@ jobs:
   # ── :quic's Lincheck model checks, on runners of their own ──────────────────────────
   # They were the longest task of checks-tests: 35 classes, 63.6 minutes of test time (run 47391480012), which on
   # that job's 4 cores, shared with every other task there, took 22 of its 30 minutes and set the run's wall
-  # clock. One class alone takes ~17 minutes, so it gets a shard of its own and every other class goes to the
-  # second (~47 minutes over 3 forks). A class added later lands in `rest` without any change here.
+  # clock. Three classes take ~17, ~11 and ~16 minutes each (SendChunksEncode, HandlerLane, FinishWait: run 48805909475
+  # measured FinishWait at 984 s), so they run side by side in the first shard (its forks run them in parallel) and every
+  # other class goes to the second (~51 minutes of test time over 3 forks; with FinishWait there as well it ran past the
+  # shard's hang dump, which printed a healthy run's threads, not a hang). A class added later lands in `rest` without any
+  # change here; one that takes over ~10 minutes belongs in the first shard.
   # The checks need no quiche natives (plain Kotlin state) but the job still takes them like jvm-jdk21, so
   # the module configures exactly as it does in checks-tests.
   lincheck-quiche:
@@ -1990,9 +1993,9 @@ jobs:
       matrix:
         shard:
           - name: "send chunks"
-            args: "--tests '*SendChunksEncodeLincheckTest' --tests '*HandlerLaneLincheckTest'"
+            args: "--tests '*SendChunksEncodeLincheckTest' --tests '*HandlerLaneLincheckTest' --tests '*FinishWaitLincheckTest'"
           - name: "rest"
-            args: "-PlincheckExclude=*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest"
+            args: "-PlincheckExclude=*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest,*FinishWaitLincheckTest"
     steps:
       - uses: actions/checkout@v7
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.
