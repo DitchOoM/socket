@@ -910,13 +910,13 @@ A first 8-round run of the same pair, taken before the writes were routed throug
 | Linux tcpRoundTrip64 | 190.7 | 120.1 |
 | Linux tcpBurst16 (1024 messages) | 16790 | 16400 (inside the spread) |
 
-Linux latency (WSL2, io_uring, 150 us a round trip): tcpRoundTrip64 p50 155.7 / 150.7 us (-3.2%, neutral), tcpBurst16 209.6k / 207.6k msgs/s (neutral); quicLongLived64 p50 183 / 203 us in one 8-round run and 198.5 / 184 us in another (WSL2 spread, 165 to 213 us), neutral. The Linux objects are the two writes' deadlines; its reads never used `withinDeadline`, and its latency is not in those threads' wakes.
+Linux latency (WSL2, io_uring, 150 us a round trip): tcpRoundTrip64 p50 155.7 / 150.7 us (-3.2%, neutral), tcpBurst16 209.6k / 207.6k msgs/s (neutral); quicLongLived64 p50 183 / 203 us in one 8-round run and 198.5 / 184 us in another (WSL2 spread, 165 to 213 us), neutral. The Linux objects saved are the two writes' deadlines (its reads never used `withinDeadline`); no Linux profile was taken of where its 150 us goes.
 
 | JVM JMH (JDK 21, FFM), p50 us per round | base | head | medians |
 |---|---|---|---|
 | TcpRoundTrip 64 B | 31.81 32.06 32.48 32.10 32.06 32.16 | 31.78 31.81 32.64 32.22 31.65 32.16 | 32.08 / 31.98 |
 | QuicLongLivedStreamRoundTrip 64 B | 43.65 43.78 43.65 45.18 41.86 41.86 | 43.97 43.84 43.65 43.65 42.94 46.85 | 43.65 / 43.74 |
 
-**Reading:** the round trip drops 10 us on macOS (-17.6%; the profile's what-if with the four deadlines removed was 46.6 us, with only the write change 51 us, so the two do overlap, as predicted); objects 184 to 69. The burst gains 31.7% because the write no longer waits for NW's completion hand-off. QUIC and the JVM are unchanged inside the spread. The Linux gain is allocation only (-37% objects per round trip): the round trip there is dominated by WSL2 and io_uring, not by the two deadlines.
+**Reading:** the round trip drops 10 us on macOS (-17.6%; the profile's what-if with the four deadlines removed was 46.6 us, with only the write change 51 us, so the two do overlap, as predicted); objects 184 to 69. The burst gains 31.7% because the write no longer waits for NW's completion hand-off. QUIC and the JVM are unchanged inside the spread. The Linux gain is allocation only (-37% objects per round trip); its latency did not move beyond the spread.
 
 **Left as it was:** Node's reads and writes and the JVM NIO2 selector path keep `withinDeadline` (cheap there); a macOS write that must wait (a late gather or a link another write holds) and a Linux write that must wait still run under `withinDeadline`; the Linux reads use io_uring's own timeout.
