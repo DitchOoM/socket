@@ -88,7 +88,7 @@ providers.gradleProperty("bufferVersion").orNull?.let { localBufferVersion ->
     allprojects {
         repositories {
             mavenLocal {
-                content { includeVersionByRegex("com\\.ditchoom", "buffer.*", java.util.regex.Pattern.quote(localBufferVersion)) }
+                content { includeVersionByRegex("com\\.ditchoom", "buffer.*", Regex.escape(localBufferVersion)) }
             }
         }
         configurations.configureEach {
