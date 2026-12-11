@@ -626,3 +626,28 @@ Where they run: `coreAllocationTest` on CI. `nativeAllocationGate` can run on a 
 test binary links in minutes, off the iOS-simulator critical path). The Android pins are from real devices
 (a mid-range and a budget phone agree within 5 %); an emulator lane could run the gate but would gate a
 different ART build and CPU, so `androidAllocationGate` stays a local device gate.
+
+## 10. CI performance evidence
+
+Perf work is paused while the API is shaped; CI collects evidence instead, for later analysis. Counts and bytes
+only: a wall-clock number from a shared runner is noise, so none is kept.
+
+| What | Where it is produced | Artifact (14 days) |
+|---|---|---|
+| Java Flight Recorder, default profile (`settings=default`, `dumponexit`), one file per test JVM fork | `<module>/build/jvm-logs/jfr-<task>-<pid>.jfr`, from the root `build.gradle.kts` when `-PjfrEvidence` is passed | `jfr-evidence-<lane>` |
+| Per-operation counts and bytes the tests already measure (bytes per connect, per DATA chunk, per inline write) | `<module>/build/perf-evidence/<TestClass>.jsonl`, written by testkit's `PerfEvidence`; quic's `PerfGates` writes the same record to `quic/build/perf-gates/` | `perf-evidence-<lane>`: one JSON, merged by `.github/actions/perf-evidence` with `perf-trend.py merge` |
+| qlog (unchanged) | the QUIC interop and echo endpoints write `<side>/qlog/*.sqlog`; the interop lanes upload them with their evidence | as before |
+
+The lanes: `linux` (build-linux.yaml `checks-tests`: every module's `jvmTest`) and `linux-quiche-jvm-<n>` (`quiche-jvm`:
+`:quic:jvmTest` on each backend and launcher). The flag is off locally and in every other job; without it nothing changes.
+
+Not recorded, on purpose: `lincheckTest` (Lincheck fails open under another JVM agent), every `*Allocation*` task
+(`coreAllocationTest`, `jvmAllocationC1Test`, `http3AllocationTest`: they assert exact bytes and run as production runs),
+`timingSensitiveTest` and `jvmSimTest`. This recording is separate from the stall ring (`.github/actions/jvm-flight-recorder`),
+which keeps the last minute and writes it only on a failure or hang.
+
+Opening a recording: `jfr summary <file>`, `jfr print --events jdk.ExecutionSample <file>` (CPU samples),
+`jfr print --events jdk.ThreadPark,jdk.JavaMonitorEnter <file>`, or JDK Mission Control. The JSON is a list of
+`{test, metric, value, gate, unit, os, arch, jdk, lane}` records; add a measurement with
+`PerfEvidence.record(Owner::class.java, "test", "metric", value, "bytes")` from a test that depends on `:testkit`.
+Allocation tests in modules that do not (`:http1`, `:http2`, `:sans-io-call`, `:outcome`) are not yet wired.

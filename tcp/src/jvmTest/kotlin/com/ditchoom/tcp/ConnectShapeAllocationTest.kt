@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.launch
@@ -67,6 +68,20 @@ class ConnectShapeAllocationTest {
                 println(
                     "connect + round trip + close, bytes per connect: block min ${blockBytes.min()} $blockBytes, " +
                         "long-lived min ${longLivedBytes.min()} $longLivedBytes",
+                )
+                PerfEvidence.record(
+                    ConnectShapeAllocationTest::class.java,
+                    "connectShape",
+                    "block bytes per connect",
+                    blockBytes.min(),
+                    "bytes",
+                )
+                PerfEvidence.record(
+                    ConnectShapeAllocationTest::class.java,
+                    "connectShape",
+                    "long-lived bytes per connect",
+                    longLivedBytes.min(),
+                    "bytes",
                 )
                 assertTrue(
                     blockBytes.min() <= longLivedBytes.min() + BLOCK_OVERHEAD_PER_CONNECT,

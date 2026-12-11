@@ -939,6 +939,14 @@ public final class com/ditchoom/testkit/echo/StreamReply$StillOwed : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/testkit/evidence/PerfEvidence {
+	public static final field INSTANCE Lcom/ditchoom/testkit/evidence/PerfEvidence;
+	public final fun record (Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;DLjava/lang/String;D)V
+	public final fun record (Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/Long;)V
+	public static synthetic fun record$default (Lcom/ditchoom/testkit/evidence/PerfEvidence;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;DLjava/lang/String;DILjava/lang/Object;)V
+	public static synthetic fun record$default (Lcom/ditchoom/testkit/evidence/PerfEvidence;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)V
+}
+
 public final class com/ditchoom/testkit/fault/ByteEdit {
 	public fun <init> (II)V
 	public final fun component1 ()I

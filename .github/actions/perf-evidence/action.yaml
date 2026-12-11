@@ -1,0 +1,63 @@
+name: "Perf evidence"
+description: >-
+  Keep a JVM test lane's performance evidence for later analysis: the Flight Recorder files its test JVMs wrote
+  (build/jvm-logs/jfr-*.jfr, started by the Gradle property jfrEvidence) and one JSON of the per-operation counts and
+  bytes its tests measured (build/perf-evidence and quic's build/perf-gates), as two artifacts with a short retention.
+  Never fails the job. Run it with an if that is true whatever the outcome.
+
+# Counts and bytes only: a wall-clock number from a shared runner is noise. The JSON is perf-trend.py's merged format
+# (the same one review.yaml's perf-trend job reads), with this lane's name as every record's lane.
+# TESTING_STRATEGY.md ("CI performance evidence") says what is collected and how to open it.
+
+inputs:
+  lane:
+    description: "Lane name: part of both artifact names and the lane of every record. Unique per job and matrix shard"
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Merge the measured numbers
+      id: merge
+      shell: bash
+      env:
+        LANE: ${{ inputs.lane }}
+      run: |
+        # Already under -e -o pipefail: a search that finds nothing must not end the step (composite-action-errexit-grep-trap).
+        set +e
+        stage="${RUNNER_TEMP:-/tmp}/perf-evidence-stage/${LANE}"
+        rm -rf "$stage"; mkdir -p "$stage"
+        n=0
+        while IFS= read -r f; do
+          n=$((n + 1))
+          cp "$f" "$stage/$n-$(basename "$f")"
+        done < <(find . \( -path '*/build/perf-evidence/*.jsonl' -o -path '*/build/perf-gates/*.jsonl' \) -type f 2>/dev/null)
+        out="perf-evidence-${LANE}.json"
+        if [ "$n" -gt 0 ]; then
+          python3 -I .github/scripts/perf-trend.py merge --out "$out" "${RUNNER_TEMP:-/tmp}/perf-evidence-stage"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "perf-evidence: no per-operation numbers were written by this lane"
+          echo "found=false" >> "$GITHUB_OUTPUT"
+        fi
+        exit 0
+
+    - name: Upload the measured numbers
+      if: ${{ steps.merge.outputs.found == 'true' }}
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with:
+        name: perf-evidence-${{ inputs.lane }}
+        path: perf-evidence-${{ inputs.lane }}.json
+        retention-days: 14
+        if-no-files-found: ignore
+
+    - name: Upload the Flight Recorder files
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with:
+        name: jfr-evidence-${{ inputs.lane }}
+        path: "**/build/jvm-logs/jfr-*.jfr"
+        retention-days: 14
+        compression-level: 9
+        if-no-files-found: ignore
