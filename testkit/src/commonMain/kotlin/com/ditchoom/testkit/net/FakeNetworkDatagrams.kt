@@ -2,10 +2,10 @@
 
 package com.ditchoom.testkit.net
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkState
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision

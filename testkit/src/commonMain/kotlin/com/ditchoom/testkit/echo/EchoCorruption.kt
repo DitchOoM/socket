@@ -1,5 +1,7 @@
 package com.ditchoom.testkit.echo
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import kotlin.text.CharacterCodingException
 
 /**
@@ -150,12 +152,12 @@ public object EchoCorruption {
 
         /** Non-text noise: the shape a freed allocator chunk has. */
         public data class NonTextNoise(
-            val printableBytes: Int,
-            val totalBytes: Int,
+            val printableBytes: ByteCount,
+            val totalBytes: ByteCount,
         ) : Reading {
             override val summary: String =
-                "$printableBytes of $totalBytes bytes are printable — non-text noise, which is what freed " +
-                    "allocator chunks look like and is the shape #415 predicts."
+                "${printableBytes.inWholeBytes} of ${totalBytes.inWholeBytes} bytes are printable — non-text noise, " +
+                    "which is what freed allocator chunks look like and is the shape #415 predicts."
         }
     }
 
@@ -182,7 +184,7 @@ public object EchoCorruption {
         return if (printable * 10 >= received.size * 9) {
             Reading.UnidentifiedText
         } else {
-            Reading.NonTextNoise(printableBytes = printable, totalBytes = received.size)
+            Reading.NonTextNoise(printableBytes = printable.bytes, totalBytes = received.size.bytes)
         }
     }
 

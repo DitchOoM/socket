@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.receive
@@ -175,7 +176,7 @@ internal class PerLocalAddressServerChannel private constructor(
      */
     override val localAddress: SocketAddress = members.first().localAddress
 
-    override val maxWritableSize: Int get() = members.minOf { it.maxWritableSize }
+    override val maxWritableSize: ByteCount get() = members.minOf { it.maxWritableSize }
 
     override suspend fun receive(): DatagramReadResult {
         // Closed yields Closed, never a ClosedReceiveChannelException: see the class doc. A parked

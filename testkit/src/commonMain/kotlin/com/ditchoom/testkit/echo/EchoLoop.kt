@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.echo
 
+import com.ditchoom.buffer.ByteCount
 import kotlinx.coroutines.delay
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -67,7 +68,7 @@ public sealed interface EchoLoopEvent {
     ) : EchoLoopEvent
 
     public data class WriteTimedOut(
-        val owedBytes: Int,
+        val owedBytes: ByteCount,
     ) : EchoLoopEvent
 
     public data class Overdue(
@@ -76,7 +77,7 @@ public sealed interface EchoLoopEvent {
 
     /** An exchange threw; [owedBytes] is what the stream still owes. */
     public data class Failed(
-        val owedBytes: Int,
+        val owedBytes: ByteCount,
     ) : EchoLoopEvent
 }
 
@@ -204,7 +205,7 @@ public class EchoLoop(
             is EchoWrite.Torn -> return handle(seq, session.writeTorn(seq, write, clock()))
             EchoWrite.Written -> session.sent(seq, payload, clock())
         }
-        while (session.owedBytes > 0) {
+        while (session.owedBytes > ByteCount.ZERO) {
             reportOverdue()
             val wakeAt =
                 when (val crossing = session.nextOverdue()) {

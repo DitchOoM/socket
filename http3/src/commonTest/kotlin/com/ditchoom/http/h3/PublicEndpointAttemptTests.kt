@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
@@ -132,8 +133,8 @@ class PublicEndpointAttemptTests {
                         }
                     return assertIs<PublicEndpointAttempt.Outcome.Unreachable>(outcome).report
                 }
-                val out = TraceEvent.DgramOut(1.milliseconds, 1200, null, "")
-                val inbound = TraceEvent.DgramIn(2.milliseconds, 1200, null, "")
+                val out = TraceEvent.DgramOut(1.milliseconds, 1200.bytes, null, "")
+                val inbound = TraceEvent.DgramIn(2.milliseconds, 1200.bytes, null, "")
                 val established = TraceEvent.State(3.milliseconds, "com.ditchoom.quic.quiche.core.edge.ConnectionPhase.Established", null)
 
                 assertTrue("no datagram recorded" in stalledAfter(emptyList()))

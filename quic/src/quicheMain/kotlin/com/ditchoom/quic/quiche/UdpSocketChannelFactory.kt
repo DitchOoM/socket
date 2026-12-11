@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.forEach
@@ -305,7 +306,7 @@ internal fun interface ConnectedUdpOpener {
         /** The real thing: the platform's `UdpSocket.connect` actual. */
         val Platform: ConnectedUdpOpener =
             ConnectedUdpOpener { remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory ->
-                UdpSocket.connect(remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory)
+                UdpSocket.connect(remoteHost, remotePort, localHost, localPort, receiveBufferSize.bytes, bufferFactory)
             }
     }
 }

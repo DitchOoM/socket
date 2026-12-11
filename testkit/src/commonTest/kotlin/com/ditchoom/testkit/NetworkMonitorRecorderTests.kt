@@ -2,6 +2,7 @@
 
 package com.ditchoom.testkit
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.BlockReason
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.MonitorCapability
@@ -369,7 +370,7 @@ class NetworkMonitorRecorderTests {
             listOf(
                 TraceEvent.NetCapability(Duration.ZERO, fullLadder),
                 TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
-                TraceEvent.DgramOut(5_000.nanoseconds, len = 3, path = null, payloadHex = "abcdef"),
+                TraceEvent.DgramOut(5_000.nanoseconds, len = 3.bytes, path = null, payloadHex = "abcdef"),
                 TraceEvent.NetGap(1.seconds, dropped = 12),
                 TraceEvent.State(6_000.nanoseconds, name = "Established", detail = null),
                 TraceEvent.Net(1.seconds, confirmed(cellular)),
@@ -456,7 +457,7 @@ class NetworkMonitorRecorderTests {
         val mixed =
             listOf(
                 TraceEvent.NetCapability(Duration.ZERO, fullLadder),
-                TraceEvent.DgramOut(5_000.nanoseconds, len = 3, path = null, payloadHex = "abcdef"),
+                TraceEvent.DgramOut(5_000.nanoseconds, len = 3.bytes, path = null, payloadHex = "abcdef"),
                 TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
                 TraceEvent.State(6_000.nanoseconds, name = "Established", detail = null),
                 TraceEvent.Net(2.seconds, confirmed(cellular)),

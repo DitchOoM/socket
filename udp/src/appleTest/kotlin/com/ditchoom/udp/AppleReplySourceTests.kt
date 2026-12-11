@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -199,7 +200,7 @@ class AppleReplySourceTests {
         port: Int,
     ): SocketAddress = UdpSocket.resolve(host, port)
 
-    private fun payload() = factory.allocate(4).also { it.writeInt(0x51554943) }.also { it.resetForRead() }
+    private fun payload() = factory.allocate(4.bytes).also { it.writeInt(0x51554943) }.also { it.resetForRead() }
 
     /** The same IP, whether spelled IPv4 or as the IPv4-mapped IPv6 a dual-stack socket reports. */
     private suspend fun sameAddress(

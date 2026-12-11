@@ -4,6 +4,8 @@ import com.ditchoom.buffer.writeString
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeString
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -190,7 +192,7 @@ class FakeClientSocketTests {
     fun aSendCutShortByItsDeadlineHasPartlyGoneAndADropEndsAStalledSend() =
         runTest {
             val socket = FakeClientSocket()
-            socket.stallSends(afterBytes = 2)
+            socket.stallSends(afterBytes = 2.bytes)
             val four =
                 BufferFactory.Default
                     .allocate(4.bytes)

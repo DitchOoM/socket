@@ -3,7 +3,9 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -62,7 +64,7 @@ internal class NwUdpDatagramChannel(
     private val conn: nw_connection_t,
     override val peer: SocketAddress,
     override val localAddress: LocalAddress,
-    private val receiveBufferSize: Int = MAX_UDP_PAYLOAD,
+    private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = BufferFactory.deterministic(),
 ) : ConnectedDatagramChannel {
     private val closedFlag = AtomicInt(0)
@@ -78,7 +80,7 @@ internal class NwUdpDatagramChannel(
     // be a lie: a send at the advertised size fails EMSGSIZE
     // (surfaced as the POSIX-domain NW error 40). Report what the kernel will actually accept,
     // queried rather than hardcoded, since net.inet.udp.maxdgram is a tunable sysctl.
-    override val maxWritableSize: Int = darwinUdpSendCeiling()
+    override val maxWritableSize: ByteCount = darwinUdpSendCeiling()
 
     // No control plane (NW manages ECN/DF/PKTINFO itself, §7.1). `nw_udp_send` takes a raw base pointer
     // (a payload without native memory is copied into a pooled native buffer first, so none is refused).
@@ -165,7 +167,7 @@ internal class NwUdpDatagramChannel(
         val len = payload.remaining()
         // Parity guard: NW reports failures in its own (domain, code) namespace, so an oversized
         // payload would surface as PlatformError rather than the TooLarge every other backend reports.
-        if (len > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len, maxWritableSize))
+        if (len.bytes > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len.bytes, maxWritableSize))
         payload.withNativeWindow { ptr ->
             suspendCancellableCoroutine<Unit> { continuation ->
                 nw_udp_send(conn, ptr, len) { errorDomain, errorCode ->
@@ -183,7 +185,7 @@ internal class NwUdpDatagramChannel(
                         // and keep their own namespace.
                         val error =
                             if (errorDomain == NW_ERROR_DOMAIN_POSIX) {
-                                sendErrnoToError(errorCode, attempted = len, limit = maxWritableSize)
+                                sendErrnoToError(errorCode, attempted = len.bytes, limit = maxWritableSize)
                             } else {
                                 DatagramSendError.PlatformError(errorDomain, errorCode)
                             }
@@ -200,7 +202,7 @@ internal class NwUdpDatagramChannel(
     }
 
     companion object {
-        private const val MAX_UDP_PAYLOAD = 65507
+        private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
 
         private val CALLBACK_GRACE = 5.seconds
 
@@ -216,7 +218,7 @@ internal class NwUdpDatagramChannel(
          * number in either direction. `sysctlbyname` would say the same thing but is not bound in
          * Kotlin/Native's `platform.posix`.
          */
-        private fun darwinUdpSendCeiling(): Int {
+        private fun darwinUdpSendCeiling(): ByteCount {
             val fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
             if (fd < 0) return MAX_UDP_PAYLOAD
             return try {
@@ -225,7 +227,7 @@ internal class NwUdpDatagramChannel(
                     val length = alloc<UIntVar>() // socklen_t is uint32 on Darwin (no socklen_tVar alias)
                     length.value = sizeOf<IntVar>().convert()
                     val ok = getsockopt(fd, SOL_SOCKET, SO_SNDBUF, value.ptr, length.ptr) == 0
-                    if (ok && value.value > 0) minOf(MAX_UDP_PAYLOAD, value.value) else MAX_UDP_PAYLOAD
+                    if (ok && value.value > 0) MAX_UDP_PAYLOAD.coerceAtMost(value.value.bytes) else MAX_UDP_PAYLOAD
                 }
             } finally {
                 close(fd)

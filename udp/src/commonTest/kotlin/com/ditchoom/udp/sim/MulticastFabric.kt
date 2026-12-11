@@ -4,6 +4,7 @@ package com.ditchoom.udp.sim
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
@@ -101,7 +102,7 @@ class MulticastFabric(
         private val inbound = Channel<Datagram>(Channel.UNLIMITED)
 
         override val isOpen: Boolean get() = !inbound.isClosedForSend
-        override val maxWritableSize: Int = MAX_UDP_PAYLOAD
+        override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD.bytes
         override val capabilities: DatagramCapabilities = MULTICAST_CAPS
 
         override suspend fun receive(): DatagramReadResult {

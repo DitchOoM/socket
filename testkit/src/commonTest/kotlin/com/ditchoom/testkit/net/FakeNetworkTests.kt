@@ -4,6 +4,8 @@ import com.ditchoom.buffer.writeString
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeString
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
 import com.ditchoom.outcome.End

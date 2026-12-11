@@ -162,11 +162,11 @@ internal enum class SendMode { Addressed, Connected }
 @OptIn(ExperimentalDatagramApi::class)
 private suspend fun ceilingFor(mode: SendMode): Int =
     when (mode) {
-        SendMode.Addressed -> UdpSocket.bind("127.0.0.1", 0).let { it.maxWritableSize.also { _ -> it.close() } }
+        SendMode.Addressed -> UdpSocket.bind("127.0.0.1", 0).let { it.maxWritableSize.toIntOrThrow().also { _ -> it.close() } }
         SendMode.Connected -> {
             val receiver = UdpSocket.bind("127.0.0.1", 0)
             val sender = UdpSocket.connect("127.0.0.1", receiver.localAddress.port)
-            sender.maxWritableSize.also {
+            sender.maxWritableSize.toIntOrThrow().also {
                 sender.close()
                 receiver.close()
             }

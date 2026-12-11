@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -57,7 +58,7 @@ actual object UdpSocket {
     actual suspend fun bind(
         localHost: String?,
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel {
         val local = LinuxSocketAddressResolver.resolve(localHost ?: WILDCARD_V4, localPort) as LinuxSocketAddress
@@ -86,7 +87,7 @@ actual object UdpSocket {
         remotePort: Int,
         localHost: String?,
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): ConnectedDatagramChannel {
         val peer = resolve(remoteHost, remotePort) as LinuxSocketAddress
@@ -134,7 +135,7 @@ actual object UdpSocket {
     actual suspend fun bindMulticast(
         port: Int,
         family: AddressFamily,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
         val v6 = family == AddressFamily.IPv6

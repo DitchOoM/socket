@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
@@ -85,11 +86,11 @@ class LoopFlightEvidenceTests {
         val handedOffAt = 1_000L.nanoseconds + 137.milliseconds
         assertEquals(
             listOf(
-                TraceEvent.HandOff(1_000L.nanoseconds, 100, "WouldBlock", 1_000L.nanoseconds, tag),
+                TraceEvent.HandOff(1_000L.nanoseconds, 100.bytes, "WouldBlock", 1_000L.nanoseconds, tag),
                 TraceEvent.SendGate(1_000L.nanoseconds, "Full", 1),
                 TraceEvent.Wake(handedOffAt, "Writable", 137.milliseconds),
                 TraceEvent.SendGate(handedOffAt, "Open", 1),
-                TraceEvent.HandOff(handedOffAt, 100, "Sent", handedOffAt, tag),
+                TraceEvent.HandOff(handedOffAt, 100.bytes, "Sent", handedOffAt, tag),
             ),
             ended.events,
         )

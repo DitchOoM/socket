@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -30,7 +31,7 @@ internal class FakeDatagramChannel private constructor(
 
     override val capabilities: DatagramCapabilities = DatagramCapabilities(requiresNativeMemoryBuffers = true)
 
-    override val maxWritableSize: Int get() = MAX_DATAGRAM
+    override val maxWritableSize: ByteCount get() = MAX_DATAGRAM.bytes
 
     override suspend fun receive(): DatagramReadResult =
         try {

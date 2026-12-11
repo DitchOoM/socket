@@ -1,6 +1,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -157,7 +158,7 @@ class UdpNativeConformanceTests {
     @Test
     fun maxWritableSizeIsPositive() =
         udpTest {
-            assertTrue(bind().maxWritableSize > 0)
+            assertTrue(bind().maxWritableSize > ByteCount.ZERO)
         }
 
     // ---- control plane (capability-gated §7.2) ----

@@ -10,7 +10,9 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.transport.AddressFamily
@@ -117,7 +119,7 @@ import platform.posix.write
 internal class PosixUdpDatagramChannel(
     private val fd: Int,
     override val localAddress: SocketAddress,
-    private val receiveBufferSize: Int = MAX_UDP_PAYLOAD,
+    private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = BufferFactory.deterministic(),
     private val beforeDispatch: suspend () -> Unit = {},
 ) : AddressedDatagramChannel {
@@ -140,7 +142,7 @@ internal class PosixUdpDatagramChannel(
 
     override val isOpen: Boolean get() = !handoff.closed
 
-    override val maxWritableSize: Int = MAX_UDP_PAYLOAD
+    override val maxWritableSize: ByteCount = MAX_UDP_PAYLOAD
 
     /** Decides and checks the source a send names; see [DarwinSourcePinning]. */
     private val sourcePinning = DarwinSourcePinning()
@@ -419,7 +421,7 @@ internal class PosixUdpDatagramChannel(
             withDescriptor { socketFd ->
                 val len = payload.remaining()
                 // Parity guard: the same condition reports the same typed reason on every backend.
-                if (len > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len, maxWritableSize))
+                if (len.bytes > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len.bytes, maxWritableSize))
                 // Decided before anything is sent: a source this socket cannot leave from is refused,
                 // typed, rather than handed to a kernel that may send from it anyway.
                 val pin = sourcePinning.pinFor(options.fromLocal, to)
@@ -433,7 +435,7 @@ internal class PosixUdpDatagramChannel(
                         when (pin) {
                             SourcePin.OsRouting -> {
                                 val sent = sendto(socketFd, ptr, len.convert(), 0, addr.ptr.reinterpret(), addrLen).toLong()
-                                if (sent < 0) throw DatagramSendException(sendErrnoToError(attempted = len, limit = maxWritableSize))
+                                if (sent < 0) throw DatagramSendException(sendErrnoToError(attempted = len.bytes, limit = maxWritableSize))
                             }
                             is SourcePin.Pinned -> {
                                 sourcePinning.verify(pin)
@@ -443,7 +445,7 @@ internal class PosixUdpDatagramChannel(
                                 if (sent < 0) {
                                     val code = errno // before anything else can overwrite it
                                     throw DatagramSendException(
-                                        sourcePinning.sendFailure(code, pin, attempted = len, limit = maxWritableSize),
+                                        sourcePinning.sendFailure(code, pin, attempted = len.bytes, limit = maxWritableSize),
                                     )
                                 }
                             }
@@ -559,7 +561,7 @@ internal class PosixUdpDatagramChannel(
     }
 
     companion object {
-        private const val MAX_UDP_PAYLOAD = 65507
+        private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes
 
         /** `poll` slots: the socket, its close wake, its cancellation interrupt — and the wakes are read first. */
         private const val SOCKET_SLOT = 0

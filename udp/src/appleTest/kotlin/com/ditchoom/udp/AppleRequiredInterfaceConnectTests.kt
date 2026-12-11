@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
@@ -114,7 +115,7 @@ class AppleRequiredInterfaceConnectTests {
             try {
                 val local = assertNotNull(client.localAddress.orNull(), "a ready Wi-Fi connection reported no local address")
                 assertFalse(local.isLoopback(), "a Wi-Fi-confined connection sends from ${local.host}, a loopback address")
-                client.send(factory.allocate(4).also { it.writeInt(PAYLOAD) }.also { it.resetForRead() })
+                client.send(factory.allocate(4.bytes).also { it.writeInt(PAYLOAD) }.also { it.resetForRead() })
             } finally {
                 client.close()
             }
@@ -161,7 +162,7 @@ class AppleRequiredInterfaceConnectTests {
                 }
                 val client = outcome.getOrThrow()
                 try {
-                    client.send(factory.allocate(4).also { it.writeInt(PAYLOAD) }.also { it.resetForRead() })
+                    client.send(factory.allocate(4.bytes).also { it.writeInt(PAYLOAD) }.also { it.resetForRead() })
                     val received =
                         withTimeout(5.seconds) { withContext(Dispatchers.Default) { server.receive() } }
                     val datagram = assertIs<DatagramReadResult.Received>(received).datagram

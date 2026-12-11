@@ -148,7 +148,7 @@ class JvmHttp3EarlyDataTest {
         withTimeout(60.seconds) {
             val socket =
                 try {
-                    UdpSocket.bind("127.0.0.1", 0, receiveBufferSize = 1500, bufferFactory = BufferFactory.network())
+                    UdpSocket.bind("127.0.0.1", 0, receiveBufferSize = 1500.bytes, bufferFactory = BufferFactory.network())
                 } catch (e: UnsatisfiedLinkError) {
                     assumeTrue("Native lib not available: ${e.message}", false)
                     error("unreachable")

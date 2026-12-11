@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
@@ -144,8 +145,8 @@ class JvmSendErrorMappingTests {
     @Test
     fun messageTooLong_reportsTooLarge_withTheAttemptedSize() {
         val onSend = assertIs<DatagramSendError.TooLarge>(report(SocketException("Message too long"), size = 1500))
-        assertEquals(1500, onSend.attempted)
-        assertEquals(65507, onSend.limit, "the advertised ceiling, as sendErrnoToError reports it")
+        assertEquals(1500.bytes, onSend.attempted)
+        assertEquals(65507.bytes, onSend.limit, "the advertised ceiling, as sendErrnoToError reports it")
         assertIs<DatagramSendError.TooLarge>(report(IOException("Message too long"), size = 1500))
     }
 

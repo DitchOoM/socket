@@ -3,6 +3,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.nw.nw_udp_create_requiring
 
@@ -12,7 +13,7 @@ actual suspend fun UdpSocket.connect(
     remotePort: Int,
     localHost: String?,
     localPort: Int,
-    receiveBufferSize: Int,
+    receiveBufferSize: ByteCount,
     bufferFactory: BufferFactory,
     requiredInterface: NwRequiredInterface,
 ): ConnectedDatagramChannel =
@@ -22,7 +23,7 @@ actual suspend fun UdpSocket.connect(
 internal suspend fun UdpSocket.connectRequiring(
     remoteHost: String,
     remotePort: Int,
-    receiveBufferSize: Int,
+    receiveBufferSize: ByteCount,
     bufferFactory: BufferFactory,
     requiredInterface: NwRequiredInterface,
     trace: NwConnectTrace,

@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.ByteCount
+
 /**
  * Why a datagram send failed, as a concrete type rather than a parsed message.
  *
@@ -70,8 +72,8 @@ package com.ditchoom.udp
 sealed interface DatagramSendError {
     /** The payload exceeded what this socket can transmit in one datagram (`EMSGSIZE`). */
     data class TooLarge(
-        val attempted: Int,
-        val limit: Int,
+        val attempted: ByteCount,
+        val limit: ByteCount,
     ) : DatagramSendError
 
     /**
@@ -171,7 +173,7 @@ sealed interface DatagramSendError {
     /** Human-readable rendering. The structured value stays this sealed type; this is only display. */
     fun describe(): String =
         when (this) {
-            is TooLarge -> "payload of $attempted bytes exceeds the $limit byte send limit"
+            is TooLarge -> "payload of ${attempted.inWholeBytes} bytes exceeds the ${limit.inWholeBytes} byte send limit"
             is Unreachable -> "destination unreachable${errnoSuffix(errno)}"
             is PortUnreachable -> "peer answered ICMP port unreachable"
             is NotPermitted -> "send not permitted${errnoSuffix(errno)}"

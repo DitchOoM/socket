@@ -1,6 +1,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -34,7 +35,7 @@ actual object UdpSocket {
     actual suspend fun bind(
         localHost: String?,
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel =
         offTheAndroidMainThread(onAbandoned = {
@@ -44,7 +45,7 @@ actual object UdpSocket {
     private fun bindInPlace(
         localHost: String?,
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel {
         if (localHost != null) return boundTo(localHost, localPort, receiveBufferSize, bufferFactory)
@@ -64,7 +65,7 @@ actual object UdpSocket {
     private fun boundTo(
         host: String,
         port: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel =
         typedBindFailure(host, port) {
@@ -102,7 +103,7 @@ actual object UdpSocket {
         remotePort: Int,
         localHost: String?,
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): ConnectedDatagramChannel = connectPrepared(remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory) {}
 
@@ -118,7 +119,7 @@ actual object UdpSocket {
         remotePort: Int,
         localHost: String?,
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         pin: DatagramSocketPin,
     ): ConnectedDatagramChannel =
@@ -129,7 +130,7 @@ actual object UdpSocket {
         remotePort: Int,
         localHost: String?,
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         beforeBind: NioChannel.() -> Unit,
     ): ConnectedDatagramChannel {
@@ -148,7 +149,7 @@ actual object UdpSocket {
         peer: SocketAddress,
         localHost: String?,
         localPort: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         beforeBind: NioChannel.() -> Unit,
     ): ConnectedDatagramChannel =
@@ -171,7 +172,7 @@ actual object UdpSocket {
     actual suspend fun bindMulticast(
         port: Int,
         family: AddressFamily,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
         // Multicast needs a protocol-family-typed channel: DatagramChannel.join() throws on a channel
@@ -185,7 +186,7 @@ actual object UdpSocket {
         v6: Boolean,
         host: String,
         port: Int,
-        receiveBufferSize: Int,
+        receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel =
         typedBindFailure(host, port) {

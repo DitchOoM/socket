@@ -457,8 +457,8 @@ class CoreRecordingReplayTests {
      */
     @Test
     fun aClientRecordingHasItsCloseOnlyOnceItRecordsClosing() {
-        val ack = TraceEvent.DgramOut(1.milliseconds, 39, null, "aa")
-        val close = TraceEvent.DgramOut(2.milliseconds, 38, null, "bb")
+        val ack = TraceEvent.DgramOut(1.milliseconds, 39.bytes, null, "aa")
+        val close = TraceEvent.DgramOut(2.milliseconds, 38.bytes, null, "bb")
         val closing = TraceEvent.State(3.milliseconds, "com.ditchoom.quic.quiche.core.edge.ConnectionPhase.Closed", "local: NoError (0x0)")
         assertIs<RecordedClose.NotYet>(RecordedClose.of(listOf(ack)), "only an acknowledgement is recorded")
         assertIs<RecordedClose.NotYet>(RecordedClose.of(listOf(ack, close)), "the close is recorded before the state")
@@ -468,9 +468,9 @@ class CoreRecordingReplayTests {
     /** A recording holding a datagram whose bytes were overwritten converts to that typed condition, naming the record. */
     @Test
     fun aRecordingWithAnOverwrittenPayloadConvertsToThatConditionNotARun() {
-        val sent = TraceEvent.DgramOut(1.milliseconds, 2, null, "aabb")
-        val arrived = TraceEvent.DgramIn(2.milliseconds, 2, null, "aabb")
-        val gone = TraceEvent.DgramOverwritten(3.milliseconds, TraceDirection.In, 1200, null)
+        val sent = TraceEvent.DgramOut(1.milliseconds, 2.bytes, null, "aabb")
+        val arrived = TraceEvent.DgramIn(2.milliseconds, 2.bytes, null, "aabb")
+        val gone = TraceEvent.DgramOverwritten(3.milliseconds, TraceDirection.In, 1200.bytes, null)
         val overwritten =
             assertIs<RecordingToRun.Converted.PayloadOverwritten>(
                 RecordingToRun.convert("overwritten", "h3", listOf(sent), listOf(arrived, gone)),

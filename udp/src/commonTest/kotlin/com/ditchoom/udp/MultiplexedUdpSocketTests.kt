@@ -4,6 +4,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
@@ -54,7 +55,7 @@ class MultiplexedUdpSocketTests {
 
         override val isOpen: Boolean get() = open
         override val capabilities: DatagramCapabilities = DatagramCapabilities()
-        override val maxWritableSize: Int = MAX_UDP_DATAGRAM_SIZE
+        override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
 
         fun deliver(
             firstByte: Byte,

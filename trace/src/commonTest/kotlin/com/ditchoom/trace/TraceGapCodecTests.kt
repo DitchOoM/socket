@@ -1,5 +1,6 @@
 package com.ditchoom.trace
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.MonitorMechanism
@@ -64,7 +65,7 @@ class TraceGapCodecTests {
                     MonitorCapability(MonitorMechanism.PlatformSignalled, ReachResolution.RouteAndInternet),
                 ),
                 TraceEvent.Net(Duration.ZERO, NetworkState.Routable(wifi, InternetAccess.Observed.Confirmed)),
-                TraceEvent.DgramOut(1_000L.nanoseconds, len = 3, path = null, payloadHex = "aabbcc"),
+                TraceEvent.DgramOut(1_000L.nanoseconds, len = 3.bytes, path = null, payloadHex = "aabbcc"),
                 TraceEvent.NetGap(1.seconds, dropped = 12),
                 TraceEvent.Net(1.seconds, NetworkState.Offline),
             )

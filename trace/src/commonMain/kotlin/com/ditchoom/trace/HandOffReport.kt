@@ -53,7 +53,7 @@ object HandOffReport {
         fun line(): String =
             buildString {
                 val e = last.event
-                append("${e.len} B tag ${e.tag} written→hand-off ${e.heldFor} ${e.outcome} [${last.label}]")
+                append("${e.len.inWholeBytes} B tag ${e.tag} written→hand-off ${e.heldFor} ${e.outcome} [${last.label}]")
                 if (refusals.isNotEmpty()) {
                     append(", refused ").append(refusals.size).append("× before: ")
                     append(refusals.joinToString { "${it.event.outcome} at ${it.event.heldFor} [${it.label}]" })

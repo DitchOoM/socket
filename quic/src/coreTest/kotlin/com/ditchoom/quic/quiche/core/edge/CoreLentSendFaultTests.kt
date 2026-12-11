@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -65,7 +66,7 @@ class CoreLentSendFaultTests {
                     if (n > HANDSHAKE_SENDS &&
                         n % EVERY == 0
                     ) {
-                        SendFault.Refuses(DatagramSendError.TooLarge(1_500, 1_200))
+                        SendFault.Refuses(DatagramSendError.TooLarge(1_500.bytes, 1_200.bytes))
                     } else {
                         SendFault.Passes
                     }

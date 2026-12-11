@@ -3,8 +3,10 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope
@@ -169,7 +171,7 @@ class UdpConformanceTests {
     @Test
     fun maxWritableSizeIsPositive() =
         udpTest {
-            assertTrue(bind().maxWritableSize > 0)
+            assertTrue(bind().maxWritableSize > ByteCount.ZERO)
         }
 
     // ---- control plane (capability-gated §7.2; JVM NIO row of the §7.1 matrix) ----

@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
@@ -35,7 +36,7 @@ internal class FaultyChannel(
     override val localAddress: SocketAddress get() = inner.localAddress
     override val isOpen: Boolean get() = inner.isOpen
     override val capabilities: DatagramCapabilities get() = inner.capabilities
-    override val maxWritableSize: Int get() = inner.maxWritableSize
+    override val maxWritableSize: ByteCount get() = inner.maxWritableSize
 
     override suspend fun receive(): DatagramReadResult = inner.receive()
 

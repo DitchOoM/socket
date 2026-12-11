@@ -1,12 +1,14 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 
 /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IPv4). The default per-datagram staging size. */
-const val MAX_UDP_DATAGRAM_SIZE: Int = 65507
+val MAX_UDP_DATAGRAM_SIZE: ByteCount = 65507.bytes
 
 /**
  * The default [BufferFactory] each channel allocates its per-datagram receive payload from when a
@@ -62,7 +64,7 @@ expect object UdpSocket {
     suspend fun bind(
         localHost: String? = null,
         localPort: Int = 0,
-        receiveBufferSize: Int = MAX_UDP_DATAGRAM_SIZE,
+        receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     ): AddressedDatagramChannel
 
@@ -78,7 +80,7 @@ expect object UdpSocket {
         remotePort: Int,
         localHost: String? = null,
         localPort: Int = 0,
-        receiveBufferSize: Int = MAX_UDP_DATAGRAM_SIZE,
+        receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     ): ConnectedDatagramChannel
 
@@ -99,7 +101,7 @@ expect object UdpSocket {
     suspend fun bindMulticast(
         port: Int,
         family: AddressFamily = AddressFamily.IPv4,
-        receiveBufferSize: Int = MAX_UDP_DATAGRAM_SIZE,
+        receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     ): MulticastDatagramChannel
 

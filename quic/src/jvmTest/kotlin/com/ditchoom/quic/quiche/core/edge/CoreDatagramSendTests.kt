@@ -72,7 +72,7 @@ class CoreDatagramSendTests {
             repeat(QUEUED) { assertSame(DatagramSend.Sent, channel.send(payload), "send $it") }
             val full = assertIs<NotNow.QueueFull>(channel.send(payload))
             assertSame(full, channel.send(payload), "a channel's QueueFull is made once")
-            val max = channel.maxWritableSize
+            val max = channel.maxWritableSize.toIntOrThrow()
             assertEquals(NeverThis.TooLarge((max + 1).bytes, max.bytes), channel.send(payloadOf(max + 1)))
             pair.runFor(100.milliseconds)
             assertSame(DatagramSend.Sent, channel.send(payload), "the queue drained into quiche")

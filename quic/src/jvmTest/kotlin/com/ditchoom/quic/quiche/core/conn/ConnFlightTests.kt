@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.GateState
@@ -42,7 +43,7 @@ class ConnFlightTests {
 
             val path = TracePath(4, 443, 0L, 0x7F000001L)
             assertEquals(
-                listOf(TraceEvent.DgramOut(50.nanoseconds, 3, path, "c001ff"), TraceEvent.DgramIn(70.nanoseconds, 2, path, "4002")),
+                listOf(TraceEvent.DgramOut(50.nanoseconds, 3.bytes, path, "c001ff"), TraceEvent.DgramIn(70.nanoseconds, 2.bytes, path, "4002")),
                 events,
             )
             events.forEach { assertEquals(it, TraceEvent.parse(it.toString())) }
@@ -64,8 +65,8 @@ class ConnFlightTests {
 
             assertEquals(
                 listOf(
-                    TraceEvent.DgramOut(50.nanoseconds, 3, TracePath(4, 443, 0L, 0x7F000001L), "c001ff"),
-                    TraceEvent.HandOff(60.nanoseconds, 3, "WouldBlock", 10.nanoseconds, "0000000000c001ff"),
+                    TraceEvent.DgramOut(50.nanoseconds, 3.bytes, TracePath(4, 443, 0L, 0x7F000001L), "c001ff"),
+                    TraceEvent.HandOff(60.nanoseconds, 3.bytes, "WouldBlock", 10.nanoseconds, "0000000000c001ff"),
                     TraceEvent.SendGate(60.nanoseconds, "Full", 1),
                 ),
                 events,
@@ -90,8 +91,8 @@ class ConnFlightTests {
             val path = TracePath(4, 443, 0L, 0x7F000001L)
             assertEquals(
                 listOf(
-                    TraceEvent.DgramOverwritten(1.nanoseconds, TraceDirection.Out, length, path),
-                    TraceEvent.DgramOut(2.nanoseconds, length, path, "02".repeat(length)),
+                    TraceEvent.DgramOverwritten(1.nanoseconds, TraceDirection.Out, length.bytes, path),
+                    TraceEvent.DgramOut(2.nanoseconds, length.bytes, path, "02".repeat(length)),
                 ),
                 dumped,
             )

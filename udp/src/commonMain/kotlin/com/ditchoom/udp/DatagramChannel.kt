@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
@@ -121,7 +122,7 @@ interface DatagramSink {
      * `max_datagram_size` for QUIC/WebTransport datagrams. A payload larger than this may be rejected
      * or dropped.
      */
-    val maxWritableSize: Int
+    val maxWritableSize: ByteCount
 
     /** The send-side control-plane capabilities of this sink (§7.2). Consult, never assume. */
     val capabilities: DatagramCapabilities

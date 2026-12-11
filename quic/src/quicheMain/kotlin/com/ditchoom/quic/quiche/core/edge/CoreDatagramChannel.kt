@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -87,7 +88,7 @@ internal class CoreDatagramChannel(
     /** quiche reads a datagram's raw address: a buffer handed to [write] must expose one. */
     override val capabilities: DatagramCapabilities = DatagramCapabilities(requiresNativeMemoryBuffers = true)
 
-    override val maxWritableSize: Int get() = conn.datagrams().maxBytes()
+    override val maxWritableSize: ByteCount get() = conn.datagrams().maxBytes().bytes
 
     override fun send(payload: ReadBuffer): DatagramSend =
         opened { out, max ->
