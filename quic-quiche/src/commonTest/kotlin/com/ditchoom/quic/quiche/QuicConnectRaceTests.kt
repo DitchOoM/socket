@@ -5,7 +5,7 @@ import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicEndpoint
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer

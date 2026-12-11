@@ -6,7 +6,7 @@ import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicEndpoint
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.quiche.OpenHandleMeter

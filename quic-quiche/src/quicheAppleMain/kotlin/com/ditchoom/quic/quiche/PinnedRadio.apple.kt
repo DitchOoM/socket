@@ -3,7 +3,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.quic.QuicEndpoint
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.describe
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NetworkAccess

@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicEndpoint
+import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
