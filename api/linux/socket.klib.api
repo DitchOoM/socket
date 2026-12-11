@@ -1,5 +1,6 @@
 // Klib ABI Dump
 // Targets: [js, linuxArm64, linuxX64, wasmJs]
+// Alias: linux => [linuxArm64, linuxX64]
 // Rendering settings:
 // - Signature version: 2
 // - Show manifest properties: true
@@ -2825,6 +2826,14 @@ final suspend inline fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder
 final suspend inline fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.transport/ByteIn).com.ditchoom.transport/receiveEach(#B, kotlin/Int = ..., com.ditchoom.transport/Deadline = ..., kotlin/Function1<#A, kotlin/Unit>): com.ditchoom.outcome/Failure // com.ditchoom.transport/receiveEach|receiveEach@com.ditchoom.transport.ByteIn(0:1;kotlin.Int;com.ditchoom.transport.Deadline;kotlin.Function1<0:0,kotlin.Unit>){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.transport/ByteIn).com.ditchoom.transport/read(com.ditchoom.transport/Deadline = ..., kotlin/Int = ..., kotlin/Function1<com.ditchoom.transport/Lent, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.transport/read|read@com.ditchoom.transport.ByteIn(com.ditchoom.transport.Deadline;kotlin.Int;kotlin.Function1<com.ditchoom.transport.Lent,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.transport/ByteOut).com.ditchoom.transport/send(#A, com.ditchoom.buffer.codec/Encoder<#A>, com.ditchoom.transport/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.transport/send|send@com.ditchoom.transport.ByteOut(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.transport.Deadline){0§<kotlin.Any?>}[0]
+
+// Targets: [linux]
+final class com.ditchoom.transport/IoUringUnavailableException : kotlin/RuntimeException { // com.ditchoom.transport/IoUringUnavailableException|null[0]
+    constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.transport/IoUringUnavailableException.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+
+    final val errno // com.ditchoom.transport/IoUringUnavailableException.errno|{}errno[0]
+        final fun <get-errno>(): kotlin/Int // com.ditchoom.transport/IoUringUnavailableException.errno.<get-errno>|<get-errno>(){}[0]
+}
 
 // Targets: [js]
 final val com.ditchoom.transport/isNodeJs // com.ditchoom.transport/isNodeJs|{}isNodeJs[0]

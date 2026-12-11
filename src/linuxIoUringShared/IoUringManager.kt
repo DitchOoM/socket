@@ -4,6 +4,8 @@ import com.ditchoom.tcp.uring.linux.*
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import platform.posix.EBUSY
+import platform.posix.EINVAL
 import platform.posix.fputs
 import platform.posix.stderr
 import platform.posix.usleep
@@ -312,8 +314,13 @@ internal object IoUringManager {
                 nativeHeap.free(ptr)
                 val refused = setup.final.errno
                 throw IoUringFailure(
+                    refused,
                     "Failed to initialize io_uring: ${strerror(refused)?.toKString() ?: "Unknown error"} " +
-                        "(errno=$refused). $IO_URING_MODULE requires Linux kernel 5.1+ with io_uring support. " +
+                        "(errno=$refused). $IO_URING_MODULE requires Linux kernel 5.1+ with io_uring allowed. " +
+                        "Likely causes: a container seccomp profile that blocks io_uring (Docker 25+ and Kubernetes " +
+                        "RuntimeDefault do by default; run with a profile that allows io_uring_setup, io_uring_enter " +
+                        "and io_uring_register, or seccomp=unconfined), the kernel.io_uring_disabled sysctl, or a " +
+                        "kernel older than 5.1. " +
                         "Attempts: ${setup.describe()}\n" +
                         diagnosticSnapshot(),
                 )
@@ -322,19 +329,19 @@ internal object IoUringManager {
     }
 
     /** The ring the running loop owns. */
-    fun getRing(): CPointer<io_uring> = ringRef.value ?: throw IoUringFailure("IoUringManager not initialized")
+    fun getRing(): CPointer<io_uring> = ringRef.value ?: throw IoUringFailure(EINVAL, "IoUringManager not initialized")
 
     /** Opens the eventfd and arms a multi-shot poll on it. On the event loop thread. */
     private fun setupEventfd(ring: CPointer<io_uring>) {
         val fd = eventfd(0u, EFD_NONBLOCK)
         if (fd < 0) {
-            throw IoUringFailure("Failed to create eventfd: errno=$errno")
+            throw IoUringFailure(errno, "Failed to create eventfd: errno=$errno")
         }
         wakeupFd.value = fd
 
         val sqe =
             io_uring_get_sqe(ring)
-                ?: throw IoUringFailure("Failed to get SQE for eventfd poll registration")
+                ?: throw IoUringFailure(EBUSY, "Failed to get SQE for eventfd poll registration")
         io_uring_prep_poll_multishot(sqe, fd, POLLIN.toUInt())
         io_uring_sqe_set_data64(sqe, EVENTFD_USER_DATA.toULong())
         io_uring_submit(ring)

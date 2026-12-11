@@ -3,10 +3,13 @@ package com.ditchoom.udp
 // This module's side of the shared io_uring engine (root src/linuxIoUringShared).
 
 /**
- * Thrown when the io_uring ring cannot be set up (kernel < 5.1, or io_uring disabled). The datagram
- * substrate requires io_uring; there is no epoll fallback in this module.
+ * Thrown when the io_uring ring cannot be set up: [errno] is the kernel's answer. The usual causes are a
+ * container seccomp profile that blocks io_uring (Docker 25+ and Kubernetes `RuntimeDefault`), the
+ * `kernel.io_uring_disabled` sysctl, or a kernel older than 5.1. The datagram substrate requires
+ * io_uring; there is no epoll fallback in this module.
  */
 class IoUringUnavailableException(
+    val errno: Int,
     message: String,
 ) : RuntimeException(message)
 
