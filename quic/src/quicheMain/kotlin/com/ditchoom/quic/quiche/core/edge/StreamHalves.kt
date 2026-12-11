@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
@@ -172,9 +173,14 @@ internal class ReceiveHalf(
     internal val connection: CoreConnection,
     val id: QuicStreamId,
     val readPolicy: Deadline,
-    /** The most unread bytes the stream keeps, and the largest message its `receive` takes by default. */
-    val maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
+    maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
 ) {
+    // Held as an Int: a Long field would grow the object a stream allocates by 8 bytes, and no frame is larger than an Int.
+    private val frameBytes = maxFrameBytes.toIntClamped()
+
+    /** The most unread bytes the stream keeps, and the largest message its `receive` takes by default. */
+    val maxFrameBytes: ByteCount get() = frameBytes.bytes
+
     private val use = AtomicReference(Receiving.Open)
     internal val streamReads = StreamReads()
 
