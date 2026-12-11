@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.transport.sansio
 
@@ -13,7 +13,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.InternalIoApi
 import com.ditchoom.transport.io.FactoryChunkMemory
 import com.ditchoom.transport.io.ReceiveChunkPool
 import kotlinx.coroutines.CancellableContinuation
@@ -43,9 +43,9 @@ import kotlin.time.TimeSource
  * handed its next job by the lane through a [LaneSignal], and each reporting back the same way. A slow peer therefore
  * never stops the machine from reading its replies, and nothing waits for a lock.
  */
-@InternalSocketApi
-suspend fun pumpSession(
-    link: PumpLink,
+@InternalIoApi
+suspend fun drive(
+    link: ByteLink,
     session: Driven,
     clock: Clock,
     limits: Limits,
@@ -53,25 +53,25 @@ suspend fun pumpSession(
 ): End {
     val chunk = chunkBytes.toIntOrThrow()
     val bounds =
-        PumpBounds(
+        DriveBounds(
             chunkBytes = chunk,
             chunks = (limits.maxHeldBytes.inWholeBytes / chunk).coerceIn(2L, ReceiveChunkPool.MAX_CAPACITY.toLong()).toInt(),
             maxMessageBytes = minOf(limits.maxMessageBytes.inWholeBytes, Int.MAX_VALUE.toLong()),
             stagingBytes = STAGING_BYTES,
             maxQueuedSendBytes = limits.maxQueuedSendBytes.inWholeBytes,
         )
-    return Pump(link, session, clock, bounds).run()
+    return Driver(link, session, clock, bounds).run()
 }
 
 /** One staging buffer: small output of one flush; a larger body is linked by reference instead. */
 private const val STAGING_BYTES = 16 * 1024
 
 @OptIn(ExperimentalAtomicApi::class)
-private class Pump(
-    private val link: PumpLink,
+private class Driver(
+    private val link: ByteLink,
     private val session: Driven,
     private val clock: Clock,
-    private val bounds: PumpBounds,
+    private val bounds: DriveBounds,
 ) {
     private val signal = LaneSignal()
     private val laneWait = SignalWait(signal)
@@ -82,11 +82,11 @@ private class Pump(
     private val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory, starved::recycled)
     private val stagingA = BufferFactory.Default.allocate(bounds.stagingBytes.bytes)
     private val stagingB = BufferFactory.Default.allocate(bounds.stagingBytes.bytes)
-    private val wake = LaneWake { signal.post(PumpLane.WAKE) }
-    private val lane = PumpLane(session, link, pool, memory, bounds, stagingA, stagingB, wake)
+    private val wake = LaneWake { signal.post(DriverLane.WAKE) }
+    private val lane = DriverLane(session, link, pool, memory, bounds, stagingA, stagingB, wake)
 
-    /** The time the running timer posts [PumpLane.TIMER] at, or [PumpLane.NEVER]. */
-    private var armedAt = PumpLane.NEVER
+    /** The time the running timer posts [DriverLane.TIMER] at, or [DriverLane.NEVER]. */
+    private var armedAt = DriverLane.NEVER
 
     /**
      * What the reader or the writer threw, first: their scope then cancels the lane, which sees only a cancellation. Set
@@ -107,12 +107,12 @@ private class Pump(
                 lane.start(clock.now())
                 while (true) {
                     if (lane.phase != LanePhase.Open) break
-                    if (grantRead() == PumpLane.Grant.Go) readGo.post(GO)
-                    if (lane.grantWrite() == PumpLane.Grant.Go) writeGo.post(GO)
+                    if (grantRead() == DriverLane.Grant.Go) readGo.post(GO)
+                    if (lane.grantWrite() == DriverLane.Grant.Go) writeGo.post(GO)
                     if (lane.phase != LanePhase.Open) break
                     arm(timers)
                     val bits = laneWait.await()
-                    if (bits and PumpLane.TIMER != 0) armedAt = PumpLane.NEVER
+                    if (bits and DriverLane.TIMER != 0) armedAt = DriverLane.NEVER
                     lane.turn(bits, clock.now())
                 }
                 lane.end
@@ -139,7 +139,7 @@ private class Pump(
 
     private val readAsk = GrantAsk { lane.grantRead(clock.now()) }
 
-    private fun grantRead(): PumpLane.Grant = starved.ask(readAsk)
+    private fun grantRead(): DriverLane.Grant = starved.ask(readAsk)
 
     private suspend fun readLoop(): Unit =
         recordingThrows {
@@ -147,7 +147,7 @@ private class Pump(
             while (true) {
                 go.await()
                 link.read(lane.readInto, lane.reads)
-                signal.post(PumpLane.READ)
+                signal.post(DriverLane.READ)
             }
         }
 
@@ -157,7 +157,7 @@ private class Pump(
             while (true) {
                 go.await()
                 if (lane.writeIsFinish) link.finish(lane.writes) else link.write(lane.writeSegments, lane.writes)
-                signal.post(PumpLane.WRITTEN)
+                signal.post(DriverLane.WRITTEN)
             }
         }
 
@@ -177,7 +177,7 @@ private class Pump(
         armedAt = at
         timers.launch {
             clock.sleepUntil(Nanos(at))
-            signal.post(PumpLane.TIMER)
+            signal.post(DriverLane.TIMER)
         }
     }
 
@@ -188,12 +188,12 @@ private class Pump(
 
 /** One ask for a grant, made by the lane. */
 internal fun interface GrantAsk {
-    fun ask(): PumpLane.Grant
+    fun ask(): DriverLane.Grant
 }
 
 /**
  * How a lane starved of receive chunks is woken, and only then: the pool's recycle hook ([recycled], any thread) posts
- * [PumpLane.RECYCLED] when the lane flagged that it waits. The lane flags and then asks once more, so a release that
+ * [DriverLane.RECYCLED] when the lane flagged that it waits. The lane flags and then asks once more, so a release that
  * came before the flag is seen by that ask and one after it finds the flag: no release is missed, and a release while
  * the lane is fed costs one atomic read.
  */
@@ -205,16 +205,16 @@ internal class StarveLatch(
 
     /** The pool's recycle hook. */
     fun recycled() {
-        if (starving.compareAndSet(1, 0)) signal.post(PumpLane.RECYCLED)
+        if (starving.compareAndSet(1, 0)) signal.post(DriverLane.RECYCLED)
     }
 
-    /** [grant]'s answer; when it is [PumpLane.Grant.Starved], the flag is set and the ask made once more. Lane only. */
-    fun ask(grant: GrantAsk): PumpLane.Grant {
+    /** [grant]'s answer; when it is [DriverLane.Grant.Starved], the flag is set and the ask made once more. Lane only. */
+    fun ask(grant: GrantAsk): DriverLane.Grant {
         val first = grant.ask()
-        if (first != PumpLane.Grant.Starved) return first
+        if (first != DriverLane.Grant.Starved) return first
         starving.store(1)
         val again = grant.ask()
-        if (again != PumpLane.Grant.Starved) starving.store(0)
+        if (again != DriverLane.Grant.Starved) starving.store(0)
         return again
     }
 }
@@ -251,7 +251,7 @@ internal class SignalWait(
 }
 
 /** The process's monotonic clock: what every socket transport's pump reads. */
-@InternalSocketApi
+@InternalIoApi
 object MonotonicClock : Clock {
     private val origin = TimeSource.Monotonic.markNow()
 

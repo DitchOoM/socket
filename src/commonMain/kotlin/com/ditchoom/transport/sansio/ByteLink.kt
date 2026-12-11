@@ -8,17 +8,17 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
-import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.InternalIoApi
 
 /**
  * One dialed link as the pump drives it: an ordered byte stream in each direction. A socket module adapts its own
- * stream to this (a `ClientSocket`, a QUIC stream) and hands it to [pumpSession]; the pump does the rest.
+ * stream to this (a `ClientSocket`, a QUIC stream) and hands it to [drive]; the pump does the rest.
  *
  * The pump calls [read] from one coroutine and [write]/[finish] from another, each one call at a time; [stop] and
  * [abort] from its lane; [close] once, last, after every other call returned.
  */
-@InternalSocketApi
-interface PumpLink {
+@InternalIoApi
+interface ByteLink {
     /** What this link offers its session. */
     val info: LinkInfo
 
@@ -50,8 +50,8 @@ interface PumpLink {
     suspend fun close()
 }
 
-/** Where a [PumpLink.read] reports. Exactly one call per read. */
-@InternalSocketApi
+/** Where a [ByteLink.read] reports. Exactly one call per read. */
+@InternalIoApi
 interface LinkReads {
     fun bytes(count: Int)
 
@@ -60,8 +60,8 @@ interface LinkReads {
     fun ended(end: End)
 }
 
-/** Where a [PumpLink.write] or [PumpLink.finish] reports. Exactly one call per write. */
-@InternalSocketApi
+/** Where a [ByteLink.write] or [ByteLink.finish] reports. Exactly one call per write. */
+@InternalIoApi
 interface LinkWrites {
     fun written()
 

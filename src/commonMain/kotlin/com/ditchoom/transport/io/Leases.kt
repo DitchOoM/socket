@@ -1,7 +1,7 @@
 package com.ditchoom.transport.io
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.InternalIoApi
 import com.ditchoom.transport.LentAfterScope
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
@@ -19,7 +19,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * its compare-and-set fail when the same slot left and came back meanwhile.
  */
 @OptIn(ExperimentalAtomicApi::class)
-@InternalSocketApi
+@InternalIoApi
 class LeaseTable(
     private val firstSlots: Int,
 ) {

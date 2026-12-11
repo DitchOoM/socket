@@ -13,7 +13,7 @@ import com.ditchoom.transport.io.NotNow
  * Each verb starts with a call that does not suspend and, only when that answers "not now", makes one that does: a read
  * whose bytes are there allocates nothing.
  */
-@InternalSocketApi
+@InternalIoApi
 abstract class ScopedReads internal constructor() {
     /** The bytes lent to the read that has the turn. */
     abstract val lent: Lent
@@ -53,7 +53,7 @@ abstract class ScopedReads internal constructor() {
     abstract fun frameDone()
 
     /** This side closed the link: reads from now answer it, and what is held goes back once no block uses it. */
-    @InternalSocketApi
+    @InternalIoApi
     open fun close() = Unit
 
     fun isNotNow(taken: Any): Boolean = taken === NotNow

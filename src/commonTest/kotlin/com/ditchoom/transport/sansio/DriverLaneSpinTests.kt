@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.transport.sansio
 
@@ -21,7 +21,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Want
-import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.InternalIoApi
 import com.ditchoom.transport.io.FactoryChunkMemory
 import com.ditchoom.transport.io.ReceiveChunkPool
 import kotlin.test.Test
@@ -32,7 +32,7 @@ import kotlin.test.assertIs
  * A machine that breaks the contract's Spin rule fails loudly in the pump: the lane ends, the link is reset, and the
  * machine is told a typed protocol violation naming the answer that spun, instead of waiting quietly for an event.
  */
-class PumpLaneSpinTests {
+class DriverLaneSpinTests {
     /**
      * Answers [want] to every offer, reading nothing, and [next] to every flush ([beforeBytes] until it was first
      * offered bytes). Records the end it was told.
@@ -67,7 +67,7 @@ class PumpLaneSpinTests {
         }
     }
 
-    private object NoLink : PumpLink {
+    private object NoLink : ByteLink {
         override val info: LinkInfo get() = LinkInfo.ByteStream
 
         override suspend fun read(
@@ -89,11 +89,11 @@ class PumpLaneSpinTests {
         override suspend fun close() = Unit
     }
 
-    private fun lane(machine: Machine): PumpLane {
+    private fun lane(machine: Machine): DriverLane {
         val memory = FactoryChunkMemory(BufferFactory.Default)
-        val bounds = PumpBounds(chunkBytes = 1024, chunks = 4, maxMessageBytes = 4096, stagingBytes = 1024, maxQueuedSendBytes = 4096)
+        val bounds = DriveBounds(chunkBytes = 1024, chunks = 4, maxMessageBytes = 4096, stagingBytes = 1024, maxQueuedSendBytes = 4096)
         val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory) { }
-        return PumpLane(
+        return DriverLane(
             machine,
             NoLink,
             pool,
@@ -106,17 +106,17 @@ class PumpLaneSpinTests {
     }
 
     private fun deliver(
-        lane: PumpLane,
+        lane: DriverLane,
         text: String,
     ) {
-        assertEquals(PumpLane.Grant.Go, lane.grantRead(Nanos(1)))
+        assertEquals(DriverLane.Grant.Go, lane.grantRead(Nanos(1)))
         lane.readInto.writeString(text)
         lane.reads.bytes(text.length)
-        lane.turn(PumpLane.READ, Nanos(1))
+        lane.turn(DriverLane.READ, Nanos(1))
     }
 
     private fun assertSpun(
-        lane: PumpLane,
+        lane: DriverLane,
         machine: Spinner,
         detail: (Any) -> Unit,
     ) {

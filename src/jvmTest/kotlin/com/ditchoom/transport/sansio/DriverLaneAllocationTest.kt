@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.transport.sansio
 
@@ -24,7 +24,7 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Want
-import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.InternalIoApi
 import com.ditchoom.transport.io.FactoryChunkMemory
 import com.ditchoom.transport.io.ReceiveChunkPool
 import java.lang.management.ManagementFactory
@@ -38,7 +38,7 @@ import kotlin.test.assertEquals
  * measured is exactly the lane. Each round is measured alone and the smallest must be 0 B; `jvmAllocationC1Test` runs
  * it again with C2 off.
  */
-class PumpLaneAllocationTest {
+class DriverLaneAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     /** Echoes every 8-byte frame. */
@@ -89,7 +89,7 @@ class PumpLaneAllocationTest {
         override fun verdict(end: Failure): Failure = end
     }
 
-    private object NoLink : PumpLink {
+    private object NoLink : ByteLink {
         override val info: LinkInfo get() = LinkInfo.ByteStream
 
         override suspend fun read(
@@ -118,7 +118,7 @@ class PumpLaneAllocationTest {
         val signal = LaneSignal()
         val memory = FactoryChunkMemory(BufferFactory.Default)
         val bounds =
-            PumpBounds(
+            DriveBounds(
                 chunkBytes = 64 * 1024,
                 chunks = 16,
                 maxMessageBytes = 1L shl 20,
@@ -126,9 +126,9 @@ class PumpLaneAllocationTest {
                 maxQueuedSendBytes =
                     1L shl 20,
             )
-        val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory) { signal.post(PumpLane.RECYCLED) }
+        val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory) { signal.post(DriverLane.RECYCLED) }
         val lane =
-            PumpLane(
+            DriverLane(
                 session.driven,
                 NoLink,
                 pool,
@@ -136,9 +136,9 @@ class PumpLaneAllocationTest {
                 bounds,
                 BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
                 BufferFactory.Default.allocate(bounds.stagingBytes.bytes),
-                LaneWake { signal.post(PumpLane.WAKE) },
+                LaneWake { signal.post(DriverLane.WAKE) },
             )
-        session.driven.opened(LinkInfo.ByteStream, LaneWake { signal.post(PumpLane.WAKE) }, Nanos(0))
+        session.driven.opened(LinkInfo.ByteStream, LaneWake { signal.post(DriverLane.WAKE) }, Nanos(0))
         lane.start(Nanos(0))
         val arriving = BufferFactory.Default.allocate((FRAME * BURST).bytes)
         for (i in 0 until BURST) arriving.writeLong(i.toLong())
@@ -147,15 +147,15 @@ class PumpLaneAllocationTest {
             minBytesPerRound {
                 repeat(MESSAGES_PER_ROUND / BURST) {
                     now++
-                    check(lane.grantRead(Nanos(now)) == PumpLane.Grant.Go)
+                    check(lane.grantRead(Nanos(now)) == DriverLane.Grant.Go)
                     arriving.position(0)
                     arriving.setLimit(FRAME * BURST)
                     lane.readInto.write(arriving)
                     lane.reads.bytes(FRAME * BURST)
-                    lane.turn(PumpLane.READ, Nanos(now))
-                    check(lane.grantWrite() == PumpLane.Grant.Go)
+                    lane.turn(DriverLane.READ, Nanos(now))
+                    check(lane.grantWrite() == DriverLane.Grant.Go)
                     lane.writes.written()
-                    lane.turn(PumpLane.WRITTEN, Nanos(now))
+                    lane.turn(DriverLane.WRITTEN, Nanos(now))
                     signal.take()
                 }
             }

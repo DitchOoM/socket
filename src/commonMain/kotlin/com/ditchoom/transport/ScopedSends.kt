@@ -9,7 +9,7 @@ import com.ditchoom.outcome.Failure
  * A link's scoped sends: what the [ByteOut] verbs are inlined over. As [ScopedReads], a send the link takes at once makes
  * no call that suspends, and so allocates nothing.
  */
-@InternalSocketApi
+@InternalIoApi
 abstract class ScopedSends protected constructor() {
     /** Sends [bytes] now: [Unit], the [Failure] why not, or what [sendWaiting] goes on with, which must then be called. */
     abstract fun sendNow(

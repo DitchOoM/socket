@@ -3,11 +3,10 @@ package com.ditchoom.transport
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 
 /** The failures every link shares, made once: answering one allocates nothing. */
-@InternalSocketApi
+@InternalIoApi
 object LinkFailures {
     /** A deadline passed; the bytes that arrived meanwhile, if any, wait for the next read. */
     val deadline = DeadlinePassed(0)
@@ -25,21 +24,5 @@ object LinkFailures {
 }
 
 /** Whether this side closed the link. */
-internal enum class OurSide { Open, Closed }
-
-/** What the socket threw, as the outcome of a read or a send on a link this side keeps as [ourSide]. */
-internal fun SocketException.asFailure(ourSide: OurSide): Failure =
-    when (this) {
-        is SocketTimeoutException -> LinkFailures.deadline
-        is LinkLost -> End.Lost(kind)
-        is SocketClosedException.EndOfStream -> End.PeerFinished
-        is SocketClosedException.ConnectionReset, is SocketClosedException.BrokenPipe -> LinkFailures.peerReset
-        is SocketClosedException.EndUnconfirmed -> LinkFailures.unconfirmed
-        is SocketConnectionException.NetworkUnreachable, is SocketConnectionException.HostUnreachable -> LinkFailures.networkGone
-        else ->
-            when (ourSide) {
-                OurSide.Closed -> LinkFailures.weClosed
-                // Only this side's own teardown throws a close with nothing behind it.
-                OurSide.Open -> if (this is SocketClosedException.General && cause == null) LinkFailures.weClosed else LinkFailures.lost
-            }
-    }
+@InternalIoApi
+enum class OurSide { Open, Closed }

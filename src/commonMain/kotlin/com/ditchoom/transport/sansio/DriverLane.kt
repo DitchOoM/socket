@@ -27,13 +27,13 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
-import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.InternalIoApi
 import com.ditchoom.transport.io.ChunkMemory
 import com.ditchoom.transport.io.ReceiveChunk
 import com.ditchoom.transport.io.ReceiveChunkPool
 
 /** The pump's bounds for one link. */
-internal class PumpBounds(
+internal class DriveBounds(
     /** One receive chunk; what one read can fill. */
     val chunkBytes: Int,
     /** Receive chunks alive at once (read into, or held by kept slices): `chunks * chunkBytes` bounds held bytes. */
@@ -72,7 +72,7 @@ internal class WroteAfterFinished : IllegalStateException()
  * The sans-io contract's Spin rule, broken by `Next.Reoffer`: asked again after a re-offer that read no byte and was
  * handed no mark, with [unread] bytes unread. The violation the lane ends with. A bug in the machine.
  */
-@InternalSocketApi
+@InternalIoApi
 class ReofferSpin(
     val unread: Int,
 ) : Spin("SansIo/Spin/ReofferSpin(unread=$unread)")
@@ -87,7 +87,7 @@ internal class HoldSpin(
 ) : Spin("SansIo/Spin/HoldSpin(rounds=$rounds, unread=$unread)")
 
 /** A machine of ours broke the sans-io contract's Spin rule: the link ends as after a violation, so nothing redials it. */
-@InternalSocketApi
+@InternalIoApi
 sealed class Spin(
     override val path: String,
 ) : End.Violated {
@@ -105,28 +105,28 @@ sealed class Spin(
 
 /**
  * The pump's lane: everything that touches the session's machine, on one thread at a time and never suspending. It
- * hosts the machine as `MachineHarness` does (the kit's reference host), over a real link: the driver ([pumpSession])
+ * hosts the machine as `MachineHarness` does (the kit's reference host), over a real link: the driver ([drive])
  * runs a turn for each batch of events and does the I/O the lane asks for.
  *
  * Inbound: bytes are read into pooled receive chunks. What the machine leaves unread stays where it is and is offered
  * again with the next bytes (or at once, after a flush that answers `Next.Reoffer`); when a chunk has no room left, the unread bytes move to the front of a fresh one (one
  * copy, and only of a partial unit). A unit the machine wants whole that is larger than a chunk gets a one-off chunk of
- * its size, up to [PumpBounds.maxMessageBytes]. No read is asked for while the machine holds its input, after it
+ * its size, up to [DriveBounds.maxMessageBytes]. No read is asked for while the machine holds its input, after it
  * stopped, or while every chunk is held: the peer is then held back by the link's own flow control.
  *
  * Outbound: the machine writes into one of two staging buffers; while the other is being written, it fills this one,
  * and when it is full the machine sees zero room. A linked body that fits the room is copied into it; a larger one is
- * queued by reference behind what was written, up to [PumpBounds.maxQueuedSendBytes], and goes out in the same gather.
+ * queued by reference behind what was written, up to [DriveBounds.maxQueuedSendBytes], and goes out in the same gather.
  *
  * Allocation-free per message once warm.
  */
-@OptIn(InternalSocketApi::class)
-internal class PumpLane(
+@OptIn(InternalIoApi::class)
+internal class DriverLane(
     private val machine: Machine,
-    private val link: PumpLink,
+    private val link: ByteLink,
     private val pool: ReceiveChunkPool,
     private val memory: ChunkMemory,
-    private val bounds: PumpBounds,
+    private val bounds: DriveBounds,
     stagingA: PlatformBuffer,
     stagingB: PlatformBuffer,
     /** Wakes the lane: what a release of a slice kept with a credit calls. Any thread. */
@@ -189,7 +189,7 @@ internal class PumpLane(
     /** The segments of the write now granted, in order. Valid while it is. */
     val writeSegments: List<ReadBuffer> get() = inFlight
 
-    /** Whether the write now granted is our end ([PumpLink.finish]) rather than [writeSegments]. */
+    /** Whether the write now granted is our end ([ByteLink.finish]) rather than [writeSegments]. */
     val writeIsFinish: Boolean get() = writing == Io.Finishing
 
     /** Reports of the write in flight; posted to the lane as [WRITTEN]. */

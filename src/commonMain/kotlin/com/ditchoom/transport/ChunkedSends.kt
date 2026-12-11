@@ -12,9 +12,9 @@ import com.ditchoom.transport.io.WriteRoute
 
 /** The [ScopedSends] of a link that writes one buffer after another through [route]. */
 @InternalSocketApi
-class LinkSends(
+class ChunkedSends(
     private val route: WriteRoute,
-    private val reads: LinkReads,
+    private val reads: ChunkedReads,
 ) : ScopedSends() {
     override fun sendNow(
         bytes: ReadBuffer,
@@ -79,5 +79,5 @@ class LinkSends(
 @InternalSocketApi
 fun ScopedSends(
     route: WriteRoute,
-    reads: LinkReads,
-): LinkSends = LinkSends(route, reads)
+    reads: ChunkedReads,
+): ChunkedSends = ChunkedSends(route, reads)

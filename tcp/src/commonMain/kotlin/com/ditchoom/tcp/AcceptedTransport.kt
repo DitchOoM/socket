@@ -12,7 +12,7 @@ import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.sansio.MonotonicClock
-import com.ditchoom.transport.sansio.pumpSession
+import com.ditchoom.transport.sansio.drive
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -48,7 +48,7 @@ private class AcceptedTransport(
 
     override suspend fun run(session: Driven): Failure {
         if (!runs.compareAndSet(0, 1)) return AcceptedOnce
-        return pumpSession(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
+        return drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
     }
 
     override fun toString(): String = "AcceptedTransport($socket)"

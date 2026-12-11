@@ -8,8 +8,8 @@ import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
  * Bytes a read leaves are the next one's, whichever of these it is. A link has one reader at a time: a read started while another runs, its block included, throws
  * [ReadInProgress].
  */
-@OptIn(InternalSocketApi::class)
-@SubclassOptInRequired(InternalSocketApi::class)
+@OptIn(InternalIoApi::class)
+@SubclassOptInRequired(InternalIoApi::class)
 interface ByteIn {
     /** How long a read waits for bytes when the call names no other policy. */
     val readPolicy: Deadline
@@ -18,7 +18,7 @@ interface ByteIn {
     val maxFrameBytes: ByteCount get() = DEFAULT_MAX_FRAME_BYTES
 
     /** What the read verbs are inlined over. */
-    @InternalSocketApi
+    @InternalIoApi
     val scopedReads: ScopedReads
 }
 
@@ -26,13 +26,13 @@ interface ByteIn {
  * The sending half of a link of ordered bytes. [send] from any number of coroutines: each call's bytes go out whole, and
  * one caller's calls in the order it made them.
  */
-@OptIn(InternalSocketApi::class)
-@SubclassOptInRequired(InternalSocketApi::class)
+@OptIn(InternalIoApi::class)
+@SubclassOptInRequired(InternalIoApi::class)
 interface ByteOut {
     /** How long a send waits for the peer to take bytes when the call names no other policy. */
     val writePolicy: Deadline
 
     /** What the send verbs are inlined over. */
-    @InternalSocketApi
+    @InternalIoApi
     val scopedSends: ScopedSends
 }

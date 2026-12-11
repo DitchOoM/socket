@@ -28,8 +28,8 @@ import com.ditchoom.transport.read
 import com.ditchoom.transport.sansio.LinkReads
 import com.ditchoom.transport.sansio.LinkWrites
 import com.ditchoom.transport.sansio.MonotonicClock
-import com.ditchoom.transport.sansio.PumpLink
-import com.ditchoom.transport.sansio.pumpSession
+import com.ditchoom.transport.sansio.ByteLink
+import com.ditchoom.transport.sansio.drive
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
 
@@ -75,7 +75,7 @@ private class SocketTransport(
             socket.close()
             return dialEnd(e)
         }
-        return onOnePumpThread { pumpSession(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize) }
+        return onOnePumpThread { drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize) }
     }
 
     override suspend fun idle(
@@ -91,12 +91,12 @@ private class SocketTransport(
 internal fun TransportConfig.sessionLimits(): Limits = Limits.Default.withMaxHeldBytes(heldBytes)
 
 /**
- * A [PumpLink] over a [ClientSocket]: each read is a scoped one, its lent bytes copied into the pump's chunk; what does
+ * A [ByteLink] over a [ClientSocket]: each read is a scoped one, its lent bytes copied into the pump's chunk; what does
  * not fit stays the socket's, for the next read (its held bytes), so nothing here holds a buffer between reads.
  */
 internal class ByteStreamLink(
     private val stream: ClientSocket,
-) : PumpLink {
+) : ByteLink {
     override val info: LinkInfo get() = LinkInfo.ByteStream
 
     override suspend fun read(

@@ -27,7 +27,7 @@ import kotlin.time.TimeSource
  * its block ends, so nothing is copied, kept bytes included. Only at the link's end, when fewer bytes are kept than a read
  * asked for, are they copied out, joined with what the end still held.
  */
-@InternalSocketApi
+@InternalIoApi
 abstract class InPlaceReads<A : Any> protected constructor(
     /** The most bytes kept for a block that uses none of them. */
     private val mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,

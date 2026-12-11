@@ -50,7 +50,7 @@ sealed interface DescriptorLimit {
 }
 
 /** What an error number says about descriptors. A seam between socket's modules, read where an errno is mapped. */
-@InternalSocketApi
+@InternalIoApi
 sealed interface DescriptorErrno {
     /** The error was a full descriptor table; [exhaustion] carries the limit read when it was mapped. */
     data class Exhausted(
@@ -62,7 +62,7 @@ sealed interface DescriptorErrno {
 }
 
 /** [errno] read as a full descriptor table, with the process's limit read now. Platform errno numbering. */
-@InternalSocketApi
+@InternalIoApi
 fun descriptorErrnoOf(errno: Int): DescriptorErrno =
     when (errno) {
         platformEmfile() -> DescriptorErrno.Exhausted(DescriptorExhaustion(DescriptorTable.Process, readDescriptorLimit()))
@@ -71,11 +71,11 @@ fun descriptorErrnoOf(errno: Int): DescriptorErrno =
     }
 
 /** The exhaustion of [table], with the process's limit read now. */
-@InternalSocketApi
+@InternalIoApi
 fun descriptorExhaustion(table: DescriptorTable): DescriptorExhaustion = DescriptorExhaustion(table, readDescriptorLimit())
 
 /** `RLIMIT_NOFILE`'s soft limit, read without opening a descriptor where the platform allows. */
-@InternalSocketApi
+@InternalIoApi
 expect fun readDescriptorLimit(): DescriptorLimit
 
 /** This platform's `EMFILE`; a number no errno takes where the platform has none. */

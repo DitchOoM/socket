@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.transport.sansio
 
@@ -22,7 +22,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Want
-import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.InternalIoApi
 import com.ditchoom.transport.io.FactoryChunkMemory
 import com.ditchoom.transport.io.ReceiveChunkPool
 import kotlin.test.Test
@@ -32,7 +32,7 @@ import kotlin.test.assertEquals
  * A slice the machine keeps with a [Credit] through the pump's inlet: its release, wherever it happens, adds its length
  * to that credit and wakes the lane, and the flush of the turn that wake brings takes it.
  */
-class PumpLaneCreditTests {
+class DriverLaneCreditTests {
     /** Keeps every byte offered, with [credit]; takes the credit in each flush. */
     private class Keeper : Machine {
         val credit = Credit()
@@ -64,7 +64,7 @@ class PumpLaneCreditTests {
         ) = Unit
     }
 
-    private object NoLink : PumpLink {
+    private object NoLink : ByteLink {
         override val info: LinkInfo get() = LinkInfo.ByteStream
 
         override suspend fun read(
@@ -89,11 +89,11 @@ class PumpLaneCreditTests {
     private fun lane(
         machine: Machine,
         wake: LaneWake,
-    ): PumpLane {
+    ): DriverLane {
         val memory = FactoryChunkMemory(BufferFactory.Default)
-        val bounds = PumpBounds(chunkBytes = 1024, chunks = 4, maxMessageBytes = 4096, stagingBytes = 1024, maxQueuedSendBytes = 4096)
+        val bounds = DriveBounds(chunkBytes = 1024, chunks = 4, maxMessageBytes = 4096, stagingBytes = 1024, maxQueuedSendBytes = 4096)
         val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory) { }
-        return PumpLane(
+        return DriverLane(
             machine,
             NoLink,
             pool,
@@ -106,13 +106,13 @@ class PumpLaneCreditTests {
     }
 
     private fun deliver(
-        lane: PumpLane,
+        lane: DriverLane,
         text: String,
     ) {
-        assertEquals(PumpLane.Grant.Go, lane.grantRead(Nanos(1)))
+        assertEquals(DriverLane.Grant.Go, lane.grantRead(Nanos(1)))
         lane.readInto.writeString(text)
         lane.reads.bytes(text.length)
-        lane.turn(PumpLane.READ, Nanos(1))
+        lane.turn(DriverLane.READ, Nanos(1))
     }
 
     @Test
@@ -129,7 +129,7 @@ class PumpLaneCreditTests {
         m.kept[1].release()
         assertEquals(1, wakes, "one wake for both: the second release finds the first one's credit waiting")
         val before = m.flushes
-        l.turn(PumpLane.WAKE, Nanos(2))
+        l.turn(DriverLane.WAKE, Nanos(2))
         assertEquals(before + 1, m.flushes)
         assertEquals(5L, m.taken)
         l.release()

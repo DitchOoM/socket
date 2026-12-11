@@ -14,7 +14,7 @@ import com.ditchoom.transport.ConnectionDsl
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
-import com.ditchoom.transport.LinkReads
+import com.ditchoom.transport.ChunkedReads
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.TransportConfig
@@ -57,7 +57,7 @@ private suspend fun observedDial(
     val answer = withContext(recorder) { dial(host, port, config) }
     val socket = answer.getOrElse { failure -> return answer.also { recorder.failed(failure) } }
     recorder.connected(socket.tls)
-    socket.scopedReads.let { if (it is LinkReads) it.observe(watch, recorder.at) }
+    socket.scopedReads.let { if (it is ChunkedReads) it.observe(watch, recorder.at) }
     return answer
 }
 

@@ -43,11 +43,11 @@ abstract class StarveModel {
         GrantAsk {
             pool.acquire({
                 fed.set(true)
-                PumpLane.Grant.Go
-            }, { PumpLane.Grant.Starved }, { PumpLane.Grant.No })
+                DriverLane.Grant.Go
+            }, { DriverLane.Grant.Starved }, { DriverLane.Grant.No })
         }
 
-    internal abstract fun askOnce(): PumpLane.Grant
+    internal abstract fun askOnce(): DriverLane.Grant
 
     @Operation
     fun release() = held.release()
@@ -58,7 +58,7 @@ abstract class StarveModel {
         parked.set(false)
         roused.set(0)
         when (askOnce()) {
-            PumpLane.Grant.Starved -> {
+            DriverLane.Grant.Starved -> {
                 starved.set(true)
                 if (signal.takeOrPark(rouse) == 0) parked.set(true)
             }
@@ -90,19 +90,19 @@ class StarveLatchModel : StarveModel() {
 
     override fun recycled() = latch.recycled()
 
-    override fun askOnce(): PumpLane.Grant = latch.ask(ask)
+    override fun askOnce(): DriverLane.Grant = latch.ask(ask)
 }
 
 class AskOnceModel : StarveModel() {
     private val starving = AtomicInteger()
 
     override fun recycled() {
-        if (starving.compareAndSet(1, 0)) signal.post(PumpLane.RECYCLED)
+        if (starving.compareAndSet(1, 0)) signal.post(DriverLane.RECYCLED)
     }
 
-    override fun askOnce(): PumpLane.Grant {
+    override fun askOnce(): DriverLane.Grant {
         val first = ask.ask()
-        if (first == PumpLane.Grant.Starved) starving.set(1)
+        if (first == DriverLane.Grant.Starved) starving.set(1)
         return first
     }
 }

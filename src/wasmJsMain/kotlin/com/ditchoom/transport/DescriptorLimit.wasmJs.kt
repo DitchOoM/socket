@@ -1,7 +1,7 @@
 package com.ditchoom.transport
 
 /** A browser has no descriptor limit to read. */
-@InternalSocketApi
+@InternalIoApi
 actual fun readDescriptorLimit(): DescriptorLimit = DescriptorLimit.Unreadable
 
 // A browser reports no errno.

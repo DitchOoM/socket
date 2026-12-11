@@ -77,7 +77,7 @@ internal interface LinkRig {
     val link: ByteIn
 
     /** The [link]'s reads, with the owned read they share. */
-    val reads: LinkReads
+    val reads: ChunkedReads
 
     /** The peer sends [text] as one chunk, a char a byte. */
     fun send(text: String)

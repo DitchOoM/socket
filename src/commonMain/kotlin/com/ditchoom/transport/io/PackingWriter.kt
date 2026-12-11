@@ -1,7 +1,7 @@
 package com.ditchoom.transport.io
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.InternalIoApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -18,7 +18,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * Platforms: a gathering `AsynchronousSocketChannel.write`, one `nw_connection_send` of the bytes concatenated,
  * `cork`/`uncork` around `socket.write` on Node, `writev` through io_uring.
  */
-@InternalSocketApi
+@InternalIoApi
 interface GatherSink {
     /**
      * Writes the unsent bytes of the [count] writes from [first] (following [PendingWrite.nextInBatch]) as one gather,
@@ -51,7 +51,7 @@ interface GatherSink {
 }
 
 /** When a cancelled caller whose bytes are in a gather in flight returns to its own caller. */
-@InternalSocketApi
+@InternalIoApi
 enum class CancelledCaller {
     /** At once: the gather holds copies, or nothing of the caller's. */
     Leaves,
@@ -61,7 +61,7 @@ enum class CancelledCaller {
 }
 
 /** When the queue's new owner, a suspending caller, writes the gather it starts. */
-@InternalSocketApi
+@InternalIoApi
 enum class GatherStart {
     /** At once, on its thread. */
     Now,
@@ -74,7 +74,7 @@ enum class GatherStart {
 }
 
 /** What became of a write offered to the queue. */
-@InternalSocketApi
+@InternalIoApi
 enum class Entry {
     /** Its gather was started. */
     Started,
@@ -105,7 +105,7 @@ enum class Entry {
  * caller's memory, as a cancelled write always did; nothing where the bytes were copied at the start).
  */
 @OptIn(ExperimentalAtomicApi::class)
-@InternalSocketApi
+@InternalIoApi
 class PackingWriter(
     private val sink: GatherSink,
     /** Resumes a suspended caller from the completing thread (on JVM, never running the caller's code there). */
@@ -220,7 +220,7 @@ class PackingWriter(
      * gather starts now, or, when the caller can wait as late as [latest] and the sink asks it to, the caller starts it
      * with [startDeferred]. The sink is asked only once this caller owns the queue: its answer is the owner's state.
      */
-    @InternalSocketApi
+    @InternalIoApi
     fun enter(
         write: PendingWrite,
         latest: GatherStart,
@@ -251,7 +251,7 @@ class PackingWriter(
         }
 
     /** The deferred owner: what queued during its turn joins its staged write, and the gather starts. */
-    @InternalSocketApi
+    @InternalIoApi
     fun startDeferred() {
         joinQueued()
         sink.gather(batchHead!!, batchCount)
@@ -426,7 +426,7 @@ class PackingWriter(
      * in place the caller leaves only once the gather is over, uncancellably: it is already cancelled, and its next step
      * may free what the kernel reads. The sink's [GatherSink.takenCancelled] ends the gather, so the wait is short.
      */
-    @InternalSocketApi
+    @InternalIoApi
     suspend fun giveUp(write: PendingWrite) = cancelledAndOver(write)
 
     private suspend fun cancelledAndOver(write: PendingWrite) {
@@ -448,7 +448,7 @@ class PackingWriter(
  * reused one over.
  */
 @OptIn(ExperimentalAtomicApi::class)
-@InternalSocketApi
+@InternalIoApi
 abstract class PendingWrite : QueueTop() {
     abstract val buffer: ReadBuffer
 
@@ -460,10 +460,10 @@ abstract class PendingWrite : QueueTop() {
     internal var sent = 0
 
     /** Where in [buffer] the unsent bytes start: its position when armed plus [sent]. */
-    @InternalSocketApi
+    @InternalIoApi
     val unsentFrom: Int get() = start + sent
 
-    @InternalSocketApi
+    @InternalIoApi
     val unsent: Int get() = total - sent
 
     private var start = 0
@@ -478,16 +478,16 @@ abstract class PendingWrite : QueueTop() {
     internal var below: QueueTop = BusyTop
 
     /** The next write in order once drained from the queue; the queue's own link is [below]. */
-    @InternalSocketApi
+    @InternalIoApi
     var nextInBatch: PendingWrite? = null
 
     private val state = AtomicInt(QUEUED)
 
-    @InternalSocketApi
+    @InternalIoApi
     val isTaken: Boolean get() = state.load() == TAKEN
 
     /** Whether the caller waiting on this write was cancelled: a queued write is then skipped, never taken. */
-    @InternalSocketApi
+    @InternalIoApi
     open val callerGaveUp: Boolean get() = false
 
     /** Ready to submit with [buffer]'s remaining bytes; again, for a reused write, once its last submission is done. */
@@ -503,7 +503,7 @@ abstract class PendingWrite : QueueTop() {
 
     internal fun take(): Boolean = state.compareAndSet(QUEUED, TAKEN)
 
-    @InternalSocketApi
+    @InternalIoApi
     fun cancel(): Boolean = state.compareAndSet(QUEUED, CANCELLED)
 
     /** Taken into a gather that never started: skipped as a cancelled queued write is, its bytes never touched. */
@@ -531,7 +531,7 @@ abstract class PendingWrite : QueueTop() {
      * Completes when this write is over. The watcher is published before the state is read, and the state moves to DONE
      * before the watcher is read, so one of the two sees the other: no wake-up is lost.
      */
-    @InternalSocketApi
+    @InternalIoApi
     fun watchOver(): CompletableDeferred<Unit> {
         val over = CompletableDeferred<Unit>()
         watcher.store(over)
@@ -551,7 +551,7 @@ abstract class PendingWrite : QueueTop() {
  * How a [PackingWriter] resumes a suspended caller. An interface, not a lambda: a lambda's generic parameters would box
  * the [Result] on the completing thread for every write.
  */
-@InternalSocketApi
+@InternalIoApi
 fun interface WriterResume {
     fun resume(
         cont: CancellableContinuation<Unit>,
@@ -588,7 +588,7 @@ private class DeferrableWrite(
 }
 
 /** The queue's top: idle, busy with nothing queued, the newest queued write (each pointing below), or closed. */
-@InternalSocketApi
+@InternalIoApi
 sealed class QueueTop
 
 internal object IdleTop : QueueTop()

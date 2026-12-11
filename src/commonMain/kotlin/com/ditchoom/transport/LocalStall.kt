@@ -42,7 +42,7 @@ sealed interface LocalStall {
 private val STALL_FLOOR = 50.milliseconds
 
 /** [LocalStall.Observed.Seen] when a loop was late by [lateBy], [LocalStall.Observed.None] when it kept time. */
-@InternalSocketApi
+@InternalIoApi
 fun observedStall(lateBy: Duration): LocalStall.Observed =
     if (lateBy >=
         STALL_FLOOR

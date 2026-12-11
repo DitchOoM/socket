@@ -34,7 +34,7 @@ import kotlin.time.TimeSource
 
 /** The [ScopedReads] of a link that answers one buffer after another: what a read left is kept here, and joined by copy. */
 @InternalSocketApi
-class LinkReads(
+class ChunkedReads(
     private val source: ChunkReads,
     private val leases: LeaseTable = Leases,
     /** The most bytes held for a block that uses none of them. */
@@ -413,4 +413,4 @@ fun ScopedReads(
     source: ChunkReads,
     leases: LeaseTable = Leases,
     unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,
-): LinkReads = LinkReads(source, leases, unreadBound)
+): ChunkedReads = ChunkedReads(source, leases, unreadBound)

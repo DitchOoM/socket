@@ -7,7 +7,7 @@ import java.io.File
  * `/proc/self/limits` (Android, which has no `java.lang.management`; reading it needs a descriptor, so a process at
  * its limit reads [DescriptorLimit.Unreadable]).
  */
-@InternalSocketApi
+@InternalIoApi
 actual fun readDescriptorLimit(): DescriptorLimit =
     try {
         managementLimit() ?: procLimit() ?: DescriptorLimit.Unreadable
@@ -54,7 +54,7 @@ private val isWindows: Boolean = System.getProperty("os.name").orEmpty().startsW
  * [thrown] (or a cause) read as a full descriptor table. The JDK hands over strerror's phrase, not the number:
  * "Too many open files in system" (`ENFILE`) contains "Too many open files" (`EMFILE`), so it is matched first.
  */
-@InternalSocketApi
+@InternalIoApi
 fun descriptorErrnoOf(thrown: Throwable): DescriptorErrno {
     var at: Throwable? = thrown
     var depth = 0

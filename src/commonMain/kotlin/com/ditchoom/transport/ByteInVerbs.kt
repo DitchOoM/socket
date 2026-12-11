@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalContracts::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalContracts::class, InternalIoApi::class)
 
 package com.ditchoom.transport
 

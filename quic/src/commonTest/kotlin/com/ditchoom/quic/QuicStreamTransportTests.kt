@@ -39,7 +39,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.sansio.MonotonicClock
-import com.ditchoom.transport.sansio.pumpSession
+import com.ditchoom.transport.sansio.drive
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -176,7 +176,7 @@ class QuicStreamTransportTests {
                 override val clock: Clock get() = MonotonicClock
 
                 override suspend fun run(session: Driven): Failure =
-                    pumpSession(QuicStreamLink(stream), session, clock, Limits.Default, 1024.bytes)
+                    drive(QuicStreamLink(stream), session, clock, Limits.Default, 1024.bytes)
             }
         val done = async(Dispatchers.Default) { session.runOn(transport).last }
         return Run(recorder, done)

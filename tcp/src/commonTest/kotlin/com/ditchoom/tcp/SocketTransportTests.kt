@@ -52,13 +52,13 @@ import com.ditchoom.transport.sansio.LinkReads
 import com.ditchoom.transport.sansio.LinkWrites
 import com.ditchoom.transport.sansio.MachineBug
 import com.ditchoom.transport.sansio.MonotonicClock
-import com.ditchoom.transport.sansio.PumpLink
+import com.ditchoom.transport.sansio.ByteLink
 import com.ditchoom.transport.sansio.Send
 import com.ditchoom.transport.sansio.body
 import com.ditchoom.transport.sansio.finish
 import com.ditchoom.transport.sansio.isPattern
 import com.ditchoom.transport.sansio.pattern
-import com.ditchoom.transport.sansio.pumpSession
+import com.ditchoom.transport.sansio.drive
 import com.ditchoom.transport.sansio.send
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -582,7 +582,7 @@ internal class BoundedTransport(
             socket.close()
             return dialEnd(e)
         }
-        return pumpSession(ByteStreamLink(socket), session, clock, limits, chunkBytes.bytes)
+        return drive(ByteStreamLink(socket), session, clock, limits, chunkBytes.bytes)
     }
 }
 
@@ -594,8 +594,8 @@ private class ThrowingReaderTransport(
     override val clock: Clock get() = MonotonicClock
 
     override suspend fun run(session: Driven): Failure =
-        pumpSession(
-            object : PumpLink {
+        drive(
+            object : ByteLink {
                 override val info: LinkInfo get() = LinkInfo.ByteStream
 
                 override suspend fun read(

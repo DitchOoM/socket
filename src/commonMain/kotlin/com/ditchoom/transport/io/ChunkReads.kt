@@ -3,11 +3,11 @@ package com.ditchoom.transport.io
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.InternalIoApi
 import kotlin.time.Duration
 
 /** What a link's scoped reads take their bytes from: one caller at a time. */
-@InternalSocketApi
+@InternalIoApi
 interface ChunkReads {
     /**
      * The next bytes without waiting: a [ReadBuffer] of them, the [Throwable] the link's read ended with, or [NotNow],
@@ -26,11 +26,11 @@ interface ChunkReads {
 }
 
 /** A read or a send cannot finish without waiting. */
-@InternalSocketApi
+@InternalIoApi
 object NotNow
 
 /** The bytes a link's owned read ([read]) answers, freed once read. */
-@InternalSocketApi
+@InternalIoApi
 class OwnedChunks(
     private val read: suspend (Duration) -> Outcome<ReadBuffer>,
 ) : ChunkReads {
