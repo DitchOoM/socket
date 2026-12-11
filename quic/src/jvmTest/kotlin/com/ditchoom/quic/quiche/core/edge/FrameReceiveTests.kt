@@ -253,7 +253,7 @@ class FrameReceiveTests {
             ) {
                 FrameSize.NeedsMoreData
             } else {
-                FrameSize.declared(0, (stream.peekInt(baseOffset)).toLong())
+                stream.peekInt(baseOffset).let { size -> if (size < 0) FrameSize.Unframed else FrameSize.declared(0, size.toLong()) }
             }
 
         override fun decode(

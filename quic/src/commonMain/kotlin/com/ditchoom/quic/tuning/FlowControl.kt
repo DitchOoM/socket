@@ -28,10 +28,6 @@ data class FlowControl(
     val maxStreamWindow: ByteCount = DEFAULT_MAX_STREAM_WINDOW,
 ) {
     init {
-        require(initialMaxData >= ByteCount.ZERO) { "initialMaxData must be non-negative" }
-        require(initialMaxStreamDataBidiLocal >= ByteCount.ZERO) { "initialMaxStreamDataBidiLocal must be non-negative" }
-        require(initialMaxStreamDataBidiRemote >= ByteCount.ZERO) { "initialMaxStreamDataBidiRemote must be non-negative" }
-        require(initialMaxStreamDataUni >= ByteCount.ZERO) { "initialMaxStreamDataUni must be non-negative" }
         require(maxConnectionWindow > ByteCount.ZERO) { "maxConnectionWindow must be positive" }
         require(maxStreamWindow > ByteCount.ZERO) { "maxStreamWindow must be positive" }
     }

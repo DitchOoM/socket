@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.NegativeByteCountException
 import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.Alpn
@@ -54,28 +55,28 @@ class QuicOptionsTests {
 
     @Test
     fun negativeFlowControlData_throws() {
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<NegativeByteCountException> {
             FlowControl(initialMaxData = (-1).bytes)
         }
     }
 
     @Test
     fun negativeFlowControlBidiLocal_throws() {
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<NegativeByteCountException> {
             FlowControl(initialMaxStreamDataBidiLocal = (-1).bytes)
         }
     }
 
     @Test
     fun negativeFlowControlBidiRemote_throws() {
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<NegativeByteCountException> {
             FlowControl(initialMaxStreamDataBidiRemote = (-1).bytes)
         }
     }
 
     @Test
     fun negativeFlowControlUni_throws() {
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<NegativeByteCountException> {
             FlowControl(initialMaxStreamDataUni = (-1).bytes)
         }
     }

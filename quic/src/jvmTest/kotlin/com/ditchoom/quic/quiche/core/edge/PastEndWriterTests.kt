@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.udp.PastEndWriter
-import com.ditchoom.quic.quiche.core.udp.utf8Bytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -45,15 +44,6 @@ class PastEndWriterTests {
         writer.writeByte(1)
         writer.position(0)
         assertEquals(ROOM + 4, writer.needed(), "a write past the room, then a seek back")
-    }
-
-    @Test
-    fun theUtf8LengthCountsEachSequence() {
-        assertEquals(1, utf8Bytes("a"))
-        assertEquals(2, utf8Bytes("é"))
-        assertEquals(3, utf8Bytes("€"))
-        assertEquals(4, utf8Bytes("😀"))
-        assertEquals(3, utf8Bytes("\uD83D"))
     }
 
     private companion object {

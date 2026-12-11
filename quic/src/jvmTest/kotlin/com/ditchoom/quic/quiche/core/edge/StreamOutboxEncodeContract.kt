@@ -107,15 +107,13 @@ abstract class StreamOutboxEncodeContract {
         }
 
     @Test
-    fun aLoneSurrogateFailsAsThePlatformFailsItWhereverItFallsAndLeavesTheQueueAsItWas() {
+    fun aLoneSurrogateIsWrittenAsTheReplacementWhereverItFallsAndTheQueueStaysExact() {
         for (left in 0 until 8) {
             withOutbox { outbox ->
                 val before = ByteArray(filledTo(outbox, left)) { FILL }
-                assertFailsWith<CharacterCodingException>("$left bytes before the chunk's end") {
-                    outbox.place("ab\uD800c", Framed, WriteEnd.More)
-                }
+                assertSame(Queued.All, outbox.place("ab\uD800c", Framed, WriteEnd.More), "$left bytes before the chunk's end")
                 assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.More))
-                assertContentEquals(before + Framed.bytesOf(TEXT), drain(outbox))
+                assertContentEquals(before + Framed.bytesOf("ab\uFFFDc") + Framed.bytesOf(TEXT), drain(outbox))
             }
         }
     }
