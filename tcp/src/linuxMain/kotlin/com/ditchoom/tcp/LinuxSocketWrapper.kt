@@ -99,8 +99,9 @@ open class LinuxSocketWrapper : ClientSocket {
         (salvage.take() as? Salvaged.Held)?.let { return it.buffer }
         // Allocate buffer with native memory for zero-copy io_uring read
         // One read's size is IoTuning.readBufferSize, never SO_RCVBUF: a waiting read holds it.
-        val bufferSize = config.io.readBufferSize
-        val buffer = readBufferSource.acquire(bufferSize)
+        val readSize = config.io.readBufferSize
+        val bufferSize = readSize.toIntClamped()
+        val buffer = readBufferSource.acquire(readSize)
 
         try {
             // Get native memory pointer

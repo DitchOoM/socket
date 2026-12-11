@@ -2,7 +2,9 @@ package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.writeBytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -88,7 +90,7 @@ class IoUringTeardownKeepsItsWorkerTests {
 
     private fun payload(text: String): PlatformBuffer {
         val bytes = text.encodeToByteArray()
-        return BufferFactory.deterministic().allocate(bytes.size).apply {
+        return BufferFactory.deterministic().allocate(bytes.size.bytes).apply {
             writeBytes(bytes)
             resetForRead()
         }
