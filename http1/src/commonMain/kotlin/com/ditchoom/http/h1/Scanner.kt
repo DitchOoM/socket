@@ -116,6 +116,7 @@ internal class HeadScanner(
     private val role: Int,
 ) {
     val fields = FieldTable(limits.maxFields)
+    private val headMax = limits.maxHeadBytes.toIntClamped()
     private var scanned = 0
     private var lineStart = 0
 
@@ -167,10 +168,10 @@ internal class HeadScanner(
             val lf = indexOfLf(input, base + scanned, limit)
             if (lf < 0) {
                 scanned = limit - base
-                return if (scanned >= limits.maxHeadBytes) fail(V.OVER_HEAD_BYTES) else MORE
+                return if (scanned >= headMax) fail(V.OVER_HEAD_BYTES) else MORE
             }
             val next = lf - base + 1
-            if (next > limits.maxHeadBytes) return fail(V.OVER_HEAD_BYTES)
+            if (next > headMax) return fail(V.OVER_HEAD_BYTES)
             scanned = next
             val ls = base + lineStart
             if (lf == ls || input[lf - 1].toInt() != CR) return fail(V.BARE_LF)
@@ -208,7 +209,7 @@ internal class HeadScanner(
             V.OVER_HEAD_BYTES ->
                 End.Overrun(
                     if (role == REQUEST && phase == START) HttpLimit.RequestLineBytes else HttpLimit.HeadBytes,
-                    limits.maxHeadBytes.toLong(),
+                    limits.maxHeadBytes.inWholeBytes,
                 )
             V.OVER_FIELDS -> End.Overrun(HttpLimit.FieldCount, limits.maxFields.toLong())
             else -> failureOf(failCode)

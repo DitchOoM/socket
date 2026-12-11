@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.quiche.PATH_VALIDATION_EXPANSION
 import com.ditchoom.quic.quiche.PathKey
@@ -114,7 +115,7 @@ internal class EventScratch private constructor(
 
     companion object {
         fun of(factory: BufferFactory): EventsTaken =
-            when (val taken = NativeBytes.of(factory.allocate(BYTES))) {
+            when (val taken = NativeBytes.of(factory.allocate(BYTES.bytes))) {
                 is Addressed.Native -> EventsTaken.Taken(EventScratch(taken.bytes))
                 is Addressed.NotAddressable -> EventsTaken.NotNative
             }

@@ -1,5 +1,6 @@
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Decoder
@@ -64,7 +65,7 @@ interface QuicReadSeam {
     suspend fun <T> receiveNext(
         decoder: Decoder<T>,
         framing: FrameDetector,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
         policy: Deadline,
     ): NextFrame<T>
 
@@ -255,7 +256,7 @@ suspend inline fun QuicReadSeam.readEach(block: (ReadBuffer) -> Unit): ScopedRea
 suspend inline fun <T, R> QuicReadSeam.receive(
     decoder: Decoder<T>,
     framing: FrameDetector,
-    maxFrameBytes: Int,
+    maxFrameBytes: ByteCount,
     policy: Deadline = readPolicy,
     block: (T) -> R,
 ): ScopedRead<R> {
@@ -271,11 +272,11 @@ suspend inline fun <T, R> QuicReadSeam.receive(
 }
 
 /** The stream's next whole frame as an owned value of [codec], which finds the frame's end too; see [receive]. */
-internal suspend inline fun <T> QuicReadSeam.receive(
-    codec: Codec<T>,
-    maxFrameBytes: Int,
+internal suspend inline fun <T, C> QuicReadSeam.receive(
+    codec: C,
+    maxFrameBytes: ByteCount,
     policy: Deadline = readPolicy,
-): ScopedRead<T> = receive(codec, codec, maxFrameBytes, policy) { it }
+): ScopedRead<T> where C : Decoder<T>, C : FrameDetector = receive(codec, codec, maxFrameBytes, policy) { it }
 
 /**
  * What a write on a [QuicSendSeam] came to: [Written], or a reason grouped by what to do next ([Gone], [NotNow],

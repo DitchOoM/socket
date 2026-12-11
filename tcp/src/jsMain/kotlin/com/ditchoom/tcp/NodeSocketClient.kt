@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.JsBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.Outcome
@@ -137,7 +138,7 @@ open class NodeSocket(
     internal var hadTransmissionError = false
 
     override val readPolicy: Deadline get() = config.readPolicy
-    override val maxFrameBytes: Int get() = config.maxFrameBytes
+    override val maxFrameBytes: ByteCount get() = config.maxFrameBytes
     override val writePolicy: Deadline get() = config.writePolicy
 
     override val isOpen: Boolean

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.life
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.observe.Confined
@@ -146,7 +147,7 @@ internal class Linger(
         until: Nanos,
         address: PeerAddress,
     ) {
-        val buffer = factory.allocate(datagrams.sumOf { it.length })
+        val buffer = factory.allocate((datagrams.sumOf { it.length }).bytes)
         late = 0
         owed = 0
         piece = 0

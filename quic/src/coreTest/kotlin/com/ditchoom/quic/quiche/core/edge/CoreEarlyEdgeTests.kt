@@ -116,7 +116,7 @@ class CoreEarlyEdgeTests {
                 val received =
                     coreDatagrams.receive { batch ->
                         val payload = StringBuilder()
-                        batch.forEach { payload.append(it.readString(it.remaining(), Charset.UTF8)) }
+                        batch.forEach { payload.append(it.readString(it.remaining())) }
                         SeenDatagram(payload.toString(), hold.holding, state.value)
                     }
                 when (received) {
@@ -396,7 +396,7 @@ class CoreEarlyEdgeTests {
     }
 
     private fun textOf(buffer: com.ditchoom.buffer.PlatformBuffer): String {
-        val text = buffer.readString(buffer.remaining(), Charset.UTF8)
+        val text = buffer.readString(buffer.remaining())
         buffer.freeNativeMemory()
         return text
     }

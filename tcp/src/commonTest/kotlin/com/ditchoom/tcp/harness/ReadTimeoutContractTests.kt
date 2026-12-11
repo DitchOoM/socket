@@ -109,7 +109,7 @@ class ReadTimeoutContractTests {
                                 "destructive (RFC Axis 2). Error: $it",
                         )
                     }
-                val received = buffer.readString(buffer.remaining(), Charset.UTF8)
+                val received = buffer.readString(buffer.remaining())
                 assertEquals(payload, received, "second read returned unexpected data")
             } finally {
                 client.close()
@@ -176,7 +176,7 @@ class ReadTimeoutContractTests {
                 val payload = "after-enclosing-deadline"
                 peer.send(payload)
                 val buffer = client.readBuffer(watchdog)
-                assertEquals(payload, buffer.readString(buffer.remaining(), Charset.UTF8))
+                assertEquals(payload, buffer.readString(buffer.remaining()))
             } finally {
                 client.close()
                 peer.close()

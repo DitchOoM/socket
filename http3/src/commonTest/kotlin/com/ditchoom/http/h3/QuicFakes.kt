@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -253,7 +254,7 @@ internal class FakeReceive(
     override suspend fun <T> receiveNext(
         decoder: Decoder<T>,
         framing: FrameDetector,
-        maxFrameBytes: Int,
+        maxFrameBytes: ByteCount,
         policy: Deadline,
     ): NextFrame<T> {
         // The core's bound: a frame is assembled in at most MAX_FRAME_BYTES; any other bound is refused, nothing read.

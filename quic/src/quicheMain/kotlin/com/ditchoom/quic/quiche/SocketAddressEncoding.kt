@@ -38,10 +38,10 @@ internal fun SocketAddressCodec.encodeToNative(
     addr: SocketAddress,
     bufferFactory: BufferFactory,
 ): EncodedSockAddr {
-    val size = wireSize(addr, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
+    val size = wireSize(addr).min
     val buffer = bufferFactory.allocate(size)
     encode(buffer, addr, EncodeContext.Empty)
     buffer.resetForRead()
     val address = buffer.nativeMemoryAccess!!.nativeAddress.toLong()
-    return EncodedSockAddr(buffer, address, size)
+    return EncodedSockAddr(buffer, address, size.toIntOrThrow())
 }

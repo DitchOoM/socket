@@ -1,5 +1,7 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.MalformedTextException
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8

@@ -43,7 +43,7 @@ class HarnessConformanceTests {
                         val socket = this
                         socket.writeString(payload, Charset.UTF8, 2.seconds)
                         val buf = socket.readBuffer(2.seconds)
-                        buf.readString(buf.remaining(), Charset.UTF8)
+                        buf.readString(buf.remaining())
                     }.orReturn { error("no connection: $it") }
             assertTrue(
                 echoed.startsWith(payload),

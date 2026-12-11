@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -274,7 +275,7 @@ class Http3InPlaceReadTests {
         override suspend fun <T> receiveNext(
             decoder: Decoder<T>,
             framing: FrameDetector,
-            maxFrameBytes: Int,
+            maxFrameBytes: ByteCount,
             policy: Deadline,
         ): NextFrame<T> {
             val next = readNextKeeping(policy, ReadAtLeast.Any) as? ReadBuffer ?: return end

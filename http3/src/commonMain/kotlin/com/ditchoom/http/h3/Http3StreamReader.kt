@@ -1,12 +1,14 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.readBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.PeekResult
+import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.Http3FrameCodec
@@ -58,7 +60,7 @@ internal class Http3StreamReader(
                         when (val from = source) {
                             is Source.Drained -> startIn(from)
                             Source.Stream -> {
-                                val got = stream.reading { stream.receiveNext(FrameStarts, FrameStarts, MAX_RECEIVED_FRAME_BYTES, timeout) }
+                                val got = stream.reading { stream.receiveNext(FrameStarts, FrameStarts, MAX_RECEIVED_FRAME_BYTES.bytes, timeout) }
                                 when (got) {
                                     ScopedRead.End.PeerFinished -> {
                                         over = Over.Finished
@@ -125,7 +127,7 @@ internal class Http3StreamReader(
                     return value
                 }
                 Source.Stream ->
-                    when (val got = stream.reading { stream.receiveNext(VarIntCodec, VarIntCodec, MAX_VAR_INT_BYTES, timeout) }) {
+                    when (val got = stream.reading { stream.receiveNext(VarIntCodec, VarIntCodec, MAX_VAR_INT_BYTES.bytes, timeout) }) {
                         ScopedRead.End.PeerFinished -> {
                             over = Over.Finished
                             throw Http3StreamException(Http3Violation.VarIntTruncatedAtEnd)
@@ -309,14 +311,20 @@ internal class Http3StreamReader(
     // The next frame of what the connection held: whole, or the connection's end.
     private fun startIn(drained: Source.Drained): FrameStart {
         val bytes = drained.bytes
-        val size = FrameStarts.sizeIn(bytes)
-        if (size !is PeekResult.Complete || size.bytes > bytes.remaining()) fail(drained.failure)
+        val total =
+            FrameStarts.sizeIn(bytes).foldTotal(
+                declared = { it },
+                needsMoreData = { fail(drained.failure) },
+                unframed = { fail(drained.failure) },
+            )
+        if (total > bytes.remaining()) fail(drained.failure)
+        val size = total.toInt()
         val start = bytes.position()
         val limit = bytes.limit()
-        bytes.setLimit(start + size.bytes)
+        bytes.setLimit(start + size)
         val frame = FrameStarts.decode(bytes, DecodeContext.Empty)
         bytes.setLimit(limit)
-        bytes.position(start + size.bytes)
+        bytes.position(start + size)
         return frame
     }
 
@@ -446,13 +454,13 @@ internal sealed interface FrameStart {
  * HTTP/3's, and the stream is left as it is.
  */
 internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
-    override fun peekFrameSize(
+    override fun frameSize(
         stream: StreamProcessor,
         baseOffset: Int,
-    ): PeekResult = frameSize(stream.available() - baseOffset) { stream.peekByte(baseOffset + it).toInt() and 0xFF }
+    ): FrameSize = frameSize(stream.available() - baseOffset) { stream.peekByte(baseOffset + it).toInt() and 0xFF }
 
-    /** [peekFrameSize] of the frame at [bytes]' position. */
-    fun sizeIn(bytes: ReadBuffer): PeekResult = frameSize(bytes.remaining()) { bytes[bytes.position() + it].toInt() and 0xFF }
+    /** [frameSize] of the frame at [bytes]' position. */
+    fun sizeIn(bytes: ReadBuffer): FrameSize = frameSize(bytes.remaining()) { bytes[bytes.position() + it].toInt() and 0xFF }
 
     override fun decode(
         buffer: ReadBuffer,
@@ -500,16 +508,16 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
     private inline fun frameSize(
         available: Int,
         byteAt: (Int) -> Int,
-    ): PeekResult {
-        if (available <= 0) return PeekResult.NeedsMoreData
+    ): FrameSize {
+        if (available <= 0) return FrameSize.NeedsMoreData
         val typeBytes = VarIntCodec.lengthFromPrefix(byteAt(0))
-        if (available < typeBytes) return PeekResult.NeedsMoreData
-        if (varIntAt(0, typeBytes, byteAt) == WebTransportWire.WT_BIDI_STREAM_SIGNAL) return PeekResult.Complete(typeBytes)
+        if (available < typeBytes) return FrameSize.NeedsMoreData
+        if (varIntAt(0, typeBytes, byteAt) == WebTransportWire.WT_BIDI_STREAM_SIGNAL) return FrameSize.declared(typeBytes, 0L)
         val head = headSize(available, byteAt)
-        if (head !is PeekResult.Complete) return head
+        val headBytes = head.foldTotal(declared = { it.toInt() }, needsMoreData = { return head }, unframed = { return head })
         if (varIntAt(0, typeBytes, byteAt) == Http3FrameType.DATA) return head
-        val length = varIntAt(typeBytes, head.bytes - typeBytes, byteAt)
-        return if (length > MAX_RECEIVED_FRAME_BYTES - head.bytes) head else PeekResult.Complete(head.bytes + length.toInt())
+        val length = varIntAt(typeBytes, headBytes - typeBytes, byteAt)
+        return if (length > MAX_RECEIVED_FRAME_BYTES - headBytes) head else FrameSize.declared(headBytes, length)
     }
 }
 

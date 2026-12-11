@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.CertificateHashVerification
@@ -96,7 +97,7 @@ abstract class QuicCertificateHashPinningTestSuite {
 
     /** A pin that does NOT match the server's leaf (32 zero bytes) — must be rejected. */
     private fun wrongHash(): CertificateHash {
-        val buf = BufferFactory.deterministic().allocate(32)
+        val buf = BufferFactory.deterministic().allocate(32.bytes)
         repeat(32) { buf.writeByte(0) }
         buf.resetForRead()
         return CertificateHash(buf)

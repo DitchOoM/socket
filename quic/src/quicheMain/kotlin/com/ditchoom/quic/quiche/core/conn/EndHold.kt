@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.quic.QuicStreamId
@@ -19,7 +20,7 @@ internal class EndHold(
     fun stream(id: QuicStreamId): HeldStream {
         val chunks = ArrayList<PlatformBuffer>()
         while (true) {
-            val chunk = factory.allocate(ReadChunk.MAX_BYTES)
+            val chunk = factory.allocate(ReadChunk.MAX_BYTES.bytes)
             val address =
                 when (val at = NativeBytes.addressOf(chunk)) {
                     is ReadAddress.At -> at.address

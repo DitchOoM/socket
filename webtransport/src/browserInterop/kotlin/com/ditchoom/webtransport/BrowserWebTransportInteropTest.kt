@@ -160,7 +160,7 @@ private suspend fun ByteStream.readUtf8(): String {
     val sb = StringBuilder()
     while (true) {
         val buffer = read().bufferOrNull() ?: return sb.toString()
-        sb.append(buffer.readString(buffer.remaining(), Charset.UTF8))
+        sb.append(buffer.readString(buffer.remaining()))
         buffer.freeIfNeeded()
     }
 }

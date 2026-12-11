@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
@@ -41,7 +43,7 @@ internal fun InetSocketAddress.toNativeSockAddr(bufferFactory: BufferFactory): N
     val inetAddr = address
     return when (inetAddr) {
         is Inet4Address -> {
-            val buf = bufferFactory.allocate(SOCKADDR_IN_SIZE)
+            val buf = bufferFactory.allocate(SOCKADDR_IN_SIZE.bytes)
             val addrBytes = inetAddr.address // 4 bytes
 
             if (IS_BSD) {
@@ -65,7 +67,7 @@ internal fun InetSocketAddress.toNativeSockAddr(bufferFactory: BufferFactory): N
             NativeSockAddr(buf, nativeAddr, SOCKADDR_IN_SIZE)
         }
         is Inet6Address -> {
-            val buf = bufferFactory.allocate(SOCKADDR_IN6_SIZE)
+            val buf = bufferFactory.allocate(SOCKADDR_IN6_SIZE.bytes)
             val addrBytes = inetAddr.address // 16 bytes
 
             if (IS_BSD) {

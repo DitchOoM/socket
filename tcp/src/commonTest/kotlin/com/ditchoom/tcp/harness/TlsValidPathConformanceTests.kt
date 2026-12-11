@@ -119,7 +119,7 @@ class TlsValidPathConformanceTests {
                     val readBuffer = writeBuffer as PlatformBuffer
                     readBuffer.setLimit(readBuffer.position())
                     readBuffer.position(0)
-                    val text = readBuffer.readString(readBuffer.remaining(), Charset.UTF8)
+                    val text = readBuffer.readString(readBuffer.remaining())
                     assertTrue(
                         text.startsWith("HTTP/"),
                         "WriteBuffer path should return decrypted HTTP response, got: ${text.take(50)}",
@@ -168,7 +168,7 @@ class TlsValidPathConformanceTests {
                         val readBuffer = writeBuffer as PlatformBuffer
                         readBuffer.setLimit(readBuffer.position())
                         readBuffer.position(0)
-                        readBuffer.readString(readBuffer.remaining(), Charset.UTF8)
+                        readBuffer.readString(readBuffer.remaining())
                     }.orReturn { error("no connection: $it") }
 
             assertTrue(response1.startsWith("HTTP/"), "read(timeout) should return HTTP response")
@@ -257,7 +257,7 @@ class TlsValidPathConformanceTests {
                     val response = socket.readBuffer(5.seconds)
                     val remaining = response.remaining()
                     assertTrue(remaining > 0, "first read should return data, not empty (NewSessionTicket)")
-                    val text = response.readString(remaining, Charset.UTF8)
+                    val text = response.readString(remaining)
                     assertTrue(text.startsWith("HTTP/"), "first read should be the HTTP response, got: ${text.take(40)}")
                 }.orReturn { error("no connection: $it") }
         }
@@ -335,7 +335,7 @@ class TlsValidPathConformanceTests {
                             val chunk = socket.readBuffer(5.seconds)
                             val remaining = chunk.remaining()
                             if (remaining <= 0) break
-                            collected.append(chunk.readString(remaining, Charset.UTF8))
+                            collected.append(chunk.readString(remaining))
                             readCount++
                         } catch (_: SocketClosedException) {
                             break

@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.readBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -26,7 +28,7 @@ class SuspendingSocketInputStream(
 ) {
     internal var currentBuffer: ReadBuffer? = null
 
-    suspend fun readUnsignedByte() = ensureBufferSize(UByte.SIZE_BYTES).readUnsignedByte()
+    suspend fun readUnsignedByte() = ensureBufferSize(UByte.SIZE_BYTES).readByte().toUByte()
 
     suspend fun readByte() = ensureBufferSize(Byte.SIZE_BYTES).readByte()
 
@@ -73,7 +75,7 @@ class SuspendingSocketInputStream(
             val moreData = readFromReader()
             val combined =
                 BufferFactory.Default.allocate(
-                    fragmentedLocalBuffer.remaining() + moreData.remaining(),
+                    (fragmentedLocalBuffer.remaining() + moreData.remaining()).bytes,
                     fragmentedLocalBuffer.byteOrder,
                 )
             combined.write(fragmentedLocalBuffer)

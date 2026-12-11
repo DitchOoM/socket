@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -15,7 +16,7 @@ internal class LoopAllocation(
         size: Int,
         otherwise: () -> Nothing,
     ): NativeBytes =
-        when (val a = NativeBytes.of(factory.allocate(size))) {
+        when (val a = NativeBytes.of(factory.allocate(size.bytes))) {
             is Addressed.Native -> a.bytes.also { made.add(it) }
             is Addressed.NotAddressable -> otherwise()
         }

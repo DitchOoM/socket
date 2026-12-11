@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Decoder
@@ -446,7 +447,7 @@ suspend inline fun <R> WebTransportReceiveStream.read(
 suspend inline fun <T, R> WebTransportReceiveStream.receive(
     decoder: Decoder<T>,
     framing: FrameDetector,
-    maxFrameBytes: Int,
+    maxFrameBytes: ByteCount,
     policy: Deadline = readPolicy,
     block: (T) -> R,
 ): WebTransportRead<R> {
@@ -472,11 +473,11 @@ suspend inline fun <T, R> WebTransportReceiveStream.receive(
 }
 
 /** The stream's next whole frame as an owned value of [codec], which finds the frame's end too; see [receive]. */
-suspend inline fun <T> WebTransportReceiveStream.receive(
-    codec: Codec<T>,
-    maxFrameBytes: Int,
+suspend inline fun <T, C> WebTransportReceiveStream.receive(
+    codec: C,
+    maxFrameBytes: ByteCount,
     policy: Deadline = readPolicy,
-): WebTransportRead<T> = receive(codec, codec, maxFrameBytes, policy) { it }
+): WebTransportRead<T> where C : Decoder<T>, C : FrameDetector = receive(codec, codec, maxFrameBytes, policy) { it }
 
 /** A bidirectional stream of a session: its two directions, each used on its own. */
 data class WebTransportStream internal constructor(

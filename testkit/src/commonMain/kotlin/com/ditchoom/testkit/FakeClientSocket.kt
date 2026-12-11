@@ -1,5 +1,6 @@
 package com.ditchoom.testkit
 
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.ClientSocket

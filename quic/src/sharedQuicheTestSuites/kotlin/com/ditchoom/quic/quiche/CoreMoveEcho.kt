@@ -85,7 +85,7 @@ private suspend fun echoOnce(
         while (echoed.length < text.length) {
             receive
                 .seam
-                .read { echoed.append(it.readString(it.remaining(), Charset.UTF8)) }
+                .read { echoed.append(it.readString(it.remaining())) }
                 .getOrElse { throw AssertionError("the echo of '$text' ended $it after '$echoed'") }
         }
     }

@@ -1,5 +1,6 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -101,7 +102,7 @@ internal class Reception(
     private var offered = OFFER_NONE
     private var pieces = 0
     private var held: Kept = NoKept
-    private var assembled: PlatformBuffer = buffers.allocate(0)
+    private var assembled: PlatformBuffer = buffers.allocate(0.bytes)
 
     private val cancelled: CompletionHandler = { leave() }
 
@@ -369,7 +370,7 @@ internal class Reception(
     private fun ensureAssembled(size: Int) {
         val a = assembled
         if (a.capacity >= size) return
-        val grown = buffers.allocate(maxOf(size, a.capacity * 2, MIN_ASSEMBLED))
+        val grown = buffers.allocate((maxOf(size, a.capacity * 2, MIN_ASSEMBLED)).bytes)
         if (a.capacity > 0) {
             a.setLimit(a.position())
             a.position(0)

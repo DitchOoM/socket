@@ -185,7 +185,7 @@ class CoreEarlyDataServerTests {
                     val (send, receive) = incoming
                     receive.markReplaySafe()
                     val payload = StringBuilder()
-                    receive.seam.readEach { payload.append(it.readString(it.remaining(), Charset.UTF8)) }
+                    receive.seam.readEach { payload.append(it.readString(it.remaining())) }
                     origins.send(receive.origin)
                     send.seam.write(text("ack:$payload"), SendEnd.Finish, Deadline.Within(STREAM_DEADLINE))
                 }
@@ -436,7 +436,7 @@ class CoreEarlyDataServerTests {
     private suspend fun QuicByteStream.readToEnd(): String {
         val sb = StringBuilder()
         while (true) {
-            when (val chunk = read(STREAM_DEADLINE) { it.readString(it.remaining(), Charset.UTF8) }) {
+            when (val chunk = read(STREAM_DEADLINE) { it.readString(it.remaining()) }) {
                 is ScopedReadResult.Data -> sb.append(chunk.value)
                 ScopedReadResult.End, ScopedReadResult.Reset -> return sb.toString()
             }

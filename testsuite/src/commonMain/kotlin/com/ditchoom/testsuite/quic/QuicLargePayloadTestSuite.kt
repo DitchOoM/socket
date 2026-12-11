@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
@@ -237,7 +238,7 @@ abstract class QuicLargePayloadTestSuite {
         writePath: WritePath,
         progress: TransferProgress,
     ) {
-        val buf = BufferFactory.deterministic().allocate(total)
+        val buf = BufferFactory.deterministic().allocate(total.bytes)
         repeat(total) { buf.writeByte((it % 251).toByte()) }
         buf.resetForRead()
         try {

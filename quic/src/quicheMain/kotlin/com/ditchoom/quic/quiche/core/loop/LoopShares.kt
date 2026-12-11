@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.conn.SessionScratch
@@ -31,7 +32,7 @@ internal fun spareOf(
     stack: NetStack,
     datagrams: DatagramClass,
 ): SpareMade {
-    val buffer = factory.allocate(datagrams.sendBytes)
+    val buffer = factory.allocate(datagrams.sendBytes.bytes)
     val bytes =
         when (val made = NativeBytes.of(buffer)) {
             is Addressed.Native -> made.bytes

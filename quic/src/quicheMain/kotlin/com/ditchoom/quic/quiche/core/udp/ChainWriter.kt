@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.buffer.writeString
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
@@ -211,83 +212,6 @@ internal class ChainWriter(
             at = { address -> NativeBytes.copyBufferOwned(from, start, length, chunk, address + into) },
             notAddressable = { for (i in 0 until length) chunk[into + i] = from[start + i] },
         )
-    }
-
-    /**
-     * UTF-8 goes straight into a link while it fits there; the one sequence that straddles two links is encoded here
-     * and placed byte by byte. Another charset is written whole when its most bytes fit the link, else encoded aside
-     * into pool memory and copied across.
-     */
-    override fun writeString(
-        text: CharSequence,
-        charset: Charset,
-    ): WriteBuffer {
-        if (charset != Charset.UTF8) return writeEncoded(text, charset)
-        var from = 0
-        while (from < text.length) {
-            if (links.locate(at) == LinkPlacement.Counted) {
-                moved(utf8Bytes(text, from))
-                return this
-            }
-            val room = links.linkEnd - at
-            val to = if ((text.length - from) * UTF8_MOST_PER_CHAR <= room) text.length else utf8Fitting(text, from, room)
-            from =
-                when {
-                    to > from -> {
-                        val chunk = aimed()
-                        val was = chunk.position()
-                        // A platform may write fewer than counted (a lone surrogate): the position is where the run ended.
-                        chunk.writeString(window.over(text, from, to), Charset.UTF8)
-                        moved(chunk.position() - was)
-                        to
-                    }
-                    loneAt(text, from) -> {
-                        // Whatever the platform writes for a lone surrogate, or throws, through pool memory.
-                        encodedAside(window.over(text, from, from + 1), Charset.UTF8, UTF8_MOST_PER_CHAR)
-                        from + 1
-                    }
-                    else -> {
-                        val length = utf8LengthAt(text, from)
-                        spread(utf8BytesAt(text, from), length, ByteOrder.BIG_ENDIAN)
-                        from + if (length == 4) 2 else 1
-                    }
-                }
-        }
-        return this
-    }
-
-    private fun writeEncoded(
-        text: CharSequence,
-        charset: Charset,
-    ): WriteBuffer {
-        val most = (text.length * charset.maxBytesPerChar).toInt()
-        when {
-            links.locate(at) == LinkPlacement.Counted -> moved(most)
-            at + most <= links.linkEnd -> {
-                val chunk = aimed()
-                val was = chunk.position()
-                chunk.writeString(text, charset)
-                moved(chunk.position() - was)
-            }
-            else -> encodedAside(text, charset, most)
-        }
-        return this
-    }
-
-    /** Encodes [text] into pool memory of [most] bytes, then copies what it took across the links. */
-    private fun encodedAside(
-        text: CharSequence,
-        charset: Charset,
-        most: Int,
-    ) {
-        val aside = links.aside(maxOf(most, 1))
-        try {
-            aside.writeString(text, charset)
-            aside.resetForRead()
-            write(aside)
-        } finally {
-            links.giveBack(aside)
-        }
     }
 
     private companion object {

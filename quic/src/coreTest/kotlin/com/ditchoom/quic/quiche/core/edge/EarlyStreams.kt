@@ -41,7 +41,7 @@ internal suspend fun QuicSendStream.finishOrFail() {
 internal suspend fun QuicReceiveStream.readText(deadline: Duration): String {
     val text = StringBuilder()
     while (true) {
-        seam.read(Deadline.Within(deadline)) { text.append(it.readString(it.remaining(), Charset.UTF8)) }.fold(
+        seam.read(Deadline.Within(deadline)) { text.append(it.readString(it.remaining())) }.fold(
             { },
             { why ->
                 if (why == ScopedRead.End.PeerFinished) return text.toString()

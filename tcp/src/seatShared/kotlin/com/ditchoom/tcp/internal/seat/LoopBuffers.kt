@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.pool.BufferPool
@@ -20,7 +21,7 @@ internal class LoopBuffers(
     chunk: Int,
     maxOut: Int = DEFAULT_MAX_OUT,
 ) {
-    private val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, defaultBufferSize = chunk, factory = factory)
+    private val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, defaultBufferSize = chunk.bytes, factory = factory)
 
     /** The buffers out, packed at the front; [out] of them. */
     private val lent = arrayOfNulls<PlatformBuffer>(maxOut)
@@ -33,7 +34,7 @@ internal class LoopBuffers(
     fun take(minSize: Int = 0): PlatformBuffer {
         onOwner()
         if (out == lent.size) throw LoopBufferMisuse.TooManyOut(lent.size)
-        val buffer = pool.acquireRaw(minSize)
+        val buffer = pool.acquireRaw(minSize.bytes)
         lent[out++] = buffer
         return buffer
     }

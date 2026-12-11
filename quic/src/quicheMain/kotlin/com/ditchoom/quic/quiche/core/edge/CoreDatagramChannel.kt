@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
@@ -215,7 +216,7 @@ internal class CoreDatagramChannel(
             is EdgeEnd.Open -> Unit
         }
         val context = currentCoroutineContext()
-        val buffer = factory.allocate(DATAGRAM_ROOM)
+        val buffer = factory.allocate(DATAGRAM_ROOM.bytes)
         buffer.position(0)
         buffer.setLimit(DATAGRAM_ROOM)
         val address =

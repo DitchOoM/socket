@@ -256,7 +256,7 @@ class CoreResumptionVirtualTests {
     private suspend fun QuicByteStream.readText(): String {
         val out = StringBuilder()
         while (true) {
-            when (val chunk = read(REPLAY_DEADLINE) { it.readString(it.remaining(), Charset.UTF8) }) {
+            when (val chunk = read(REPLAY_DEADLINE) { it.readString(it.remaining()) }) {
                 is ScopedReadResult.Data -> out.append(chunk.value)
                 ScopedReadResult.End, ScopedReadResult.Reset -> return out.toString()
             }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
@@ -44,7 +45,7 @@ internal class StreamOutbox(
     override fun addressOf(chunk: PlatformBuffer): Long = checkedAddress(stream, chunk)
 
     override fun fresh(size: Int): PlatformBuffer =
-        host.bufferFactory.allocate(maxOf(size, OUTBOX_COPY_CHUNK)).also {
+        host.bufferFactory.allocate((maxOf(size, OUTBOX_COPY_CHUNK)).bytes).also {
             nativeOrFreed(it)
             it.resetForWrite()
         }
@@ -106,7 +107,7 @@ internal class StreamOutbox(
         }
         val rest = taking - joined
         if (rest > 0) {
-            val chunk = host.bufferFactory.allocate(maxOf(rest, OUTBOX_COPY_CHUNK))
+            val chunk = host.bufferFactory.allocate((maxOf(rest, OUTBOX_COPY_CHUNK)).bytes)
             nativeOrFreed(chunk)
             copyInto(bytes, from + joined, chunk, rest)
             publish(chunk, rest, ChunkKind.Copies)

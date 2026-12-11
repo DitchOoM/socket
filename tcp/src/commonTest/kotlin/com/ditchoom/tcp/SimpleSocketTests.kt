@@ -162,7 +162,7 @@ class SimpleSocketTests {
                         serverToClient.closeAfter {
                             acceptedSocket = serverToClient
                             val buffer = serverToClient.readBuffer(1.seconds)
-                            val dataReceivedFromClient = buffer.readString(buffer.remaining(), Charset.UTF8)
+                            val dataReceivedFromClient = buffer.readString(buffer.remaining())
                             assertEquals(text, dataReceivedFromClient)
                             serverToClientPort = serverToClient.localPort()
                             assertTrue(serverToClientPort > 0, "No port number: serverToClientPort")
@@ -229,7 +229,7 @@ class SimpleSocketTests {
                 } catch (e: SocketTimeoutException) {
                     throw AssertionError("the client's read timed out: $clientToServer; server: $server\n${accepts.describe()}", e)
                 }
-            val dataReceivedFromServer = buffer.readString(buffer.remaining(), Charset.UTF8)
+            val dataReceivedFromServer = buffer.readString(buffer.remaining())
             serverToClientMutex.lockWithTimeout()
             assertEquals(text, dataReceivedFromServer)
             val clientToServerPort = clientToServer.localPort()
@@ -276,10 +276,10 @@ class SimpleSocketTests {
         val inputStream = SuspendingSocketInputStream(1.seconds, clientToServer)
         var buffer = inputStream.ensureBufferSize(text.length)
         serverToClientMutex.lockWithTimeout()
-        val utf8 = buffer.readString(text.length, Charset.UTF8)
+        val utf8 = buffer.readString(text.length)
         assertEquals(utf8, text)
         buffer = inputStream.ensureBufferSize(text2.length)
-        val utf8v2 = buffer.readString(text2.length, Charset.UTF8)
+        val utf8v2 = buffer.readString(text2.length)
         assertEquals(utf8v2, text2)
         clientToServer.close()
         server.close()

@@ -461,7 +461,7 @@ class Http3Connection private constructor(
             if (activeEncoder != null) {
                 activeEncoder.encodeSection(fields, stream.streamId.toHttp3StreamId(), pool)
             } else {
-                val sectionSize = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
+                val sectionSize = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
                 pool.allocate(sectionSize).also {
                     QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
                     it.resetForRead()

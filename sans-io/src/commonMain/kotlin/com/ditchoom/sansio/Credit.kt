@@ -1,5 +1,7 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import kotlin.concurrent.atomics.AtomicLong
 
 /**
@@ -20,12 +22,12 @@ public class Credit {
      * take after that wake takes this too.
      */
     public fun released(
-        bytes: Int,
+        bytes: ByteCount,
         wake: LaneWake,
     ) {
-        if (sum.fetchAndAdd(bytes.toLong()) == 0L) wake.wake()
+        if (sum.fetchAndAdd(bytes.inWholeBytes) == 0L) wake.wake()
     }
 
     /** The bytes released since the last take, and zero again. Lane only. */
-    public fun take(): Long = if (sum.load() == 0L) 0L else sum.exchange(0L)
+    public fun take(): ByteCount = if (sum.load() == 0L) ByteCount.ZERO else sum.exchange(0L).bytes
 }

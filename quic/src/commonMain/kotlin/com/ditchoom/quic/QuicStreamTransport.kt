@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.outcome.End
@@ -55,7 +56,7 @@ private class QuicStreamTransport(
 
     override suspend fun run(session: Driven): Failure =
         connection.openStream().fold(
-            { stream -> pumpSession(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES) },
+            { stream -> pumpSession(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES.bytes) },
             { why ->
                 when (why) {
                     is StreamOpen.NotOpened.ConnectionEnded -> connectionEnd(connection.handshake.applicationProtocol, why.end)

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
@@ -115,7 +116,7 @@ internal class ControlWire(
         capsule: (WriteBuffer) -> Unit,
     ) = pool
         .allocate(
-            VarIntCodec.encodedLength(Http3FrameType.DATA) + VarIntCodec.encodedLength(capsuleBytes.toLong()) + capsuleBytes,
+            (VarIntCodec.encodedLength(Http3FrameType.DATA) + VarIntCodec.encodedLength(capsuleBytes.toLong()) + capsuleBytes).bytes,
         ).also { frame ->
             VarIntCodec.encode(frame, Http3FrameType.DATA, EncodeContext.Empty)
             VarIntCodec.encode(frame, capsuleBytes.toLong(), EncodeContext.Empty)

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
@@ -48,7 +49,7 @@ internal class ConnectStreamReader(
                 Framing.Header -> {
                     val head =
                         receive
-                            .receive(Http3FrameHead, Http3FrameHead, MAX_HEAD_BYTES, Deadline.UntilClosed) { it }
+                            .receive(Http3FrameHead, Http3FrameHead, MAX_HEAD_BYTES.bytes, Deadline.UntilClosed) { it }
                             .getOrElse { return ended(it) }
                     when (val next = framingFor(head)) {
                         is Framed.Next -> frame = next.framing
@@ -73,7 +74,7 @@ internal class ConnectStreamReader(
         when (at) {
             is Framing.Data -> {
                 val piece = minOf(at.left, lent.remaining().toLong()).toInt()
-                val copy = pool.allocate(piece)
+                val copy = pool.allocate(piece.bytes)
                 val limit = lent.limit()
                 lent.setLimit(lent.position() + piece)
                 copy.write(lent)

@@ -35,7 +35,7 @@ class EchoWriteFullyTests {
         ): WriteResult {
             val take = script.removeFirstOrNull() ?: awaitCancellation()
             val n = minOf(take, buffer.remaining())
-            received.append(buffer.readString(n, Charset.UTF8))
+            received.append(buffer.readString(n))
             return WriteResult.Wrote.of(n, 0)
         }
     }

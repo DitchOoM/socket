@@ -1,5 +1,9 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.KiB
+import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.outcome.Limit
@@ -18,13 +22,13 @@ public class H2Settings private constructor(
     /** The streams this side runs at once, whatever the server allows: the size of its stream table. */
     public val maxConcurrentStreams: Int,
     /** SETTINGS_INITIAL_WINDOW_SIZE: the bytes of response content the server may send on one stream before credit. */
-    public val streamWindow: Int,
+    public val streamWindow: ByteCount,
     /** The bytes of response content the server may send on the connection before credit (raised by WINDOW_UPDATE). */
-    public val connectionWindow: Int,
+    public val connectionWindow: ByteCount,
     /** SETTINGS_MAX_FRAME_SIZE: the largest frame payload this side reads. */
-    public val maxFrameSize: Int,
+    public val maxFrameSize: ByteCount,
     /** SETTINGS_HEADER_TABLE_SIZE: the HPACK dynamic table this side keeps for the server's field sections. */
-    public val headerTableSize: Int,
+    public val headerTableSize: ByteCount,
     /**
      * SETTINGS_MAX_HEADER_LIST_SIZE, and the bound on one header block's encoded size: [HeadLimits.maxHeadBytes]; the
      * fields in one section: [HeadLimits.maxFields].
@@ -54,8 +58,8 @@ public class H2Settings private constructor(
     }
 
     /** @throws LimitOutOfRange when [bytes] is less than one (2^31−1 is the most an Int holds, and the RFC's bound). */
-    public fun withStreamWindow(bytes: Int): H2Settings {
-        if (bytes < 1) throw LimitOutOfRange(H2Limit.StreamWindow, bytes.toLong())
+    public fun withStreamWindow(bytes: ByteCount): H2Settings {
+        if (bytes < 1.bytes) throw LimitOutOfRange(H2Limit.StreamWindow, bytes.inWholeBytes)
         return H2Settings(
             maxConcurrentStreams,
             bytes,
@@ -70,8 +74,8 @@ public class H2Settings private constructor(
     }
 
     /** @throws LimitOutOfRange when [bytes] is less than 65535, the window every connection starts with. */
-    public fun withConnectionWindow(bytes: Int): H2Settings {
-        if (bytes < DEFAULT_WINDOW) throw LimitOutOfRange(H2Limit.ConnectionWindow, bytes.toLong())
+    public fun withConnectionWindow(bytes: ByteCount): H2Settings {
+        if (bytes < DEFAULT_WINDOW.bytes) throw LimitOutOfRange(H2Limit.ConnectionWindow, bytes.inWholeBytes)
         return H2Settings(
             maxConcurrentStreams,
             streamWindow,
@@ -86,8 +90,8 @@ public class H2Settings private constructor(
     }
 
     /** @throws LimitOutOfRange when [bytes] is outside 2^14..2^24−1 (§6.5.2). */
-    public fun withMaxFrameSize(bytes: Int): H2Settings {
-        if (bytes !in MIN_FRAME..MAX_FRAME) throw LimitOutOfRange(H2Limit.FrameSize, bytes.toLong())
+    public fun withMaxFrameSize(bytes: ByteCount): H2Settings {
+        if (bytes < MIN_FRAME.bytes || bytes > MAX_FRAME.bytes) throw LimitOutOfRange(H2Limit.FrameSize, bytes.inWholeBytes)
         return H2Settings(
             maxConcurrentStreams,
             streamWindow,
@@ -102,8 +106,8 @@ public class H2Settings private constructor(
     }
 
     /** @throws LimitOutOfRange when [bytes] is negative. */
-    public fun withHeaderTableSize(bytes: Int): H2Settings {
-        if (bytes < 0) throw LimitOutOfRange(H2Limit.HeaderTable, bytes.toLong())
+    public fun withHeaderTableSize(bytes: ByteCount): H2Settings {
+        if (bytes < ByteCount.ZERO) throw LimitOutOfRange(H2Limit.HeaderTable, bytes.inWholeBytes)
         return H2Settings(
             maxConcurrentStreams,
             streamWindow,
@@ -193,7 +197,7 @@ public class H2Settings private constructor(
          * HPACK table, [HeadLimits.Default], ten seconds for SETTINGS and PING, one second to close.
          */
         public val Default: H2Settings =
-            H2Settings(100, 1 shl 20, 16 shl 20, MIN_FRAME, 4096, HeadLimits.Default, 10.seconds, 10.seconds, 1.seconds)
+            H2Settings(100, 1.MiB, 16.MiB, MIN_FRAME.bytes, 4.KiB, HeadLimits.Default, 10.seconds, 10.seconds, 1.seconds)
     }
 }
 

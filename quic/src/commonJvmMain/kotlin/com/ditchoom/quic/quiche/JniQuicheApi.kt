@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -303,7 +304,7 @@ internal object JniQuicheApi : QuicheApi {
     private val errorCodeScratch: ThreadLocal<PlatformBuffer> =
         object : ThreadLocal<PlatformBuffer>() {
             override fun initialValue(): PlatformBuffer =
-                BufferFactory.Default.allocate(8).also {
+                BufferFactory.Default.allocate(8.bytes).also {
                     checkNotNull(it.nativeMemoryAccess) { "BufferFactory.Default gave a buffer without native memory" }
                 }
         }

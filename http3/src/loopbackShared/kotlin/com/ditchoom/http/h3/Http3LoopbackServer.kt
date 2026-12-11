@@ -252,7 +252,7 @@ internal class Http3LoopbackServer(
             while (true) {
                 val frame = reader.nextFrame(config.readPolicy.toDuration()) ?: break
                 if (frame is Http3Frame.Data) {
-                    body.append(frame.payload.readString(frame.payload.remaining(), Charset.UTF8))
+                    body.append(frame.payload.readString(frame.payload.remaining()))
                 }
             }
             val request =

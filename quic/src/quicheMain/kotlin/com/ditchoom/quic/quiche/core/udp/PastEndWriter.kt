@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.buffer.writeString
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
@@ -133,20 +134,6 @@ internal class PastEndWriter(
     ): WriteBuffer {
         when (takes(length)) {
             Placement.Kept -> into.writeBytes(bytes, offset, length)
-            Placement.Counted -> Unit
-        }
-        return this
-    }
-
-    /** UTF-8 is counted exactly before it is written; another charset at its most bytes per character. */
-    override fun writeString(
-        text: CharSequence,
-        charset: Charset,
-    ): WriteBuffer {
-        val most = if (charset == Charset.UTF8) utf8Bytes(text) else (text.length * charset.maxBytesPerChar).toInt()
-        when (takes(most)) {
-            // A platform may write fewer than counted (a lone surrogate): the position is where the string ended.
-            Placement.Kept -> at = into.writeString(text, charset).position()
             Placement.Counted -> Unit
         }
         return this

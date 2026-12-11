@@ -259,7 +259,7 @@ class QuicHarnessIntegrationTests {
                     assertEquals<DatagramSend>(DatagramSend.Sent, connection.datagrams.send(text(connection, payload)))
                     val received =
                         withTimeoutOrNull(opTimeout) {
-                            connection.datagrams.receive { batch -> batch[0].readString(batch[0].remaining(), Charset.UTF8) }
+                            connection.datagrams.receive { batch -> batch[0].readString(batch[0].remaining()) }
                         } ?: throw AssertionError("datagram echo timed out")
                     when (received) {
                         is DatagramReceive.Batch -> assertEquals(payload, received.value)
@@ -313,7 +313,7 @@ class QuicHarnessIntegrationTests {
     /** Every byte of [receive] to its end, as text; a stream that ended any other way than the peer's FIN fails. */
     private suspend fun readAll(receive: QuicReceiveStream): String {
         val text = StringBuilder()
-        val end = withTimeoutOrNull(opTimeout) { receive.seam.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) } }
+        val end = withTimeoutOrNull(opTimeout) { receive.seam.readEach { text.append(it.readString(it.remaining())) } }
         assertEquals<ScopedRead.NoData?>(ScopedRead.End.PeerFinished, end, "the stream ended so after '$text'")
         return text.toString()
     }

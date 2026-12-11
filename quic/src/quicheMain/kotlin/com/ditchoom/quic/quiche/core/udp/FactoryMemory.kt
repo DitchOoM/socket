@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 
@@ -22,7 +23,7 @@ internal class MemoryNotAddressable : Throwable()
 internal fun BufferFactory.nativeBytes(size: Int): MadeMemory {
     val buffer =
         try {
-            allocate(size)
+            allocate(size.bytes)
         } catch (failure: Throwable) {
             return MadeMemory.Failed(failure)
         }

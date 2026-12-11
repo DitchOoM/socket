@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.QuicOptions
@@ -65,7 +66,7 @@ internal fun QuicheConnRef.setToken(
 ): TokenOffer {
     val bytes = token.slice()
     val length = bytes.remaining()
-    val buffer = factory.allocate(length)
+    val buffer = factory.allocate(length.bytes)
     try {
         buffer.write(bytes)
         return when (val addressed = NativeBytes.of(buffer)) {

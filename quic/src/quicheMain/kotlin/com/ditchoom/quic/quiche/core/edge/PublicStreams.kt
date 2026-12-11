@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
@@ -56,7 +58,7 @@ internal class CoreReceiveStream(
 
     override val id: QuicStreamId get() = half.id
     override val readPolicy: Deadline get() = half.readPolicy
-    override val maxFrameBytes: Int get() = half.maxFrameBytes
+    override val maxFrameBytes: ByteCount get() = half.maxFrameBytes
 
     override val origin: QuicStreamOrigin =
         when (arrival) {
@@ -69,7 +71,7 @@ internal class CoreReceiveStream(
     /** Made once with the stream, as the sending direction's is. */
     override val seam: QuicReadSeam = CoreReadSeam(this, codes)
 
-    override val mostBytes: Int get() = ReadWant.FRAME_MAX_BYTES
+    override val mostBytes: ByteCount get() = ReadWant.FRAME_MAX_BYTES.bytes
 
     // Not a suspend function of its own frame: every path ends in the call that waits.
     override suspend fun ask(

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicSendStream
@@ -39,7 +40,7 @@ private fun offered(
     factory: BufferFactory,
 ): Offer {
     val serialized = ticket.serialized()
-    val buffer = factory.allocate(serialized.remaining())
+    val buffer = factory.allocate(serialized.remaining().bytes)
     try {
         buffer.write(serialized)
         val length =
@@ -119,7 +120,7 @@ private fun flightOf(offer: Offer): FirstFlight =
  */
 internal fun nativeOf(factory: BufferFactory): (Int) -> NativeBytes =
     { size ->
-        val buffer = factory.allocate(size)
+        val buffer = factory.allocate(size.bytes)
         when (val addressed = NativeBytes.of(buffer)) {
             is Addressed.Native -> addressed.bytes
             is Addressed.NotAddressable -> raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.HandshakeFailed)

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
@@ -140,7 +141,7 @@ class Http3Response internal constructor(
             while (true) {
                 val chunk = nextBodyChunk() ?: break
                 val n = chunk.remaining()
-                val copy = pool.allocate(n.coerceAtLeast(1))
+                val copy = pool.allocate((n.coerceAtLeast(1)).bytes)
                 if (n > 0) copy.write(chunk)
                 copy.resetForRead()
                 chunks += copy
@@ -151,7 +152,7 @@ class Http3Response internal constructor(
             for (chunk in chunks) chunk.freeIfNeeded()
             throw t
         }
-        val out = pool.allocate(total.coerceAtLeast(1))
+        val out = pool.allocate((total.coerceAtLeast(1)).bytes)
         for (chunk in chunks) {
             if (chunk.remaining() > 0) out.write(chunk)
             chunk.freeIfNeeded()

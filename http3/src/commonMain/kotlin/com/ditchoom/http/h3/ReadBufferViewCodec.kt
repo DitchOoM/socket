@@ -1,10 +1,11 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.readBytes
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.ViewCodec
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
@@ -37,13 +38,10 @@ internal object ReadBufferViewCodec : ViewCodec<ReadBuffer> {
         value.position(savedPosition)
     }
 
+    override val wireSize: WireSize = WireSize.atLeast(0.bytes)
+
     override fun wireSize(
         value: ReadBuffer,
         context: EncodeContext,
-    ): WireSize = WireSize.exact(value.remaining())
-
-    override fun peekFrameSize(
-        stream: StreamProcessor,
-        baseOffset: Int,
-    ): PeekResult = PeekResult.NoFraming
+    ): WireSize = WireSize.exact(value.remaining().bytes)
 }

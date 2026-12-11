@@ -209,7 +209,7 @@ class CoreTrafficSecretsLogTests {
         stream.write(out, 10.seconds)
         val back = stream.read(10.seconds)
         val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
-        return backBytes.readString(backBytes.remaining(), Charset.UTF8).also { backBytes.freeIfNeeded() }
+        return backBytes.readString(backBytes.remaining()).also { backBytes.freeIfNeeded() }
     }
 
     /** The JVM's `QUIC_KEYLOG_DIR` seam: a process cannot set its own environment, the property is read first. */

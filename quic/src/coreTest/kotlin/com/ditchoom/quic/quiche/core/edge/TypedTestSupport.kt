@@ -82,7 +82,7 @@ internal object NoteCodec : Codec<Note> {
         val length = buffer.readInt()
         val id = buffer.readInt()
         if (id == REJECTED_ID) throw DecodeException("id", buffer.position(), "a usable id", "$id")
-        return Note(id, buffer.readString(length - Int.SIZE_BYTES, Charset.UTF8))
+        return Note(id, buffer.readString(length - Int.SIZE_BYTES))
     }
 
     override fun peekFrameSize(

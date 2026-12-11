@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -57,7 +58,7 @@ internal suspend fun verifyServerCertificateHashes(
     try {
         var capacity = INITIAL_PEER_CERT_CAPACITY
         while (true) {
-            val derBuf = bufferFactory.allocate(capacity)
+            val derBuf = bufferFactory.allocate(capacity.bytes)
             try {
                 val len = readPeerCertDer(derBuf, capacity)
                 when {
@@ -131,7 +132,7 @@ internal fun matchLeafHash(
     hashes: List<CertificateHash>,
     bufferFactory: BufferFactory,
 ): LeafHashMatch {
-    val digest = bufferFactory.allocate(SHA256_DIGEST_BYTES)
+    val digest = bufferFactory.allocate(SHA256_DIGEST_BYTES.bytes)
     return try {
         sha256Into(leafCertDer, digest)
         digest.resetForRead()

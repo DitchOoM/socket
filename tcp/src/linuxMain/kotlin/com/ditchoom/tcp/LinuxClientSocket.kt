@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -98,7 +99,7 @@ class LinuxClientSocket internal constructor(
     override val isOpen: Boolean get() = descriptor.isOpen
 
     override val readPolicy: Deadline get() = config.readPolicy
-    override val maxFrameBytes: Int get() = config.maxFrameBytes
+    override val maxFrameBytes: ByteCount get() = config.maxFrameBytes
 
     override val writePolicy: Deadline get() = config.writePolicy
 

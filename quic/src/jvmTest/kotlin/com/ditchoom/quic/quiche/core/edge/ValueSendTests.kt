@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.codec.WireSize
@@ -117,7 +118,7 @@ class ValueSendTests {
         /** Every frame [receive] carries, read with `receive(Framed)`, and why it gave no more. */
         suspend fun framesOf(
             receive: QuicReceiveStream,
-            maxFrameBytes: Int = MAX_FRAME,
+            maxFrameBytes: ByteCount = MAX_FRAME,
         ): Frames {
             val values = mutableListOf<String>()
             while (true) {

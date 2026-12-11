@@ -1,5 +1,8 @@
 package com.ditchoom.testsuite.harness
 
+import com.ditchoom.buffer.writeText
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.freeIfNeeded
@@ -224,7 +227,7 @@ abstract class NetworkHarnessTestSuite {
                             val connection = this
                             connection
                                 .openStream { (send, receive) ->
-                                    val sendBuf = connection.bufferFactory.allocate(payload.length)
+                                    val sendBuf = connection.bufferFactory.allocate(payload.length.bytes)
                                     try {
                                         sendBuf.writeText(payload, Utf8.Strict)
                                         sendBuf.resetForRead()
@@ -236,7 +239,7 @@ abstract class NetworkHarnessTestSuite {
                                     }
                                     receive
                                         .seam
-                                        .read(Deadline.Within(5.seconds.scaled)) { it.readString(it.remaining(), Charset.UTF8) }
+                                        .read(Deadline.Within(5.seconds.scaled)) { it.readString(it.remaining()) }
                                         .getOrElse { throw AssertionError("quic-echo returned no data: $it") }
                                 }.getOrElse { throw AssertionError("no stream opened: $it") }
                         }

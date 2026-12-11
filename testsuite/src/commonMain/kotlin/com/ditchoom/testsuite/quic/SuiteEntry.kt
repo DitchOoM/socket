@@ -1,5 +1,7 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
@@ -114,7 +116,7 @@ internal suspend fun echoStream(incoming: QuicIncomingStream) {
 
 /** [text] as UTF-8 in native memory a stream or a datagram can send from; the caller frees it. */
 internal fun nativeText(text: String): PlatformBuffer =
-    BufferFactory.deterministic().allocate(text.length.coerceAtLeast(1)).apply {
+    BufferFactory.deterministic().allocate((text.length.coerceAtLeast(1)).bytes).apply {
         writeText(text, Utf8.Strict)
         resetForRead()
     }
@@ -141,7 +143,7 @@ internal enum class Finish { No, Yes }
 
 /** The text one read carried, or why the read had none. */
 internal suspend fun QuicReceiveStream.readText(policy: Deadline = readPolicy): ScopedRead<String> =
-    seam.read(policy) { it.readString(it.remaining(), Charset.UTF8) }
+    seam.read(policy) { it.readString(it.remaining()) }
 
 /**
  * Reads until [length] characters of ASCII arrived (an echo may come back in several chunks) and answers them, or fails

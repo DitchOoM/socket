@@ -402,8 +402,8 @@ internal class HpackDecoder(
     /** The most the next size update may set: what this side advertised (and, until acknowledged, what it had before). */
     var sizeLimit = tableCapacity
 
-    private val listLimit = limits.maxHeadBytes
-    private val arena: PlatformBuffer = factory.allocate(limits.maxHeadBytes.bytes)
+    private val listLimit = limits.maxHeadBytes.toIntClamped()
+    private val arena: PlatformBuffer = factory.allocate(limits.maxHeadBytes)
     val fields = DecodedFields(limits.maxFields).also { it.arena = arena }
 
     /** The `:status` of the last block, or [NO_STATUS]. */

@@ -1,5 +1,8 @@
 package com.ditchoom.http
 
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.KiB
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.Limits
 
@@ -11,13 +14,13 @@ import com.ditchoom.sansio.Limits
 @ExperimentalHttpApi
 public class HeadLimits private constructor(
     /** The bytes of a head from its first octet to its closing empty line, both included. */
-    public val maxHeadBytes: Int,
+    public val maxHeadBytes: ByteCount,
     /** Field lines in one head or one trailer section. */
     public val maxFields: Int,
 ) {
     /** @throws LimitOutOfRange when [bytes] is less than 16. */
-    public fun withMaxHeadBytes(bytes: Int): HeadLimits {
-        if (bytes < 16) throw com.ditchoom.sansio.LimitOutOfRange(HttpLimit.HeadBytes, bytes.toLong())
+    public fun withMaxHeadBytes(bytes: ByteCount): HeadLimits {
+        if (bytes < 16.bytes) throw com.ditchoom.sansio.LimitOutOfRange(HttpLimit.HeadBytes, bytes.inWholeBytes)
         return HeadLimits(bytes, maxFields)
     }
 
@@ -29,13 +32,13 @@ public class HeadLimits private constructor(
 
     /** These limits with [maxHeadBytes] no larger than the session's message bound. */
     public fun within(limits: Limits): HeadLimits =
-        if (limits.maxMessageBytes >= maxHeadBytes) this else HeadLimits(limits.maxMessageBytes.toInt().coerceAtLeast(16), maxFields)
+        if (limits.maxMessageBytes >= maxHeadBytes) this else HeadLimits(limits.maxMessageBytes.coerceAtLeast(16.bytes), maxFields)
 
     override fun toString(): String = "HeadLimits(maxHeadBytes=$maxHeadBytes, maxFields=$maxFields)"
 
     public companion object {
         /** 64 KiB per head, 256 field lines. */
-        public val Default: HeadLimits = HeadLimits(64 shl 10, 256)
+        public val Default: HeadLimits = HeadLimits(64.KiB, 256)
     }
 }
 

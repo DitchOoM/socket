@@ -1,5 +1,6 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.ContentTooLarge
 import com.ditchoom.http.ExperimentalHttpApi
@@ -440,7 +441,7 @@ public class Exchange internal constructor(
         if (hasContent == 0) {
             fresh.carry(head, ReadBuffer.EMPTY_BUFFER, 0)
         } else {
-            val copy = buffers.allocate(contentTo - contentFrom)
+            val copy = buffers.allocate((contentTo - contentFrom).bytes)
             for (i in contentFrom until contentTo) copy.writeByte(content[i])
             copy.resetForRead()
             fresh.carry(head, copy, hasContent)

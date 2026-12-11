@@ -173,7 +173,7 @@ class AndroidMainThreadSafetyTests {
                 server.send(text("pong"), to = request.datagram.peer)
                 request.datagram.payload.freeIfNeeded()
                 val reply = assertIs<DatagramReadResult.Received>(client.receive())
-                assertEquals("pong", reply.datagram.payload.let { it.readString(it.remaining(), Charset.UTF8) })
+                assertEquals("pong", reply.datagram.payload.let { it.readString(it.remaining()) })
                 reply.datagram.payload.freeIfNeeded()
             } finally {
                 client.close()

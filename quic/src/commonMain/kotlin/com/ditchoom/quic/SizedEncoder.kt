@@ -1,5 +1,6 @@
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
@@ -18,5 +19,5 @@ interface SizedEncoder<in T> : Encoder<T> {
     override fun wireSize(
         value: T,
         context: EncodeContext,
-    ): WireSize = WireSize.exact(encodedBytes(value, context))
+    ): WireSize = WireSize.exact((encodedBytes(value, context)).bytes)
 }

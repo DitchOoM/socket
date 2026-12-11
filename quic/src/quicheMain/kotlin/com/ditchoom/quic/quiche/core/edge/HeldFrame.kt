@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.FrameSlot
 import com.ditchoom.quic.QuicFrameFailure
@@ -39,22 +39,24 @@ internal fun heldFrame(
     bound: Int,
 ): HeldFrame {
     val held = bytes.remaining()
-    val peek =
+    val framed =
         userCode(failed = { rejected -> return HeldFrame.Refused(QuicFrameFailure.Rejected(rejected)) }) {
-            framing.peekFrameSize(HeldBytes(bytes))
+            framing.frameSize(HeldBytes(bytes))
         }
-    return when (peek) {
-        is PeekResult.Complete ->
+    return framed.foldTotal(
+        declared = { total ->
             when {
-                peek.bytes < 1 -> HeldFrame.Refused(QuicFrameFailure.Unframed)
-                peek.bytes > bound -> HeldFrame.Refused(QuicFrameFailure.Oversized(peek.bytes.toLong(), bound.toLong()))
-                peek.bytes > held -> HeldFrame.Partial(peek.bytes)
-                else -> HeldFrame.Whole(peek.bytes)
+                total < 1 -> HeldFrame.Refused(QuicFrameFailure.Unframed)
+                total > bound -> HeldFrame.Refused(QuicFrameFailure.Oversized(total, bound.toLong()))
+                total > held -> HeldFrame.Partial(total.toInt())
+                else -> HeldFrame.Whole(total.toInt())
             }
-        is PeekResult.NeedsMoreData ->
+        },
+        needsMoreData = {
             if (held >= bound) HeldFrame.Refused(QuicFrameFailure.Unsized(bound.toLong())) else HeldFrame.Partial(held + 1)
-        is PeekResult.NoFraming -> HeldFrame.Refused(QuicFrameFailure.Unframed)
-    }
+        },
+        unframed = { HeldFrame.Refused(QuicFrameFailure.Unframed) },
+    )
 }
 
 /**

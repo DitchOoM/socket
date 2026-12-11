@@ -136,7 +136,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/hello"))
                                 try {
                                     val body = response.readFullBody()
-                                    val text = body.readString(body.remaining(), Charset.UTF8)
+                                    val text = body.readString(body.remaining())
                                     body.freeIfNeeded()
                                     Triple(response.status, response.headers, text)
                                 } finally {
@@ -225,7 +225,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                         )
                                     try {
                                         val body = response.readFullBody()
-                                        val out = body.readString(body.remaining(), Charset.UTF8)
+                                        val out = body.readString(body.remaining())
                                         body.freeIfNeeded()
                                         response.status to out
                                     } finally {
@@ -447,7 +447,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/good"))
                                 try {
                                     val body = response.readFullBody()
-                                    val text = body.readString(body.remaining(), Charset.UTF8)
+                                    val text = body.readString(body.remaining())
                                     body.freeIfNeeded()
                                     Triple(bad.errorCode, response.status, text)
                                 } finally {
@@ -508,7 +508,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     )
                                 try {
                                     val body = response.readFullBody()
-                                    val text = body.readString(body.remaining(), Charset.UTF8)
+                                    val text = body.readString(body.remaining())
                                     body.freeIfNeeded()
                                     assertEquals(200, response.status, "request $i status")
                                     assertEquals(
@@ -582,14 +582,14 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 val pushDeferred = async { withTimeout(10.seconds.scaled) { pushes.first() } }
                                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/index.html"))
                                 val mainBody = response.readFullBody()
-                                val mainText = mainBody.readString(mainBody.remaining(), Charset.UTF8)
+                                val mainText = mainBody.readString(mainBody.remaining())
                                 mainBody.freeIfNeeded()
                                 response.close()
 
                                 val push = pushDeferred.await()
                                 val pushResponse = withTimeout(10.seconds.scaled) { push.response() }
                                 val pushBody = pushResponse.readFullBody()
-                                val pushText = pushBody.readString(pushBody.remaining(), Charset.UTF8)
+                                val pushText = pushBody.readString(pushBody.remaining())
                                 pushBody.freeIfNeeded()
                                 val contentType = pushResponse.headers.firstOrNull { it.name == "content-type" }?.value
                                 pushResponse.close()
@@ -654,14 +654,14 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             val pushDeferred = async { withTimeout(10.seconds.scaled) { pushes.first() } }
                             val r = request(Http3Request(method = "GET", authority = "localhost", path = "/index.html"))
                             val htmlBody = r.readFullBody()
-                            val htmlText = htmlBody.readString(htmlBody.remaining(), Charset.UTF8)
+                            val htmlText = htmlBody.readString(htmlBody.remaining())
                             htmlBody.freeIfNeeded()
                             r.close()
 
                             val push = pushDeferred.await()
                             val pushResponse = withTimeout(10.seconds.scaled) { push.response() }
                             val pb = pushResponse.readFullBody()
-                            val pText = pb.readString(pb.remaining(), Charset.UTF8)
+                            val pText = pb.readString(pb.remaining())
                             pb.freeIfNeeded()
                             val ct = pushResponse.headers.firstOrNull { it.name == "content-type" }?.value
                             pushResponse.close()
@@ -836,7 +836,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             }
                             "POST" -> {
                                 val reqBody = request.readFullBody()
-                                val echo = "echo:" + reqBody.readString(reqBody.remaining(), Charset.UTF8)
+                                val echo = "echo:" + reqBody.readString(reqBody.remaining())
                                 reqBody.freeIfNeeded()
                                 val out = textBuffer(echo)
                                 try {
@@ -853,7 +853,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         withHttp3Connection("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                             val g = request(Http3Request(method = "GET", authority = "localhost", path = "/hi"))
                             val gBody = g.readFullBody()
-                            val gText = gBody.readString(gBody.remaining(), Charset.UTF8)
+                            val gText = gBody.readString(gBody.remaining())
                             gBody.freeIfNeeded()
                             val gOut = Triple(g.status, gText, g.headers.firstOrNull { it.name == "content-type" }?.value)
                             g.close()
@@ -866,7 +866,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     reqBuf.freeIfNeeded()
                                 }
                             val pBody = p.readFullBody()
-                            val pText = pBody.readString(pBody.remaining(), Charset.UTF8)
+                            val pText = pBody.readString(pBody.remaining())
                             pBody.freeIfNeeded()
                             val pStatus = p.status
                             p.close()
@@ -928,7 +928,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                             try {
                                 diagnostics.mark("request $i: reading body")
                                 val body = response.readFullBody()
-                                val text = body.readString(body.remaining(), Charset.UTF8)
+                                val text = body.readString(body.remaining())
                                 body.freeIfNeeded()
                                 assertEquals(200, response.status, "request $i status")
                                 assertEquals(
@@ -1041,7 +1041,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     ),
                                 )
                             val okBody = ok.readFullBody()
-                            val okText = okBody.readString(okBody.remaining(), Charset.UTF8)
+                            val okText = okBody.readString(okBody.remaining())
                             okBody.freeIfNeeded()
                             val okStatus = ok.status
                             ok.close()
@@ -1108,7 +1108,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                         handleStreams { incoming ->
                                             val (send, receive) = incoming as QuicStream
                                             val text = StringBuilder()
-                                            receive.seam.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
+                                            receive.seam.readEach { text.append(it.readString(it.remaining())) }
                                             val out = textBuffer("raw:$text")
                                             try {
                                                 send.seam.write(out, SendEnd.Finish)
@@ -1126,7 +1126,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/shared"))
                                 try {
                                     val body = response.readFullBody()
-                                    val text = body.readString(body.remaining(), Charset.UTF8)
+                                    val text = body.readString(body.remaining())
                                     body.freeIfNeeded()
                                     response.status to text
                                 } finally {
@@ -1162,7 +1162,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                                     ping.freeIfNeeded()
                                                 }
                                                 val text = StringBuilder()
-                                                receive.seam.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
+                                                receive.seam.readEach { text.append(it.readString(it.remaining())) }
                                                 text.toString()
                                             }.getOrElse { fail("no raw stream: $it") }
                                     echoed to connection.handshake.applicationProtocol

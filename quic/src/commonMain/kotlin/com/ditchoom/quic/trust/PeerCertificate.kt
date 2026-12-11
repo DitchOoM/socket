@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.trust
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -257,8 +258,8 @@ private fun generatePeerCertificate(
     val notBeforeDer = Der.time(notBefore)
     val notAfterDer = Der.time(notBefore + validity.duration)
     backend.generateKeyPair().use { keyPair ->
-        val publicKey = native.allocate(P256_PUBLIC_KEY_BYTES)
-        val serial = native.allocate(SHA256_BYTES)
+        val publicKey = native.allocate(P256_PUBLIC_KEY_BYTES.bytes)
+        val serial = native.allocate(SHA256_BYTES.bytes)
         try {
             keyPair.writePublicKey(publicKey)
             publicKey.resetForRead()
@@ -294,7 +295,7 @@ private fun generatePeerCertificate(
                             ),
                         ),
                     ).encode(native)
-            val signature = native.allocate(P256_MAX_SIGNATURE_BYTES)
+            val signature = native.allocate(P256_MAX_SIGNATURE_BYTES.bytes)
             val certificate =
                 try {
                     keyPair.sign(tbs, signature)
@@ -308,7 +309,7 @@ private fun generatePeerCertificate(
                     signature.freeNativeMemory()
                 }
             try {
-                val hash = native.allocate(SHA256_BYTES)
+                val hash = native.allocate(SHA256_BYTES.bytes)
                 try {
                     backend.sha256(certificate, hash)
                     hash.resetForRead()
@@ -355,8 +356,8 @@ private fun privateKeyPem(
     native: BufferFactory,
 ): PlatformBuffer {
     // A secure buffer wipes its whole backing on free, so no copy of the key lingers in a pooled buffer.
-    val secret = native.secure(maxAllocationBytes = PRIVATE_KEY_PEM_MAX_BYTES)
-    val scalar = secret.allocate(P256_PRIVATE_KEY_BYTES)
+    val secret = native.secure(maxAllocationBytes = PRIVATE_KEY_PEM_MAX_BYTES.bytes)
+    val scalar = secret.allocate(P256_PRIVATE_KEY_BYTES.bytes)
     try {
         keyPair.writePrivateKey(scalar)
         scalar.resetForRead()
@@ -388,7 +389,7 @@ private fun privateKeyPem(
 
 /** A GC-managed copy of the readable bytes, so it survives the native original being freed. */
 private fun ReadBuffer.managedCopy(): ReadBuffer {
-    val copy = BufferFactory.Default.allocate(remaining())
+    val copy = BufferFactory.Default.allocate(remaining().bytes)
     for (i in position() until limit()) copy.writeByte(this[i])
     copy.resetForRead()
     return copy

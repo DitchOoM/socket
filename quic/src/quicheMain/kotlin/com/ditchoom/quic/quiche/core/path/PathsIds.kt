@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.quiche.RETIRED_SCID_SLOT_BYTES
@@ -90,7 +91,7 @@ internal class IdIssuer(
 
     private fun held(): Addressed {
         if (scratch.isNotEmpty()) return Addressed.Native(scratch[0])
-        val made = NativeBytes.of(factory.allocate(BYTES))
+        val made = NativeBytes.of(factory.allocate(BYTES.bytes))
         when (made) {
             is Addressed.Native -> scratch.add(made.bytes)
             is Addressed.NotAddressable -> Unit
@@ -151,7 +152,7 @@ internal class RetiredReader(
     private fun held(wanted: Int): Addressed {
         if (scratch.isNotEmpty() && slots >= wanted) return Addressed.Native(scratch[0])
         free()
-        val made = NativeBytes.of(factory.allocate(wanted * RETIRED_SCID_SLOT_BYTES))
+        val made = NativeBytes.of(factory.allocate((wanted * RETIRED_SCID_SLOT_BYTES).bytes))
         when (made) {
             is Addressed.Native -> {
                 scratch.add(made.bytes)

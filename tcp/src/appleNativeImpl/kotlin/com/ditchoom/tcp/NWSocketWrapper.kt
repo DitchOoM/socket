@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -110,7 +111,7 @@ open class NWSocketWrapper(
     internal var connectionReady = false
 
     override val readPolicy: Deadline get() = config.readPolicy
-    override val maxFrameBytes: Int get() = config.maxFrameBytes
+    override val maxFrameBytes: ByteCount get() = config.maxFrameBytes
     override val writePolicy: Deadline get() = config.writePolicy
 
     override val isOpen: Boolean get() = !closedLocally && connectionReady

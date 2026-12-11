@@ -37,7 +37,7 @@ internal object Framed : Codec<String> {
     override fun decode(
         buffer: ReadBuffer,
         context: DecodeContext,
-    ): String = buffer.readString(buffer.readShort().toInt() and MASK, Charset.UTF8)
+    ): String = buffer.readString(buffer.readShort().toInt() and MASK)
 
     override fun peekFrameSize(
         stream: StreamProcessor,

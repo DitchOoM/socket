@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.udptoxi
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -439,7 +440,7 @@ private class Relay private constructor(
         ): PlatformBuffer {
             val view = source.slice()
             val n = view.remaining()
-            val out = BufferFactory.Default.allocate(n)
+            val out = BufferFactory.Default.allocate(n.bytes)
             var i = 0
             while (i < n) {
                 var b = view.readByte().toInt() and 0xFF

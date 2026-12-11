@@ -63,7 +63,7 @@ internal object QuicFixtures {
                 val stream = assertIs<QuicStream>(incoming)
                 val first =
                     stream.receive.seam
-                        .read { it.readString(it.remaining(), Charset.UTF8) }
+                        .read { it.readString(it.remaining()) }
                         .getOrElse { return@handleStreams }
                 write(stream, "echo:$first")
                 stream.send.finish()
@@ -78,7 +78,7 @@ internal object QuicFixtures {
         if (checkThread) assertOnMainLike("stream write")
         val reply = StringBuilder()
         while (reply.length < "echo:hello".length) {
-            val read: ScopedRead<String> = stream.receive.seam.read { it.readString(it.remaining(), Charset.UTF8) }
+            val read: ScopedRead<String> = stream.receive.seam.read { it.readString(it.remaining()) }
             reply.append(read.getOrElse { throw AssertionError("the echo ended after '$reply': $it") })
         }
         if (checkThread) assertOnMainLike("stream read")

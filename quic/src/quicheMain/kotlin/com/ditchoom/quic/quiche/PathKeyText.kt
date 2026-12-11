@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.codec.EncodeContext
@@ -47,7 +48,7 @@ internal fun PathKey.toSocketAddress(): SocketAddress = SocketAddress.ofLiteral(
 internal fun PathKey.encodeToNative(factory: BufferFactory): EncodedSockAddr {
     val v6 = family == 6
     val size = if (v6) SOCKADDR_IN6 else SOCKADDR_IN
-    val buffer = factory.allocate(size)
+    val buffer = factory.allocate(size.bytes)
     val layout = hostSockAddrLayout
     val af = if (v6) layout.afInet6 else layout.afInet
     if (layout.hasLenByte) {
@@ -80,7 +81,7 @@ internal fun PathKey.encodeToNative(factory: BufferFactory): EncodedSockAddr {
  */
 internal fun SocketAddress.toPathKey(): PathKey {
     val codec = SocketAddressCodec(hostSockAddrLayout)
-    val buffer = BufferFactory.Default.allocate(SOCKADDR_STORAGE)
+    val buffer = BufferFactory.Default.allocate(SOCKADDR_STORAGE.bytes)
     codec.encode(buffer, this, EncodeContext.Empty)
     val port = ((buffer.get(PORT_AT).toInt() and 0xFF) shl 8) or (buffer.get(PORT_AT + 1).toInt() and 0xFF)
     return when (family) {

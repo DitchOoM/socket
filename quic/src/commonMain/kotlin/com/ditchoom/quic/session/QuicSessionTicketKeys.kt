@@ -1,5 +1,6 @@
 package com.ditchoom.quic.session
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -44,7 +45,7 @@ sealed interface QuicSessionTicketKeys {
                 val source = material.slice()
                 if (source.remaining() != KEY_BYTES) throw InvalidSessionTicketKeyException(source.remaining())
                 return Shared(
-                    BufferFactory.managed().allocate(KEY_BYTES).also {
+                    BufferFactory.managed().allocate(KEY_BYTES.bytes).also {
                         it.write(source)
                         it.resetForRead()
                     },

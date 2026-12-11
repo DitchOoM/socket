@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.quiche.core.observe.Published
 import kotlin.concurrent.atomics.AtomicReference
@@ -69,5 +70,5 @@ internal class IdleRead {
     private fun fresh(
         capacity: Int,
         factory: BufferFactory,
-    ) = ReadAnswer.Data(factory.allocate(capacity))
+    ) = ReadAnswer.Data(factory.allocate(capacity.bytes))
 }

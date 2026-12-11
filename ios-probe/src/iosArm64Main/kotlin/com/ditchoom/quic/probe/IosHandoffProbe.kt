@@ -1033,7 +1033,7 @@ private class QuicEchoStream(
     override suspend fun read(deadline: Duration): StreamReply =
         stream.receive
             .seam
-            .read(Deadline.Within(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
+            .read(Deadline.Within(deadline)) { it.readString(it.remaining()) }
             .fold(
                 { StreamReply.Echoed(it) },
                 { noData ->

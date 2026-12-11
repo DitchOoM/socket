@@ -1,5 +1,8 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.buffer.writeText
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
@@ -99,7 +102,7 @@ abstract class QuicDatagramTestSuite {
                                     withTimeoutOrNull(4.seconds.scaled) {
                                         val received =
                                             connection.datagrams.receive { batch ->
-                                                batch[0].readString(batch[0].remaining(), Charset.UTF8)
+                                                batch[0].readString(batch[0].remaining())
                                             }
                                         echoed.complete(assertIs<DatagramReceive.Batch<String>>(received).value)
                                     }
@@ -137,7 +140,7 @@ abstract class QuicDatagramTestSuite {
                         }
                     try {
                         withConnection("localhost", listener.port, dgramOptions, timeout = 10.seconds) { connection ->
-                            val heap = BufferFactory.managed().allocate(4)
+                            val heap = BufferFactory.managed().allocate(4.bytes)
                             try {
                                 heap.writeText("heap", Utf8.Strict)
                                 heap.resetForRead()
@@ -149,7 +152,7 @@ abstract class QuicDatagramTestSuite {
                             } finally {
                                 heap.freeIfNeeded()
                             }
-                            val echoed = connection.datagrams.receive { batch -> batch[0].readString(batch[0].remaining(), Charset.UTF8) }
+                            val echoed = connection.datagrams.receive { batch -> batch[0].readString(batch[0].remaining()) }
                             assertEquals("heap", assertIs<DatagramReceive.Batch<String>>(echoed).value, "the heap payload arrived intact")
                         }
                     } finally {
@@ -167,7 +170,7 @@ abstract class QuicDatagramTestSuite {
                     val serving = launch { listener.serve { awaitEnd() } }
                     try {
                         withConnection("localhost", listener.port, noDgramOptions, timeout = 10.seconds) { connection ->
-                            val buf = BufferFactory.deterministic().allocate(4)
+                            val buf = BufferFactory.deterministic().allocate(4.bytes)
                             try {
                                 buf.writeInt(1)
                                 buf.resetForRead()
@@ -226,7 +229,7 @@ abstract class QuicDatagramTestSuite {
         connection: QuicConnection,
         size: Int,
     ): DatagramSend {
-        val out: PlatformBuffer = BufferFactory.deterministic().allocate(size)
+        val out: PlatformBuffer = BufferFactory.deterministic().allocate(size.bytes)
         return try {
             repeat(size) { out.writeByte(0) }
             out.resetForRead()

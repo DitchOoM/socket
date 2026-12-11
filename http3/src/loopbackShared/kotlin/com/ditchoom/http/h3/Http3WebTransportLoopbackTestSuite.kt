@@ -139,7 +139,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
     private suspend fun WebTransportReceiveStream.readText(): ReadText {
         val text = StringBuilder()
         while (true) {
-            val end = read { text.append(it.readString(it.remaining(), Charset.UTF8)) }.fold<WebTransportRead.NoData?>({ null }, { it })
+            val end = read { text.append(it.readString(it.remaining())) }.fold<WebTransportRead.NoData?>({ null }, { it })
             if (end != null) return ReadText(text.toString(), end)
         }
     }
@@ -479,7 +479,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                             }
                             val queued = session.datagrams as SessionDatagrams.Queued
                             withTimeout(5.seconds.scaled) {
-                                queued.receive { it.readString(it.remaining(), Charset.UTF8) }.fold({ it }, { fail("no datagram: $it") })
+                                queued.receive { it.readString(it.remaining()) }.fold({ it }, { fail("no datagram: $it") })
                             }
                         }.session()
                     }
@@ -494,7 +494,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val lent = CompletableDeferred<String>()
                 val answer =
                     WebTransportAnswer(
-                        datagrams = WebTransportDatagramDelivery.Direct { lent.complete(it.readString(it.remaining(), Charset.UTF8)) },
+                        datagrams = WebTransportDatagramDelivery.Direct { lent.complete(it.readString(it.remaining())) },
                     )
                 viaWebTransport(onWebTransport = { offer -> offer.accept(answer) { it.awaitEnd() } }) {
                     connectWebTransport(request) { session ->
@@ -707,7 +707,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                         handleStreams { incoming ->
                                             val (send, receive) = incoming as QuicStream
                                             val text = StringBuilder()
-                                            receive.seam.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
+                                            receive.seam.readEach { text.append(it.readString(it.remaining())) }
                                             val out = textBuffer("raw:$text")
                                             try {
                                                 send.seam.write(out, SendEnd.Finish)
@@ -734,7 +734,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                 val plain =
                                     try {
                                         val body = response.readFullBody()
-                                        val text = body.readString(body.remaining(), Charset.UTF8)
+                                        val text = body.readString(body.remaining())
                                         body.freeIfNeeded()
                                         response.status to text
                                     } finally {
@@ -772,7 +772,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                             ping.freeIfNeeded()
                                         }
                                         val text = StringBuilder()
-                                        receive.seam.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
+                                        receive.seam.readEach { text.append(it.readString(it.remaining())) }
                                         text.toString()
                                     }.getOrElse { fail("no raw stream: $it") }
                                 }.getOrElse { fail("raw QUIC client not connected: $it") }

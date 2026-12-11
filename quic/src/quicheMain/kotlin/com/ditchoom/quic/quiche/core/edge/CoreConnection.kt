@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
@@ -75,7 +76,7 @@ internal class CoreConnection(
     /** Whether its standby link can be changed while it runs. */
     private val standby: StandbyDoor = StandbyDoor.Shut,
     /** What its streams keep unread, and the largest message their `receive` takes by default. */
-    maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
+    maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
 ) : CoroutineScope by scope,
     OutboxHost,
     InboxHost {

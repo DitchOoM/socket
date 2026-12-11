@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -271,7 +272,7 @@ internal const val LENT_SLOTS = 32
 internal fun lentSlotsOf(factory: BufferFactory): List<NativeBytes> {
     val made = ArrayList<NativeBytes>(2 * LENT_SLOTS)
     repeat(2 * LENT_SLOTS) {
-        val buffer = factory.allocate(MAX_DATAGRAM)
+        val buffer = factory.allocate(MAX_DATAGRAM.bytes)
         when (val addressed = NativeBytes.of(buffer)) {
             is Addressed.Native -> made += addressed.bytes
             is Addressed.NotAddressable -> {

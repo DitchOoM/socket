@@ -618,6 +618,6 @@ internal class PooledKept(
         val to = credit
         val length = end - start
         harness.released(this)
-        if (to !== Uncounted) to.released(length, harness.wake)
+        if (to !== Uncounted) to.released(length.bytes, harness.wake)
     }
 }

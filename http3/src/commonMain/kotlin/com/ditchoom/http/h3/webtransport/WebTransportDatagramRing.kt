@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -145,7 +146,7 @@ internal class SessionDatagramRing(
         length: Int,
     ): PlatformBuffer {
         if (slot.bytes.capacity >= length) return slot.bytes
-        val bytes = factory.allocate(roomFor(length))
+        val bytes = factory.allocate((roomFor(length)).bytes)
         slot.bytes.freeIfNeeded()
         slot.bytes = bytes
         return bytes
@@ -276,7 +277,7 @@ internal class SessionDatagramRing(
         }
         // The producer alone makes the parts, so no other store can race this one.
         val room = roomFor(first)
-        val slots = Array(capacity) { RingSlot(it.toLong(), factory.allocate(room)) }
+        val slots = Array(capacity) { RingSlot(it.toLong(), factory.allocate(room.bytes)) }
         parts.store(RingParts.Made(slots))
         return slots
     }

@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -63,7 +64,7 @@ internal class UnreadBoundTests {
         val memory: MemoryLink,
     ) : ByteIn {
         override val readPolicy: Deadline = Deadline.UntilClosed
-        override val maxFrameBytes: Int get() = memory.maxFrameBytes
+        override val maxFrameBytes: ByteCount get() = memory.maxFrameBytes
         override val scopedReads: ScopedReads get() = memory.scopedReads
     }
 

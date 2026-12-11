@@ -1,5 +1,8 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.utf8Size
@@ -46,7 +49,7 @@ public object Bodies {
     /** The content as bytes the caller owns: one copy out of the connection's memory. */
     public val Bytes: BodyDecoder<ReadBuffer> =
         BodyDecoder { content, buffers ->
-            val owned = buffers.allocate(content.remaining())
+            val owned = buffers.allocate(content.remaining().bytes)
             owned.write(content)
             owned.resetForRead()
             owned
@@ -88,7 +91,7 @@ public object Bodies {
             value: String,
             buffers: BufferFactory,
         ): ReadBuffer {
-            val out = buffers.allocate(value.utf8Size())
+            val out = buffers.allocate(value.utf8Size().bytes)
             out.writeString(value)
             out.resetForRead()
             return out

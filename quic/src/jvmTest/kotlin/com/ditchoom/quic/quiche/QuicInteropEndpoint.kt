@@ -341,7 +341,7 @@ private suspend fun serveRequest(
     receive.markReplaySafe()
     val request = StringBuilder()
     while (!request.contains('\n')) {
-        val read = receive.seam.read { bytes -> request.append(bytes.readString(bytes.remaining(), Charset.UTF8)) }
+        val read = receive.seam.read { bytes -> request.append(bytes.readString(bytes.remaining())) }
         if (read.fold({ false }, { true })) break
     }
     val path =

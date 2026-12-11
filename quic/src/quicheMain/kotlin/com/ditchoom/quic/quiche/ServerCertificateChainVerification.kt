@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -165,7 +166,7 @@ private suspend fun readChain(
     for (index in 0 until MAX_CHAIN_LENGTH + 1) {
         var capacity = INITIAL_CERT_CAPACITY
         while (true) {
-            val der = bufferFactory.allocate(capacity)
+            val der = bufferFactory.allocate(capacity.bytes)
             val len =
                 try {
                     readChainDer(index, der, capacity)

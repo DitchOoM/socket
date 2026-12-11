@@ -186,7 +186,7 @@ class AndroidQuicMigrationTests {
     }
 
     private suspend fun QuicStream.receiveText(deadline: Duration): ScopedRead<String> =
-        receive.seam.read(Deadline.Within(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
+        receive.seam.read(Deadline.Within(deadline)) { it.readString(it.remaining()) }
 
     private suspend fun QuicStream.assertEchoes(payload: String) {
         sendText(payload)

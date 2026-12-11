@@ -324,7 +324,7 @@ internal class KeptSlice(
         val wakes = wake
         chunk.pushSpare(this)
         chunk.release()
-        if (to !== Uncounted) to.released(bytes, wakes)
+        if (to !== Uncounted) to.released(bytes.bytes, wakes)
     }
 }
 

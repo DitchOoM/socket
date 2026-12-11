@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -114,7 +115,7 @@ class ScopedReadTests {
         override suspend fun <T> receiveNext(
             decoder: Decoder<T>,
             framing: FrameDetector,
-            maxFrameBytes: Int,
+            maxFrameBytes: ByteCount,
             policy: Deadline,
         ): NextFrame<T> = throw UnsupportedOperationException()
 

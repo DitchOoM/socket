@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.use
 import com.ditchoom.network.networkId
@@ -75,7 +77,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     access: AccessGuard,
     radios: RadioSource,
     handlers: HandlerChoice,
-    maxFrameBytes: Int,
+    maxFrameBytes: ByteCount,
 ): UnstartedClient {
     val memory = EdgeMemory(factory)
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
@@ -92,7 +94,7 @@ internal suspend fun OnSetupLane.connectOnLane(
             when (val placed = set.place(factory, api)) {
                 is Placement.Placed -> placed.running
                 is Placement.SetClosed -> raise(Raised.LoopsClosed(LoopEnd.Closed), QuicCloseCircumstance.HandshakeFailed)
-                is Placement.NotJdkMemory -> raise(Raised.FactoryNotNative(factory.allocate(1)), QuicCloseCircumstance.HandshakeFailed)
+                is Placement.NotJdkMemory -> raise(Raised.FactoryNotNative(factory.allocate(1.bytes)), QuicCloseCircumstance.HandshakeFailed)
                 is Placement.PollerRefused ->
                     raise(
                         Raised.SocketRefused(NativeSocketRefusal(placed.refusal)),

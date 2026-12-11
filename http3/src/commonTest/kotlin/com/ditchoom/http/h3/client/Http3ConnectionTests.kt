@@ -1110,7 +1110,7 @@ class Http3ConnectionTests {
                     testScheduler.advanceUntilIdle()
                     try {
                         val text = response.readFullBody()
-                        text.readString(text.remaining(), Charset.UTF8)
+                        text.readString(text.remaining())
                     } finally {
                         response.close()
                     }
@@ -1461,7 +1461,7 @@ class Http3ConnectionTests {
                 assertEquals(200, response.status)
                 assertEquals(listOf(QpackHeaderField("content-type", "text/plain")), response.headers)
                 val body = response.readFullBody()
-                assertEquals("hello", body.readString(body.remaining(), Charset.UTF8))
+                assertEquals("hello", body.readString(body.remaining()))
                 response.close()
 
                 // The request stream carried exactly a HEADERS frame whose field section is the
@@ -1508,7 +1508,7 @@ class Http3ConnectionTests {
                 assertTrue(HandwrittenHttp3FrameCodec.decode(written, DecodeContext.Empty) is Http3Frame.Headers)
                 val dataFrame = HandwrittenHttp3FrameCodec.decode(written, DecodeContext.Empty)
                 assertTrue(dataFrame is Http3Frame.Data)
-                assertEquals("body!", (dataFrame as Http3Frame.Data).payload.let { it.readString(it.remaining(), Charset.UTF8) })
+                assertEquals("body!", (dataFrame as Http3Frame.Data).payload.let { it.readString(it.remaining()) })
             }
         }
 
@@ -1614,8 +1614,8 @@ class Http3ConnectionTests {
                 val first = HandwrittenHttp3FrameCodec.decode(written, DecodeContext.Empty)
                 val second = HandwrittenHttp3FrameCodec.decode(written, DecodeContext.Empty)
                 assertTrue(first is Http3Frame.Data && second is Http3Frame.Data)
-                assertEquals("chunk-1", (first as Http3Frame.Data).payload.let { it.readString(it.remaining(), Charset.UTF8) })
-                assertEquals("chunk-2", (second as Http3Frame.Data).payload.let { it.readString(it.remaining(), Charset.UTF8) })
+                assertEquals("chunk-1", (first as Http3Frame.Data).payload.let { it.readString(it.remaining()) })
+                assertEquals("chunk-2", (second as Http3Frame.Data).payload.let { it.readString(it.remaining()) })
             }
         }
 

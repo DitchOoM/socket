@@ -82,7 +82,7 @@ class CoreListenerEarlyOfferTests {
                                 val (send, receive) = assertIs<QuicStream>(incoming)
                                 receive.markReplaySafe()
                                 val payload = StringBuilder()
-                                receive.seam.readEach { payload.append(it.readString(it.remaining(), Charset.UTF8)) }
+                                receive.seam.readEach { payload.append(it.readString(it.remaining())) }
                                 handled.send(receive.origin)
                                 send.seam.write(text("ack:$payload"), SendEnd.Finish)
                             }
@@ -170,7 +170,7 @@ class CoreListenerEarlyOfferTests {
     private suspend fun QuicByteStream.readToEnd(): String {
         val sb = StringBuilder()
         while (true) {
-            when (val chunk = read(STEP) { it.readString(it.remaining(), Charset.UTF8) }) {
+            when (val chunk = read(STEP) { it.readString(it.remaining()) }) {
                 is ScopedReadResult.Data -> sb.append(chunk.value)
                 ScopedReadResult.End, ScopedReadResult.Reset -> return sb.toString()
             }

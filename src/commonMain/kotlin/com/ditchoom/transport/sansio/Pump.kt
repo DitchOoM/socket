@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport.sansio
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -48,15 +49,16 @@ suspend fun pumpSession(
     session: Driven,
     clock: Clock,
     limits: Limits,
-    chunkBytes: Int,
+    chunkBytes: ByteCount,
 ): End {
+    val chunk = chunkBytes.toIntOrThrow()
     val bounds =
         PumpBounds(
-            chunkBytes = chunkBytes,
-            chunks = (limits.maxHeldBytes / chunkBytes).coerceIn(2L, ReceiveChunkPool.MAX_CAPACITY.toLong()).toInt(),
-            maxMessageBytes = minOf(limits.maxMessageBytes, Int.MAX_VALUE.toLong()),
+            chunkBytes = chunk,
+            chunks = (limits.maxHeldBytes.inWholeBytes / chunk).coerceIn(2L, ReceiveChunkPool.MAX_CAPACITY.toLong()).toInt(),
+            maxMessageBytes = minOf(limits.maxMessageBytes.inWholeBytes, Int.MAX_VALUE.toLong()),
             stagingBytes = STAGING_BYTES,
-            maxQueuedSendBytes = limits.maxQueuedSendBytes,
+            maxQueuedSendBytes = limits.maxQueuedSendBytes.inWholeBytes,
         )
     return Pump(link, session, clock, bounds).run()
 }

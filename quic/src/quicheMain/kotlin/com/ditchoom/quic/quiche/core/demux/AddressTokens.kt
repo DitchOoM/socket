@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
@@ -55,9 +56,9 @@ internal class AddressTokens(
     private val futureLifetimeNanos: Long = lifetimeNanos,
 ) {
     private val key = LongArray(KEY_WORDS) { random.nextLong() }
-    private val work = factory.allocate(WORK_BYTES)
-    private val inner = freeingIfRefused(work) { factory.allocate(DIGEST_BYTES) }
-    private val tag = freeingIfRefused(work, inner) { factory.allocate(DIGEST_BYTES) }
+    private val work = factory.allocate(WORK_BYTES.bytes)
+    private val inner = freeingIfRefused(work) { factory.allocate(DIGEST_BYTES.bytes) }
+    private val tag = freeingIfRefused(work, inner) { factory.allocate(DIGEST_BYTES.bytes) }
 
     /**
      * Writes a Retry token for [original] (the destination id the client's first Initial used), to be redeemed from

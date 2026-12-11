@@ -543,7 +543,7 @@ internal class QuichePairByHand private constructor(
                     is QuichePeerClose.NotClosed -> 0
                 }
             buf.position(0)
-            return close to buf.readString(length, Charset.UTF8)
+            return close to buf.readString(length)
         } finally {
             buf.freeNativeMemory()
         }
@@ -654,7 +654,7 @@ internal class QuichePairByHand private constructor(
                 ) {
                     is StreamRecvResult.Data -> {
                         buf.position(0)
-                        text.append(buf.readString(r.bytesRead, Charset.UTF8))
+                        text.append(buf.readString(r.bytesRead))
                         if (r.fin) return text.toString() to true
                         if (r.bytesRead == 0) return text.toString() to false
                     }
