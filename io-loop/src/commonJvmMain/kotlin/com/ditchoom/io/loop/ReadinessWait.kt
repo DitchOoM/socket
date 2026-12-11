@@ -1,7 +1,7 @@
 package com.ditchoom.io.loop
 
-import java.util.concurrent.atomic.AtomicReference
 import com.ditchoom.io.InternalIoApi
+import java.util.concurrent.atomic.AtomicReference
 
 /** How a readiness wait ended. */
 @InternalIoApi

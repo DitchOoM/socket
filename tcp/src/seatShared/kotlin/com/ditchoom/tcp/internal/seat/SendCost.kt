@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.io.loop.HostSetting
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.HostSetting
 import com.ditchoom.io.loop.LoopClock
 import com.ditchoom.io.loop.hostSetting
 

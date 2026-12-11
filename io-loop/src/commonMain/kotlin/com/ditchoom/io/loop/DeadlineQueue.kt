@@ -2,6 +2,7 @@
 
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
@@ -10,7 +11,6 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.fetchAndIncrement
 import kotlin.concurrent.atomics.incrementAndFetch
-import com.ditchoom.io.InternalIoApi
 
 /**
  * A heap of deadlines owned by one thread, fed lock-free from any. Never blocks and takes the time as an

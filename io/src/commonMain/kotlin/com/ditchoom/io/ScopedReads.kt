@@ -14,50 +14,52 @@ import com.ditchoom.outcome.Failure
  * whose bytes are there allocates nothing.
  */
 @InternalIoApi
-abstract class ScopedReads @InternalIoApi constructor() {
-    /** The bytes lent to the read that has the turn. */
-    abstract val lent: Lent
-
-    /** What the receive that has the turn decoded. */
-    abstract val decoded: Any?
-
-    /** Takes the turn and at least [atLeast] bytes: this, with them [lent]; the [Failure] why not; or [isNotNow]. */
-    abstract fun takeNow(atLeast: Int): Any
-
-    /** After [takeNow] answered [isNotNow]: the same, waiting as [policy] allows. Never [isNotNow]. */
-    abstract suspend fun takeWaiting(
-        policy: Deadline,
-        atLeast: Int,
-    ): Any
-
-    /** The read's block threw; [readDone] follows. */
-    abstract fun blockThrew()
-
-    /** The read's block is done: what it left unread is the next read's. */
-    abstract fun readDone()
-
-    /** Takes the turn and one whole frame: this, with its value [decoded]; the [Failure] why not; or [isNotNow]. */
-    abstract fun <D> frameNow(
-        decoder: D,
-        maxFrameBytes: ByteCount,
-    ): Any where D : Decoder<*>, D : FrameDetector
-
-    /** After [frameNow] answered [isNotNow]: the same, waiting as [policy] allows. Never [isNotNow]. */
-    abstract suspend fun <D> frameWaiting(
-        decoder: D,
-        maxFrameBytes: ByteCount,
-        policy: Deadline,
-    ): Any where D : Decoder<*>, D : FrameDetector
-
-    /** The receive's block is done: the frame is dropped, and what came after it is the next read's. */
-    abstract fun frameDone()
-
-    /** This side closed the link: reads from now answer it, and what is held goes back once no block uses it. */
+abstract class ScopedReads
     @InternalIoApi
-    open fun close() = Unit
+    constructor() {
+        /** The bytes lent to the read that has the turn. */
+        abstract val lent: Lent
 
-    fun isNotNow(taken: Any): Boolean = taken === NotNow
-}
+        /** What the receive that has the turn decoded. */
+        abstract val decoded: Any?
+
+        /** Takes the turn and at least [atLeast] bytes: this, with them [lent]; the [Failure] why not; or [isNotNow]. */
+        abstract fun takeNow(atLeast: Int): Any
+
+        /** After [takeNow] answered [isNotNow]: the same, waiting as [policy] allows. Never [isNotNow]. */
+        abstract suspend fun takeWaiting(
+            policy: Deadline,
+            atLeast: Int,
+        ): Any
+
+        /** The read's block threw; [readDone] follows. */
+        abstract fun blockThrew()
+
+        /** The read's block is done: what it left unread is the next read's. */
+        abstract fun readDone()
+
+        /** Takes the turn and one whole frame: this, with its value [decoded]; the [Failure] why not; or [isNotNow]. */
+        abstract fun <D> frameNow(
+            decoder: D,
+            maxFrameBytes: ByteCount,
+        ): Any where D : Decoder<*>, D : FrameDetector
+
+        /** After [frameNow] answered [isNotNow]: the same, waiting as [policy] allows. Never [isNotNow]. */
+        abstract suspend fun <D> frameWaiting(
+            decoder: D,
+            maxFrameBytes: ByteCount,
+            policy: Deadline,
+        ): Any where D : Decoder<*>, D : FrameDetector
+
+        /** The receive's block is done: the frame is dropped, and what came after it is the next read's. */
+        abstract fun frameDone()
+
+        /** This side closed the link: reads from now answer it, and what is held goes back once no block uses it. */
+        @InternalIoApi
+        open fun close() = Unit
+
+        fun isNotNow(taken: Any): Boolean = taken === NotNow
+    }
 
 /** [receive] was given a decoder whose `peekFrameSize` cannot tell where a frame ends in a stream. */
 class DecoderFindsNoFrames internal constructor() : IllegalStateException()

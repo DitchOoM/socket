@@ -1,7 +1,7 @@
 package com.ditchoom.io.loop
 
-import java.util.concurrent.atomic.AtomicReference
 import com.ditchoom.io.InternalIoApi
+import java.util.concurrent.atomic.AtomicReference
 
 @InternalIoApi
 actual abstract class StateCell : AtomicReference<NodeState>() {

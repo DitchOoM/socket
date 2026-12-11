@@ -2,11 +2,11 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.io.ScopedSends
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.Staging

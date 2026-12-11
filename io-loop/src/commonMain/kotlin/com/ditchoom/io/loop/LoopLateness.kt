@@ -2,11 +2,11 @@
 
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
-import com.ditchoom.io.InternalIoApi
 
 /**
  * Raw facts about how late a loop runs what it promised, readable from any thread, with no thresholds (the shape of

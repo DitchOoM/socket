@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp.nio
 
-import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.Readiness
 import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.tcp.internal.nio.util.aClose

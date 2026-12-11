@@ -7,6 +7,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.LoopStopped
 import com.ditchoom.io.loop.LoopTask
@@ -32,7 +33,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.io.InternalIoApi
 
 /**
  * How a seat ends: whatever closes it (a cancelled write, a close from a cancelled caller, a close with TLS bytes

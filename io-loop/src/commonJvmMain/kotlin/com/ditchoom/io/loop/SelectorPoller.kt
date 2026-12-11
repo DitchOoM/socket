@@ -1,11 +1,11 @@
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import java.nio.channels.CancelledKeyException
 import java.nio.channels.Pipe
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.util.function.Consumer
-import com.ditchoom.io.InternalIoApi
 
 private sealed interface Scanner {
     class ByConsumer(

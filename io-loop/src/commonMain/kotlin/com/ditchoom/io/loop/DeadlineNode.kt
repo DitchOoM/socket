@@ -1,8 +1,8 @@
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Runnable
-import com.ditchoom.io.InternalIoApi
 
 /**
  * What a deadline is: [DeadlineNode.Armed] is the node itself (the node being its own armed state is what lets a

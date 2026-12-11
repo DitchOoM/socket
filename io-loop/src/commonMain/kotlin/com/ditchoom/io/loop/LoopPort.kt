@@ -2,11 +2,11 @@
 
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import com.ditchoom.io.InternalIoApi
 
 /** What a [LoopPort] does with its work items [W]: runs one on the loop, or tells it the loop ended with [E] instead. */
 @InternalIoApi

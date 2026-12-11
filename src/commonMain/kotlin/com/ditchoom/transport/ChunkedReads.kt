@@ -2,7 +2,6 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.io.ScopedReads
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -18,6 +17,7 @@ import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.OurSide
 import com.ditchoom.io.ReadInProgress
+import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.HeldChunk
 import com.ditchoom.io.chunk.HeldFrames

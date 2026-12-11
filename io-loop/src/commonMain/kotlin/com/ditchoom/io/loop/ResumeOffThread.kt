@@ -1,11 +1,11 @@
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.EmptyCoroutineContext
-import com.ditchoom.io.InternalIoApi
 
 /**
  * Resumes this continuation with [result] without running its caller's code on the calling thread: a transport

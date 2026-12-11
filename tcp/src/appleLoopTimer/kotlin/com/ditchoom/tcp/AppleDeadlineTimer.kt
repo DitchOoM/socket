@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.io.loop.DeadlineQueue
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.DeadlineQueue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.nativeHeap

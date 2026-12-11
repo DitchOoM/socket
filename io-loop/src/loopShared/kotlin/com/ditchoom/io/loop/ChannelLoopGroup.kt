@@ -1,10 +1,10 @@
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.fetchAndIncrement
 import kotlin.concurrent.atomics.incrementAndFetch
-import com.ditchoom.io.InternalIoApi
 
 /**
  * [size] loops, each one owned platform thread, handed out round-robin and started on first use. A loop that stopped is

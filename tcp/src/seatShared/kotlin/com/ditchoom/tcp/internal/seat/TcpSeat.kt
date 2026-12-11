@@ -3,12 +3,12 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriterResume
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.ChannelSeat
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.LoopStopped
 import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.io.loop.Ops

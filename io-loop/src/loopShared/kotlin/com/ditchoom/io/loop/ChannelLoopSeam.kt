@@ -1,7 +1,7 @@
 package com.ditchoom.io.loop
 
-import kotlinx.coroutines.Runnable
 import com.ditchoom.io.InternalIoApi
+import kotlinx.coroutines.Runnable
 
 /*
  * What a ChannelLoop asks of its OS, one actual per target: NIO's selector on the JVM and Android (commonJvmMain), epoll on

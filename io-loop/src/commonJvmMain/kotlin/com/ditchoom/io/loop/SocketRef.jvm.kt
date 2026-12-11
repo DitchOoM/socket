@@ -1,9 +1,9 @@
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import java.nio.channels.SelectableChannel
 import java.util.function.IntSupplier
 import java.util.function.Supplier
-import com.ditchoom.io.InternalIoApi
 
 /**
  * A socket as its stack's poller watches it, read when the poller registers it: a socket reopened on a new network is

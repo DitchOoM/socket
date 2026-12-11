@@ -6,8 +6,8 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.tcp.internal.nio.jvmBytes
 import com.ditchoom.tcp.internal.nio.util.blockingClose

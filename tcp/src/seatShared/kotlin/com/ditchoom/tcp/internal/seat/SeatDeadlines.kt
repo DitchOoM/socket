@@ -3,12 +3,12 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.chunk.WriterResume
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.DeadlineNode
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Rearmable
 import com.ditchoom.io.loop.Wanted

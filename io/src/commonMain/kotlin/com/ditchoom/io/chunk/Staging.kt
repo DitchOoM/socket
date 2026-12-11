@@ -2,8 +2,6 @@
 
 package com.ditchoom.io.chunk
 
-import com.ditchoom.io.InternalIoApi
-
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferOverflowException
 import com.ditchoom.buffer.Default
@@ -14,6 +12,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.io.InternalIoApi
 
 /**
  * Buffers that never leave the library, shared by every link: a value is encoded into one to be sent, and a frame that

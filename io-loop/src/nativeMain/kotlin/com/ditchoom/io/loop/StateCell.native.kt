@@ -1,7 +1,7 @@
 package com.ditchoom.io.loop
 
-import kotlin.concurrent.AtomicReference
 import com.ditchoom.io.InternalIoApi
+import kotlin.concurrent.AtomicReference
 
 /** Kotlin/Native has no public compare-and-set on a field, so the cell is a second object per deadline here. */
 @InternalIoApi

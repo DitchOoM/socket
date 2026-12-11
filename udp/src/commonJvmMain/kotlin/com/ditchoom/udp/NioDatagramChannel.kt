@@ -11,8 +11,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.Readiness
 import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.transport.DatagramCloseReason

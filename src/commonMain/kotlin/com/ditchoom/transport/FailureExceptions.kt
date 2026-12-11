@@ -5,9 +5,7 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.io.OurSide
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.LossKind
 import kotlin.time.Duration
 
 /** What a failed read of [deadline] is thrown as, for callers that prefer exceptions to an `Outcome`. */

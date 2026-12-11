@@ -5,11 +5,11 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.Entry
 import com.ditchoom.io.chunk.GatherStart
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
-import com.ditchoom.io.InternalIoApi
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions

@@ -1,9 +1,9 @@
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.util.function.Consumer
-import com.ditchoom.io.InternalIoApi
 
 /** The JDK's `Selector.select(Consumer)` family: allocation-free, absent from Android before API 33.
  * Made only where selectedKeysOfThisRuntime() / jdkStackOfThisRuntime() found it at runtime, so Android lint's NewApi is suppressed.

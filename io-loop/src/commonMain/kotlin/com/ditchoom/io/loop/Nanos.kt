@@ -1,7 +1,7 @@
 package com.ditchoom.io.loop
 
-import kotlin.jvm.JvmInline
 import com.ditchoom.io.InternalIoApi
+import kotlin.jvm.JvmInline
 
 /** A reading of a [LoopClock]: always a real time, never a stand-in for "none". */
 @JvmInline

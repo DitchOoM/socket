@@ -1,11 +1,11 @@
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import kotlinx.coroutines.Runnable
 import java.nio.channels.SelectableChannel
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.util.function.Consumer
-import com.ditchoom.io.InternalIoApi
 
 /** NIO's [SelectionKey]: interest and validity are the key's own. */
 @InternalIoApi

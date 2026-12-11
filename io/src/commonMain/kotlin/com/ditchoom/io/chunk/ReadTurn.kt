@@ -1,7 +1,6 @@
 package com.ditchoom.io.chunk
 
 import com.ditchoom.io.InternalIoApi
-
 import com.ditchoom.io.OurSide
 import com.ditchoom.io.ReadInProgress
 import kotlin.concurrent.atomics.AtomicReference
@@ -9,7 +8,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** The turn to read a link, and with it the link's [held] bytes: one read's at a time, and the closer's once no read has it. */
 @OptIn(ExperimentalAtomicApi::class)
-@InternalIoApi class ReadTurn(
+@InternalIoApi
+class ReadTurn(
     private val held: HeldChunk,
 ) {
     /** Who has the link's bytes. [Keeping] is [Free] with bytes held; a close while a read has its turn waits for it ([Ending]). */

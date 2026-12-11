@@ -2,9 +2,9 @@
 
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import com.ditchoom.io.InternalIoApi
 
 /** A link in a [WorkInbox]: the next item, the end of the chain, or the marker of a shut inbox. */
 @InternalIoApi

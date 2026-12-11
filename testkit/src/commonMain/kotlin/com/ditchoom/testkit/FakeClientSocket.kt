@@ -3,11 +3,11 @@
 package com.ditchoom.testkit
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readString
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult

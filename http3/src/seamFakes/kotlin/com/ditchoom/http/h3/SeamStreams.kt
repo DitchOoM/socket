@@ -2,10 +2,9 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.io.InternalIoApi
-
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicReadSeam

@@ -2,11 +2,11 @@
 
 package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.jvm.JvmInline
-import com.ditchoom.io.InternalIoApi
 
 /**
  * The time a [Rearmable] is armed for, or [None]. It is also the deadline's epoch: the loop fires only by moving
