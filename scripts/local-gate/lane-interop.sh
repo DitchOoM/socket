@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Lane "interop": quic-interop-gate.yaml, on the Linux docker host (GATE_LINUX_DOCKER_HOST). Our endpoint image is built there
-# from the commit (the jar from :quic-quiche:quicInteropJar, docker build of test-harness/quic-interop), the quic-interop-runner
+# Lane "interop": quic-interop-gate.yaml, on the Linux docker host (GATE_LINUX_DOCKER_HOST). Our endpoint image is built from the
+# commit (the jar from :quic-quiche:quicInteropJar, docker build of test-harness/quic-interop) on GATE_INTEROP_BUILD_HOST (default:
+# the docker host itself; a small shared box that cannot run gradle sets another host and the image is streamed over), the quic-interop-runner
 # at the commit peer-images.json pins and every peer image at its pinned digest run in docker, and the results are judged
 # on this machine by CI's own .github/scripts/quic-interop-gate.py against test-harness/quic-interop/expectations.json.
 #   quick     peers quic-go and ngtcp2, both directions, tests handshake,transfer,retry,multiplexing; the verdict judges
@@ -10,6 +11,9 @@
 #   full      every peer in peers.json; the whole judge, exactly CI's: --stale=fail
 # Not mirrored: the peer `chrome` (a headless-Chrome client image) and the held haproxy image (ghcr.io/ditchoom/haproxy-qns,
 # pulled with CI's GITHUB_TOKEN). Both are left out of a full run, so a full run's judge reports their cells missing.
+# Shared hosts (all optional, from .local-gate.env): GATE_INTEROP_CPUS caps the runner and the cells' containers to that many cpus
+# in all; GATE_INTEROP_CLEAN_IMAGES=1 removes every image the run added; GATE_INTEROP_MIN_FREE_GB (default 10) refuses to start
+# when the host has less free; everything remote runs under `nice -n 10`. Nothing the lane did not create is touched.
 # CI runs each cell on its own VM at once; the runner's docker networks are fixed, so here the cells run one after another
 # (a full run is hours; quick and standard are the loop).
 set -uo pipefail
@@ -18,7 +22,10 @@ set -uo pipefail
 gate_load_config
 host=${GATE_LINUX_DOCKER_HOST:?GATE_LINUX_DOCKER_HOST (ssh alias of the Linux docker host) is not set; see scripts/local-gate/local-gate.env.example}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-SSH=(ssh -o BatchMode=yes -o RemoteCommand=none -o RequestTTY=no -o ServerAliveInterval=30 -o ServerAliveCountMax=6 "$host")
+build_host=${GATE_INTEROP_BUILD_HOST:-$host}
+SSHO=(-o BatchMode=yes -o RemoteCommand=none -o RequestTTY=no -o ServerAliveInterval=30 -o ServerAliveCountMax=6)
+SSH=(ssh "${SSHO[@]}" "$host")
+SSHB=(ssh "${SSHO[@]}" "$build_host")
 started=$SECONDS
 mkdir -p "$GATE_LANE_DIR/results"
 sha12=${GATE_COMMIT:0:12}
@@ -45,17 +52,32 @@ trap 'gate_log interrupted; exit 143' TERM INT
 gate_on_cleanup cleanup
 
 gate_archive "$GATE_LANE_DIR/src.tgz" || { gate_verdict error "git archive failed"; exit 1; }
-"${SSH[@]}" 'mkdir -p ~/ditchoom-gate/in' || { gate_verdict error "cannot reach the Linux docker host"; exit 1; }
-"${SSH[@]}" "cat > ~/ditchoom-gate/in/interop-src-$sha12.tgz" < "$GATE_LANE_DIR/src.tgz" || { gate_verdict error "upload failed"; exit 1; }
+hosts=("$host"); [ "$build_host" = "$host" ] || hosts+=("$build_host")
+for h in "${hosts[@]}"; do
+  ssh "${SSHO[@]}" "$h" 'mkdir -p ~/ditchoom-gate/in' || { gate_verdict error "cannot reach the Linux docker host $h"; exit 1; }
+  ssh "${SSHO[@]}" "$h" "cat > ~/ditchoom-gate/in/interop-src-$sha12.tgz" < "$GATE_LANE_DIR/src.tgz" || { gate_verdict error "upload failed"; exit 1; }
+done
 # The gate's own remote scripts come from this checkout, not from the commit under test (an older commit has none).
-"${SSH[@]}" 'rm -rf ~/ditchoom-gate/in/lg-remote && mkdir -p ~/ditchoom-gate/in/lg-remote && tar -xf - -C ~/ditchoom-gate/in/lg-remote' \
-  < <(tar -cf - -C "$here/remote" interop-cells.sh interop-runner.Dockerfile) || { gate_verdict error "upload failed"; exit 1; }
-"${SSH[@]}" "GATE_MAX_WORKERS=$(gate_gradle_workers) bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz $remote_out '$tests' $cells" \
+for h in "${hosts[@]}"; do
+  ssh "${SSHO[@]}" "$h" 'rm -rf ~/ditchoom-gate/in/lg-remote && mkdir -p ~/ditchoom-gate/in/lg-remote && tar -xf - -C ~/ditchoom-gate/in/lg-remote' \
+    < <(tar -cf - -C "$here/remote" interop-cells.sh interop-runner.Dockerfile) || { gate_verdict error "upload failed"; exit 1; }
+done
+# 1. our endpoint image and the runner image, on the build host; 2. streamed to the docker host when that is another machine.
+"${SSHB[@]}" "GATE_MAX_WORKERS=$(gate_gradle_workers) nice -n 10 bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz" \
+  < "$here/remote/interop-build.sh" 2>&1 | sed 's/^/[interop-build] /'
+[ "${PIPESTATUS[0]}" = 0 ] || { gate_verdict error "building the endpoint image failed"; exit 1; }
+if [ "$build_host" != "$host" ]; then
+  gate_log "streaming the endpoint and runner images to the docker host"
+  "${SSHB[@]}" 'docker save ditchoom-gate-interop:local ditchoom-gate-runner:current' | "${SSH[@]}" 'docker load' >/dev/null \
+    || { gate_verdict error "streaming the endpoint and runner images failed"; exit 1; }
+fi
+env_remote="GATE_INTEROP_CPUS=${GATE_INTEROP_CPUS:-} GATE_INTEROP_CLEAN_IMAGES=${GATE_INTEROP_CLEAN_IMAGES:-0} GATE_INTEROP_MIN_FREE_GB=${GATE_INTEROP_MIN_FREE_GB:-10}"
+"${SSH[@]}" "$env_remote nice -n 10 bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz $remote_out '$tests' $cells" \
   < "$here/remote/interop-run.sh" 2>&1 | sed 's/^/[interop] /'
 rc=${PIPESTATUS[0]}
 gate_log "remote exit $rc"
 "${SSH[@]}" "cd $remote_out 2>/dev/null && tar -cf - ." | tar -xf - -C "$GATE_LANE_DIR/results" 2>/dev/null
-"${SSH[@]}" "rm -rf $remote_out" >/dev/null 2>&1
+"${SSH[@]}" "rm -rf $remote_out ~/ditchoom-gate/in/interop-src-$sha12.tgz" >/dev/null 2>&1
 
 # Judge. A partial run is judged on the cells it ran: a copy of the expectations with only those peers and tests.
 exp=$GATE_SRC/test-harness/quic-interop/expectations.json
@@ -70,6 +92,9 @@ keep_peers = set(peers.split())
 e = json.load(open(exp))
 sub = {}
 for direction, by_peer in e.items():
+    # The extra cells (migrating client, raised streams) run only when every test does.
+    if keep_tests is not None and direction not in ("our-client", "our-server") and isinstance(by_peer, dict):
+        continue
     if not isinstance(by_peer, dict):
         sub[direction] = by_peer
         continue

@@ -687,7 +687,7 @@ What each lane needs, and what differs from CI:
   under `...\ditchoom-gate\co\<sha>` on the Windows filesystem, a Gradle home beside it. No installer, PATH or system setting. The DLL
   is cross-built, as in `build-linux.yaml`, by `scripts/local-gate/remote/win-natives.sh` on the WSL side (Rust with the
   `x86_64-pc-windows-gnu` target and `mingw-w64`; keep its link step in step with that workflow).
-- **android.** The Mac's SDK and emulator; the system image is installed with `sdkmanager` if the API level has none. An AVD named
+- **android.** The Mac's SDK and emulator; the system image (`default` first, as CI's `target: default`, else `google_apis`) is installed with `sdkmanager` if the API level has none. An AVD named
   `ditchoom-gate-api<N>-<pid>` is created for the run and deleted after it (`-no-snapshot -wipe-data`, so no snapshot is ever read or
   written), on a console port of its own, with every adb call pinned by `ANDROID_SERIAL`: a phone or another emulator on the Mac is never
   addressed. CI runs x86_64 images under KVM; an Apple-silicon Mac runs arm64-v8a, and the natives are built for that ABI. CI's docker
@@ -697,7 +697,11 @@ What each lane needs, and what differs from CI:
   shards skip nothing.
 - **interop.** The runner and tshark run in an image of our own (`ditchoom-gate-runner:*`) that drives the host's docker through its
   socket, so nothing is installed on the host. The runner's docker networks are fixed, so cells run one after another where CI runs
-  each on its own VM: `--full` is hours. Not mirrored: the `chrome` peer and the held haproxy image (a GHCR token).
+  each on its own VM: `--full` is hours. The docker host needs docker and python3 only; the endpoint image (gradle, JDK 21, jq) and the
+  runner image are built on `GATE_INTEROP_BUILD_HOST` (default: the docker host) and streamed over when that is another machine.
+  On a shared host set `GATE_INTEROP_CPUS`, `GATE_INTEROP_CLEAN_IMAGES=1` and `GATE_INTEROP_MIN_FREE_GB`; remote work runs under
+  `nice -n 10`. The docker host must run the runner's simulator on a native Linux bridge: on a WSL2 docker host (kernel 6.18,
+  `br_netfilter` loaded) the client's datagrams never leave the client's veth, so every cell fails its handshake. Not mirrored: the `chrome` peer and the held haproxy image (a GHCR token).
 
 Reading a result: the table, then `<lane>/junit-summary.md` (failures with a rerun command) and `<lane>/lane.log`. A lane that cannot
 run reports `error`, never `passed`.
