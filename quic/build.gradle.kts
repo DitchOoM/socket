@@ -14,9 +14,9 @@ plugins {
 // (`QuicConnection.connect(Quiche, ...)`), so an application that names no engine ships none; :quic-quiche is the
 // engine on jvm, android, linux, macOS and iOS. js, wasmJs, tvOS and watchOS have no engine.
 //
-// Depends on :transport (the root module) for the connect vocabulary, on :network-monitor for the migration policy,
-// and on :trace and :udp for the two types QuicTraceCapture and QuicError carry in their public surface (TraceSink and
-// DatagramCloseReason). It does not depend on :transport-loop or on any engine.
+// Depends on :transport (the root module) for the connect vocabulary, the datagram close reason QuicError extends and the
+// trace model (TraceSink, TraceEvent) QuicTraceCapture carries, and on :network-monitor for the migration policy. It depends
+// on neither :trace, :udp, :transport-loop nor any engine.
 
 // K/N targets: Apple on a macOS host, Linux on a Linux host, unless `-PappleTargets=false` /
 // `-PlinuxTargets=false` (see the root build.gradle.kts).
