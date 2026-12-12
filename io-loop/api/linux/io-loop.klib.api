@@ -52,6 +52,10 @@ final enum class com.ditchoom.io.loop/WriteInterest : kotlin/Enum<com.ditchoom.i
     final fun values(): kotlin/Array<com.ditchoom.io.loop/WriteInterest> // com.ditchoom.io.loop/WriteInterest.values|values#static(){}[0]
 }
 
+abstract fun interface com.ditchoom.io.loop.uring/SqePreparer { // com.ditchoom.io.loop.uring/SqePreparer|null[0]
+    abstract fun prepare(kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Long) // com.ditchoom.io.loop.uring/SqePreparer.prepare|prepare(kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>;kotlin.Long){}[0]
+}
+
 abstract fun interface com.ditchoom.io.loop/DeadlineFired { // com.ditchoom.io.loop/DeadlineFired|null[0]
     abstract fun fired(kotlin/Long) // com.ditchoom.io.loop/DeadlineFired.fired|fired(kotlin.Long){}[0]
 }
@@ -217,6 +221,13 @@ final class <#A: out kotlin/Any?> com.ditchoom.io.loop/Shut : com.ditchoom.io.lo
 
     final val end // com.ditchoom.io.loop/Shut.end|{}end[0]
         final fun <get-end>(): #A // com.ditchoom.io.loop/Shut.end.<get-end>|<get-end>(){}[0]
+}
+
+final class com.ditchoom.io.loop.uring/IoUringFailure : kotlin/RuntimeException { // com.ditchoom.io.loop.uring/IoUringFailure|null[0]
+    constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.io.loop.uring/IoUringFailure.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+
+    final val errno // com.ditchoom.io.loop.uring/IoUringFailure.errno|{}errno[0]
+        final fun <get-errno>(): kotlin/Int // com.ditchoom.io.loop.uring/IoUringFailure.errno.<get-errno>|<get-errno>(){}[0]
 }
 
 final class com.ditchoom.io.loop/ChannelLoop : kotlinx.coroutines/Runnable { // com.ditchoom.io.loop/ChannelLoop|null[0]
@@ -462,6 +473,38 @@ final value class com.ditchoom.io.loop/Wanted { // com.ditchoom.io.loop/Wanted|n
         final fun at(kotlin/Long): com.ditchoom.io.loop/Wanted // com.ditchoom.io.loop/Wanted.Companion.at|at(kotlin.Long){}[0]
         final fun ofWord(kotlin/Long): com.ditchoom.io.loop/Wanted // com.ditchoom.io.loop/Wanted.Companion.ofWord|ofWord(kotlin.Long){}[0]
     }
+}
+
+final object com.ditchoom.io.loop.uring/IoUringManager { // com.ditchoom.io.loop.uring/IoUringManager|null[0]
+    final val activeSockets // com.ditchoom.io.loop.uring/IoUringManager.activeSockets|{}activeSockets[0]
+        final fun <get-activeSockets>(): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.activeSockets.<get-activeSockets>|<get-activeSockets>(){}[0]
+    final val cancelSubmitCount // com.ditchoom.io.loop.uring/IoUringManager.cancelSubmitCount|{}cancelSubmitCount[0]
+        final fun <get-cancelSubmitCount>(): kotlin.concurrent/AtomicInt // com.ditchoom.io.loop.uring/IoUringManager.cancelSubmitCount.<get-cancelSubmitCount>|<get-cancelSubmitCount>(){}[0]
+    final val liveRings // com.ditchoom.io.loop.uring/IoUringManager.liveRings|{}liveRings[0]
+        final fun <get-liveRings>(): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.liveRings.<get-liveRings>|<get-liveRings>(){}[0]
+    final val pollerDispatchersCreated // com.ditchoom.io.loop.uring/IoUringManager.pollerDispatchersCreated|{}pollerDispatchersCreated[0]
+        final fun <get-pollerDispatchersCreated>(): kotlin.concurrent/AtomicInt // com.ditchoom.io.loop.uring/IoUringManager.pollerDispatchersCreated.<get-pollerDispatchersCreated>|<get-pollerDispatchersCreated>(){}[0]
+    final val ringsCreated // com.ditchoom.io.loop.uring/IoUringManager.ringsCreated|{}ringsCreated[0]
+        final fun <get-ringsCreated>(): kotlin.concurrent/AtomicInt // com.ditchoom.io.loop.uring/IoUringManager.ringsCreated.<get-ringsCreated>|<get-ringsCreated>(){}[0]
+    final val ringsReleased // com.ditchoom.io.loop.uring/IoUringManager.ringsReleased|{}ringsReleased[0]
+        final fun <get-ringsReleased>(): kotlin.concurrent/AtomicInt // com.ditchoom.io.loop.uring/IoUringManager.ringsReleased.<get-ringsReleased>|<get-ringsReleased>(){}[0]
+    final val submissionQueueIsEmpty // com.ditchoom.io.loop.uring/IoUringManager.submissionQueueIsEmpty|{}submissionQueueIsEmpty[0]
+        final fun <get-submissionQueueIsEmpty>(): kotlin/Boolean // com.ditchoom.io.loop.uring/IoUringManager.submissionQueueIsEmpty.<get-submissionQueueIsEmpty>|<get-submissionQueueIsEmpty>(){}[0]
+    final val timeoutCancelSubmitCount // com.ditchoom.io.loop.uring/IoUringManager.timeoutCancelSubmitCount|{}timeoutCancelSubmitCount[0]
+        final fun <get-timeoutCancelSubmitCount>(): kotlin.concurrent/AtomicInt // com.ditchoom.io.loop.uring/IoUringManager.timeoutCancelSubmitCount.<get-timeoutCancelSubmitCount>|<get-timeoutCancelSubmitCount>(){}[0]
+
+    final fun cancelOperation(kotlin/Long) // com.ditchoom.io.loop.uring/IoUringManager.cancelOperation|cancelOperation(kotlin.Long){}[0]
+    final fun cleanup() // com.ditchoom.io.loop.uring/IoUringManager.cleanup|cleanup(){}[0]
+    final fun diagnosticSnapshot(): kotlin/String // com.ditchoom.io.loop.uring/IoUringManager.diagnosticSnapshot|diagnosticSnapshot(){}[0]
+    final fun getRing(): kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring> // com.ditchoom.io.loop.uring/IoUringManager.getRing|getRing(){}[0]
+    final fun nextUserData(): kotlin/Long // com.ditchoom.io.loop.uring/IoUringManager.nextUserData|nextUserData(){}[0]
+    final fun onSocketClosed() // com.ditchoom.io.loop.uring/IoUringManager.onSocketClosed|onSocketClosed(){}[0]
+    final fun onSocketOpened() // com.ditchoom.io.loop.uring/IoUringManager.onSocketOpened|onSocketOpened(){}[0]
+    final fun registerOperation(kotlin.time/Duration? = ...): kotlin/Pair<kotlin/Long, kotlinx.coroutines/CompletableDeferred<kotlin/Int>> // com.ditchoom.io.loop.uring/IoUringManager.registerOperation|registerOperation(kotlin.time.Duration?){}[0]
+    final fun submitNoWaitUnsafe(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.io.loop.uring/IoUringManager.submitNoWaitUnsafe|submitNoWaitUnsafe(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
+    final suspend fun submitAndWait(kotlin.time/Duration? = ..., kotlin/Function1<kotlin/Int, kotlin/Unit> = ..., com.ditchoom.io.loop.uring/SqePreparer): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.submitAndWait|submitAndWait(kotlin.time.Duration?;kotlin.Function1<kotlin.Int,kotlin.Unit>;com.ditchoom.io.loop.uring.SqePreparer){}[0]
+    final suspend fun submitNoWait(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.io.loop.uring/IoUringManager.submitNoWait|submitNoWait(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
+    final suspend fun submitRegistered(kotlin/Long, kotlinx.coroutines/CompletableDeferred<kotlin/Int>, kotlin.time/Duration? = ..., kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.submitRegistered|submitRegistered(kotlin.Long;kotlinx.coroutines.CompletableDeferred<kotlin.Int>;kotlin.time.Duration?;kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
 }
 
 final object com.ditchoom.io.loop/Ops { // com.ditchoom.io.loop/Ops|null[0]

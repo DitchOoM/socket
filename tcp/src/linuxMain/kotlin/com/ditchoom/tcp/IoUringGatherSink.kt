@@ -11,6 +11,9 @@ import com.ditchoom.io.chunk.CancelledCaller
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
+import com.ditchoom.io.loop.uring.linux.iovec
+import com.ditchoom.io.loop.uring.linux.msghdr
 import com.ditchoom.io.send
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.SocketClosedException
@@ -37,6 +40,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import platform.posix.EAGAIN
 import platform.posix.EINTR
+import platform.posix.MSG_DONTWAIT
+import platform.posix.MSG_NOSIGNAL
 import platform.posix.errno
 
 /** Gathers one caller sends before the ring takes the rest: it never writes for others without bound. */

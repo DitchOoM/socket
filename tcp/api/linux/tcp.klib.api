@@ -143,21 +143,6 @@ open class com.ditchoom.tcp/LinuxSocketWrapper : com.ditchoom.transport/ClientSo
     open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io/WriteResult // com.ditchoom.tcp/LinuxSocketWrapper.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
 
-// Targets: [linux]
-final object com.ditchoom.tcp/IoUringManager { // com.ditchoom.tcp/IoUringManager|null[0]
-    final fun cancelOperation(kotlin/Long) // com.ditchoom.tcp/IoUringManager.cancelOperation|cancelOperation(kotlin.Long){}[0]
-    final fun cleanup() // com.ditchoom.tcp/IoUringManager.cleanup|cleanup(){}[0]
-    final fun getRing(): kotlinx.cinterop/CPointer<com.ditchoom.tcp.linux/io_uring> // com.ditchoom.tcp/IoUringManager.getRing|getRing(){}[0]
-    final fun nextUserData(): kotlin/Long // com.ditchoom.tcp/IoUringManager.nextUserData|nextUserData(){}[0]
-    final fun onSocketClosed() // com.ditchoom.tcp/IoUringManager.onSocketClosed|onSocketClosed(){}[0]
-    final fun onSocketOpened() // com.ditchoom.tcp/IoUringManager.onSocketOpened|onSocketOpened(){}[0]
-    final fun registerOperation(kotlin.time/Duration? = ...): kotlin/Pair<kotlin/Long, kotlinx.coroutines/CompletableDeferred<kotlin/Int>> // com.ditchoom.tcp/IoUringManager.registerOperation|registerOperation(kotlin.time.Duration?){}[0]
-    final fun submitNoWaitUnsafe(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.tcp.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.tcp/IoUringManager.submitNoWaitUnsafe|submitNoWaitUnsafe(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.tcp.linux.io_uring_sqe>,kotlin.Unit>){}[0]
-    final suspend fun submitAndWait(kotlin.time/Duration? = ..., kotlin/Function1<kotlin/Int, kotlin/Unit> = ..., kotlin/Function2<kotlinx.cinterop/CPointer<com.ditchoom.tcp.linux/io_uring_sqe>, kotlin/Long, kotlin/Unit>): kotlin/Int // com.ditchoom.tcp/IoUringManager.submitAndWait|submitAndWait(kotlin.time.Duration?;kotlin.Function1<kotlin.Int,kotlin.Unit>;kotlin.Function2<kotlinx.cinterop.CPointer<com.ditchoom.tcp.linux.io_uring_sqe>,kotlin.Long,kotlin.Unit>){}[0]
-    final suspend fun submitNoWait(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.tcp.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.tcp/IoUringManager.submitNoWait|submitNoWait(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.tcp.linux.io_uring_sqe>,kotlin.Unit>){}[0]
-    final suspend fun submitRegistered(kotlin/Long, kotlinx.coroutines/CompletableDeferred<kotlin/Int>, kotlin.time/Duration? = ..., kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.tcp.linux/io_uring_sqe>, kotlin/Unit>): kotlin/Int // com.ditchoom.tcp/IoUringManager.submitRegistered|submitRegistered(kotlin.Long;kotlinx.coroutines.CompletableDeferred<kotlin.Int>;kotlin.time.Duration?;kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.tcp.linux.io_uring_sqe>,kotlin.Unit>){}[0]
-}
-
 // Targets: [js]
 final class com.ditchoom.tcp/IpAddress { // com.ditchoom.tcp/IpAddress|null[0]
     constructor <init>() // com.ditchoom.tcp/IpAddress.<init>|<init>(){}[0]

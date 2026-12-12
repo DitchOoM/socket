@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.udp
 
@@ -8,6 +8,13 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_cancel64
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
+import com.ditchoom.io.loop.uring.linux.iovec
+import com.ditchoom.io.loop.uring.linux.msghdr
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -32,12 +39,6 @@ import com.ditchoom.udp.linux.cmsg_len
 import com.ditchoom.udp.linux.cmsg_nxthdr
 import com.ditchoom.udp.linux.cmsg_space
 import com.ditchoom.udp.linux.cmsghdr
-import com.ditchoom.udp.linux.io_uring_prep_cancel64
-import com.ditchoom.udp.linux.io_uring_prep_nop
-import com.ditchoom.udp.linux.io_uring_prep_recvmsg
-import com.ditchoom.udp.linux.io_uring_prep_sendmsg
-import com.ditchoom.udp.linux.iovec
-import com.ditchoom.udp.linux.msghdr
 import com.ditchoom.udp.linux.socket_bind
 import com.ditchoom.udp.linux.socket_recvmsg_now
 import com.ditchoom.udp.linux.socket_sendmsg_now
@@ -412,7 +413,7 @@ internal abstract class IoUringDatagramChannelCore(
                             val n =
                                 when (val queued = receiveNow(msg.ptr)) {
                                     -EAGAIN ->
-                                        IoUringManager.submitAndWait(1.seconds) { sqe, userData ->
+                                        submitOnRing(1.seconds) { sqe, userData ->
                                             // Runs on the poller thread — see [close] for why that is what makes
                                             // this safe. Naming the descriptor is conditional on the close not
                                             // having happened yet; a nop wakes this receiver at once instead.
@@ -587,7 +588,7 @@ internal abstract class IoUringDatagramChannelCore(
                 val res =
                     when (val sent = sendNow(msg.ptr)) {
                         -EAGAIN ->
-                            IoUringManager.submitAndWait(1.seconds) { sqe, userData ->
+                            submitOnRing(1.seconds) { sqe, userData ->
                                 // On the poller thread, exactly like receive's: a close that got here first means
                                 // this send must not name the descriptor, and a nop retires the submission instead.
                                 if (handoff.closed) {

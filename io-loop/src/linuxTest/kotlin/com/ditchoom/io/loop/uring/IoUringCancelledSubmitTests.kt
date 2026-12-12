@@ -1,7 +1,9 @@
-package com.ditchoom.tcp.uring
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
-import com.ditchoom.tcp.uring.linux.io_uring_prep_nop
-import com.ditchoom.tcp.uring.linux.io_uring_prep_poll_add
+package com.ditchoom.io.loop.uring
+
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_poll_add
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.allocArray

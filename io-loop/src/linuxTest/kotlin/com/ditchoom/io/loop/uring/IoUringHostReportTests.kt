@@ -1,4 +1,6 @@
-package com.ditchoom.tcp.uring
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package com.ditchoom.io.loop.uring
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -44,6 +44,7 @@ kotlin {
         commonMain.dependencies {
             implementation(project(":"))
             implementation(project(":tcp"))
+            implementation(project(":udp"))
             implementation(project(":quic-quiche"))
             implementation(libs.buffer)
             implementation(libs.kotlinx.coroutines.core)

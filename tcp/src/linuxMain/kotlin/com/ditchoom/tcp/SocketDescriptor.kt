@@ -1,7 +1,8 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.tcp.linux.io_uring_prep_nop
-import com.ditchoom.tcp.linux.io_uring_sqe
+import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
+import com.ditchoom.io.loop.uring.linux.io_uring_sqe
 import com.ditchoom.transport.SocketClosedException
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -139,7 +140,7 @@ internal class SocketDescriptor(
         val refused = AtomicInt(0)
         val result =
             try {
-                IoUringManager.submitAndWait(
+                submitOnRing(
                     timeout,
                     // A refused operation's 0 is the no-op's, not a result of the operation.
                     abandoned = { result -> if (refused.value == 0) abandoned(result) },

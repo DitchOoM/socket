@@ -26,7 +26,7 @@ case "$target" in
     # A throwaway commit on top of <ref>: alien-run.sh ships a commit, not a working tree.
     (cd "$wt" && git add -A benchmarks/native settings.gradle.kts && git -c user.name=knbench -c user.email=knbench@localhost commit -q --no-verify -m "knbench harness on $label" || true)
     sha="$(git -C "$wt" rev-parse HEAD)"
-    (cd "$wt" && PREPUSH_HOST="$host" timeout "$limit" "$repo/scripts/alien-run.sh" "$sha" -- :benchmark-native:linkReleaseExecutableLinuxX64 -PappleTargets=false --no-scan --no-configuration-cache) > "$log" 2>&1
+    (cd "$wt" && PREPUSH_HOST="$host" timeout "$limit" "$repo/scripts/alien-run.sh" "$sha" -- :benchmark-native:linkReleaseExecutableLinuxX64 -PappleTargets=false --no-scan --no-configuration-cache ${KNB_GRADLE_ARGS:-}) > "$log" 2>&1
     ssh "$host" "mkdir -p ~/knb && cp ~/prepush/run/${sha:0:12}/benchmarks/native/build/bin/linuxX64/releaseExecutable/knbench.kexe ~/knb/$label-$target.kexe"
     scp -q "$host:knb/$label-$target.kexe" "$out/$label-$target.kexe"
     ;;

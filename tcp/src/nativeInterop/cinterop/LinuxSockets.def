@@ -1,10 +1,10 @@
 language = C
 package = com.ditchoom.tcp.linux
 
-# Linux socket implementation with io_uring async I/O and OpenSSL TLS support.
+# Linux socket implementation (POSIX sockets, OpenSSL TLS). The io_uring ring and the liburing binding are :io-loop's (its UringRing
+# cinterop), the only one that includes liburing.h.
 #
 # Dependencies:
-#   - liburing: System package (sudo apt install liburing-dev)
 #   - OpenSSL: Pre-built static libraries in libs/openssl/linux-x64/
 #              Built on CentOS 7 (glibc 2.17) for K/N compatibility
 #              To rebuild: ./buildSrc/openssl/build-openssl.sh
@@ -17,7 +17,7 @@ package = com.ditchoom.tcp.linux
 # module ever had — lives. Two cinterops on one Kotlin/Native classpath must not declare the same C
 # header: while both defs declared these, the netlink constants in one of them went unresolved. Do not
 # add them back; a Linux netlink need in :socket should go through :network-monitor.
-headers = pthread.h sys/socket.h sys/types.h netinet/in.h netinet/tcp.h arpa/inet.h netdb.h unistd.h fcntl.h errno.h sys/select.h sys/time.h sys/eventfd.h poll.h string.h liburing.h openssl/ssl.h openssl/err.h openssl/x509.h openssl/x509v3.h ifaddrs.h net/if.h
+headers = pthread.h sys/socket.h sys/types.h netinet/in.h netinet/tcp.h arpa/inet.h netdb.h unistd.h fcntl.h errno.h sys/select.h sys/time.h sys/eventfd.h poll.h string.h openssl/ssl.h openssl/err.h openssl/x509.h openssl/x509v3.h ifaddrs.h net/if.h
 
 # Compiler flags - include paths are set via build.gradle.kts includeDirs
 # to support both native compilation and cross-compilation
@@ -25,7 +25,7 @@ compilerOpts.linux = -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L
 
 # Linker flags - these propagate to consumers of this library
 # staticLibraries and libraryPaths are added by the generate task in build.gradle.kts
-linkerOpts.linux = -lssl -lcrypto -luring -lpthread -ldl
+linkerOpts.linux = -lssl -lcrypto -lpthread -ldl
 
 ---
 

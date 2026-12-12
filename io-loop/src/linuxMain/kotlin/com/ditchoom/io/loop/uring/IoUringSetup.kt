@@ -1,4 +1,6 @@
-package com.ditchoom.tcp.uring
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package com.ditchoom.io.loop.uring
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
@@ -62,7 +64,7 @@ internal sealed interface RingSetup {
  * ENOMEM here is the user's RLIMIT_MEMLOCK, not an exhausted machine: the kernel charges every ring's
  * pages to the user (`io_create_region` → `__io_account_mem`) and returns them only when it frees the
  * ring's context, asynchronously, after the fd is closed. The charge is per user, so every process of
- * that user — sibling test binaries, the other module's ring — draws on the same budget. Measured on
+ * that user — sibling test binaries — draws on the same budget. Measured on
  * kernel 6.18 at an 8 MB limit: one process churning rings waits up to 36 ms for a refusal to clear,
  * three churning under full CPU load up to 0.85 s, and with the limit lifted none is ever refused. The
  * ring ledger reads `created == released, live = 0` when it happens, so only waiting clears it. Any

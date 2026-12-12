@@ -16,6 +16,12 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_connect
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_poll_add
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_send
+import com.ditchoom.io.loop.uring.linux.sockaddr
+import com.ditchoom.io.loop.uring.linux.socklen_t
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ApplicationProtocol
@@ -64,6 +70,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
+import platform.posix.AF_UNSPEC
+import platform.posix.EBADF
+import platform.posix.ECANCELED
+import platform.posix.ETIME
+import platform.posix.ETIMEDOUT
+import platform.posix.POLLIN
+import platform.posix.POLLOUT
+import platform.posix.SOCK_STREAM
+import platform.posix.close
+import platform.posix.errno
+import platform.posix.memcpy
+import platform.posix.memset
+import platform.posix.socket
+import platform.posix.strerror
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.TimeSource
@@ -222,7 +242,7 @@ class LinuxClientSocket internal constructor(
         timeout: Duration,
     ) {
         val result =
-            IoUringManager.submitAndWait(timeout) { sqe, _ ->
+            submitOnRing(timeout) { sqe, _ ->
                 io_uring_prep_connect(sqe, fd, addr, addrLen)
             }
 

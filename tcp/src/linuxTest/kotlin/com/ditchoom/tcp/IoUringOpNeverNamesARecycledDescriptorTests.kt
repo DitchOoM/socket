@@ -5,9 +5,10 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.read
 import com.ditchoom.io.receive
-import com.ditchoom.tcp.linux.io_uring_prep_nop
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
@@ -418,7 +419,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
         @OptIn(ExperimentalCoroutinesApi::class)
         suspend fun awaitQueuedBehindTheHold() =
             waitUntil("the operation to queue behind the held poller") {
-                (IoUringManager.pollerState as? PollerState.Running)?.queue?.isEmpty == false
+                !IoUringManager.submissionQueueIsEmpty
             }
 
         suspend fun waitUntil(

@@ -3,6 +3,10 @@ package com.ditchoom.tcp
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.descriptorExhaustion
+import com.ditchoom.io.loop.uring.linux.linger
+import com.ditchoom.io.loop.uring.linux.sockaddr
+import com.ditchoom.io.loop.uring.linux.sockaddr_storage
+import com.ditchoom.io.loop.uring.linux.socklen_tVar
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
@@ -15,6 +19,41 @@ import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TcpOption
 import kotlinx.cinterop.*
+import platform.posix.AF_INET
+import platform.posix.AF_INET6
+import platform.posix.EAGAIN
+import platform.posix.EBADF
+import platform.posix.ECANCELED
+import platform.posix.ECONNABORTED
+import platform.posix.ECONNREFUSED
+import platform.posix.ECONNRESET
+import platform.posix.EHOSTUNREACH
+import platform.posix.EMFILE
+import platform.posix.ENETUNREACH
+import platform.posix.ENFILE
+import platform.posix.ENOMEM
+import platform.posix.ENOTCONN
+import platform.posix.EPIPE
+import platform.posix.ESHUTDOWN
+import platform.posix.ETIME
+import platform.posix.ETIMEDOUT
+import platform.posix.EWOULDBLOCK
+import platform.posix.F_GETFL
+import platform.posix.F_SETFL
+import platform.posix.O_NONBLOCK
+import platform.posix.SOL_SOCKET
+import platform.posix.SO_ERROR
+import platform.posix.SO_KEEPALIVE
+import platform.posix.SO_LINGER
+import platform.posix.SO_RCVBUF
+import platform.posix.SO_REUSEADDR
+import platform.posix.SO_SNDBUF
+import platform.posix.close
+import platform.posix.errno
+import platform.posix.fcntl
+import platform.posix.getsockopt
+import platform.posix.setsockopt
+import platform.posix.strerror
 
 /**
  * The outcome of a non-blocking connect whose ring completion said [result]: a negative one is that errno,
