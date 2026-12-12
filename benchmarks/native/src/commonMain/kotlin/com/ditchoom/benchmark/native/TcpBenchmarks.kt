@@ -87,6 +87,71 @@ internal class TcpRoundTrip(
     }
 }
 
+/** benchmarks/jvm's TcpGatheredRoundTrip: a 64-byte header and a [size]-byte body written in one `writeGathered`, echoed, read back. */
+internal class TcpGatheredRoundTrip(
+    private val size: Int,
+) : Bench("tcpGathered$size", Bench.Kind.Latency) {
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var server: BoundServer
+    private lateinit var client: ClientSocket
+    private lateinit var header: PlatformBuffer
+    private lateinit var request: PlatformBuffer
+
+    override suspend fun setUp(config: Config) {
+        server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        serverScope.launch { server.serve { echo(this) } }
+        client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        header = BufferFactory.Default.allocate(HEADER.bytes)
+        repeat(HEADER) { header.writeByte('h'.code.toByte()) }
+        header.resetForRead()
+        request = BufferFactory.Default.allocate(size.bytes)
+        repeat(size) { request.writeByte('r'.code.toByte()) }
+        request.resetForRead()
+    }
+
+    override suspend fun tearDown() {
+        client.close()
+        server.close()
+        serverScope.cancel()
+        header.freeIfNeeded()
+        request.freeIfNeeded()
+    }
+
+    override suspend fun op() {
+        header.position(0)
+        request.position(0)
+        client.writeGathered(listOf(header, request), IO_TIMEOUT)
+        var got = 0
+        while (got < HEADER + size) {
+            got +=
+                client
+                    .read(Deadline.Within(IO_TIMEOUT)) {
+                        val n = it.remaining
+                        it.skip()
+                        n
+                    }.fold({ it }, { break })
+        }
+    }
+
+    private suspend fun echo(peer: ClientSocket) {
+        try {
+            while (true) {
+                peer
+                    .read(Deadline.Within(IO_TIMEOUT * 20)) { lent -> peer.writeFully(lent.unguarded(), IO_TIMEOUT) }
+                    .fold({ }, { break })
+            }
+        } catch (_: Exception) {
+            // Teardown closed the connection.
+        } finally {
+            peer.close()
+        }
+    }
+
+    private companion object {
+        const val HEADER = 64
+    }
+}
+
 /**
  * benchmarks/jvm's TcpBurst: many small writes from concurrent callers on one connection until the peer has read every byte.
  * One op is [WRITERS] * [PER_WRITER] messages of 16 bytes; the score is messages a second.
