@@ -1118,3 +1118,25 @@ The server holds what the client holds (the 64 KiB ciphertext buffer, and the 12
 
 Against the JVM ours / ours row above (137.3 us echo p50, 400 handshakes/s sequential): the Apple echo round trip is 62 us against 137 us, and handshakes run 1.6 times as fast (Security's own TLS 1.3 and one dispatch queue hop per connection, no owned loops shared by both ends). The 1,475 us is a whole connection (TCP connect, handshake, echo, close), not the handshake alone. Not a gate; nothing pinned.
 
+=======
+## 2026-12-12: one UDP engine S1, markers, Counter and the fixed pools move from `quic-quiche` to `io-loop` (base `5d8ac6b75`)
+
+**Question:** does moving `FixedPool`, `MemoryHold`, `LongObjectMap`, the primitive collections, `Counter` and the ownership markers to another module (internal to public `@InternalIoApi`) change what QUIC or TCP cost?
+
+**Method:** `knbench` release executables of the base and the move commit (`scripts/native-bench/build.sh`, `ab.sh --host alien --cpuset 4-11`), Kotlin/Native linuxX64, 6 interleaved rounds (order flips each round), 5 iterations of 1 s after 3 s warm-up, one process per benchmark per side per round. The host was shared with other work (1-min load 0.5 to 12.8 over the runs). Bar: every new median inside the old min-max. The JVM bytecode change is a package rename and a visibility change, with no new call.
+
+| benchmark | metric | old median (range) | new median (range) |
+|---|---|---|---|
+| quicBulk | MiB/s | 220.6 (187.8-229.5) | 219.7 (181.8-233.9) |
+| quicLongLived64 | p50 us | 194.5 (176.6-288.4) | 196.8 (185.7-203.0) |
+| quicLongLived1024 | p50 us | 190.7 (183.6-240.2) | 205.4 (189.3-287.1) |
+| quicStreamPerRequest64 | p50 us | 299.0 (273.2-447.5) | 302.1 (291.7-430.4) |
+| quicLongLived64 / 1024 / StreamPerRequest64 | objects/op | 30.09 / 31.36 / 200.7 | 29.79 / 31.44 / 200.6 |
+| udpEcho64 | p50 us | 153.6 (139.3-287.9) | 155.6 (139.4-700.2) |
+| tcpRoundTrip64 | p50 us | 155.0 (132.8-261.5) | 160.9 (153.5-292.0) |
+| tcpGathered65536 | p50 us | 285.6 (266.0-378.6) | 282.6 (270.8-445.3) |
+
+Every new median is inside the old range except two in the first run: `tcpGathered1024` p50 (171.5 against a range of 153.8-171.3) and p99 (414.1 against 295.1-407.6) fell just outside it, in two rounds where the host was loaded (the tool flags both). TCP does not touch the moved code, so it was re-run alone for 10 rounds: p50 177.1 (155.7-190.6) against 177.6 (157.8-190.8), p99 340.1 against 332.1, both inside. Allocation per op is unchanged on every benchmark. Not measured: handshakes per second (knbench has no handshake benchmark; S0's baseline is meant to add one).
+
+**Tests:** `:quic-quiche:jvmTest` 2065 (was 2072: the 7 `MemoryHoldTests` and `PrimitiveCollectionsTests` cases now run in `:io-loop`), `jvmSimTest` 54, `coreAllocationTest` 62, 0 failed. `lincheckTest` has 2 reds (`DatagramQueueLincheckTest`, `DatagramSharedValueLincheckTest`, "execution has hung") that fail the same way on the base commit.
+>>>>>>> d8c2ef6d2 (build(io-loop): S1 ABI dumps (macOS and Linux) for the moved markers and pools, perf-log entry)
