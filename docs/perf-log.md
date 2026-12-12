@@ -1294,3 +1294,35 @@ Every new median is inside the old range, and every objects/op is within 1% exce
 
 **Not in this baseline (and why):** the Raspberry Pi 5 rows (no linux-arm64 libquiche/qnet cross-build, and the harness has no linuxArm64 target yet), the Pixel and Realme (an instrumented harness is needed, not built), the iPhone (needs a signed wrapper; ios-probe is not wired to knbench), the Windows JVM (the Linux box's Windows side), the internet path to the VPS (its UDP and ICMP do not answer from home: a provider firewall, not changed), the Android emulator (not cheap). The VPS has loopback rows only (native Linux kernel, 3 cores, nice 10). Apple on an iPhone, Pi and phones are the next additions to the same harness.
 
+## 2026-12-12: a finished QUIC stream retains nothing (base `543197e05`, JVM 25 on macOS, `a6/quic-finished-stream-memory`)
+
+**Question:** the 12-11 retained-memory entry found +80 KB direct a connection after one finished stream (`StreamInbox.kt:57`, `StreamOutbox.kt:48` were the guesses). What holds it, and what does a finished stream cost after the fix?
+
+**Root causes (found with an allocation-site trace of one connection with one stream, then the retained slope):**
+- `IdleRead` kept one 64 KiB read buffer *per connection* for the connection's life ("the one read buffer a connection keeps"), taken by the first stream's read and given back at its end. Fix: the buffers are the process's, four slots (`IdleReadBank`), taken and parked with no allocation; a buffer past the four is freed. A connection built on a factory of its own (tests' counting factories) keeps its own single buffer as before, so a buffer never crosses factories.
+- A stream's first copy chunk was 16 KiB. The network pool hands a connection's small buffers a larger idle buffer it holds (one connection's 2 KiB request got the finished stream's 16 KiB chunk), so each finished stream left (16 KiB - 2 KiB) = 14,336 B a connection. Fix: the first chunk is 2 KiB, each next 2x the one before, up to 16 KiB (`copyChunkAfter`, derived from the count of chunks queued, so `StreamOutbox` gets no field: a field cost +4 B/op on `ReceiverAllocationTests`' gate of 1,596).
+- Not a holder (tried, no effect, reverted): clearing `SendChunks.slots` when the chunks go back to the pool.
+- Many streams on one connection never accumulated: 1,000 -> 5,000 finished streams on one connection leave 6 - 18 B heap and 0 B direct a stream both before and after. The residue was per connection (the first stream), not per stream.
+
+**Retained, `:quic-quiche:retainedMemoryTest`, slope 1,000 -> 10,000 connections, bytes per idle connection:**
+
+| Case | direct before | direct after | heap before | heap after |
+|---|---|---|---|---|
+| client, one finished stream | 90,112 | 10,240 | 99,279 - 105,417 | 105,322 |
+| client, no stream | 10,240 | 10,240 | 102,564 - 103,985 | 104,053 |
+| server, one finished stream | 86,016 | 6,144 | 36,846 | 36,508 |
+| server, no stream | 6,144 | 6,144 | 35,518 | 35,554 |
+| 1 connection, finished streams (per stream, 1k -> 5k) | 0 | 0 | 6 - 9 | 6 - 18 |
+
+A finished stream now costs what a connection with no stream costs. Gates tightened: client direct 94,208 -> 14,336, server direct 90,112 -> 10,240; new gates 128 B heap / 2,048 B direct a finished stream on one connection (`quicManyFinishedStreamsOnOneConnection`). No gate raised. What is left per connection is not stream state: the client's 64 KiB `FlightRing` (`ClientSocketOpen.kt:130`, 2,048 records) and the server's 256-record one, ~30 KiB of connection objects, 10 KiB / 6 KiB of loop-owned direct buffers. A lazily grown flight ring is the next ~64 KiB on a client.
+
+**A/B, JMH on the JMH jar of each side (JDK 25, FFM backend, loopback, Mac loaded by other agents so interleaved), 10 rounds A B / B A alternating, `-f 1 -wi 3 -i 5`, medians (range):**
+
+| Benchmark | base | head |
+|---|---|---|
+| QuicLongLivedStreamRoundTrip 64 B, p50 us | 45.6 (43.4 - 64.9) | 45.8 (43.9 - 111.9) |
+| QuicStreamPerRequest, p50 us | 111.5 (105.1 - 164.1) | 107.5 (104.8 - 279.6) |
+| QuicBulkThroughput, ops/s | 1,117 (461 - 1,293) | 1,151 (900 - 1,351) |
+
+The medians are the same within the spread; the ranges' tails are the loaded machine, on both sides. Not measured: Android (ART), Kotlin/Native (macOS, Linux) retained memory (no native counter harness exists; the changed code is common and a K/N buffer is freed on the spot, so the same two holders apply, but the figure is not taken), the alien Linux A/B.
+Tests changed with the design: `StreamOutboxEncodeContract` runs its outboxes with a 16 KiB first chunk and on an unpooled factory (a pool-lent larger chunk broke its offsets), `OpenLeakCounts`/`OpenLeakRig` count a 2 KiB chunk and allow a handed read of the same size.
