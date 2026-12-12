@@ -153,12 +153,7 @@ internal class PastEndWriter(
     ) {
         val start = at
         when (takes(length)) {
-            Placement.Kept ->
-                NativeBytes.addressing(
-                    into,
-                    at = { address -> NativeBytes.copyBufferOwned(source, from, length, into, address + start) },
-                    notAddressable = { for (i in 0 until length) into[start + i] = source[from + i] },
-                )
+            Placement.Kept -> into.set(start, source, from, length)
             Placement.Counted -> Unit
         }
     }

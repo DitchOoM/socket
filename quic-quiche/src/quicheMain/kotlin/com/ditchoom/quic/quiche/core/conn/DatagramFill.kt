@@ -11,7 +11,6 @@ import com.ditchoom.quic.RangeWriter
 import com.ditchoom.quic.quiche.core.udp.MadeMemory
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.PastEndWriter
-import com.ditchoom.quic.quiche.core.udp.heapIntoOf
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
 
 /** The memory a slot holds for a datagram, which is its own answer, or how the connection's factory failed to make it. */
@@ -67,7 +66,7 @@ internal fun DatagramSlot.ready(
         is MadeMemory.Made -> {
             if (held is SlotMemory.Made) held.bytes.free()
             val bytes = made.bytes
-            SlotMemory.Made(bytes, heapIntoOf(bytes.owner, bytes.address), SlotWriter(bytes, factory)).also { holds(it) }
+            SlotMemory.Made(bytes, SlotWriter(bytes, factory)).also { holds(it) }
         }
     }
 }
@@ -81,7 +80,7 @@ internal fun copied(
     payload: ReadBuffer,
     length: Int,
 ): Int {
-    if (length > 0) memory.bytes.copyIn(payload, length, memory.into)
+    if (length > 0) memory.bytes.copyIn(payload, length)
     return length
 }
 

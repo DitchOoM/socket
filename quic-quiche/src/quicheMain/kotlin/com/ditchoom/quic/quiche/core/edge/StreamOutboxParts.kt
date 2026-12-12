@@ -65,11 +65,8 @@ internal fun copyInto(
     length: Int,
 ) {
     val into = chunk.position()
-    NativeBytes.addressing(
-        chunk,
-        at = { address -> NativeBytes.copyBufferOwned(from, at, length, chunk, address + into) },
-        notAddressable = { raise(Raised.FactoryNotNative(chunk), QuicCloseCircumstance.Ended) },
-    )
+    if (chunk.nativeMemoryAccess == null) raise(Raised.FactoryNotNative(chunk), QuicCloseCircumstance.Ended)
+    chunk.set(into, from, at, length)
     chunk.position(into + length)
 }
 
