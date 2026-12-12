@@ -232,8 +232,7 @@ class WebTransportSendStream internal constructor(
         if (first !== StreamWrite.Written) return first
         header.store(HeaderDue.Clear)
         // A view of the rest, so [bytes] stay where the caller left them.
-        val rest = bytes.slice()
-        rest.position(piece)
+        val rest = bytes.slice(bytes.position() + piece, bytes.remaining() - piece)
         return when (val written = quic.write(rest, end, policy)) {
             is Gone.DeadlinePassed -> Gone.DeadlinePassed(piece + written.bytesTaken)
             else -> written

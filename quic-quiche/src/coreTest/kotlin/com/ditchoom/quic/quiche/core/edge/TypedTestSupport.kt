@@ -135,6 +135,8 @@ internal class TrackedFactory(
 
     fun live(): Int = made.load() - freed.load()
 
+    override val allocatesNativeMemory: Boolean get() = BufferFactory.network().allocatesNativeMemory
+
     override fun allocate(
         size: ByteCount,
         byteOrder: ByteOrder,

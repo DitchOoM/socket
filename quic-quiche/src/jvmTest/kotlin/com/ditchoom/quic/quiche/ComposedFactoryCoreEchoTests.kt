@@ -75,6 +75,8 @@ class ComposedFactoryCoreEchoTests {
 internal class ExactLimit(
     private val pool: BufferFactory,
 ) : BufferFactory {
+    override val allocatesNativeMemory: Boolean get() = pool.allocatesNativeMemory
+
     override fun allocate(
         size: ByteCount,
         byteOrder: ByteOrder,

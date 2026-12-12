@@ -478,6 +478,7 @@ public final class com/ditchoom/testsuite/quic/TrackingBufferFactory : com/ditch
 	public final fun assertLiveCount (I)V
 	public final fun assertNoLeaks ()V
 	public fun decorate (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public fun getAllocatesNativeMemory ()Z
 	public final fun getLiveCount ()I
 	public fun wrap ([BLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
 }

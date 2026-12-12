@@ -1,13 +1,11 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.withNativeAddress
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
@@ -496,11 +494,14 @@ class LinuxClientSocket internal constructor(
         val buffer = config.bufferFactory.allocate(readSize)
 
         try {
-            // Get native memory pointer
-            val nativeAccess = buffer.nativeMemoryAccess
-            if (nativeAccess != null) {
-                val ptr = nativeAccess.nativeAddress.toCPointer<ByteVar>()!!
-                val bytesRead =
+            // Receives into the buffer's own memory, so one without it (native, or an array that can be pinned) is refused:
+            // a staged copy would take the bytes and drop them.
+            if (buffer.nativeMemoryAccess == null && buffer.managedMemoryAccess == null) {
+                throw SocketIOException("Buffer has no accessible memory for io_uring read")
+            }
+            val bytesRead =
+                buffer.withNativeAddress { address, _ ->
+                    val ptr = address.toCPointer<ByteVar>()!!
                     if (ssl != null) {
                         // TLS read with polling for non-blocking socket
                         sslRead(fd, ptr, bufferSize, deadline)
@@ -508,46 +509,18 @@ class LinuxClientSocket internal constructor(
                         // io_uring async read
                         readWithIoUring(fd, ptr, bufferSize, deadline, buffer)
                     }
-
-                return when {
-                    bytesRead > 0 -> {
-                        buffer.position(bytesRead)
-                        buffer.resetForRead()
-                        buffer
-                    }
-                    // The peer's end ends reads only: this side may still write, until it closes.
-                    bytesRead == 0 -> throw SocketClosedException.EndOfStream()
-                    else -> handleReadError(-bytesRead)
                 }
-            }
 
-            // Fallback for managed memory
-            val managedAccess = buffer.managedMemoryAccess
-            if (managedAccess != null) {
-                val array = managedAccess.backingArray
-                val bytesRead =
-                    array.usePinned { pinned ->
-                        val ptr = pinned.addressOf(0)
-                        if (ssl != null) {
-                            sslRead(fd, ptr, bufferSize, deadline)
-                        } else {
-                            readWithIoUring(fd, ptr, bufferSize, deadline, buffer)
-                        }
-                    }
-
-                return when {
-                    bytesRead > 0 -> {
-                        buffer.position(bytesRead)
-                        buffer.resetForRead()
-                        buffer
-                    }
-                    // The peer's end ends reads only: this side may still write, until it closes.
-                    bytesRead == 0 -> throw SocketClosedException.EndOfStream()
-                    else -> handleReadError(-bytesRead)
+            return when {
+                bytesRead > 0 -> {
+                    buffer.position(bytesRead)
+                    buffer.resetForRead()
+                    buffer
                 }
+                // The peer's end ends reads only: this side may still write, until it closes.
+                bytesRead == 0 -> throw SocketClosedException.EndOfStream()
+                else -> handleReadError(-bytesRead)
             }
-
-            throw SocketIOException("Buffer has no accessible memory for io_uring read")
         } catch (e: CancellationException) {
             // Safe to free: submitAndWait ensures the kernel is done with the buffer. Unless the recv completed
             // with bytes anyway: those are out of the socket, so the next read returns them.
@@ -697,48 +670,11 @@ class LinuxClientSocket internal constructor(
         val remaining = buffer.remaining()
         if (remaining == 0) return WriteResult.Wrote.of(0, 0)
 
-        // Zero-copy path: check if buffer has native memory access
-        val nativeAccess = buffer.nativeMemoryAccess
-        if (nativeAccess != null) {
-            val ptr = (nativeAccess.nativeAddress + buffer.position()).toCPointer<ByteVar>()!!
-            val bytesSent =
-                if (ssl != null) {
-                    sslWrite(fd, ptr, remaining, deadline).toLong()
-                } else {
-                    writeWithIoUring(fd, ptr, remaining, deadline).toLong()
-                }
-            return WriteResult.Wrote.of(handleWriteResult(buffer, bytesSent, deadline), buffer.remaining())
-        }
-
-        // Zero-copy path: check if buffer has managed array access
-        val managedAccess = buffer.managedMemoryAccess
-        if (managedAccess != null) {
-            val array = managedAccess.backingArray
-            val offset = managedAccess.arrayOffset + buffer.position()
-            return array.usePinned { pinned ->
-                val ptr = pinned.addressOf(offset)
-                val bytesSent =
-                    if (ssl != null) {
-                        sslWrite(fd, ptr, remaining, deadline).toLong()
-                    } else {
-                        writeWithIoUring(fd, ptr, remaining, deadline).toLong()
-                    }
-                WriteResult.Wrote.of(handleWriteResult(buffer, bytesSent, deadline), buffer.remaining())
-            }
-        }
-
-        // Fallback: neither native nor managed access (e.g. a sliced/composite ReadBuffer).
-        // Stage into a deterministic native scratch buffer so sslWrite/io_uring
-        // get a pointer without going through a Kotlin-heap ByteArray. The source is
-        // read by index and never moved while staging, so a reader of it on another
-        // thread never sees a staged-but-unsent position; its position is advanced
-        // once, by the bytes actually sent, in handleWriteResult. Scratch is freed
-        // unconditionally.
-        val scratch = BufferFactory.deterministic().allocate(remaining.bytes)
-        try {
-            val sourcePos = buffer.position()
-            val address = scratch.nativeMemoryAccess!!.nativeAddress.toLong()
-            scratch.set(0, buffer, sourcePos, remaining)
+        // The readable window in native memory: zero-copy for native memory or a pinnable array, else a staged copy read
+        // by index with the source unmoved, so a reader of it on another thread never sees a staged-but-unsent position;
+        // its position is advanced once, by the bytes actually sent, in handleWriteResult. The pin or the copy is held to
+        // the end of the send, which waits the kernel out.
+        return buffer.withNativeAddress { address, _ ->
             val ptr = address.toCPointer<ByteVar>()!!
             val bytesSent =
                 if (ssl != null) {
@@ -746,9 +682,7 @@ class LinuxClientSocket internal constructor(
                 } else {
                     writeWithIoUring(fd, ptr, remaining, deadline).toLong()
                 }
-            return WriteResult.Wrote.of(handleWriteResult(buffer, bytesSent, deadline), buffer.remaining())
-        } finally {
-            scratch.freeNativeMemory()
+            WriteResult.Wrote.of(handleWriteResult(buffer, bytesSent, deadline), buffer.remaining())
         }
     }
 

@@ -107,12 +107,10 @@ internal class LentBytes(
     /** Moves the kept bytes to the buffer's start, so the room after them is whole again. */
     fun compact() {
         val kept = until - from
-        var moved = 0
-        // Each step copies into bytes it does not read from: a kept run longer than its distance moves in steps.
-        while (moved < kept) {
-            val step = minOf(from, kept - moved)
-            NativeBytes.copy(address + from + moved, address + moved, step)
-            moved += step
+        if (kept > 0) {
+            // The buffer's limit is where the bytes end; moveWithin copes with the overlap of a run longer than its distance.
+            shows(from, until)
+            lent.moveWithin(from, 0, kept)
         }
         holds(0, kept)
     }

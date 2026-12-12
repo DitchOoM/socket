@@ -61,6 +61,8 @@ internal class OpenLiveFactory : BufferFactory {
     /** Buffers ever made. */
     fun made(kind: OpenBufferKind): Int = made[kind.ordinal].load()
 
+    override val allocatesNativeMemory: Boolean get() = BufferFactory.network().allocatesNativeMemory
+
     override fun allocate(
         size: ByteCount,
         byteOrder: ByteOrder,

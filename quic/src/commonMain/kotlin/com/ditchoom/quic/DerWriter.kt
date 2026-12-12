@@ -5,8 +5,12 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.base64EncodedLength
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.encodeBase64Into
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.trust.PeerCertificateException
 import com.ditchoom.quic.trust.PeerCertificateFailure
 import kotlin.time.Instant
@@ -24,7 +28,6 @@ private const val TAG_CONTEXT_CONSTRUCTED = 0xA0
 
 private const val SHORT_LENGTH_LIMIT = 0x80
 private const val LONG_LENGTH_FLAG = 0x80
-private const val BYTE_MASK = 0xFF
 private const val HIGH_BIT = 0x80
 private const val OID_PAYLOAD_BITS = 7
 private const val OID_PAYLOAD_MASK = 0x7FL
@@ -226,8 +229,6 @@ private fun copy(
 }
 
 private const val PEM_LINE_CHARS = 64
-private const val BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-private const val SIX_BITS = 0x3F
 
 /**
  * RFC 7468 PEM of [der]'s remaining bytes (not consumed) under [label], e.g. `CERTIFICATE`, into a new
@@ -240,33 +241,14 @@ private const val SIX_BITS = 0x3F
 ): PlatformBuffer {
     val begin = "-----BEGIN $label-----\n"
     val end = "-----END $label-----\n"
-    val base64Chars = (der.remaining() + 2) / 3 * 4
-    val lines = (base64Chars + PEM_LINE_CHARS - 1) / PEM_LINE_CHARS
-    val out = factory.allocate((begin.length + base64Chars + lines + end.length).bytes)
-    begin.forEach { out.writeByte(it.code.toByte()) }
-    var column = 0
-
-    fun put(c: Char) {
-        out.writeByte(c.code.toByte())
-        if (++column == PEM_LINE_CHARS) {
-            out.writeByte('\n'.code.toByte())
-            column = 0
-        }
-    }
-    var i = der.position()
-    val limit = der.limit()
-    while (i < limit) {
-        val b0 = der[i].toInt() and BYTE_MASK
-        val b1 = if (i + 1 < limit) der[i + 1].toInt() and BYTE_MASK else 0
-        val b2 = if (i + 2 < limit) der[i + 2].toInt() and BYTE_MASK else 0
-        put(BASE64_ALPHABET[(b0 shr 2) and SIX_BITS])
-        put(BASE64_ALPHABET[((b0 shl 4) or (b1 shr 4)) and SIX_BITS])
-        put(if (i + 1 < limit) BASE64_ALPHABET[((b1 shl 2) or (b2 shr 6)) and SIX_BITS] else '=')
-        put(if (i + 2 < limit) BASE64_ALPHABET[b2 and SIX_BITS] else '=')
-        i += 3
-    }
-    if (column != 0) out.writeByte('\n'.code.toByte())
-    end.forEach { out.writeByte(it.code.toByte()) }
+    val derSize = der.remaining()
+    val body = base64EncodedLength(derSize, lineLength = PEM_LINE_CHARS)
+    // The encoder puts a line break between lines, none after the last: PEM ends the body with one.
+    val out = factory.allocate((begin.length + body + (if (body > 0) 1 else 0) + end.length).bytes)
+    out.writeText(begin, Utf8.Strict)
+    der.encodeBase64Into(out, der.position(), derSize, lineLength = PEM_LINE_CHARS)
+    if (body > 0) out.writeByte('\n'.code.toByte())
+    out.writeText(end, Utf8.Strict)
     out.resetForRead()
     return out
 }

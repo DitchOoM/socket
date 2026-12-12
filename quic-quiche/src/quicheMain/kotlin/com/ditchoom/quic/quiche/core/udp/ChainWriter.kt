@@ -82,7 +82,18 @@ internal class ChainWriter(
     private fun zeroUpTo(index: Int) {
         if (index <= reach) return
         // Past [most] nothing is kept, so there is nothing to zero.
-        for (gap in reach until minOf(index, most)) putAt(gap, 0)
+        val end = minOf(index, most)
+        var gap = reach
+        while (gap < end) {
+            when (links.locate(gap)) {
+                LinkPlacement.Kept -> {
+                    val run = minOf(end, links.linkEnd) - gap
+                    links.aimed().fill(links.linkStart + gap - links.linkBase, run, 0)
+                    gap += run
+                }
+                LinkPlacement.Counted -> gap++
+            }
+        }
         reach = index
     }
 

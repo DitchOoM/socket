@@ -127,15 +127,7 @@ internal class GapZeroingWriter private constructor() : WriteBuffer {
     private fun zeroUpTo(index: Int) {
         if (index <= reach) return
         val end = minOf(index, into.capacity)
-        var at = reach
-        while (at + Long.SIZE_BYTES <= end) {
-            into[at] = 0L
-            at += Long.SIZE_BYTES
-        }
-        while (at < end) {
-            into[at] = 0.toByte()
-            at++
-        }
+        if (end > reach) into.fill(reach, end - reach, 0)
         reach = index
     }
 

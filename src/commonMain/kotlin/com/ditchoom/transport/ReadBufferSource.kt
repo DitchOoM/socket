@@ -2,11 +2,9 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.io.chunk.poolFriendlySize
 
 /**
  * The single, per-connection source of socket **read** buffers.
@@ -45,7 +43,7 @@ class ReadBufferSource(
      * The buffer is write-ready. Whoever takes ownership of it must return it to the pool via
      * [PlatformBuffer.freeNativeMemory] when finished (the codec stream does this on consume).
      */
-    fun acquire(minSize: ByteCount): PlatformBuffer = pool.acquire(poolFriendlySize(minSize.toIntClamped()).bytes) as PlatformBuffer
+    fun acquire(minSize: ByteCount): PlatformBuffer = pool.acquire(minSize) as PlatformBuffer
 
     /**
      * A read buffer of at least [minSize] bytes with no pool handle, so a take and its [giveBackRaw] allocate nothing.
@@ -54,7 +52,7 @@ class ReadBufferSource(
      */
     @OptIn(RawPoolApi::class)
     @InternalSocketApi
-    fun takeRaw(minSize: ByteCount): PlatformBuffer = pool.acquireRaw(poolFriendlySize(minSize.toIntClamped()).bytes)
+    fun takeRaw(minSize: ByteCount): PlatformBuffer = pool.acquireRaw(minSize)
 
     /** Returns a buffer from [takeRaw], once; the caller must not touch it after. */
     @OptIn(RawPoolApi::class)

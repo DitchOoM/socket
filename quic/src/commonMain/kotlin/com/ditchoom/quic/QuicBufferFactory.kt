@@ -4,8 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.transport.TransportConfig
@@ -58,12 +56,8 @@ private val networkFactory: BufferFactory =
     )
 
 /** [BufferFactory.Default] where it allocates native memory, else [BufferFactory.deterministic] (Linux's Default is heap). */
-private fun nativeSeed(): BufferFactory {
-    val probe = BufferFactory.Default.allocate(1.bytes)
-    val native = probe.nativeMemoryAccess != null
-    probe.freeIfNeeded()
-    return if (native) BufferFactory.Default else BufferFactory.deterministic()
-}
+private fun nativeSeed(): BufferFactory =
+    if (BufferFactory.Default.allocatesNativeMemory) BufferFactory.Default else BufferFactory.deterministic()
 
 /** Idle buffers the process-wide pool keeps, across all size classes. */
 private const val NETWORK_POOL_BUFFERS = 256
@@ -80,14 +74,10 @@ private const val NETWORK_POOL_MIN_BUFFER = 2048
  * `nativeMemoryAccess` dereference (cert/key load, recv buffers, sockaddrs, …). This turns that latent
  * crash into an explanatory error at connection/server setup. [network]/[deterministic] always pass.
  *
- * Cost is one throwaway 1-byte probe allocation per connection setup — negligible, and the only way
- * to ask an opaque factory whether it backs its buffers with native memory.
+ * A custom [BufferFactory] says so by overriding [BufferFactory.allocatesNativeMemory]; the default is `false`.
  */
 @InternalQuicApi fun BufferFactory.requireNativeMemory(): BufferFactory {
-    val probe = allocate(1.bytes)
-    val isNative = probe.nativeMemoryAccess != null
-    probe.freeIfNeeded()
-    require(isNative) {
+    require(allocatesNativeMemory) {
         "QUIC requires a native-memory BufferFactory: it hands buffer addresses to native code " +
             "(quiche and the platform UDP socket). BufferFactory.Default and BufferFactory.managed() allocate " +
             "on the heap and can't be used here — pass BufferFactory.network() (the default) or " +

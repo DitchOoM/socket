@@ -42,6 +42,12 @@ internal class LentView(
     // A slice of the storage itself: one of a pool's handle would hold the buffer out of its pool until freed.
     override fun slice(byteOrder: ByteOrder): ReadBuffer = LentView(lease, bytes.unwrapFully().slice(byteOrder))
 
+    override fun slice(
+        offset: Int,
+        length: Int,
+        byteOrder: ByteOrder,
+    ): ReadBuffer = LentView(lease, bytes.unwrapFully().slice(offset, length, byteOrder))
+
     @Suppress("NoByteArrayInProd") // ReadBuffer's own signature; a copy, since an array that aliased the bytes could not be guarded
     override fun readByteArray(size: Int): ByteArray = bytes.copyToByteArray(size)
 

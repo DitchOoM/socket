@@ -485,5 +485,11 @@ private class LeakTrackingBufferFactory(
         // Delegation would forward slice() to inner (correct), but spell it out so the narrowed
         // PlatformBuffer return type is unambiguous.
         override fun slice(byteOrder: ByteOrder): PlatformBuffer = inner.slice(byteOrder)
+
+        override fun slice(
+            offset: Int,
+            length: Int,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer = inner.slice(offset, length, byteOrder)
     }
 }

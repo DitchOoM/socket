@@ -41,6 +41,8 @@ class TrackingBufferFactory(
         }
     }
 
+    override val allocatesNativeMemory: Boolean get() = delegate.allocatesNativeMemory
+
     override fun allocate(
         size: ByteCount,
         byteOrder: com.ditchoom.buffer.ByteOrder,

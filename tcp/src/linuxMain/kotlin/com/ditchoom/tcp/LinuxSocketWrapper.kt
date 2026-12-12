@@ -5,6 +5,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.withNativeAddress
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
@@ -112,50 +113,28 @@ open class LinuxSocketWrapper : ClientSocket {
         val buffer = readBufferSource.acquire(readSize)
 
         try {
-            // Get native memory pointer
-            val nativeAccess = buffer.nativeMemoryAccess
-            if (nativeAccess != null) {
-                val ptr = nativeAccess.nativeAddress.toCPointer<ByteVar>()!!
-                val bytesRead = readWithIoUring(fd, ptr, bufferSize, deadline, buffer)
+            // Receives into the buffer's own memory, so one without it is refused: a staged copy would take the bytes
+            // and drop them.
+            if (buffer.nativeMemoryAccess == null && buffer.managedMemoryAccess == null) {
+                throw SocketIOException("Buffer has no accessible memory for io_uring read")
+            }
+            val bytesRead =
+                buffer.withNativeAddress { address, _ ->
+                    readWithIoUring(fd, address.toCPointer<ByteVar>()!!, bufferSize, deadline, buffer)
+                }
 
-                return when {
-                    bytesRead > 0 -> {
-                        buffer.position(bytesRead)
-                        buffer.resetForRead()
-                        buffer
-                    }
-                    // The peer's end ends reads only: this side may still write, until it closes.
-                    bytesRead == 0 -> throw SocketClosedException.EndOfStream()
-                    else -> {
-                        handleReadError(-bytesRead)
-                    }
+            return when {
+                bytesRead > 0 -> {
+                    buffer.position(bytesRead)
+                    buffer.resetForRead()
+                    buffer
+                }
+                // The peer's end ends reads only: this side may still write, until it closes.
+                bytesRead == 0 -> throw SocketClosedException.EndOfStream()
+                else -> {
+                    handleReadError(-bytesRead)
                 }
             }
-
-            // Fallback for managed memory (shouldn't happen with Direct allocation on native)
-            val managedAccess = buffer.managedMemoryAccess
-            if (managedAccess != null) {
-                val array = managedAccess.backingArray
-                val bytesRead =
-                    array.usePinned { pinned ->
-                        readWithIoUring(fd, pinned.addressOf(0), bufferSize, deadline, buffer)
-                    }
-
-                return when {
-                    bytesRead > 0 -> {
-                        buffer.position(bytesRead)
-                        buffer.resetForRead()
-                        buffer
-                    }
-                    // The peer's end ends reads only: this side may still write, until it closes.
-                    bytesRead == 0 -> throw SocketClosedException.EndOfStream()
-                    else -> {
-                        handleReadError(-bytesRead)
-                    }
-                }
-            }
-
-            throw SocketIOException("Buffer has no accessible memory for io_uring read")
         } catch (e: CancellationException) {
             // Safe to free: submitAndWait ensures the kernel is done with the buffer. Unless the recv completed
             // with bytes anyway: those are out of the socket, so the next read returns them.

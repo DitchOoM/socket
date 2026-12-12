@@ -842,7 +842,6 @@ final val com.ditchoom.io.chunk/Leases // com.ditchoom.io.chunk/Leases|{}Leases[
 
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.io/asLoopEnd(): com.ditchoom.outcome/End // com.ditchoom.io/asLoopEnd|asLoopEnd@com.ditchoom.outcome.Failure(){}[0]
 final fun (kotlinx.coroutines.flow/Flow<kotlin/String>).com.ditchoom.io/lines(): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.io/lines|lines@kotlinx.coroutines.flow.Flow<kotlin.String>(){}[0]
-final fun com.ditchoom.io.chunk/poolFriendlySize(kotlin/Int): kotlin/Int // com.ditchoom.io.chunk/poolFriendlySize|poolFriendlySize(kotlin.Int){}[0]
 final fun com.ditchoom.io/descriptorErrnoOf(kotlin/Int): com.ditchoom.io/DescriptorErrno // com.ditchoom.io/descriptorErrnoOf|descriptorErrnoOf(kotlin.Int){}[0]
 final fun com.ditchoom.io/descriptorExhaustion(com.ditchoom.io/DescriptorTable): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.io/descriptorExhaustion|descriptorExhaustion(com.ditchoom.io.DescriptorTable){}[0]
 final fun com.ditchoom.io/leaseSlotCount(): kotlin/Int // com.ditchoom.io/leaseSlotCount|leaseSlotCount(){}[0]

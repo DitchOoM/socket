@@ -734,10 +734,6 @@ public abstract class com/ditchoom/io/chunk/PendingWrite : com/ditchoom/io/chunk
 	public abstract fun written ()V
 }
 
-public final class com/ditchoom/io/chunk/PoolSizesKt {
-	public static final fun poolFriendlySize (I)I
-}
-
 public abstract class com/ditchoom/io/chunk/QueueTop {
 }
 

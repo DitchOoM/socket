@@ -35,6 +35,8 @@ class CoreServerMemoryTests {
 
         fun madeBytes(): Long = made.get()
 
+        override val allocatesNativeMemory: Boolean get() = BufferFactory.Default.allocatesNativeMemory
+
         override fun allocate(
             size: ByteCount,
             byteOrder: ByteOrder,

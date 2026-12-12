@@ -32,7 +32,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
-import java.nio.ByteBuffer
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
@@ -334,7 +333,7 @@ internal class JvmTlsHandler(
                     when (checkNotNull(result.status)) {
                         SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
                             cachedBuffer ?: continue
-                            cachedBuffer.byteBuffer.compactCompat()
+                            cachedBuffer.compact()
                             rawRead(cachedBuffer, timeout)
                             cachedBuffer.resetForRead()
                         }
@@ -361,38 +360,6 @@ internal class JvmTlsHandler(
             parts.size == 4 && parts.all { p -> p.length in 1..3 && p.all(Char::isDigit) }
         }
     }
-}
-
-/**
- * In-place compaction equivalent to [java.nio.ByteBuffer.compact], implemented so it never routes
- * through the platform's `DirectByteBuffer.compact()`.
- *
- * The TLS handshake/unwrap buffers come from the caller's BufferFactory. The library default is
- * `BufferFactory.deterministic()`, which on Android has no `Unsafe.invokeCleaner` and so falls back
- * to `Unsafe.allocateMemory`, handing back an **array-less** native `DirectByteBuffer` (`hb == null`).
- * Android's libcore `DirectByteBuffer.compact()` reaches a `System.arraycopy` against that null
- * heap-backing array and throws `NullPointerException: src == null`. (Plain `allocateDirect` buffers
- * are array-backed on ART and compact fine — only the deterministic/unsafe path trips; on HotSpot
- * every direct buffer compacts via native `Unsafe.copyMemory`, so the JVM never sees this.) Because
- * TLS records routinely span multiple socket reads, the SSLEngine returns BUFFER_UNDERFLOW and we
- * compact — so the stock call crashes every WSS handshake/read on Android while working on the JVM.
- *
- * The move is a single bulk `put(duplicate())`: the duplicate is a view over the unread region
- * `[position, limit)` and `clear()` repositions the receiver at the front, so `put` copies the
- * remaining bytes down to `[0, remaining)` via the buffer's native-address path (`memmove` on
- * direct buffers), never the heap-array `System.arraycopy`. The destination region strictly
- * precedes the source region, so even a plain forward copy can never clobber an unread byte.
- */
-internal fun ByteBuffer.compactCompat() {
-    val rem = remaining()
-    if (position() > 0) {
-        val src = duplicate() // shares memory; its [position, limit) is the unread region
-        clear() // position = 0, limit = capacity
-        put(src) // copies rem bytes into [0, rem); advances position to rem
-    } else {
-        position(rem)
-    }
-    limit(capacity())
 }
 
 /**

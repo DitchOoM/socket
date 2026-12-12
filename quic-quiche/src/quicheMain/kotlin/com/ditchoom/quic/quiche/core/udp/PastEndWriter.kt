@@ -46,7 +46,8 @@ internal class PastEndWriter(
     private fun zeroUpTo(index: Int) {
         if (index <= reach) return
         // Past the room nothing is kept, so there is nothing to zero.
-        for (gap in reach until minOf(index, room)) into[gap] = 0
+        val end = minOf(index, room)
+        if (end > reach) into.fill(reach, end - reach, 0)
         reach = index
     }
 

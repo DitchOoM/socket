@@ -13,16 +13,7 @@ public fun viewOf(
     buffer: ReadBuffer,
     from: Int,
     to: Int,
-): ReadBuffer {
-    val position = buffer.position()
-    val limit = buffer.limit()
-    buffer.setLimit(to)
-    buffer.position(from)
-    val view = buffer.slice()
-    buffer.setLimit(limit)
-    buffer.position(position)
-    return view
-}
+): ReadBuffer = buffer.slice(from, to - from)
 
 /** The octets of [buffer] at `[from, to)` as text, one char per octet (ISO-8859-1, lossless); the position is not moved. */
 @InternalHttpApi
