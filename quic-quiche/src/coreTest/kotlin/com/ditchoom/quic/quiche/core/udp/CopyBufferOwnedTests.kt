@@ -63,13 +63,19 @@ class CopyBufferOwnedTests {
         before: Byte,
     ) {
         for (i in 0 until SIZE) {
-            val expected = if (i in INTO until INTO + LENGTH) (FROM + i - INTO).toByte() else if (i < INTO) before else SENTINEL
+            val expected =
+                if (i in INTO until INTO + LENGTH) {
+                    (FROM + i - INTO).toByte()
+                } else if (i < INTO) {
+                    before
+                } else {
+                    SENTINEL
+                }
             assertEquals(expected, owner[i], "byte $i, $label")
         }
     }
 
-    private fun ownerOf() =
-        BufferFactory.network().allocate(SIZE.bytes).also { for (i in 0 until SIZE) it[i] = SENTINEL }
+    private fun ownerOf() = BufferFactory.network().allocate(SIZE.bytes).also { for (i in 0 until SIZE) it[i] = SENTINEL }
 
     private fun sourceOf(memory: BufferFactory): ReadBuffer =
         memory.allocate((FROM + LENGTH).bytes).apply {

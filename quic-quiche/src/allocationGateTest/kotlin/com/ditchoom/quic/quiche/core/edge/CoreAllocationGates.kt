@@ -196,7 +196,7 @@ class CoreAllocationGates {
     fun anIndexedCopy() =
         recordedBlocking {
             val (memory, source) = indexedCopyParts()
-                gate.check(
+            gate.check(
                 CoreGate.IndexedCopy,
                 object : Rig(COPIES) {
                     override suspend fun op() = memory.copyIn(source, INDEXED_COPY, TO_OFFSET)
