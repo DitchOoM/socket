@@ -26,8 +26,8 @@ class FileTypesTests {
     fun aPathIsRefusedOnlyForWhatNoFileSystemCanHold() {
         assertEquals(PathProblem.Empty, problem(""))
         assertEquals(PathProblem.ContainsNul, problem("a\u0000b"))
-        assertEquals(PathProblem.NotUnicode, problem("a\uD800b"))
-        assertEquals(PathProblem.NotUnicode, problem("a\uDC00"))
+        assertEquals(PathProblem.NotUnicode, problem("a" + 0xD800.toChar() + "b"))
+        assertEquals(PathProblem.NotUnicode, problem("a" + 0xDC00.toChar()))
         assertEquals("a/😀", path("a/😀").text, "a surrogate pair is text")
     }
 
