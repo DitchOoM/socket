@@ -42,7 +42,7 @@ class ServerShutdownTests {
         rig.pass()
         rig.pass()
         assertNotEquals(ServerPhase.Stopped, rig.demux.phase(), "a caller is inside: its connection's close has not gone out")
-        assertEquals(emptyList(), rig.io.events, "nothing was sent and the socket is open")
+        assertEquals(emptyList<String>(), rig.io.events.toList(), "nothing was sent and the socket is open")
 
         holder.release.countDown()
         caller.join(5_000)
@@ -86,7 +86,7 @@ class ServerShutdownTests {
         rig.pass(DRAIN_BOUND)
         assertEquals(ServerPhase.Stopped, rig.demux.phase(), "the server stops at the bound")
         assertEquals(1L, rig.counts.closesUnsettled)
-        assertEquals(emptyList(), rig.io.events, "the caller still holds a lane: the socket stays open")
+        assertEquals(emptyList<String>(), rig.io.events.toList(), "the caller still holds a lane: the socket stays open")
         assertEquals(1, rig.socket.lanesOut())
 
         holder.release.countDown()
@@ -134,7 +134,7 @@ class ServerShutdownTests {
         assertEquals(DRAIN_BOUND + LANE_BOUND, next.fold({ -1L }, { it }), "the loop's next wake is the lane bound")
 
         rig.pass(DRAIN_BOUND + LANE_BOUND - 1)
-        assertEquals(emptyList(), rig.io.events, "the lane bound has not passed: the socket stays open")
+        assertEquals(emptyList<String>(), rig.io.events.toList(), "the lane bound has not passed: the socket stays open")
         assertEquals(0L, rig.loop.counts.lanesCut)
 
         rig.pass(DRAIN_BOUND + LANE_BOUND)
@@ -163,7 +163,7 @@ class ServerShutdownTests {
         rig.demux.beginShutdown()
         rig.pass(0)
         rig.pass(CloseChoice.DEFAULT_LIMIT_NANOS - 1)
-        assertEquals(emptyList(), rig.io.events, "the peer has not acknowledged: the graceful close still waits")
+        assertEquals(emptyList<String>(), rig.io.events.toList(), "the peer has not acknowledged: the graceful close still waits")
         // Each pass is the loop's own: no caller is inside, and the loop serves the limit when it falls due.
         rig.pass(CloseChoice.DEFAULT_LIMIT_NANOS)
         assertEquals(listOf(SENT, CLOSED), rig.io.events.toList(), "the CONNECTION_CLOSE went at the close limit, then the socket closed")

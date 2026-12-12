@@ -12,6 +12,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.Volatile
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals

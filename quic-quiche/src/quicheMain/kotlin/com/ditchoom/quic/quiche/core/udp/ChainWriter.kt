@@ -196,7 +196,11 @@ internal class ChainWriter(
         }
     }
 
-    /** [length] bytes of [from] at its index [start] into the aimed link at the position; [from] is not moved. */
+    /**
+     * [length] bytes of [from] at its index [start] into the aimed link at the position; [from] is not moved. The chunk's
+     * own position is set to the destination first: a heap source reaches it through that position on ART (a bulk write,
+     * as [copyBufferOwned] says), and a chunk written by index ([set]) has its position wherever it was left.
+     */
     private fun copyPiece(
         from: ReadBuffer,
         start: Int,
@@ -204,6 +208,7 @@ internal class ChainWriter(
     ) {
         val chunk = links.aimed()
         val into = links.linkStart + at - links.linkBase
+        chunk.position(into)
         NativeBytes.addressing(
             chunk,
             at = { address -> NativeBytes.copyBufferOwned(from, start, length, chunk, address + into) },

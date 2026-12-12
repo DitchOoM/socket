@@ -4,6 +4,8 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.JcaPeerCertificateBackend
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.core.edge.coreTlsConfig
+import com.ditchoom.quic.quiche.core.udp.PinHandle
+import com.ditchoom.quic.quiche.core.udp.Pinning
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.trust.PeerCertificateSupport
 
@@ -15,6 +17,15 @@ internal fun platformTlsConfig(): QuicTlsConfig = coreTlsConfig()
 
 /** The certificates this platform can mint. */
 internal fun platformPeerCertificates(): PeerCertificateSupport = PeerCertificateSupport.Available(JcaPeerCertificateBackend)
+
+/** A pin handle that pins: the JDK stack's takes a channel and answers Pinned. */
+internal fun testPinHandle(): PinHandle = PinHandle.Channel { Pinning.Pinned }
+
+/** What a socket's open throws on this platform when the host does not hold the address asked: the JDK's `BindException`. */
+internal fun testBindFailure(message: String): Throwable = java.net.BindException(message)
+
+/** What a socket's open throws on this platform when the connection fails. */
+internal fun testIoFailure(message: String): Throwable = java.io.IOException(message)
 
 internal fun currentThreadName(): String = Thread.currentThread().name
 

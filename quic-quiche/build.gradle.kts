@@ -9473,10 +9473,9 @@ val stageCoreAndroidTests =
         // Core suites that need no JVM-only tool.
         from("src/jvmTest/kotlin/com/ditchoom/quic/quiche/core") {
             include(
-                "testing/ConnRig.kt",
-                "testing/TestCarried.kt",
                 "testing/FlightEvidenceRule.kt",
-                "testing/EchoQuiche.kt",
+                "edge/JvmCoreTestSupport.kt",
+                "edge/CoreBulkTransferTests.kt",
                 "testing/NioEcho.kt",
                 "testing/SocketView.kt",
                 "testing/NativeStackRequired.kt",
@@ -9484,32 +9483,21 @@ val stageCoreAndroidTests =
                 "testing/Ipv4LoopbackRoute.kt",
                 "udp/NativeIoTests.kt",
                 "ready/NativePollerTests.kt",
-                "edge/JvmCoreTestSupport.kt",
                 "edge/CoreEdgeTests.kt",
                 "edge/CallerInPlaceTests.kt",
                 "edge/CoreErrorTierTests.kt",
-                "edge/CoreBulkTransferTests.kt",
                 "edge/CorePacingClockTests.kt",
                 "edge/CoreNetworkFeedTests.kt",
-                "edge/HomeWatchTests.kt",
                 "loop/EndpointRehomeTests.kt",
-                "conn/ConnTests.kt",
-                "conn/ConnPacingTests.kt",
-                "conn/TurnClockTests.kt",
                 "loop/SharedClientLoopTests.kt",
                 "loop/NioLoopEchoTests.kt",
                 "loop/LoopDeadlineWakeTests.kt",
-                "loop/LoopPassTests.kt",
                 "loop/LoopClockReadsTests.kt",
                 "time/QuicheTimeTests.kt",
                 "conn/CoreClientAgainstServerTests.kt",
-                "conn/NetworkWatchTests.kt",
                 "udp/SocketBuffersEchoTests.kt",
                 "udp/SocketReportReading.kt",
                 "demux/ServerTestSupport.kt",
-                "demux/ServerRig.kt",
-                "demux/DemuxTests.kt",
-                "demux/AdmissionTests.kt",
                 "demux/CoreServerEchoTests.kt",
                 "demux/CoreServerMemoryTests.kt",
                 "demux/CoreServerStatelessTests.kt",
@@ -9527,6 +9515,8 @@ val stageCoreAndroidTests =
         }
         // The suites every platform runs, with the JVM's platform calls, which Android's are.
         from("src/coreTest/kotlin/com/ditchoom/quic/quiche/core") { into("com/ditchoom/quic/quiche/core") }
+        // The replay client and server the virtual pair is built on, and the conditions they are given.
+        from("src/coreTest/kotlin/com/ditchoom/quic/quiche/replay") { into("com/ditchoom/quic/quiche/replay") }
         from(scopedIoModel)
         from("src/jvmTest/kotlin/com/ditchoom/quic/quiche/core") {
             include("testing/CorePlatform.jvm.kt")
