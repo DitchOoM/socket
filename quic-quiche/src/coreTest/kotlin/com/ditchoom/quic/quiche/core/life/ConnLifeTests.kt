@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.life
 
+import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicAppErrorCode
@@ -35,7 +35,7 @@ class ConnLifeTests {
     private val counts = ConnCounts()
 
     private fun lifeWith(noError: CloseChoice = NOW) =
-        ConnLife(q, Linger(BufferFactory.Default, counts), noError, BufferFactory.Default, testDriverActions()) { idleEnd }
+        ConnLife(q, Linger(BufferFactory.network(), counts), noError, BufferFactory.network(), testDriverActions()) { idleEnd }
 
     private val life = lifeWith()
 

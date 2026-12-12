@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.network
 import kotlin.text.CharacterCodingException
 import com.ditchoom.quic.quiche.core.testing.ByteSink
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MalformedTextException
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
@@ -179,7 +179,7 @@ abstract class StreamOutboxEncodeContract {
      * network pool, so the offsets the tests place values at are the ones they mean.
      */
     internal fun withOutbox(body: (StreamOutbox) -> Unit) {
-        val outbox = StreamOutbox(TestOutboxHost(BufferFactory.Default), QuicStreamId(0), SenderGate())
+        val outbox = StreamOutbox(TestOutboxHost(BufferFactory.network()), QuicStreamId(0), SenderGate())
         try {
             body(outbox)
         } finally {
