@@ -87,7 +87,7 @@ final class com.ditchoom.tcp/NWClientSocketWrapper : com.ditchoom.tcp/NWSocketWr
 }
 
 // Targets: [apple]
-final class com.ditchoom.tcp/NWServerWrapper : com.ditchoom.tcp/ServerSocketDiagnostics, com.ditchoom.transport/ServerSocket { // com.ditchoom.tcp/NWServerWrapper|null[0]
+final class com.ditchoom.tcp/NWServerWrapper : com.ditchoom.tcp/ServerSocketDiagnostics, com.ditchoom.tcp/TlsTerminatingServer, com.ditchoom.transport/ServerSocket { // com.ditchoom.tcp/NWServerWrapper|null[0]
     constructor <init>(com.ditchoom.transport/TransportConfig = ...) // com.ditchoom.tcp/NWServerWrapper.<init>|<init>(com.ditchoom.transport.TransportConfig){}[0]
 
     final fun diagnostics(): kotlin/String // com.ditchoom.tcp/NWServerWrapper.diagnostics|diagnostics(){}[0]

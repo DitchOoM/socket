@@ -92,3 +92,5 @@ private fun nodeServer(
 internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Unsupported
 
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.LooksLikeAnEnd
+
+internal actual val identitiesArePkcs12Only: Boolean = true

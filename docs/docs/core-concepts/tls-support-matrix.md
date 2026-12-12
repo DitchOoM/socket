@@ -18,7 +18,8 @@ This document details the TLS/SSL support levels across different platforms in t
 | Certificate Validation | ✅ Default | ✅ Configurable | ✅ Configurable | ✅ Configurable | N/A |
 | Hostname Verification | ✅ | ✅ | ✅ | ✅ | N/A |
 | Session resumption | ✅ | ✅ | TLS 1.2 only | ✅ | N/A |
-| Client certificate (mTLS, `TlsConfig.withClientIdentity`) | ✅ | ❌ typed failure | ❌ typed failure | ❌ typed failure | N/A |
+| Client certificate (mTLS, `TlsConfig.withClientIdentity`) | ✅ | ❌ typed failure | ✅ PKCS#12 only | ❌ typed failure | N/A |
+| TLS on a TCP server (`TransportConfig.withServerTls`) | ✅ | ❌ typed failure | ✅ PKCS#12 identity; `ClientAuth.None` / `Required` (not `Optional`) | ❌ typed failure | N/A |
 
 ## TLS Configuration
 
@@ -45,7 +46,7 @@ val negotiated = socket.tls as Tls.Negotiated
 |--------|---------|-------------|
 | `certificateCheck` | `CertificateCheck.Required()` | `Required(hostname)`: the chain must lead to a trusted root and be unexpired, and the name is checked unless `hostname` is `HostnameCheck.Skipped`. `Skipped`: any certificate is accepted (testing only) |
 | `applicationProtocols` | none | ALPN protocols offered, most preferred first |
-| `clientIdentity` | none | A `TlsIdentity` (PEM or PKCS#12) presented to a server that asks for a certificate. JVM/Android only; elsewhere the connect answers `TlsIdentityUnusable(ClientIdentityUnsupported)` |
+| `clientIdentity` | none | A `TlsIdentity` (PEM or PKCS#12) presented to a server that asks for a certificate. JVM, Android and Apple; elsewhere the connect answers `TlsIdentityUnusable(ClientIdentityUnsupported)`. **Apple takes PKCS#12 only** (owner decision 2026-12-12: a PEM identity would need the private `SecIdentityCreate`, an App Store rejection risk): `TlsIdentity.pem(...)` fails the connect with `TlsIdentityUnusable(PemUnsupportedOnPlatform)`, never silently. The PKCS#12 identity is built in process memory (`SecPKCS12Import` with `kSecImportToMemoryOnly`): no keychain is read or written |
 
 ```kotlin
 // Chain checked, name not
@@ -162,3 +163,10 @@ ClientSocket.connect("expired.badssl.com", 443, TransportConfig.Default.withTls(
 3. **Pin certificates** for high-security applications (not yet supported by this library)
 4. **Keep dependencies updated** for security patches
 5. **Monitor TLS version support** - TLS 1.0/1.1 are deprecated
+
+### Apple server TLS and mutual TLS: limits
+
+- **PKCS#12 only.** A PEM `TlsIdentity` fails the bind (server) or the connect (client) with `TlsIdentityFault.PemUnsupportedOnPlatform`; pass `TlsIdentity.pkcs12(...)`.
+- **`ClientAuth.Optional` is unsupported.** Network.framework has no switch that asks for a certificate without requiring one; the bind fails with `TlsIdentityFault.ClientAuthOptionalUnsupported`. Use `None` or `Required`.
+- **Simulator mTLS trust.** The iOS Simulator answers every trust evaluation of a `simctl spawn` process with `errSecInternal` (-26276), so a server there cannot vouch for any client certificate and refuses them all; mutual TLS that must accept a client is verified on macOS and devices.
+- **Handshake-failure classification.** Security reports a client that sent no certificate as `errSSLHandshakeFail` (-9858) or `errSSLCertificateRequired` (-9863). With `ClientAuth.Required`, both are classified as `ClientCertificateRejected(NoPeerCertificate)`; a client that failed the handshake for another reason and surfaced -9858 is classified the same way, because the code does not distinguish them.

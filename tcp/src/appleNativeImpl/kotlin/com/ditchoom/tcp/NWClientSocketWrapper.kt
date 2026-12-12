@@ -65,12 +65,12 @@ class NWClientSocketWrapper internal constructor(
         port: Int,
         hostname: String?,
     ) {
-        refuseClientIdentity(config.tls)
+        val identity = config.tls?.clientIdentity?.toNwIdentity(forServer = false)
         val host = hostname ?: "localhost"
         val ready =
             when (val resolution = config.nameResolution) {
                 // Network.framework resolves the name and races the families itself (RFC 8305).
-                NameResolution.Platform -> connectTo(host, port, host)
+                NameResolution.Platform -> connectTo(host, port, host, identity)
                 // TLS sends the name, not the literal, and checks the certificate against it.
                 is NameResolution.Via ->
                     connectRace(
@@ -78,7 +78,7 @@ class NWClientSocketWrapper internal constructor(
                         pacing = config.connectPacing,
                         verdict = AttemptVerdict::of,
                         close = { nw_helper_force_cancel(it) },
-                    ) { candidate -> connectTo(candidate.ip, port, host) }
+                    ) { candidate -> connectTo(candidate.ip, port, host, identity) }
             }
         config.tls?.let { tls ->
             handshake =
@@ -129,6 +129,7 @@ class NWClientSocketWrapper internal constructor(
         endpoint: String,
         port: Int,
         hostname: String,
+        identity: Any?,
     ): nw_connection_t {
         val tlsConfig = config.tls
         val useTls = tlsConfig != null
@@ -150,6 +151,7 @@ class NWClientSocketWrapper internal constructor(
                 // null (unset) keeps the platform default (Nagle on).
                 no_delay = NSNumber(bool = TcpOption.NoDelay in config.io.options),
                 alpn = tlsConfig?.applicationProtocols?.map { it.name },
+                identity = identity,
             ) ?: throw SocketIOException("Failed to create NW connection")
         trace.mark("created")
 

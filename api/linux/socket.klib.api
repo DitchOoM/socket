@@ -231,9 +231,11 @@ final enum class com.ditchoom.transport/TcpOption : kotlin/Enum<com.ditchoom.tra
 }
 
 final enum class com.ditchoom.transport/TlsIdentityFault : kotlin/Enum<com.ditchoom.transport/TlsIdentityFault> { // com.ditchoom.transport/TlsIdentityFault|null[0]
+    enum entry ClientAuthOptionalUnsupported // com.ditchoom.transport/TlsIdentityFault.ClientAuthOptionalUnsupported|null[0]
     enum entry ClientIdentityUnsupported // com.ditchoom.transport/TlsIdentityFault.ClientIdentityUnsupported|null[0]
     enum entry Incomplete // com.ditchoom.transport/TlsIdentityFault.Incomplete|null[0]
     enum entry KeyDoesNotMatch // com.ditchoom.transport/TlsIdentityFault.KeyDoesNotMatch|null[0]
+    enum entry PemUnsupportedOnPlatform // com.ditchoom.transport/TlsIdentityFault.PemUnsupportedOnPlatform|null[0]
     enum entry ServerTlsUnsupported // com.ditchoom.transport/TlsIdentityFault.ServerTlsUnsupported|null[0]
     enum entry Unreadable // com.ditchoom.transport/TlsIdentityFault.Unreadable|null[0]
     enum entry UnsupportedKeyAlgorithm // com.ditchoom.transport/TlsIdentityFault.UnsupportedKeyAlgorithm|null[0]

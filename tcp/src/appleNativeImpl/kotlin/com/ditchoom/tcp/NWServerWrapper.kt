@@ -13,6 +13,7 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
@@ -37,11 +38,12 @@ import kotlin.coroutines.suspendCoroutine
  *
  * Accepts incoming connections and returns zero-copy socket wrappers.
  */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
 class NWServerWrapper(
     private val config: TransportConfig = TransportConfig.Default,
 ) : ServerSocket,
-    ServerSocketDiagnostics {
+    ServerSocketDiagnostics,
+    TlsTerminatingServer {
     private var listener: nw_listener_t = null
 
     /** Port probes, listen attempts, listener states and each arriving connection's states; see [NwStateTrace]. */
@@ -50,6 +52,12 @@ class NWServerWrapper(
     override fun diagnostics(): String = trace.render()
 
     private var acceptChannel: Channel<NWSocketWrapper>? = null
+
+    /** What every accepted connection's TLS handshake uses; null for a plain server. Set once, by [bind]. */
+    private var tls: AppleServerTls? = null
+
+    /** The handshakes in flight: their cap, timers and refusals. */
+    private val handshakes = AppleServerHandshakes(config) { port() }
 
     @Volatile
     private var listenerReady = false
@@ -62,6 +70,8 @@ class NWServerWrapper(
         // A started nw_connection_t must be cancelled (connection.h: "a connection that has been started
         // must be cancelled"), so a socket that never reaches a consumer is closed rather than dropped.
         val channel = Channel<NWSocketWrapper>(Channel.UNLIMITED, onUndeliveredElement = { it.closeInternal() })
+        // The identity is made (and a config this platform cannot serve refused) before anything listens.
+        tls = config.serverTls?.let { AppleServerTls.of(it) }
         acceptChannel = channel
         val ephemeral = port <= 0
         try {
@@ -134,8 +144,9 @@ class NWServerWrapper(
         backlog: Int,
         channel: Channel<NWSocketWrapper>,
     ): ListenStart {
+        val serverTls = tls
         val nwListener =
-            nw_helper_create_listener(port, backlog)
+            (if (serverTls == null) nw_helper_create_listener(port, backlog) else serverTls.createListener(port, backlog))
                 ?: throw SocketIOException("Failed to configure server listener")
 
         // Set new connection handler — each accepted connection gets a state handler
@@ -143,6 +154,10 @@ class NWServerWrapper(
         // Connection state: 0=invalid, 1=waiting, 2=preparing, 3=ready, 4=failed, 5=cancelled
         trace.mark("listen on $port")
         nw_helper_listener_set_new_connection_handler(nwListener) { conn ->
+            if (serverTls != null) {
+                handshakes.accept(conn, serverTls, channel)
+                return@nw_helper_listener_set_new_connection_handler
+            }
             val arrival = "connection from remote port ${nw_helper_remote_port(conn)}"
             trace.mark("$arrival arrived")
             // NW calls this on a concurrent queue. Once the connection is handed out, the socket owns

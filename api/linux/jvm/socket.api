@@ -2000,9 +2000,11 @@ public final class com/ditchoom/transport/TlsIdentityException : com/ditchoom/tr
 }
 
 public final class com/ditchoom/transport/TlsIdentityFault : java/lang/Enum {
+	public static final field ClientAuthOptionalUnsupported Lcom/ditchoom/transport/TlsIdentityFault;
 	public static final field ClientIdentityUnsupported Lcom/ditchoom/transport/TlsIdentityFault;
 	public static final field Incomplete Lcom/ditchoom/transport/TlsIdentityFault;
 	public static final field KeyDoesNotMatch Lcom/ditchoom/transport/TlsIdentityFault;
+	public static final field PemUnsupportedOnPlatform Lcom/ditchoom/transport/TlsIdentityFault;
 	public static final field ServerTlsUnsupported Lcom/ditchoom/transport/TlsIdentityFault;
 	public static final field Unreadable Lcom/ditchoom/transport/TlsIdentityFault;
 	public static final field UnsupportedKeyAlgorithm Lcom/ditchoom/transport/TlsIdentityFault;

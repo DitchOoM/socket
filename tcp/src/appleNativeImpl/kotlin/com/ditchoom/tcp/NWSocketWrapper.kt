@@ -541,7 +541,7 @@ internal class NwConnectionRelease(
  * The `errSSL*` statuses (SecBase.h) Network.framework fails a handshake with when Security.framework's trust
  * evaluation refused the server's chain. NW reports most refusals, an untrusted root included, as `errSSLBadCert`.
  */
-private val SEC_TRUST_REFUSALS =
+internal val SEC_TRUST_REFUSALS =
     setOf(
         ERR_SSL_BAD_CERT,
         ERR_SSL_X_CERT_CHAIN_INVALID,
@@ -552,7 +552,7 @@ private val SEC_TRUST_REFUSALS =
         ERR_SSL_HOST_NAME_MISMATCH,
     )
 
-private fun chainFaultOf(status: Int): ChainFault =
+internal fun chainFaultOf(status: Int): ChainFault =
     when (status) {
         ERR_SSL_X_CERT_CHAIN_INVALID, ERR_SSL_UNKNOWN_ROOT_CERT, ERR_SSL_NO_ROOT_CERT -> ChainFault.UntrustedIssuer
         ERR_SSL_CERT_EXPIRED -> ChainFault.Expired

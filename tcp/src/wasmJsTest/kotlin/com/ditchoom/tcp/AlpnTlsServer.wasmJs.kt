@@ -8,3 +8,5 @@ internal actual suspend fun startAlpnTlsServer(
 internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent
 
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.LooksLikeAnEnd
+
+internal actual val identitiesArePkcs12Only: Boolean = false
