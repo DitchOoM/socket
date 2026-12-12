@@ -1,0 +1,592 @@
+package com.ditchoom.io.testkit
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
+import com.ditchoom.file.AppendFile
+import com.ditchoom.file.Create
+import com.ditchoom.file.Durability
+import com.ditchoom.file.FileFailure
+import com.ditchoom.file.FileKind
+import com.ditchoom.file.FileMetadata
+import com.ditchoom.file.FilePath
+import com.ditchoom.file.FilePosition
+import com.ditchoom.file.FileRejected
+import com.ditchoom.file.FileSystem
+import com.ditchoom.file.FileUnavailable
+import com.ditchoom.file.Missing
+import com.ditchoom.file.ReadAt
+import com.ditchoom.file.ReadFile
+import com.ditchoom.file.WriteFile
+import com.ditchoom.io.DescriptorExhaustion
+import com.ditchoom.io.DescriptorLimit
+import com.ditchoom.io.DescriptorTable
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Instant
+
+/** The calls of [FileSystem] and its handles a test can make fail with [FakeFileSystem.failNext]. */
+@ExperimentalIoApi
+enum class FileCall {
+    OpenRead,
+    OpenWrite,
+    OpenAppend,
+    Metadata,
+    CreateDirectories,
+    Delete,
+    Move,
+    List,
+    Size,
+    Read,
+    Write,
+    Append,
+    Truncate,
+    Sync,
+}
+
+/** One [Durability] sync a handle was asked for, in the order they came. */
+@ExperimentalIoApi
+class FakeSync(
+    val path: FilePath,
+    val durability: Durability,
+) {
+    override fun toString(): String = "FakeSync($path, $durability)"
+}
+
+/**
+ * A [FileSystem] in memory, with no disk and no thread, that follows the contract (the same [com.ditchoom.file.FileFailure]
+ * for the same mistake, a write past the end zero-filling its gap, a rename replacing its target) and that a test makes
+ * fail on purpose:
+ *
+ * - [capacity]: the volume holds that many bytes in all; a write that does not fit stores the bytes that do, and answers
+ *   [FileFailure.NoSpace] with how many (ENOSPC at byte N).
+ * - [descriptorLimit]: at most that many handles open at once; one more is [FileFailure.OutOfDescriptors] (EMFILE).
+ * - [shortReads]: a read returns at most that many bytes, however much room it has.
+ * - [slow]: every call waits that long first, on the scheduler the test runs on (virtual under `runTest`).
+ * - [failNext]: the next calls of one kind fail with any failure.
+ * - [readOnly]: every change is [FileFailure.ReadOnlyVolume].
+ *
+ * Every path is absolute whether or not it starts with `/`, and `.` and `..` segments are resolved in the path itself. The
+ * handles and calls are safe from many coroutines: each call is one step.
+ */
+@ExperimentalIoApi
+class FakeFileSystem(
+    private val now: () -> Instant = { Clock.System.now() },
+) : FileSystem {
+    private sealed class Node(
+        var modified: Instant,
+    ) {
+        class Dir(
+            modified: Instant,
+        ) : Node(modified) {
+            val children = HashMap<String, Node>()
+        }
+
+        class Data(
+            modified: Instant,
+        ) : Node(modified) {
+            var bytes: PlatformBuffer = BufferFactory.Default.allocate(MINIMUM.bytes)
+            var size: Int = 0
+        }
+    }
+
+    private class Scripted(
+        val call: FileCall,
+        val why: Failure,
+        var times: Int,
+    )
+
+    private val lock = Mutex()
+    private val root = Node.Dir(now())
+    private val scripted = ArrayList<Scripted>()
+    private var opened = 0
+    private var syncLog = ArrayList<FakeSync>()
+
+    /** The most bytes the volume holds across every file. */
+    var capacity: ByteCount = ByteCount.MAX
+
+    /** The most handles open at once. */
+    var descriptorLimit: Int = Int.MAX_VALUE
+
+    /** The most bytes one read returns; at least one. */
+    var shortReads: Int = Int.MAX_VALUE
+        set(value) {
+            require(value >= 1) { "a read returns at least one byte" }
+            field = value
+        }
+
+    /** What every call waits before it runs. */
+    var slow: Duration = Duration.ZERO
+
+    /** Whether the volume refuses every change. */
+    var readOnly: Boolean = false
+
+    /** How many handles are open now. */
+    val openHandles: Int get() = opened
+
+    /** The [Durability] syncs asked for so far, in order. */
+    val syncs: List<FakeSync> get() = syncLog.toList()
+
+    /** The next [times] calls of kind [call] fail with [why]. */
+    fun failNext(
+        call: FileCall,
+        why: FileRejected,
+        times: Int = 1,
+    ) {
+        scripted += Scripted(call, why, times)
+    }
+
+    /** The next [times] calls of kind [call] fail with [why]. */
+    fun failNext(
+        call: FileCall,
+        why: FileUnavailable,
+        times: Int = 1,
+    ) {
+        scripted += Scripted(call, why, times)
+    }
+
+    /** Makes the file at [path] hold [text] (UTF-8), and the directories above it. */
+    fun put(
+        path: String,
+        text: String,
+    ) {
+        val bytes = BufferFactory.Default.allocate((text.length * 3).bytes)
+        bytes.writeString(text)
+        bytes.resetForRead()
+        put(path, bytes)
+    }
+
+    /** Makes the file at [path] hold [content], and the directories above it. */
+    fun put(
+        path: String,
+        content: ReadBuffer,
+    ) {
+        val parts = segments(path)
+        var dir = root
+        for (part in parts.dropLast(1)) dir = dir.children.getOrPut(part) { Node.Dir(now()) } as Node.Dir
+        val file = Node.Data(now())
+        dir.children[parts.last()] = file
+        store(file, 0, content)
+    }
+
+    /** What the file at [path] holds as UTF-8 text, or null when there is no file there. */
+    fun text(path: String): String? {
+        val file = find(segments(path)) as? Node.Data ?: return null
+        val bytes = file.bytes
+        bytes.position(0)
+        bytes.setLimit(file.size)
+        val text = bytes.readString(file.size)
+        bytes.setLimit(bytes.capacity)
+        bytes.position(0)
+        return text
+    }
+
+    /** The paths of every file, in order, as `/a/b`. */
+    fun files(): List<String> {
+        val out = ArrayList<String>()
+
+        fun walk(
+            dir: Node.Dir,
+            prefix: String,
+        ) {
+            for (name in dir.children.keys.sorted()) {
+                when (val child = dir.children.getValue(name)) {
+                    is Node.Dir -> walk(child, "$prefix/$name")
+                    is Node.Data -> out += "$prefix/$name"
+                }
+            }
+        }
+        walk(root, "")
+        return out
+    }
+
+    override suspend fun openRead(path: FilePath): Outcome<ReadFile> =
+        step(FileCall.OpenRead) { open(path, FileCall.OpenRead) { file -> ReadHandle(path, file) } }
+
+    override suspend fun openWrite(
+        path: FilePath,
+        create: Create,
+    ): Outcome<WriteFile> =
+        step(FileCall.OpenWrite) {
+            if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
+            open(path, FileCall.OpenWrite, create) { file -> WriteHandle(path, file) }
+        }
+
+    override suspend fun openAppend(
+        path: FilePath,
+        create: Create,
+    ): Outcome<AppendFile> =
+        step(FileCall.OpenAppend) {
+            if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
+            open(path, FileCall.OpenAppend, create) { file -> Appender(path, file) }
+        }
+
+    override suspend fun metadata(path: FilePath): Outcome<FileMetadata> =
+        step(FileCall.Metadata) {
+            when (val node = find(path.segments)) {
+                null -> Outcome.failed(FileFailure.NotFound(path))
+                is Node.Dir -> Outcome.ok(FileMetadata(ByteCount.ZERO, FileKind.Directory, node.modified))
+                is Node.Data -> Outcome.ok(FileMetadata(node.size.bytes, FileKind.File, node.modified))
+            }
+        }
+
+    override suspend fun createDirectories(path: FilePath): Outcome<Unit> =
+        step(FileCall.CreateDirectories) {
+            if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
+            var dir: Node.Dir = root
+            for (part in path.segments) {
+                when (val child = dir.children[part]) {
+                    null -> dir = Node.Dir(now()).also { dir.children[part] = it }
+                    is Node.Dir -> dir = child
+                    is Node.Data -> return@step Outcome.failed(FileFailure.WrongKind(path, FileKind.File))
+                }
+            }
+            Outcome.Ok
+        }
+
+    override suspend fun delete(
+        path: FilePath,
+        missing: Missing,
+    ): Outcome<Unit> =
+        step(FileCall.Delete) {
+            if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
+            val parts = path.segments
+            val parent = if (parts.isEmpty()) null else find(parts.dropLast(1)) as? Node.Dir
+            val node = parent?.children?.get(parts.lastOrNull())
+            when {
+                parent == null || node == null -> if (missing == Missing.Ignore) Outcome.Ok else Outcome.failed(FileFailure.NotFound(path))
+                node is Node.Dir && node.children.isNotEmpty() -> Outcome.failed(FileFailure.NotEmpty(path))
+                else -> {
+                    parent.children.remove(parts.last())
+                    Outcome.Ok
+                }
+            }
+        }
+
+    override suspend fun move(
+        from: FilePath,
+        to: FilePath,
+    ): Outcome<Unit> =
+        step(FileCall.Move) {
+            if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
+            val source = from.segments
+            val target = to.segments
+            val sourceParent = if (source.isEmpty()) null else find(source.dropLast(1)) as? Node.Dir
+            val node = sourceParent?.children?.get(source.lastOrNull()) ?: return@step Outcome.failed(FileFailure.NotFound(from))
+            val targetParent =
+                (if (target.isEmpty()) null else find(target.dropLast(1)) as? Node.Dir)
+                    ?: return@step Outcome.failed(FileFailure.NotFound(to))
+            val existing = targetParent.children[target.last()]
+            when {
+                existing is Node.Dir && node !is Node.Dir -> return@step Outcome.failed(FileFailure.WrongKind(to, FileKind.Directory))
+                existing is Node.Data && node is Node.Dir -> return@step Outcome.failed(FileFailure.WrongKind(to, FileKind.File))
+                existing is Node.Dir && existing.children.isNotEmpty() -> return@step Outcome.failed(FileFailure.NotEmpty(to))
+            }
+            sourceParent.children.remove(source.last())
+            targetParent.children[target.last()] = node
+            Outcome.Ok
+        }
+
+    override suspend fun listEach(
+        dir: FilePath,
+        block: (FilePath, FileKind) -> Unit,
+    ): Outcome<Unit> =
+        step(FileCall.List) {
+            val node =
+                when (val found = find(dir.segments)) {
+                    null -> return@step Outcome.failed(FileFailure.NotFound(dir))
+                    is Node.Data -> return@step Outcome.failed(FileFailure.WrongKind(dir, FileKind.File))
+                    is Node.Dir -> found
+                }
+            for (name in node.children.keys.sorted()) {
+                val child = dir.resolve(name).fold({ it }, { return@step Outcome.failed(it) })
+                block(child, if (node.children.getValue(name) is Node.Dir) FileKind.Directory else FileKind.File)
+            }
+            Outcome.Ok
+        }
+
+    // --- the machinery ---
+
+    /** One call: it waits [slow], then runs under the lock unless a scripted failure takes it. */
+    private suspend inline fun <R> step(
+        call: FileCall,
+        crossinline body: () -> Outcome<R>,
+    ): Outcome<R> {
+        if (slow > Duration.ZERO) delay(slow)
+        return lock.withLock {
+            val why = scriptedFailure(call)
+            if (why != null) Outcome.failed(why) else body()
+        }
+    }
+
+    private fun scriptedFailure(call: FileCall): Failure? {
+        val at = scripted.indexOfFirst { it.call == call }
+        if (at < 0) return null
+        val next = scripted[at]
+        if (--next.times <= 0) scripted.removeAt(at)
+        return next.why
+    }
+
+    private fun <H> open(
+        path: FilePath,
+        call: FileCall,
+        create: Create = Create.Existing,
+        make: (Node.Data) -> H,
+    ): Outcome<H> {
+        val parts = path.segments
+        val parent =
+            (if (parts.isEmpty()) null else find(parts.dropLast(1)))
+                ?: return Outcome.failed(FileFailure.NotFound(path))
+        if (parent !is Node.Dir) return Outcome.failed(FileFailure.WrongKind(path, FileKind.File))
+        val existing = parent.children[parts.last()]
+        val file =
+            when {
+                existing is Node.Dir -> return Outcome.failed(FileFailure.WrongKind(path, FileKind.Directory))
+                existing is Node.Data ->
+                    if (create == Create.New) return Outcome.failed(FileFailure.AlreadyExists(path)) else existing
+                create == Create.Existing -> return Outcome.failed(FileFailure.NotFound(path))
+                else -> Node.Data(now()).also { parent.children[parts.last()] = it }
+            }
+        if (opened >= descriptorLimit) {
+            return Outcome.failed(
+                FileFailure.OutOfDescriptors(DescriptorExhaustion(DescriptorTable.Process, DescriptorLimit.Soft(descriptorLimit.toLong()))),
+            )
+        }
+        opened++
+        return Outcome.ok(make(file))
+    }
+
+    private fun find(parts: List<String>): Node? {
+        var node: Node = root
+        for (part in parts) node = (node as? Node.Dir)?.children?.get(part) ?: return null
+        return node
+    }
+
+    private fun used(): Long {
+        var total = 0L
+
+        fun walk(dir: Node.Dir) {
+            for (child in dir.children.values) if (child is Node.Dir) walk(child) else total += (child as Node.Data).size
+        }
+        walk(root)
+        return total
+    }
+
+    /** Stores all of [from] at [at]; the bytes that fit under [capacity] when it does not all fit, and how many that was. */
+    private fun store(
+        file: Node.Data,
+        at: Long,
+        from: ReadBuffer,
+    ): Outcome<ByteCount> {
+        val want = from.remaining()
+        val grows = maxOf(0L, at + want - file.size)
+        val room = (capacity.inWholeBytes - used()).coerceAtLeast(0L)
+        val fits = if (grows <= room) want else (want - (grows - room)).toInt().coerceAtLeast(0)
+        if (fits > 0) {
+            val end = (at + fits).toInt()
+            ensure(file, end)
+            if (at > file.size) zero(file, file.size, at.toInt())
+            val limit = from.limit()
+            from.setLimit(from.position() + fits)
+            file.bytes.position(at.toInt())
+            file.bytes.write(from)
+            from.setLimit(limit)
+            file.bytes.position(0)
+            if (end > file.size) file.size = end
+            file.modified = now()
+        }
+        return if (fits == want) Outcome.ok(want.bytes) else Outcome.failed(FileFailure.NoSpace(fits.bytes))
+    }
+
+    private fun ensure(
+        file: Node.Data,
+        size: Int,
+    ) {
+        if (size <= file.bytes.capacity) return
+        val bigger = BufferFactory.Default.allocate(maxOf(size, file.bytes.capacity * 2).bytes)
+        bigger.position(0)
+        bigger.fill(0.toByte())
+        bigger.position(0)
+        file.bytes.position(0)
+        file.bytes.setLimit(file.size)
+        bigger.write(file.bytes)
+        file.bytes.setLimit(file.bytes.capacity)
+        bigger.position(0)
+        bigger.setLimit(bigger.capacity)
+        file.bytes = bigger
+    }
+
+    private fun zero(
+        file: Node.Data,
+        from: Int,
+        to: Int,
+    ) {
+        if (to <= from) return
+        ensure(file, to)
+        file.bytes.position(from)
+        file.bytes.setLimit(to)
+        file.bytes.fill(0.toByte())
+        file.bytes.setLimit(file.bytes.capacity)
+        file.bytes.position(0)
+    }
+
+    private open inner class ReadHandle(
+        final override val path: FilePath,
+        protected val file: Node.Data,
+    ) : ReadFile {
+        protected var closed = false
+
+        override suspend fun size(): Outcome<ByteCount> =
+            step(FileCall.Size) { if (closed) Outcome.failed(FileFailure.Closed) else Outcome.ok(file.size.bytes) }
+
+        override suspend fun read(
+            at: FilePosition,
+            into: WriteBuffer,
+        ): Outcome<ReadAt> {
+            require(into.hasRemaining()) { "a read needs room for at least one byte" }
+            return step(FileCall.Read) {
+                when {
+                    closed -> Outcome.failed(FileFailure.Closed)
+                    at.fromStart >= file.size -> Outcome.ok(ReadAt.End)
+                    else -> {
+                        val count = minOf(into.remaining().toLong(), shortReads.toLong(), file.size - at.fromStart).toInt()
+                        file.bytes.position(at.fromStart.toInt())
+                        file.bytes.setLimit(at.fromStart.toInt() + count)
+                        into.write(file.bytes)
+                        file.bytes.setLimit(file.bytes.capacity)
+                        file.bytes.position(0)
+                        Outcome.ok(ReadAt.got(count))
+                    }
+                }
+            }
+        }
+
+        override suspend fun close() {
+            lock.withLock {
+                if (!closed) {
+                    closed = true
+                    opened--
+                }
+            }
+        }
+    }
+
+    private inner class WriteHandle(
+        path: FilePath,
+        file: Node.Data,
+    ) : ReadHandle(path, file),
+        WriteFile {
+        override suspend fun write(
+            at: FilePosition,
+            from: ReadBuffer,
+        ): Outcome<ByteCount> =
+            step(FileCall.Write) {
+                when {
+                    closed -> Outcome.failed(FileFailure.Closed)
+                    readOnly -> Outcome.failed(FileFailure.ReadOnlyVolume)
+                    else -> store(file, at.fromStart, from)
+                }
+            }
+
+        override suspend fun truncate(to: ByteCount): Outcome<Unit> =
+            step(FileCall.Truncate) {
+                when {
+                    closed -> Outcome.failed(FileFailure.Closed)
+                    readOnly -> Outcome.failed(FileFailure.ReadOnlyVolume)
+                    else -> {
+                        val size = to.toIntOrThrow()
+                        if (size > file.size) zero(file, file.size, size)
+                        file.size = size
+                        file.modified = now()
+                        Outcome.Ok
+                    }
+                }
+            }
+
+        override suspend fun sync(durability: Durability): Outcome<Unit> =
+            step(FileCall.Sync) {
+                if (closed) {
+                    Outcome.failed(FileFailure.Closed)
+                } else {
+                    if (durability != Durability.None) syncLog.add(FakeSync(path, durability))
+                    Outcome.Ok
+                }
+            }
+    }
+
+    private inner class Appender(
+        override val path: FilePath,
+        private val file: Node.Data,
+    ) : AppendFile {
+        private var closed = false
+
+        override suspend fun append(
+            from: ReadBuffer,
+            durability: Durability,
+        ): Outcome<FilePosition> =
+            step(FileCall.Append) {
+                when {
+                    closed -> Outcome.failed(FileFailure.Closed)
+                    readOnly -> Outcome.failed(FileFailure.ReadOnlyVolume)
+                    else -> {
+                        val landed = FilePosition.endOf(file.size.bytes)
+                        store(file, file.size.toLong(), from).fold(
+                            {
+                                if (durability != Durability.None) syncLog.add(FakeSync(path, durability))
+                                Outcome.ok(landed)
+                            },
+                            { Outcome.failed(it) },
+                        )
+                    }
+                }
+            }
+
+        override suspend fun sync(durability: Durability): Outcome<Unit> =
+            step(FileCall.Sync) {
+                if (closed) {
+                    Outcome.failed(FileFailure.Closed)
+                } else {
+                    if (durability != Durability.None) syncLog.add(FakeSync(path, durability))
+                    Outcome.Ok
+                }
+            }
+
+        override suspend fun close() {
+            lock.withLock {
+                if (!closed) {
+                    closed = true
+                    opened--
+                }
+            }
+        }
+    }
+
+    private companion object {
+        val MINIMUM = 64
+
+        /** [path]'s segments, with `.` and `..` resolved in the text. */
+        fun segments(path: String): List<String> {
+            val out = ArrayList<String>()
+            for (part in path.split('/')) {
+                when (part) {
+                    "", "." -> Unit
+                    ".." -> if (out.isNotEmpty()) out.removeAt(out.size - 1)
+                    else -> out += part
+                }
+            }
+            return out
+        }
+    }
+}
