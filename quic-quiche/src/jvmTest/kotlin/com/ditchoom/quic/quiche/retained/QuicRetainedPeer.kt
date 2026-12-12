@@ -1,0 +1,118 @@
+package com.ditchoom.quic.quiche.retained
+
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.Deadline
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.fold
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.connectQuic
+import com.ditchoom.quic.quiche.echoConnection
+import com.ditchoom.quic.quiche.serveQuic
+import com.ditchoom.quic.read
+import com.ditchoom.transport.ApplicationProtocol
+import kotlinx.coroutines.runBlocking
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/** The QUIC clients of a server-side retained-memory case, in a JVM of its own: `<port>` as the argument, then a connection count per stdin line; prints `DONE <total>`. Dies with its parent. */
+internal object QuicRetainedPeer {
+    private val held = ArrayList<QuicConnection>()
+
+    @JvmStatic
+    fun main(args: Array<String>) {
+        if (args[0] == "serve") return serve(args[1], args[2])
+        val port = args[0].toInt()
+        val echoed = args.getOrNull(1) != "no-stream"
+        val stdin = BufferedReader(InputStreamReader(System.`in`))
+        Thread {
+            while (true) {
+                val line = stdin.readLine() ?: break
+                try {
+                    runBlocking { dial(port, line.trim().toInt(), echoed) }
+                    println("DONE ${held.size}")
+                } catch (e: Throwable) {
+                    println("FAIL $e")
+                }
+                System.out.flush()
+            }
+            Runtime.getRuntime().halt(0)
+        }.also { it.isDaemon = true }.start()
+        println("READY")
+        System.out.flush()
+        Thread.sleep(Long.MAX_VALUE)
+    }
+
+    /** An echo server whose connections idle for 30 minutes, not the 30 s of QuicEchoTestServer: the client side's thousands of connections take longer than that to open. Prints `READY port=<p>`. */
+    private fun serve(
+        certificate: String,
+        key: String,
+    ) {
+        Thread {
+            while (System.`in`.read() >= 0) Unit
+            Runtime.getRuntime().halt(0)
+        }.also { it.isDaemon = true }.start()
+        val options =
+            QuicOptions(
+                applicationProtocols = listOf(ApplicationProtocol("test")),
+                peerVerification = PeerVerification.Skipped,
+                idleTimeout = IdleTimeout.After(30.minutes),
+            )
+        runBlocking {
+            serveQuic(QuicTlsConfig(certChainPath = certificate, privKeyPath = key), options, port = 0, host = "127.0.0.1") { listener ->
+                println("READY port=${listener.port}")
+                System.out.flush()
+                listener.serve { echoConnection(this) }
+            }
+        }
+    }
+
+    private suspend fun dial(
+        port: Int,
+        count: Int,
+        echoed: Boolean,
+    ) {
+        repeat(count) { held += connectEchoed(port, echoed) }
+    }
+}
+
+internal val retainedClientOptions =
+    QuicOptions(
+        applicationProtocols = listOf(ApplicationProtocol("test")),
+        peerVerification = PeerVerification.Skipped,
+        idleTimeout = IdleTimeout.After(30.minutes),
+    )
+
+/** Connects to a server on loopback [port], sends one byte on a stream, reads it back and finishes the stream: the connection is then idle. */
+internal suspend fun connectEchoed(
+    port: Int,
+    echoed: Boolean = true,
+): QuicConnection {
+    val connection = connectQuic("127.0.0.1", port, retainedClientOptions, timeout = 60.seconds).getOrElse { error("no connection: $it") }
+    if (!echoed) return connection
+    val (send, receive) = connection.openStream().getOrElse { error("no stream: $it") }
+    val one = connection.bufferFactory.allocate(1.bytes)
+    try {
+        one.writeByte(7)
+        one.position(0)
+        one.setLimit(1)
+        send.seam.write(one, SendEnd.Finish, Deadline.Within(30.seconds))
+    } finally {
+        one.freeIfNeeded()
+    }
+    var got = 0
+    val policy = Deadline.Within(30.seconds)
+    while (got < 1) {
+        if (receive.seam.read(policy) { got += it.remaining() }.fold({ false }, { true })) break
+    }
+    check(got == 1) { "no echo" }
+    while (receive.seam.read(policy) { }.fold({ true }, { false })) Unit
+    return connection
+}

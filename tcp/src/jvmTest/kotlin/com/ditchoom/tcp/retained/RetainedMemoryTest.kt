@@ -1,0 +1,313 @@
+package com.ditchoom.tcp.retained
+
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.bind
+import com.ditchoom.tcp.connect
+import com.ditchoom.testkit.evidence.PerfEvidence
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.readString
+import com.ditchoom.transport.writeString
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What the library RETAINS for a connection that has connected, echoed one byte and gone idle: the live heap and direct
+ * memory (read after a collection) as a slope between [FEW] and [MANY] idle connections, so what the process holds before
+ * the first connection (loops, pools, class loading) is no part of it. The other end is a JVM of its own
+ * ([RetainedPeer]), so only the measured side's connections are in this process. Run by `:tcp:retainedMemoryTest`, kept out
+ * of `jvmTest`: it opens thousands of descriptors and settles the heap between counts.
+ *
+ * Every number is printed (and recorded as PerfEvidence); the gates are the measured value plus a stated margin, and are
+ * new gates. Measured values and their history are in docs/perf-log.md. `-Dretained.report=<dir>` adds, per case, the
+ * class-histogram diff and the NMT summary; `-Dretained.few` / `-Dretained.many` change the counts (the gates then do not apply).
+ */
+class RetainedMemoryTest {
+    private val few = Integer.getInteger("retained.few", FEW)
+    private val many = Integer.getInteger("retained.many", MANY)
+    private val gated = few == FEW && many == MANY
+
+    private class Case(
+        val name: String,
+        val gateHeapPerConnection: Long,
+        val gateDirectPerConnection: Long,
+    )
+
+    private class Peer(
+        vararg args: String,
+    ) : AutoCloseable {
+        val process: Process =
+            ProcessBuilder(
+                File(System.getProperty("java.home"), "bin/java").path,
+                "-Xmx512m",
+                "-cp",
+                System.getProperty("java.class.path"),
+                "com.ditchoom.tcp.retained.RetainedPeer",
+                *args,
+            ).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        private val out = BufferedReader(InputStreamReader(process.inputStream))
+        private val commands = process.outputStream.bufferedWriter()
+
+        /** The peer's next line; a peer silent for [LINE_TIMEOUT_SECONDS] s fails the test (and dies with it). */
+        fun line(): String =
+            (
+                java.util.concurrent.CompletableFuture
+                    .supplyAsync { out.readLine() }
+                    .get(LINE_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS) ?: fail("the peer ended")
+            ).also { check(!it.startsWith("FAIL")) { "the peer failed: $it" } }
+
+        fun command(text: String) {
+            commands.write(text)
+            commands.newLine()
+            commands.flush()
+        }
+
+        val pid: Long get() = process.pid()
+
+        override fun close() {
+            process.destroyForcibly()
+            process.waitFor()
+        }
+    }
+
+    /** Ten thousand connections leave ten thousand ephemeral ports in TIME_WAIT: the next case waits for them to drain. */
+    @kotlin.test.BeforeTest
+    fun portsAreFree() {
+        System.getProperty("retained.classpathFile")?.let { File(it).writeText(System.getProperty("java.class.path")) }
+        repeat(40) {
+            val waiting =
+                try {
+                    val process = ProcessBuilder("netstat", "-an").redirectErrorStream(true).start()
+                    process.inputStream.bufferedReader().useLines { lines -> lines.count { "TIME_WAIT" in it } }
+                } catch (_: Exception) {
+                    0
+                }
+            if (waiting < 1_500) return
+            Thread.sleep(3_000)
+        }
+    }
+
+    // ---- the cases -------------------------------------------------------------------------------------------------
+
+    @Test
+    fun tcpClientIdle() = clientCase(Case("tcp-client-idle", GATE_TCP_CLIENT_HEAP, GATE_PLAIN_DIRECT), tls = false, parkedRead = false)
+
+    @Test
+    fun tcpClientParkedRead() =
+        clientCase(Case("tcp-client-parked-read", GATE_TCP_CLIENT_PARKED_HEAP, GATE_PLAIN_DIRECT), tls = false, parkedRead = true)
+
+    @Test
+    fun tlsClientIdle() = clientCase(Case("tls-client-idle", GATE_TLS_CLIENT_HEAP, GATE_TLS_IDLE_DIRECT), tls = true, parkedRead = false)
+
+    @Test
+    fun tlsClientParkedRead() =
+        clientCase(Case("tls-client-parked-read", GATE_TLS_CLIENT_PARKED_HEAP, GATE_TLS_PARKED_DIRECT), tls = true, parkedRead = true)
+
+    @Test
+    fun tcpServerAcceptedParkedRead() =
+        serverCase(Case("tcp-server-parked-read", GATE_TCP_SERVER_HEAP, GATE_PLAIN_DIRECT), parkedRead = true)
+
+    @Test
+    fun tcpServerAcceptedNoRead() =
+        serverCase(Case("tcp-server-no-read", GATE_TCP_SERVER_NO_READ_HEAP, GATE_PLAIN_DIRECT), parkedRead = false)
+
+    // ---- the measurement -------------------------------------------------------------------------------------------
+
+    private fun clientCase(
+        case: Case,
+        tls: Boolean,
+        parkedRead: Boolean,
+    ) = runBlocking {
+        Peer("serve", if (tls) "tls" else "plain").use { peer ->
+            val port = peer.line().removePrefix("PORT ").toInt()
+            val config = if (tls) TransportConfig.Default.withTls(TlsConfig.Insecure) else TransportConfig.Default
+            val scope = CoroutineScope(Dispatchers.Default)
+            val held = ArrayList<ClientSocket>()
+            val reads = ArrayList<Job>()
+
+            suspend fun open(count: Int) {
+                repeat(count) {
+                    val socket = ClientSocket.connect("127.0.0.1", port, config).orReturn { fail("no connection: $it") }
+                    socket.writeString("x")
+                    assertEquals("x", socket.readString(deadline = 30.seconds))
+                    held += socket
+                    if (parkedRead) reads += scope.launch { runCatching { socket.readString(deadline = 30.minutes) } }
+                }
+            }
+            try {
+                // The first connections pay for loops, pools and class loading; they are closed before the baseline.
+                val warm = ArrayList<ClientSocket>()
+                repeat(WARM_UP) {
+                    val socket = ClientSocket.connect("127.0.0.1", port, config).orReturn { fail("no connection: $it") }
+                    socket.writeString("x")
+                    socket.readString(deadline = 30.seconds)
+                    warm += socket
+                }
+                warm.forEach { it.close() }
+                measure(case, peer.pid, open = { open(it) })
+            } finally {
+                reads.forEach { it.cancelAndJoin() }
+                held.forEach { runCatching { it.close() } }
+            }
+        }
+    }
+
+    private fun serverCase(
+        case: Case,
+        parkedRead: Boolean,
+    ) = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Default)
+        val server = ServerSocket.bind(0, TransportConfig.Default, "127.0.0.1", 4096).orReturn { fail("not bound: $it") }
+        val serving =
+            scope.launch {
+                server.serve {
+                    writeString(readString(deadline = 30.seconds))
+                    if (parkedRead) runCatching { readString(deadline = 30.minutes) } else kotlinx.coroutines.awaitCancellation()
+                }
+            }
+        Peer("dial", server.port.toString()).use { peer ->
+            check(peer.line() == "READY")
+            try {
+                peer.command("$WARM_UP")
+                check(peer.line() == "DONE $WARM_UP")
+                var dialed = WARM_UP
+                measure(case, peer.pid, open = { count ->
+                    peer.command("$count")
+                    dialed += count
+                    assertEquals("DONE $dialed", peer.line())
+                })
+            } finally {
+                peer.close()
+                serving.cancelAndJoin()
+                server.close()
+            }
+        }
+    }
+
+    /** Opens [few] then [many] idle connections through [open], reads the process after each, and checks the slope against [case]'s gates. */
+    private suspend fun measure(
+        case: Case,
+        peerPid: Long,
+        open: suspend (Int) -> Unit,
+    ) {
+        val report = System.getProperty("retained.report")?.let { File(it).also(File::mkdirs) }
+        // The warm-up's own connections are closing; give the loops and the kernel the time.
+        val base = RetainedMeter.settled()
+        val baseHistogram = if (report != null) RetainedMeter.histogram() else emptyMap()
+        open(few)
+        Thread.sleep(IDLE_MS)
+        val atFew = RetainedMeter.settled()
+        val fewHistogram = if (report != null) RetainedMeter.histogram() else emptyMap()
+        open(many - few)
+        Thread.sleep(IDLE_MS)
+        val atMany = RetainedMeter.settled()
+        val manyHistogram = if (report != null) RetainedMeter.histogram() else emptyMap()
+
+        val span = (many - few).toDouble()
+        val heap = (atMany.heapBytes - atFew.heapBytes) / span
+        val direct = (atMany.directBytes - atFew.directBytes) / span
+        val rss = (atMany.rssKb - atFew.rssKb) * 1024 / span
+        val nativeCommitted =
+            if (atMany.nativeCommittedKb >=
+                0
+            ) {
+                (atMany.nativeCommittedKb - atFew.nativeCommittedKb) * 1024 / span
+            } else {
+                Double.NaN
+            }
+        val descriptors = (atMany.descriptors - atFew.descriptors) / span
+        val kernelTcp = if (atMany.kernelSlabKb >= 0) (atMany.kernelSlabKb - atFew.kernelSlabKb) * 1024 / span else Double.NaN
+        val firstHeap = (atFew.heapBytes - base.heapBytes) / few.toDouble()
+        val summary =
+            "RETAINED ${case.name}: per idle connection, slope $few->$many: heap %.0f B, direct %.0f B, native(NMT) %.0f B, rss %.0f B, " +
+                "fds %.2f, kernel Slab(both ends, host-wide) %.0f B; first $few from baseline: heap %.0f B (descriptors ${base.descriptors} -> ${atFew.descriptors} -> ${atMany.descriptors})"
+        println(summary.format(heap, direct, nativeCommitted, rss, descriptors, kernelTcp, firstHeap))
+        if (report != null) {
+            File(report, "${case.name}.txt").writeText(
+                summary.format(heap, direct, nativeCommitted, rss, descriptors, kernelTcp, firstHeap) +
+                    "\n\nclass histogram, $few -> $many connections:\n" +
+                    RetainedMeter.histogramDiff(fewHistogram, manyHistogram, many - few) +
+                    "\n\nclass histogram, baseline -> $few connections:\n" +
+                    RetainedMeter.histogramDiff(baseHistogram, fewHistogram, few) +
+                    "\n\nNMT summary at $many:\n" +
+                    RetainedMeter.nativeSummary(),
+            )
+        }
+        PerfEvidence.record(
+            RetainedMemoryTest::class.java,
+            case.name,
+            "heap bytes per idle connection",
+            heap,
+            "bytes",
+            case.gateHeapPerConnection.toDouble(),
+        )
+        PerfEvidence.record(
+            RetainedMemoryTest::class.java,
+            case.name,
+            "direct bytes per idle connection",
+            direct,
+            "bytes",
+            case.gateDirectPerConnection.toDouble(),
+        )
+        PerfEvidence.record(RetainedMemoryTest::class.java, case.name, "rss bytes per idle connection", rss, "bytes")
+        PerfEvidence.record(RetainedMemoryTest::class.java, case.name, "descriptors per idle connection", descriptors, "fds")
+
+        if (!gated) return
+        assertTrue(descriptors in 0.99..1.01, "${case.name}: a connection holds $descriptors descriptors, not one")
+        assertTrue(
+            heap <= case.gateHeapPerConnection,
+            "${case.name}: ${"%.0f".format(heap)} heap bytes per idle connection, gate ${case.gateHeapPerConnection}",
+        )
+        assertTrue(
+            direct <= case.gateDirectPerConnection,
+            "${case.name}: ${"%.0f".format(direct)} direct bytes per idle connection, gate ${case.gateDirectPerConnection}",
+        )
+    }
+
+    companion object {
+        /** Runs the named cases outside Gradle (`java -cp <the test classpath> ...RetainedMemoryTest tcpClientIdle ...`), for a host Gradle is not on. */
+        @JvmStatic
+        fun main(names: Array<String>) {
+            for (name in names) {
+                val test = RetainedMemoryTest()
+                test.portsAreFree()
+                RetainedMemoryTest::class.java.getMethod(name).invoke(test)
+            }
+            System.out.flush()
+            Runtime.getRuntime().halt(0)
+        }
+
+        private const val FEW = 1_000
+        private const val MANY = 10_000
+        private const val WARM_UP = 40
+        private const val IDLE_MS = 1_500L
+        private const val LINE_TIMEOUT_SECONDS = 180L
+
+        // Gates, in bytes per idle connection: measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-11, two runs)
+        // plus about 20% (heap) or one 4 KiB page (direct). They are new gates; docs/perf-log.md has the measured values.
+        private const val GATE_TCP_CLIENT_HEAP = 3_500L // measured 2,814 - 2,923
+        private const val GATE_TCP_CLIENT_PARKED_HEAP = 4_600L // measured 3,799 - 3,846
+        private const val GATE_TCP_SERVER_HEAP = 4_600L // measured 3,741 - 3,791
+        private const val GATE_TCP_SERVER_NO_READ_HEAP = 3_700L // measured 3,041 - 3,082
+        private const val GATE_TLS_CLIENT_HEAP = 9_800L // measured 8,057 - 8,214
+        private const val GATE_TLS_CLIENT_PARKED_HEAP = 11_600L // measured 9,520 - 9,663
+        private const val GATE_PLAIN_DIRECT = 1_024L // measured 0: a plain connection holds no read buffer
+        private const val GATE_TLS_IDLE_DIRECT = 69_632L // measured 65,536: TlsRecords' ciphertext buffer
+        private const val GATE_TLS_PARKED_DIRECT = 135_168L // measured 131,072: that, and the pooled chunk a waiting TLS read takes first
+    }
+}

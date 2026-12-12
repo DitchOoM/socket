@@ -659,8 +659,33 @@ afterEvaluate {
     tasks.named<Test>("jvmTest") {
         filter {
             excludeTestsMatching("*Lincheck*")
+            excludeTestsMatching("com.ditchoom.tcp.retained.*")
             isFailOnNoMatchingTests = false
         }
+    }
+}
+
+// What the library retains per idle connection (live heap and direct memory, slope between 1k and 10k connections): its own
+// task, because it opens ten thousand descriptors and settles the heap between counts, which no timing-sensitive lane should
+// share. `-Pretained.report=<dir>` adds the class-histogram diff and the NMT summary per case.
+tasks.register<Test>("retainedMemoryTest") {
+    description = "Measures and gates the heap and direct bytes the TCP and TLS sockets retain per idle connection"
+    group = "verification"
+    dependsOn("compileTestKotlinJvm")
+    maxHeapSize = "2g"
+    jvmArgs("-XX:NativeMemoryTracking=summary")
+    listOf("retained.report", "retained.few", "retained.many", "retained.classpathFile").forEach { key ->
+        providers.gradleProperty(key).orNull?.let { systemProperty(key, it) }
+    }
+    testLogging { showStandardStreams = true }
+}
+
+afterEvaluate {
+    val jvmTestTask = tasks.named<Test>("jvmTest").get()
+    tasks.named<Test>("retainedMemoryTest") {
+        testClassesDirs = jvmTestTask.testClassesDirs
+        classpath = jvmTestTask.classpath
+        filter { includeTestsMatching("com.ditchoom.tcp.retained.*Test") }
     }
 }
 

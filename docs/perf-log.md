@@ -36,6 +36,38 @@ round (the timings here are `TimeSource.Monotonic` around each op).
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-11: what an idle connection retains (data collection; nothing changed, base `273b7fd73`)
+
+**Question:** per connection that has connected, echoed one small message and gone idle, how many bytes does the library hold, and does an idle connection own a read buffer (decides capacity by up to 10x)?
+
+**Method:** `:tcp:retainedMemoryTest` and `:quic-quiche:retainedMemoryTest` (own tasks, out of `jvmTest`). One side in the measured JVM, the other in a JVM of its own, so only the measured side's connections count. Live heap (after collections until it stops shrinking) and the direct-buffer pool are read at 1,000 and at 10,000 idle connections; bytes per connection is the slope between them, so loops, pools and class loading are no part of it (the first 1,000 from baseline agree within 3%). Resident set and descriptors are read the same way. `-Pretained.report=<dir>` adds the class-histogram diff and the NMT summary. Mac Studio (Apple silicon), JDK 25, loopback, two runs. Heap and direct are gated; the resident set is reported only (it moves 20% between runs).
+
+| Case (bytes per idle connection) | heap | direct | resident set | fds |
+|---|---|---|---|---|
+| TCP client, no read pending | 2,790 - 2,923 | 0 | 1 - 3 KB | 1 |
+| TCP client, read parked | 3,748 - 3,846 | 0 | 7 - 15 KB (noisy) | 1 |
+| TCP server (accepted), no read | 3,039 - 3,082 | 0 | 2 - 4 KB | 1 |
+| TCP server (accepted), handler parked in a read | 3,723 - 3,791 | 0 | 1.5 - 3.3 KB | 1 |
+| TLS client, no read pending | 8,057 - 8,214 | 65,536 | ~91 - 107 KB | 1 |
+| TLS client, read parked | 9,517 - 9,663 | 131,072 | ~101 - 179 KB | 1 |
+| QUIC client, handshake only | 102,564 - 103,985 | 10,240 | 170 - 250 KB | 1 |
+| QUIC client, one finished stream | 99,279 - 105,417 | 90,112 | 209 - 233 KB | 1 |
+| QUIC server, handshake only | 35,518 | 6,144 | 25 - 97 KB | 0 |
+| QUIC server, one finished stream | 36,846 | 86,016 | 80 - 113 KB | 0 |
+
+The library has no TLS server (`SeatServerToClientSocket` speaks no TLS), so TLS is measured on the client against a JSSE server. The same TCP/TLS cases on Linux x86-64 (WSL2, JDK 25; ephemeral-port range there allows only ~4,000 loopback connections, so the slope is 500 -> 3,000): heap 2,893 / 3,834 / 2,956 / 3,729 / 8,312 / 9,585 B, direct 0 / 0 / 0 / 0 / 65,536 / 131,072 B, fds 1: the same as macOS. Kernel memory per connection is not in these numbers (it is not in the process): `/proc/meminfo` Slab moved by 0.4 - 1.3 KB a loopback pair on that host, which is below its noise (one TLS case read negative); `/proc/net/sockstat` mem is 0 idle. A real figure needs `/proc/slabinfo` (root), not taken.
+
+**Reading (what dominates, with the lines):**
+- A plain TCP connection owns no read buffer. `SeatClientSocket.kt` (`seatReads`, `sharedSeatReads`): a seat takes a pooled buffer only when the channel has bytes and gives it back at once, so read memory follows connections reading, not connections open (measured: 0 direct). Its 2.8 - 3.8 KB is ~30 small objects: `TcpSeat`, six `TcpSeat$SeatTask`s (144 B), eight `AtomicReference`s (128 B), `SocketChannelImpl` (112 B), `SeatReader`, `ChunkedReads`, `NowWrite`; a parked read adds a `DispatchedContinuation` and a `ChunkedReads$takeWaiting` (~0.9 KB).
+- A TLS connection owns a 64 KiB direct ciphertext buffer for life: `TlsRecords.kt:60` (`ciphertext = allocateBuffer(readRoom())`, `readRoom()` = max(packet size, `ciphertextBytes` 64 KiB), line 301; `readAhead`, line 155, replaces it with another of that size). A TLS read that waits takes another 64 KiB pooled chunk BEFORE it waits (`TlsRecords.kt:185`, `plaintexts.takeRaw(applicationBufferSize)` ahead of `readInto`, which is what `SeatClientSocket`'s plain path avoids): 128 KiB for a connection with a read parked. Heap is 8 - 9.6 KB: `SSLSessionImpl`, the engine's keys and ciphers, `byte[]`/`int[]` (~2 KB of cipher state), three `MutexImpl`s.
+- QUIC client heap is 64 KiB of one `long[]`: `FlightRing(size.records)` with `CLIENT_FLIGHT = FlightSize(records = 2048)` (`ClientSocketOpen.kt:130`, `Flight.kt:62`), plus the 10 KiB `OpTrail(256)` (`Flight.kt:61`); the server's ring is 256 records (`ServerConfig.kt:69`), so ~18 KiB of its 36 KiB is the flight recorder. The remaining ~30 KiB (both sides) is per-connection objects (`Route`, atomics, channels, `DispatchedContinuation`s).
+- QUIC direct: a connection holds 6 - 10 KB with no stream; one finished stream leaves +80 KB direct for the connection's life (`StreamInbox.kt:57`, `LENT_ROOM` 65,536, and `StreamOutbox.kt:48`, `OUTBOX_COPY_CHUNK` 16,384). Streams opened and finished are not given back until the connection closes (measured at 1,000 and 10,000, constant). Not examined: whether many streams on one connection each leave that residue.
+- Resident set is above heap + direct: QUIC client ~100 KB of quiche connection state and a UDP socket of its own (1 fd); the QUIC server is one UDP socket for every connection (0 fds).
+
+**Capacity, 4 cores and 7.7 GB (arithmetic on the numbers above; not run on such a box):** with ~5.5 GB usable by the process and the kernel's own ~3 - 4 KB per TCP socket on top (not measured), plain TCP idle is bounded by descriptors and kernel memory, not by the library: ~3 KB heap a connection is ~1.5 M; say several hundred thousand. TLS client idle at ~75 KB (heap + 64 KiB direct) is ~70,000, and with a read parked at ~140 KB ~38,000; if the ciphertext buffer and the waiting read's chunk were borrowed as the plain path's are, TLS would cost ~9 KB and the same box would hold ~10x more. QUIC server at ~120 KB (heap + direct + resident) with a finished stream is ~45,000, ~75,000 without the stream residue; a QUIC client at ~300 KB is ~18,000.
+
+**Gates (new):** `RetainedMemoryTest` (tcp) and `QuicRetainedMemoryTest` per case, at the measured value + ~20% heap, + 4 KiB direct, plus exactly one descriptor a connection (client side; none for the QUIC server). Not measured: Android, Kotlin/Native (macOS, Linux) and Apple Network.framework (the process footprint there needs `footprint`/task_info and a native counter harness; the JVM harness does not run on them), the kernel cost, 50,000 connections (macOS's 16 K ephemeral ports), TLS 1.2, connections with many streams or with data in flight.
+
 ## 2026-12-11: a sender's finish wait parks as its own OutboxSender.Waiting, its deadline armed on the loop (no withTimeoutOrNull)
 
 Perf: QUIC public stream-per-request, caller bytes per stream (JVM, JDK 25, exact thread allocation counters): echo with suspend reads
