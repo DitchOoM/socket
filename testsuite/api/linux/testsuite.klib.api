@@ -498,6 +498,8 @@ final class com.ditchoom.testsuite.harness/UdpToxiPorts { // com.ditchoom.testsu
 final class com.ditchoom.testsuite.quic/TrackingBufferFactory : com.ditchoom.buffer/BufferFactory { // com.ditchoom.testsuite.quic/TrackingBufferFactory|null[0]
     constructor <init>(com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.testsuite.quic/TrackingBufferFactory.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
 
+    final val allocatesNativeMemory // com.ditchoom.testsuite.quic/TrackingBufferFactory.allocatesNativeMemory|{}allocatesNativeMemory[0]
+        final fun <get-allocatesNativeMemory>(): kotlin/Boolean // com.ditchoom.testsuite.quic/TrackingBufferFactory.allocatesNativeMemory.<get-allocatesNativeMemory>|<get-allocatesNativeMemory>(){}[0]
     final val liveCount // com.ditchoom.testsuite.quic/TrackingBufferFactory.liveCount|{}liveCount[0]
         final fun <get-liveCount>(): kotlin/Int // com.ditchoom.testsuite.quic/TrackingBufferFactory.liveCount.<get-liveCount>|<get-liveCount>(){}[0]
 
