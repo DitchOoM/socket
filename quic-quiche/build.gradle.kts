@@ -9515,6 +9515,8 @@ val stageCoreAndroidTests =
         }
         // The suites every platform runs, with the JVM's platform calls, which Android's are.
         from("src/coreTest/kotlin/com/ditchoom/quic/quiche/core") { into("com/ditchoom/quic/quiche/core") }
+        // The replay client and server the virtual pair is built on, and the conditions they are given.
+        from("src/coreTest/kotlin/com/ditchoom/quic/quiche/replay") { into("com/ditchoom/quic/quiche/replay") }
         from(scopedIoModel)
         from("src/jvmTest/kotlin/com/ditchoom/quic/quiche/core") {
             include("testing/CorePlatform.jvm.kt")
