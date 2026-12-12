@@ -3,10 +3,14 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.tcp.JvmServerTls
+import com.ditchoom.tcp.JvmTlsHandler
+import com.ditchoom.tcp.TlsSide
 import com.ditchoom.tcp.internal.nio.util.openSocketChannel
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ClientToServerSocket
+import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.connectRace
@@ -14,6 +18,7 @@ import kotlinx.coroutines.withTimeout
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.channels.SocketChannel
+import kotlin.time.Duration
 
 /** The client side, connected through a seat on the next shared loop. */
 internal class SeatClientToServerSocket(
@@ -65,13 +70,37 @@ internal class SeatClientToServerSocket(
     }
 }
 
-/** The server side of an accepted connection, seated on the next shared loop. It speaks no TLS, whatever [config] says. */
+/**
+ * The server side of an accepted connection, seated on the next shared loop. Plaintext unless [config] has
+ * [TransportConfig.serverTls]; then it carries no application bytes until [acceptTls] completed the handshake.
+ */
 internal class SeatServerToClientSocket(
     channel: SocketChannel,
     config: TransportConfig,
 ) : SeatClientSocket(config) {
     init {
         channel.configureBlocking(false)
-        seated(TcpSeat(channel, TcpSeat.loops.next(), plainChunks()))
+        seated(TcpSeat(channel, TcpSeat.loops.next(), if (config.serverTls == null) plainChunks() else tlsChunks()))
+    }
+
+    /** Completes the server end of the handshake over [tls]; on a failure the caller closes this socket. */
+    suspend fun acceptTls(
+        tls: JvmServerTls,
+        timeout: Duration,
+    ) {
+        val handler =
+            JvmTlsHandler(
+                config = TlsConfig.Default.withApplicationProtocols(tls.config.applicationProtocols),
+                hostname = null,
+                port = 0,
+                rawRead = { buf, t -> this.read(buf, t) },
+                rawWrite = { buf, t -> this.rawSocketWrite(buf, t) },
+                bufferFactory = config.bufferFactory,
+                plaintexts = tlsPlaintexts(),
+                ciphertextBytes = readChunk,
+                side = TlsSide.Server(tls),
+            )
+        handler.handshake(timeout)
+        tlsHandler = handler
     }
 }

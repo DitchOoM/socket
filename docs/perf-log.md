@@ -998,3 +998,31 @@ Linux latency (WSL2, io_uring, 150 us a round trip): tcpRoundTrip64 p50 155.7 / 
 | JMH QuicLongLivedStreamRoundTrip 64 B p50 us | 43.33 43.14 44.74 43.33 43.52 | 43.58 43.65 48.32 43.58 43.20 | 43.33 / 43.58 (+0.6%, inside the spread) |
 
 **Reading:** inside the spread on every row, as designed (the third JMH round is a slow host round on both sides). Rejected: an `aborted` flag read by the read and write paths (a branch for a rare call), so the already-closed state each path checks is the only thing `abort()` flips.
+
+## 2026-12-12: TCP server TLS (JVM/Android) against the client side and a JSSE server (base `a5d4bbe65`)
+
+**Question:** what does terminating TLS on a `ServerSocket` cost next to the TLS client, and does the server hold more per idle connection than the client?
+
+**What changed:** `TransportConfig.withServerTls` makes `SelectorServerSocket` hand over connections handshaken in server mode over the same `JvmTlsHandler` / `TlsRecords` / seat as a client. Nothing on the plaintext path; the client's TLS path gained one `side` parameter on `JvmTlsHandler`.
+
+**Method:** `ServerTlsPerfTest` (`SOCKET_SERVER_TLS_PERF=1 ./gradlew :tcp:jvmTest --tests '*ServerTlsPerfTest'`), JDK 25 on the Mac Studio, one process, loopback, TLS 1.3, one run, the machine shared with other agents' work: spread unknown, so these are indications. A 2x2: this library's server or a blocking JSSE `SSLServerSocket` (thread per connection) as the echo, against this library's client or a blocking JSSE `SSLSocket`. Allocation is the sum of `getThreadAllocatedBytes` over every thread in the process (both ends and the handler), per 64 B echo.
+
+| cell (server / client) | 64 B echo p50 / p99 us | alloc per echo (whole process) | handshakes/s sequential / 8 parallel | 128 MiB bulk echo |
+|---|---|---|---|---|
+| ours / ours | 137.3 / 306.0 | 11,932 B | 400 / 2,301 | 343 MiB/s |
+| ours / JSSE | 75.9 / 158.2 | 8,651 B | 839 / 4,365 | 273 MiB/s |
+| JSSE / ours | 49.0 / 118.0 | 5,559 B | 810 / 2,951 | 503 MiB/s |
+| JSSE / JSSE | 81.1 / 193.7 | 5,413 B | 784 / 3,702 | 512 MiB/s |
+
+**Reading:** with a JSSE client our server answers as fast as a JSSE server (76 vs 81 us p50, 839 vs 784 handshakes/s). Against our own client it does not: 137 us against 49 us, 400 against 810 handshakes/s, so the pair costs more than either end: the likely cause is both ends sharing the process's owned loops and `Dispatchers.IO`, not yet isolated. Bulk echo is 273 to 343 MiB/s against JSSE's 503 to 512; the test's handler copies each chunk (`readCopyOrNull`) before writing it back, which a scoped echo would not. The allocation per echo includes that handler, the client and the engines' own; ours is 3 to 6 KB above the blocking JSSE pair. The TLS read and write path itself is the client's (`TlsRecords`, gated by `TlsRecordsAllocationTest`), unchanged. Perf work is paused, so none of this was chased.
+
+**Retained per idle connection** (`:tcp:retainedMemoryTest`, 1,000 to 10,000 connections, the same method as the client rows):
+
+| case | heap B | direct B |
+|---|---|---|
+| tls-server-no-read | 8,895 | 65,536 |
+| tls-client-idle | 8,077 | 65,536 |
+| tcp-server-no-read | 2,995 | 0 |
+| tls-server-parked-read | 9,928 | 131,072 |
+
+The server holds what the client holds (the 64 KiB ciphertext buffer, and the 128 KiB with a read parked), plus about 0.8 KB of heap for the server engine's session state.

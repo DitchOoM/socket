@@ -60,18 +60,18 @@ internal class ChainReportingTrustManager(
         chain: Array<out X509Certificate>?,
         authType: String?,
         socket: Socket?,
-    ) = delegate.checkClientTrusted(chain, authType, socket)
+    ) = reporting(chain) { delegate.checkClientTrusted(chain, authType, socket) }
 
     override fun checkClientTrusted(
         chain: Array<out X509Certificate>?,
         authType: String?,
         engine: SSLEngine?,
-    ) = delegate.checkClientTrusted(chain, authType, engine)
+    ) = reporting(chain) { delegate.checkClientTrusted(chain, authType, engine) }
 
     override fun checkClientTrusted(
         chain: Array<out X509Certificate>?,
         authType: String?,
-    ) = delegate.checkClientTrusted(chain, authType)
+    ) = reporting(chain) { delegate.checkClientTrusted(chain, authType) }
 
     override fun getAcceptedIssuers(): Array<X509Certificate> = delegate.acceptedIssuers
 }

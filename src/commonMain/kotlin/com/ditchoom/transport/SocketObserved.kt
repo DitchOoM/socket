@@ -108,6 +108,24 @@ data class Accepted
     }
 
 /**
+ * A TLS server closed the connection from the peer's [remotePort] because its handshake failed, as [failure] says
+ * ([SSLHandshakeFailedException], [NoApplicationProtocolException], [ClientCertificateRejectedException], …). The listener
+ * goes on accepting.
+ */
+@ConsistentCopyVisibility
+data class HandshakeRefused
+    @InternalSocketApi
+    constructor(
+        val remotePort: Int,
+        val failure: SSLSocketException,
+        override val at: Where,
+    ) : SocketObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun toString(): String = "$level $at HandshakeRefused(remotePort=$remotePort, $failure)"
+    }
+
+/**
  * The connection ended with [end], the one every waiter on it got, after [lifetime] and [totals]. Its level is the
  * end's: a finish or a close is [Level.Info], a lost link or a reset [Level.Warning], a throw or a broken protocol
  * [Level.Problem]. A server handler that threw ends its connection with [End.Threw].

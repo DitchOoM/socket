@@ -366,6 +366,25 @@ class ServerCertificateRejectedException(
     override val reason: ConnectionFailureReason get() = ConnectionFailureReason.TlsBadCertificate
 }
 
+/** A TLS server could not use its configured identity ([fault]); thrown from the bind, which is then not bound. */
+class ServerIdentityException(
+    val fault: ServerIdentityFault,
+    cause: Throwable? = null,
+) : SSLSocketException("TLS server identity unusable: ${fault.description}", cause) {
+    override val reason: ConnectionFailureReason get() = ConnectionFailureReason.TlsIdentityUnusable(fault)
+}
+
+/**
+ * A server refused the certificate chain a client presented, for [rejection] ([ServerCertificateRejection.NoPeerCertificate]
+ * when [ClientAuth.Required] found none): the connection is closed and the server goes on accepting.
+ */
+class ClientCertificateRejectedException(
+    val rejection: ServerCertificateRejection,
+    cause: Throwable? = null,
+) : SSLSocketException(rejection.description, cause) {
+    override val reason: ConnectionFailureReason get() = ConnectionFailureReason.TlsBadCertificate
+}
+
 /** Why [ServerCertificateRejectedException] was thrown. */
 sealed interface ServerCertificateRejection {
     val description: String

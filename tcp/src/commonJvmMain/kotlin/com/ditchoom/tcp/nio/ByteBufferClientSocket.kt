@@ -53,7 +53,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      * Where TLS puts what it opens for a scoped read: with the default factory the process's shared read pool, so a
      * connection holds no plaintext between reads; else this connection's own.
      */
-    private fun tlsPlaintexts(): ReadBufferSource =
+    protected fun tlsPlaintexts(): ReadBufferSource =
         if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
 
     /** Read buffers this connection's own pool allocated: what it keeps once its reads are done. */

@@ -86,6 +86,13 @@ sealed interface ConnectionFailureReason {
         override val description get() = "Server accepts none of the offered application protocols"
     }
 
+    /** A TLS server could not use the identity it was configured with, as [fault] says; it was not bound. */
+    data class TlsIdentityUnusable(
+        val fault: ServerIdentityFault,
+    ) : ConnectionFailureReason {
+        override val description get() = "TLS server identity unusable: ${fault.description}"
+    }
+
     /** The platform could not allocate memory to establish the connection (ENOMEM / equivalent). */
     data object OutOfMemory : ConnectionFailureReason {
         override val description get() = "Out of memory establishing connection"
@@ -149,4 +156,27 @@ enum class NetworkAccess(
  */
 interface ConnectionFailure {
     val reason: ConnectionFailureReason
+}
+
+/** Why a [ServerIdentity] cannot be served. */
+enum class ServerIdentityFault(
+    val description: String,
+) {
+    /** The PEM or PKCS#12 bytes could not be read. */
+    Unreadable("the certificate or key could not be read"),
+
+    /** The identity holds no certificate or no private key. */
+    Incomplete("no certificate or no private key"),
+
+    /** The PKCS#12 store did not open with the password given. */
+    WrongPassword("the PKCS#12 password is wrong"),
+
+    /** The private key's algorithm is not one this platform supports. */
+    UnsupportedKeyAlgorithm("the private key's algorithm is not supported here"),
+
+    /** The private key does not belong to the leaf certificate. */
+    KeyDoesNotMatch("the private key does not match the leaf certificate"),
+
+    /** The platform cannot serve TLS from a TCP server. */
+    ServerTlsUnsupported("this platform cannot terminate TLS on a TCP server yet"),
 }

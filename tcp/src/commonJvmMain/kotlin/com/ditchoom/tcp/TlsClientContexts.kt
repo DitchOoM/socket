@@ -121,7 +121,7 @@ private sealed interface TlsTrust {
  * 100,000 draws, and is otherwise pure computation. Android has no "DRBG"; its default (Conscrypt, BoringSSL's
  * RAND_bytes) does no file I/O, so it is used there as is.
  */
-private fun seededRandom(): SecureRandom {
+internal fun seededRandom(): SecureRandom {
     val random =
         try {
             SecureRandom.getInstance("DRBG")

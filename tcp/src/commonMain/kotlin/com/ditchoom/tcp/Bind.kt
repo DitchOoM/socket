@@ -12,6 +12,7 @@ import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.ServerIdentityFault
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
@@ -21,7 +22,8 @@ import kotlinx.coroutines.withContext
 /**
  * Binds a TCP server on [host]:[port] (every address when [host] is null; port 0 takes an ephemeral port, read
  * [BoundServer.port]) and answers it, the caller's to [close][BoundServer.close]; or why nothing is bound, [NotBound].
- * [config] applies to every accepted connection.
+ * [config] applies to every accepted connection; with [TransportConfig.withServerTls] each completes a TLS handshake first, and
+ * a platform that cannot answers [NotBound] with [ConnectionFailureReason.TlsIdentityUnusable].
  *
  * ```
  * val server = ServerSocket.bind(0).orReturn { return it }
@@ -34,6 +36,10 @@ suspend fun ServerSocket.Companion.bind(
     backlog: Int = 0,
 ): Outcome<BoundServer> {
     val server = config.allocateServer()
+    if (config.serverTls != null && server !is TlsTerminatingServer) {
+        withContext(NonCancellable) { server.close() }
+        return Outcome.failed(NotBound(port, ConnectionFailureReason.TlsIdentityUnusable(ServerIdentityFault.ServerTlsUnsupported)))
+    }
     val accepted =
         try {
             server.bind(port, host, backlog)
