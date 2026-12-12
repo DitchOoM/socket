@@ -120,6 +120,12 @@ internal interface OutboxHost {
     /** The pool a queue's memory comes from. */
     val bufferFactory: BufferFactory
 
+    /**
+     * The size of a stream's first copy chunk. Not a field of the outbox: one more costs the stream 4 bytes. A test that places
+     * values at every offset of a whole chunk answers [OUTBOX_COPY_CHUNK].
+     */
+    val firstCopyChunk: Int get() = OUTBOX_FIRST_COPY_CHUNK
+
     /** How the connection stands: open, or ended and how. */
     fun end(): EdgeEnd
 

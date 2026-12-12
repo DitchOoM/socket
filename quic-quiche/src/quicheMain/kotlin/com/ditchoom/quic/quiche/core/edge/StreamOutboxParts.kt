@@ -171,8 +171,8 @@ internal fun nativeOrFreed(chunk: PlatformBuffer) =
         },
     )
 
-/** The copy chunk after [queued] chunks: [OUTBOX_FIRST_COPY_CHUNK] for the first, twice the one before it for each after, up to [OUTBOX_COPY_CHUNK]. */
-internal fun copyChunkAfter(queued: Long): Int = minOf(copyChunkFirst shl minOf(queued, 8L).toInt(), OUTBOX_COPY_CHUNK)
-
-/** The first copy chunk's size; a test that places values at every offset of a whole chunk raises it to [OUTBOX_COPY_CHUNK]. */
-internal var copyChunkFirst: Int = OUTBOX_FIRST_COPY_CHUNK
+/** The copy chunk after [queued] chunks: [first] for the first, twice the one before it for each after, up to [OUTBOX_COPY_CHUNK]. */
+internal fun copyChunkAfter(
+    first: Int,
+    queued: Long,
+): Int = minOf(first shl minOf(queued, 8L).toInt(), OUTBOX_COPY_CHUNK)

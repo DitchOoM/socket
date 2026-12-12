@@ -178,14 +178,11 @@ abstract class StreamOutboxEncodeContract {
      * network pool, so the offsets the tests place values at are the ones they mean.
      */
     internal fun withOutbox(body: (StreamOutbox) -> Unit) {
-        val first = copyChunkFirst
-        copyChunkFirst = OUTBOX_COPY_CHUNK
-        val outbox = StreamOutbox(TestOutboxHost(BufferFactory.deterministic()), QuicStreamId(0), SenderGate())
+        val outbox = StreamOutbox(TestOutboxHost(BufferFactory.deterministic(), OUTBOX_COPY_CHUNK), QuicStreamId(0), SenderGate())
         try {
             body(outbox)
         } finally {
             outbox.letGo()
-            copyChunkFirst = first
         }
     }
 

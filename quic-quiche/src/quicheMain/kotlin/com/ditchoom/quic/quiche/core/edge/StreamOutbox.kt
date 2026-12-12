@@ -48,7 +48,7 @@ internal class StreamOutbox(
      * The size of the chunk after the [tailSlots] queued so far, for [size] bytes or more: small for a stream's first,
      * doubling to [OUTBOX_COPY_CHUNK]. It follows the count of chunks queued, so the stream carries no field for it.
      */
-    private fun nextCopyChunk(size: Int): Int = maxOf(size, copyChunkAfter(slotsQueued()))
+    private fun nextCopyChunk(size: Int): Int = maxOf(size, copyChunkAfter(host.firstCopyChunk, slotsQueued()))
 
     override fun fresh(size: Int): PlatformBuffer =
         host.bufferFactory.allocate(nextCopyChunk(size).bytes).also {

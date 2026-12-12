@@ -22,21 +22,26 @@ internal sealed interface Idle {
  * finished its streams holds none, so a server's or a phone's idle connections cost nothing for reads. A read that ended
  * without handing its buffer to its caller (the stream finished or was reset) leaves it here ([IdleRead.keep]); the next
  * stream to start, on any connection, takes it ([IdleRead.take]) and so allocates nothing, where handing it back to a
- * pooled factory would allocate a node. At most [SLOTS] are kept: a buffer left when all are taken is freed, so the
- * resting cost is [SLOTS] times the idle read size, whatever the number of connections or streams that came before.
+ * pooled factory would allocate a node. At most [IdleReadBank.SLOTS] are kept: a buffer left when all are taken is freed, so the
+ * resting cost is [IdleReadBank.SLOTS] times the idle read size, whatever the number of connections or streams that came before.
  */
-private object IdleReadBank {
-    const val SLOTS = 4
-    private val slots = AtomicArray(Array<Idle>(SLOTS) { Idle.Empty })
+internal class IdleReadBank(
+    private val slotCount: Int = SLOTS,
+    private val cells: IdleCells = AtomicIdleCells(slotCount),
+) {
+    init {
+        require(slotCount > 0 && slotCount and (slotCount - 1) == 0) { "the slot count is a power of two: $slotCount" }
+    }
+
     private val turn = AtomicInt(0)
 
     /** The first kept answer this thread takes out of a slot, scanning from a rotating start so threads do not meet. */
     fun claim(capacity: Int): ReadAnswer.Data? {
         val first = turn.fetchAndAdd(1)
-        for (i in 0 until SLOTS) {
-            val at = (first + i) and (SLOTS - 1)
-            val kept = slots.loadAt(at)
-            if (kept is ReadAnswer.Data && slots.compareAndSetAt(at, kept, Idle.Empty)) {
+        for (i in 0 until slotCount) {
+            val at = (first + i) and (slotCount - 1)
+            val kept = cells.load(at)
+            if (kept is ReadAnswer.Data && cells.compareAndSet(at, kept, Idle.Empty)) {
                 if (kept.buffer.capacity >= capacity) return kept
                 kept.buffer.freeNativeMemory()
             }
@@ -47,11 +52,61 @@ private object IdleReadBank {
     /** Parks [unused] in a free slot; false when every slot is taken. */
     fun park(unused: ReadAnswer.Data): Boolean {
         val first = turn.fetchAndAdd(1)
-        for (i in 0 until SLOTS) {
-            if (slots.compareAndSetAt((first + i) and (SLOTS - 1), Idle.Empty, unused)) return true
+        for (i in 0 until slotCount) {
+            if (cells.compareAndSet((first + i) and (slotCount - 1), Idle.Empty, unused)) return true
         }
         return false
     }
+
+    /** Frees every buffer kept, for a process or test that wants its direct memory back; later reads allocate again. */
+    fun drain() {
+        for (at in 0 until slotCount) {
+            val kept = cells.exchange(at, Idle.Empty)
+            if (kept is ReadAnswer.Data) kept.buffer.freeNativeMemory()
+        }
+    }
+
+    companion object {
+        const val SLOTS = 4
+
+        /** The one bank of the process. */
+        val process = IdleReadBank()
+    }
+}
+
+/** The bank's slots: each holds [Idle.Empty] or a kept answer. A seam so a test can pause a thread between a load and its swap. */
+internal interface IdleCells {
+    fun load(at: Int): Idle
+
+    fun compareAndSet(
+        at: Int,
+        expected: Idle,
+        new: Idle,
+    ): Boolean
+
+    fun exchange(
+        at: Int,
+        new: Idle,
+    ): Idle
+}
+
+internal class AtomicIdleCells(
+    size: Int,
+) : IdleCells {
+    private val slots = AtomicArray(Array<Idle>(size) { Idle.Empty })
+
+    override fun load(at: Int): Idle = slots.loadAt(at)
+
+    override fun compareAndSet(
+        at: Int,
+        expected: Idle,
+        new: Idle,
+    ) = slots.compareAndSetAt(at, expected, new)
+
+    override fun exchange(
+        at: Int,
+        new: Idle,
+    ): Idle = slots.exchangeAt(at, new)
 }
 
 /**
@@ -72,7 +127,7 @@ internal class IdleRead {
         factory: BufferFactory,
     ): ReadAnswer.Data {
         val into =
-            (if (shared(factory)) IdleReadBank.claim(capacity) else claimOwn(capacity)) ?: ReadAnswer.Data(factory.allocate(capacity.bytes))
+            (if (shared(factory)) IdleReadBank.process.claim(capacity) else claimOwn(capacity)) ?: ReadAnswer.Data(factory.allocate(capacity.bytes))
         // A pooled factory may return a larger buffer than asked for; the read asks for the chunk, not the buffer.
         into.buffer.position(0)
         into.buffer.setLimit(capacity)
@@ -89,7 +144,7 @@ internal class IdleRead {
     ) {
         val kept =
             if (shared) {
-                !closed.load() && IdleReadBank.park(unused)
+                !closed.load() && IdleReadBank.process.park(unused)
             } else {
                 !closed.load() && own.compareAndSet(Idle.Empty, unused)
             }
