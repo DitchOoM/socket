@@ -67,6 +67,9 @@ public final class com/ditchoom/tcp/SuspendingSocketInputStream {
 	public final fun readUnsignedByte-Wa3L5BU (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface class com/ditchoom/tcp/TlsTerminatingServer {
+}
+
 public final class com/ditchoom/tcp/TransportKind : java/lang/Enum {
 	public static final field QUIC Lcom/ditchoom/tcp/TransportKind;
 	public static final field TCP Lcom/ditchoom/tcp/TransportKind;
@@ -99,13 +102,14 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferClientSocket : com/ditchoom
 	public abstract fun read-8Mi8wO0 (Lcom/ditchoom/buffer/BaseJvmBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected abstract fun resetNow ()V
 	protected final fun setSocket (Ljava/nio/channels/NetworkChannel;)V
+	protected final fun tlsPlaintexts ()Lcom/ditchoom/transport/ReadBufferSource;
 	public fun toString ()Ljava/lang/String;
 	public fun write (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeGathered-ZI32KNc (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeGathered-ogkYw7w (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/tcp/nio/SelectorServerSocket : com/ditchoom/transport/ServerSocket {
+public final class com/ditchoom/tcp/nio/SelectorServerSocket : com/ditchoom/tcp/TlsTerminatingServer, com/ditchoom/transport/ServerSocket {
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/transport/TransportConfig;)V
 	public synthetic fun <init> (Lcom/ditchoom/transport/TransportConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

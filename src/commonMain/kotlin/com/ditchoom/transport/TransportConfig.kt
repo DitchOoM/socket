@@ -97,6 +97,10 @@ class TransportConfig private constructor(
         class Tls(
             val config: TlsConfig,
         ) : Security
+
+        class ServerTls(
+            val config: TlsServerConfig,
+        ) : Security
     }
 
     private fun with(
@@ -147,7 +151,10 @@ class TransportConfig private constructor(
     /** This configuration completing a TLS handshake configured by [tls] before a connect answers. */
     fun withTls(tls: TlsConfig): TransportConfig = with(security = Security.Tls(tls))
 
-    /** This configuration without TLS. */
+    /** This configuration making a server complete a TLS handshake configured by [tls] with every connection it accepts. */
+    fun withServerTls(tls: TlsServerConfig): TransportConfig = with(security = Security.ServerTls(tls))
+
+    /** This configuration without TLS, client or server. */
     fun withoutTls(): TransportConfig = with(security = Security.Plain)
 
     fun withIo(io: IoTuning): TransportConfig = with(io = io)
@@ -228,7 +235,12 @@ class TransportConfig private constructor(
             when (val now = security) {
                 Security.Plain -> null
                 is Security.Tls -> now.config
+                is Security.ServerTls -> null
             }
+
+    /** The TLS a server completes with every connection it accepts ([withServerTls]), or null for plaintext. */
+    val serverTls: TlsServerConfig?
+        get() = (security as? Security.ServerTls)?.config
 
     override fun equals(other: Any?): Boolean =
         other is TransportConfig &&
@@ -237,6 +249,7 @@ class TransportConfig private constructor(
             writePolicy == other.writePolicy &&
             connectTimeout == other.connectTimeout &&
             tls == other.tls &&
+            serverTls == other.serverTls &&
             io == other.io &&
             nameResolution == other.nameResolution &&
             connectPacing == other.connectPacing &&
@@ -260,6 +273,7 @@ class TransportConfig private constructor(
         h = 31 * h + writePolicy.hashCode()
         h = 31 * h + connectTimeout.hashCode()
         h = 31 * h + tls.hashCode()
+        h = 31 * h + serverTls.hashCode()
         h = 31 * h + io.hashCode()
         h = 31 * h + nameResolution.hashCode()
         h = 31 * h + connectPacing.hashCode()
@@ -274,7 +288,8 @@ class TransportConfig private constructor(
 
     override fun toString(): String =
         "TransportConfig(readPolicy=$readPolicy, writePolicy=$writePolicy, connectTimeout=$connectTimeout, " +
-            "tls=${tls ?: "none"}, io=$io, nameResolution=$nameResolution, connectPacing=$connectPacing, " +
+            "tls=${tls ?: "none"}, serverTls=${serverTls ?: "none"}, io=$io, nameResolution=$nameResolution, " +
+            "connectPacing=$connectPacing, " +
             "heldBytes=$heldBytes, redialHints=$redialHints, maxFrameBytes=$maxFrameBytes, " +
             "observer=$observer, slowStep=$slowStep, descriptorLimit=$descriptorLimit, reach=${reachKey()})"
 

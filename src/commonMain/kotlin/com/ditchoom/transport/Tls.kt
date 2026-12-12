@@ -23,6 +23,8 @@ sealed interface Tls {
             val alpn: ProtocolNegotiation,
             val version: TlsVersion,
             val resumption: TlsResumption,
+            /** The certificate the peer presented: a client's, on a connection a server accepted with [TlsServerConfig.clientAuth]. */
+            val peerCertificates: PeerCertificates = PeerCertificates.NotReported,
         ) : Tls
 
     /** No TLS: the connection is plaintext. */

@@ -28,6 +28,8 @@ abstract interface com.ditchoom.tcp/BoundServer { // com.ditchoom.tcp/BoundServe
     abstract suspend fun serve(kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/ClientSocket, kotlin/Unit>) // com.ditchoom.tcp/BoundServer.serve|serve(kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.ClientSocket,kotlin.Unit>){}[0]
 }
 
+abstract interface com.ditchoom.tcp/TlsTerminatingServer // com.ditchoom.tcp/TlsTerminatingServer|null[0]
+
 final class <#A: kotlin/Any?> com.ditchoom.tcp/SocketDataRead { // com.ditchoom.tcp/SocketDataRead|null[0]
     constructor <init>(#A, kotlin/Int) // com.ditchoom.tcp/SocketDataRead.<init>|<init>(1:0;kotlin.Int){}[0]
 

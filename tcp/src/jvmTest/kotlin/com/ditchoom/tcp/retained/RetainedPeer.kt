@@ -19,7 +19,7 @@ import kotlin.system.exitProcess
  * process's. Speaks over stdin and stdout, and dies with its parent (stdin closing):
  *
  * - `serve plain` listens and echoes every byte back, prints `PORT <p>`; `serve tls` the same over TLS (one virtual thread each).
- * - `dial <port>` then, per line on stdin, `<count>`: opens [count] more connections to that port, each sending one byte and
+ * - `dial <port> [tls]` then, per line on stdin, `<count>`: opens [count] more connections to that port (TLS with `tls`, trusting any certificate), each sending one byte and
  *   reading it back, and holds them all; prints `DONE <total>` after each line.
  */
 internal object RetainedPeer {
@@ -34,7 +34,7 @@ internal object RetainedPeer {
                 val line = stdin.readLine() ?: break
                 if (args[0] == "dial") {
                     try {
-                        dial(args[1].toInt(), line.trim().toInt())
+                        dial(args[1].toInt(), line.trim().toInt(), tls = args.getOrNull(2) == "tls")
                     } catch (e: Throwable) {
                         println("FAIL $e")
                         System.out.flush()
@@ -118,13 +118,38 @@ internal object RetainedPeer {
         }
     }
 
+    private val trustAll: javax.net.ssl.SSLContext by lazy {
+        javax.net.ssl.SSLContext.getInstance("TLS").apply {
+            init(
+                null,
+                arrayOf<javax.net.ssl.TrustManager>(
+                    object : javax.net.ssl.X509TrustManager {
+                        override fun checkClientTrusted(
+                            chain: Array<out java.security.cert.X509Certificate>?,
+                            authType: String?,
+                        ) = Unit
+
+                        override fun checkServerTrusted(
+                            chain: Array<out java.security.cert.X509Certificate>?,
+                            authType: String?,
+                        ) = Unit
+
+                        override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
+                    },
+                ),
+                null,
+            )
+        }
+    }
+
     private fun dial(
         port: Int,
         total: Int,
+        tls: Boolean,
     ) {
         val loopback = InetAddress.getLoopbackAddress()
         repeat(total) {
-            val socket = Socket(loopback, port)
+            val socket = if (tls) trustAll.socketFactory.createSocket(loopback, port) else Socket(loopback, port)
             socket.getOutputStream().write(1)
             socket.getOutputStream().flush()
             check(socket.getInputStream().read() == 1) { "no echo" }

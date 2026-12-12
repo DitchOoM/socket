@@ -3,10 +3,12 @@ package com.ditchoom.tcp.retained
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.testServerIdentity
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
@@ -126,6 +128,14 @@ class RetainedMemoryTest {
     fun tcpServerAcceptedNoRead() =
         serverCase(Case("tcp-server-no-read", GATE_TCP_SERVER_NO_READ_HEAP, GATE_PLAIN_DIRECT), parkedRead = false)
 
+    @Test
+    fun tlsServerAcceptedNoRead() =
+        serverCase(Case("tls-server-no-read", GATE_TLS_SERVER_NO_READ_HEAP, GATE_TLS_IDLE_DIRECT), parkedRead = false, tls = true)
+
+    @Test
+    fun tlsServerAcceptedParkedRead() =
+        serverCase(Case("tls-server-parked-read", GATE_TLS_SERVER_PARKED_HEAP, GATE_TLS_PARKED_DIRECT), parkedRead = true, tls = true)
+
     // ---- the measurement -------------------------------------------------------------------------------------------
 
     private fun clientCase(
@@ -170,9 +180,11 @@ class RetainedMemoryTest {
     private fun serverCase(
         case: Case,
         parkedRead: Boolean,
+        tls: Boolean = false,
     ) = runBlocking {
         val scope = CoroutineScope(Dispatchers.Default)
-        val server = ServerSocket.bind(0, TransportConfig.Default, "127.0.0.1", 4096).orReturn { fail("not bound: $it") }
+        val config = if (tls) TransportConfig.Default.withServerTls(TlsServerConfig.of(testServerIdentity())) else TransportConfig.Default
+        val server = ServerSocket.bind(0, config, "127.0.0.1", 4096).orReturn { fail("not bound: $it") }
         val serving =
             scope.launch {
                 server.serve {
@@ -180,7 +192,7 @@ class RetainedMemoryTest {
                     if (parkedRead) runCatching { readString(deadline = 30.minutes) } else kotlinx.coroutines.awaitCancellation()
                 }
             }
-        Peer("dial", server.port.toString()).use { peer ->
+        Peer(*(listOf("dial", server.port.toString()) + if (tls) listOf("tls") else emptyList()).toTypedArray()).use { peer ->
             check(peer.line() == "READY")
             try {
                 peer.command("$WARM_UP")
@@ -306,6 +318,8 @@ class RetainedMemoryTest {
         private const val GATE_TCP_SERVER_NO_READ_HEAP = 3_700L // measured 3,041 - 3,082
         private const val GATE_TLS_CLIENT_HEAP = 9_800L // measured 8,057 - 8,214
         private const val GATE_TLS_CLIENT_PARKED_HEAP = 11_600L // measured 9,520 - 9,663
+        private const val GATE_TLS_SERVER_NO_READ_HEAP = 10_700L // measured 8,895
+        private const val GATE_TLS_SERVER_PARKED_HEAP = 11_900L // measured 9,928
         private const val GATE_PLAIN_DIRECT = 1_024L // measured 0: a plain connection holds no read buffer
         private const val GATE_TLS_IDLE_DIRECT = 69_632L // measured 65,536: TlsRecords' ciphertext buffer
         private const val GATE_TLS_PARKED_DIRECT = 135_168L // measured 131,072: that, and the pooled chunk a waiting TLS read takes first

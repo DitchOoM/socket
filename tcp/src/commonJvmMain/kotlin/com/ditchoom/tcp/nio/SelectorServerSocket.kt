@@ -6,26 +6,41 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.Readiness
 import com.ditchoom.io.loop.edge.ReadinessSeat
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.tell
+import com.ditchoom.tcp.JvmServerTls
+import com.ditchoom.tcp.TlsServerContexts
+import com.ditchoom.tcp.TlsTerminatingServer
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
 import com.ditchoom.tcp.internal.seat.SeatServerToClientSocket
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.SSLHandshakeFailedException
+import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.net.InetSocketAddress
 import java.nio.channels.ClosedChannelException
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -36,9 +51,11 @@ import kotlin.coroutines.cancellation.CancellationException
  * `ServerSocket.allocate` returns on the JVM and Android. Binds through `socket().bind(…)` because
  * `ServerSocketChannel.bind(…)` needs API 24.
  */
+@OptIn(InternalSocketApi::class)
 class SelectorServerSocket(
     private val config: TransportConfig = TransportConfig.Default,
-) : ServerSocket {
+) : ServerSocket,
+    TlsTerminatingServer {
     private sealed interface Listener {
         data object Unbound : Listener
 
@@ -86,6 +103,7 @@ class SelectorServerSocket(
         host: String?,
         backlog: Int,
     ): Flow<ClientSocket> {
+        val tls = config.serverTls?.let { withContext(Dispatchers.IO) { TlsServerContexts.of(it) } }
         // A named port binds host (default localhost), an unnamed one an ephemeral port on every interface that IPv4
         // loopback clients reach (see bindEphemeralServerChannel).
         val server =
@@ -115,26 +133,86 @@ class SelectorServerSocket(
         // A loop that dies under the listener closes it, which ends the flow.
         val bound = Listener.Bound(server, ReadinessSeat(server, ChannelLoopGroup.shared.next()) { server.closeQuietly() })
         listener.set(bound)
-        return flow {
-            while (isListening()) {
-                val connection =
-                    try {
-                        acceptOrWait(bound)
-                    } catch (e: ClosedChannelException) {
-                        break
-                    } catch (e: SocketClosedException) {
-                        // A close() ends the flow; a collector cancelled from outside ends it as it always has.
-                        currentCoroutineContext().ensureActive()
-                        break
-                    } catch (e: CancellationException) {
-                        // A cancelled collector closes the listener; its key is dropped too, or the port stays open.
-                        withContext(NonCancellable) { closeBound(bound) }
-                        throw e
-                    }
-                when (connection) {
-                    Accepted.NoneQueued -> continue
-                    is Accepted.Connection -> emit(handOver(connection.channel))
+        return when (tls) {
+            null -> flow { acceptEach(bound) { emit(handOver(it)) } }
+            else -> handshaken(bound, tls)
+        }
+    }
+
+    /**
+     * Accepted connections as they finish their handshakes: each runs its own on its own coroutine, so one slow or hostile
+     * client holds up nobody, and a failed one is closed and reported ([HandshakeRefused]) while the listener goes on. At
+     * most [MAX_PENDING_HANDSHAKES] are in flight; a connection past that is closed unanswered.
+     */
+    private fun handshaken(
+        bound: Listener.Bound,
+        tls: JvmServerTls,
+    ): Flow<ClientSocket> =
+        channelFlow {
+            val pending = AtomicInteger(0)
+            acceptEach(bound) { channel ->
+                if (pending.incrementAndGet() > MAX_PENDING_HANDSHAKES) {
+                    pending.decrementAndGet()
+                    channel.closeQuietly()
+                    return@acceptEach
                 }
+                launch {
+                    var socket: SeatServerToClientSocket? = null
+                    try {
+                        val accepted =
+                            offTheAndroidMainThread(onAbandoned = { channel.closeQuietly() }) { SeatServerToClientSocket(channel, config) }
+                        socket = accepted
+                        withTimeout(config.connectTimeout) { accepted.acceptTls(tls, config.connectTimeout) }
+                        send(accepted)
+                        socket = null
+                    } catch (e: TimeoutCancellationException) {
+                        refused(channel, SSLHandshakeFailedException("The TLS handshake did not finish within ${config.connectTimeout}", e))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        refused(channel, e)
+                    } finally {
+                        pending.decrementAndGet()
+                        // Not handed over: its handshake failed or the collector went away.
+                        socket?.let { withContext(NonCancellable) { it.close() } }
+                    }
+                }
+            }
+        }
+
+    @OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+    private suspend fun refused(
+        channel: SocketChannel,
+        failure: Throwable,
+    ) {
+        val typed = failure as? SSLSocketException ?: SSLHandshakeFailedException(failure.message ?: "TLS handshake failed", failure)
+        val remote = (channel.socket().remoteSocketAddress as? InetSocketAddress)?.port ?: -1
+        config.watch.tell { HandshakeRefused(remote, typed, Where.Server(port())) }
+    }
+
+    /** Accepts until the listener closes or the collector is cancelled, giving each connection's channel to [deliver]. */
+    private suspend fun acceptEach(
+        bound: Listener.Bound,
+        deliver: suspend (SocketChannel) -> Unit,
+    ) {
+        while (isListening()) {
+            val connection =
+                try {
+                    acceptOrWait(bound)
+                } catch (e: ClosedChannelException) {
+                    break
+                } catch (e: SocketClosedException) {
+                    // A close() ends the flow; a collector cancelled from outside ends it as it always has.
+                    currentCoroutineContext().ensureActive()
+                    break
+                } catch (e: CancellationException) {
+                    // A cancelled collector closes the listener; its key is dropped too, or the port stays open.
+                    withContext(NonCancellable) { closeBound(bound) }
+                    throw e
+                }
+            when (connection) {
+                Accepted.NoneQueued -> continue
+                is Accepted.Connection -> deliver(connection.channel)
             }
         }
     }
@@ -177,6 +255,11 @@ class SelectorServerSocket(
     private suspend fun closeBound(bound: Listener.Bound) {
         if (bound.closing.compareAndSet(Closing.Open, Closing.Closed)) bound.seat.close()
         offTheAndroidMainThread { bound.channel.aClose() }
+    }
+
+    private companion object {
+        /** Handshakes a server runs at once; a connection past it is closed before it is read. */
+        const val MAX_PENDING_HANDSHAKES = 1024
     }
 
     private fun bindNamed(

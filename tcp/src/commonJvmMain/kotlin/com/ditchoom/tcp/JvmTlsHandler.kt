@@ -10,13 +10,18 @@ import com.ditchoom.io.BytesWritten
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.CertificateCheck
+import com.ditchoom.transport.ClientAuth
+import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.NoApplicationProtocolException
+import com.ditchoom.transport.PeerCertificates
 import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
+import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.ServerCertificateRejectedException
+import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsResumption
@@ -33,6 +38,18 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.SSLParameters
 import kotlin.time.Duration
+
+/** Which end of a handshake a [JvmTlsHandler] is. */
+internal sealed interface TlsSide {
+    data object Client : TlsSide
+
+    /** The accepting end of a server bound with [tls]. */
+    class Server(
+        val tls: JvmServerTls,
+    ) : TlsSide
+}
+
+private const val MAX_CAUSES = 16
 
 /**
  * Standalone TLS handler using SSLEngine, designed for composition rather than decoration.
@@ -59,6 +76,8 @@ internal class JvmTlsHandler(
     private val contexts: TlsClientContexts = TlsClientContexts.Process,
     /** Seam for tests: the engine the handshake drives, given the one built from [config]. */
     private val engineFor: (SSLEngine) -> SSLEngine = { it },
+    /** Which end of the handshake this is. A server's [config] names only the protocols it picks from. */
+    private val side: TlsSide = TlsSide.Client,
 ) {
     private lateinit var engine: SSLEngine
 
@@ -80,25 +99,66 @@ internal class JvmTlsHandler(
         val began = System.currentTimeMillis()
         engine =
             withContext(Dispatchers.IO) {
-                engineFor(newClientEngine()).also { it.beginHandshake() }
+                engineFor(
+                    when (side) {
+                        TlsSide.Client -> newClientEngine()
+                        is TlsSide.Server -> newServerEngine(side.tls)
+                    },
+                ).also { it.beginHandshake() }
             }
         records = TlsRecords(engine, rawRead, rawWrite, bufferFactory, plaintexts, ciphertextBytes)
         try {
             doHandshake(timeout)
         } catch (e: javax.net.ssl.SSLHandshakeException) {
-            throw alpnRefusal(e) ?: chainRejection(e) ?: SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
+            throw alpnRefusal(e) ?: refusedChain(e) ?: SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
         } catch (e: javax.net.ssl.SSLException) {
-            throw alpnRefusal(e) ?: SSLProtocolException(e.message ?: "TLS error during handshake", e)
+            throw alpnRefusal(e) ?: refusedChain(e) ?: SSLProtocolException(e.message ?: "TLS error during handshake", e)
         } catch (e: SSLHandshakeFailedException) {
-            throw alpnRefusal(e) ?: chainRejection(e) ?: e
+            throw alpnRefusal(e) ?: refusedChain(e) ?: e
         } catch (e: java.security.cert.CertificateException) {
             // Conscrypt lets the trust manager's verdict out of the engine bare, not wrapped in an SSLHandshakeException.
-            throw chainRejection(e) ?: e
+            throw refusedChain(e) ?: e
         } catch (e: java.security.cert.CertPathValidatorException) {
-            throw chainRejection(e) ?: e
+            throw refusedChain(e) ?: e
         }
         val version = jsseVersion(engine.session.protocol)
-        settled = Tls.Negotiated(negotiation(), version, resumption(began, version))
+        settled = Tls.Negotiated(negotiation(), version, resumption(began, version), peerCertificates())
+    }
+
+    /** What the peer presented: reported only to a server, which asked for it. */
+    private fun peerCertificates(): PeerCertificates =
+        when (side) {
+            TlsSide.Client -> PeerCertificates.NotReported
+            is TlsSide.Server ->
+                try {
+                    PeerCertificates.Presented(
+                        engine.session.peerCertificates.map {
+                            @Suppress("NoByteArrayInProd") // the DER JSSE hands out, copied into the caller's buffer
+                            val der = it.encoded
+                            bufferFactory.wrap(der)
+                        },
+                    )
+                } catch (_: javax.net.ssl.SSLPeerUnverifiedException) {
+                    PeerCertificates.Anonymous
+                }
+        }
+
+    /** A refused chain as this end's typed rejection, or null when [failure] is not one. */
+    private suspend fun refusedChain(failure: Throwable): SSLSocketException? =
+        when (side) {
+            TlsSide.Client -> chainRejection(failure)
+            is TlsSide.Server -> clientChainRejection(failure)
+        }
+
+    /** A client's refused chain, or a required certificate it did not send, as [ClientCertificateRejectedException]; null for any other failure. */
+    private suspend fun clientChainRejection(failure: Throwable): ClientCertificateRejectedException? {
+        val causes = generateSequence(failure) { it.cause?.takeIf { next -> next !== it } }.take(MAX_CAUSES)
+        if (causes.any { it.message?.contains("Empty client certificate chain", ignoreCase = true) == true }) {
+            return ClientCertificateRejectedException(ServerCertificateRejection.NoPeerCertificate, failure)
+        }
+        return withContext(Dispatchers.IO) {
+            JvmChainRejection.of(failure, "the client")?.let { ClientCertificateRejectedException(it, failure) }
+        }
     }
 
     /**
@@ -126,7 +186,9 @@ internal class JvmTlsHandler(
     private fun alpnRefusal(failure: Throwable): NoApplicationProtocolException? {
         var cause: Throwable? = failure
         while (cause != null) {
-            if (cause.message?.contains("no_application_protocol", ignoreCase = true) == true) {
+            if (cause.message?.contains("no_application_protocol", ignoreCase = true) == true ||
+                cause.message?.contains("No available application protocol", ignoreCase = true) == true
+            ) {
                 return NoApplicationProtocolException(config.applicationProtocols, failure)
             }
             cause = cause.cause
@@ -190,6 +252,32 @@ internal class JvmTlsHandler(
                 engineAlpn is EngineAlpn.Hidden -> engineAlpn.offer(engine, Array(offer.size) { jsseName(offer[it]) })
                 else -> engineAlpn
             }
+        return engine
+    }
+
+    /** A server-mode [SSLEngine] over [server]'s context, offering [config]'s protocols and asking for a client certificate as its auth says. */
+    private fun newServerEngine(server: JvmServerTls): SSLEngine {
+        val engine = server.context.createSSLEngine()
+        engine.useClientMode = false
+        val picks = config.applicationProtocols
+        val standard = (engineAlpn as? EngineAlpn.Standard)?.takeIf { picks.isNotEmpty() }
+        if (standard != null) {
+            val sslParams = engine.sslParameters
+            standard.offerIn(sslParams, Array(picks.size) { jsseName(picks[it]) })
+            engine.sslParameters = sslParams
+        }
+        alpnPath =
+            when {
+                picks.isEmpty() -> EngineAlpn.Absent
+                engineAlpn is EngineAlpn.Hidden -> engineAlpn.offer(engine, Array(picks.size) { jsseName(picks[it]) })
+                else -> engineAlpn
+            }
+        engine.enabledProtocols = server.protocols
+        when (server.config.clientAuth) {
+            ClientAuth.None -> Unit
+            is ClientAuth.Optional -> engine.wantClientAuth = true
+            is ClientAuth.Required -> engine.needClientAuth = true
+        }
         return engine
     }
 
