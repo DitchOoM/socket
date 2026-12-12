@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.Collected
 import com.ditchoom.quic.quiche.core.conn.LingerView
@@ -16,8 +18,6 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.LoopPort
-import com.ditchoom.transport.loop.Nanos
 
 /**
  * A server's routing: each datagram, whichever socket it arrived on, goes to the connection its destination id names;

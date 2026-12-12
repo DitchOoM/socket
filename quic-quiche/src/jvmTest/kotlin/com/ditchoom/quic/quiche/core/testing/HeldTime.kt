@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.clearThreadVirtualTime
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.monotonicNanos
 import com.ditchoom.quic.quiche.setThreadVirtualTimeNanos
-import com.ditchoom.transport.loop.Nanos
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicLong

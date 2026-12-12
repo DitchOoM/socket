@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
@@ -10,7 +11,6 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
-import com.ditchoom.transport.Deadline
 
 /** The most bytes one value sent on a stream may take, 1 MiB. */
 internal const val VALUE_MAX_BYTES = 16 * OUTBOX_CAPACITY

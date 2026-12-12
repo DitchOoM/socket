@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.testing.EchoClient
 import com.ditchoom.quic.quiche.core.testing.EchoWindow
@@ -17,7 +18,6 @@ import com.ditchoom.quic.quiche.core.udp.applyTo
 import com.ditchoom.quic.quiche.core.udp.listForFailures
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.LoopTally
-import com.ditchoom.transport.loop.Nanos
 import java.lang.management.ManagementFactory
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel

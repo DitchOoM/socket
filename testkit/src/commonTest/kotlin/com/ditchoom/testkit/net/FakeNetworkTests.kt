@@ -4,6 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.read
+import com.ditchoom.io.readEach
+import com.ditchoom.io.send
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
 import com.ditchoom.outcome.End
@@ -18,9 +21,6 @@ import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
-import com.ditchoom.transport.read
-import com.ditchoom.transport.readEach
-import com.ditchoom.transport.send
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope

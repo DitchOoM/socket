@@ -1,6 +1,9 @@
 package com.ditchoom.tcp.sim
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
@@ -9,11 +12,8 @@ import com.ditchoom.testkit.fault.Fault
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException

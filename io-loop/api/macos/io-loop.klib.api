@@ -1,0 +1,356 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, macosArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:io-loop>
+final enum class com.ditchoom.io.loop/SelectedKeys : kotlin/Enum<com.ditchoom.io.loop/SelectedKeys> { // com.ditchoom.io.loop/SelectedKeys|null[0]
+    enum entry ByConsumer // com.ditchoom.io.loop/SelectedKeys.ByConsumer|null[0]
+    enum entry BySet // com.ditchoom.io.loop/SelectedKeys.BySet|null[0]
+
+    final val entries // com.ditchoom.io.loop/SelectedKeys.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.loop/SelectedKeys> // com.ditchoom.io.loop/SelectedKeys.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.loop/SelectedKeys // com.ditchoom.io.loop/SelectedKeys.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.loop/SelectedKeys> // com.ditchoom.io.loop/SelectedKeys.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.io.loop/SleepPlan : kotlin/Enum<com.ditchoom.io.loop/SleepPlan> { // com.ditchoom.io.loop/SleepPlan|null[0]
+    enum entry Await // com.ditchoom.io.loop/SleepPlan.Await|null[0]
+    enum entry Skip // com.ditchoom.io.loop/SleepPlan.Skip|null[0]
+
+    final val entries // com.ditchoom.io.loop/SleepPlan.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.loop/SleepPlan> // com.ditchoom.io.loop/SleepPlan.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.loop/SleepPlan // com.ditchoom.io.loop/SleepPlan.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.loop/SleepPlan> // com.ditchoom.io.loop/SleepPlan.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.io.loop/WakeCause : kotlin/Enum<com.ditchoom.io.loop/WakeCause> { // com.ditchoom.io.loop/WakeCause|null[0]
+    enum entry Deadline // com.ditchoom.io.loop/WakeCause.Deadline|null[0]
+    enum entry Readable // com.ditchoom.io.loop/WakeCause.Readable|null[0]
+    enum entry Woken // com.ditchoom.io.loop/WakeCause.Woken|null[0]
+    enum entry Writable // com.ditchoom.io.loop/WakeCause.Writable|null[0]
+
+    final val entries // com.ditchoom.io.loop/WakeCause.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.loop/WakeCause> // com.ditchoom.io.loop/WakeCause.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.loop/WakeCause // com.ditchoom.io.loop/WakeCause.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.loop/WakeCause> // com.ditchoom.io.loop/WakeCause.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.io.loop/WriteInterest : kotlin/Enum<com.ditchoom.io.loop/WriteInterest> { // com.ditchoom.io.loop/WriteInterest|null[0]
+    enum entry None // com.ditchoom.io.loop/WriteInterest.None|null[0]
+    enum entry Wanted // com.ditchoom.io.loop/WriteInterest.Wanted|null[0]
+
+    final val entries // com.ditchoom.io.loop/WriteInterest.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.loop/WriteInterest> // com.ditchoom.io.loop/WriteInterest.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.loop/WriteInterest // com.ditchoom.io.loop/WriteInterest.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.loop/WriteInterest> // com.ditchoom.io.loop/WriteInterest.values|values#static(){}[0]
+}
+
+abstract fun interface com.ditchoom.io.loop/DeadlineFired { // com.ditchoom.io.loop/DeadlineFired|null[0]
+    abstract fun fired(kotlin/Long) // com.ditchoom.io.loop/DeadlineFired.fired|fired(kotlin.Long){}[0]
+}
+
+abstract fun interface com.ditchoom.io.loop/WakeCounter { // com.ditchoom.io.loop/WakeCounter|null[0]
+    abstract fun woke() // com.ditchoom.io.loop/WakeCounter.woke|woke(){}[0]
+}
+
+abstract interface <#A: com.ditchoom.io.loop/InboxItem<#A>, #B: kotlin/Any?> com.ditchoom.io.loop/PortWork { // com.ditchoom.io.loop/PortWork|null[0]
+    abstract fun gone(#A, #B) // com.ditchoom.io.loop/PortWork.gone|gone(1:0;1:1){}[0]
+    abstract fun run(#A, com.ditchoom.io.loop/LoopPort<#A, #B>) // com.ditchoom.io.loop/PortWork.run|run(1:0;com.ditchoom.io.loop.LoopPort<1:0,1:1>){}[0]
+}
+
+abstract interface com.ditchoom.io.loop/Poller { // com.ditchoom.io.loop/Poller|null[0]
+    abstract fun add(com.ditchoom.io.loop/SocketRef, kotlin/Int) // com.ditchoom.io.loop/Poller.add|add(com.ditchoom.io.loop.SocketRef;kotlin.Int){}[0]
+    abstract fun await(com.ditchoom.io.loop/NextDue, com.ditchoom.io.loop/ReadyTokens, com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/WakeCause // com.ditchoom.io.loop/Poller.await|await(com.ditchoom.io.loop.NextDue;com.ditchoom.io.loop.ReadyTokens;com.ditchoom.io.loop.Nanos){}[0]
+    abstract fun close() // com.ditchoom.io.loop/Poller.close|close(){}[0]
+    abstract fun interest(kotlin/Int, com.ditchoom.io.loop/WriteInterest) // com.ditchoom.io.loop/Poller.interest|interest(kotlin.Int;com.ditchoom.io.loop.WriteInterest){}[0]
+    abstract fun remove(kotlin/Int) // com.ditchoom.io.loop/Poller.remove|remove(kotlin.Int){}[0]
+    abstract fun wake() // com.ditchoom.io.loop/Poller.wake|wake(){}[0]
+}
+
+sealed interface <#A: out kotlin/Any?> com.ditchoom.io.loop/InboxLink { // com.ditchoom.io.loop/InboxLink|null[0]
+    final object End : com.ditchoom.io.loop/InboxLink<kotlin/Nothing> { // com.ditchoom.io.loop/InboxLink.End|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/InboxLink.End.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/InboxLink.End.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/InboxLink.End.toString|toString(){}[0]
+    }
+}
+
+sealed interface <#A: out kotlin/Any?> com.ditchoom.io.loop/Pushed { // com.ditchoom.io.loop/Pushed|null[0]
+    final object Open : com.ditchoom.io.loop/Pushed<kotlin/Nothing> { // com.ditchoom.io.loop/Pushed.Open|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/Pushed.Open.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/Pushed.Open.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/Pushed.Open.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.loop/NodeState { // com.ditchoom.io.loop/NodeState|null[0]
+    final object Disarmed : com.ditchoom.io.loop/NodeState // com.ditchoom.io.loop/NodeState.Disarmed|null[0]
+
+    final object Fired : com.ditchoom.io.loop/NodeState // com.ditchoom.io.loop/NodeState.Fired|null[0]
+}
+
+sealed interface com.ditchoom.io.loop/PollHandle { // com.ditchoom.io.loop/PollHandle|null[0]
+    final class Descriptor : com.ditchoom.io.loop/PollHandle { // com.ditchoom.io.loop/PollHandle.Descriptor|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.io.loop/PollHandle.Descriptor.<init>|<init>(kotlin.Int){}[0]
+
+        final val fd // com.ditchoom.io.loop/PollHandle.Descriptor.fd|{}fd[0]
+            final fun <get-fd>(): kotlin/Int // com.ditchoom.io.loop/PollHandle.Descriptor.fd.<get-fd>|<get-fd>(){}[0]
+    }
+
+    final object NotPolled : com.ditchoom.io.loop/PollHandle { // com.ditchoom.io.loop/PollHandle.NotPolled|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/PollHandle.NotPolled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/PollHandle.NotPolled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/PollHandle.NotPolled.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.loop/PostLink { // com.ditchoom.io.loop/PostLink|null[0]
+    final object End : com.ditchoom.io.loop/PostLink { // com.ditchoom.io.loop/PostLink.End|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/PostLink.End.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/PostLink.End.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop/PostLink.End.toString|toString(){}[0]
+    }
+}
+
+abstract class <#A: com.ditchoom.io.loop/InboxItem<#A>> com.ditchoom.io.loop/InboxItem : com.ditchoom.io.loop/InboxLink<#A> { // com.ditchoom.io.loop/InboxItem|null[0]
+    constructor <init>() // com.ditchoom.io.loop/InboxItem.<init>|<init>(){}[0]
+
+    abstract fun self(): #A // com.ditchoom.io.loop/InboxItem.self|self(){}[0]
+}
+
+abstract class com.ditchoom.io.loop/DeadlineNode : com.ditchoom.io.loop/DeadlineQueue.Inbox, com.ditchoom.io.loop/NodeState, com.ditchoom.io.loop/StateCell, kotlinx.coroutines/DisposableHandle { // com.ditchoom.io.loop/DeadlineNode|null[0]
+    constructor <init>(com.ditchoom.io.loop/DeadlineQueue, kotlin/Long) // com.ditchoom.io.loop/DeadlineNode.<init>|<init>(com.ditchoom.io.loop.DeadlineQueue;kotlin.Long){}[0]
+
+    final val dueNanos // com.ditchoom.io.loop/DeadlineNode.dueNanos|{}dueNanos[0]
+        final fun <get-dueNanos>(): kotlin/Long // com.ditchoom.io.loop/DeadlineNode.dueNanos.<get-dueNanos>|<get-dueNanos>(){}[0]
+
+    abstract fun fire() // com.ditchoom.io.loop/DeadlineNode.fire|fire(){}[0]
+    final fun disarm(): kotlin/Boolean // com.ditchoom.io.loop/DeadlineNode.disarm|disarm(){}[0]
+    open fun dispose() // com.ditchoom.io.loop/DeadlineNode.dispose|dispose(){}[0]
+    open fun release() // com.ditchoom.io.loop/DeadlineNode.release|release(){}[0]
+}
+
+abstract class com.ditchoom.io.loop/StateCell { // com.ditchoom.io.loop/StateCell|null[0]
+    constructor <init>() // com.ditchoom.io.loop/StateCell.<init>|<init>(){}[0]
+
+    final fun loadState(): com.ditchoom.io.loop/NodeState // com.ditchoom.io.loop/StateCell.loadState|loadState(){}[0]
+    final fun setInitial(com.ditchoom.io.loop/NodeState) // com.ditchoom.io.loop/StateCell.setInitial|setInitial(com.ditchoom.io.loop.NodeState){}[0]
+    final fun swapState(com.ditchoom.io.loop/NodeState, com.ditchoom.io.loop/NodeState): kotlin/Boolean // com.ditchoom.io.loop/StateCell.swapState|swapState(com.ditchoom.io.loop.NodeState;com.ditchoom.io.loop.NodeState){}[0]
+}
+
+final class <#A: com.ditchoom.io.loop/InboxItem<#A>, #B: kotlin/Any?> com.ditchoom.io.loop/LoopPort { // com.ditchoom.io.loop/LoopPort|null[0]
+    constructor <init>(com.ditchoom.io.loop/Poller, com.ditchoom.io.loop/WakeCounter, com.ditchoom.io.loop/PortWork<#A, #B>) // com.ditchoom.io.loop/LoopPort.<init>|<init>(com.ditchoom.io.loop.Poller;com.ditchoom.io.loop.WakeCounter;com.ditchoom.io.loop.PortWork<1:0,1:1>){}[0]
+
+    final fun arm(com.ditchoom.io.loop/DeadlineNode) // com.ditchoom.io.loop/LoopPort.arm|arm(com.ditchoom.io.loop.DeadlineNode){}[0]
+    final fun arm(com.ditchoom.io.loop/Nanos, kotlinx.coroutines/Runnable): com.ditchoom.io.loop/DeadlineNode // com.ditchoom.io.loop/LoopPort.arm|arm(com.ditchoom.io.loop.Nanos;kotlinx.coroutines.Runnable){}[0]
+    final fun arm(com.ditchoom.io.loop/Rearmable, com.ditchoom.io.loop/Nanos) // com.ditchoom.io.loop/LoopPort.arm|arm(com.ditchoom.io.loop.Rearmable;com.ditchoom.io.loop.Nanos){}[0]
+    final fun beginSleep(com.ditchoom.io.loop/NextDue): com.ditchoom.io.loop/SleepPlan // com.ditchoom.io.loop/LoopPort.beginSleep|beginSleep(com.ditchoom.io.loop.NextDue){}[0]
+    final fun deadlinesMade(): kotlin/Long // com.ditchoom.io.loop/LoopPort.deadlinesMade|deadlinesMade(){}[0]
+    final fun endPass() // com.ditchoom.io.loop/LoopPort.endPass|endPass(){}[0]
+    final fun endSleep() // com.ditchoom.io.loop/LoopPort.endSleep|endSleep(){}[0]
+    final fun fireDue(com.ditchoom.io.loop/Nanos) // com.ditchoom.io.loop/LoopPort.fireDue|fireDue(com.ditchoom.io.loop.Nanos){}[0]
+    final fun lateness(com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/LoopLateness // com.ditchoom.io.loop/LoopPort.lateness|lateness(com.ditchoom.io.loop.Nanos){}[0]
+    final fun nextDue(com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/NextDue // com.ditchoom.io.loop/LoopPort.nextDue|nextDue(com.ditchoom.io.loop.Nanos){}[0]
+    final fun node(com.ditchoom.io.loop/Nanos, kotlinx.coroutines/Runnable): com.ditchoom.io.loop/DeadlineNode // com.ditchoom.io.loop/LoopPort.node|node(com.ditchoom.io.loop.Nanos;kotlinx.coroutines.Runnable){}[0]
+    final fun poke() // com.ditchoom.io.loop/LoopPort.poke|poke(){}[0]
+    final fun rearmable(com.ditchoom.io.loop/DeadlineFired): com.ditchoom.io.loop/Rearmable // com.ditchoom.io.loop/LoopPort.rearmable|rearmable(com.ditchoom.io.loop.DeadlineFired){}[0]
+    final fun rearmsTaken(): kotlin/Long // com.ditchoom.io.loop/LoopPort.rearmsTaken|rearmsTaken(){}[0]
+    final fun runWork(): kotlin/Int // com.ditchoom.io.loop/LoopPort.runWork|runWork(){}[0]
+    final fun stop(#B): kotlin/Int // com.ditchoom.io.loop/LoopPort.stop|stop(1:1){}[0]
+    final fun submit(#A) // com.ditchoom.io.loop/LoopPort.submit|submit(1:0){}[0]
+}
+
+final class <#A: com.ditchoom.io.loop/InboxItem<#A>, #B: kotlin/Any?> com.ditchoom.io.loop/WorkInbox { // com.ditchoom.io.loop/WorkInbox|null[0]
+    constructor <init>() // com.ditchoom.io.loop/WorkInbox.<init>|<init>(){}[0]
+
+    final fun drain(kotlin/Function1<#A, kotlin/Unit>): kotlin/Int // com.ditchoom.io.loop/WorkInbox.drain|drain(kotlin.Function1<1:0,kotlin.Unit>){}[0]
+    final fun looksEmpty(): kotlin/Boolean // com.ditchoom.io.loop/WorkInbox.looksEmpty|looksEmpty(){}[0]
+    final fun push(#A): com.ditchoom.io.loop/Pushed<#B> // com.ditchoom.io.loop/WorkInbox.push|push(1:0){}[0]
+    final fun shut(#B, kotlin/Function1<#A, kotlin/Unit>): kotlin/Int // com.ditchoom.io.loop/WorkInbox.shut|shut(1:1;kotlin.Function1<1:0,kotlin.Unit>){}[0]
+}
+
+final class <#A: out kotlin/Any?> com.ditchoom.io.loop/Shut : com.ditchoom.io.loop/InboxLink<kotlin/Nothing>, com.ditchoom.io.loop/Pushed<#A> { // com.ditchoom.io.loop/Shut|null[0]
+    constructor <init>(#A) // com.ditchoom.io.loop/Shut.<init>|<init>(1:0){}[0]
+
+    final val end // com.ditchoom.io.loop/Shut.end|{}end[0]
+        final fun <get-end>(): #A // com.ditchoom.io.loop/Shut.end.<get-end>|<get-end>(){}[0]
+}
+
+final class com.ditchoom.io.loop/DeadlineQueue { // com.ditchoom.io.loop/DeadlineQueue|null[0]
+    constructor <init>(kotlin/Int = ..., com.ditchoom.io.loop/LatenessCell = ...) // com.ditchoom.io.loop/DeadlineQueue.<init>|<init>(kotlin.Int;com.ditchoom.io.loop.LatenessCell){}[0]
+
+    final val madeTotal // com.ditchoom.io.loop/DeadlineQueue.madeTotal|{}madeTotal[0]
+        final fun <get-madeTotal>(): kotlin/Long // com.ditchoom.io.loop/DeadlineQueue.madeTotal.<get-madeTotal>|<get-madeTotal>(){}[0]
+    final val size // com.ditchoom.io.loop/DeadlineQueue.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // com.ditchoom.io.loop/DeadlineQueue.size.<get-size>|<get-size>(){}[0]
+
+    final fun arm(com.ditchoom.io.loop/DeadlineNode) // com.ditchoom.io.loop/DeadlineQueue.arm|arm(com.ditchoom.io.loop.DeadlineNode){}[0]
+    final fun arm(kotlin/Long, kotlinx.coroutines/Runnable): com.ditchoom.io.loop/DeadlineNode // com.ditchoom.io.loop/DeadlineQueue.arm|arm(kotlin.Long;kotlinx.coroutines.Runnable){}[0]
+    final fun fireDue(kotlin/Long) // com.ditchoom.io.loop/DeadlineQueue.fireDue|fireDue(kotlin.Long){}[0]
+    final fun hasInbox(): kotlin/Boolean // com.ditchoom.io.loop/DeadlineQueue.hasInbox|hasInbox(){}[0]
+    final fun needsSweep(): kotlin/Boolean // com.ditchoom.io.loop/DeadlineQueue.needsSweep|needsSweep(){}[0]
+    final fun nextDue(kotlin/Long, kotlin/Long = ...): com.ditchoom.io.loop/NextDue // com.ditchoom.io.loop/DeadlineQueue.nextDue|nextDue(kotlin.Long;kotlin.Long){}[0]
+    final fun node(kotlin/Long, kotlinx.coroutines/Runnable): com.ditchoom.io.loop/DeadlineNode // com.ditchoom.io.loop/DeadlineQueue.node|node(kotlin.Long;kotlinx.coroutines.Runnable){}[0]
+
+    sealed interface Inbox { // com.ditchoom.io.loop/DeadlineQueue.Inbox|null[0]
+        final object End : com.ditchoom.io.loop/DeadlineQueue.Inbox // com.ditchoom.io.loop/DeadlineQueue.Inbox.End|null[0]
+    }
+
+    final object Companion { // com.ditchoom.io.loop/DeadlineQueue.Companion|null[0]
+        final const val COMPACT_MIN // com.ditchoom.io.loop/DeadlineQueue.Companion.COMPACT_MIN|{}COMPACT_MIN[0]
+            final fun <get-COMPACT_MIN>(): kotlin/Int // com.ditchoom.io.loop/DeadlineQueue.Companion.COMPACT_MIN.<get-COMPACT_MIN>|<get-COMPACT_MIN>(){}[0]
+        final const val STALE_HORIZON_NANOS // com.ditchoom.io.loop/DeadlineQueue.Companion.STALE_HORIZON_NANOS|{}STALE_HORIZON_NANOS[0]
+            final fun <get-STALE_HORIZON_NANOS>(): kotlin/Long // com.ditchoom.io.loop/DeadlineQueue.Companion.STALE_HORIZON_NANOS.<get-STALE_HORIZON_NANOS>|<get-STALE_HORIZON_NANOS>(){}[0]
+    }
+}
+
+final class com.ditchoom.io.loop/LatenessCell { // com.ditchoom.io.loop/LatenessCell|null[0]
+    constructor <init>() // com.ditchoom.io.loop/LatenessCell.<init>|<init>(){}[0]
+
+    final fun fired(kotlin/Long, kotlin/Long) // com.ditchoom.io.loop/LatenessCell.fired|fired(kotlin.Long;kotlin.Long){}[0]
+    final fun passBegan(kotlin/Long) // com.ditchoom.io.loop/LatenessCell.passBegan|passBegan(kotlin.Long){}[0]
+    final fun passEnded() // com.ditchoom.io.loop/LatenessCell.passEnded|passEnded(){}[0]
+    final fun read(com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/LoopLateness // com.ditchoom.io.loop/LatenessCell.read|read(com.ditchoom.io.loop.Nanos){}[0]
+}
+
+final class com.ditchoom.io.loop/LoopLateness { // com.ditchoom.io.loop/LoopLateness|null[0]
+    constructor <init>(kotlin.time/Duration, kotlin.time/Duration, kotlin/Long, kotlin.time/Duration) // com.ditchoom.io.loop/LoopLateness.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;kotlin.Long;kotlin.time.Duration){}[0]
+
+    final val lateFires // com.ditchoom.io.loop/LoopLateness.lateFires|{}lateFires[0]
+        final fun <get-lateFires>(): kotlin/Long // com.ditchoom.io.loop/LoopLateness.lateFires.<get-lateFires>|<get-lateFires>(){}[0]
+    final val latest // com.ditchoom.io.loop/LoopLateness.latest|{}latest[0]
+        final fun <get-latest>(): kotlin.time/Duration // com.ditchoom.io.loop/LoopLateness.latest.<get-latest>|<get-latest>(){}[0]
+    final val passRunningFor // com.ditchoom.io.loop/LoopLateness.passRunningFor|{}passRunningFor[0]
+        final fun <get-passRunningFor>(): kotlin.time/Duration // com.ditchoom.io.loop/LoopLateness.passRunningFor.<get-passRunningFor>|<get-passRunningFor>(){}[0]
+    final val worst // com.ditchoom.io.loop/LoopLateness.worst|{}worst[0]
+        final fun <get-worst>(): kotlin.time/Duration // com.ditchoom.io.loop/LoopLateness.worst.<get-worst>|<get-worst>(){}[0]
+}
+
+final class com.ditchoom.io.loop/ReadyTokens { // com.ditchoom.io.loop/ReadyTokens|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.io.loop/ReadyTokens.<init>|<init>(kotlin.Int){}[0]
+
+    final val count // com.ditchoom.io.loop/ReadyTokens.count|{}count[0]
+        final fun <get-count>(): kotlin/Int // com.ditchoom.io.loop/ReadyTokens.count.<get-count>|<get-count>(){}[0]
+
+    final fun add(kotlin/Int) // com.ditchoom.io.loop/ReadyTokens.add|add(kotlin.Int){}[0]
+    final fun add(kotlin/Int, kotlin/Int) // com.ditchoom.io.loop/ReadyTokens.add|add(kotlin.Int;kotlin.Int){}[0]
+    final fun clear() // com.ditchoom.io.loop/ReadyTokens.clear|clear(){}[0]
+    final fun opsAt(kotlin/Int): kotlin/Int // com.ditchoom.io.loop/ReadyTokens.opsAt|opsAt(kotlin.Int){}[0]
+    final fun tokenAt(kotlin/Int): kotlin/Int // com.ditchoom.io.loop/ReadyTokens.tokenAt|tokenAt(kotlin.Int){}[0]
+}
+
+final class com.ditchoom.io.loop/Rearmable : com.ditchoom.io.loop/PostLink { // com.ditchoom.io.loop/Rearmable|null[0]
+    final fun arm(kotlin/Long) // com.ditchoom.io.loop/Rearmable.arm|arm(kotlin.Long){}[0]
+    final fun disarm() // com.ditchoom.io.loop/Rearmable.disarm|disarm(){}[0]
+    final fun wanted(): com.ditchoom.io.loop/Wanted // com.ditchoom.io.loop/Rearmable.wanted|wanted(){}[0]
+}
+
+final class com.ditchoom.io.loop/Rearmables { // com.ditchoom.io.loop/Rearmables|null[0]
+    constructor <init>(com.ditchoom.io.loop/LatenessCell = ...) // com.ditchoom.io.loop/Rearmables.<init>|<init>(com.ditchoom.io.loop.LatenessCell){}[0]
+
+    final val size // com.ditchoom.io.loop/Rearmables.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // com.ditchoom.io.loop/Rearmables.size.<get-size>|<get-size>(){}[0]
+
+    final var postsTaken // com.ditchoom.io.loop/Rearmables.postsTaken|{}postsTaken[0]
+        final fun <get-postsTaken>(): kotlin/Long // com.ditchoom.io.loop/Rearmables.postsTaken.<get-postsTaken>|<get-postsTaken>(){}[0]
+
+    final fun fireDue(kotlin/Long) // com.ditchoom.io.loop/Rearmables.fireDue|fireDue(kotlin.Long){}[0]
+    final fun hasInbox(): kotlin/Boolean // com.ditchoom.io.loop/Rearmables.hasInbox|hasInbox(){}[0]
+    final fun make(com.ditchoom.io.loop/DeadlineFired): com.ditchoom.io.loop/Rearmable // com.ditchoom.io.loop/Rearmables.make|make(com.ditchoom.io.loop.DeadlineFired){}[0]
+    final fun nextDue(): com.ditchoom.io.loop/NextDue // com.ditchoom.io.loop/Rearmables.nextDue|nextDue(){}[0]
+}
+
+final class com.ditchoom.io.loop/SocketRef { // com.ditchoom.io.loop/SocketRef|null[0]
+    constructor <init>(kotlin/Function0<com.ditchoom.io.loop/PollHandle>) // com.ditchoom.io.loop/SocketRef.<init>|<init>(kotlin.Function0<com.ditchoom.io.loop.PollHandle>){}[0]
+
+    final fun handle(): com.ditchoom.io.loop/PollHandle // com.ditchoom.io.loop/SocketRef.handle|handle(){}[0]
+}
+
+final value class com.ditchoom.io.loop/HeapSlot { // com.ditchoom.io.loop/HeapSlot|null[0]
+    final val index // com.ditchoom.io.loop/HeapSlot.index|{}index[0]
+        final fun <get-index>(): kotlin/Int // com.ditchoom.io.loop/HeapSlot.index.<get-index>|<get-index>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/HeapSlot.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/HeapSlot.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.loop/HeapSlot.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.io.loop/HeapSlot.Companion|null[0]
+        final val Unqueued // com.ditchoom.io.loop/HeapSlot.Companion.Unqueued|{}Unqueued[0]
+            final fun <get-Unqueued>(): com.ditchoom.io.loop/HeapSlot // com.ditchoom.io.loop/HeapSlot.Companion.Unqueued.<get-Unqueued>|<get-Unqueued>(){}[0]
+
+        final fun at(kotlin/Int): com.ditchoom.io.loop/HeapSlot // com.ditchoom.io.loop/HeapSlot.Companion.at|at(kotlin.Int){}[0]
+    }
+}
+
+final value class com.ditchoom.io.loop/Nanos { // com.ditchoom.io.loop/Nanos|null[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.io.loop/Nanos.<init>|<init>(kotlin.Long){}[0]
+
+    final val value // com.ditchoom.io.loop/Nanos.value|{}value[0]
+        final fun <get-value>(): kotlin/Long // com.ditchoom.io.loop/Nanos.value.<get-value>|<get-value>(){}[0]
+
+    final fun compareTo(com.ditchoom.io.loop/Nanos): kotlin/Int // com.ditchoom.io.loop/Nanos.compareTo|compareTo(com.ditchoom.io.loop.Nanos){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/Nanos.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/Nanos.hashCode|hashCode(){}[0]
+    final fun minus(com.ditchoom.io.loop/Nanos): kotlin/Long // com.ditchoom.io.loop/Nanos.minus|minus(com.ditchoom.io.loop.Nanos){}[0]
+    final fun plus(kotlin/Long): com.ditchoom.io.loop/Nanos // com.ditchoom.io.loop/Nanos.plus|plus(kotlin.Long){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.loop/Nanos.toString|toString(){}[0]
+}
+
+final value class com.ditchoom.io.loop/NextDue { // com.ditchoom.io.loop/NextDue|null[0]
+    final fun dueNanos(): kotlin/Long // com.ditchoom.io.loop/NextDue.dueNanos|dueNanos(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/NextDue.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/NextDue.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.loop/NextDue.toString|toString(){}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function0<#A1>, kotlin/Function1<kotlin/Long, #A1>): #A1 // com.ditchoom.io.loop/NextDue.fold|fold(kotlin.Function0<0:0>;kotlin.Function1<kotlin.Long,0:0>){0§<kotlin.Any?>}[0]
+
+    final object Companion { // com.ditchoom.io.loop/NextDue.Companion|null[0]
+        final val None // com.ditchoom.io.loop/NextDue.Companion.None|{}None[0]
+            final fun <get-None>(): com.ditchoom.io.loop/NextDue // com.ditchoom.io.loop/NextDue.Companion.None.<get-None>|<get-None>(){}[0]
+
+        final fun at(kotlin/Long): com.ditchoom.io.loop/NextDue // com.ditchoom.io.loop/NextDue.Companion.at|at(kotlin.Long){}[0]
+    }
+}
+
+final value class com.ditchoom.io.loop/Span { // com.ditchoom.io.loop/Span|null[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.io.loop/Span.<init>|<init>(kotlin.Long){}[0]
+
+    final val nanos // com.ditchoom.io.loop/Span.nanos|{}nanos[0]
+        final fun <get-nanos>(): kotlin/Long // com.ditchoom.io.loop/Span.nanos.<get-nanos>|<get-nanos>(){}[0]
+
+    final fun compareTo(com.ditchoom.io.loop/Span): kotlin/Int // com.ditchoom.io.loop/Span.compareTo|compareTo(com.ditchoom.io.loop.Span){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/Span.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/Span.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.loop/Span.toString|toString(){}[0]
+}
+
+final value class com.ditchoom.io.loop/Wanted { // com.ditchoom.io.loop/Wanted|null[0]
+    final fun atNanos(): kotlin/Long // com.ditchoom.io.loop/Wanted.atNanos|atNanos(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/Wanted.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/Wanted.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.loop/Wanted.toString|toString(){}[0]
+    final fun word(): kotlin/Long // com.ditchoom.io.loop/Wanted.word|word(){}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function0<#A1>, kotlin/Function1<kotlin/Long, #A1>): #A1 // com.ditchoom.io.loop/Wanted.fold|fold(kotlin.Function0<0:0>;kotlin.Function1<kotlin.Long,0:0>){0§<kotlin.Any?>}[0]
+
+    final object Companion { // com.ditchoom.io.loop/Wanted.Companion|null[0]
+        final val None // com.ditchoom.io.loop/Wanted.Companion.None|{}None[0]
+            final fun <get-None>(): com.ditchoom.io.loop/Wanted // com.ditchoom.io.loop/Wanted.Companion.None.<get-None>|<get-None>(){}[0]
+
+        final fun at(kotlin/Long): com.ditchoom.io.loop/Wanted // com.ditchoom.io.loop/Wanted.Companion.at|at(kotlin.Long){}[0]
+        final fun ofWord(kotlin/Long): com.ditchoom.io.loop/Wanted // com.ditchoom.io.loop/Wanted.Companion.ofWord|ofWord(kotlin.Long){}[0]
+    }
+}
+
+final fun (com.ditchoom.io.loop/Nanos).com.ditchoom.io.loop/since(com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/Span // com.ditchoom.io.loop/since|since@com.ditchoom.io.loop.Nanos(com.ditchoom.io.loop.Nanos){}[0]
+final fun (com.ditchoom.io.loop/SocketRef).com.ditchoom.io.loop/pollHandle(): com.ditchoom.io.loop/PollHandle // com.ditchoom.io.loop/pollHandle|pollHandle@com.ditchoom.io.loop.SocketRef(){}[0]
+final fun <#A: kotlin/Any?> (kotlinx.coroutines/CancellableContinuation<#A>).com.ditchoom.io.loop/resumeOffThisThread(kotlin/Result<#A>) // com.ditchoom.io.loop/resumeOffThisThread|resumeOffThisThread@kotlinx.coroutines.CancellableContinuation<0:0>(kotlin.Result<0:0>){0§<kotlin.Any?>}[0]
+final fun com.ditchoom.io.loop/notPolledRef(): com.ditchoom.io.loop/SocketRef // com.ditchoom.io.loop/notPolledRef|notPolledRef(){}[0]
+final fun com.ditchoom.io.loop/reportOnThisThread(kotlin/Throwable) // com.ditchoom.io.loop/reportOnThisThread|reportOnThisThread(kotlin.Throwable){}[0]
+final fun com.ditchoom.io.loop/socketRefOf(kotlin/Function0<com.ditchoom.io.loop/PollHandle>): com.ditchoom.io.loop/SocketRef // com.ditchoom.io.loop/socketRefOf|socketRefOf(kotlin.Function0<com.ditchoom.io.loop.PollHandle>){}[0]
+final inline fun com.ditchoom.io.loop/runGuarded(kotlin/Function0<kotlin/Unit>) // com.ditchoom.io.loop/runGuarded|runGuarded(kotlin.Function0<kotlin.Unit>){}[0]

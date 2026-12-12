@@ -8,6 +8,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
@@ -32,7 +33,6 @@ import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable

@@ -1,11 +1,11 @@
 package com.ditchoom.testsuite.harness
 
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.read
 import kotlin.time.Duration
 
 /**

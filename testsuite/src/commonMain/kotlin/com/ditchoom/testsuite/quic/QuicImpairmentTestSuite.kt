@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCloseChoice
@@ -7,7 +8,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout

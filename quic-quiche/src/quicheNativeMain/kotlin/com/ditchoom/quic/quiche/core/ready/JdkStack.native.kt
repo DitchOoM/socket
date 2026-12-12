@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.ready
 
-import com.ditchoom.transport.loop.Poller
+import com.ditchoom.io.loop.Poller
 
 /** Kotlin/Native has no JDK: no value of this type exists, so no [NetStack.Jdk] does either. */
 internal actual class JdkRuntime private constructor(

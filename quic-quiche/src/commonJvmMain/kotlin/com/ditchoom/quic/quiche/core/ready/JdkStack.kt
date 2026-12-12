@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.ready
 
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.SelectedKeys
+import com.ditchoom.io.loop.SelectorPoller
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.loadNetShim
-import com.ditchoom.transport.loop.Poller
-import com.ditchoom.transport.loop.SelectedKeys
-import com.ditchoom.transport.loop.SelectorPoller
 import java.nio.channels.Selector
 import java.util.function.Consumer
 

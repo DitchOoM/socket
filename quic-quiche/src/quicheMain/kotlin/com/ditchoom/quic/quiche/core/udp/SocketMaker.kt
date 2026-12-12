@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.SocketRefusal
-import com.ditchoom.transport.loop.Poller
-import com.ditchoom.transport.loop.SocketRef
 
 /**
  * Opens and retires the sockets beside a server's listener, for its socket set. Loop thread, in the serve phase, after

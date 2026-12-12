@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.CallerCounts
 import com.ditchoom.quic.quiche.core.observe.FlightRing
@@ -13,8 +15,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketErrors
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.UdpError
-import com.ditchoom.transport.loop.LoopPort
-import com.ditchoom.transport.loop.Nanos
 
 /**
  * The any-thread face of a socket. Every send and receive failure goes through [SocketErrors] here, so a refusal

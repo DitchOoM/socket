@@ -1,0 +1,67 @@
+# scripts/reorg: the movers
+
+Every 5.0 move is rows for these tools, so a move re-applies on a newer base instead of merging. The run order below is
+the order of the commits that first applied each step; a later branch repeats it from a checkout of its own base.
+
+## F1 (= QUIC S0): the byte layer moves from `transport` to `io`, `transport-loop` becomes `io-loop`
+
+Tables: `io-renames.tsv` (rename-types.py), `io-packages.tsv` (move-packages.py step `io.1`),
+`io-loop-packages.tsv` (step `io.2`). Driver: `io-layer.py`. Migration rows: `hop6.tsv` (applied with `migration-rows.py`).
+
+Re-run recipe on a new base (a clean checkout; the ByteCount sweep and anything else that touched the same files come
+first, because the movers read the tree they are run on):
+
+```sh
+python3 scripts/reorg/io-layer.py prep      # renames + InternalIoApi marker + the LinkFailures split; commit
+python3 scripts/reorg/io-layer.py move      # 59 files into io/ (packages com.ditchoom.io, com.ditchoom.io.chunk); commit
+python3 scripts/reorg/io-layer.py loop      # transport-loop -> io-loop, InternalSocketLoopApi -> InternalIoApi; commit
+# hand edits (each its own commit): settings include(":io"), io/build.gradle.kts + gradle.properties + manifest,
+# `api(project(":io"))` in the root and io-loop build files, `com.ditchoom.io.InternalIoApi` opt-in in tcp, quic,
+# testsuite (and the root's compilerOptions), CI task lists, the io lincheckTest/jvmAllocationC1Test registrations.
+# Then close the seams the move cut, from the compiler's own errors, until none are left:
+#   ./gradlew --continue :io:compileKotlinJvm :compileKotlinJvm ... 2> LOG
+#   python3 scripts/reorg/io-optin.py LOG        # a file that now needs the InternalIoApi opt-in
+#   python3 scripts/reorg/io-open-seams.py LOG   # an `internal` of io that the stream engines left in transport name
+./gradlew ktlintFormat                          # import order; commit
+python3 scripts/reorg/migration-rows.py scripts/reorg/hop6.tsv   # the migration map's rows; commit
+```
+
+`hop6.tsv` is checked in and re-applies as it is: it names the pre-F1 names (PumpLink, pumpSession, LinkReads...), which a
+newer base still carries. Do not regenerate it with `move-packages.py --public io.1/io.2` after `prep`: the renames have
+run by then and the rows would name the new types as their own old names. (To regenerate, run `--public` on the base
+before `prep`, with `PACKAGES_TSV` set to `io-packages.tsv` / `io-loop-packages.tsv`, and add the rename rows.)
+
+Gaps found re-running on integrate/5.0-alpha06 (a6/io-layer-2), all in the hand commits, not the movers (`prep`, `move`
+and `loop` re-ran to byte-identical results: same files, same insertions and deletions as the first run):
+
+- The ByteCount sweep touched the import blocks and `Staging.take` that the hand commits also edit: cherry-picking them
+  conflicts in four files (QuicLoopback in benchmarks/jvm and benchmarks/native, HeldFrames, FakeClientSocket, Staging).
+  Keep both imports; `Staging.take` is `pool.acquireRaw(poolFriendlySize(size).bytes)`.
+- io's own `TestBytes.bytesOf` allocates `text.length.bytes` now (`allocate` takes a ByteCount).
+- `migration-rows.py` is not idempotent (running it twice appends the rows again), and two `artifact` rows of
+  `docs/migration/5.0-reorg.tsv` are edited by hand after it (`socket-network` names that the byte layer is package
+  com.ditchoom.io of com.ditchoom:io; `socket-loop` is `io-loop`). Cherry-pick the docs commit instead of re-running it.
+- The ABI dumps: `./gradlew updateKotlinAbi verifyRuntimeGraph -PupdateRuntimeGraph` (the runtime graph is rewritten by
+  `verifyRuntimeGraph`, not by `updateKotlinAbi`), once on the Mac and once on alien (`PREPUSH_HOST=alien
+  scripts/alien-run.sh HEAD -- <the same tasks>`; the box's worktree is `~/prepush/run/<sha>`, copy its modified
+  `*/api/linux` and `runtime-graph.txt` files back with `git status --short | xargs tar cf -`).
+- `./gradlew ktlintFormat` can do nothing and say success: the format tasks have no outputs, so a build-cache hit
+  restores nothing. After the movers run it with `--no-build-cache --rerun-tasks`, then confirm with `ktlintCheck`.
+- Compile every source set before the ABI step, not just jvm/js/native: android unit and instrumented, the benchmarks
+  (`:benchmark-jvm:testClasses`, `:benchmark-native:assemble`, `:benchmark-android*`), http2 `compileBenchmarkKotlinJvm`,
+  `compileJava21KotlinJvm`, `:ios-probe:compileKotlinIosArm64`, `:quic-trace-tools:compileTestKotlin`, tvos, watchos, wasmJs,
+  and linux x64 and arm64 on alien. Re-run on alpha06 after the compile-leftovers merge: all of them build.
+- Red at the base and unchanged by the move: `compileDebugAndroidTestKotlinAndroid` of tcp and quic-quiche and
+  `:benchmark-android-app:compileDebugKotlin` (ByteCount call sites the sweep left in androidInstrumentedTest and the app).
+
+What stays in `transport`, and why: `ChunkedReads`, `ChunkedSends`, `MemoryLink`, `ByteStreamSugar`, `ReadBufferSource`, `io/WriteRoute`
+and `asFailure` name `SocketException`, `TransportConfig` or the observer, and `io` may not name `transport`. Cutting those
+couplings is design work, not a move; they are the follow-up of F1 (the doc's 2.5 list assumed they could move).
+`DescriptorLimit`'s platform actuals moved with `DescriptorExhaustion` (the posix one through `src/posixNativeImpl` of `io`).
+
+## The older steps
+
+`packages.tsv` / `packages-5.0.tsv` (5.0 rename, `rename5.py`), `quic-split.tsv` (`split-quic.py`), `tcp-contract-packages.tsv`,
+`quic-cut-packages.tsv`, `trace-model-packages.tsv` (`trace-model.py`), `quic-renames.tsv` (`rename-types.py`),
+`align-modules.py` (one module per package; `--check` lists the packages two modules share). `hop2/3/5.tsv` are the migration
+hops of those steps.

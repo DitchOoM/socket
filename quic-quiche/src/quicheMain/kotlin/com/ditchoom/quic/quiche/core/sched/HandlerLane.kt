@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.InboxItem
+import com.ditchoom.io.loop.WorkInbox
 import com.ditchoom.quic.quiche.core.observe.Queue
-import com.ditchoom.transport.loop.InboxItem
-import com.ditchoom.transport.loop.WorkInbox
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.Volatile

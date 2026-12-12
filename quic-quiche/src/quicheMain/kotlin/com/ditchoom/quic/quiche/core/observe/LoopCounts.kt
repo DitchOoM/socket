@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.trace.LoopTally
-import com.ditchoom.transport.loop.WakeCause
 
 /** What one loop did, counted on its thread; read on that thread or after the loop stopped, all but [load]. */
 @LoopOnly

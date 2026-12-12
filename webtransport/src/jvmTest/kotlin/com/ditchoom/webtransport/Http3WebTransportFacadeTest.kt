@@ -11,6 +11,7 @@ import com.ditchoom.http.h3.server.withHttp3Server
 import com.ditchoom.http.h3.webtransport.WebTransportStream
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -19,7 +20,6 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.buffer
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.isPeerFinished
-import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout

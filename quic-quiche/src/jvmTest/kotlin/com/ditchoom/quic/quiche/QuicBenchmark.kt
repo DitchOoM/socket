@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
@@ -25,7 +26,6 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.SlowStep

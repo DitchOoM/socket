@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -14,7 +15,6 @@ import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.test.Test

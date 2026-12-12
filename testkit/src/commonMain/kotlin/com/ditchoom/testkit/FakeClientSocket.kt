@@ -1,18 +1,23 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.testkit
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readString
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.MemoryLink
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.Tls
-import com.ditchoom.transport.WriteResult
 import kotlin.time.Duration
 
 /**

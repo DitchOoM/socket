@@ -2,6 +2,8 @@ package com.ditchoom.quic.quiche.core.life
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.io.LocalStall
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseFrameType
 import com.ditchoom.quic.QuicConnectionEnd
@@ -19,8 +21,6 @@ import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.LocalStall
-import com.ditchoom.transport.loop.Nanos
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
@@ -36,7 +37,6 @@ import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.loop.LoopPort
 import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch

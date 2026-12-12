@@ -1,21 +1,21 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.read
+import com.ditchoom.io.readEach
+import com.ditchoom.io.receive
+import com.ditchoom.io.send
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.LinkFailures
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
-import com.ditchoom.transport.read
-import com.ditchoom.transport.readEach
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.receive
-import com.ditchoom.transport.send
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.use
+import com.ditchoom.io.Deadline
 import com.ditchoom.network.networkId
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -41,7 +42,6 @@ import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.wireClientConnectivityTap
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.transport.Deadline
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope

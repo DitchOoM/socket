@@ -2,10 +2,10 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.JsBuffer
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.chunk.GatherSink
+import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.io.GatherSink
-import com.ditchoom.transport.io.PackingWriter
-import com.ditchoom.transport.io.PendingWrite
 import org.khronos.webgl.Uint8Array
 import org.khronos.webgl.set
 

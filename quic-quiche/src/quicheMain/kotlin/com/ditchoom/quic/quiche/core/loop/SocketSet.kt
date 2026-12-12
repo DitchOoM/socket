@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
 import com.ditchoom.quic.quiche.core.udp.Leases
@@ -12,7 +13,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketMaker
 import com.ditchoom.quic.quiche.core.udp.SocketPlanner
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.ticket
-import com.ditchoom.transport.loop.Nanos
 
 /**
  * The sockets a server's listener holds beside itself, as the loop records them: its [planner] decides, its [maker]

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.HalfCloseable
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -18,7 +19,6 @@ import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.isPeerFinished
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.HalfCloseable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

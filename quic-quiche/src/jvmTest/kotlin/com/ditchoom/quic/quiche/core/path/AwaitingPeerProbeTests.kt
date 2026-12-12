@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.time.WakeState
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Span
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

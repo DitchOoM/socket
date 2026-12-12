@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.RouteSource
@@ -16,7 +17,6 @@ import com.ditchoom.quic.quiche.core.testing.assumeWildcardRepliesLeaveFromArriv
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Deadline
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetSocketAddress

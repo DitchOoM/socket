@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.read
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.read
 import java.net.InetAddress
 import java.net.SocketException
 import java.security.KeyFactory

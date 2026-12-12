@@ -341,6 +341,7 @@ kotlin {
         freeCompilerArgs.add("-Xreturn-value-checker=check")
         // The seams this module exposes to its own transport modules are used by its own byte-verb engine.
         optIn.add("com.ditchoom.transport.InternalSocketApi")
+        optIn.add("com.ditchoom.io.InternalIoApi")
     }
 
     androidTarget {
@@ -395,6 +396,8 @@ kotlin {
             api(libs.buffer.codec)
             api(libs.buffer.text)
             api(libs.kotlinx.coroutines.core)
+            // The byte layer the transports implement and the byte verbs are written on (ByteIn/ByteOut, Deadline, ByteLink).
+            api(project(":io"))
             // The sans-io contract the transports implement: the receive-chunk pool lends its chunks as `Kept`.
             api(project(":sans-io"))
             // Every read and send answers an Outcome, and every loop an End: both are part of the public surface.
@@ -679,28 +682,53 @@ afterEvaluate {
     }
 }
 
-// The transport pool's and the pump lane's allocation gates again with C2 off: a 0 B pass that only C2's escape analysis earns (a value
-// class returned through a suspend call, a short-lived holder) shows here as bytes, as it would on a cold JVM, on
-// Android's interpreter, or under a profiler. Part of `check`.
-tasks.register<Test>("jvmAllocationC1Test") {
-    description = "Runs the pool and sans-IO allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
-    group = "verification"
-    dependsOn("compileTestKotlinJvm")
-    jvmArgs("-XX:TieredStopAtLevel=1")
-}
-
-afterEvaluate {
-    val jvmTestTask = tasks.named<Test>("jvmTest").get()
-    tasks.named<Test>("jvmAllocationC1Test") {
-        testClassesDirs = jvmTestTask.testClassesDirs
-        classpath = jvmTestTask.classpath
-        filter {
-            includeTestsMatching("com.ditchoom.transport.io.*AllocationTest")
-            includeTestsMatching("com.ditchoom.transport.sansio.*AllocationTest")
+// :io gets the same isolated task, for the byte layer's model checks (leases, the packing writer, the receive-chunk pool, the
+// driver's lane signal): plain Kotlin state, no sockets.
+project(":io") {
+    tasks.register<Test>("lincheckTest") {
+        description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+    }
+    afterEvaluate {
+        val jvmTestTask = tasks.named<Test>("jvmTest").get()
+        tasks.named<Test>("lincheckTest") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = jvmTestTask.classpath
+            filter { includeTestsMatching("*Lincheck*") }
+        }
+        tasks.named<Test>("jvmTest") {
+            filter {
+                excludeTestsMatching("*Lincheck*")
+                isFailOnNoMatchingTests = false
+            }
         }
     }
 }
-tasks.named("check") { dependsOn("jvmAllocationC1Test") }
+
+// The transport pool's and the driver lane's allocation gates again with C2 off: a 0 B pass that only C2's escape analysis earns (a value
+// class returned through a suspend call, a short-lived holder) shows here as bytes, as it would on a cold JVM, on
+// Android's interpreter, or under a profiler. Part of `check`.
+project(":io") {
+    tasks.register<Test>("jvmAllocationC1Test") {
+        description = "Runs the pool and sans-IO allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+        jvmArgs("-XX:TieredStopAtLevel=1")
+    }
+    afterEvaluate {
+        val jvmTestTask = tasks.named<Test>("jvmTest").get()
+        tasks.named<Test>("jvmAllocationC1Test") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = jvmTestTask.classpath
+            filter {
+                includeTestsMatching("com.ditchoom.io.chunk.*AllocationTest")
+                includeTestsMatching("com.ditchoom.io.*AllocationTest")
+            }
+        }
+        tasks.named("check") { dependsOn("jvmAllocationC1Test") }
+    }
+}
 
 // :sans-io gets the same isolated task, for the ordered-completion ring: plain Kotlin state, no sockets.
 project(":sans-io") {
@@ -751,8 +779,8 @@ project(":udp") {
     }
 }
 
-// :transport-loop gets the same isolated task, for the inbox, the deadlines and the readiness waits the transports share.
-project(":transport-loop") {
+// :io-loop gets the same isolated task, for the inbox, the deadlines and the readiness waits the transports share.
+project(":io-loop") {
     tasks.register<Test>("lincheckTest") {
         description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
         group = "verification"
@@ -775,8 +803,8 @@ project(":transport-loop") {
     }
 }
 
-// :transport-loop's allocation gates again with C2 off, as the root module's (jvmAllocationC1Test above). Part of `check`.
-project(":transport-loop") {
+// :io-loop's allocation gates again with C2 off, as the root module's (jvmAllocationC1Test above). Part of `check`.
+project(":io-loop") {
     tasks.register<Test>("jvmAllocationC1Test") {
         description = "Runs the shared loop's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
         group = "verification"
@@ -788,7 +816,7 @@ project(":transport-loop") {
         tasks.named<Test>("jvmAllocationC1Test") {
             testClassesDirs = jvmTestTask.testClassesDirs
             classpath = jvmTestTask.classpath
-            filter { includeTestsMatching("com.ditchoom.transport.loop.*AllocationTest") }
+            filter { includeTestsMatching("com.ditchoom.io.loop.*AllocationTest") }
         }
         tasks.named("check") { dependsOn("jvmAllocationC1Test") }
     }
@@ -1242,7 +1270,7 @@ kotlin.sourceSets.named("commonTest") { kotlin.srcDir(layout.projectDirectory.di
 // Test helpers the byte-verb tests of this module and of :tcp both use (read-helpers, scripted links, a frame machine).
 kotlin.sourceSets.named("commonTest") { kotlin.srcDir(layout.projectDirectory.dir("src/commonTestSupport/kotlin")) }
 
-listOf(project(":"), project(":tcp")).forEach { module ->
+listOf(project(":"), project(":io"), project(":tcp")).forEach { module ->
     module.tasks.withType<org.gradle.api.tasks.testing.AbstractTestTask>().configureEach {
         // Gradle's console formatter walks an exception's cause chain but never its suppressed exceptions;
         // printStackTrace prints both. kotlinx-coroutines-test's UncaughtExceptionsBeforeTest carries the

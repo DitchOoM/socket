@@ -7,6 +7,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -38,12 +40,10 @@ import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

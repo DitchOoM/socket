@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.time
 
-import com.ditchoom.transport.loop.Nanos
+import com.ditchoom.io.loop.Nanos
 
 /** Whose clock a [LoopClock] reads: what a time libquiche stamps can be compared with. */
 internal sealed interface ClockBase {

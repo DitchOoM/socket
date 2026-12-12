@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.transport.Deadline
+import com.ditchoom.io.Deadline
 import kotlin.time.Duration
 
 /** How long each read or write under [policy] may wait. */

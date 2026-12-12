@@ -1,6 +1,12 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.ByteIn
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.Lent
+import com.ditchoom.io.read
+import com.ditchoom.io.receive
+import com.ditchoom.io.send
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure

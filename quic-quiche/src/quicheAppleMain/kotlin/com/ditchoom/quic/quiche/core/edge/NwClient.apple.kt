@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.PollHandle
+import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.quic.QuicAccessDenial
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.NetworkErrorDomain
@@ -14,8 +16,6 @@ import com.ditchoom.quic.quiche.core.udp.NwSettled
 import com.ditchoom.quic.quiche.core.udp.NwVerdict
 import com.ditchoom.quic.quiche.core.udp.NwWithheld
 import com.ditchoom.quic.quiche.core.udp.nwInterface
-import com.ditchoom.transport.loop.PollHandle
-import com.ditchoom.transport.loop.SocketRef
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 

@@ -1,11 +1,13 @@
 package com.ditchoom.transport.io
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.LocalStall
+import com.ditchoom.io.WriteResult
+import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
-import com.ditchoom.transport.WriteResult
 import com.ditchoom.transport.asWriteException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

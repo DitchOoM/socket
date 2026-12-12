@@ -7,6 +7,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.Deadline
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.WriteShutdown
 import com.ditchoom.tcp.internal.nio.util.aClose
@@ -14,9 +16,7 @@ import com.ditchoom.tcp.internal.nio.util.localAddressOrNull
 import com.ditchoom.tcp.internal.nio.util.shutdownOutputNow
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.tcp.offTheAndroidMainThread
-import com.ditchoom.transport.BytesWritten
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.KernelBuffer

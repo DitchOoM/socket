@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.HalfCloseable
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
@@ -28,7 +29,6 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.HalfCloseable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow

@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.QuicAbortCodes
@@ -18,7 +19,6 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

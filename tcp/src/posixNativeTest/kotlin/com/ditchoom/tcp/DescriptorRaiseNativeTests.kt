@@ -1,7 +1,14 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.DescriptorCeiling
+import com.ditchoom.io.DescriptorLimit
+import com.ditchoom.io.DescriptorLimits
+import com.ditchoom.io.DescriptorRaise
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.readDescriptorCeiling
+import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
@@ -11,16 +18,10 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.testkit.atDescriptorLimit
 import com.ditchoom.transport.DescriptorBudget
-import com.ditchoom.transport.DescriptorCeiling
-import com.ditchoom.transport.DescriptorLimit
 import com.ditchoom.transport.DescriptorLimitLow
 import com.ditchoom.transport.DescriptorLimitPolicy
-import com.ditchoom.transport.DescriptorLimits
-import com.ditchoom.transport.DescriptorRaise
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LOW_DESCRIPTOR_LIMIT
-import com.ditchoom.transport.readDescriptorCeiling
-import com.ditchoom.transport.readDescriptorLimit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

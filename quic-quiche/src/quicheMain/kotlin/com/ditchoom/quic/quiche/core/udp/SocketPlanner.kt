@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.isWildcard
-import com.ditchoom.transport.loop.Nanos
 
 /**
  * Decides which sockets a server's listener holds beside itself: a strategy as an implementation. Pure: it opens no

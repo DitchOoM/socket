@@ -1,9 +1,9 @@
-@file:OptIn(InternalSocketLoopApi::class)
+@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.transport.loop.InternalSocketLoopApi
-import com.ditchoom.transport.loop.LoopClock
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.LoopClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

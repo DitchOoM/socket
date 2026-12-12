@@ -9,6 +9,12 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.InPlaceReads
+import com.ditchoom.io.LocalStall
+import com.ditchoom.io.MonotonicClock
+import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.drive
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -33,13 +39,8 @@ import com.ditchoom.sansio.Want
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.testTimeScale
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.InPlaceReads
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.ScopedReads
-import com.ditchoom.transport.sansio.MonotonicClock
-import com.ditchoom.transport.sansio.pumpSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -176,7 +177,7 @@ class QuicStreamTransportTests {
                 override val clock: Clock get() = MonotonicClock
 
                 override suspend fun run(session: Driven): Failure =
-                    pumpSession(QuicStreamLink(stream), session, clock, Limits.Default, 1024.bytes)
+                    drive(QuicStreamLink(stream), session, clock, Limits.Default, 1024.bytes)
             }
         val done = async(Dispatchers.Default) { session.runOn(transport).last }
         return Run(recorder, done)

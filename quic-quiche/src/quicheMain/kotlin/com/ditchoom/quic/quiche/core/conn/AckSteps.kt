@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.stream.Backlog
 import com.ditchoom.quic.quiche.core.time.WakeSink
-import com.ditchoom.transport.loop.Nanos
 
 /** A datagram of the connection was read. */
 internal fun AckCadence.received() =

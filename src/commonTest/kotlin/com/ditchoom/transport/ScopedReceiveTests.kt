@@ -9,6 +9,14 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.DecodeRejected
+import com.ditchoom.io.DecoderFindsNoFrames
+import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.read
+import com.ditchoom.io.readEach
+import com.ditchoom.io.receive
+import com.ditchoom.io.receiveEach
+import com.ditchoom.io.send
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit

@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.quic.quiche.PinAnswer
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheClockPin
@@ -27,8 +29,6 @@ import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.trace.TraceCapture
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.SocketRef
 import kotlinx.coroutines.Runnable
 import java.nio.channels.DatagramChannel
 import kotlin.test.Test

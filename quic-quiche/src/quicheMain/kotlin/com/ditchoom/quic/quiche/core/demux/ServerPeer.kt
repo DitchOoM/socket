@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.PathKey
@@ -34,7 +35,6 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.nameTrafficSecretsLog
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.session.QuicSessionId
-import com.ditchoom.transport.loop.LoopPort
 import kotlinx.coroutines.Runnable
 
 /** What [PeerMemory.of] answers. */

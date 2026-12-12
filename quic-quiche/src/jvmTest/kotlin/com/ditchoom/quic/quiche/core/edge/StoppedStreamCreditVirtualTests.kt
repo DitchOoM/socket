@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.HalfCloseable
+import com.ditchoom.io.Resettable
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -14,8 +16,6 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.isPeerReset
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.HalfCloseable
-import com.ditchoom.transport.Resettable
 import com.ditchoom.transport.freeIfData
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch

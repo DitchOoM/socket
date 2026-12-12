@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -19,7 +20,6 @@ import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.time.WakeState
 import com.ditchoom.quic.quiche.core.udp.SockAddr
-import com.ditchoom.transport.loop.Nanos
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

@@ -1,5 +1,6 @@
 package com.ditchoom.transport
 
+import com.ditchoom.io.LocalStall
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Poller
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
 import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Poller
 
 /**
  * Where an endpoint keeps which of its sockets carries: the loop's one record of it. Its kind is fixed by the route: a

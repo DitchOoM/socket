@@ -1,5 +1,6 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -11,7 +12,6 @@ import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch

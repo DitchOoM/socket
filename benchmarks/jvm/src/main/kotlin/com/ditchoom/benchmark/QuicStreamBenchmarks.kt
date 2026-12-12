@@ -3,6 +3,9 @@ package com.ditchoom.benchmark
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
+import com.ditchoom.io.send
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicReceiveStream
@@ -11,9 +14,6 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.send
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.read
-import com.ditchoom.transport.send
 import kotlinx.coroutines.runBlocking
 import org.openjdk.jmh.annotations.Benchmark
 import org.openjdk.jmh.annotations.BenchmarkMode

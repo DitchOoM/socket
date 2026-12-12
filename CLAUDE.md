@@ -46,7 +46,7 @@ Builds with JDK 25: the Gradle launcher, the Kotlin toolchain (`jvmToolchain(25)
 
 ### Modules (5.0 names)
 
-`transport` (root, packages `com.ditchoom.transport`, including `ClientSocket`/`ServerSocket`/TLS/`TcpOptions` (the contract; the implementation is `com.ditchoom.tcp` in the `tcp` jar) and the network-monitor bridge in `.network`), `tcp`, `udp`, `quic` (the contract, `com.ditchoom.quic`; no engine, no `transport-loop`), `quic-quiche` (the engine, `com.ditchoom.quic.quiche`, passed at the call site as `QuicConnection.connect(Quiche, …)`), `quic-quiche-natives:<host>`, `quic-quiche-sim` (never published), `quic-trace-tools`, `transport-loop`, `trace`, `testkit`, `testsuite`, `http1`/`http2`/`http3`/`http`, `webtransport`, `network-monitor`, `outcome`, `sans-io*`, `socket-bom`. `scripts/reorg/apply-5.0-names.sh <base>` re-applies the rename onto a newer base.
+`io` (`com.ditchoom.io`: the byte layer under the network contract: `ByteIn`/`ByteOut` and their verbs, `Deadline`, `ByteLink`/`drive`, the chunk machinery in `.chunk`; internal seams are `@InternalIoApi`), `io-loop` (`com.ditchoom.io.loop`, internal: the owned loop), `transport` (root, packages `com.ditchoom.transport`, including `ClientSocket`/`ServerSocket`/TLS/`TcpOptions` (the contract; the implementation is `com.ditchoom.tcp` in the `tcp` jar) and the network-monitor bridge in `.network`), `tcp`, `udp`, `quic` (the contract, `com.ditchoom.quic`; no engine, no `io-loop`), `quic-quiche` (the engine, `com.ditchoom.quic.quiche`, passed at the call site as `QuicConnection.connect(Quiche, …)`), `quic-quiche-natives:<host>`, `quic-quiche-sim` (never published), `quic-trace-tools`, `io-loop`, `trace`, `testkit`, `testsuite`, `http1`/`http2`/`http3`/`http`, `webtransport`, `network-monitor`, `outcome`, `sans-io*`, `socket-bom`. `scripts/reorg/apply-5.0-names.sh <base>` re-applies the rename onto a newer base.
 
 ### expect/actual Pattern
 
@@ -65,7 +65,7 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 - `ClientToServerSocket` - Server-side client connection
 - `SocketOptions` - TCP options (noDelay, keepAlive, buffer sizes)
 
-### Reader/Writer (in `com.ditchoom.transport`)
+### Reader/Writer (in `com.ditchoom.io`)
 
 - `Reader` - `suspend fun read()`, `readString()`, `readFlow()`, `readFlowString()`
 - `Writer` - `suspend fun write()`, `writeString()`

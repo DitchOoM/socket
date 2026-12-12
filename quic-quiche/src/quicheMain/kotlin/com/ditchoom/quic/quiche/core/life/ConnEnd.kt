@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.life
 
+import com.ditchoom.io.LocalStall
 import com.ditchoom.quic.QuicAccessDenial
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseFrameType
@@ -12,7 +13,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicEarlyDataRejection
-import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.TrustFailure
 import kotlin.time.Duration
 

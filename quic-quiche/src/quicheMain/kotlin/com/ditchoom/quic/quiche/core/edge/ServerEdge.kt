@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicWireConnectionId
@@ -18,7 +19,6 @@ import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.keyLogDirectory
 import com.ditchoom.quic.quiche.toSocketAddress
 import com.ditchoom.quic.session.QuicSessionId
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope

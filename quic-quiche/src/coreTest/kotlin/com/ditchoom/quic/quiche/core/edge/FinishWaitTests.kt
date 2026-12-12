@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.StreamRoom
@@ -8,7 +9,6 @@ import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred

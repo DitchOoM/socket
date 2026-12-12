@@ -1,7 +1,15 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
 
 package com.ditchoom.transport
 
+import com.ditchoom.io.DescriptorCeiling
+import com.ditchoom.io.DescriptorLimit
+import com.ditchoom.io.DescriptorLimits
+import com.ditchoom.io.DescriptorRaise
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.raiseDescriptorLimit
+import com.ditchoom.io.readDescriptorCeiling
+import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Watch
@@ -25,51 +33,6 @@ sealed interface DescriptorLimitPolicy {
 
     /** The bind leaves the limit as the embedder set it: the embedder manages limits itself. It still reports a low one. */
     data object LeaveAsIs : DescriptorLimitPolicy
-}
-
-/** The hard limit of `RLIMIT_NOFILE`: the most the soft limit can be raised to without privilege. */
-sealed interface DescriptorCeiling {
-    /** At most [descriptors]. */
-    data class Bounded(
-        val descriptors: Long,
-    ) : DescriptorCeiling
-
-    /** No hard limit (`RLIM_INFINITY`). */
-    data object Unlimited : DescriptorCeiling
-
-    /** The platform does not expose it here. */
-    data object Unreadable : DescriptorCeiling
-}
-
-/** The soft and hard limits of the process, as the platform reports them. */
-data class DescriptorLimits(
-    val soft: DescriptorLimit,
-    val hard: DescriptorCeiling,
-)
-
-/** What this process's bind-time raise of the soft limit came to. */
-sealed interface DescriptorRaise {
-    /** The soft limit was raised from [from] to [to] descriptors. */
-    data class Raised(
-        val from: Long,
-        val to: Long,
-    ) : DescriptorRaise
-
-    /** The soft limit already was as high as it may go, [descriptors]. */
-    data class AtCeiling(
-        val descriptors: Long,
-    ) : DescriptorRaise
-
-    /** The config's policy is [DescriptorLimitPolicy.LeaveAsIs]. */
-    data object Declined : DescriptorRaise
-
-    /** This platform's runtime sets the limit itself (the JVM) or has none to set (Node, a browser). */
-    data object NotOurs : DescriptorRaise
-
-    /** The platform refused to set the limit: [errno] is its error number. */
-    data class Refused(
-        val errno: Int,
-    ) : DescriptorRaise
 }
 
 /**
@@ -98,21 +61,6 @@ data class DescriptorLimitLow internal constructor(
  * the limit was set on purpose and the warning stays quiet.
  */
 const val LOW_DESCRIPTOR_LIMIT: Long = 4096L
-
-/** The highest soft limit a hard limit of [hard] allows, [cap] where it is unlimited or above the platform's own cap. */
-internal fun raisedSoftLimit(
-    soft: Long,
-    hard: DescriptorCeiling,
-    cap: Long,
-): Long? {
-    val most =
-        when (hard) {
-            is DescriptorCeiling.Bounded -> minOf(hard.descriptors, cap)
-            DescriptorCeiling.Unlimited -> cap
-            DescriptorCeiling.Unreadable -> return null
-        }
-    return if (most > soft) most else null
-}
 
 /**
  * The process's descriptor limit at a server's bind, raised once per budget under [DescriptorLimitPolicy.RaiseToHard]
@@ -169,10 +117,3 @@ internal fun warnIfLow(
         watch.tell { DescriptorLimitLow(DescriptorLimits(soft, hard()), raise, LOW_DESCRIPTOR_LIMIT, at) }
     }
 }
-
-/** Raises the soft limit to the highest the hard limit and the platform allow; never lowers it. Where the platform does so. */
-internal expect fun raiseDescriptorLimit(): DescriptorRaise
-
-/** The hard limit of `RLIMIT_NOFILE`, read without opening a descriptor where the platform allows. */
-@InternalSocketApi
-expect fun readDescriptorCeiling(): DescriptorCeiling

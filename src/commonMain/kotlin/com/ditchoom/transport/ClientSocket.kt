@@ -1,10 +1,13 @@
 package com.ditchoom.transport
 
+import com.ditchoom.io.ByteIn
+import com.ditchoom.io.ByteOut
+
 /**
  * A client socket that can connect to a remote server.
  *
  * A [ClientSocket] reads through [read], [readEach], [receive] and [receiveEach], which lend the bytes, and
- * writes through [com.ditchoom.transport.ByteSink]. Buffer allocation and read/write policy are injected once via [TransportConfig]
+ * writes through [com.ditchoom.io.ByteSink]. Buffer allocation and read/write policy are injected once via [TransportConfig]
  * at [ClientToServerSocket.open] time, not mutated on the socket.
  */
 @OptIn(InternalSocketApi::class)

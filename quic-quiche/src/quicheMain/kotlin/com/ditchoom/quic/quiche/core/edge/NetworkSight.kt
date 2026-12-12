@@ -2,12 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkObservation
 import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.transport.loop.Nanos
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

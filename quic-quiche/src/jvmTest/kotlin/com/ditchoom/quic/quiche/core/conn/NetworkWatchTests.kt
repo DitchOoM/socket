@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.LocalStall
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.transport.LocalStall
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

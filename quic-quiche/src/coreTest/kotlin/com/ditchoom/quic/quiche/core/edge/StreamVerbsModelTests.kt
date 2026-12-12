@@ -3,12 +3,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.send
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.transport.ByteVerbsModel
 import com.ditchoom.transport.ModelLink
 import com.ditchoom.transport.Take
 import com.ditchoom.transport.bytesOf
-import com.ditchoom.transport.send
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlin.random.Random

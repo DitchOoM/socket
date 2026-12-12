@@ -12,6 +12,8 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicheApi
@@ -22,8 +24,6 @@ import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Span
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

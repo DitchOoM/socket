@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -30,7 +31,6 @@ import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.toInetSocketAddress
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.transport.loop.SocketRef
 import kotlinx.coroutines.Runnable
 import java.net.InetSocketAddress
 import java.util.function.IntSupplier

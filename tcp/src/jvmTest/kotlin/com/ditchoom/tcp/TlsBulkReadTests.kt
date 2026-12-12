@@ -7,9 +7,9 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.LocalStall
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException

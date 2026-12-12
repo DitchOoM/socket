@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheSendInfo
@@ -12,8 +14,6 @@ import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.time.ClockBase
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.NextDue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.observe.handOffAt
 import com.ditchoom.quic.quiche.core.observe.sendGateAt
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.WakeCause
 import com.ditchoom.transport.trace.TraceEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds

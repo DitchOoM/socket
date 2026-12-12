@@ -1,6 +1,13 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.HalfCloseable
+import com.ditchoom.io.Resettable
+import com.ditchoom.io.WriteResult
+import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicCloseException
@@ -10,13 +17,6 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.read
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.BytesWritten
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.HalfCloseable
-import com.ditchoom.transport.Resettable
-import com.ditchoom.transport.WriteResult
-import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope

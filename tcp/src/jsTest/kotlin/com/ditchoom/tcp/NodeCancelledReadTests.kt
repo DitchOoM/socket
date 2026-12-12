@@ -1,10 +1,10 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.isNodeJs
-import com.ditchoom.transport.read
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch

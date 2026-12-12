@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
@@ -24,7 +25,6 @@ import com.ditchoom.testsuite.quic.scaled
 import com.ditchoom.testsuite.quic.within
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.Tls

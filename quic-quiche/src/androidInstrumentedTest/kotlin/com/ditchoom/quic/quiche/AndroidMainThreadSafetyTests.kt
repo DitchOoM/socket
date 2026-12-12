@@ -17,6 +17,7 @@ import com.ditchoom.buffer.writeString
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.withHttp3Connection
 import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.io.read
 import com.ditchoom.network.CellularStandby
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.listNetworkInterfaces
@@ -42,7 +43,6 @@ import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.read
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
 import com.ditchoom.udp.DatagramReadResult

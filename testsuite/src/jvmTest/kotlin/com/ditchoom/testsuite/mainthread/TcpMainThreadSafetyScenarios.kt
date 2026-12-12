@@ -1,11 +1,11 @@
 package com.ditchoom.testsuite.mainthread
 
+import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
-import com.ditchoom.transport.read
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin

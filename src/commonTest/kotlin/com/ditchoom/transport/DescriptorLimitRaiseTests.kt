@@ -1,7 +1,13 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.transport
 
+import com.ditchoom.io.DescriptorCeiling
+import com.ditchoom.io.DescriptorLimit
+import com.ditchoom.io.DescriptorLimits
+import com.ditchoom.io.DescriptorRaise
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
@@ -14,7 +20,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The soft limit a server bind raises to, and the warning it tells when what is left is low. */
@@ -25,21 +30,6 @@ class DescriptorLimitRaiseTests {
     }
 
     private val at = Where.Server(7000)
-
-    @Test
-    fun theSoftLimitRisesToTheHardLimit_orToTheCapWhereTheHardLimitIsHigherOrUnlimited() {
-        assertEquals(1_048_576L, raisedSoftLimit(1024, DescriptorCeiling.Bounded(1_048_576), cap = 2_000_000))
-        assertEquals(10_240L, raisedSoftLimit(256, DescriptorCeiling.Bounded(1_048_576), cap = 10_240))
-        assertEquals(10_240L, raisedSoftLimit(256, DescriptorCeiling.Unlimited, cap = 10_240))
-    }
-
-    @Test
-    fun theSoftLimitIsNeverLowered_andAnUnreadableHardLimitRaisesNothing() {
-        assertNull(raisedSoftLimit(65_536, DescriptorCeiling.Bounded(65_536), cap = 1_000_000))
-        assertNull(raisedSoftLimit(65_536, DescriptorCeiling.Bounded(4096), cap = 1_000_000))
-        assertNull(raisedSoftLimit(20_000, DescriptorCeiling.Unlimited, cap = 10_240))
-        assertNull(raisedSoftLimit(256, DescriptorCeiling.Unreadable, cap = 10_240))
-    }
 
     @Test
     fun aLimitBelowTheThreshold_isToldWithTheLimitsTheRaiseAndTheThreshold() {

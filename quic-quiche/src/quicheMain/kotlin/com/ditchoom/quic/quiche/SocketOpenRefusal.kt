@@ -2,14 +2,14 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.DescriptorErrno
+import com.ditchoom.io.DescriptorTable
+import com.ditchoom.io.descriptorErrnoOf
+import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicSocketFault
-import com.ditchoom.transport.DescriptorErrno
-import com.ditchoom.transport.DescriptorTable
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.descriptorErrnoOf
-import com.ditchoom.transport.descriptorExhaustion
 import com.ditchoom.udp.UdpConnectError
 import com.ditchoom.udp.UdpConnectException
 

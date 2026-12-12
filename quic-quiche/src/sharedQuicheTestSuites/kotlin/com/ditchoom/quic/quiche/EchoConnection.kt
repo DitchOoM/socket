@@ -4,6 +4,7 @@ import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
@@ -13,7 +14,6 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receiveEach
 import com.ditchoom.quic.send
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 

@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.loop.DeadlineNode
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.sched.LoopWork
-import com.ditchoom.transport.loop.DeadlineNode
-import com.ditchoom.transport.loop.LoopPort
-import com.ditchoom.transport.loop.Nanos
 import kotlinx.coroutines.Runnable
 
 /** Where a server stands: taking connections, closing the ones it has, or done. */

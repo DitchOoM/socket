@@ -1,9 +1,9 @@
-@file:OptIn(InternalSocketLoopApi::class)
+@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.transport.loop.InternalSocketLoopApi
-import com.ditchoom.transport.loop.SocketRef
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.SocketRef
 
 /**
  * What a [TcpSeat] asks of its socket, at the level of the operations: try a read, try a gather write, finish a connect,

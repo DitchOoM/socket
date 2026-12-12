@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.ready
 
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.SelectedKeys
 import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.core.time.WaitResolution
-import com.ditchoom.transport.loop.Poller
-import com.ditchoom.transport.loop.SelectedKeys
 
 /**
  * A poller and the sockets it can watch are one choice, made once per process.

@@ -12,13 +12,13 @@ import com.ditchoom.http.h3.webtransport.WebTransportSessionEnd
 import com.ditchoom.http.h3.webtransport.WebTransportViolation
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.QuicReadSeam
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.readKeeping
 import com.ditchoom.quic.receive
-import com.ditchoom.transport.Deadline
 
 /**
  * Reads a session's CONNECT stream after the 2xx: HTTP/3 frames, whose DATA payloads carry RFC 9297 capsules. A frame's

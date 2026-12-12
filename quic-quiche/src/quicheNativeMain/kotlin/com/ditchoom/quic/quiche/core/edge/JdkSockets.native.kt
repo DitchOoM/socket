@@ -1,14 +1,14 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.PollHandle
+import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.socketRefOf
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.NativeIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
-import com.ditchoom.transport.loop.PollHandle
-import com.ditchoom.transport.loop.SocketRef
-import com.ditchoom.transport.loop.socketRefOf
 
 /** Kotlin/Native has no JDK: no value of this type exists. */
 internal actual class JdkSocket private constructor(

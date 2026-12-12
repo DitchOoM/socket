@@ -6,9 +6,9 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
-import com.ditchoom.transport.ByteSink
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.WriteResult
+import com.ditchoom.io.ByteSink
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.WriteResult
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test

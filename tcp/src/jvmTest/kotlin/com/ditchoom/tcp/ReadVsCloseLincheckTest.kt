@@ -1,16 +1,16 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.read
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ClientToServerSocket
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.LinkFailures
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.read
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.lincheck.datastructures.Operation

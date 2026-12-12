@@ -11,7 +11,7 @@ import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * The deadlines of tvOS and watchOS TCP waits: one coroutine that sleeps in `delay` per wait. The targets whose waits run on
- * the loop's shared timer thread (macOS and iOS: `appleLoopTimer`) have `:transport-loop`, which has no tvOS or watchOS
+ * the loop's shared timer thread (macOS and iOS: `appleLoopTimer`) have `:io-loop`, which has no tvOS or watchOS
  * target; these two keep the cost `withTimeout` had, and neither is benchmarked.
  */
 internal object AppleDeadlineTimer : DeadlineTimer {

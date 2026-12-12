@@ -1,8 +1,8 @@
 package com.ditchoom.testkit.echo
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.transport.ByteSink
-import com.ditchoom.transport.WriteResult
+import com.ditchoom.io.ByteSink
+import com.ditchoom.io.WriteResult
 import com.ditchoom.transport.asWriteException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext

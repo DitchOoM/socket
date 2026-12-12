@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Poller
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.demux.Admitted
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
@@ -18,7 +19,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.quiche.core.udp.closedQuietly
-import com.ditchoom.transport.loop.Poller
 
 /** How a read of a second socket ended: drained or bounded, or the socket found closed. */
 internal enum class BesideRead { Read, Closed }

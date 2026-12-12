@@ -4,13 +4,13 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.Dispatchers
 import kotlin.test.assertTrue
 import kotlin.test.fail

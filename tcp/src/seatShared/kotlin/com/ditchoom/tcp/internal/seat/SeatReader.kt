@@ -1,8 +1,8 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.transport.LocalStall
-import com.ditchoom.transport.io.NotNow
+import com.ditchoom.io.LocalStall
+import com.ditchoom.io.chunk.NotNow
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext

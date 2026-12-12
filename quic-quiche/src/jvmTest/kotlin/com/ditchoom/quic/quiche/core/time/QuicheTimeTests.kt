@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.time
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.PinAnswer
 import com.ditchoom.quic.quiche.QuicheClockPin
 import com.ditchoom.quic.quiche.QuicheClockPins
@@ -8,7 +9,6 @@ import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.loop.Nanos
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

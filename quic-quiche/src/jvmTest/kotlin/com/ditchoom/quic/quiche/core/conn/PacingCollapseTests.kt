@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuichePairByHand
@@ -19,8 +21,6 @@ import com.ditchoom.quic.quiche.migrationSimOptions
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.NextDue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

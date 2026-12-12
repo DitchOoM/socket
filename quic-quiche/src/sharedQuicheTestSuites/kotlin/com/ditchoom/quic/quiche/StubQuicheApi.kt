@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseFrameType
@@ -14,7 +15,6 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_STREAM_RESET
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_STREAM_STOPPED
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.transport.loop.Nanos
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration

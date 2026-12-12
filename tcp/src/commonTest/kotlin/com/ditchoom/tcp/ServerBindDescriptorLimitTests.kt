@@ -1,19 +1,19 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.DescriptorLimit
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
-import com.ditchoom.transport.DescriptorLimit
 import com.ditchoom.transport.DescriptorLimitLow
 import com.ditchoom.transport.DescriptorLimitPolicy
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LOW_DESCRIPTOR_LIMIT
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.readDescriptorLimit
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlin.test.Test

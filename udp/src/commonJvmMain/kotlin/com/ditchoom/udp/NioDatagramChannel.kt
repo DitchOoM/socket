@@ -1,4 +1,4 @@
-@file:OptIn(InternalDatagramLoopApi::class, InternalSocketLoopApi::class)
+@file:OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 
 package com.ditchoom.udp
 
@@ -11,14 +11,14 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.ChannelLoopGroup
+import com.ditchoom.io.loop.Readiness
+import com.ditchoom.io.loop.edge.ReadinessSeat
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.SocketAddress
-import com.ditchoom.transport.loop.ChannelLoopGroup
-import com.ditchoom.transport.loop.InternalSocketLoopApi
-import com.ditchoom.transport.loop.Readiness
-import com.ditchoom.transport.loop.edge.ReadinessSeat
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull

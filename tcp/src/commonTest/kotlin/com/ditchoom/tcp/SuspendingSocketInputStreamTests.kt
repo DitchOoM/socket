@@ -3,11 +3,11 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
-import com.ditchoom.transport.ByteIn
+import com.ditchoom.io.ByteIn
+import com.ditchoom.io.send
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScriptedChunks
 import com.ditchoom.transport.ScriptedIn
-import com.ditchoom.transport.send
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.InboxItem
+import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.transport.loop.InboxItem
-import com.ditchoom.transport.loop.LoopPort
 
 /** Work any thread hands a loop. Runs on the loop, once, or is told [gone] once instead. */
 internal abstract class LoopWork : InboxItem<LoopWork>() {

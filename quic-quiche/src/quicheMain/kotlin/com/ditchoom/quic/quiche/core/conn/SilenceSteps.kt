@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.path.PathSilence
 import com.ditchoom.quic.quiche.core.path.ProbeStep
 import com.ditchoom.quic.quiche.core.path.Unrecorded
-import com.ditchoom.transport.loop.Nanos
 
 // A client's silence watch ([PathSilence]), served from the connection's turn and timer.
 

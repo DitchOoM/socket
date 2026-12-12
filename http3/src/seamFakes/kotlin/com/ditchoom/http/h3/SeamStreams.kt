@@ -1,8 +1,11 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class)
 
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.ScopedReads
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicReadSeam
 import com.ditchoom.quic.QuicReceiveStream
@@ -10,7 +13,6 @@ import com.ditchoom.quic.QuicSendSeam
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicSends
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedReads
 

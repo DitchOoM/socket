@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.io.LinkFailures
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind

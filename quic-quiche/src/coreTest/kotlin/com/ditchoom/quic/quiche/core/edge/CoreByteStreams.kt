@@ -1,6 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.HalfCloseable
+import com.ditchoom.io.Resettable
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -11,11 +16,6 @@ import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.HalfCloseable
-import com.ditchoom.transport.Resettable
-import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map

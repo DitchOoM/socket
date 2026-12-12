@@ -20,6 +20,9 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.read
+import com.ditchoom.io.receive
+import com.ditchoom.io.send
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.DatagramSupport
@@ -40,9 +43,6 @@ import com.ditchoom.quic.read
 import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.read
-import com.ditchoom.transport.receive
-import com.ditchoom.transport.send
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramReadResult
 import kotlin.test.Test
