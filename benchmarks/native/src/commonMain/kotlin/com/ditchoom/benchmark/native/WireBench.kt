@@ -249,7 +249,8 @@ internal class WireQuicPeers(
     override suspend fun tearDown() {
         stop.complete(Unit)
         scope.cancel()
-        request.freeIfNeeded()
+        // setUp can fail before the request exists (a peer refused): its own failure is the one to report.
+        if (::request.isInitialized) request.freeIfNeeded()
     }
 
     override suspend fun op() {
