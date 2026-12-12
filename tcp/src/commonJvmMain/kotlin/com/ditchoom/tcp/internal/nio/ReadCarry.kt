@@ -58,13 +58,9 @@ internal class ReadCarry {
 
 /** Moves as many bytes as fit from this buffer into [into], advancing both; returns how many. */
 internal fun PlatformBuffer.moveInto(into: BaseJvmBuffer): Int {
-    val from = jvmBytes
-    val to = into.byteBuffer
-    val n = minOf(to.remaining(), from.remaining())
-    val limit = from.limit()
-    from.limit(from.position() + n)
-    to.put(from)
-    from.limit(limit)
+    val n = minOf(into.remaining(), remaining())
+    into.write(this, position(), n)
+    position(position() + n)
     return n
 }
 

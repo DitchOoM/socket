@@ -153,7 +153,7 @@ internal class TlsRecords(
      */
     fun readAhead(ciphertext: BaseJvmBuffer) {
         val kept = allocateBuffer(maxOf(readRoom(), ciphertext.remaining()))
-        kept.byteBuffer.put(ciphertext.byteBuffer)
+        kept.write(ciphertext)
         kept.resetForRead()
         this.ciphertext = kept
         nextPass = NextPass.Open
@@ -267,14 +267,14 @@ internal class TlsRecords(
      * buffer only when the session's records outgrew it.
      */
     private fun roomForRecord(): BaseJvmBuffer {
-        val held = ciphertext.byteBuffer
+        val held = ciphertext
         val needed = engine.session.packetBufferSize
-        if (held.capacity() >= needed) {
-            held.compactCompat()
+        if (held.capacity >= needed) {
+            held.compact()
             return ciphertext
         }
         val larger = allocateBuffer(needed)
-        larger.byteBuffer.put(held)
+        larger.write(held)
         ciphertext = larger
         return larger
     }
