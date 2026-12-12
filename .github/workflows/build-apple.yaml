@@ -218,6 +218,7 @@ jobs:
           ./gradlew
           :quic-quiche:buildQuicheAppleStaticLibs
           :quic-quiche:buildPublishedMacosQuicheNatives
+          :udp-natives:buildPublishedMacosQnetNatives
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # HARD check — the K/N link gates -force_load on each libquiche.a existing at configuration time, so
@@ -234,7 +235,7 @@ jobs:
 
       # Every entry point the Kotlin side binds by name is exported by the macOS library that carries it
       # (.github/scripts/check-native-exports.py): the JNI shim carries quiche's JNI externals, libquiche.dylib quiche's
-      # FFM downcalls, and libditchoom_qnet qnet's JNI externals and FFM downcalls.
+      # FFM downcalls, and libditchoom_qnet (:udp-natives') qnet's JNI registration and FFM downcalls.
       - name: macOS natives export what Kotlin binds
         run: |
           set -euo pipefail
@@ -242,7 +243,7 @@ jobs:
             dir="quic-quiche/libs/quiche/$d/lib"
             python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche_jni.dylib" \
               --carries jni-quiche
-            python3 -I .github/scripts/check-native-exports.py --library "$dir/libditchoom_qnet.dylib" \
+            python3 -I .github/scripts/check-native-exports.py --library "udp-natives/libs/qnet/$d/lib/libditchoom_qnet.dylib" \
               --carries jni-qnet,ffm-qnet
             [ -f "$dir/libquiche.dylib" ] || continue
             python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche.dylib" --carries ffm-quiche
@@ -318,6 +319,31 @@ jobs:
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
+
+      # The datagram engine's library of :udp-natives, in an artifact of its own (it has its own sources and no cargo build).
+      # Uploaded BEFORE the quiche natives: a job that waits for that artifact finds this one too.
+      - name: Upload Apple qnet natives
+        id: upload_qnet
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: qnet-apple-natives
+          # Least common ancestor is udp-natives/libs/qnet: the artifact holds <platform>/lib/...
+          path: udp-natives/libs/qnet/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload Apple qnet natives (retry after transient finalize failure)
+        if: steps.upload_qnet.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: qnet-apple-natives
+          path: udp-natives/libs/qnet/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
 
       - name: Upload Apple quiche natives
         id: upload_natives
@@ -1129,6 +1155,8 @@ jobs:
           publishWatchosSimulatorArm64PublicationToMavenLocal
           :quic-quiche-natives:macos-arm64:publishToMavenLocal
           :quic-quiche-natives:macos-x64:publishToMavenLocal
+          :udp-natives:macos-arm64:publishToMavenLocal
+          :udp-natives:macos-x64:publishToMavenLocal
 
       - name: Upload Maven local artifacts
         id: upload_maven_local

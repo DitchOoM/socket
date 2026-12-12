@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # The native export check passes a listing that carries every name the Kotlin sources bind, and fails, naming the
-# entry point, when one is gone: a JNI external (the Windows DLL without JniNetShim.nSpecLayout), an FFM downcall,
+# entry point, when one is gone: a JNI external (the Windows DLL without qnet's JNI_OnLoad), an FFM downcall,
 # and a Mach-O listing's underscore-prefixed names count as exported. The names come from the real Kotlin sources.
 set -uo pipefail
 
@@ -40,8 +40,8 @@ out="$(python3 -I "$script" --library "$tmp/lib.dll" --carries jni-quiche,ffm-qu
 check "a listing with every carried name passes" 0 "$rc" "$out" "ok: lib.dll exports every entry point"
 
 out="$(python3 -I "$script" --library "$tmp/lib.dll" --carries jni-quiche,jni-qnet --exports "$tmp/full.txt" 2>&1)"; rc=$?
-check "a library that claims qnet but lacks it fails on nSpecLayout" 1 "$rc" "$out" \
-  "jni-qnet: Java_com_ditchoom_quic_quiche_JniNetShim_nSpecLayout"
+check "a library that claims qnet but lacks it fails on JNI_OnLoad" 1 "$rc" "$out" \
+  "jni-qnet: JNI_OnLoad"
 
 listing "$tmp/no-recv.txt" jni-quiche,ffm-quiche quiche_conn_recv ""
 out="$(python3 -I "$script" --library "$tmp/lib.dll" --carries jni-quiche,ffm-quiche --exports "$tmp/no-recv.txt" 2>&1)"; rc=$?

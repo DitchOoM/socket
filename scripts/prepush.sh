@@ -130,16 +130,17 @@ lane_command() {
         ":http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck" \
         ":webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:linuxX64Test :webtransport:ktlintCheck" \
         ":udp:jvmTest :udp:lincheckTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:linuxX64Test :udp:ktlintCheck" \
+        ":udp-natives:jvmTest :udp-natives:testDebugUnitTest :udp-natives:ktlintCheck :udp-natives:verifyRuntimeGraph" \
         "-PjvmTestLauncher=25 --no-configuration-cache" ;;
     jni) echo "./gradlew $SUBSET_ARGS :quic-quiche:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
     # qnetSelftest tests the C datagram layer, the same for every JVM leg: jni runs it once. Its GRO case
     # is load-timing on a box whose 127.0.0.1 is a virtual NIC, and a red there would skip a leg's tests.
-    ffm) echo "./gradlew $SUBSET_ARGS :quic-quiche:jvmTest -x :quic-quiche:qnetSelftest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    ffm) echo "./gradlew $SUBSET_ARGS :quic-quiche:jvmTest -x :udp-natives:qnetSelftest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
     # jdk17 runs JDK17_ONLY alone: jvmTest's finalizers (allocation gates, timing-sensitive, sim) are left out too.
-    jdk17) echo "./gradlew $SUBSET_ARGS :quic-quiche:jvmTest -x :quic-quiche:qnetSelftest" \
+    jdk17) echo "./gradlew $SUBSET_ARGS :quic-quiche:jvmTest -x :udp-natives:qnetSelftest" \
         "-x :quic-quiche:coreAllocationTest -x :quic-quiche:timingSensitiveTest -x :quic-quiche:jvmSimTest" \
         "-PjvmTestLauncher=17 -PlinuxTargets=false --continue --no-configuration-cache" ;;
-    jdk25-ffm) echo "./gradlew $SUBSET_ARGS :quic-quiche:jvmTest -x :quic-quiche:qnetSelftest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jdk25-ffm) echo "./gradlew $SUBSET_ARGS :quic-quiche:jvmTest -x :udp-natives:qnetSelftest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     jdk21) # build-linux.yaml jvm-jdk21
       echo "./gradlew :jvmTest :tcp:jvmTest :network-monitor:jvmTest :transport-network:jvmTest :trace:jvmTest :testkit:jvmTest" \
         ":testsuite:jvmTest :http3:jvmTest :webtransport:jvmTest :udp:jvmTest" \

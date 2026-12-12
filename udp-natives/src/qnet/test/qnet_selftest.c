@@ -811,6 +811,7 @@ static void spec_layout(void) {
                               QN_SPEC_GRANTED_SND, QN_SPEC_LOCAL, QN_SPEC_NET,   QN_SPEC_SHARE, QN_SEND_RECORD, QN_SEND_SOURCE,
                               QN_RECV_RECORD, QN_RECV_DEST,   QN_RECV_OUTCOME};
     for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) h = h * 31u + (uint32_t)fields[i];
+    CHECK(qn_abi_version() == QN_ABI_VERSION && QN_ABI_VERSION > 0, "abi version %d, the header says %d", qn_abi_version(), QN_ABI_VERSION);
     CHECK(qn_spec_layout() == (int32_t)h, "spec layout %d, the offsets fold to %d", qn_spec_layout(), (int32_t)h);
     /* every field sits inside the block, in order, without overlap */
     CHECK(QN_SPEC_PEER == QN_SPEC_BIND + 24 && QN_SPEC_RCVBUF == QN_SPEC_PEER + 24 && QN_SPEC_SNDBUF == QN_SPEC_RCVBUF + 4 &&

@@ -165,6 +165,11 @@ QN_EXPORT int32_t qn_poller_ready_at(int64_t poller, int32_t index);
 QN_EXPORT int32_t qn_poller_wake(int64_t poller);
 QN_EXPORT void qn_poller_close(int64_t poller);
 
+/* The version of this library's exported surface: its function set and their signatures. Bumped whenever either changes, and
+ * compared by every binding at load with the version that binding was written against. */
+#define QN_ABI_VERSION 1
+QN_EXPORT int32_t qn_abi_version(void);
+
 /* QN_SPEC_LAYOUT as this library was built, for the caller to compare with its own copy. */
 QN_EXPORT int32_t qn_spec_layout(void);
 /* The descriptor of a non-blocking, close-on-exec UDP socket opened from the spec block, or a negated QN_E* code

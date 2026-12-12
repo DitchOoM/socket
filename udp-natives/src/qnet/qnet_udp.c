@@ -46,6 +46,7 @@ static int qn_msg_x_available(void);
 #endif
 
 QN_EXPORT int32_t qn_spec_layout(void) { return QN_SPEC_LAYOUT; }
+QN_EXPORT int32_t qn_abi_version(void) { return QN_ABI_VERSION; }
 
 /* What this socket can batch, asked of the kernel without changing the socket. A refusal of any kind
  * (ENOPROTOOPT on an old kernel, EPERM or EINVAL from a filter) is "not available". */

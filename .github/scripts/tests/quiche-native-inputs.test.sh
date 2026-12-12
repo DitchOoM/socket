@@ -24,8 +24,8 @@ fresh() { # a copy of the inputs under $work/tree
   cp "$repo/settings.gradle.kts" "$work/tree/"
   cp "$repo/quic-quiche/build.gradle.kts" "$work/tree/quic-quiche/"
   cp -R "$repo/quic-quiche/src/jni/." "$work/tree/quic-quiche/src/jni/"
-  mkdir -p "$work/tree/quic-quiche/src/qnet"
-  cp -R "$repo/quic-quiche/src/qnet/." "$work/tree/quic-quiche/src/qnet/"
+  mkdir -p "$work/tree/udp-natives/src/qnet"
+  cp -R "$repo/udp-natives/src/qnet/." "$work/tree/udp-natives/src/qnet/"
   mkdir -p "$work/tree/quic-quiche/src/nativeInterop" "$work/tree/quic-quiche/src/qnetMain"
   cp -R "$repo/quic-quiche/src/qnetMain/." "$work/tree/quic-quiche/src/qnetMain/"
   cp -R "$repo/quic-quiche/src/nativeInterop/." "$work/tree/quic-quiche/src/nativeInterop/"
@@ -83,14 +83,11 @@ mkdir -p "$work/tree/quic-quiche/src/qnetMain/kotlin"
 echo '// binding' > "$work/tree/quic-quiche/src/qnetMain/kotlin/NewBinding.kt"
 differs "a new file under src/qnetMain moves it"
 fresh
-echo '/* qnet edit */' >> "$work/tree/quic-quiche/src/qnet/qnet.c"
-differs "an edit to qnet.c (libditchoom_qnet's source) moves it"
+echo '/* qnet edit */' >> "$work/tree/udp-natives/src/qnet/qnet.c"
+same "an edit to qnet.c does not move it (libditchoom_qnet is :udp-natives', in an artifact of its own)"
 fresh
-echo 'int qnet_probe(void) { return 0; }' > "$work/tree/quic-quiche/src/qnet/qnet_new.c"
-differs "a NEW .c file under src/qnet moves it"
-fresh
-rm -rf "$work/tree/quic-quiche/src/qnet"
-fails "a missing src/qnet directory fails"
+echo 'int qnet_probe(void) { return 0; }' > "$work/tree/udp-natives/src/qnet/qnet_new.c"
+same "a NEW .c file under udp-natives/src/qnet does not move it"
 fresh
 echo '# edit' >> "$work/tree/quic-quiche/src/nativeInterop/cinterop/QNet.def"
 differs "an edit to QNet.def moves it"
@@ -122,7 +119,7 @@ fresh
 echo 'int qnet_probe(void) { return 0; }' > "$work/tree/quic-quiche/src/jni/qnet_new.c"
 lib_same "--lib: a new src/jni file does not move it"
 fresh
-echo '/* qnet edit */' >> "$work/tree/quic-quiche/src/qnet/qnet.c"
+echo '/* qnet edit */' >> "$work/tree/udp-natives/src/qnet/qnet.c"
 lib_same "--lib: qnet.c does not move it"
 fresh
 echo '# edit' >> "$work/tree/quic-quiche/src/nativeInterop/cinterop/QNet.def"

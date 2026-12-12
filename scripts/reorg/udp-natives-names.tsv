@@ -1,0 +1,10 @@
+# kind	old	new	(One UDP engine, S3. Applied by hand, not by a mover: the natives of a type left it and the type kept its adapter, so there is nothing a whole-word rename could do. The rows are the record, for a later base.)
+# Every name here was internal to quic-quiche, so none is a row of docs/migration/5.0-reorg.tsv; the new artifacts are not renames of anything a consumer wrote, as each quic-quiche-natives-<host> brings its own.
+type	com.ditchoom.quic.quiche.QnetLibLoader	com.ditchoom.udp.natives.QnetLibrary
+member	com.ditchoom.quic.quiche.JniNetShim.n<Call>	com.ditchoom.udp.natives.JniQnet.<call>
+type	com.ditchoom.quic.quiche.NetCalls	com.ditchoom.udp.natives.FfmQnet
+member	com.ditchoom.quic.quiche.HostNatives.qnet	com.ditchoom.udp.natives.QnetHost.resource
+member	com.ditchoom.quic.quiche.HostNatives.qnetOnClasspath	com.ditchoom.udp.natives.QnetLibrary.extractedPath
+member	com.ditchoom.quic.quiche.HostNatives.QNET_LIBRARY	com.ditchoom.udp.natives.QnetLibrary.NAME
+type	com.ditchoom.quic.quiche.extractedQnet	com.ditchoom.udp.natives.QnetLibrary.extractedPath
+file	quic-quiche/src/qnet/	udp-natives/src/qnet/
