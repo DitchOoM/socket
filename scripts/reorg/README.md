@@ -65,3 +65,18 @@ couplings is design work, not a move; they are the follow-up of F1 (the doc's 2.
 `quic-cut-packages.tsv`, `trace-model-packages.tsv` (`trace-model.py`), `quic-renames.tsv` (`rename-types.py`),
 `align-modules.py` (one module per package; `--check` lists the packages two modules share). `hop2/3/5.tsv` are the migration
 hops of those steps.
+
+## S2 of the QUIC sans-io design: the test safety net
+
+`quic-shared-tests.py` + `quic-shared-tests.tsv` move the virtual-time and pure-unit QUIC tests (and the helpers they
+stand on) from `quic-quiche/src/jvmTest` to `coreTest`, which the JVM, macOS, iOS simulator and Linux test compilations
+compile and the Android staging task (`stageCoreAndroidTests`) copies whole. Run from a clean checkout:
+
+```sh
+python3 scripts/reorg/quic-shared-tests.py   # git mv each row; drops moved names from the Android staging list
+```
+
+Then the hand fixes, in this order (each is a commit): `java.*` stand-ins in `core/testing/SharedTestSupport.kt`
+(`pathKeyOf`, `ByteSink`, `SyncList`, `OrderedQueue`); platform calls as `CorePlatform.{jvm,native}.kt` functions
+(`testPinHandle`, `testBindFailure`, `testIoFailure`); `BufferFactory.network()` for payloads (Linux refuses heap memory
+in a QUIC write); the `replay` package staged for Android. What stays in jvmTest and why is in the S2 commit message.
