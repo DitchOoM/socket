@@ -1,8 +1,8 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.tcp.nwhelpers.nw_helper_send_tcp_gather
-import com.ditchoom.transport.io.PendingWrite
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi

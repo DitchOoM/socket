@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Deadline
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioUnavailable
@@ -12,7 +13,6 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext

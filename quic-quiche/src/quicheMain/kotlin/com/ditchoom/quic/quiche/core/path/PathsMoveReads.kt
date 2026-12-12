@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Nanos
 
 // How each arm of a client's [Move] reads: one `when` per question the connection asks of its paths.
 

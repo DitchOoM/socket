@@ -7,8 +7,8 @@ import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.SyntaxKind
 import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.isHostValue
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.EvidenceLimits
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration

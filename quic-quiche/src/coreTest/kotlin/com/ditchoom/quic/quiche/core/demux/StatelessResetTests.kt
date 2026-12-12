@@ -5,6 +5,8 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.network
@@ -29,8 +31,6 @@ import com.ditchoom.quic.quiche.describe
 import com.ditchoom.quic.quiche.moveOnce
 import com.ditchoom.quic.quiche.wildcardOf
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout

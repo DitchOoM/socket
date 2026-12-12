@@ -3,6 +3,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
+import com.ditchoom.io.loop.since
 import com.ditchoom.quic.quiche.NO_DATAGRAM_ROOM
 import com.ditchoom.quic.quiche.QUICHE_ERR_INVALID_STATE
 import com.ditchoom.quic.quiche.QuicheSendStop
@@ -16,9 +19,6 @@ import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.stream.Backlog
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_DONE
 import com.ditchoom.quic.quiche.core.time.LoopClock
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Span
-import com.ditchoom.transport.loop.since
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.jvm.JvmInline

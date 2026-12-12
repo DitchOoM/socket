@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
 import com.ditchoom.quic.quiche.core.conn.Collected
@@ -26,7 +27,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketPlanner
 import com.ditchoom.quic.quiche.core.udp.SocketScope
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Nanos
 
 /** Which of an endpoint's sockets a poller slot reports: the carrying one, or the second one opened beside it. */
 internal enum class Via { Carrying, Probing }

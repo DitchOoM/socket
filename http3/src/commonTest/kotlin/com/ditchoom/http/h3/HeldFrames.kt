@@ -11,8 +11,8 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.ByteStream
 import com.ditchoom.quic.QuicFrameFailure
-import com.ditchoom.transport.ByteStream
 import com.ditchoom.transport.TransportConfig
 
 // What a receive makes of the bytes a test double holds, as the core's receive does: the doubles that stand for a QUIC

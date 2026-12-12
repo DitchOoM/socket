@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
+import com.ditchoom.io.loop.SleepPlan
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.testing.RecordingWork
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.NextDue
-import com.ditchoom.transport.loop.SleepPlan
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test
 import kotlin.test.assertEquals

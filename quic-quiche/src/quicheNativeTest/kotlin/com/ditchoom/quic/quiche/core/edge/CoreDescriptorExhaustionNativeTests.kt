@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.DescriptorExhaustion
+import com.ditchoom.io.DescriptorLimit
+import com.ditchoom.io.DescriptorTable
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
@@ -12,9 +15,6 @@ import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.testkit.atDescriptorLimit
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.DescriptorExhaustion
-import com.ditchoom.transport.DescriptorLimit
-import com.ditchoom.transport.DescriptorTable
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig

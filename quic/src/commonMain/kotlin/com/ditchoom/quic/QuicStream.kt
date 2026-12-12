@@ -2,11 +2,11 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.ByteIn
+import com.ditchoom.io.ByteOut
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.transport.ByteIn
-import com.ditchoom.transport.ByteOut
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import kotlin.jvm.JvmInline
 
@@ -120,9 +120,9 @@ sealed interface StreamReceive {
 }
 
 /**
- * The receiving direction of a stream. Read it as every [ByteIn], with [read][com.ditchoom.transport.read],
- * [readEach][com.ditchoom.transport.readEach], [receive][com.ditchoom.transport.receive] and
- * [receiveEach][com.ditchoom.transport.receiveEach]; nothing blocks a thread, and all of it is safe from a main thread.
+ * The receiving direction of a stream. Read it as every [ByteIn], with [read][com.ditchoom.io.read],
+ * [readEach][com.ditchoom.io.readEach], [receive][com.ditchoom.io.receive] and
+ * [receiveEach][com.ditchoom.io.receiveEach]; nothing blocks a thread, and all of it is safe from a main thread.
  *
  * While no read waits, the peer is held back by flow control. Bytes a read keeps are the stream's own buffer, which grows to
  * hold a message larger than the stream's window, so a peer is never left waiting for a reader that waits for it.

@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicError
@@ -34,9 +37,6 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.testkit.walk.WalkPath
-import com.ditchoom.transport.loop.LoopPort
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Span
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
 import kotlin.test.Test

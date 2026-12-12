@@ -1,9 +1,9 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.transport.ByteSink
-import com.ditchoom.transport.ByteSource
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.ByteStreamMux
+import com.ditchoom.io.ByteSink
+import com.ditchoom.io.ByteSource
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.ByteStreamMux
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel

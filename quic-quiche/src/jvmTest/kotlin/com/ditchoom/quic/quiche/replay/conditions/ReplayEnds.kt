@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.replay.conditions
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.Deadline
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.LinkClass
@@ -88,7 +89,6 @@ import com.ditchoom.quic.quiche.testScid
 import com.ditchoom.quic.quiche.toNativeSockAddr
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable

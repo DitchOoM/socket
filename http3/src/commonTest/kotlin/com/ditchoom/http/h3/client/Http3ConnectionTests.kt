@@ -42,6 +42,9 @@ import com.ditchoom.http.h3.outstanding
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.server.Http3ServerPush
 import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
@@ -51,10 +54,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.testkit.buffer
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelAndJoin
@@ -569,7 +569,7 @@ class Http3ConnectionTests {
      * `route()` drains a stream type it does not implement (RFC 9114 §6.2/§9: reserved and GREASE stream
      * types must be tolerated) purely to keep the peer's flow-control window for it open. The drain read
      * with no explicit deadline — which is *not* the same as no deadline: the no-arg
-     * [com.ditchoom.transport.ByteSource.read] consults the **stream's** [Deadline], and a QUIC stream
+     * [com.ditchoom.io.ByteSource.read] consults the **stream's** [Deadline], and a QUIC stream
      * carries the transport's `Deadline.Within(15.seconds)`. A reserved stream that sends nothing is
      * exactly what §9 describes, so at 15s the read raised `TimeoutCancellationException`, `route()`'s
      * stalled-stream arm reported an idle-by-design stream as a stall, and nothing read it again.

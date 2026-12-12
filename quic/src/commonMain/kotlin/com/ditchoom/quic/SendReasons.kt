@@ -1,8 +1,8 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
-import com.ditchoom.transport.Deadline
 
 // Why a send did not go, grouped by what the caller does next. One declaration per reason, shared by every send that can
 // answer it ([StreamWrite.NotWritten], [StreamSend.NotSent], [DatagramSend.NotSent]), so a `when` branches on a group

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.DescriptorTable
 import com.ditchoom.quic.QuicSocketFault
-import com.ditchoom.transport.DescriptorTable
 import java.net.BindException
 import java.net.NoRouteToHostException
 import java.net.SocketException

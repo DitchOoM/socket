@@ -1,10 +1,10 @@
 package com.ditchoom.quic
 
+import com.ditchoom.io.DescriptorExhaustion
+import com.ditchoom.io.LocalStall
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicEarlyDataRejection
 import com.ditchoom.quic.session.QuicResumption
-import com.ditchoom.transport.DescriptorExhaustion
-import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.TrustFailure
 import kotlin.time.Duration
 

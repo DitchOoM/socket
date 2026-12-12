@@ -9,10 +9,13 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.ReadInProgress
+import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.io.chunk.LeaseTable
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.transport.io.ChunkReads
-import com.ditchoom.transport.io.LeaseTable
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation

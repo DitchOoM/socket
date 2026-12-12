@@ -1,5 +1,11 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.ReadyTokens
+import com.ditchoom.io.loop.SleepPlan
+import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.quic.quiche.core.life.Tier
 import com.ditchoom.quic.quiche.core.life.Tiers
 import com.ditchoom.quic.quiche.core.observe.CallerCounts
@@ -17,12 +23,6 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.NextDue
-import com.ditchoom.transport.loop.Poller
-import com.ditchoom.transport.loop.ReadyTokens
-import com.ditchoom.transport.loop.SleepPlan
-import com.ditchoom.transport.loop.reportOnThisThread
 import kotlinx.coroutines.Runnable
 import kotlin.time.Duration
 

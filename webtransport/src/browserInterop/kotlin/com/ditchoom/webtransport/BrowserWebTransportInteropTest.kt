@@ -1,24 +1,18 @@
 package com.ditchoom.webtransport
 
-import kotlin.test.assertTrue
-
-import com.ditchoom.testkit.bufferOrNull
-import com.ditchoom.testkit.isPeerReset
-
-import com.ditchoom.outcome.EndCode
-
-import com.ditchoom.outcome.End
-
-import com.ditchoom.outcome.Outcome
-
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.transport.ByteStream
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.fromHexString
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.ByteStream
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.testkit.bufferOrNull
+import com.ditchoom.testkit.isPeerReset
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
@@ -26,6 +20,7 @@ import kotlinx.coroutines.promise
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -152,7 +147,7 @@ private fun hexToBuffer(hex: String): PlatformBuffer = BufferFactory.determinist
 private suspend fun WebTransportSession.roundTripBidi(msg: String): String {
     val stream = openBidiStream()
     stream.write(msg.toReadBuffer()) // String → ReadBuffer directly (no ByteArray hop)
-    (stream as com.ditchoom.transport.HalfCloseable).finishWriting()
+    (stream as com.ditchoom.io.HalfCloseable).finishWriting()
     return withTimeout(5.seconds) { stream.readUtf8() }
 }
 

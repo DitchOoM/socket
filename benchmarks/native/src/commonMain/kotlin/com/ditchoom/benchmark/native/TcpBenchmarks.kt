@@ -1,23 +1,25 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalAtomicApi::class, InternalIoApi::class)
 
 package com.ditchoom.benchmark.native
 
-import com.ditchoom.buffer.bytes
+import com.ditchoom.io.InternalIoApi
+
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
+import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.BoundServer
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
-import com.ditchoom.transport.read
-import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

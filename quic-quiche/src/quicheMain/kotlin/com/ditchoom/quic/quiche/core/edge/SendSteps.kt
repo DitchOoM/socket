@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.TooLarge
@@ -16,7 +17,6 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

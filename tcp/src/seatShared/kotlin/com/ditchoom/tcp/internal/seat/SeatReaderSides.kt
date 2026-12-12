@@ -1,11 +1,11 @@
-@file:OptIn(InternalSocketLoopApi::class)
+@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.resumeOffThisThread
 import com.ditchoom.transport.PlatformIOException
-import com.ditchoom.transport.loop.InternalSocketLoopApi
-import com.ditchoom.transport.loop.resumeOffThisThread
 import kotlinx.coroutines.CancellableContinuation
 
 /**

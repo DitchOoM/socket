@@ -10,11 +10,11 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3FrameCodec
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.WriteResult
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

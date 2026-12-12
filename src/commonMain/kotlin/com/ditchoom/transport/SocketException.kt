@@ -1,6 +1,7 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.LocalStall
 import kotlin.time.Duration
 import kotlin.time.Instant
 

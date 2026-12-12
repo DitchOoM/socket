@@ -1,7 +1,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.transport.LocalStall
+import com.ditchoom.io.LocalStall
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

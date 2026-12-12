@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TransportKind
 import com.ditchoom.tcp.connect
@@ -11,7 +12,6 @@ import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.nonDrainingPeerIsReliable
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException

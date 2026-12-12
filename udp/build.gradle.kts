@@ -238,7 +238,7 @@ kotlin {
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
             // The owned selector loops a channel waits for readiness on, shared with TCP (JVM and Android only).
-            dependencies { implementation(project(":transport-loop")) }
+            dependencies { implementation(project(":io-loop")) }
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)

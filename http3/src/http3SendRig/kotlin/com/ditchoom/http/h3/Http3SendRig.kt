@@ -12,6 +12,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.server.Http3ServerResponse
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStreamId
@@ -19,7 +20,6 @@ import com.ditchoom.quic.RangeWriter
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration.Companion.seconds
 

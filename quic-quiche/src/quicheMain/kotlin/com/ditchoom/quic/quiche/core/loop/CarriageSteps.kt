@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Poller
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
@@ -11,7 +12,6 @@ import com.ditchoom.quic.quiche.core.udp.Reopened
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Poller
 
 /**
  * Every transition of a client's [Carriage]: [event] in this state makes its changes to [endpoint]'s sockets through

@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.transport.io.NotNow
-import com.ditchoom.transport.io.NowWrite
-import com.ditchoom.transport.io.PackingWriter
+import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.chunk.NowWrite
+import com.ditchoom.io.chunk.PackingWriter
 import kotlin.time.Duration
 
 /** What [writeWithin] answers when the deadline passed before the bytes were written. */

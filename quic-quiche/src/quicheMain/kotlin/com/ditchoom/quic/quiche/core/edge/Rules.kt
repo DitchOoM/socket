@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Span
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.DatagramMaxAge
@@ -28,7 +29,6 @@ import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.tuning.HandshakePacing
 import com.ditchoom.quic.tuning.RttPrior
-import com.ditchoom.transport.loop.Span
 import kotlin.time.Duration
 
 /**

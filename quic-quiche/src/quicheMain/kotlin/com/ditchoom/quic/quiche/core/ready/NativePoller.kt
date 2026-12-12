@@ -1,5 +1,14 @@
 package com.ditchoom.quic.quiche.core.ready
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
+import com.ditchoom.io.loop.PollHandle
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.ReadyTokens
+import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.WakeCause
+import com.ditchoom.io.loop.WriteInterest
+import com.ditchoom.io.loop.pollHandle
 import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.checkedAdd
@@ -7,15 +16,6 @@ import com.ditchoom.quic.quiche.checkedModify
 import com.ditchoom.quic.quiche.checkedWait
 import com.ditchoom.quic.quiche.checkedWake
 import com.ditchoom.quic.quiche.core.observe.LoopOnly
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.NextDue
-import com.ditchoom.transport.loop.PollHandle
-import com.ditchoom.transport.loop.Poller
-import com.ditchoom.transport.loop.ReadyTokens
-import com.ditchoom.transport.loop.SocketRef
-import com.ditchoom.transport.loop.WakeCause
-import com.ditchoom.transport.loop.WriteInterest
-import com.ditchoom.transport.loop.pollHandle
 
 /** What opening a [NativePoller] did. */
 internal sealed interface PollerOpened {

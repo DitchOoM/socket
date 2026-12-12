@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -14,7 +15,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.testkit.peerResetOrNull
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test

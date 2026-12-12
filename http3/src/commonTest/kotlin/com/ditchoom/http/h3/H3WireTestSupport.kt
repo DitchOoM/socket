@@ -7,13 +7,13 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.WriteResult
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -13,7 +14,6 @@ import com.ditchoom.quic.quiche.core.testing.testLoopMemory
 import com.ditchoom.quic.quiche.core.udp.MadeMemory
 import com.ditchoom.quic.quiche.core.udp.MemoryNotAddressable
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Nanos
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

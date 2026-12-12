@@ -1,11 +1,11 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals

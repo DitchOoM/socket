@@ -7,11 +7,11 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.receive
+import com.ditchoom.io.send
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.TlsConfig
-import com.ditchoom.transport.receive
-import com.ditchoom.transport.send
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope

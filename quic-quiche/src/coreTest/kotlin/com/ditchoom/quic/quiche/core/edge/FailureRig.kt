@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -32,7 +33,6 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.loop.LoopPort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

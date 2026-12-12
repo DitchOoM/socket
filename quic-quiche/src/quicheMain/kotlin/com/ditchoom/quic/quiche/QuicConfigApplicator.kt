@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.DEFAULT_STREAM_DEADLINE
 import com.ditchoom.quic.DatagramSupport
@@ -17,7 +18,6 @@ import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
-import com.ditchoom.transport.Deadline
 
 /**
  * Platform-neutral bindings for quiche config calls.

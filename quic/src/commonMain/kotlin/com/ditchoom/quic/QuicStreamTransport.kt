@@ -5,6 +5,14 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.ByteLink
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.LinkReads
+import com.ditchoom.io.LinkWrites
+import com.ditchoom.io.MonotonicClock
+import com.ditchoom.io.drive
+import com.ditchoom.io.read
+import com.ditchoom.io.send
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -20,15 +28,7 @@ import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.read
-import com.ditchoom.transport.sansio.LinkReads
-import com.ditchoom.transport.sansio.LinkWrites
-import com.ditchoom.transport.sansio.MonotonicClock
-import com.ditchoom.transport.sansio.PumpLink
-import com.ditchoom.transport.sansio.pumpSession
-import com.ditchoom.transport.send
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -56,7 +56,7 @@ private class QuicStreamTransport(
 
     override suspend fun run(session: Driven): Failure =
         connection.openStream().fold(
-            { stream -> pumpSession(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES.bytes) },
+            { stream -> drive(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES.bytes) },
             { why ->
                 when (why) {
                     is StreamOpen.NotOpened.ConnectionEnded -> connectionEnd(connection.handshake.applicationProtocol, why.end)
@@ -72,10 +72,10 @@ private class QuicStreamTransport(
     }
 }
 
-/** A [PumpLink] over one bidirectional QUIC stream. */
+/** A [ByteLink] over one bidirectional QUIC stream. */
 internal class QuicStreamLink(
     private val stream: QuicStream,
-) : PumpLink {
+) : ByteLink {
     override val info: LinkInfo get() = LinkInfo.ByteStream
 
     /** Which directions this side has ended: bits [SENT] (FIN or reset) and [STOPPED] (STOP_SENDING or read to its end). */

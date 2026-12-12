@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.PathKey
@@ -24,7 +25,6 @@ import com.ditchoom.quic.quiche.core.udp.forbidFragmentation
 import com.ditchoom.quic.quiche.core.udp.pinned
 import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.toInetSocketAddress
-import com.ditchoom.transport.loop.SocketRef
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel
 import java.util.function.IntSupplier

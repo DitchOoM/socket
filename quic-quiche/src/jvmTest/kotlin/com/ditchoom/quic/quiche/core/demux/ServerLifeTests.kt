@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.DrainUntil
-import com.ditchoom.transport.loop.Nanos
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

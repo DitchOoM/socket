@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Tier
 import com.ditchoom.quic.quiche.core.life.Tiers
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.reportOnThisThread
 
 /** A caller's thread threw inside: the connection ends with it, and what it cannot contain is reported. */
 internal fun Turn.abandon(

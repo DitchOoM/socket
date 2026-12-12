@@ -8,14 +8,14 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.PoolStats
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.run
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout

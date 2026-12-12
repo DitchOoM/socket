@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.initial
@@ -13,7 +14,6 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Nanos
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals

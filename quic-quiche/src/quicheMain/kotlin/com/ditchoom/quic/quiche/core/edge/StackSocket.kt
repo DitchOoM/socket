@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.PathKey
@@ -26,8 +28,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listenerTable
 import com.ditchoom.quic.quiche.isWildcard
 import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.transport.loop.SocketRef
-import com.ditchoom.transport.loop.notPolledRef
 
 /**
  * A socket opened for a loop, on that loop's stack: a JDK channel beside the loop's receive views, or a `qnet` socket

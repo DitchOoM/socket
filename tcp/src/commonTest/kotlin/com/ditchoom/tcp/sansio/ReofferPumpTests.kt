@@ -3,6 +3,7 @@
 package com.ditchoom.tcp.sansio
 
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.ReofferSpin
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
@@ -34,7 +35,6 @@ import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.sansio.ReofferSpin
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

@@ -1,16 +1,16 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.ByteSink
+import com.ditchoom.io.ByteSource
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.HalfCloseable
+import com.ditchoom.io.Resettable
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.transport.ByteSink
-import com.ditchoom.transport.ByteSource
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.HalfCloseable
-import com.ditchoom.transport.Resettable
-import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.await
 import kotlinx.coroutines.withTimeout

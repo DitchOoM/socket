@@ -7,6 +7,12 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.ScopedSends
+import com.ditchoom.io.WriteResult
+import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.internal.nio.moveInto
 import com.ditchoom.tcp.internal.nio.util.remoteAddressOrNull
@@ -14,7 +20,6 @@ import com.ditchoom.tcp.nio.ByteBufferClientSocket
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
-import com.ditchoom.transport.BytesWritten
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ScopedReads
@@ -23,9 +28,6 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.WriteResult
-import com.ditchoom.transport.io.ChunkReads
-import com.ditchoom.transport.io.NotNow
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.io.WriteRoute
 import com.ditchoom.transport.io.notTaken

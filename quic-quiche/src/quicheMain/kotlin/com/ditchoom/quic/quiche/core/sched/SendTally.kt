@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.CallerCounts
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.udp.SendRefusal
 import com.ditchoom.quic.quiche.core.udp.SocketErrors
-import com.ditchoom.transport.loop.LoopPort
 
 /** Which thread sends: the loop, or a caller from its lane. */
 internal enum class Who { Loop, Caller }

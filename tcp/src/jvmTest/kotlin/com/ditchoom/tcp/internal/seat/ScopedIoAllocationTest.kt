@@ -15,19 +15,19 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.read
+import com.ditchoom.io.receive
+import com.ditchoom.io.send
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
+import com.ditchoom.transport.ChunkedReads
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.LinkNames
-import com.ditchoom.transport.LinkReads
 import com.ditchoom.transport.ObserverDrains
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.read
-import com.ditchoom.transport.receive
-import com.ditchoom.transport.send
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import java.net.InetAddress
@@ -66,7 +66,7 @@ open class ScopedIoAllocationTest {
                             OwnFactory,
                         ).withIo(IoTuning.Default.withReadBufferSize(MESSAGE.bytes))
                 val link = SeatServerToClientSocket(channel, config)
-                if (observed) (link.scopedReads as LinkReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
+                if (observed) (link.scopedReads as ChunkedReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
                 try {
                     server.accept().use { peer -> test(link, peer) }
                 } finally {

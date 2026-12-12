@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
@@ -46,8 +48,6 @@ import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SharedOnly
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.SocketRef
 import kotlinx.coroutines.Runnable
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
@@ -254,7 +254,7 @@ internal class ServerRig(
         loop.attach(endpoint)
     }
 
-    fun pass(at: Long = clock.at.value): com.ditchoom.transport.loop.NextDue {
+    fun pass(at: Long = clock.at.value): com.ditchoom.io.loop.NextDue {
         clock.at = Nanos(at)
         return loop.pass(Nanos(at))
     }

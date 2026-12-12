@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.transport.DescriptorErrno
+import com.ditchoom.io.DescriptorErrno
 import com.ditchoom.transport.InternalSocketApi
 
 /** Native sockets open through qnet, whose refusals are [NativeSocketRefusal]. */

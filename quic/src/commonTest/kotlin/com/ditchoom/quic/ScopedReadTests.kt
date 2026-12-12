@@ -9,9 +9,9 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.LocalStall
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.LocalStall
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

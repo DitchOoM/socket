@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.life
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
@@ -10,7 +11,6 @@ import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.transport.loop.Nanos
 
 /** What a close asks for: a graceful close, which first delivers what was written before it, or an immediate one. */
 internal sealed interface CloseChoice {

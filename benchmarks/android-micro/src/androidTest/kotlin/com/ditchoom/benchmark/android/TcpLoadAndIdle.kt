@@ -197,7 +197,7 @@ abstract class TcpLoadAndIdle {
     /** Thread names folded to a group: the owned loops, the coroutine pools, the runtime, the rest. */
     private fun group(name: String): String =
         when {
-            name.startsWith("transport-loop") -> "loop"
+            name.startsWith("io-loop") -> "loop"
             name.startsWith("DefaultDispatch") -> "coroutines"
             name in RUNTIME_THREADS ||
                 name.startsWith(

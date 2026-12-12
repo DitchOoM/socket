@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
@@ -17,7 +18,6 @@ import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
-import com.ditchoom.transport.read
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred

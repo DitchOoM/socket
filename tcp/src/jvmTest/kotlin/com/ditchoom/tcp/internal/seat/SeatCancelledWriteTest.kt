@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketLoopApi::class)
+@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
@@ -6,9 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.transport.io.NowWrite
-import com.ditchoom.transport.io.PackingWriter
-import com.ditchoom.transport.loop.InternalSocketLoopApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.NowWrite
+import com.ditchoom.io.chunk.PackingWriter
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

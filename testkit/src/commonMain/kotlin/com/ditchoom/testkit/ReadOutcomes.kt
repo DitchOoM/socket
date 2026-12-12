@@ -1,9 +1,9 @@
 package com.ditchoom.testkit
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.transport.WriteResult
 
 /** The bytes of a read that got some, or null for one that ended or timed out; a test's way to branch on a read. */
 public fun Outcome<ReadBuffer>.bufferOrNull(): ReadBuffer? = fold({ it }, { null })

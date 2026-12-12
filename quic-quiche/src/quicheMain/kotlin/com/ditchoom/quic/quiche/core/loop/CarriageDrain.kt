@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.Poller
 import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Poller
 import kotlinx.coroutines.Runnable
 
 // A landed move's left socket: read, never written, for a bounded drain, so what the peer had in flight to it arrives.

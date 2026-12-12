@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 class QuicByteStreamTests {
-    private fun createStream(): Pair<QuicByteStream, com.ditchoom.transport.ByteStream> {
+    private fun createStream(): Pair<QuicByteStream, com.ditchoom.io.ByteStream> {
         val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig.Default.withBufferFactory(BufferFactory.Default))
         val stream = QuicByteStream(QuicStreamId(0), clientSide)
         return stream to serverSide

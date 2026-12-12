@@ -9,6 +9,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.io.HalfCloseable
+import com.ditchoom.io.writeFully
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
@@ -38,8 +40,6 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.isPeerFinished
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.HalfCloseable
-import com.ditchoom.transport.writeFully
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramReadResult
 import kotlinx.coroutines.CoroutineScope

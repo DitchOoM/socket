@@ -5,6 +5,8 @@ http-ksp
 http1
 http2
 http3
+io
+io-loop
 network-monitor
 outcome
 quic
@@ -24,6 +26,5 @@ testkit
 testsuite
 trace
 transport
-transport-loop
 udp
 webtransport

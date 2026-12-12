@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.time
 
-import com.ditchoom.transport.loop.Nanos
+import com.ditchoom.io.loop.Nanos
 
 /**
  * The platform's monotonic clock as the process reads it, not counted from an origin of its own: libquiche stamps each

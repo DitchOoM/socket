@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Span
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 

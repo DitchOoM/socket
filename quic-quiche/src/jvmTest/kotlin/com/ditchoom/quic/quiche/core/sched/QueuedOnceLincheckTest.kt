@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.InboxItem
+import com.ditchoom.io.loop.WorkInbox
 import com.ditchoom.quic.quiche.LincheckBudget
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.transport.loop.InboxItem
-import com.ditchoom.transport.loop.WorkInbox
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheRecvInfo
@@ -9,7 +10,6 @@ import com.ditchoom.quic.quiche.core.observe.SingleOwner
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.decodePathKey
-import com.ditchoom.transport.loop.Nanos
 
 /**
  * One local endpoint of a client: its address as quiche reads it ([key]), the receive info for datagrams that arrive

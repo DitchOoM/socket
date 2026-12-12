@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Rearmable
 import com.ditchoom.quic.quiche.NO_TIMEOUT_NANOS
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
@@ -8,9 +11,6 @@ import com.ditchoom.quic.quiche.core.observe.TimerCounts
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.time.WakeState
-import com.ditchoom.transport.loop.LoopPort
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.Rearmable
 import kotlinx.coroutines.Runnable
 import kotlin.time.Duration.Companion.nanoseconds
 

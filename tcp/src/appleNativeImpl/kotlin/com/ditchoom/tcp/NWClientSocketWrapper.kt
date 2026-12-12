@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.LocalStall
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityPlain
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsChainAndName
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsChainOnly
@@ -16,7 +17,6 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.HostnameCheck
-import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.SocketIOException

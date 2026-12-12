@@ -10728,8 +10728,8 @@ kotlin {
             languageSettings.optIn("com.ditchoom.quic.InternalQuicApi")
             // The read and send verbs every link shares, over this module's streams.
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
-            // The owned-loop parts this module shares with the other transports (:transport-loop).
-            languageSettings.optIn("com.ditchoom.transport.loop.InternalSocketLoopApi")
+            // The owned-loop parts this module shares with the other transports (:io-loop).
+            languageSettings.optIn("com.ditchoom.io.InternalIoApi")
             // The JVM and Android pieces :udp shares with this module (hostOsSockAddrLayout, jvmSendErrorOf, DatagramSocketPin).
             languageSettings.optIn("com.ditchoom.udp.InternalDatagramLoopApi")
             // The observer seam (Watch, ObserverLane) its connections tell their events through.
@@ -10766,7 +10766,7 @@ kotlin {
             dependsOn(commonMain.get())
             dependencies {
                 // The owned loop's shared parts: poller seam, port, inbox, deadlines (no native code, no quiche).
-                implementation(project(":transport-loop"))
+                implementation(project(":io-loop"))
             }
         }
         commonTest.dependencies {

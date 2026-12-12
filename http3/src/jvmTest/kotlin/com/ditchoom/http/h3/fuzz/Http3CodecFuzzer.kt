@@ -17,12 +17,12 @@ import com.ditchoom.http.h3.RecordingQpackDecoderStream
 import com.ditchoom.http.h3.decoderInstructionsOver
 import com.ditchoom.http.h3.encoderInstructionsOver
 import com.ditchoom.http.h3.frameReaderOver
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.Deadline
-import com.ditchoom.transport.WriteResult
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 

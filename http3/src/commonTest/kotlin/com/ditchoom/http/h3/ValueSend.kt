@@ -6,11 +6,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.Deadline
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.transport.Deadline
 
 /**
  * A WebTransport stream's sending direction over [peer], for the stream surface's own tests: a value is encoded as the
@@ -31,7 +31,7 @@ internal class ValueSend(
     override suspend fun write(
         bytes: com.ditchoom.buffer.ReadBuffer,
         end: SendEnd,
-        policy: com.ditchoom.transport.Deadline,
+        policy: com.ditchoom.io.Deadline,
     ) = fake.write(bytes, end, policy)
 
     override suspend fun writeEnd() = fake.writeEnd()

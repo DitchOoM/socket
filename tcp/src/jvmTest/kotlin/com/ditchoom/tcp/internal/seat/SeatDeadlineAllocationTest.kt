@@ -4,9 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.transport.Deadline
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.read
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking

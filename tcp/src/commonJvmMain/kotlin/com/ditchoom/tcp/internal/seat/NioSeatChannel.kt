@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketLoopApi::class)
+@file:OptIn(InternalIoApi::class)
 
 package com.ditchoom.tcp.internal.seat
 
@@ -6,13 +6,13 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.ChannelLoop
+import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.tcp.internal.nio.jvmBytes
 import com.ditchoom.tcp.internal.nio.util.blockingClose
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.loop.ChannelLoop
-import com.ditchoom.transport.loop.InternalSocketLoopApi
-import com.ditchoom.transport.loop.SocketRef
 import java.io.IOException
 import java.net.SocketAddress
 import java.net.StandardSocketOptions

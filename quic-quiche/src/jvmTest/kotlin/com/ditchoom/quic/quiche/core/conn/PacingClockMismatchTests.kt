@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.PinAnswer
 import com.ditchoom.quic.quiche.QuicheApi
@@ -17,8 +19,6 @@ import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.trace.TraceCapture
-import com.ditchoom.transport.loop.Nanos
-import com.ditchoom.transport.loop.NextDue
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
 import kotlin.test.Test

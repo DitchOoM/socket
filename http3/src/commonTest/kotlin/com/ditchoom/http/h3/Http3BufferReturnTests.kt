@@ -6,12 +6,12 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.runHttp3Client
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.io.ByteStream
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.transport.ByteStream
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeoutOrNull

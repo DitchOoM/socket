@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Busy
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicAppErrorCode
@@ -15,7 +16,6 @@ import com.ditchoom.quic.StreamRoomWait
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
-import com.ditchoom.transport.Deadline
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** A [CoreSendStream]'s [QuicSendSeam], until HTTP/3's own streams speak the verbs. */

@@ -1,0 +1,4 @@
+# step 6.2 (F1): transport-loop becomes io-loop; its packages follow. Read by io-layer.py loop.
+# step	kind	module	old	what	new	target
+io.2	package	transport-loop	com.ditchoom.transport.loop		com.ditchoom.io.loop
+io.2	package	transport-loop	com.ditchoom.transport.loop.edge		com.ditchoom.io.loop.edge

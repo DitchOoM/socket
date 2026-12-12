@@ -4,16 +4,16 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
+import com.ditchoom.io.send
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.read
-import com.ditchoom.transport.send
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -96,7 +96,7 @@ class FakeClientSocketTests {
             val socket = FakeClientSocket()
             val read =
                 socket.read(
-                    com.ditchoom.transport.Deadline
+                    com.ditchoom.io.Deadline
                         .Within(30.seconds),
                 ) { error("nothing sent") }
             assertIs<DeadlinePassed>(read.failure())

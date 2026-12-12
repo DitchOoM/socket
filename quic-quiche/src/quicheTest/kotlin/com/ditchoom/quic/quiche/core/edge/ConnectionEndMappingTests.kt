@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.LocalStall
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicAccessDenial
 import com.ditchoom.quic.QuicAccessRemedy
@@ -25,7 +26,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicEarlyDataRejection
-import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.TrustFailure

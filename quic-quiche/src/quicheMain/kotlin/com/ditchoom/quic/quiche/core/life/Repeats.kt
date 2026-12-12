@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.life
 
+import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.time.WakeSink
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.transport.loop.Nanos
 
 /**
  * Whether the peer's address is validated (RFC 9000 §8.1): until it is, a server sends it at most three times the
