@@ -11,23 +11,30 @@ its own client process against one fresh `knbench --serve` process, so the heap 
 each benchmark the load of both machines and the server's CPU time are read. One JSON line a benchmark goes to <out>/runs.jsonl;
 rounds already there are skipped, so a stopped run continues. <out>/summary.md is made by summary.py.
 
-Config: {"hosts": {name: {"ssh": alias, "dir": remote dir with certs/ jvm/ knbench.kexe, "java_home": ..., "pin": "4-11"|"",
+Config: {"hosts": {name: {"ssh": alias (or "local": true for the machine running this script), "dir": remote dir with certs/ jvm/ knbench.kexe, "java_home": ..., "pin": "4-11"|"",
  "os": "linux"|"mac", "nice": 0}}, "rows": [{"name", "client": host, "client_impl": "jvm"|"kn", "server": host,
  "server_impl": "jvm"|"kn", "server_addr": address the client dials and the server binds, "port": n,
  "benches": [...]}], "loopback": [{"name", "host", "impl", "benches": [...]}]}
 """
 import argparse, json, os, re, subprocess, sys, time
 
-WIRE = ["wireQuicBulk", "wireQuicRtt64", "wireQuicHandshake1", "wireQuicHandshake8", "wireQuicPeers256", "wireUdpEcho64", "wireUdpWindow64"]
+WIRE = ["wireQuicBulk", "wireQuicRtt64", "wireQuicHandshake1", "wireQuicHandshake8", "wireQuicPeers256", "wireTcpBulk", "wireUdpEcho64", "wireUdpWindow64"]
+
+
+ALLOC = {"wireQuicRtt64", "wireUdpEcho64", "wireUdpWindow64", "udpEcho64", "udpEcho64V6"}  # the others' allocation pass would double their run time
 
 
 def ssh(host, cmd, timeout=600):
+    # macOS gives ssh sessions 256 descriptors and the library refuses a many-peer cell under that: every command runs with a raised soft limit.
+    cmd = "ulimit -n 10240 2>/dev/null; " + cmd
+    if host.get("local"):
+        return subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, timeout=timeout)
     return subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", host["ssh"], cmd], capture_output=True, text=True, timeout=timeout)
 
 
 def launcher(host, impl):
     d = host["dir"]
-    env = f'JAVA_HOME={host["java_home"]} ' if host.get("java_home") else ""
+    env = f'env JAVA_HOME={host["java_home"]} ' if host.get("java_home") else ""
     exe = f"{env}{d}/jvm/knbench-jvm.sh" if impl == "jvm" else f"{d}/knbench.kexe"
     pre = ""
     if host.get("nice"):
@@ -68,15 +75,16 @@ def start_server(host, impl, certs, addr, port):
         if "KNB-SERVING" in ssh(host, f"cat {log}", 30).stdout:
             return pid
     ssh(host, f"kill {pid}", 30)
-    raise RuntimeError(f"server on {host['ssh']} did not start: " + ssh(host, f"tail -5 {log}", 30).stdout)
+    raise RuntimeError(f"server on {host.get('ssh', 'local')} did not start: " + ssh(host, f"tail -5 {log}", 30).stdout)
 
 
 def stop_server(host, pid):
-    ssh(host, f"kill {pid}", 30)
+    # TERM, wait until the process (and so its sockets) is gone, KILL it only if it will not go: our own pid, started by this run.
+    ssh(host, f"kill {pid}; for i in $(seq 1 40); do kill -0 {pid} 2>/dev/null || exit 0; sleep 0.5; done; kill -9 {pid}; sleep 1", 60)
 
 
 def run_bench(chost, cimpl, bench, args, timeout=900):
-    cmd = f'{launcher(chost, cimpl)} --bench {bench} --cert-dir {chost["dir"]}/certs {args} --warmup-ms 2000 --iterations 5 --iteration-ms {2000 if bench == "wireQuicBulk" else 1000}'
+    cmd = f'{launcher(chost, cimpl)} --bench {bench} --cert-dir {chost["dir"]}/certs {args} {"" if bench in ALLOC else "--no-alloc "}--warmup-ms 2000 --iterations 5 --iteration-ms {2000 if bench == "wireQuicBulk" else 1000}'
     r = ssh(chost, cmd, timeout)
     lines = [l for l in r.stdout.splitlines() if l.startswith("KNB-JSON ")]
     extra = [l for l in r.stdout.splitlines() if l.startswith("# ")]
@@ -107,7 +115,16 @@ def main():
             if not todo:
                 continue
             ch, sh = H[row["client"]], H[row["server"]]
-            pid = start_server(sh, row["server_impl"], sh["dir"] + "/certs", row["server_addr"], row["port"])
+            # A fresh port set every round: a server without SO_REUSEADDR (Kotlin/Native) cannot rebind the previous round's TCP port while it is in TIME_WAIT.
+            row = dict(row, port=row["port"] + 5 * rnd + 300)
+            for attempt in range(3):  # a port still in TIME_WAIT (Kotlin/Native servers do not set SO_REUSEADDR): move to another and retry
+                try:
+                    pid = start_server(sh, row["server_impl"], sh["dir"] + "/certs", row["server_addr"], row["port"])
+                    break
+                except RuntimeError:
+                    if attempt == 2:
+                        raise
+                    row = dict(row, port=row["port"] + 50)
             try:
                 for b in todo:
                     lc0, ls0 = load(ch), load(sh)

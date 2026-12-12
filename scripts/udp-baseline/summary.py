@@ -19,7 +19,7 @@ def fmt(v, d=1):
     return f"{med(v):,.{d}f} [{v[0]:,.{d}f}..{v[-1]:,.{d}f}]"
 
 
-print("| row | benchmark | rounds | units/s (unit) | p50 us | p99 us | client CPU us/unit | server CPU us/unit | alloc/op | load (client / server) |")
+print("| row | benchmark | rounds | units/s (unit) | p50 us | p99 us | client CPU us/unit | server CPU us/unit (its whole run: an upper bound, compare across stages only) | alloc/op | load (client / server) |")
 print("|---|---|---|---|---|---|---|---|---|---|")
 for (row, bench), recs in sorted(cells.items()):
     ups, p50, p99, cpu, scpu, alloc, ld = [], [], [], [], [], [], []
