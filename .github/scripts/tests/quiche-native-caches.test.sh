@@ -192,7 +192,7 @@ good='jobs:
 passes "a restore, scrub and guarded save pass" "$good"
 catches "a libquiche key on the full digest is caught" "${good//lib-digest/digest}" "must key on quiche-native-key's lib-digest"
 catches "a restore without the scrub is caught" "${good//quiche-cache-scrub-shims.sh/true}" "must run quiche-cache-scrub-shims.sh"
-catches "a scrub that misses a restored directory is caught" "${good//shims.sh quic\/libs\/quiche\/linux-x64/shims.sh elsewhere}" "does not name the restored directory"
+catches "a scrub that misses a restored directory is caught" "${good//shims.sh quic-quiche\/libs\/quiche\/linux-x64/shims.sh elsewhere}" "does not name the restored directory"
 catches "an unguarded save is caught" "${good//&& !startsWith(github.ref, \'refs\/heads\/ci\/\')/}" "guard it with"
 catches "a read-write actions/cache is caught" "${good//actions\/cache\/restore@v6/actions/cache@v6}" "use cache/restore + a guarded cache/save"
 catches "two path lists for one key family are caught" "$good
