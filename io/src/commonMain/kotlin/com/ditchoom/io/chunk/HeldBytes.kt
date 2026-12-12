@@ -26,10 +26,7 @@ internal class HeldBytes(
         maxBytes: Int,
     ): ReadBuffer {
         val at = offset.coerceIn(0, bytes.remaining())
-        val view = bytes.slice()
-        view.setLimit(at + minOf(maxBytes, bytes.remaining() - at))
-        view.position(at)
-        return view.slice()
+        return bytes.slice(bytes.position() + at, minOf(maxBytes, bytes.remaining() - at))
     }
 
     override fun peekMismatch(pattern: ReadBuffer): Int {
