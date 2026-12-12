@@ -4780,6 +4780,13 @@ final class com.ditchoom.quic/QuicTlsConfig { // com.ditchoom.quic/QuicTlsConfig
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicTlsConfig.toString|toString(){}[0]
 }
 
+final class com.ditchoom.quic/QuicVarIntOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.quic/QuicVarIntOutOfRange|null[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.quic/QuicVarIntOutOfRange.<init>|<init>(kotlin.Long){}[0]
+
+    final val value // com.ditchoom.quic/QuicVarIntOutOfRange.value|{}value[0]
+        final fun <get-value>(): kotlin/Long // com.ditchoom.quic/QuicVarIntOutOfRange.value.<get-value>|<get-value>(){}[0]
+}
+
 final class com.ditchoom.quic/StreamEnded : com.ditchoom.quic/QuicObserved { // com.ditchoom.quic/StreamEnded|null[0]
     constructor <init>(com.ditchoom.outcome/End, com.ditchoom.sansio/Where) // com.ditchoom.quic/StreamEnded.<init>|<init>(com.ditchoom.outcome.End;com.ditchoom.sansio.Where){}[0]
 
@@ -5078,6 +5085,24 @@ final object com.ditchoom.quic/QuicLoss { // com.ditchoom.quic/QuicLoss|null[0]
         final fun <get-ServerClosedUnsettled>(): com.ditchoom.outcome/LossKind // com.ditchoom.quic/QuicLoss.ServerClosedUnsettled.<get-ServerClosedUnsettled>|<get-ServerClosedUnsettled>(){}[0]
     final val SocketFailed // com.ditchoom.quic/QuicLoss.SocketFailed|{}SocketFailed[0]
         final fun <get-SocketFailed>(): com.ditchoom.outcome/LossKind // com.ditchoom.quic/QuicLoss.SocketFailed.<get-SocketFailed>|<get-SocketFailed>(){}[0]
+}
+
+final object com.ditchoom.quic/QuicVarInt { // com.ditchoom.quic/QuicVarInt|null[0]
+    final const val MAX_BYTES // com.ditchoom.quic/QuicVarInt.MAX_BYTES|{}MAX_BYTES[0]
+        final fun <get-MAX_BYTES>(): kotlin/Int // com.ditchoom.quic/QuicVarInt.MAX_BYTES.<get-MAX_BYTES>|<get-MAX_BYTES>(){}[0]
+    final const val MAX_VALUE // com.ditchoom.quic/QuicVarInt.MAX_VALUE|{}MAX_VALUE[0]
+        final fun <get-MAX_VALUE>(): kotlin/Long // com.ditchoom.quic/QuicVarInt.MAX_VALUE.<get-MAX_VALUE>|<get-MAX_VALUE>(){}[0]
+    final const val NEEDS_MORE // com.ditchoom.quic/QuicVarInt.NEEDS_MORE|{}NEEDS_MORE[0]
+        final fun <get-NEEDS_MORE>(): kotlin/Long // com.ditchoom.quic/QuicVarInt.NEEDS_MORE.<get-NEEDS_MORE>|<get-NEEDS_MORE>(){}[0]
+
+    final fun encodedSize(kotlin/Long): kotlin/Int // com.ditchoom.quic/QuicVarInt.encodedSize|encodedSize(kotlin.Long){}[0]
+    final fun get(com.ditchoom.buffer/ReadBuffer, kotlin/Int): kotlin/Long // com.ditchoom.quic/QuicVarInt.get|get(com.ditchoom.buffer.ReadBuffer;kotlin.Int){}[0]
+    final fun get(kotlin/ByteArray, kotlin/Int, kotlin/Int): kotlin/Long // com.ditchoom.quic/QuicVarInt.get|get(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+    final fun isEncodable(kotlin/Long): kotlin/Boolean // com.ditchoom.quic/QuicVarInt.isEncodable|isEncodable(kotlin.Long){}[0]
+    final fun lengthFromFirstByte(kotlin/Int): kotlin/Int // com.ditchoom.quic/QuicVarInt.lengthFromFirstByte|lengthFromFirstByte(kotlin.Int){}[0]
+    final fun read(com.ditchoom.buffer/ReadBuffer): kotlin/Long // com.ditchoom.quic/QuicVarInt.read|read(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun write(com.ditchoom.buffer/WriteBuffer, kotlin/Long) // com.ditchoom.quic/QuicVarInt.write|write(com.ditchoom.buffer.WriteBuffer;kotlin.Long){}[0]
+    final inline fun peek(kotlin/Int, kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Long // com.ditchoom.quic/QuicVarInt.peek|peek(kotlin.Int;kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
 }
 
 final const val com.ditchoom.quic/ANY_ADDRESS // com.ditchoom.quic/ANY_ADDRESS|{}ANY_ADDRESS[0]

@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.QuicReadSeam
+import com.ditchoom.quic.QuicVarInt
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.readKeeping
@@ -168,13 +169,12 @@ internal class ConnectStreamReader(
                     }
                 }
                 Capsuling.Header -> {
-                    val typeBytes = varIntBytesAt(0)
-                    if (typeBytes == 0) return Parsed.NeedMore
-                    val lengthBytes = varIntBytesAt(typeBytes)
-                    if (lengthBytes == 0) return Parsed.NeedMore
-                    val type = varIntAt(0, typeBytes)
-                    val length = varIntAt(typeBytes, lengthBytes)
-                    val header = typeBytes + lengthBytes
+                    val type = capsuleVarIntAt(0)
+                    if (type == QuicVarInt.NEEDS_MORE) return Parsed.NeedMore
+                    val typeBytes = QuicVarInt.lengthFromFirstByte(capsules.peekByte(0).toInt())
+                    val length = capsuleVarIntAt(typeBytes)
+                    if (length == QuicVarInt.NEEDS_MORE) return Parsed.NeedMore
+                    val header = typeBytes + QuicVarInt.lengthFromFirstByte(capsules.peekByte(typeBytes).toInt())
                     if (type == WebTransportWire.WT_CLOSE_SESSION) return closeCapsule(length, header)
                     capsules.skip(header)
                     val then = if (type == WebTransportWire.WT_DRAIN_SESSION) AfterSkip.Drain else AfterSkip.Nothing
@@ -210,21 +210,8 @@ internal class ConnectStreamReader(
 
     private fun violated(violation: WebTransportViolation): ConnectRead = ConnectRead.Over(WebTransportSessionEnd.PeerViolated(violation))
 
-    // The bytes of the varint at [offset] in [capsules], or 0 when it is not whole there.
-    private fun varIntBytesAt(offset: Int): Int {
-        if (capsules.available() <= offset) return 0
-        val bytes = VarIntCodec.lengthFromPrefix(capsules.peekByte(offset).toInt() and 0xFF)
-        return if (capsules.available() >= offset + bytes) bytes else 0
-    }
-
-    private fun varIntAt(
-        offset: Int,
-        bytes: Int,
-    ): Long {
-        var value = (capsules.peekByte(offset).toLong() and 0x3F)
-        for (i in 1 until bytes) value = (value shl 8) or (capsules.peekByte(offset + i).toLong() and 0xFF)
-        return value
-    }
+    // The varint at [offset] in [capsules], or NEEDS_MORE when it is not whole there.
+    private fun capsuleVarIntAt(offset: Int): Long = QuicVarInt.peek(offset, capsules.available()) { capsules.peekByte(it).toInt() }
 
     /** Where the frame walk is: at a header, inside a DATA payload, or inside a frame being skipped. */
     private sealed interface Framing {

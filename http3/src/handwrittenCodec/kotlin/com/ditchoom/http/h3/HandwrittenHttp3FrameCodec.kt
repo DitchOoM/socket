@@ -13,6 +13,7 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.quic.QuicVarInt
 
 /**
  * The retired hand-written codec for the HTTP/3 frame envelope (RFC 9114 §7.1):
@@ -132,7 +133,7 @@ object HandwrittenHttp3FrameCodec : Codec<Http3Frame>, FrameDetector {
     ): Long {
         val available = end - buffer.position()
         val varIntLength =
-            if (available >= 1) VarIntCodec.lengthFromPrefix(buffer.get(buffer.position()).toInt()) else 1
+            if (available >= 1) QuicVarInt.lengthFromFirstByte(buffer.get(buffer.position()).toInt()) else 1
         if (varIntLength > available) {
             throw DecodeException(
                 fieldPath = fieldPath,
@@ -277,7 +278,7 @@ object HandwrittenHttp3FrameCodec : Codec<Http3Frame>, FrameDetector {
         offset: Int,
     ): Int? {
         if (stream.available() - offset < 1) return null
-        val length = VarIntCodec.lengthFromPrefix(stream.peekByte(offset).toInt())
+        val length = QuicVarInt.lengthFromFirstByte(stream.peekByte(offset).toInt())
         return if (stream.available() - offset >= length) length else null
     }
 
@@ -286,11 +287,5 @@ object HandwrittenHttp3FrameCodec : Codec<Http3Frame>, FrameDetector {
         stream: StreamProcessor,
         offset: Int,
         byteLength: Int,
-    ): Long {
-        var value = (stream.peekByte(offset).toInt() and 0x3F).toLong()
-        for (i in 1 until byteLength) {
-            value = (value shl 8) or (stream.peekByte(offset + i).toLong() and 0xFF)
-        }
-        return value
-    }
+    ): Long = QuicVarInt.peek(offset, offset + byteLength) { stream.peekByte(it).toInt() }
 }

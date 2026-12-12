@@ -14,6 +14,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.Http3FrameCodec
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.quic.QuicFrameFailure
+import com.ditchoom.quic.QuicVarInt
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ReceivedFrame
 import com.ditchoom.quic.ScopedRead
@@ -131,7 +132,7 @@ internal class Http3StreamReader(
             when (val from = source) {
                 is Source.Drained -> {
                     val value = varIntIn(from)
-                    from.bytes.position(from.bytes.position() + VarIntCodec.lengthFromPrefix(from.bytes[from.bytes.position()].toInt()))
+                    from.bytes.position(from.bytes.position() + QuicVarInt.lengthFromFirstByte(from.bytes[from.bytes.position()].toInt()))
                     return value
                 }
                 Source.Stream ->
@@ -172,11 +173,10 @@ internal class Http3StreamReader(
                 Source.Stream ->
                     when (val got = stream.reading { stream.readNextKeeping(atLeast, timeout) }) {
                         is ReadBuffer -> {
-                            val size = VarIntCodec.lengthFromPrefix(got[got.position()].toInt())
-                            val whole = got.remaining() >= size
-                            val value = if (whole) varIntAt(got.position(), size) { got[it].toInt() and 0xFF } else 0L
+                            val size = QuicVarInt.lengthFromFirstByte(got[got.position()].toInt())
+                            val value = QuicVarInt.get(got, got.position())
                             stream.readKept(got)
-                            if (whole) return value
+                            if (value != QuicVarInt.NEEDS_MORE) return value
                             atLeast = ReadAtLeast.of(size.bytes)
                         }
                         ScopedRead.End.PeerFinished ->
@@ -340,9 +340,9 @@ internal class Http3StreamReader(
     private fun varIntIn(drained: Source.Drained): Long {
         val bytes = drained.bytes
         if (bytes.remaining() == 0) fail(drained.failure)
-        val size = VarIntCodec.lengthFromPrefix(bytes[bytes.position()].toInt())
-        if (bytes.remaining() < size) fail(drained.failure)
-        return varIntAt(bytes.position(), size) { bytes[it].toInt() and 0xFF }
+        val value = QuicVarInt.get(bytes, bytes.position())
+        if (value == QuicVarInt.NEEDS_MORE) fail(drained.failure)
+        return value
     }
 
     private fun fail(failure: Exception): Nothing {
@@ -480,14 +480,14 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
         context: DecodeContext,
     ): FrameStart {
         val start = buffer.position()
-        val typeBytes = VarIntCodec.lengthFromPrefix(buffer[start].toInt())
-        val type = varIntAt(start, typeBytes) { buffer[it].toInt() and 0xFF }
+        val typeBytes = QuicVarInt.lengthFromFirstByte(buffer[start].toInt())
+        val type = QuicVarInt.get(buffer, start)
         // WT_STREAM has no length: it is refused on its type alone, before a length that is not there.
         if (type == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
             return FrameStart.Refused(Http3StreamException(Http3Violation.WebTransportStreamSignalOutOfPlace))
         }
-        val headerBytes = typeBytes + VarIntCodec.lengthFromPrefix(buffer[start + typeBytes].toInt())
-        val length = varIntAt(start + typeBytes, headerBytes - typeBytes) { buffer[it].toInt() and 0xFF }
+        val headerBytes = typeBytes + QuicVarInt.lengthFromFirstByte(buffer[start + typeBytes].toInt())
+        val length = QuicVarInt.get(buffer, start + typeBytes)
         if (length > Int.MAX_VALUE) return FrameStart.Refused(lengthOutOfRange(start + typeBytes, length))
         if (headerBytes + length > Int.MAX_VALUE) {
             return FrameStart.Refused(Http3StreamException(Http3Violation.FrameSizeExceedsAddressableRange))
@@ -523,13 +523,14 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
         byteAt: (Int) -> Int,
     ): FrameSize {
         if (available <= 0) return FrameSize.NeedsMoreData
-        val typeBytes = VarIntCodec.lengthFromPrefix(byteAt(0))
+        val typeBytes = QuicVarInt.lengthFromFirstByte(byteAt(0))
         if (available < typeBytes) return FrameSize.NeedsMoreData
-        if (varIntAt(0, typeBytes, byteAt) == WebTransportWire.WT_BIDI_STREAM_SIGNAL) return FrameSize.declared(typeBytes, 0L)
+        val type = QuicVarInt.peek(0, available, byteAt)
+        if (type == WebTransportWire.WT_BIDI_STREAM_SIGNAL) return FrameSize.declared(typeBytes, 0L)
         val head = headSize(available, byteAt)
         val headBytes = head.foldTotal(declared = { it.toInt() }, needsMoreData = { return head }, unframed = { return head })
-        if (varIntAt(0, typeBytes, byteAt) == Http3FrameType.DATA) return head
-        val length = varIntAt(typeBytes, headBytes - typeBytes, byteAt)
+        if (type == Http3FrameType.DATA) return head
+        val length = QuicVarInt.peek(typeBytes, available, byteAt)
         return if (length > MAX_RECEIVED_FRAME_BYTES - headBytes) head else FrameSize.declared(headBytes, length)
     }
 }

@@ -3130,6 +3130,26 @@ public final class com/ditchoom/quic/QuicUnreadAtClose$Unread : com/ditchoom/qui
 	public final fun without-1QneY8g (J)Lcom/ditchoom/quic/QuicUnreadAtClose;
 }
 
+public final class com/ditchoom/quic/QuicVarInt {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicVarInt;
+	public static final field MAX_BYTES I
+	public static final field MAX_VALUE J
+	public static final field NEEDS_MORE J
+	public final fun encodedSize (J)I
+	public final fun get (Lcom/ditchoom/buffer/ReadBuffer;I)J
+	public final fun get ([BII)J
+	public final fun isEncodable (J)Z
+	public final fun lengthFromFirstByte (I)I
+	public final fun peek (IILkotlin/jvm/functions/Function1;)J
+	public final fun read (Lcom/ditchoom/buffer/ReadBuffer;)J
+	public final fun write (Lcom/ditchoom/buffer/WriteBuffer;J)V
+}
+
+public final class com/ditchoom/quic/QuicVarIntOutOfRange : java/lang/IllegalArgumentException {
+	public fun <init> (J)V
+	public final fun getValue ()J
+}
+
 public abstract interface class com/ditchoom/quic/QuicWireConnectionId {
 }
 
@@ -3184,6 +3204,7 @@ public final class com/ditchoom/quic/RangeWriter$DefaultImpls {
 	public static fun set (Lcom/ditchoom/quic/RangeWriter;IF)Lcom/ditchoom/buffer/WriteBuffer;
 	public static fun set (Lcom/ditchoom/quic/RangeWriter;II)Lcom/ditchoom/buffer/WriteBuffer;
 	public static fun set (Lcom/ditchoom/quic/RangeWriter;IJ)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun set (Lcom/ditchoom/quic/RangeWriter;ILcom/ditchoom/buffer/ReadBuffer;II)V
 	public static fun set (Lcom/ditchoom/quic/RangeWriter;IS)Lcom/ditchoom/buffer/WriteBuffer;
 	public static fun write (Lcom/ditchoom/quic/RangeWriter;Lcom/ditchoom/buffer/ReadBuffer;II)V
 	public static fun writeDouble (Lcom/ditchoom/quic/RangeWriter;D)Lcom/ditchoom/buffer/WriteBuffer;

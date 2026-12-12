@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.quic.QuicVarInt
 
 /** The most bytes a frame, or a QPACK instruction, is received in: one piece of the stream's own buffer. */
 @InternalHttpApi
@@ -48,20 +49,8 @@ public inline fun headSize(
     byteAt: (Int) -> Int,
 ): FrameSize {
     if (available <= 0) return FrameSize.NeedsMoreData
-    val typeBytes = VarIntCodec.lengthFromPrefix(byteAt(0))
+    val typeBytes = QuicVarInt.lengthFromFirstByte(byteAt(0))
     if (available <= typeBytes) return FrameSize.NeedsMoreData
-    val headerBytes = typeBytes + VarIntCodec.lengthFromPrefix(byteAt(typeBytes))
+    val headerBytes = typeBytes + QuicVarInt.lengthFromFirstByte(byteAt(typeBytes))
     return if (available < headerBytes) FrameSize.NeedsMoreData else FrameSize.declared(headerBytes, 0L)
-}
-
-/** The QUIC varint of [size] bytes at [index], as [byteAt] shows them. */
-@InternalHttpApi
-public inline fun varIntAt(
-    index: Int,
-    size: Int,
-    byteAt: (Int) -> Int,
-): Long {
-    var value = (byteAt(index) and 0x3F).toLong()
-    for (i in 1 until size) value = (value shl 8) or byteAt(index + i).toLong()
-    return value
 }
