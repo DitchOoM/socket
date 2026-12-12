@@ -17,16 +17,35 @@ class TlsConfig private constructor(
      * no ALPN extension and a connection's [ClientSocket.tls] reports [ProtocolNegotiation.NotOffered].
      */
     val applicationProtocols: List<ApplicationProtocol>,
+    /**
+     * The certificate this client presents to a server that asks for one (mutual TLS, a server's [ClientAuth]), or null to
+     * present none. Presented only on the platforms that implement it (the JVM and Android); on any other the connect
+     * answers [ConnectionFailureReason.TlsIdentityUnusable] with [TlsIdentityFault.ClientIdentityUnsupported].
+     */
+    val clientIdentity: TlsIdentity? = null,
 ) {
     /** This config checking the server's certificate as [check] says. */
-    fun withCertificateCheck(check: CertificateCheck): TlsConfig = TlsConfig(check, applicationProtocols)
+    fun withCertificateCheck(check: CertificateCheck): TlsConfig = TlsConfig(check, applicationProtocols, clientIdentity)
+
+    /**
+     * This config presenting [identity] to a server that asks for a certificate (mutual TLS). A connect whose identity
+     * cannot be used answers [ConnectionFailureReason.TlsIdentityUnusable] with the [TlsIdentityFault].
+     */
+    fun withClientIdentity(identity: TlsIdentity): TlsConfig = TlsConfig(certificateCheck, applicationProtocols, identity)
+
+    /** This config offering [first], then [second] and [third] when given, most preferred first (a value class cannot be a vararg). */
+    fun withApplicationProtocols(
+        first: ApplicationProtocol,
+        second: ApplicationProtocol? = null,
+        third: ApplicationProtocol? = null,
+    ): TlsConfig = withApplicationProtocols(listOfNotNull(first, second, third))
 
     /**
      * This config offering [protocols], most preferred first. Throws [InvalidApplicationProtocolException]
      * with [InvalidApplicationProtocol.OfferTooLong] when their encoded list cannot fit a ClientHello.
      */
     fun withApplicationProtocols(protocols: List<ApplicationProtocol>): TlsConfig =
-        TlsConfig(certificateCheck, ApplicationProtocol.checkedOffer(protocols.toList()))
+        TlsConfig(certificateCheck, ApplicationProtocol.checkedOffer(protocols.toList()), clientIdentity)
 
     /** Returns `true` if the certificate or its name goes unchecked. */
     fun isInsecure(): Boolean =
@@ -36,17 +55,21 @@ class TlsConfig private constructor(
         }
 
     override fun equals(other: Any?): Boolean =
-        other is TlsConfig && certificateCheck == other.certificateCheck && applicationProtocols == other.applicationProtocols
+        other is TlsConfig &&
+            certificateCheck == other.certificateCheck &&
+            applicationProtocols == other.applicationProtocols &&
+            clientIdentity == other.clientIdentity
 
-    override fun hashCode(): Int = 31 * certificateCheck.hashCode() + applicationProtocols.hashCode()
+    override fun hashCode(): Int = (31 * certificateCheck.hashCode() + applicationProtocols.hashCode()) * 31 + clientIdentity.hashCode()
 
-    override fun toString(): String = "TlsConfig(certificateCheck=$certificateCheck, applicationProtocols=$applicationProtocols)"
+    override fun toString(): String =
+        "TlsConfig(certificateCheck=$certificateCheck, applicationProtocols=$applicationProtocols, clientIdentity=${clientIdentity ?: "none"})"
 
     companion object {
         /** Chain and name checked; no application protocol offered. */
-        val Default: TlsConfig = TlsConfig(CertificateCheck.Required(), emptyList())
+        val Default: TlsConfig = TlsConfig(CertificateCheck.Required(), emptyList(), null)
 
         /** Nothing checked; no application protocol offered. For development/testing only. */
-        val Insecure: TlsConfig = TlsConfig(CertificateCheck.Skipped, emptyList())
+        val Insecure: TlsConfig = TlsConfig(CertificateCheck.Skipped, emptyList(), null)
     }
 }

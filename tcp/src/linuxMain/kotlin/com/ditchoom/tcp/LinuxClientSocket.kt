@@ -35,6 +35,7 @@ import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoApplicationProtocolException
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
@@ -45,7 +46,6 @@ import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
@@ -146,6 +146,7 @@ class LinuxClientSocket internal constructor(
         port: Int,
         hostname: String?,
     ) {
+        refuseClientIdentity(config.tls)
         val timeout = config.connectTimeout
         val host = hostname ?: "localhost"
         val tlsConfig = config.tls
@@ -428,7 +429,7 @@ class LinuxClientSocket internal constructor(
                     val refused = verify != X509_V_OK.convert<Long>() && verify != X509_V_ERR_INVALID_CALL.convert<Long>()
                     if (refused) {
                         val rejection =
-                            ServerCertificateRejection.ChainNotVerified(
+                            PeerCertificateRejection.ChainNotVerified(
                                 serverName = hostname,
                                 verdict = verdictOf(verify),
                                 trustStore = trustStore,

@@ -8,6 +8,7 @@ import java.security.NoSuchAlgorithmException
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
@@ -28,11 +29,17 @@ internal class TlsClientContexts(
     private val shared = AtomicReference<Map<TlsTrust, SSLContext>>(emptyMap())
 
     /** The context for a connection with [config]. Blocks (the trust store, the entropy source): not for the caller's thread. */
-    fun of(config: TlsConfig): SSLContext =
-        when (val trust = TlsTrust.of(config)) {
+    fun of(config: TlsConfig): SSLContext {
+        val trust = TlsTrust.of(config)
+        // A context holds its key managers, so one that presents an identity is this connection's alone: parsed from the
+        // caller's buffers each connect, and with no session cache shared with other connections.
+        val identity = config.clientIdentity
+        if (identity != null) return initialised(trust, TlsIdentityKeys.keyManagers(identity))
+        return when (trust) {
             is TlsTrust.Unknown -> initialised(trust)
             is TlsTrust.Unchecked, is TlsTrust.System -> sharedFor(trust)
         }
+    }
 
     private fun sharedFor(trust: TlsTrust): SSLContext {
         while (true) {
@@ -45,7 +52,10 @@ internal class TlsClientContexts(
         }
     }
 
-    private fun initialised(trust: TlsTrust): SSLContext = newContext().apply { init(null, trust.managers(), seededRandom()) }
+    private fun initialised(
+        trust: TlsTrust,
+        keys: Array<KeyManager>? = null,
+    ): SSLContext = newContext().apply { init(keys, trust.managers(), seededRandom()) }
 
     companion object {
         /** This process's. */

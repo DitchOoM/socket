@@ -21,7 +21,7 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerCertificateRejection
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
 import kotlinx.coroutines.runBlocking
@@ -77,7 +77,7 @@ class NscChainRejection {
         assertTrue("connected to an untrusted server", refused is Untrusted)
         assertTrue(
             "$refused",
-            ((refused as Untrusted).why as? TrustFailure.Chain)?.rejection is ServerCertificateRejection.ChainNotVerified,
+            ((refused as Untrusted).why as? TrustFailure.Chain)?.rejection is PeerCertificateRejection.ChainNotVerified,
         )
     }
 

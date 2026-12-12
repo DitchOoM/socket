@@ -18,6 +18,7 @@ This document details the TLS/SSL support levels across different platforms in t
 | Certificate Validation | ✅ Default | ✅ Configurable | ✅ Configurable | ✅ Configurable | N/A |
 | Hostname Verification | ✅ | ✅ | ✅ | ✅ | N/A |
 | Session resumption | ✅ | ✅ | TLS 1.2 only | ✅ | N/A |
+| Client certificate (mTLS, `TlsConfig.withClientIdentity`) | ✅ | ❌ typed failure | ❌ typed failure | ❌ typed failure | N/A |
 
 ## TLS Configuration
 
@@ -44,6 +45,7 @@ val negotiated = socket.tls as Tls.Negotiated
 |--------|---------|-------------|
 | `certificateCheck` | `CertificateCheck.Required()` | `Required(hostname)`: the chain must lead to a trusted root and be unexpired, and the name is checked unless `hostname` is `HostnameCheck.Skipped`. `Skipped`: any certificate is accepted (testing only) |
 | `applicationProtocols` | none | ALPN protocols offered, most preferred first |
+| `clientIdentity` | none | A `TlsIdentity` (PEM or PKCS#12) presented to a server that asks for a certificate. JVM/Android only; elsewhere the connect answers `TlsIdentityUnusable(ClientIdentityUnsupported)` |
 
 ```kotlin
 // Chain checked, name not

@@ -23,7 +23,7 @@ import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.ServerCertificateRejection
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TrustFailure
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -195,7 +195,7 @@ class CorePeerClosesAtOnceTests {
                         } catch (failed: AssertionError) {
                             throw AssertionError("${failed.message}; ${storeAlone(store, served)}", failed)
                         }
-                    assertIs<ServerCertificateRejection.UntrustedBySystem>(refused.rejection, "a minted certificate no store trusts")
+                    assertIs<PeerCertificateRejection.UntrustedBySystem>(refused.rejection, "a minted certificate no store trusts")
                 }
             }
         }

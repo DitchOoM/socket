@@ -19,7 +19,7 @@ fun dialEnd(e: Throwable): Failure =
         e is ServerCertificateRejectedException -> Untrusted(TrustFailure.Chain(e.rejection))
         e is CertificateHashPinningException -> Untrusted(TrustFailure.Pin(e.failure))
         e is SSLSocketException && e.reason == ConnectionFailureReason.TlsBadCertificate ->
-            Untrusted(TrustFailure.Chain(ServerCertificateRejection.RejectedByVerifier(e.message.orEmpty())))
+            Untrusted(TrustFailure.Chain(PeerCertificateRejection.RejectedByVerifier(e.message.orEmpty())))
         e is ConnectionFailure -> Unreachable(e.reason)
         e is PlatformIOException -> Unreachable(ConnectionFailureReason.Unknown(e.toString()))
         else -> End.Threw(e)

@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ClientAuth
 import com.ditchoom.transport.ClientTrust
-import com.ditchoom.transport.ServerIdentity
+import com.ditchoom.transport.TlsIdentity
 import java.io.File
 import java.nio.file.Files
 import java.security.KeyStore
@@ -34,9 +34,9 @@ internal class TestKeys private constructor(
         }
     val keyPem: String get() = pem("PRIVATE KEY", key.encoded)
 
-    fun pemIdentity(): ServerIdentity = ServerIdentity.Pem(buffer(chainPem.encodeToByteArray()), buffer(keyPem.encodeToByteArray()))
+    fun pemIdentity(): TlsIdentity = TlsIdentity.Pem(buffer(chainPem.encodeToByteArray()), buffer(keyPem.encodeToByteArray()))
 
-    fun pkcs12Identity(password: String = PASSWORD): ServerIdentity = ServerIdentity.Pkcs12(buffer(pkcs12), password.toCharArray())
+    fun pkcs12Identity(password: String = PASSWORD): TlsIdentity = TlsIdentity.Pkcs12(buffer(pkcs12), password.toCharArray())
 
     /** A server asking for this key's certificate as its client's, and trusting only it. */
     fun trustedAsClient(required: Boolean): ClientAuth {

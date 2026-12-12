@@ -2,11 +2,11 @@ package com.ditchoom.tcp
 
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
@@ -33,7 +33,7 @@ class LinuxTlsChainRejectionTests {
                         val config = TransportConfig.Default.withConnectTimeout(10.seconds)
                         openOrThrow("127.0.0.1", server.port, config.withTls(TlsConfig.Default)).close()
                     }
-                val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
+                val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
                 assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)
                 assertEquals("127.0.0.1", chain.serverName)
                 assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, chain.description)

@@ -19,8 +19,8 @@ import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.IpFamily
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.ResolvedAddress
-import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import kotlinx.coroutines.launch
@@ -51,7 +51,7 @@ class CoreServerCertificateRefusalTests {
                     serverCertVerifiers = listOf(ServerCertVerifier { ServerCertVerdict.Rejected("not our key") }),
                 )
             val chain = assertIs<TrustFailure.Chain>(refusalOf(rejecting))
-            assertEquals<ServerCertificateRejection>(ServerCertificateRejection.RejectedByVerifier("not our key"), chain.rejection)
+            assertEquals<PeerCertificateRejection>(PeerCertificateRejection.RejectedByVerifier("not our key"), chain.rejection)
         }
 
     /** Connects to a core server with [options] and answers the refusal the connect failed with. */

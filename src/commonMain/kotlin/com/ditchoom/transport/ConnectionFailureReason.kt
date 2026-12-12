@@ -86,11 +86,11 @@ sealed interface ConnectionFailureReason {
         override val description get() = "Server accepts none of the offered application protocols"
     }
 
-    /** A TLS server could not use the identity it was configured with, as [fault] says; it was not bound. */
+    /** A TLS endpoint could not use the identity it was configured with, as [fault] says: a server was not bound, a client did not connect. */
     data class TlsIdentityUnusable(
-        val fault: ServerIdentityFault,
+        val fault: TlsIdentityFault,
     ) : ConnectionFailureReason {
-        override val description get() = "TLS server identity unusable: ${fault.description}"
+        override val description get() = "TLS identity unusable: ${fault.description}"
     }
 
     /** The platform could not allocate memory to establish the connection (ENOMEM / equivalent). */
@@ -158,8 +158,8 @@ interface ConnectionFailure {
     val reason: ConnectionFailureReason
 }
 
-/** Why a [ServerIdentity] cannot be served. */
-enum class ServerIdentityFault(
+/** Why a [TlsIdentity] cannot be used. */
+enum class TlsIdentityFault(
     val description: String,
 ) {
     /** The PEM or PKCS#12 bytes could not be read. */
@@ -176,6 +176,9 @@ enum class ServerIdentityFault(
 
     /** The private key does not belong to the leaf certificate. */
     KeyDoesNotMatch("the private key does not match the leaf certificate"),
+
+    /** The platform cannot present a client certificate ([TlsConfig.withClientIdentity]) yet. */
+    ClientIdentityUnsupported("this platform cannot present a client certificate yet"),
 
     /** The platform cannot serve TLS from a TCP server. */
     ServerTlsUnsupported("this platform cannot terminate TLS on a TCP server yet"),

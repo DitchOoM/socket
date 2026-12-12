@@ -87,7 +87,7 @@ type	com.ditchoom.socket.SSLSocketException	com.ditchoom.transport.SSLSocketExce
 type	com.ditchoom.socket.ScopedReads	com.ditchoom.transport.ScopedReads
 type	com.ditchoom.socket.ScopedSends	com.ditchoom.transport.ScopedSends
 type	com.ditchoom.socket.ServerCertificateRejectedException	com.ditchoom.transport.ServerCertificateRejectedException
-type	com.ditchoom.socket.ServerCertificateRejection	com.ditchoom.transport.ServerCertificateRejection
+type	com.ditchoom.socket.ServerCertificateRejection	com.ditchoom.transport.PeerCertificateRejection
 type	com.ditchoom.socket.ServerSocket	com.ditchoom.tcp.ServerSocket
 type	com.ditchoom.socket.SlowStep	com.ditchoom.transport.SlowStep
 type	com.ditchoom.socket.SocketClosedException	com.ditchoom.transport.SocketClosedException

@@ -11,8 +11,8 @@ import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trust.PeerCertificateChain
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.SystemTrustFailure
 import com.ditchoom.transport.WaitKind
 import com.ditchoom.transport.reportingStall
@@ -103,7 +103,7 @@ internal suspend fun verifyServerCertificateChain(
             when (resumption) {
                 is QuicResumptionOutcome.Resumed -> return
                 is QuicResumptionOutcome.FullHandshake ->
-                    throw ServerCertificateRejectedException(ServerCertificateRejection.NoPeerCertificate)
+                    throw ServerCertificateRejectedException(PeerCertificateRejection.NoPeerCertificate)
             }
         }
         // The platform store and the verifiers are the caller-visible part of the handshake: past its
@@ -143,7 +143,7 @@ private suspend fun judge(
                     SystemTrustVerdict.Trusted -> Unit
                     is SystemTrustVerdict.Untrusted ->
                         throw ServerCertificateRejectedException(
-                            ServerCertificateRejection.UntrustedBySystem(serverName, verdict.failure),
+                            PeerCertificateRejection.UntrustedBySystem(serverName, verdict.failure),
                         )
                 }
         }
@@ -151,7 +151,7 @@ private suspend fun judge(
             when (val verdict = verifier.verify(PeerCertificateChain(serverName, chain.map { it.slice() }, now))) {
                 ServerCertVerdict.Trusted -> Unit
                 is ServerCertVerdict.Rejected ->
-                    throw ServerCertificateRejectedException(ServerCertificateRejection.RejectedByVerifier(verdict.reason))
+                    throw ServerCertificateRejectedException(PeerCertificateRejection.RejectedByVerifier(verdict.reason))
             }
         }
     }
@@ -183,7 +183,7 @@ private suspend fun readChain(
                     der.freeNativeMemory()
                     if (len > MAX_CERT_CAPACITY) {
                         throw ServerCertificateRejectedException(
-                            ServerCertificateRejection.CertificateTooLarge(len.bytes, MAX_CERT_CAPACITY.bytes),
+                            PeerCertificateRejection.CertificateTooLarge(len.bytes, MAX_CERT_CAPACITY.bytes),
                         )
                     }
                     capacity = len
@@ -191,7 +191,7 @@ private suspend fun readChain(
                 else -> {
                     if (index == MAX_CHAIN_LENGTH) {
                         der.freeNativeMemory()
-                        throw ServerCertificateRejectedException(ServerCertificateRejection.ChainTooLong(MAX_CHAIN_LENGTH))
+                        throw ServerCertificateRejectedException(PeerCertificateRejection.ChainTooLong(MAX_CHAIN_LENGTH))
                     }
                     der.position(len)
                     der.resetForRead()

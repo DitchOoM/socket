@@ -8,7 +8,6 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeText
-import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.client.withHttp3Connection

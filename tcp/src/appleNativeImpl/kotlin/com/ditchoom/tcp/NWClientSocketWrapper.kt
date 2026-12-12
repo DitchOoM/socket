@@ -65,6 +65,7 @@ class NWClientSocketWrapper internal constructor(
         port: Int,
         hostname: String?,
     ) {
+        refuseClientIdentity(config.tls)
         val host = hostname ?: "localhost"
         val ready =
             when (val resolution = config.nameResolution) {

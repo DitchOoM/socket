@@ -12,8 +12,8 @@ import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
-import com.ditchoom.transport.ServerIdentityFault
 import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -38,7 +38,7 @@ suspend fun ServerSocket.Companion.bind(
     val server = config.allocateServer()
     if (config.serverTls != null && server !is TlsTerminatingServer) {
         withContext(NonCancellable) { server.close() }
-        return Outcome.failed(NotBound(port, ConnectionFailureReason.TlsIdentityUnusable(ServerIdentityFault.ServerTlsUnsupported)))
+        return Outcome.failed(NotBound(port, ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)))
     }
     val accepted =
         try {
