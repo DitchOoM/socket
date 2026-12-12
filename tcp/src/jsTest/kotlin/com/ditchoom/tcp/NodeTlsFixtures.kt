@@ -1,0 +1,125 @@
+package com.ditchoom.tcp
+
+/** Certificates for the Node mutual-TLS tests, made once with OpenSSL (EC P-256, valid to 2126 except [EXPIRED_CLIENT_CERT_PEM]); PKCS#12 stores use the password `secret`. */
+internal object NodeTlsFixtures {
+    const val PASSWORD = "secret"
+
+    val CA_PEM: String =
+        """
+        -----BEGIN CERTIFICATE-----
+        MIIBdTCCARugAwIBAgIUNgREyCOicC0reRvONnUBoitm8eAwCgYIKoZIzj0EAwIw
+        GTEXMBUGA1UEAwwOVGVzdCBDbGllbnQgQ0EwIBcNMjYxMjEyMTc0MzU0WhgPMjEy
+        NjExMTgxNzQzNTRaMBkxFzAVBgNVBAMMDlRlc3QgQ2xpZW50IENBMFkwEwYHKoZI
+        zj0CAQYIKoZIzj0DAQcDQgAEizmOvFmwhGr0srFVmGrnaNeHOdwmC1GiYc3jpRl2
+        +6DmB0ei0KjxtuiXvAwUI6BIoYHoS4mfEgshw3ffYP+vqaM/MD0wHQYDVR0OBBYE
+        FAQCuEYYEHtrumt9MZK1tVAtsLIzMA8GA1UdEwEB/wQFMAMBAf8wCwYDVR0PBAQD
+        AgEGMAoGCCqGSM49BAMCA0gAMEUCIQC5F6Rnt5jCjIF84xIV4HCthxSbJ0M0aKdU
+        BvzNXT/wHQIgaQVSmAgxK9YCM65y3xyB7mwMklHMBRk90w588upRT1U=
+        -----END CERTIFICATE-----
+        """.trimIndent()
+
+    val CLIENT_CERT_PEM: String =
+        """
+        -----BEGIN CERTIFICATE-----
+        MIIBUjCB+qADAgECAhQ9MRRDNlkwDCksBVmdTESDmIoeSjAKBggqhkjOPQQDAjAZ
+        MRcwFQYDVQQDDA5UZXN0IENsaWVudCBDQTAgFw0yNjEyMTIxNzQzNTRaGA8yMTI2
+        MTExODE3NDM1NFowFTETMBEGA1UEAwwKY2xpZW50IG9uZTBZMBMGByqGSM49AgEG
+        CCqGSM49AwEHA0IABOtutJZ1K9dCyuZpzStA3LzhAv3Bl40LPsRAYHxBurasjL/z
+        tdR2qQabiHMbht/zI4eAm9hiW5Gr9myu/2Tz2zKjIjAgMBMGA1UdJQQMMAoGCCsG
+        AQUFBwMCMAkGA1UdEwQCMAAwCgYIKoZIzj0EAwIDRwAwRAIgRxjD7SDDvXX6tbLJ
+        vvH108i4MttvWU6XnSpGsY8ndPcCID68hC0jtz/UCkz+iKgp8tgrYoFw18axailT
+        nSaDApbm
+        -----END CERTIFICATE-----
+        """.trimIndent()
+
+    val CLIENT_KEY_PEM: String =
+        """
+        -----BEGIN PRIVATE KEY-----
+        MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgr3RAJwYyi+fguujM
+        bWKuFK6twyAiOzhN8gMzR3KLsaehRANCAATrbrSWdSvXQsrmac0rQNy84QL9wZeN
+        Cz7EQGB8Qbq2rIy/87XUdqkGm4hzG4bf8yOHgJvYYluRq/Zsrv9k89sy
+        -----END PRIVATE KEY-----
+        """.trimIndent()
+
+    val EXPIRED_CLIENT_CERT_PEM: String =
+        """
+        -----BEGIN CERTIFICATE-----
+        MIIBVTCB/KADAgECAhQ9MRRDNlkwDCksBVmdTESDmIoeSzAKBggqhkjOPQQDAjAZ
+        MRcwFQYDVQQDDA5UZXN0IENsaWVudCBDQTAeFw0yMDAxMDEwMDAwMDBaFw0yMDAx
+        MDIwMDAwMDBaMBkxFzAVBgNVBAMMDmV4cGlyZWQgY2xpZW50MFkwEwYHKoZIzj0C
+        AQYIKoZIzj0DAQcDQgAEIROChtcx5O6e1y1mSQIb6morCMc6eB+KI2b+qPODHhmZ
+        Ydo0xBEqqkvTNpN3pwUKS5i0mBatuTowgg7MeAk0+KMiMCAwEwYDVR0lBAwwCgYI
+        KwYBBQUHAwIwCQYDVR0TBAIwADAKBggqhkjOPQQDAgNIADBFAiB7wU4zj9MZ600U
+        Mi0QMhSTEf1akmd6ACSNRyum450Q+QIhAJNYwP4OIgytlLUjpTfd35bWPf8WpBMO
+        kIiC54yj5A4b
+        -----END CERTIFICATE-----
+        """.trimIndent()
+
+    val EXPIRED_CLIENT_KEY_PEM: String =
+        """
+        -----BEGIN PRIVATE KEY-----
+        MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgNg+oSZt5jZz44fa6
+        Yaa35pyy6mcUUn+RyvyiNYfzbDehRANCAAQhE4KG1zHk7p7XLWZJAhvqaisIxzp4
+        H4ojZv6o84MeGZlh2jTEESqqS9M2k3enBQpLmLSYFq25OjCCDsx4CTT4
+        -----END PRIVATE KEY-----
+        """.trimIndent()
+
+    val STRANGER_CERT_PEM: String =
+        """
+        -----BEGIN CERTIFICATE-----
+        MIIBcDCCARegAwIBAgIUQrbjSR965M9w1Ly94QqvaNjI1ZUwCgYIKoZIzj0EAwIw
+        EzERMA8GA1UEAwwIc3RyYW5nZXIwIBcNMjYxMjEyMTc0MzU0WhgPMjEyNjExMTgx
+        NzQzNTRaMBMxETAPBgNVBAMMCHN0cmFuZ2VyMFkwEwYHKoZIzj0CAQYIKoZIzj0D
+        AQcDQgAEvG9tjs/naYEVLNcEPDSYBM6PSPRQNL/MlGytY3LqksJmdXFqeZbHRt15
+        rtHeN9sgS1sESNLeYsW1ZDF2q3FMDKNHMEUwHQYDVR0OBBYEFC2A7WOX9T51px4u
+        E4fuT/3BHmeyMA8GA1UdEwEB/wQFMAMBAf8wEwYDVR0lBAwwCgYIKwYBBQUHAwIw
+        CgYIKoZIzj0EAwIDRwAwRAIgHyghM2NhppwWNE3+van1w+KRQknnUmyvxSPPTDkK
+        U6MCIG+ajaVDpuAYjI+2LagLHWYDBC9rszOSaRgMDCLuq3FC
+        -----END CERTIFICATE-----
+        """.trimIndent()
+
+    val STRANGER_KEY_PEM: String =
+        """
+        -----BEGIN PRIVATE KEY-----
+        MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg+xfBcSWgzzHUJW1N
+        0qD6JY+ZMGG0Y5aY/lGVwl/1mxehRANCAAS8b22Oz+dpgRUs1wQ8NJgEzo9I9FA0
+        v8yUbK1jcuqSwmZ1cWp5lsdG3Xmu0d432yBLWwRI0t5ixbVkMXarcUwM
+        -----END PRIVATE KEY-----
+        """.trimIndent()
+
+    val CLIENT_P12_BASE64: String =
+        "" +
+            "MIIEJwIBAzCCA9UGCSqGSIb3DQEHAaCCA8YEggPCMIIDvjCCAloGCSqGSIb3DQEHBqCCAkswggJHAgEAMIICQAYJKoZIhvcNAQcB" +
+            "MF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBD55wrzGTFcrUpW6LTVEFarAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFl" +
+            "AwQBKgQQ6PqnH/gNe4r3AkbqEzobN4CCAdBVWPAioK8NL43b/Ais4F3kqQhnFETJLJt+NF4G+aFvW+V04pwSKtwirKBDxsPJ2Mhp" +
+            "rsAhAwi8VHDy+fy7tgody8UoJ1ZERb8b7qDAtByISxZKJTWJERrwcOmjKrrFdJheKagK0YBKBV1qCWphriJWhIY2uPfgphXgIHcv" +
+            "mV31f+Fd+fm09mLSEcMSEmxBzk2iCwrpmamZjkhvQKqJmRQ/zYuILotXxfJ0uyiLIMUFUJ0x1YSBk5uAorLZ1S3hEcWy+cACK9pD" +
+            "fo2TN0sWTfAouYifFVpeBZTAGvPYUKexz4nfFgTUBPy6uLaipGqnotGaytKRbXlnKxfdn+lExhRyCPovFaMSwU+DeuSekI+9b6cN" +
+            "6OZ4ea8QNCx3nOlT1dvoJbEqybE6CiU494uzDCqGcVO16kFqsCjCHqGderCYkZM8dqsH8K/KFzQ6QgOz0+Pu70RQG3Ooi7cFu5fe" +
+            "8aqfK3dqz7FLTQ0/0rg6bthSwS7LUtaQqldnhWYKi548sKw+fGMj0O5rRA/tgl3Uv9ndyhSY5d9wgSHhbQ2f+rQ//Bl4603pdumN" +
+            "lLpFDiFHmD55+H0s9DlrHjTDF9v4FBUrdh18To9jMgkYM38aMctSdDCCAVwGCSqGSIb3DQEHAaCCAU0EggFJMIIBRTCCAUEGCyqG" +
+            "SIb3DQEMCgECoIH3MIH0MF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBCwwpCsrOlXtg6UjBTeAGg4AgIIADAMBggqhkiG" +
+            "9w0CCQUAMB0GCWCGSAFlAwQBKgQQNUGR20gB/17WyTvlt8bS0gSBkLUiNhLBXQj5kZYZVJOg/BKHG67wKwfq8LjmzqptCHDMznyA" +
+            "1folZecnPWhCFij1I0CgxEyWLKWGQZzbZ97v6G/dyOb0h/3nS3KC2cvxYo8Wj54A7eyNbErJWUGeV6fLlMDPT4zjO0W7rRUFl9n+" +
+            "EwB4BxGuIqUGc76/4OhcjZqwHg0VegE5cs3tyE7jtMFABTE4MBEGCSqGSIb3DQEJFDEEHgIAYzAjBgkqhkiG9w0BCRUxFgQU2sd7" +
+            "a9W+Bq81m7CHY26HqsaGlvAwSTAxMA0GCWCGSAFlAwQCAQUABCBfjCBoMWpKxZHmfHQ34ivwWj+yJQjZsOiqs0K6hNRVdAQQD1Sg" +
+            "ysgv2zCZ6EKJSYE6GQICCAA="
+
+    val SERVER_P12_BASE64: String =
+        "" +
+            "MIIEVwIBAzCCBAUGCSqGSIb3DQEHAaCCA/YEggPyMIID7jCCAooGCSqGSIb3DQEHBqCCAnswggJ3AgEAMIICcAYJKoZIhvcNAQcB" +
+            "MF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBCxefUG0Q544TzHnlcPiwoFAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFl" +
+            "AwQBKgQQ09tOB69TyS+wQzJaqrPOV4CCAgBHbhXmTxDT1t+FOZPlrkY2xlLG/0xLnlvNcgydcyWWb2wnE0aWB90gHC9bFMLeIV+o" +
+            "4j/r9E3nwwQmZQJrYcK95YTNkwBxionjm0vbLnrvnpYgpjKPZFdDvbML8wAk1MxtxMZAHi3Ysc2zsDToMsKSjltDhhxpulL0zlP0" +
+            "07eMf0JnShTjwfCWYUOYo7T5pF9U2OEaVIPFc6ZZAuQuXatkLfBb+hu40kqRSguW3cc2T69PysXWyqF86UddxDne4UrYR5sMMi+G" +
+            "exKQp15fKB51pkhx/iAMBMhr+TXcQvhg9p1jrSY6xa38gFcZXvYTtGYnbF0D7o1sMS0kH2Mt+meYw54zOZDS9ji7gunqQtOkizp0" +
+            "hoQ3nlKK6CYp0uX62zSySzGnWMnhRRFldRbWInT/9wKK5rP0PixnbdYP/N8pYbvhZDlaAWZANMgR99Qt5bkJVgavQlRavozI6/Fc" +
+            "XRyMe28QdKdIrAQH4pRT26UCtOoAui4VSKpIOWAXGS8QjeihMbb3o69ICcgLAgyP9q9m/+6KQzdng8XoAY1fnk95jL32DalgHlVK" +
+            "4jFkR4JqvNWh5QwCI3RpmdqREdKjtXfH96bstQ1s7K1mTPoVa5s7N8L6WXks/Qk+Mv11Zy5aeKUkFiuesdZTyM1yzmBln84fX9cr" +
+            "qYT5VMKy+uXQWOqLUDCCAVwGCSqGSIb3DQEHAaCCAU0EggFJMIIBRTCCAUEGCyqGSIb3DQEMCgECoIH3MIH0MF8GCSqGSIb3DQEF" +
+            "DTBSMDEGCSqGSIb3DQEFDDAkBBCGtZuEYxgjB/EJJNvwpnY6AgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQ4EvBpbzo" +
+            "3OfgdK8OvD43kASBkIsgF4EVd0MCnUFfDLJWq9WNoWpWJQ55C5NpA8ayAZddPzG5qxpq9aSITbUbgvxjkQl9BU9aoKPDvMOBuAHC" +
+            "5RexRN4gX+aIwAhak8ODjptxFWpQuxvUgnyFoiBC9+DkTDByBPQMAQiwAOkJdxAoRYnPZR4s+sjy3IKGUiPuBdKqpG27Mz1wXSrm" +
+            "2xudDyX6ejE4MBEGCSqGSIb3DQEJFDEEHgIAczAjBgkqhkiG9w0BCRUxFgQU7R9q6xgA/kSahw11fyrj1aOI2kkwSTAxMA0GCWCG" +
+            "SAFlAwQCAQUABCC7OOz6b8Clnw1D/Hc+ZBi1xbjnTtf9ovfEE50Ra+ozMgQQBHeEtlMbH5f5u4jIz5+1iAICCAA="
+}

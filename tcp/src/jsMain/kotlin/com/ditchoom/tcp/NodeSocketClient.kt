@@ -126,7 +126,10 @@ open class NodeSocket(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TransportConfig = TransportConfig.Default,
 ) : ClientSocket {
-    override val tls: Tls get() = Tls.None
+    override val tls: Tls get() = acceptedTls
+
+    /** What the handshake of a connection a server accepted settled; set once, before the connection is handed over. */
+    internal var acceptedTls: Tls = Tls.None
 
     internal var isClosed = true
     internal var netSocket: Socket? = null
@@ -362,7 +365,6 @@ class NodeClientSocket internal constructor(
         port: Int,
         hostname: String?,
     ) {
-        refuseClientIdentity(config.tls)
         val tls = config.tls
         val useTls = tls != null
         val rejectUnauthorized = tls?.let { it.certificateCheck is CertificateCheck.Required } ?: true
@@ -372,6 +374,8 @@ class NodeClientSocket internal constructor(
                 NameResolution.Platform -> listOf(NodeEndpoint.Named(host))
                 is NameResolution.Via -> resolution.candidatesFor(host).map { NodeEndpoint.Address(it, port) }
             }
+        // One context for every attempt: the identity and, when the connection checks its server, the trust it checks against.
+        val identityContext = tls?.clientIdentity?.let { NodeIdentity.context(it, if (rejectUnauthorized) trust.rootsOrNull() else null) }
         val netSocket =
             connectRace(
                 candidates = endpoints,
@@ -394,7 +398,11 @@ class NodeClientSocket internal constructor(
                     )
                 // Half-open: the peer's end ends our reads only, and ours is sent by shutdownWrite or close.
                 options.asDynamic().allowHalfOpen = true
-                if (useTls && rejectUnauthorized) trust.checkWith(options)
+                if (identityContext != null) {
+                    options.asDynamic().secureContext = identityContext
+                } else if (useTls && rejectUnauthorized) {
+                    trust.checkWith(options)
+                }
                 // The chain is still checked against the trust; the name is not.
                 if (tls?.certificateCheck == CertificateCheck.Required(HostnameCheck.Skipped)) {
                     options.asDynamic().checkServerIdentity = { _: String, _: dynamic -> undefined }

@@ -2,10 +2,19 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.wrapNodeBuffer
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.tell
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.SSLProtocolException
+import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.Tls
+import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -15,9 +24,11 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
 
+@OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
 class NodeServerSocket(
     private val config: TransportConfig = TransportConfig.Default,
-) : ServerSocket {
+) : ServerSocket,
+    TlsTerminatingServer {
     private var server: Server? = null
 
     /** Every accepted connection still open, so closing the server ends each one, its reads included. */
@@ -34,16 +45,41 @@ class NodeServerSocket(
         host: String?,
         backlog: Int,
     ): Flow<ClientSocket> {
-        val server = halfOpenServer()
+        val tlsConfig = config.serverTls
+        // Found unusable here, at bind: an identity Node cannot read never reaches a connection.
+        val server = if (tlsConfig == null) halfOpenServer() else tlsServer(NodeServerTls.options(tlsConfig, config.connectTimeout))
         val connections = acceptedConnections
         val untaken = untaken
+        // With TLS a connection is the handshaken one: `secureConnection`; the raw `connection` before it is the handshake's.
+        val accepted = if (tlsConfig == null) "connection" else "secureConnection"
+        if (tlsConfig != null) trackHandshakes(server, tlsConfig)
         // First of the listeners: a collector's, if one runs, takes the connection back out.
-        server.on<Socket>("connection") { clientSocket -> untaken.add(clientSocket) }
+        server.on<Socket>(accepted) { clientSocket -> untaken.add(clientSocket) }
         val flow =
             callbackFlow {
-                server.on<Socket>("connection") { clientSocket ->
+                server.on<Socket>(accepted) { clientSocket ->
+                    val negotiated =
+                        if (tlsConfig == null) {
+                            Tls.None
+                        } else {
+                            // An optional client certificate is judged here, once the handshake showed whether one came.
+                            val refusal = NodeServerTls.refusalAfterHandshake(clientSocket, tlsConfig.clientAuth)
+                            if (refusal != null) {
+                                untaken.remove(clientSocket)
+                                refuse(clientSocket, refusal)
+                                return@on
+                            }
+                            try {
+                                NodeServerTls.negotiated(clientSocket, tlsConfig)
+                            } catch (e: SSLProtocolException) {
+                                untaken.remove(clientSocket)
+                                refuse(clientSocket, e)
+                                return@on
+                            }
+                        }
                     untaken.remove(clientSocket)
                     val nodeSocket = NodeSocket(config)
+                    nodeSocket.acceptedTls = negotiated
                     connections.add(nodeSocket)
                     nodeSocket.isClosed = false
                     nodeSocket.netSocket = clientSocket
@@ -77,7 +113,7 @@ class NodeServerSocket(
                 awaitClose {
                     destroyAllConnections()
                     // Only what this flow added: a `close` racing this end waits on the server's `close` event.
-                    server.removeAllListeners("connection")
+                    server.removeAllListeners(accepted)
                     server.unref()
                     server.close { }
                 }
@@ -97,6 +133,50 @@ class NodeServerSocket(
         acceptedConnections.clear()
         untaken.forEach { it.destroy() }
         untaken.clear()
+        handshaking.forEach { it.destroy() }
+        handshaking.clear()
+    }
+
+    /** Connections whose TLS handshake has not finished, so [close] can end them and the cap on them can hold. */
+    private val handshaking = mutableSetOf<Socket>()
+
+    /**
+     * Counts handshakes in flight, closing a connection past [MAX_PENDING_HANDSHAKES] unread, and reports each one that fails
+     * as [HandshakeRefused] while the listener goes on.
+     */
+    private fun trackHandshakes(
+        server: Server,
+        tls: TlsServerConfig,
+    ) {
+        val handshaking = handshaking
+        server.on<Socket>("connection") { raw ->
+            if (handshaking.size >= MAX_PENDING_HANDSHAKES) {
+                raw.on("error") { _ -> }
+                raw.destroy()
+            } else {
+                handshaking.add(raw)
+                // Gone with the socket once it is destroyed, and the observer wants it.
+                raw.asDynamic().ditchoomRemotePort = raw.remotePort
+                raw.on("close") { _ -> handshaking.remove(raw) }
+            }
+        }
+        server.on<Socket>("secureConnection") { socket -> handshaking.remove(socket.asDynamic()._parent.unsafeCast<Socket?>()) }
+        server.asDynamic().on("tlsClientError") { error: dynamic, socket: dynamic ->
+            handshaking.remove(socket._parent.unsafeCast<Socket?>())
+            refuse(socket.unsafeCast<Socket>(), NodeServerTls.failure(error, socket, tls, config.connectTimeout))
+        }
+    }
+
+    /** Ends [socket], whose handshake failed or whose client certificate is refused, and tells the observer; the listener goes on. */
+    private fun refuse(
+        socket: Socket,
+        failure: SSLSocketException,
+    ) {
+        val remote = (socket.asDynamic()._parent?.ditchoomRemotePort ?: socket.asDynamic().remotePort) as? Int ?: -1
+        socket.removeAllListeners()
+        socket.on("error") { _ -> }
+        socket.destroy()
+        config.watch.tell { HandshakeRefused(remote, failure, Where.Server(port())) }
     }
 
     override fun isListening() = server?.listening ?: false
@@ -166,3 +246,9 @@ suspend fun Server.listenSuspend(
 
 /** A `net` server whose connections stay half-open: a client's end ends reads only, and ours is sent separately. */
 private fun halfOpenServer(): Server = js("require('net').createServer({ allowHalfOpen: true })").unsafeCast<Server>()
+
+/** A `tls` server whose connections stay half-open, as [halfOpenServer]'s do; it hands each over once its handshake is done. */
+private fun tlsServer(options: dynamic): Server = js("require('tls').createServer(options)").unsafeCast<Server>()
+
+/** Handshakes a server runs at once; a connection past it is closed before it is read. */
+private const val MAX_PENDING_HANDSHAKES = 1024

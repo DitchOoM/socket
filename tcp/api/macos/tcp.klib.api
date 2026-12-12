@@ -161,7 +161,7 @@ final class com.ditchoom.tcp/NodeClientSocket : com.ditchoom.tcp/NodeSocket, com
 }
 
 // Targets: [js]
-final class com.ditchoom.tcp/NodeServerSocket : com.ditchoom.transport/ServerSocket { // com.ditchoom.tcp/NodeServerSocket|null[0]
+final class com.ditchoom.tcp/NodeServerSocket : com.ditchoom.tcp/TlsTerminatingServer, com.ditchoom.transport/ServerSocket { // com.ditchoom.tcp/NodeServerSocket|null[0]
     constructor <init>(com.ditchoom.transport/TransportConfig = ...) // com.ditchoom.tcp/NodeServerSocket.<init>|<init>(com.ditchoom.transport.TransportConfig){}[0]
 
     final fun isListening(): kotlin/Boolean // com.ditchoom.tcp/NodeServerSocket.isListening|isListening(){}[0]
