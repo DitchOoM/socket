@@ -271,11 +271,21 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   "$script" start "$work/cap11" 0 0 >/dev/null
   out="$("$script" collect "$work/cap11" "$work/out11" 2>&1)"
   [ ! -d "$work/out11/ring" ] && ok "ring/none: a lane without a ring uploads no ring" || bad "ring/none: a ring directory appeared"
+  # Another job's (or another copy of this test's) xctrace recording on the same Mac is neither waited for nor killed by our collect.
+  ( exec -a "xctrace record --template Time Profiler foreign-$uniq" sleep 120 ) &
+  FOREIGN_PID=$!
+  sleep 1
+  "$script" start "$work/cap13" 0 0 sample >/dev/null
+  t0=$SECONDS
+  CAPTURE_RING_XCTRACE_SAVE_WAIT=60 "$script" collect "$work/cap13" "$work/out13" >/dev/null 2>&1
+  if kill -0 "$FOREIGN_PID" 2>/dev/null && [ $((SECONDS - t0)) -lt 40 ]; then ok "ring/foreign: another job's xctrace recording is left running and not waited for"; else bad "ring/foreign: our collect waited for or killed a recording that is not ours ($((SECONDS - t0)) s)"; fi
+  kill "$FOREIGN_PID" 2>/dev/null; wait "$FOREIGN_PID" 2>/dev/null
   # Time Profiler, when this machine lets xctrace attach (it may need a developer-tools authorisation)
   "$work/bin/$uniq" &
   HANG_PID=$!
   CAPTURE_RING_XCTRACE_WINDOW=6 "$script" start "$work/cap12" 0 0 xctrace >/dev/null
-  sleep 16
+  # Until a window has been saved (not a fixed sleep: a loaded Mac attaches and saves slowly), at most 90 s.
+  for _ in $(seq 1 90); do ls -d "$work"/cap12/ring/pid-*/xctrace-*.trace/Trace1.run >/dev/null 2>&1 && break; sleep 1; done
   out="$(CAPTURE_RING_XCTRACE_WINDOW=6 "$script" collect "$work/cap12" "$work/out12" 2>&1)"
   if ls "$work"/out12/ring/ 2>/dev/null | grep -q 'xctrace-.*\.tar\.\|xctrace-.*\.tgz'; then
     ok "ring/xctrace: a Time Profiler recording of the live process is compressed into the artifact"
@@ -283,7 +293,14 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
     mkdir -p "$work/unpack"
     case "$t" in *.zst) zstd -dc "$t" | tar -xf - -C "$work/unpack" ;; *) tar -xzf "$t" -C "$work/unpack" ;; esac
     tr_dir="$(ls -d "$work"/unpack/*.trace | head -1)"
-    expect "ring/xctrace: the recording shows the burning frame" "burn_in_the_ring_test" "$(xcrun xctrace export --input "$tr_dir" --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' 2>/dev/null | grep -o 'burn_in_the_ring_test' | head -1)"
+    prof="$(xcrun xctrace export --input "$tr_dir" --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' 2>/dev/null)"
+    if [ "$(grep -c '<row' <<<"$prof")" -eq 0 ]; then
+      # xctrace itself failed to attach ("Recording failed with errors": the kperf counters are one per machine, "could not lock kperf" when another xctrace session, a sibling job or test run, holds them) and saved a trace with no
+      # samples: that is the tool, not the capture, and the log of the attempt is printed with the reason.
+      echo "skip: xctrace saved a recording with no samples: $(tr '\n' ' ' <"$(ls "$work"/cap12/ring/pid-*/"$(basename "$tr_dir" .trace)".log 2>/dev/null | head -1)" 2>/dev/null | head -c 600)"
+    else
+      expect "ring/xctrace: the recording shows the burning frame" "burn_in_the_ring_test" "$(grep -o 'burn_in_the_ring_test' <<<"$prof" | head -1)"
+    fi
   else
     echo "skip: xctrace could not record on this machine: $(cat "$work"/cap12/ring/pid-*/*.log 2>/dev/null | tail -2 | tr '\n' ' ')"
   fi
