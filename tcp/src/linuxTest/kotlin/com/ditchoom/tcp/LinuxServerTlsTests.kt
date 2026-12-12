@@ -139,7 +139,7 @@ class LinuxServerTlsTests {
                 assertFails { dial(port, connecting(strangerPem)) { roundTrip("x") } }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
-                assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore, "only the supplied anchors vouched: ${chain.trustStore.description}")
+                assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore)
                 assertTrue(chain.verdict.fault in setOf(ChainFault.UntrustedIssuer, ChainFault.Other), "${chain.verdict}")
             }
         }

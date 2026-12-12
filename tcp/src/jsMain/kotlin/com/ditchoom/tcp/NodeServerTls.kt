@@ -118,7 +118,8 @@ internal object NodeServerTls {
             "no_application_protocol" in said || "no application protocol" in said ->
                 NoApplicationProtocolException(config.applicationProtocols)
             // A client certificate Node refused (`rejectUnauthorized`) ends the connection with no error of its own: the reason is the socket's.
-            socket?.authorizationError != null -> rejection(socket.authorizationError, null, config.clientAuth) ?: SSLHandshakeFailedException(message)
+            socket?.authorizationError != null ->
+                rejection(socket.authorizationError, null, config.clientAuth) ?: SSLHandshakeFailedException(message)
             else -> rejection(error, config, config.clientAuth) ?: SSLHandshakeFailedException(message.ifEmpty { "TLS handshake failed" })
         }
     }

@@ -152,7 +152,7 @@ class AppleServerTlsTests {
                 assertFails { connectsWith(p12(MtlsTestMaterial.STRANGER_P12_BASE64), port) }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
-                assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore, "only the supplied anchors vouched: ${chain.trustStore.description}")
+                assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore)
             }
         }
 

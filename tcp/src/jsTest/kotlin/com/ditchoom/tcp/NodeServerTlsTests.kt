@@ -140,7 +140,7 @@ class NodeServerTlsTests {
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
                 assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, "${chain.verdict}")
-                assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore, "only the supplied anchors vouched: ${chain.trustStore.description}")
+                assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore)
             }
         }
 
