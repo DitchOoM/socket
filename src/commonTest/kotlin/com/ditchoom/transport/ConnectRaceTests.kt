@@ -139,6 +139,25 @@ class ConnectRaceTests {
         }
 
     @Test
+    fun anInstantNetworkUnreachableFromTheFirstAddressFallsBackToTheNext() =
+        runTest {
+            // ENETUNREACH from a host with no route to the first address arrives at once, with no ICMP and no timeout.
+            val unreachable = SocketConnectionException.NetworkUnreachable("Network is unreachable (errno=101)")
+            for (pacing in listOf(ConnectPacing.Staggered(250.milliseconds), ConnectPacing.Sequential, ConnectPacing.Simultaneous)) {
+                val started = ArrayList<Int>()
+                val won =
+                    connectRace(listOf(0, 1), pacing, AttemptVerdict::of, close = { _: Int -> }) { candidate ->
+                        started += candidate
+                        if (candidate == 0) throw unreachable
+                        candidate
+                    }
+                assertEquals(1, won, "$pacing: the second address answers")
+                assertEquals(listOf(0, 1), started.sorted(), "$pacing: both were tried")
+                assertEquals(0L, testScheduler.currentTime, "$pacing: the fallback waited for nothing")
+            }
+        }
+
+    @Test
     fun aSuccessStopsThePacing() =
         runTest {
             val (connection, script) = race(Address.Connects(100.milliseconds), Address.Connects(1.milliseconds))
