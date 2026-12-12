@@ -1,3 +1,4 @@
+file
 http
 http-core
 http-json
@@ -7,6 +8,7 @@ http2
 http3
 io
 io-loop
+io-testkit
 network-monitor
 outcome
 quic

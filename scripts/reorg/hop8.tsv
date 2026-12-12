@@ -1,0 +1,7 @@
+# type: the moved names (move-packages.py --public io.4, before the move). facade: the top-level ScopedReads/ScopedSends functions went with the socket subclasses.
+type	com.ditchoom.transport.ChunkedReads	com.ditchoom.io.ChunkedReads
+type	com.ditchoom.transport.ChunkedSends	com.ditchoom.io.ChunkedSends
+type	com.ditchoom.transport.ThrownFailures	com.ditchoom.io.ThrownFailures
+type	com.ditchoom.transport.io.WriteRoute	com.ditchoom.io.chunk.WriteRoute
+facade	com.ditchoom.transport.ChunkedReadsKt	com.ditchoom.transport.SocketReadsKt
+facade	com.ditchoom.transport.ChunkedSendsKt	com.ditchoom.transport.SocketSendsKt

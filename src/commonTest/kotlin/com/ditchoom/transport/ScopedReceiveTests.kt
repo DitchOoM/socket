@@ -17,13 +17,13 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.receive
 import com.ditchoom.io.receiveEach
 import com.ditchoom.io.send
+import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
-import com.ditchoom.testkit.isPeerReset
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay

@@ -23,6 +23,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.read
 import com.ditchoom.io.receive
 import com.ditchoom.io.send
+import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.DatagramSupport
@@ -39,7 +40,6 @@ import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
-import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.ConnectedDatagramChannel

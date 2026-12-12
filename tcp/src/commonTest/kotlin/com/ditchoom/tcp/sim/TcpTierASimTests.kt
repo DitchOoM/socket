@@ -6,9 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.ByteStream
-import com.ditchoom.testkit.buffer
+import com.ditchoom.io.testkit.buffer
+import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.testkit.fault.FaultSchedule
-import com.ditchoom.testkit.isPeerReset
 import com.ditchoom.transport.SocketClosedException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle

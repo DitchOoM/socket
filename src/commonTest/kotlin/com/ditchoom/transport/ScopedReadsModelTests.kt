@@ -4,8 +4,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.send
+import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.outcome.End
-import com.ditchoom.testkit.bufferOrNull
 import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
 import kotlin.test.Test

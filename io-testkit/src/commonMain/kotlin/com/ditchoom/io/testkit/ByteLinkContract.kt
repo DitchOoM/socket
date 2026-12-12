@@ -1,0 +1,337 @@
+@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+
+package com.ditchoom.io.testkit
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.ByteLink
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LinkReads
+import com.ditchoom.io.LinkWrites
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/** A link under test, and what its peer has seen. */
+interface ByteLinkRig {
+    val link: ByteLink
+
+    /** Everything the link has written, as the peer has it, as UTF-8 text. */
+    suspend fun peerReceived(): String
+}
+
+/**
+ * What every [ByteLink] does, whatever it is a link to: a socket, a stream of a QUIC connection, a file, memory. Each
+ * engine subclasses it once, saying how to make a link whose peer has sent some chunks and then finished ([rig]), and
+ * inherits one test per rule. The rules are the ones `drive` stands on:
+ *
+ * - every read tells its [LinkReads] exactly once: how many bytes it wrote (at least one, at most its room), that the peer
+ *   finished, or how the link ended;
+ * - bytes come in the order the peer sent them, none lost or repeated, however small the room each read is given;
+ * - after the peer finished, every later read says so again;
+ * - a write puts every byte of every segment out, in order, and tells its [LinkWrites] exactly once;
+ * - our direction ending ([ByteLink.finish]) leaves reads working;
+ * - [ByteLink.stop] never suspends, and [ByteLink.close] after use is the last call and is harmless.
+ *
+ * The checks run under JUnit 4 and JUnit 5 alike (as `sans-io-testkit`'s `ContractSuite`): each test carries both
+ * frameworks' annotation, and the kit brings neither.
+ */
+abstract class ByteLinkContract {
+    /** A link whose peer sent [inbound], each text one chunk, and then finished; fresh for every test. */
+    protected abstract suspend fun rig(inbound: List<String>): ByteLinkRig
+
+    @Test
+    @JupiterTest
+    fun readsDeliverEveryByteInOrderWhateverTheRoom() =
+        runTest {
+            for (room in listOf(1, 3, 64)) {
+                val rig = rig(listOf("hello ", "wor", "ld"))
+                val got = StringBuilder()
+                val reads = Reads()
+                while (true) {
+                    reads.reset()
+                    val into = BufferFactory.Default.allocate(room.bytes)
+                    rig.link.read(into, reads)
+                    reads.assertExactlyOneReport()
+                    reads.ended?.let { error("the link ended with $it before the peer's finish") }
+                    if (reads.finished) break
+                    assertTrue(reads.count in 1..room, "a read wrote ${reads.count} bytes into room for $room")
+                    assertEquals(reads.count, into.position(), "the buffer's position moved past exactly the bytes written")
+                    into.resetForRead()
+                    got.append(into.readString(reads.count))
+                }
+                assertEquals("hello world", got.toString(), "room $room")
+                rig.link.close()
+            }
+        }
+
+    @Test
+    @JupiterTest
+    fun afterTheEndEveryReadSaysSoAgain() =
+        runTest {
+            val rig = rig(listOf("x"))
+            val reads = Reads()
+            do {
+                reads.reset()
+                rig.link.read(BufferFactory.Default.allocate(8.bytes), reads)
+                reads.assertExactlyOneReport()
+            } while (!reads.finished)
+            repeat(3) {
+                reads.reset()
+                rig.link.read(BufferFactory.Default.allocate(8.bytes), reads)
+                reads.assertExactlyOneReport()
+                assertTrue(reads.finished, "read ${it + 1} after the finish said ${reads.say()}")
+            }
+            rig.link.close()
+        }
+
+    @Test
+    @JupiterTest
+    fun aLinkOfNoBytesIsFinishedAtOnce() =
+        runTest {
+            val rig = rig(emptyList())
+            val reads = Reads()
+            rig.link.read(BufferFactory.Default.allocate(8.bytes), reads)
+            reads.assertExactlyOneReport()
+            assertTrue(reads.finished, "an empty peer that finished: ${reads.say()}")
+            rig.link.close()
+        }
+
+    @Test
+    @JupiterTest
+    fun aWritePutsEverySegmentOutInOrderAndReportsOnce() =
+        runTest {
+            val rig = rig(emptyList())
+            val writes = Writes()
+            rig.link.write(listOf(text("one "), text("two "), text("three")), writes)
+            writes.assertExactlyOneReport()
+            assertTrue(writes.written, "the write reported ${writes.say()}")
+            rig.link.write(listOf(text(" four")), writes.fresh())
+            assertEquals("one two three four", rig.peerReceived())
+            rig.link.close()
+        }
+
+    @Test
+    @JupiterTest
+    fun aWriteTakesTheSegmentsWhole() =
+        runTest {
+            val rig = rig(emptyList())
+            val first = text("abcdef")
+            rig.link.write(listOf(first), Writes())
+            assertFalse(first.hasRemaining(), "every byte of the segment was taken, so its position is at its limit")
+            rig.link.close()
+        }
+
+    @Test
+    @JupiterTest
+    fun finishingOurDirectionReportsOnceAndLeavesReadsWorking() =
+        runTest {
+            val rig = rig(listOf("still ", "there"))
+            val writes = Writes()
+            rig.link.write(listOf(text("bye")), writes)
+            rig.link.finish(writes.fresh())
+            writes.assertExactlyOneReport()
+            assertTrue(writes.written, "finish reported ${writes.say()}")
+            val got = StringBuilder()
+            val reads = Reads()
+            while (true) {
+                reads.reset()
+                val into = BufferFactory.Default.allocate(16.bytes)
+                rig.link.read(into, reads)
+                reads.assertExactlyOneReport()
+                if (reads.finished) break
+                assertEquals(null, reads.ended, "the read after our finish ended: ${reads.say()}")
+                into.resetForRead()
+                got.append(into.readString(reads.count))
+            }
+            assertEquals("still there", got.toString())
+            assertEquals("bye", rig.peerReceived())
+            rig.link.close()
+        }
+
+    @Test
+    @JupiterTest
+    fun stopNeverSuspendsAndLeavesTheLinkUsable() =
+        runTest {
+            val rig = rig(listOf("data"))
+            rig.link.stop(EndCode.None)
+            val writes = Writes()
+            rig.link.write(listOf(text("after stop")), writes)
+            writes.assertExactlyOneReport()
+            assertTrue(writes.written, "a write after stop reported ${writes.say()}")
+            rig.link.close()
+        }
+
+    @Test
+    @JupiterTest
+    fun closingAUsedLinkIsHarmless() =
+        runTest {
+            val rig = rig(listOf("a", "b"))
+            val reads = Reads()
+            rig.link.read(BufferFactory.Default.allocate(1.bytes), reads)
+            reads.assertExactlyOneReport()
+            rig.link.close()
+            assertNotNull(rig.link.info, "a closed link still says what it is")
+        }
+
+    /** A link the contract checks for [LinkReads] reports, kept for the assertions above. */
+    internal class Reads : LinkReads {
+        var calls = 0
+        var count = 0
+        var finished = false
+        var ended: End? = null
+
+        fun reset() {
+            calls = 0
+            count = 0
+            finished = false
+            ended = null
+        }
+
+        override fun bytes(count: Int) {
+            calls++
+            this.count = count
+        }
+
+        override fun finished() {
+            calls++
+            finished = true
+        }
+
+        override fun ended(end: End) {
+            calls++
+            ended = end
+        }
+
+        fun assertExactlyOneReport() = assertEquals(1, calls, "a read tells its LinkReads exactly once")
+
+        fun say(): String = if (finished) "finished" else ended?.toString() ?: "$count bytes"
+    }
+
+    internal class Writes : LinkWrites {
+        var calls = 0
+        var written = false
+        var ended: End? = null
+
+        fun fresh(): Writes =
+            apply {
+                calls = 0
+                written = false
+                ended = null
+            }
+
+        override fun written() {
+            calls++
+            written = true
+        }
+
+        override fun ended(end: End) {
+            calls++
+            ended = end
+        }
+
+        fun assertExactlyOneReport() = assertEquals(1, calls, "a write tells its LinkWrites exactly once")
+
+        fun say(): String = if (written) "written" else ended?.toString() ?: "nothing"
+    }
+
+    protected fun text(value: String): ReadBuffer = value.toReadBuffer()
+}
+
+/** A [ByteLinkRig] whose peer can be scripted while the link runs: what a link that waits for its peer is tested with. */
+interface PeerDrivenRig : ByteLinkRig {
+    fun peerSends(text: String)
+
+    fun peerFinishes()
+
+    fun peerResets()
+}
+
+/**
+ * [ByteLinkContract], and the rules of a link whose peer is another party that can be silent: a read waits for it, and
+ * closing the link ends the wait. A file is never silent, so a file link subclasses [ByteLinkContract] alone.
+ */
+abstract class PeerDrivenByteLinkContract : ByteLinkContract() {
+    /** A link whose peer has sent nothing yet and is neither finished nor reset. */
+    protected abstract suspend fun silentRig(): PeerDrivenRig
+
+    @Test
+    @JupiterTest
+    fun aReadWaitsForThePeerAndTakesWhatArrives() =
+        runTest {
+            val rig = silentRig()
+            val reads = Reads()
+            val into = BufferFactory.Default.allocate(16.bytes)
+            val pending = launchRead(rig.link, into, reads)
+            yield()
+            assertEquals(0, reads.calls, "a read waits while the peer is silent")
+            rig.peerSends("late")
+            pending.join()
+            reads.assertExactlyOneReport()
+            assertEquals(4, reads.count)
+            rig.link.close()
+        }
+
+    @Test
+    @JupiterTest
+    fun closingTheLinkEndsAWaitingRead() =
+        runTest {
+            val rig = silentRig()
+            val reads = Reads()
+            val pending = launchRead(rig.link, BufferFactory.Default.allocate(16.bytes), reads)
+            yield()
+            assertEquals(0, reads.calls)
+            rig.link.close()
+            pending.join()
+            reads.assertExactlyOneReport()
+            assertTrue(reads.ended != null, "a closed link ends a waiting read: ${reads.say()}")
+        }
+
+    @Test
+    @JupiterTest
+    fun aPeerThatResetsEndsReads() =
+        runTest {
+            val rig = silentRig()
+            rig.peerResets()
+            val reads = Reads()
+            rig.link.read(BufferFactory.Default.allocate(16.bytes), reads)
+            reads.assertExactlyOneReport()
+            assertTrue(reads.ended != null, "a reset peer ends the read: ${reads.say()}")
+            rig.link.close()
+        }
+
+    @Test
+    @JupiterTest
+    fun aPeerThatFinishesAfterSendingEndsReadsOnlyAfterTheBytes() =
+        runTest {
+            val rig = silentRig()
+            rig.peerSends("tail")
+            rig.peerFinishes()
+            val reads = Reads()
+            rig.link.read(BufferFactory.Default.allocate(16.bytes), reads)
+            assertEquals(4, reads.count, "the bytes come before the finish: ${reads.say()}")
+            reads.reset()
+            rig.link.read(BufferFactory.Default.allocate(16.bytes), reads)
+            assertTrue(reads.finished, "then the finish: ${reads.say()}")
+            rig.link.close()
+        }
+
+    private fun kotlinx.coroutines.CoroutineScope.launchRead(
+        link: ByteLink,
+        into: WriteBuffer,
+        reads: Reads,
+    ) = launch { link.read(into, reads) }
+}

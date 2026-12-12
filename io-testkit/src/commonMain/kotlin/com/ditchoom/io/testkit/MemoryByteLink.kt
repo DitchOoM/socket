@@ -1,0 +1,183 @@
+@file:OptIn(InternalIoApi::class)
+
+package com.ditchoom.io.testkit
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.writeString
+import com.ditchoom.io.ByteLink
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LinkReads
+import com.ditchoom.io.LinkWrites
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+
+/**
+ * A [ByteLink] whose peer is the test, with no network, thread or clock: a wait follows the scheduler the test runs on. What
+ * the peer sends is scripted ([peerSends], then one of [peerFinishes], [peerResets], [peerLoses]); what this side writes is
+ * read back with [received]. The link behaves as the contract says: exactly one report per read, a sticky end, a read that
+ * waits until the peer has something or the link is closed.
+ */
+@OptIn(ExperimentalSansIoApi::class)
+class MemoryByteLink : ByteLink {
+    private sealed interface Step {
+        class Chunk(
+            val bytes: ReadBuffer,
+        ) : Step
+
+        class Ends(
+            val how: End,
+        ) : Step
+    }
+
+    private val arrivals = Channel<Step>(Channel.UNLIMITED)
+    private var current: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+    private var ended: End? = null
+    private val written = ArrayList<ReadBuffer>()
+    private var writesEnd: End? = null
+    private var gate: CompletableDeferred<Unit>? = null
+
+    /** What [stop] was last called with, or null: the peer's view of whether we asked it to stop. */
+    var stoppedWith: EndCode? = null
+        private set
+
+    /** Whether this side finished its direction ([finish]). */
+    var finished: Boolean = false
+        private set
+
+    /** Whether [close] or [abort] ran. */
+    var closed: Boolean = false
+        private set
+
+    override val info: LinkInfo get() = LinkInfo.ByteStream
+
+    /** What the peer sends next, as one chunk (copied: the caller keeps [bytes]). */
+    fun peerSends(bytes: ReadBuffer) {
+        val copy = BufferFactory.Default.allocate(bytes.remaining().bytes)
+        val at = bytes.position()
+        copy.write(bytes)
+        bytes.position(at)
+        copy.resetForRead()
+        arrivals.trySend(Step.Chunk(copy))
+    }
+
+    /** What the peer sends next, as one chunk: [text] in UTF-8. */
+    fun peerSends(text: String) {
+        val bytes = BufferFactory.Default.allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
+        bytes.writeString(text)
+        bytes.resetForRead()
+        arrivals.trySend(Step.Chunk(bytes))
+    }
+
+    /** After what was sent, the peer finishes in order: [End.PeerFinished]. */
+    fun peerFinishes() {
+        arrivals.trySend(Step.Ends(End.PeerFinished))
+    }
+
+    /** After what was sent, the peer resets: reads and writes end [End.PeerReset]. */
+    fun peerResets() {
+        writesEnd = End.PeerReset(EndCode.None)
+        arrivals.trySend(Step.Ends(End.PeerReset(EndCode.None)))
+    }
+
+    /** After what was sent, the link is lost for [kind]: reads and writes end [End.Lost]. */
+    fun peerLoses(kind: LossKind) {
+        writesEnd = End.Lost(kind)
+        arrivals.trySend(Step.Ends(End.Lost(kind)))
+    }
+
+    /** Writes wait from now on, until [releaseWrites] or the link is closed. */
+    fun holdWrites() {
+        if (gate == null) gate = CompletableDeferred()
+    }
+
+    fun releaseWrites() {
+        gate?.complete(Unit)
+        gate = null
+    }
+
+    /** Everything written so far, as UTF-8 text. */
+    fun received(): String {
+        val total = written.sumOf { it.remaining() }
+        val all = BufferFactory.Default.allocate(total.bytes)
+        for (chunk in written) {
+            val at = chunk.position()
+            all.write(chunk)
+            chunk.position(at)
+        }
+        all.resetForRead()
+        return all.readString(total)
+    }
+
+    override suspend fun read(
+        into: WriteBuffer,
+        to: LinkReads,
+    ) {
+        ended?.let { return report(it, to) }
+        if (!current.hasRemaining()) {
+            val step = arrivals.receiveCatching().getOrNull()
+            when (step) {
+                null -> return report(End.WeClosed(EndCode.None).also { ended = it }, to)
+                is Step.Ends -> return report(step.how.also { ended = it }, to)
+                is Step.Chunk -> current = step.bytes
+            }
+        }
+        val count = minOf(into.remaining(), current.remaining())
+        val limit = current.limit()
+        current.setLimit(current.position() + count)
+        into.write(current)
+        current.setLimit(limit)
+        to.bytes(count)
+    }
+
+    private fun report(
+        end: End,
+        to: LinkReads,
+    ) = if (end === End.PeerFinished) to.finished() else to.ended(end)
+
+    override suspend fun write(
+        segments: List<ReadBuffer>,
+        to: LinkWrites,
+    ) {
+        gate?.await()
+        (writesEnd ?: (if (closed) End.WeClosed(EndCode.None) else null))?.let { return to.ended(it) }
+        for (segment in segments) {
+            val copy = BufferFactory.Default.allocate(segment.remaining().bytes)
+            copy.write(segment)
+            copy.resetForRead()
+            written += copy
+        }
+        to.written()
+    }
+
+    override suspend fun finish(to: LinkWrites) {
+        writesEnd?.let { return to.ended(it) }
+        finished = true
+        to.written()
+    }
+
+    override fun stop(code: EndCode) {
+        stoppedWith = code
+    }
+
+    override suspend fun abort(code: EndCode) = close()
+
+    override suspend fun close() {
+        closed = true
+        arrivals.close()
+        releaseWrites()
+    }
+
+    private companion object {
+        const val MOST_UTF8_PER_CHAR = 3
+    }
+}

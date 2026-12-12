@@ -1,7 +1,7 @@
 package com.ditchoom.testkit.migration
 
-import com.ditchoom.testkit.echo.EchoLivenessVerdict
-import com.ditchoom.testkit.echo.RunLiveness
+import com.ditchoom.io.testkit.echo.EchoLivenessVerdict
+import com.ditchoom.io.testkit.echo.RunLiveness
 
 /**
  * The `447-VERDICT` for one connection, with echo liveness in front of the pool verdict: a path

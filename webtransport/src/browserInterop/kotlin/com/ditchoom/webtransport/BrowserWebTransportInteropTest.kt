@@ -8,11 +8,11 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.fromHexString
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.ByteStream
+import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.testkit.bufferOrNull
-import com.ditchoom.testkit.isPeerReset
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
