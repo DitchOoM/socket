@@ -105,7 +105,7 @@ final class com.ditchoom.tcp/LinuxClientSocket : com.ditchoom.transport/ClientTo
 }
 
 // Targets: [linux]
-final class com.ditchoom.tcp/LinuxServerSocket : com.ditchoom.transport/ServerSocket { // com.ditchoom.tcp/LinuxServerSocket|null[0]
+final class com.ditchoom.tcp/LinuxServerSocket : com.ditchoom.tcp/TlsTerminatingServer, com.ditchoom.transport/ServerSocket { // com.ditchoom.tcp/LinuxServerSocket|null[0]
     constructor <init>(com.ditchoom.transport/TransportConfig = ...) // com.ditchoom.tcp/LinuxServerSocket.<init>|<init>(com.ditchoom.transport.TransportConfig){}[0]
 
     final fun isListening(): kotlin/Boolean // com.ditchoom.tcp/LinuxServerSocket.isListening|isListening(){}[0]

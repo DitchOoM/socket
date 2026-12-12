@@ -1,0 +1,154 @@
+@file:OptIn(ExperimentalForeignApi::class, ExperimentalAtomicApi::class)
+
+package com.ditchoom.tcp
+
+import com.ditchoom.buffer.withNativeAddress
+import com.ditchoom.tcp.linux.OPENSSL_init_ssl
+import com.ditchoom.tcp.linux.SSL_CTX
+import com.ditchoom.tcp.linux.SSL_CTX_free
+import com.ditchoom.tcp.linux.SSL_CTX_load_verify_locations
+import com.ditchoom.tcp.linux.SSL_CTX_new
+import com.ditchoom.tcp.linux.SSL_CTX_set_default_verify_paths
+import com.ditchoom.tcp.linux.SSL_CTX_set_session_cache_mode
+import com.ditchoom.tcp.linux.SSL_CTX_set_session_id_context
+import com.ditchoom.tcp.linux.SSL_SESS_CACHE_SERVER
+import com.ditchoom.tcp.linux.TLS_server_method
+import com.ditchoom.tcp.linux.alpn_preference
+import com.ditchoom.tcp.linux.alpn_preference_free
+import com.ditchoom.tcp.linux.ssl_ctx_ask_for_client_certificate
+import com.ditchoom.tcp.linux.ssl_ctx_pick_alpn
+import com.ditchoom.tcp.linux.ssl_ctx_root_count
+import com.ditchoom.tcp.linux.ssl_ctx_set_min_version
+import com.ditchoom.tcp.linux.ssl_ctx_trust_only
+import com.ditchoom.transport.ClientAuth
+import com.ditchoom.transport.ClientTrust
+import com.ditchoom.transport.MinimumTlsVersion
+import com.ditchoom.transport.SSLProtocolException
+import com.ditchoom.transport.TlsIdentityException
+import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.TlsServerConfig
+import com.ditchoom.transport.TrustStoreUsed
+import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.UByteVar
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.plus
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.set
+import kotlinx.cinterop.toCPointer
+import platform.posix.memcpy
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/**
+ * What a bound TLS server shares between its connections: one server `SSL_CTX` (so one session cache: resumption works across
+ * connections) holding the identity, the ALPN preference, the minimum version and the client-certificate trust. Freed by its
+ * last holder; the maker is one, and each connection holds it until its `SSL` is freed.
+ */
+internal class LinuxServerTls private constructor(
+    val config: TlsServerConfig,
+    val pointer: CPointer<SSL_CTX>,
+    private val alpn: CPointer<alpn_preference>?,
+    /** The roots a client's chain is checked against; reported when one is refused. */
+    val trustStore: TrustStoreUsed,
+) {
+    private val holders = AtomicInt(1)
+
+    /** Counts one more holder in; false once the last has left. */
+    fun hold(): Boolean {
+        while (true) {
+            val now = holders.load()
+            if (now == 0) return false
+            if (holders.compareAndSet(now, now + 1)) return true
+        }
+    }
+
+    fun release() {
+        if (holders.addAndFetch(-1) != 0) return
+        SSL_CTX_free(pointer)
+        alpn_preference_free(alpn)
+    }
+
+    companion object {
+        /** Reads [config]'s identity and trust, once. Throws [TlsIdentityException] for a bad identity or anchors. */
+        fun of(config: TlsServerConfig): LinuxServerTls {
+            OPENSSL_init_ssl(0u, null)
+            val method = TLS_server_method() ?: throw SSLProtocolException("Failed to get TLS server method")
+            val context = SSL_CTX_new(method) ?: throw SSLProtocolException("Failed to create SSL context")
+            var alpn: CPointer<alpn_preference>? = null
+            try {
+                useIdentity(config.identity, context, null)
+                val minimum = if (config.minimumVersion == MinimumTlsVersion.Tls13) 3 else 2
+                if (ssl_ctx_set_min_version(context, minimum) != 1) throw TlsIdentityException(TlsIdentityFault.ServerTlsUnsupported)
+                SSL_CTX_set_session_cache_mode(context, SSL_SESS_CACHE_SERVER)
+                memScoped {
+                    val id = "ditchoom-tcp-server".cstr.getPointer(this)
+                    SSL_CTX_set_session_id_context(context, id.reinterpret<UByteVar>(), "ditchoom-tcp-server".length.convert())
+                }
+                alpn = pickAlpn(context, config)
+                val trust = trustClients(context, config.clientAuth)
+                return LinuxServerTls(config, context, alpn, trust)
+            } catch (e: Throwable) {
+                SSL_CTX_free(context)
+                alpn_preference_free(alpn)
+                throw e
+            }
+        }
+
+        /** The server's preference in ALPN's wire form; always installed, so a client's offer is known even when nothing is picked. */
+        private fun pickAlpn(
+            context: CPointer<SSL_CTX>,
+            config: TlsServerConfig,
+        ): CPointer<alpn_preference> =
+            memScoped {
+                var total = 0
+                for (protocol in config.applicationProtocols) total += 1 + protocol.octets
+                val wire = allocArray<UByteVar>(total + 1)
+                var at = 0
+                for (protocol in config.applicationProtocols) {
+                    wire[at++] = protocol.octets.toUByte()
+                    memcpy(wire + at, protocol.name.cstr.getPointer(this), protocol.octets.convert())
+                    at += protocol.octets
+                }
+                ssl_ctx_pick_alpn(context, wire, total.convert()) ?: throw SSLProtocolException("Failed to configure ALPN")
+            }
+
+        private fun trustClients(
+            context: CPointer<SSL_CTX>,
+            auth: ClientAuth,
+        ): TrustStoreUsed {
+            val (trust, required) =
+                when (auth) {
+                    ClientAuth.None -> return TrustStoreUsed.NotReported
+                    is ClientAuth.Optional -> auth.trust to false
+                    is ClientAuth.Required -> auth.trust to true
+                }
+            val used =
+                when (trust) {
+                    ClientTrust.System -> systemTrust(context)
+                    // Only these certificates: the store is replaced, the host's trust is never read.
+                    is ClientTrust.Anchors -> {
+                        val read = trust.pem.withNativeAddress { pem, length -> ssl_ctx_trust_only(context, pem.toCPointer(), length) }
+                        if (read == 0) throw TlsIdentityException(TlsIdentityFault.Unreadable)
+                        TrustStoreUsed.NotReported
+                    }
+                }
+            ssl_ctx_ask_for_client_certificate(context, if (required) 1 else 0)
+            return used
+        }
+
+        /** The same CA files the client trusts, else the TLS library's default paths. */
+        private fun systemTrust(context: CPointer<SSL_CTX>): TrustStoreUsed {
+            for (location in CA_LOCATIONS) {
+                if (SSL_CTX_load_verify_locations(context, location.file, location.directory) == 1) {
+                    return TrustStoreUsed.CaFile(location.file, location.directory, ssl_ctx_root_count(context))
+                }
+            }
+            if (SSL_CTX_set_default_verify_paths(context) == 1) return TrustStoreUsed.DefaultPaths(ssl_ctx_root_count(context))
+            throw SSLProtocolException("Failed to load CA certificates to verify clients")
+        }
+    }
+}

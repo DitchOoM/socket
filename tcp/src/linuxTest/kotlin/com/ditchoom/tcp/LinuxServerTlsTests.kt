@@ -1,0 +1,229 @@
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalEncodingApi::class)
+
+package com.ditchoom.tcp
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ChainFault
+import com.ditchoom.transport.ClientAuth
+import com.ditchoom.transport.ClientCertificateRejectedException
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ClientTrust
+import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.NoApplicationProtocolException
+import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PeerCertificates
+import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.Tls
+import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TlsIdentity
+import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.TlsServerConfig
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.readString
+import com.ditchoom.transport.writeString
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** The Linux TLS server and client certificates (BoringSSL), against this library's own client: what the common tests cannot reach. */
+class LinuxServerTlsTests {
+    private fun text(pem: String) = BufferFactory.Default.wrap(pem.encodeToByteArray())
+
+    private fun der(base64: String) = BufferFactory.Default.wrap(Base64.decode(base64))
+
+    private val clientPem = TlsIdentity.pem(text(LinuxTestIdentities.CLIENT_CERT_PEM), text(LinuxTestIdentities.CLIENT_KEY_PEM))
+    private val strangerPem = TlsIdentity.pem(text(LinuxTestIdentities.STRANGER_CERT_PEM), text(LinuxTestIdentities.STRANGER_KEY_PEM))
+    private val clientP12 get() = TlsIdentity.pkcs12(der(LinuxTestIdentities.CLIENT_P12_BASE64), LinuxTestIdentities.PASSWORD.toCharArray())
+
+    private fun requiring(required: Boolean = true): ClientAuth {
+        val trust = ClientTrust.Anchors(text(LinuxTestIdentities.CLIENT_CERT_PEM))
+        return if (required) ClientAuth.Required(trust) else ClientAuth.Optional(trust)
+    }
+
+    private fun connecting(identity: TlsIdentity?) =
+        TransportConfig.Default.withConnectTimeout(10.seconds).withTls(
+            TlsConfig.Insecure.let { if (identity != null) it.withClientIdentity(identity) else it },
+        )
+
+    private suspend fun dial(
+        port: Int,
+        config: TransportConfig,
+        block: suspend ClientSocket.() -> Unit,
+    ) {
+        ClientSocket.connect("127.0.0.1", port, config, block).orReturn { error("no connection: $it") }
+    }
+
+    private suspend fun ClientSocket.roundTrip(text: String) {
+        writeString(text)
+        assertEquals(text, readString(deadline = 5.seconds))
+    }
+
+    @Test
+    fun aRequiredClientCertificateIsPresentedAndReportedAsDer() =
+        runBlocking {
+            val seen = CompletableDeferred<PeerCertificates>()
+            withTlsServer(LinuxServerTlsTests::class, testServerTls().withClientAuth(requiring()), handler = {
+                seen.complete((tls as Tls.Negotiated).peerCertificates)
+                echoUntilEnd()
+            }) { port ->
+                dial(port, connecting(clientPem)) { roundTrip("mtls") }
+                val peer = assertIs<PeerCertificates.Presented>(withTimeout(10.seconds) { seen.await() })
+                val got = peer.chain.single()
+                val body = LinuxTestIdentities.CLIENT_CERT_PEM.lines().filter { !it.startsWith("-----") }
+                val expected = Base64.decode(body.joinToString(""))
+                assertEquals(expected.toList(), List(got.remaining()) { got[got.position() + it] })
+            }
+        }
+
+    @Test
+    fun aPkcs12ClientIdentityIsPresentedToo() =
+        runBlocking {
+            withTlsServer(LinuxServerTlsTests::class, testServerTls().withClientAuth(requiring())) { port ->
+                dial(port, connecting(clientP12)) { roundTrip("p12") }
+            }
+        }
+
+    @Test
+    fun aPkcs12ServerIdentityServesAClient() =
+        runBlocking {
+            val identity = TlsIdentity.pkcs12(der(LinuxTestIdentities.SERVER_P12_BASE64), LinuxTestIdentities.PASSWORD.toCharArray())
+            withTlsServer(LinuxServerTlsTests::class, TlsServerConfig.of(identity)) { port ->
+                dial(port, connecting(null)) { roundTrip("p12 server") }
+            }
+        }
+
+    @Test
+    fun aRequiredCertificateThatNeverComesRefusesThatConnectionOnly() =
+        runBlocking {
+            val events = ServerEvents()
+            withTlsServer(
+                LinuxServerTlsTests::class,
+                testServerTls().withClientAuth(requiring()),
+                TransportConfig.Default.withObserver(events.observer),
+            ) { port ->
+                // TLS 1.3 completes the client's handshake before the server's verdict: the client sees it on its first read.
+                assertFails { dial(port, connecting(null)) { roundTrip("x") } }
+                val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
+                assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
+                assertEquals(ConnectionFailureReason.TlsBadCertificate, why.reason)
+                dial(port, connecting(clientPem)) { roundTrip("ok") }
+            }
+        }
+
+    @Test
+    fun aCertificateNoAnchorTrustsIsRefusedAsAnUntrustedChain() =
+        runBlocking {
+            val events = ServerEvents()
+            withTlsServer(
+                LinuxServerTlsTests::class,
+                testServerTls().withClientAuth(requiring()),
+                TransportConfig.Default.withObserver(events.observer),
+            ) { port ->
+                assertFails { dial(port, connecting(strangerPem)) { roundTrip("x") } }
+                val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
+                val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
+                assertTrue(chain.verdict.fault in setOf(ChainFault.UntrustedIssuer, ChainFault.Other), "${chain.verdict}")
+            }
+        }
+
+    @Test
+    fun anOptionalCertificateMayBeLeftOutAndIsReportedAnonymous() =
+        runBlocking {
+            val seen = CompletableDeferred<PeerCertificates>()
+            withTlsServer(LinuxServerTlsTests::class, testServerTls().withClientAuth(requiring(required = false)), handler = {
+                seen.complete((tls as Tls.Negotiated).peerCertificates)
+                echoUntilEnd()
+            }) { port ->
+                dial(port, connecting(null)) { roundTrip("anon") }
+                assertEquals(PeerCertificates.Anonymous, withTimeout(10.seconds) { seen.await() })
+            }
+        }
+
+    @Test
+    fun aClientOfferingNothingTheServerPicksIsRefusedWithTheAlpnAlert() =
+        runBlocking {
+            val events = ServerEvents()
+            withTlsServer(
+                LinuxServerTlsTests::class,
+                testServerTls().withApplicationProtocols(listOf(ApplicationProtocol.Http2)),
+                TransportConfig.Default.withObserver(events.observer),
+            ) { port ->
+                val config = connecting(null).withTls(TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http1)))
+                assertFails { dial(port, config) { roundTrip("x") } }
+                assertIs<NoApplicationProtocolException>(events.next<HandshakeRefused>().failure)
+            }
+        }
+
+    @Test
+    fun anIdentityThatCannotBeUsedDoesNotBind() =
+        runBlocking {
+            suspend fun fault(identity: TlsIdentity): TlsIdentityFault {
+                val bound = ServerSocket.bindLoopback(0, TransportConfig.Default.withServerTls(identity))
+                val why = assertIs<NotBound>(bound.fold({ error("bound") }, { it })).why
+                return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(why).fault
+            }
+            val serverCert = text(AlpnTestCertificate.CERT_PEM)
+            assertEquals(TlsIdentityFault.KeyDoesNotMatch, fault(TlsIdentity.pem(serverCert, text(LinuxTestIdentities.CLIENT_KEY_PEM))))
+            assertEquals(TlsIdentityFault.Unreadable, fault(TlsIdentity.pem(text("not a certificate"), text(AlpnTestCertificate.KEY_PEM))))
+            assertEquals(
+                TlsIdentityFault.WrongPassword,
+                fault(TlsIdentity.pkcs12(der(LinuxTestIdentities.SERVER_P12_BASE64), "wrong".toCharArray())),
+            )
+            val notAStore = TlsIdentity.pkcs12(text("not a store"), LinuxTestIdentities.PASSWORD.toCharArray())
+            assertEquals(TlsIdentityFault.Unreadable, fault(notAStore))
+        }
+
+    @Test
+    fun aClientIdentityThatCannotBeUsedFailsTheConnectWithATypedReason() =
+        runBlocking {
+            withTlsServer(LinuxServerTlsTests::class) { port ->
+                val junk = TlsIdentity.pem(text("not a certificate"), text(LinuxTestIdentities.CLIENT_KEY_PEM))
+                val failure = ClientSocket.connect("127.0.0.1", port, connecting(junk)).fold({ null }, { it })
+                assertEquals(
+                    ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.Unreadable),
+                    assertIs<Unreachable>(failure).why,
+                )
+            }
+        }
+
+    /** Reported, not asserted: handshake time of this library's client against this library's server on loopback. */
+    @Test
+    fun handshakeTimeOursToOurs() =
+        runBlocking {
+            withTlsServer(LinuxServerTlsTests::class, handler = { echoUntilEnd() }) { port ->
+                val times = ArrayList<Long>()
+                repeat(WARMUP + MEASURED) { n ->
+                    val mark = TimeSource.Monotonic.markNow()
+                    dial(port, connecting(null)) {
+                        if (n >= WARMUP) times += mark.elapsedNow().inWholeMicroseconds
+                    }
+                }
+                times.sort()
+                println(
+                    "[handshake] ours<->ours loopback TLS 1.3 connect+handshake: n=${times.size} p50=${times[times.size / 2]} us " +
+                        "p90=${times[times.size * 9 / 10]} us min=${times.first()} us",
+                )
+            }
+        }
+
+    private companion object {
+        const val WARMUP = 20
+        const val MEASURED = 200
+    }
+}
