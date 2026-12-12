@@ -34,7 +34,7 @@ class CopyBufferOwnedTests {
             val writer = PastEndWriter(owner, SIZE)
             writer.position(INTO)
             owner.position(leftAt)
-            writer.writeRange(source, FROM, LENGTH)
+            writer.write(source, FROM, LENGTH)
             check(owner, "position left at $leftAt", before = 0)
             assertEquals(INTO + LENGTH, writer.position(), "the writer's position")
             assertEquals(0, source.position(), "the source is not moved")

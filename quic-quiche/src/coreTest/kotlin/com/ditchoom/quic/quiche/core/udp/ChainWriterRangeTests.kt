@@ -22,7 +22,7 @@ class ChainWriterRangeTests {
         val writer = ChainWriter(ROOM, { BufferFactory.Default.allocate(it.bytes) }, {})
         writer.begun().links.beginFresh(FIRST_LINK)
         writer.writeByte(HEAD)
-        writer.writeRange(source, OFFSET, LENGTH)
+        writer.write(source, OFFSET, LENGTH)
         val needed = writer.needed()
         assertEquals(1 + LENGTH, needed)
         assertEquals(0, source.position(), "the source is not moved")

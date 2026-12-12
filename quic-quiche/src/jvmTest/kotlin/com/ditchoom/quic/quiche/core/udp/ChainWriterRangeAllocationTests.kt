@@ -39,7 +39,7 @@ class ChainWriterRangeAllocationTests {
         source: ReadBuffer,
     ) {
         writer.begun().links.beginIn(open, 0, ROOM, ROOM)
-        writer.writeRange(source, OFFSET, LENGTH)
+        writer.write(source, OFFSET, LENGTH)
         writer.links.handedOn()
     }
 
