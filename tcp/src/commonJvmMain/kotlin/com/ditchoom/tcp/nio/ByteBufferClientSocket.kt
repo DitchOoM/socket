@@ -116,7 +116,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
                     val from = buffer.position()
                     val into = target.byteBuffer
                     into.clear()
-                    for (i in 0 until chunk) into.put(i, buffer[from + i])
+                    target.set(0, buffer, from, chunk)
                     into.limit(chunk)
                     send(target).count
                 } finally {

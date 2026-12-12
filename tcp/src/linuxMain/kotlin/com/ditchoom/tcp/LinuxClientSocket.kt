@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managedMemoryAccess
@@ -716,7 +715,7 @@ class LinuxClientSocket internal constructor(
         try {
             val sourcePos = buffer.position()
             val address = scratch.nativeMemoryAccess!!.nativeAddress.toLong()
-            for (i in 0 until remaining) UnsafeMemory.putByte(address + i, buffer[sourcePos + i])
+            scratch.set(0, buffer, sourcePos, remaining)
             val ptr = address.toCPointer<ByteVar>()!!
             val bytesSent =
                 if (ssl != null) {
