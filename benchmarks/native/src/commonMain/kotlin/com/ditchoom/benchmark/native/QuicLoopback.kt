@@ -151,7 +151,7 @@ internal suspend fun QuicReceiveStream.readToEnd(): Int {
 }
 
 /** A stream whose first byte is [ECHO_MARKER] is echoed chunk by chunk, any other is drained, and either is finished once the client's FIN arrives. */
-private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
+internal suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
     val policy = Deadline.Within(10.minutes)
     when (incoming) {
         is QuicReceiveStream -> incoming.readEach { it.skip() }

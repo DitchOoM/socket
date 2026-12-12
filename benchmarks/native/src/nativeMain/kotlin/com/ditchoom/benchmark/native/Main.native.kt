@@ -3,6 +3,8 @@
 package com.ditchoom.benchmark.native
 
 import kotlinx.cinterop.ExperimentalForeignApi
+import platform.posix.CLOCKS_PER_SEC
+import platform.posix.clock
 import kotlinx.coroutines.runBlocking
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.runtime.GC
@@ -12,59 +14,17 @@ import kotlin.system.exitProcess
 import kotlin.time.Duration
 
 
-/**
- * knbench [--list] [--bench name[,name...]|all] [--cert-dir dir] [--warmup-ms 3000] [--iterations 5] [--iteration-ms 1000] [--no-alloc]
- *
- * Prints one line a benchmark: `KNB-JSON {...}`. Each benchmark runs in the one process, one after the other; the A/B script
- * starts a process for each so that the heap and the collector start fresh.
- */
 fun main(args: Array<String>) {
-    val options = parse(args)
-    if ("--list" in args) {
-        names().forEach(::println)
-        return
-    }
-    if (kotlin.native.Platform.isDebugBinary) {
-        println("# WARNING: debug binary: numbers are not comparable; link a release executable")
-    }
-    val certDir = options["cert-dir"] ?: error("--cert-dir <dir with cert.crt and cert.key> is required (quic/testcerts)")
-    val wanted = (options["bench"] ?: "all").split(',')
-    val chosen = ALL.map { it() }.filter { "all" in wanted || it.name in wanted }
-    check(chosen.isNotEmpty()) { "no benchmark named $wanted; --list names them" }
-    val platform = NativePlatform
-    runBlocking {
-        for (bench in chosen) {
-            val line =
-                runBench(
-                    bench,
-                    Config(certDir),
-                    platform,
-                    warmupMillis = options["warmup-ms"]?.toLong() ?: 3_000,
-                    iterations = options["iterations"]?.toInt() ?: 5,
-                    iterationMillis = options["iteration-ms"]?.toLong() ?: 1_000,
-                    allocation = "--no-alloc" !in args,
-                )
-            println("KNB-JSON $line")
-        }
-    }
+    runBlocking { runCli(args, NativePlatform) }
     exitProcess(0)
 }
 
-private fun parse(args: Array<String>): Map<String, String> {
-    val out = HashMap<String, String>()
-    var i = 0
-    while (i < args.size) {
-        val a = args[i]
-        if (a.startsWith("--") && a != "--list" && a != "--no-alloc") {
-            out[a.removePrefix("--")] = args.getOrNull(i + 1) ?: error("$a needs a value")
-            i++
-        }
-        i++
-    }
-    return out
-}
-
 private object NativePlatform : Platform {
+    override val isDebug: Boolean = kotlin.native.Platform.isDebugBinary
+
+    // clock(): the process's CPU time (user + system, every thread), the same on Linux and macOS.
+    override fun cpuSeconds(): Double = clock().toDouble() / CLOCKS_PER_SEC.toDouble()
+
     override val target: String = kotlin.native.Platform.cpuArchitecture.name.lowercase() + "-" + kotlin.native.Platform.osFamily.name.lowercase()
 
     override fun collectionCount(): Long = GC.lastGCInfo?.epoch ?: 0
