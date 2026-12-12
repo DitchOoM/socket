@@ -85,6 +85,23 @@ class WrapJvmExceptionTests {
         assertSame(original, result.cause)
     }
 
+    // The JDK types only EHOSTUNREACH and ECONNREFUSED/ETIMEDOUT; ENETUNREACH is a plain SocketException (found on alien's WSL2).
+    @Test
+    fun plainSocketException_networkUnreachable_mapsToNetworkUnreachable() {
+        val original = java.net.SocketException("Network is unreachable (connect failed)")
+        val result = wrapJvmException(original)
+        assertIs<SocketConnectionException.NetworkUnreachable>(result)
+        assertSame(original, result.cause)
+    }
+
+    @Test
+    fun noRouteToHostException_mapsToHostUnreachable() {
+        val original = java.net.NoRouteToHostException("No route to host (Host unreachable)")
+        val result = wrapJvmException(original)
+        assertIs<SocketConnectionException.HostUnreachable>(result)
+        assertSame(original, result.cause)
+    }
+
     // ==================== UnknownHostException ====================
 
     @Test
