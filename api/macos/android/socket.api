@@ -666,6 +666,52 @@ public final class com/ditchoom/transport/Defect : com/ditchoom/transport/Socket
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/DescriptorBudget {
+	public static final field Companion Lcom/ditchoom/transport/DescriptorBudget$Companion;
+	public fun <init> ()V
+	public final fun onServerBind (Lcom/ditchoom/transport/DescriptorLimitPolicy;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Server;)V
+}
+
+public final class com/ditchoom/transport/DescriptorBudget$Companion {
+	public final fun getProcess ()Lcom/ditchoom/transport/DescriptorBudget;
+}
+
+public final class com/ditchoom/transport/DescriptorLimitLow : com/ditchoom/transport/SocketObserved {
+	public final fun component1 ()Lcom/ditchoom/io/DescriptorLimits;
+	public final fun component2 ()Lcom/ditchoom/io/DescriptorRaise;
+	public final fun component3 ()J
+	public final fun component4 ()Lcom/ditchoom/sansio/Where;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getLimits ()Lcom/ditchoom/io/DescriptorLimits;
+	public final fun getRaise ()Lcom/ditchoom/io/DescriptorRaise;
+	public final fun getThreshold ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/DescriptorLimitPolicy {
+}
+
+public final class com/ditchoom/transport/DescriptorLimitPolicy$LeaveAsIs : com/ditchoom/transport/DescriptorLimitPolicy {
+	public static final field INSTANCE Lcom/ditchoom/transport/DescriptorLimitPolicy$LeaveAsIs;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/DescriptorLimitPolicy$RaiseToHard : com/ditchoom/transport/DescriptorLimitPolicy {
+	public static final field INSTANCE Lcom/ditchoom/transport/DescriptorLimitPolicy$RaiseToHard;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/DescriptorLimitRaiseKt {
+	public static final field LOW_DESCRIPTOR_LIMIT J
+}
+
 public final class com/ditchoom/transport/DialEndsKt {
 	public static final fun dialEnd (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/Failure;
 	public static final fun linkEnd (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/End;
@@ -1853,6 +1899,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getConnectPacing ()Lcom/ditchoom/transport/ConnectPacing;
 	public final fun getConnectTimeout-UwyO8pc ()J
+	public final fun getDescriptorLimit ()Lcom/ditchoom/transport/DescriptorLimitPolicy;
 	public final fun getHeldBytes-6dmygjs ()J
 	public final fun getIo ()Lcom/ditchoom/transport/IoTuning;
 	public final fun getMaxFrameBytes-6dmygjs ()J
@@ -1870,6 +1917,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun withBufferFactory (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withConnectPacing (Lcom/ditchoom/transport/ConnectPacing;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withConnectTimeout-LRDsOJo (J)Lcom/ditchoom/transport/TransportConfig;
+	public final fun withDescriptorLimit (Lcom/ditchoom/transport/DescriptorLimitPolicy;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withHeldBytes-LRkh7Os (J)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withIo (Lcom/ditchoom/transport/IoTuning;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withMaxFrameBytes-LRkh7Os (J)Lcom/ditchoom/transport/TransportConfig;

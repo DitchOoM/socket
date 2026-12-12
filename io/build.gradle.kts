@@ -125,6 +125,7 @@ kotlin {
                 "watchosSimulatorArm64Main",
             ).forEach { sourceSetName ->
                 findByName(sourceSetName)?.kotlin?.srcDir(posixNativeImplDir)
+                findByName(sourceSetName)?.kotlin?.srcDir(file("src/appleNativeImpl/kotlin"))
             }
         }
         if (linuxTargets) {

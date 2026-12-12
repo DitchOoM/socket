@@ -139,6 +139,34 @@ public final class com/ditchoom/io/DecodeRejected : com/ditchoom/outcome/Rejecte
 public final class com/ditchoom/io/DecoderFindsNoFrames : java/lang/IllegalStateException {
 }
 
+public abstract interface class com/ditchoom/io/DescriptorCeiling {
+}
+
+public final class com/ditchoom/io/DescriptorCeiling$Bounded : com/ditchoom/io/DescriptorCeiling {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/io/DescriptorCeiling$Bounded;
+	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorCeiling$Bounded;JILjava/lang/Object;)Lcom/ditchoom/io/DescriptorCeiling$Bounded;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescriptors ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/DescriptorCeiling$Unlimited : com/ditchoom/io/DescriptorCeiling {
+	public static final field INSTANCE Lcom/ditchoom/io/DescriptorCeiling$Unlimited;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/DescriptorCeiling$Unreadable : com/ditchoom/io/DescriptorCeiling {
+	public static final field INSTANCE Lcom/ditchoom/io/DescriptorCeiling$Unreadable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/io/DescriptorErrno {
 }
 
@@ -199,9 +227,80 @@ public final class com/ditchoom/io/DescriptorLimit$Unreadable : com/ditchoom/io/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/io/DescriptorLimitRaiseKt {
+	public static final fun raisedSoftLimit (JLcom/ditchoom/io/DescriptorCeiling;J)Ljava/lang/Long;
+}
+
 public final class com/ditchoom/io/DescriptorLimit_jvmKt {
 	public static final fun descriptorErrnoOf (Ljava/lang/Throwable;)Lcom/ditchoom/io/DescriptorErrno;
+	public static final fun raiseDescriptorLimit ()Lcom/ditchoom/io/DescriptorRaise;
+	public static final fun readDescriptorCeiling ()Lcom/ditchoom/io/DescriptorCeiling;
 	public static final fun readDescriptorLimit ()Lcom/ditchoom/io/DescriptorLimit;
+}
+
+public final class com/ditchoom/io/DescriptorLimits {
+	public fun <init> (Lcom/ditchoom/io/DescriptorLimit;Lcom/ditchoom/io/DescriptorCeiling;)V
+	public final fun component1 ()Lcom/ditchoom/io/DescriptorLimit;
+	public final fun component2 ()Lcom/ditchoom/io/DescriptorCeiling;
+	public final fun copy (Lcom/ditchoom/io/DescriptorLimit;Lcom/ditchoom/io/DescriptorCeiling;)Lcom/ditchoom/io/DescriptorLimits;
+	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorLimits;Lcom/ditchoom/io/DescriptorLimit;Lcom/ditchoom/io/DescriptorCeiling;ILjava/lang/Object;)Lcom/ditchoom/io/DescriptorLimits;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHard ()Lcom/ditchoom/io/DescriptorCeiling;
+	public final fun getSoft ()Lcom/ditchoom/io/DescriptorLimit;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/DescriptorRaise {
+}
+
+public final class com/ditchoom/io/DescriptorRaise$AtCeiling : com/ditchoom/io/DescriptorRaise {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/io/DescriptorRaise$AtCeiling;
+	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorRaise$AtCeiling;JILjava/lang/Object;)Lcom/ditchoom/io/DescriptorRaise$AtCeiling;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescriptors ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/DescriptorRaise$Declined : com/ditchoom/io/DescriptorRaise {
+	public static final field INSTANCE Lcom/ditchoom/io/DescriptorRaise$Declined;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/DescriptorRaise$NotOurs : com/ditchoom/io/DescriptorRaise {
+	public static final field INSTANCE Lcom/ditchoom/io/DescriptorRaise$NotOurs;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/DescriptorRaise$Raised : com/ditchoom/io/DescriptorRaise {
+	public fun <init> (JJ)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun copy (JJ)Lcom/ditchoom/io/DescriptorRaise$Raised;
+	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorRaise$Raised;JJILjava/lang/Object;)Lcom/ditchoom/io/DescriptorRaise$Raised;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFrom ()J
+	public final fun getTo ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/DescriptorRaise$Refused : com/ditchoom/io/DescriptorRaise {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/io/DescriptorRaise$Refused;
+	public static synthetic fun copy$default (Lcom/ditchoom/io/DescriptorRaise$Refused;IILjava/lang/Object;)Lcom/ditchoom/io/DescriptorRaise$Refused;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getErrno ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/DescriptorTable : java/lang/Enum {
