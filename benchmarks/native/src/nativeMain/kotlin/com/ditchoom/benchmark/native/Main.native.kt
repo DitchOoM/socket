@@ -15,8 +15,8 @@ import kotlin.time.Duration
 
 
 fun main(args: Array<String>) {
-    runBlocking { runCli(args, NativePlatform) }
-    exitProcess(0)
+    val ok = runBlocking { runCli(args, NativePlatform) }
+    exitProcess(if (ok) 0 else 2)
 }
 
 private object NativePlatform : Platform {

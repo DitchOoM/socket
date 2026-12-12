@@ -1331,3 +1331,21 @@ Every new median is inside the old range, and every objects/op is within 1% exce
 
 **Not in this baseline (and why):** the Raspberry Pi 5 rows (no linux-arm64 libquiche/qnet cross-build, and the harness has no linuxArm64 target yet), the Pixel and Realme (an instrumented harness is needed, not built), the iPhone (needs a signed wrapper; ios-probe is not wired to knbench), the Windows JVM (the Linux box's Windows side), the internet path to the VPS (its UDP and ICMP do not answer from home: a provider firewall, not changed), the Android emulator (not cheap). The VPS has loopback rows only (native Linux kernel, 3 cores, nice 10). Apple on an iPhone, Pi and phones are the next additions to the same harness.
 
+
+## Linux client to a macOS server: two causes (2026-12-12)
+
+The S0 baseline had a Linux (WSL2) client 4x slower than the same pair the other way round: bulk 63-71 against 245-264 MiB/s, sequential handshakes 46-94 against 615-641 a second. Two unrelated causes, neither a loss or timeout (client stats: lost 0, PTO 0).
+
+- Handshakes: a WSL2 (mirrored networking) artefact. `bind()` of an ephemeral UDP port takes 10.8 ms there (1-2 us on native Linux: Hetzner, a Raspberry Pi 5), and a connect binds once (Kotlin/Native 10.7 ms a handshake) or twice (JVM 21 ms). Nothing in the library: a plain `socket.bind((addr, 0))` loop shows it, and a Linux client on the same LAN that is not WSL2 (Pi 5 JVM) handshakes at the same rate in both directions. A fixed port binds in 0.76 ms. Not fixable here; read WSL2 handshake rows as bind-bound.
+- Bulk: ours. A receive pass read up to 512 datagrams before it sent, so a loop that read a burst as it arrived (a macOS loop, a 2.5 GbE Linux sender) sent one ACK per 224-304 datagrams, 2-5 ms after the burst: a cwnd-limited sender sat at 50 MiB/s. The Linux server acked every 20-100 us. `MAX_PER_PASS` is now 128 (two batches).
+
+| row (5 interleaved rounds, median [min..max]) | 512 | 128 |
+|---|---|---|
+| Linux KN client -> Mac JVM server, wireQuicBulk MiB/s | 56 [44..63] | 183 [179..189] |
+| Mac JVM client -> Linux JVM server, wireQuicBulk MiB/s | 263 [246..266] | 264 [251..268] |
+| same, wireQuicRtt64 ops/s (to Mac server / to Linux server) | 3125 [2038..3592] / 3980 [3678..4735] | 2986 [1687..3299] / 4405 [4319..4693] |
+| wireQuicPeers256 rtts/s (to Mac server / to Linux server) | 10848 [9903..12102] / 76169 | 9854 [9336..12060] / 81611 |
+| loopback quicBulk MiB/s, Mac JVM | 1599 [1544..1610] | 1603 [1590..1625] |
+| loopback quicBulk MiB/s, Linux JVM (WSL2) | 227 [224..237] | 227 [223..242] |
+
+wireQuicHandshake8 to a Linux server was unstable in both variants while other jobs ran on the Linux box (1 to 1400 a second, either side of the change), so it is not compared.
