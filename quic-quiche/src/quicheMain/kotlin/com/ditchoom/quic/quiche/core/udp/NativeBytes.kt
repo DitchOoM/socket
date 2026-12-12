@@ -123,28 +123,32 @@ internal class NativeBytes private constructor(
         }
 
         /**
-         * Copies [length] bytes of [from], from its index [start] on, into [owner] at its position, whose address is [to];
-         * [from] is read in place and never moved. [owner] is memory whose position only its one writer, the caller, moves,
-         * so it is its own writer-only view for heap bytes. The copy may move that position; the caller sets it after.
-         * Allocates nothing.
+         * Copies [length] bytes of [from], from its index [start] on, into [owner] at its index [into]; [from] is read in
+         * place and never moved. [owner]'s position is no input: it is set to the end of the copy, [into] + [length], on
+         * every platform. [owner] is memory whose one writer is the caller, so it is its own writer-only view for heap
+         * bytes. Returns false, writing nothing, when [owner] has no address. Allocates nothing.
          */
         fun copyBufferOwned(
             from: ReadBuffer,
             start: Int,
             length: Int,
             owner: PlatformBuffer,
-            to: Long,
-        ) {
+            into: Int,
+        ): Boolean {
+            val access = owner.nativeMemoryAccess ?: return false
+            val to = access.nativeAddress.toLong() + into
             addressing(
                 from,
                 at = { source -> UnsafeMemory.copyMemory(source + start, to, length.toLong()) },
                 notAddressable = {
                     when (val heap = from.managedMemoryAccess) {
                         null -> for (i in 0 until length) UnsafeMemory.putByte(to + i, from[start + i])
-                        else -> copyHeapToOwned(heap, heap.arrayOffset + start, owner, to, length)
+                        else -> copyHeapToOwned(heap, heap.arrayOffset + start, owner, into, length)
                     }
                 },
             )
+            owner.position(into + length)
+            return true
         }
 
         /** Reads [buffer]'s address once, here; a buffer without one is [Addressed.NotAddressable]. */

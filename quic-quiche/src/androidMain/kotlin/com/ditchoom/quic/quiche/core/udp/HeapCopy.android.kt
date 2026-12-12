@@ -44,14 +44,15 @@ internal actual fun copyHeapToAddress(
     into: HeapInto,
 ) = into.copy(heap, at, to, length)
 
-/** [owner]'s bulk write of the caller's array at the position its one writer set: a memcpy, as [HeapInto.copy] is. */
+/** [owner]'s bulk write of the caller's array at [into], through the position set here: a memcpy, as [HeapInto.copy] is. */
 internal actual fun copyHeapToOwned(
     heap: ManagedMemoryAccess,
     at: Int,
     owner: PlatformBuffer,
-    to: Long,
+    into: Int,
     length: Int,
 ) {
+    owner.position(into)
     // The caller's own array, read by WriteBuffer.writeBytes (ByteBuffer.put of an array into direct memory).
     @Suppress("NoByteArrayInProd")
     val array = heap.backingArray

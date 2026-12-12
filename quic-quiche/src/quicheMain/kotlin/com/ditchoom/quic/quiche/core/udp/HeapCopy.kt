@@ -28,14 +28,15 @@ internal expect fun copyHeapToAddress(
 )
 
 /**
- * Copies [length] bytes of [heap]'s array, from [at] on, into [owner] at its position, whose address is [to]. [owner] is
- * memory whose position only its one writer, the caller, moves: it is its own writer-only view, so nothing is made for
- * it. The copy may move that position; the caller sets it after. Reads the array only; allocates nothing.
+ * Copies [length] bytes of [heap]'s array, from [at] on, into [owner] at its index [into]: the one place the bytes go,
+ * the same on every platform. [owner]'s position is not an input and is left unspecified (ART writes through it; an
+ * address copy does not move it); a caller that needs it sets it after. [owner] is memory whose one writer is the caller,
+ * so it is its own writer-only view and nothing is made for it. Reads the array only; allocates nothing.
  */
 internal expect fun copyHeapToOwned(
     heap: ManagedMemoryAccess,
     at: Int,
     owner: PlatformBuffer,
-    to: Long,
+    into: Int,
     length: Int,
 )

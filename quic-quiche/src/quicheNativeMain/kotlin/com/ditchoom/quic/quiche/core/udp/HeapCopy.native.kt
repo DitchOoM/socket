@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.udp
 import com.ditchoom.buffer.ManagedMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.nativeMemoryAccess
 
 /** An array reaches an address in one memcpy, so no memory needs anything of its own. */
 internal actual class HeapInto private constructor() {
@@ -28,6 +29,9 @@ internal actual fun copyHeapToOwned(
     heap: ManagedMemoryAccess,
     at: Int,
     owner: PlatformBuffer,
-    to: Long,
+    into: Int,
     length: Int,
-) = UnsafeMemory.copyMemoryFromArray(heap.backingArray, at, to, length)
+) {
+    val access = owner.nativeMemoryAccess ?: error("an owned heap-copy target has an address")
+    UnsafeMemory.copyMemoryFromArray(heap.backingArray, at, access.nativeAddress.toLong() + into, length)
+}
