@@ -53,7 +53,7 @@ echo "== cells: $cells"
 set +e
 docker run --rm --name "$name" ${GATE_INTEROP_CPUS:+--cpus "$GATE_INTEROP_CPUS"} -e "GATE_INTEROP_CPUS=${GATE_INTEROP_CPUS:-}" -v /var/run/docker.sock:/var/run/docker.sock \
   -v /tmp:/tmp -v "$wt:$wt:ro" -v "$base/in/lg-remote:$base/in/lg-remote:ro" -v "$out:$out" -e TMPDIR="$work" \
-  -e "CELLS=$cells" -e "TESTS=$([ "$tests" = - ] && echo '' || echo "$tests")" -e "IMAGE=$IMAGE" -e "WORK=$work" -e "REPO=$wt" -e "RESULTS=$out" \
+  -e "GATE_INTEROP_KEEP_LOGS=${GATE_INTEROP_KEEP_LOGS:-0}" -e "GATE_INTEROP_NOFILE=${GATE_INTEROP_NOFILE:-1048576}" -e "CELLS=$cells" -e "TESTS=$([ "$tests" = - ] && echo '' || echo "$tests")" -e "IMAGE=$IMAGE" -e "WORK=$work" -e "REPO=$wt" -e "RESULTS=$out" \
   --workdir "$work" "$tag" bash "$base/in/lg-remote/interop-cells.sh"
 rc=$?; set -e
 # Results the container wrote belong to root: hand them to us.

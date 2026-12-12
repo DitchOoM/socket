@@ -14,6 +14,9 @@
 # Shared hosts (all optional, from .local-gate.env): GATE_INTEROP_CPUS caps the runner and the cells' containers to that many cpus
 # in all; GATE_INTEROP_CLEAN_IMAGES=1 removes every image the run added; GATE_INTEROP_MIN_FREE_GB (default 10) refuses to start
 # when the host has less free; everything remote runs under `nice -n 10`. Nothing the lane did not create is touched.
+# GATE_INTEROP_PEERS, GATE_INTEROP_TESTS and GATE_INTEROP_CELLS (comma lists; a cell is our-client:<peer> or our-server:<peer>) narrow a run; GATE_INTEROP_KEEP_LOGS=1 brings each
+# cell's runner logs (both endpoints' output, qlogs, key logs, pcaps) home in results/logs__<direction>__<peer>, for a failure to be read from.
+# GATE_GRADLE_EXTRA is added to the endpoint jar build's gradle command line (-PbufferVersion=<version> for a buffer that is only in the build host's ~/.m2).
 # CI runs each cell on its own VM at once; the runner's docker networks are fixed, so here the cells run one after another
 # (a full run is hours; quick and standard are the loop).
 set -uo pipefail
@@ -38,12 +41,14 @@ case "$GATE_MODE" in
   full) peers=$(jq -r '.peers | keys[]' "$peers_json" | grep -v -x -e chrome -e haproxy | tr '\n' ' '); tests="-" ;;
 esac
 [ -n "${GATE_INTEROP_PEERS:-}" ] && peers=${GATE_INTEROP_PEERS//,/ }
+[ -n "${GATE_INTEROP_TESTS:-}" ] && tests=$GATE_INTEROP_TESTS
 cells=""
 for p in $peers; do
   roles=$(jq -r --arg p "$p" '.peers[$p] | join(" ")' "$peers_json")
   case " $roles " in *" server "*) cells="$cells our-client:$p" ;; esac
   case " $roles " in *" client "*) cells="$cells our-server:$p" ;; esac
 done
+[ -n "${GATE_INTEROP_CELLS:-}" ] && cells=" ${GATE_INTEROP_CELLS//,/ }"
 gate_log "interop lane: $GATE_MODE; cells:$cells; tests: $tests"
 
 cleanup() { "${SSH[@]}" "docker ps -q --filter name=ditchoom-gate-runner- | xargs -r docker rm -f >/dev/null 2>&1"; }
@@ -63,7 +68,7 @@ for h in "${hosts[@]}"; do
     < <(tar -cf - -C "$here/remote" interop-cells.sh interop-runner.Dockerfile) || { gate_verdict error "upload failed"; exit 1; }
 done
 # 1. our endpoint image and the runner image, on the build host; 2. streamed to the docker host when that is another machine.
-"${SSHB[@]}" "GATE_MAX_WORKERS=$(gate_gradle_workers) nice -n 10 bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz" \
+"${SSHB[@]}" "GATE_MAX_WORKERS=$(gate_gradle_workers) GATE_GRADLE_EXTRA='${GATE_GRADLE_EXTRA:-}' nice -n 10 bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz" \
   < "$here/remote/interop-build.sh" 2>&1 | sed 's/^/[interop-build] /'
 [ "${PIPESTATUS[0]}" = 0 ] || { gate_verdict error "building the endpoint image failed"; exit 1; }
 if [ "$build_host" != "$host" ]; then
@@ -71,12 +76,18 @@ if [ "$build_host" != "$host" ]; then
   "${SSHB[@]}" 'docker save ditchoom-gate-interop:local ditchoom-gate-runner:current' | "${SSH[@]}" 'docker load' >/dev/null \
     || { gate_verdict error "streaming the endpoint and runner images failed"; exit 1; }
 fi
-env_remote="GATE_INTEROP_CPUS=${GATE_INTEROP_CPUS:-} GATE_INTEROP_CLEAN_IMAGES=${GATE_INTEROP_CLEAN_IMAGES:-0} GATE_INTEROP_MIN_FREE_GB=${GATE_INTEROP_MIN_FREE_GB:-10}"
+env_remote="GATE_INTEROP_CPUS=${GATE_INTEROP_CPUS:-} GATE_INTEROP_CLEAN_IMAGES=${GATE_INTEROP_CLEAN_IMAGES:-0} GATE_INTEROP_MIN_FREE_GB=${GATE_INTEROP_MIN_FREE_GB:-10} GATE_INTEROP_KEEP_LOGS=${GATE_INTEROP_KEEP_LOGS:-0} GATE_INTEROP_NOFILE=${GATE_INTEROP_NOFILE:-1048576}"
 "${SSH[@]}" "$env_remote nice -n 10 bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz $remote_out '$tests' $cells" \
   < "$here/remote/interop-run.sh" 2>&1 | sed 's/^/[interop] /'
 rc=${PIPESTATUS[0]}
 gate_log "remote exit $rc"
 "${SSH[@]}" "cd $remote_out 2>/dev/null && tar -cf - ." | tar -xf - -C "$GATE_LANE_DIR/results" 2>/dev/null
+[ ! -s "$GATE_LANE_DIR/results/rig.txt" ] || gate_log "rig: $(cat "$GATE_LANE_DIR/results/rig.txt")"
+if [ -s "$GATE_LANE_DIR/results/rig-fault.txt" ]; then
+  "${SSH[@]}" "rm -rf $remote_out ~/ditchoom-gate/in/interop-src-$sha12.tgz" >/dev/null 2>&1
+  gate_verdict error "RIG FAULT, no cell ran: $(cat "$GATE_LANE_DIR/results/rig-fault.txt")"
+  exit 1
+fi
 "${SSH[@]}" "rm -rf $remote_out ~/ditchoom-gate/in/interop-src-$sha12.tgz" >/dev/null 2>&1
 
 # Judge. A partial run is judged on the cells it ran: a copy of the expectations with only those peers and tests.
@@ -84,9 +95,10 @@ exp=$GATE_SRC/test-harness/quic-interop/expectations.json
 judge_exp=$exp
 if [ "$GATE_MODE" != full ]; then
   judge_exp=$GATE_LANE_DIR/expectations-subset.json
-  python3 -I - "$exp" "$judge_exp" "$tests" "$peers" <<'PY'
+  python3 -I - "$exp" "$judge_exp" "$tests" "$peers" "${GATE_INTEROP_CELLS:+$cells}" <<'PY'
 import json, sys
-exp, out, tests, peers = sys.argv[1:5]
+exp, out, tests, peers, cells = sys.argv[1:6]
+keep_cells = set(cells.split())
 keep_tests = None if tests == "-" else set(tests.split(","))
 keep_peers = set(peers.split())
 e = json.load(open(exp))
@@ -99,7 +111,7 @@ for direction, by_peer in e.items():
         sub[direction] = by_peer
         continue
     sub[direction] = {p: ({t: v for t, v in ts.items() if keep_tests is None or t in keep_tests} if isinstance(ts, dict) else ts)
-                      for p, ts in by_peer.items() if p in keep_peers}
+                      for p, ts in by_peer.items() if p in keep_peers and (not keep_cells or f"{direction}:{p}" in keep_cells)}
 json.dump(sub, open(out, "w"), indent=1)
 PY
 fi

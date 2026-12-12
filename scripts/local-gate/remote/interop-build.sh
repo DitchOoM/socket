@@ -17,7 +17,7 @@ rsync -a --delete --exclude='build/' --exclude='/.gradle/' --exclude='/.kotlin/'
 rm -rf "$tmp"
 cd "$wt"
 echo "== endpoint jar and image"
-./gradlew :quic-quiche:quicInteropJar -PlinuxTargets=false --no-configuration-cache --max-workers="${GATE_MAX_WORKERS:-8}" --console=plain
+./gradlew :quic-quiche:quicInteropJar -PlinuxTargets=false --no-configuration-cache --max-workers="${GATE_MAX_WORKERS:-8}" --console=plain ${GATE_GRADLE_EXTRA:-}
 docker build -q -t ditchoom-gate-interop:local test-harness/quic-interop
 
 echo "== runner image"
