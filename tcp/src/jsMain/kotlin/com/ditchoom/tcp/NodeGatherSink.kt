@@ -1,13 +1,12 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.JsBuffer
-import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.transport.SocketClosedException
 import org.khronos.webgl.Uint8Array
-import org.khronos.webgl.set
 
 /**
  * A [PackingWriter]'s gathers on a Node `net.Socket`: several writes are `cork`ed, written and `uncork`ed, which Node
@@ -59,18 +58,8 @@ internal class NodeGatherSink(
         if (count > 1) node.uncork()
     }
 
-    /** A view of the write's unsent bytes; a buffer that is not a [JsBuffer] is copied by index, source unmoved. */
-    private fun chunkOf(w: PendingWrite): Uint8Array {
-        val unwrapped = w.buffer.unwrapFully()
-        if (unwrapped is JsBuffer) {
-            val array = unwrapped.buffer
-            return Uint8Array(array.buffer, array.byteOffset + w.unsentFrom, w.unsent)
-        }
-        val start = w.unsentFrom
-        return Uint8Array(w.unsent).also { staged ->
-            for (i in 0 until w.unsent) staged[i] = w.buffer[start + i]
-        }
-    }
+    /** A view of the write's unsent bytes (a bulk copy for a buffer that is not a [JsBuffer]), source unmoved. */
+    private fun chunkOf(w: PendingWrite): Uint8Array = w.buffer.asUint8Array(w.unsentFrom, w.unsent)
 
     override fun takenCancelled() = closeLink()
 }

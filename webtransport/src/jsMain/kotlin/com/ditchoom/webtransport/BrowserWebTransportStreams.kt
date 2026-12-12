@@ -1,6 +1,7 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.io.ByteSink
 import com.ditchoom.io.ByteSource
 import com.ditchoom.io.ByteStream
@@ -81,7 +82,7 @@ private suspend fun writeChunk(
 ): WriteResult {
     val n = buffer.remaining()
     if (n == 0) return WriteResult.Wrote.of(0, 0)
-    val chunk = buffer.asUint8Array(n)
+    val chunk = buffer.asUint8Array(buffer.position(), n)
     try {
         withTimeout(deadline) { writer.write(chunk).await() }
     } catch (t: TimeoutCancellationException) {

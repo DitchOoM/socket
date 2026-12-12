@@ -172,7 +172,6 @@ final class com.ditchoom.tcp/NodeClientSocket : com.ditchoom.tcp/NodeSocket, com
     final val tls // com.ditchoom.tcp/NodeClientSocket.tls|{}tls[0]
         final fun <get-tls>(): com.ditchoom.transport/Tls // com.ditchoom.tcp/NodeClientSocket.tls.<get-tls>|<get-tls>(){}[0]
 
-    final fun int8ArrayOf(kotlin/Any): org.khronos.webgl/Int8Array // com.ditchoom.tcp/NodeClientSocket.int8ArrayOf|int8ArrayOf(kotlin.Any){}[0]
     final suspend fun open(kotlin/Int, kotlin/String?) // com.ditchoom.tcp/NodeClientSocket.open|open(kotlin.Int;kotlin.String?){}[0]
 }
 
@@ -180,7 +179,6 @@ final class com.ditchoom.tcp/NodeClientSocket : com.ditchoom.tcp/NodeSocket, com
 final class com.ditchoom.tcp/NodeServerSocket : com.ditchoom.transport/ServerSocket { // com.ditchoom.tcp/NodeServerSocket|null[0]
     constructor <init>(com.ditchoom.transport/TransportConfig = ...) // com.ditchoom.tcp/NodeServerSocket.<init>|<init>(com.ditchoom.transport.TransportConfig){}[0]
 
-    final fun int8ArrayOf(kotlin/Any): org.khronos.webgl/Int8Array // com.ditchoom.tcp/NodeServerSocket.int8ArrayOf|int8ArrayOf(kotlin.Any){}[0]
     final fun isListening(): kotlin/Boolean // com.ditchoom.tcp/NodeServerSocket.isListening|isListening(){}[0]
     final fun port(): kotlin/Int // com.ditchoom.tcp/NodeServerSocket.port|port(){}[0]
     final suspend fun bind(kotlin/Int, kotlin/String?, kotlin/Int): kotlinx.coroutines.flow/Flow<com.ditchoom.transport/ClientSocket> // com.ditchoom.tcp/NodeServerSocket.bind|bind(kotlin.Int;kotlin.String?;kotlin.Int){}[0]

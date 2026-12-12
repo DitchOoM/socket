@@ -1,8 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.JsBuffer
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
@@ -42,7 +43,6 @@ import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.noneAgreed
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
-import org.khronos.webgl.Int8Array
 import kotlin.time.Duration
 
 /**
@@ -397,11 +397,8 @@ class NodeClientSocket internal constructor(
             netSocket.setNoDelay(true)
         }
         netSocket.on("data") { data ->
-            val result = int8ArrayOf(data)
-            val buffer = JsBuffer(result)
-            buffer.position(result.length)
-            buffer.resetForRead()
-            received(netSocket, buffer, result.length)
+            val buffer = PlatformBuffer.wrapNodeBuffer(data)
+            received(netSocket, buffer, buffer.remaining())
         }
         // The peer's end: reads drain what came before it, then end; this side may still write.
         netSocket.on("end") { _ -> endIncoming(SocketClosedException.EndOfStream()) }
@@ -417,28 +414,6 @@ class NodeClientSocket internal constructor(
             cleanSocket(netSocket)
         }
     }
-
-    @Suppress("MemberVisibilityCanBePrivate")
-    fun int8ArrayOf(
-        @Suppress("UNUSED_PARAMETER") obj: Any,
-    ): Int8Array =
-        js(
-            """
-            if (Buffer.isBuffer(obj)) {
-                if (obj.byteOffset > 0 || obj.byteLength < obj.buffer.byteLength) {
-                    // Buffer shares a pool ArrayBuffer — must copy to isolate
-                    var copy = new Uint8Array(obj.byteLength);
-                    copy.set(new Uint8Array(obj.buffer, obj.byteOffset, obj.byteLength));
-                    return new Int8Array(copy.buffer, 0, obj.byteLength);
-                }
-                // Dedicated ArrayBuffer — safe to view directly
-                return new Int8Array(obj.buffer, obj.byteOffset, obj.byteLength)
-            } else {
-                var buf = Buffer.from(obj);
-                return new Int8Array(buf.buffer, buf.byteOffset, buf.byteLength)
-            }
-        """,
-        ) as Int8Array
 }
 
 /**

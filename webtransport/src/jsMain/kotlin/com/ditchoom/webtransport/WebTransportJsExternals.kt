@@ -1,9 +1,7 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.buffer.JsBuffer
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.wrap
 import org.khronos.webgl.Int8Array
 import org.khronos.webgl.Uint8Array
@@ -85,25 +83,6 @@ external interface WritableStreamDefaultWriterJs {
 }
 
 // --- Buffer <-> Uint8Array boundary (the sanctioned JS-edge copy, §9 / CLAUDE.md) ---
-
-/**
- * View [this]'s next [length] remaining bytes as a `Uint8Array` for handing to a `WritableStream`.
- * Zero-copy when the buffer is a [JsBuffer] (a view over its backing `Int8Array`); otherwise the one
- * sanctioned boundary copy. Does **not** advance the buffer's position — the caller does that once the
- * write is accepted.
- */
-internal fun ReadBuffer.asUint8Array(length: Int): Uint8Array {
-    val unwrapped = unwrapFully()
-    if (unwrapped is JsBuffer) {
-        val backing = unwrapped.buffer
-        return Uint8Array(backing.buffer, backing.byteOffset + position(), length)
-    }
-    // Non-JsBuffer ReadBuffer: materialize at the boundary, then rewind so position() is unchanged.
-    @Suppress("NoByteArrayInProd") // WHATWG WritableStream requires a Uint8Array BufferSource at the JS edge
-    val bytes = readByteArray(length)
-    position(position() - length)
-    return Uint8Array(bytes.unsafeCast<Int8Array>().buffer)
-}
 
 /** Wrap a `Uint8Array` chunk from a `ReadableStream` as a read-ready [ReadBuffer] (no copy). */
 internal fun Uint8Array.asReadBuffer(): ReadBuffer {
