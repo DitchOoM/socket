@@ -26,6 +26,9 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.skip.SkipGate
+import com.ditchoom.testkit.skip.SkipReason
+import com.ditchoom.testkit.skip.recordSkip
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -215,7 +218,13 @@ class CoreStreamPlacementTests {
     /** Where the server's side of the connection has its placed streams together, and how often they left the loop. */
     private suspend fun together(): CrowdWord = serverSide.await().handlers.together()
 
-    /** Echoes on a stream of its own until the connection's streams are together on the loop: answers that state. */
+    /**
+     * Echoes on a stream of its own until the connection's streams are together on the loop: answers that state. An echo a
+     * window, not back to back: a connection returns to the loop after calm windows ([ConnSteer]), and echoes sent as fast as
+     * they come back are the load that keeps the loop of a slow runner (a phone's, after a long suite, at about 2.7 ms an
+     * echo) from ever being calm, so the connection stays on the workers for as long as the test echoes. Each echo is the
+     * step that reads the loop's last window; the pause between them is what lets the windows be calm.
+     */
     private suspend fun settled(connection: QuicConnection): CrowdWord {
         val s = connection.open()
         var seq = 0
@@ -223,8 +232,18 @@ class CoreStreamPlacementTests {
             val now = together()
             if (now.side == StreamSide.Loop) return now.also { s.send.finish() }
             s.trip(seq++)
+            paced()
         }
     }
+
+    /**
+     * The pause after an echo whose steps are not the load the claim is about. The steer moves a stream whose steps fill a
+     * quarter of its loop's windows, and a slow runner's echo is not a few tens of microseconds: a phone's cores sit at a
+     * third of their clock when only a ping-pong wakes them, and an echo is then near a millisecond of each side's loop. Sent
+     * back to back, such echoes are the hog the steer exists to move, and every claim about where a stream stays would be
+     * about the runner. A window between echoes leaves the loop calm at any speed a step fits a window in.
+     */
+    private suspend fun paced() = delay((LoopCounts.LOAD_WINDOW_NANOS * 2).nanoseconds)
 
     /**
      * A saturated loop moves every stream of the connection to the workers together ([ConnSteer]), the quiet ones too: on a
@@ -265,7 +284,10 @@ class CoreStreamPlacementTests {
         run { c ->
             onACalmLoop(c) {
                 val s = c.open()
-                repeat(50) { s.trip(it) }
+                repeat(50) {
+                    s.trip(it)
+                    paced()
+                }
                 val seen = servedNow()
                 // The claim is where the stream STARTS. Echoes alone have no long step, so a stream that began on the loop and
                 // left it later was moved by the hog rule: its loop's last windows were busy, with a quarter of them in handler
@@ -284,16 +306,40 @@ class CoreStreamPlacementTests {
         run(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = StreamSteer.LONG_STEP_NANOS.nanoseconds)) { c ->
             onACalmLoop(c) {
                 val s = c.open()
-                repeat(20) { s.trip(it) }
+                repeat(20) {
+                    s.trip(it)
+                    paced()
+                }
                 s.trip(20, SPIN)
                 s.trip(21, SPIN)
-                repeat(20) { s.trip(22 + it) }
+                repeat(20) {
+                    s.trip(22 + it)
+                    paced()
+                }
                 val seen = servedNow()
                 onlyTheTwoSpinsRanLong(s)
                 assertEquals("L".repeat(22), seen.take(22), "the long steps themselves ran where the stream was: $seen")
                 assertEquals("W".repeat(20), seen.drop(22), "every step after the second ran on the workers: $seen")
             }
         }
+
+    /**
+     * The median round trip of [ECHOES] paced echoes: what a step costs on this runner, from above. A claim that a quiet
+     * stream stays on the loop beside a stream the steer moved holds only where a quiet stream's step is far under what
+     * makes a stream the hog of a busy window ([StreamSteer.HOG_STREAM_NANOS]); where one is not (a phone's cores at a
+     * third of their clock), the steer is right to move it, and there is nothing for the claim to say.
+     */
+    private suspend fun echoRoundTripNanos(connection: QuicConnection): Long {
+        val s = connection.open()
+        val trips =
+            List(ECHOES) { n ->
+                val begun = TimeSource.Monotonic.markNow()
+                s.trip(n)
+                begun.elapsedNow().inWholeNanoseconds.also { paced() }
+            }
+        s.send.finish()
+        return trips.sorted()[ECHOES / 2]
+    }
 
     @Test
     fun aMovedStreamsOwnCoroutinesNeverOverlapAndTheConnectionsOtherStreamsStayOnTheLoop() =
@@ -315,6 +361,18 @@ class CoreStreamPlacementTests {
                 }
             }
         }) { c ->
+            val roundTrip = echoRoundTripNanos(c)
+            if (roundTrip > SLOW_RUNNER_NANOS) {
+                recordSkip(
+                    CoreStreamPlacementTests::class,
+                    SkipReason.HostBehaviourDiffers(
+                        "an echo takes ${roundTrip / 1_000} us here, over the ${SLOW_RUNNER_NANOS / 1_000} us under which a quiet " +
+                            "stream's step is far below the ${StreamSteer.HOG_STREAM_NANOS / 1_000} us that makes it a hog",
+                    ),
+                    SkipGate.HostCannotProvideIt("a runner whose steps are short beside the steer's bounds"),
+                )
+                return@run
+            }
             onACalmLoop(c) {
                 val busy = c.open()
                 val quiet = c.open()
@@ -328,6 +386,7 @@ class CoreStreamPlacementTests {
                 repeat(30) {
                     busy.trip(4 + it)
                     quiet.trip(1 + it)
+                    paced()
                 }
                 busy.send.finish()
                 quiet.send.finish()
@@ -387,6 +446,14 @@ class CoreStreamPlacementTests {
         const val SPIN = 1
         const val WITH_SIBLING = 2
         const val RELEASE = 3
+
+        const val ECHOES = 15
+
+        /**
+         * A round trip over this (ten of the steer's hog bounds) is a runner whose steps are not short beside the steer's
+         * bounds: a Pixel 10a, its cores at a third of their clock between echoes, took 5.9 ms.
+         */
+        const val SLOW_RUNNER_NANOS = StreamSteer.HOG_STREAM_NANOS * 10
 
         /** Runs whose loop saturated before the claim is given up on: each is a runner too short of CPU for it. */
         const val SATURATED_RUNS = 5

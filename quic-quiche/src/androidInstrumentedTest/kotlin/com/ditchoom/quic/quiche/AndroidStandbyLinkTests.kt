@@ -6,7 +6,9 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
 import android.os.SystemClock
+import android.telephony.TelephonyManager
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
@@ -169,7 +171,7 @@ class AndroidStandbyLinkTests {
 
     /**
      * The cellular network the radio attaches, held for the test: the platform's answer to a request for one, within
-     * [ATTACH_SECONDS]. An image without telephony is a counted skip. When none attaches, the failure lists every network
+     * [ATTACH_SECONDS]. An image without telephony, or a phone with no SIM ready, is a counted skip. When none attaches, the failure lists every network
      * the platform reported while waiting, with its transports, interface and when.
      */
     private fun cellular(): Pair<Network, LinkProperties> {
@@ -180,6 +182,19 @@ class AndroidStandbyLinkTests {
                 AndroidStandbyLinkTests::class,
                 SkipReason.TransportUnavailable(why),
                 SkipGate.HostCannotProvideIt("a cellular radio"),
+            )
+            assumeTrue(why, false)
+        }
+        // A phone is not an emulator: its cellular network is the SIM's, and with no SIM in it, or none ready, no network
+        // will ever attach, so waiting for one only fails the test for the device's lack. An emulator's radio is a mock that
+        // always attaches one, so there a network that does not attach stays a failure.
+        val simState = context.getSystemService(TelephonyManager::class.java)?.simState ?: TelephonyManager.SIM_STATE_UNKNOWN
+        if (!isEmulator() && simState != TelephonyManager.SIM_STATE_READY) {
+            val why = "this device has telephony but no SIM ready (state $simState), so no cellular network will attach to pin to"
+            recordSkip(
+                AndroidStandbyLinkTests::class,
+                SkipReason.TransportUnavailable(why),
+                SkipGate.HostCannotProvideIt("a cellular network (a SIM in a phone)"),
             )
             assumeTrue(why, false)
         }
@@ -232,6 +247,9 @@ class AndroidStandbyLinkTests {
         val link = connectivity.getLinkProperties(network) ?: throw AssertionError("the cellular network $network has no link properties")
         return network to link
     }
+
+    private fun isEmulator(): Boolean =
+        Build.HARDWARE.let { it.contains("ranchu") || it.contains("goldfish") } || Build.FINGERPRINT.startsWith("generic")
 
     private fun transportsOf(capabilities: NetworkCapabilities): List<String> =
         TRANSPORTS
