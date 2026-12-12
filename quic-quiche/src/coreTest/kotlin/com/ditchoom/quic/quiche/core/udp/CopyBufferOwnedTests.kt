@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.quic.network
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -22,7 +23,7 @@ class CopyBufferOwnedTests {
     private fun landsAtTheIndex(sourceMemory: BufferFactory) {
         val source = sourceOf(sourceMemory)
         for (leftAt in listOf(0, INTO - 5, INTO, INTO + LENGTH + 3, SIZE)) {
-            val owner = BufferFactory.Default.allocate(SIZE.bytes)
+            val owner = BufferFactory.network().allocate(SIZE.bytes)
             for (i in 0 until SIZE) owner[i] = SENTINEL
             owner.position(leftAt)
             assertEquals(true, NativeBytes.copyBufferOwned(source, FROM, LENGTH, owner, INTO), "owner is native")
