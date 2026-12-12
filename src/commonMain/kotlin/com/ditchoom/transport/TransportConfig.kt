@@ -76,6 +76,8 @@ class TransportConfig private constructor(
     /** Where this configuration's connects and binds get their sockets ([withNetwork]); the transport module reads it. */
     @property:InternalSocketApi
     val reach: Reach,
+    /** What a server bound with this config does about the process's open-file limit ([withDescriptorLimit]). */
+    val descriptorLimit: DescriptorLimitPolicy,
 ) {
     /** Where sockets come from: the operating system, or a [SocketNetwork] a test supplied. */
     @InternalSocketApi
@@ -112,6 +114,7 @@ class TransportConfig private constructor(
         watch: Watch = this.watch,
         slowStep: SlowStep = this.slowStep,
         reach: Reach = this.reach,
+        descriptorLimit: DescriptorLimitPolicy = this.descriptorLimit,
     ): TransportConfig =
         TransportConfig(
             bufferFactory,
@@ -129,6 +132,7 @@ class TransportConfig private constructor(
             watch,
             slowStep,
             reach,
+            descriptorLimit,
         )
 
     fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
@@ -203,6 +207,18 @@ class TransportConfig private constructor(
     fun withNetwork(network: SocketNetwork): TransportConfig = with(reach = Reach.Through(network))
 
     /**
+     * This configuration with a server's bind doing [policy] about the process's open-file limit. By default
+     * ([DescriptorLimitPolicy.RaiseToHard]) the first server bind of a Kotlin/Native process raises the soft limit to the
+     * hard one; an embedder that manages limits itself opts out with [DescriptorLimitPolicy.LeaveAsIs]. Either way a bind
+     * that finds the limit below [LOW_DESCRIPTOR_LIMIT] tells the observer a [DescriptorLimitLow].
+     *
+     * ```
+     * ServerSocket.bind(7000, TransportConfig.Default.withDescriptorLimit(DescriptorLimitPolicy.LeaveAsIs))
+     * ```
+     */
+    fun withDescriptorLimit(policy: DescriptorLimitPolicy): TransportConfig = with(descriptorLimit = policy)
+
+    /**
      * The TLS a connect completes ([withTls]), or null for plaintext ([withoutTls]). What a connected socket settled is
      * its own `tls`.
      */
@@ -228,6 +244,7 @@ class TransportConfig private constructor(
             maxFrameBytes == other.maxFrameBytes &&
             observer == other.observer &&
             slowStep == other.slowStep &&
+            descriptorLimit == other.descriptorLimit &&
             reachKey() == other.reachKey()
 
     private fun reachKey(): Any =
@@ -250,6 +267,7 @@ class TransportConfig private constructor(
         h = 31 * h + maxFrameBytes.hashCode()
         h = 31 * h + observer.hashCode()
         h = 31 * h + slowStep.hashCode()
+        h = 31 * h + descriptorLimit.hashCode()
         return 31 * h + reachKey().hashCode()
     }
 
@@ -257,7 +275,7 @@ class TransportConfig private constructor(
         "TransportConfig(readPolicy=$readPolicy, writePolicy=$writePolicy, connectTimeout=$connectTimeout, " +
             "tls=${tls ?: "none"}, io=$io, nameResolution=$nameResolution, connectPacing=$connectPacing, " +
             "heldBytes=$heldBytes, redialHints=$redialHints, maxFrameBytes=$maxFrameBytes, " +
-            "observer=$observer, slowStep=$slowStep, reach=${reachKey()})"
+            "observer=$observer, slowStep=$slowStep, descriptorLimit=$descriptorLimit, reach=${reachKey()})"
 
     companion object {
         /** 64 MiB: `Limits.Default.maxHeldBytes`. */
@@ -281,6 +299,7 @@ class TransportConfig private constructor(
                 watch = Watch.Off,
                 slowStep = SlowStep.Over(100.milliseconds),
                 reach = Reach.Os,
+                descriptorLimit = DescriptorLimitPolicy.RaiseToHard,
             )
     }
 }

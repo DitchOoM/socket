@@ -6,9 +6,11 @@ package com.ditchoom.quic
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.ConnectionDsl
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NoCommonProtocol
@@ -175,16 +177,16 @@ suspend fun <R> QuicListener.Companion.bind(
 
 /** This listener, telling [config]'s observer, when it has one, of each connection it accepts and how each ended. */
 private fun Outcome<QuicListener>.observedBy(config: TransportConfig): Outcome<QuicListener> =
-    when (config.watch) {
-        Watch.Off -> this
-        is Watch.On -> fold({ Outcome.ok(it.observedBy(config)) }, { Outcome.failed(it) })
-    }
+    fold({ Outcome.ok(it.observedBy(config)) }, { Outcome.failed(it) })
 
-private fun QuicListener.observedBy(config: TransportConfig): QuicListener =
-    when (val watch = config.watch) {
+/** A bound listener: the process's descriptor limit is raised and checked ([DescriptorBudget]), then [config]'s watch applies. */
+private fun QuicListener.observedBy(config: TransportConfig): QuicListener {
+    DescriptorBudget.Process.onServerBind(config.descriptorLimit, config.watch, Where.Server(port))
+    return when (val watch = config.watch) {
         Watch.Off -> this
         is Watch.On -> ObservedListener(this, watch, config.slowStep)
     }
+}
 
 /** A listener whose every accepted connection is told to [watch]'s observer: [com.ditchoom.transport.Accepted], then its end. */
 private class ObservedListener(

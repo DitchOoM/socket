@@ -1682,6 +1682,33 @@ sealed interface com.ditchoom.transport/Deadline { // com.ditchoom.transport/Dea
     }
 }
 
+sealed interface com.ditchoom.transport/DescriptorCeiling { // com.ditchoom.transport/DescriptorCeiling|null[0]
+    final class Bounded : com.ditchoom.transport/DescriptorCeiling { // com.ditchoom.transport/DescriptorCeiling.Bounded|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.transport/DescriptorCeiling.Bounded.<init>|<init>(kotlin.Long){}[0]
+
+        final val descriptors // com.ditchoom.transport/DescriptorCeiling.Bounded.descriptors|{}descriptors[0]
+            final fun <get-descriptors>(): kotlin/Long // com.ditchoom.transport/DescriptorCeiling.Bounded.descriptors.<get-descriptors>|<get-descriptors>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.transport/DescriptorCeiling.Bounded.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.transport/DescriptorCeiling.Bounded // com.ditchoom.transport/DescriptorCeiling.Bounded.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorCeiling.Bounded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorCeiling.Bounded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorCeiling.Bounded.toString|toString(){}[0]
+    }
+
+    final object Unlimited : com.ditchoom.transport/DescriptorCeiling { // com.ditchoom.transport/DescriptorCeiling.Unlimited|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorCeiling.Unlimited.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorCeiling.Unlimited.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorCeiling.Unlimited.toString|toString(){}[0]
+    }
+
+    final object Unreadable : com.ditchoom.transport/DescriptorCeiling { // com.ditchoom.transport/DescriptorCeiling.Unreadable|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorCeiling.Unreadable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorCeiling.Unreadable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorCeiling.Unreadable.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.transport/DescriptorErrno { // com.ditchoom.transport/DescriptorErrno|null[0]
     final class Exhausted : com.ditchoom.transport/DescriptorErrno { // com.ditchoom.transport/DescriptorErrno.Exhausted|null[0]
         constructor <init>(com.ditchoom.transport/DescriptorExhaustion) // com.ditchoom.transport/DescriptorErrno.Exhausted.<init>|<init>(com.ditchoom.transport.DescriptorExhaustion){}[0]
@@ -1729,6 +1756,76 @@ sealed interface com.ditchoom.transport/DescriptorLimit { // com.ditchoom.transp
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorLimit.Unreadable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorLimit.Unreadable.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorLimit.Unreadable.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport/DescriptorLimitPolicy { // com.ditchoom.transport/DescriptorLimitPolicy|null[0]
+    final object LeaveAsIs : com.ditchoom.transport/DescriptorLimitPolicy { // com.ditchoom.transport/DescriptorLimitPolicy.LeaveAsIs|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorLimitPolicy.LeaveAsIs.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorLimitPolicy.LeaveAsIs.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorLimitPolicy.LeaveAsIs.toString|toString(){}[0]
+    }
+
+    final object RaiseToHard : com.ditchoom.transport/DescriptorLimitPolicy { // com.ditchoom.transport/DescriptorLimitPolicy.RaiseToHard|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorLimitPolicy.RaiseToHard.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorLimitPolicy.RaiseToHard.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorLimitPolicy.RaiseToHard.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport/DescriptorRaise { // com.ditchoom.transport/DescriptorRaise|null[0]
+    final class AtCeiling : com.ditchoom.transport/DescriptorRaise { // com.ditchoom.transport/DescriptorRaise.AtCeiling|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.transport/DescriptorRaise.AtCeiling.<init>|<init>(kotlin.Long){}[0]
+
+        final val descriptors // com.ditchoom.transport/DescriptorRaise.AtCeiling.descriptors|{}descriptors[0]
+            final fun <get-descriptors>(): kotlin/Long // com.ditchoom.transport/DescriptorRaise.AtCeiling.descriptors.<get-descriptors>|<get-descriptors>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.transport/DescriptorRaise.AtCeiling.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.transport/DescriptorRaise.AtCeiling // com.ditchoom.transport/DescriptorRaise.AtCeiling.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorRaise.AtCeiling.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorRaise.AtCeiling.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorRaise.AtCeiling.toString|toString(){}[0]
+    }
+
+    final class Raised : com.ditchoom.transport/DescriptorRaise { // com.ditchoom.transport/DescriptorRaise.Raised|null[0]
+        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.transport/DescriptorRaise.Raised.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+        final val from // com.ditchoom.transport/DescriptorRaise.Raised.from|{}from[0]
+            final fun <get-from>(): kotlin/Long // com.ditchoom.transport/DescriptorRaise.Raised.from.<get-from>|<get-from>(){}[0]
+        final val to // com.ditchoom.transport/DescriptorRaise.Raised.to|{}to[0]
+            final fun <get-to>(): kotlin/Long // com.ditchoom.transport/DescriptorRaise.Raised.to.<get-to>|<get-to>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.transport/DescriptorRaise.Raised.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // com.ditchoom.transport/DescriptorRaise.Raised.component2|component2(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.transport/DescriptorRaise.Raised // com.ditchoom.transport/DescriptorRaise.Raised.copy|copy(kotlin.Long;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorRaise.Raised.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorRaise.Raised.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorRaise.Raised.toString|toString(){}[0]
+    }
+
+    final class Refused : com.ditchoom.transport/DescriptorRaise { // com.ditchoom.transport/DescriptorRaise.Refused|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.transport/DescriptorRaise.Refused.<init>|<init>(kotlin.Int){}[0]
+
+        final val errno // com.ditchoom.transport/DescriptorRaise.Refused.errno|{}errno[0]
+            final fun <get-errno>(): kotlin/Int // com.ditchoom.transport/DescriptorRaise.Refused.errno.<get-errno>|<get-errno>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.transport/DescriptorRaise.Refused.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): com.ditchoom.transport/DescriptorRaise.Refused // com.ditchoom.transport/DescriptorRaise.Refused.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorRaise.Refused.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorRaise.Refused.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorRaise.Refused.toString|toString(){}[0]
+    }
+
+    final object Declined : com.ditchoom.transport/DescriptorRaise { // com.ditchoom.transport/DescriptorRaise.Declined|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorRaise.Declined.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorRaise.Declined.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorRaise.Declined.toString|toString(){}[0]
+    }
+
+    final object NotOurs : com.ditchoom.transport/DescriptorRaise { // com.ditchoom.transport/DescriptorRaise.NotOurs|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorRaise.NotOurs.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorRaise.NotOurs.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorRaise.NotOurs.toString|toString(){}[0]
     }
 }
 
@@ -3116,6 +3213,17 @@ final class com.ditchoom.transport/Defect : com.ditchoom.transport/SocketObserve
     final fun toString(): kotlin/String // com.ditchoom.transport/Defect.toString|toString(){}[0]
 }
 
+final class com.ditchoom.transport/DescriptorBudget { // com.ditchoom.transport/DescriptorBudget|null[0]
+    constructor <init>() // com.ditchoom.transport/DescriptorBudget.<init>|<init>(){}[0]
+
+    final fun onServerBind(com.ditchoom.transport/DescriptorLimitPolicy, com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Server) // com.ditchoom.transport/DescriptorBudget.onServerBind|onServerBind(com.ditchoom.transport.DescriptorLimitPolicy;com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Server){}[0]
+
+    final object Companion { // com.ditchoom.transport/DescriptorBudget.Companion|null[0]
+        final val Process // com.ditchoom.transport/DescriptorBudget.Companion.Process|{}Process[0]
+            final fun <get-Process>(): com.ditchoom.transport/DescriptorBudget // com.ditchoom.transport/DescriptorBudget.Companion.Process.<get-Process>|<get-Process>(){}[0]
+    }
+}
+
 final class com.ditchoom.transport/DescriptorExhaustion { // com.ditchoom.transport/DescriptorExhaustion|null[0]
     constructor <init>(com.ditchoom.transport/DescriptorTable, com.ditchoom.transport/DescriptorLimit) // com.ditchoom.transport/DescriptorExhaustion.<init>|<init>(com.ditchoom.transport.DescriptorTable;com.ditchoom.transport.DescriptorLimit){}[0]
 
@@ -3129,6 +3237,43 @@ final class com.ditchoom.transport/DescriptorExhaustion { // com.ditchoom.transp
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorExhaustion.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorExhaustion.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorExhaustion.toString|toString(){}[0]
+}
+
+final class com.ditchoom.transport/DescriptorLimitLow : com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/DescriptorLimitLow|null[0]
+    final val at // com.ditchoom.transport/DescriptorLimitLow.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport/DescriptorLimitLow.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.transport/DescriptorLimitLow.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport/DescriptorLimitLow.level.<get-level>|<get-level>(){}[0]
+    final val limits // com.ditchoom.transport/DescriptorLimitLow.limits|{}limits[0]
+        final fun <get-limits>(): com.ditchoom.transport/DescriptorLimits // com.ditchoom.transport/DescriptorLimitLow.limits.<get-limits>|<get-limits>(){}[0]
+    final val raise // com.ditchoom.transport/DescriptorLimitLow.raise|{}raise[0]
+        final fun <get-raise>(): com.ditchoom.transport/DescriptorRaise // com.ditchoom.transport/DescriptorLimitLow.raise.<get-raise>|<get-raise>(){}[0]
+    final val threshold // com.ditchoom.transport/DescriptorLimitLow.threshold|{}threshold[0]
+        final fun <get-threshold>(): kotlin/Long // com.ditchoom.transport/DescriptorLimitLow.threshold.<get-threshold>|<get-threshold>(){}[0]
+
+    final fun component1(): com.ditchoom.transport/DescriptorLimits // com.ditchoom.transport/DescriptorLimitLow.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.transport/DescriptorRaise // com.ditchoom.transport/DescriptorLimitLow.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // com.ditchoom.transport/DescriptorLimitLow.component3|component3(){}[0]
+    final fun component4(): com.ditchoom.sansio/Where // com.ditchoom.transport/DescriptorLimitLow.component4|component4(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorLimitLow.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorLimitLow.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorLimitLow.toString|toString(){}[0]
+}
+
+final class com.ditchoom.transport/DescriptorLimits { // com.ditchoom.transport/DescriptorLimits|null[0]
+    constructor <init>(com.ditchoom.transport/DescriptorLimit, com.ditchoom.transport/DescriptorCeiling) // com.ditchoom.transport/DescriptorLimits.<init>|<init>(com.ditchoom.transport.DescriptorLimit;com.ditchoom.transport.DescriptorCeiling){}[0]
+
+    final val hard // com.ditchoom.transport/DescriptorLimits.hard|{}hard[0]
+        final fun <get-hard>(): com.ditchoom.transport/DescriptorCeiling // com.ditchoom.transport/DescriptorLimits.hard.<get-hard>|<get-hard>(){}[0]
+    final val soft // com.ditchoom.transport/DescriptorLimits.soft|{}soft[0]
+        final fun <get-soft>(): com.ditchoom.transport/DescriptorLimit // com.ditchoom.transport/DescriptorLimits.soft.<get-soft>|<get-soft>(){}[0]
+
+    final fun component1(): com.ditchoom.transport/DescriptorLimit // com.ditchoom.transport/DescriptorLimits.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.transport/DescriptorCeiling // com.ditchoom.transport/DescriptorLimits.component2|component2(){}[0]
+    final fun copy(com.ditchoom.transport/DescriptorLimit = ..., com.ditchoom.transport/DescriptorCeiling = ...): com.ditchoom.transport/DescriptorLimits // com.ditchoom.transport/DescriptorLimits.copy|copy(com.ditchoom.transport.DescriptorLimit;com.ditchoom.transport.DescriptorCeiling){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/DescriptorLimits.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/DescriptorLimits.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport/DescriptorLimits.toString|toString(){}[0]
 }
 
 final class com.ditchoom.transport/Ended : com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/Ended|null[0]
@@ -3530,6 +3675,8 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
         final fun <get-connectPacing>(): com.ditchoom.transport/ConnectPacing // com.ditchoom.transport/TransportConfig.connectPacing.<get-connectPacing>|<get-connectPacing>(){}[0]
     final val connectTimeout // com.ditchoom.transport/TransportConfig.connectTimeout|{}connectTimeout[0]
         final fun <get-connectTimeout>(): kotlin.time/Duration // com.ditchoom.transport/TransportConfig.connectTimeout.<get-connectTimeout>|<get-connectTimeout>(){}[0]
+    final val descriptorLimit // com.ditchoom.transport/TransportConfig.descriptorLimit|{}descriptorLimit[0]
+        final fun <get-descriptorLimit>(): com.ditchoom.transport/DescriptorLimitPolicy // com.ditchoom.transport/TransportConfig.descriptorLimit.<get-descriptorLimit>|<get-descriptorLimit>(){}[0]
     final val heldBytes // com.ditchoom.transport/TransportConfig.heldBytes|{}heldBytes[0]
         final fun <get-heldBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/TransportConfig.heldBytes.<get-heldBytes>|<get-heldBytes>(){}[0]
     final val io // com.ditchoom.transport/TransportConfig.io|{}io[0]
@@ -3561,6 +3708,7 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
     final fun withBufferFactory(com.ditchoom.buffer/BufferFactory): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withBufferFactory|withBufferFactory(com.ditchoom.buffer.BufferFactory){}[0]
     final fun withConnectPacing(com.ditchoom.transport/ConnectPacing): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withConnectPacing|withConnectPacing(com.ditchoom.transport.ConnectPacing){}[0]
     final fun withConnectTimeout(kotlin.time/Duration): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withConnectTimeout|withConnectTimeout(kotlin.time.Duration){}[0]
+    final fun withDescriptorLimit(com.ditchoom.transport/DescriptorLimitPolicy): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withDescriptorLimit|withDescriptorLimit(com.ditchoom.transport.DescriptorLimitPolicy){}[0]
     final fun withHeldBytes(com.ditchoom.buffer/ByteCount): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withHeldBytes|withHeldBytes(com.ditchoom.buffer.ByteCount){}[0]
     final fun withIo(com.ditchoom.transport/IoTuning): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withIo|withIo(com.ditchoom.transport.IoTuning){}[0]
     final fun withMaxFrameBytes(com.ditchoom.buffer/ByteCount): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withMaxFrameBytes|withMaxFrameBytes(com.ditchoom.buffer.ByteCount){}[0]
@@ -3822,6 +3970,9 @@ final object com.ditchoom.transport/SocketEvents { // com.ditchoom.transport/Soc
     final fun stream(kotlin/Long): com.ditchoom.transport/StepSite // com.ditchoom.transport/SocketEvents.stream|stream(kotlin.Long){}[0]
 }
 
+final const val com.ditchoom.transport/LOW_DESCRIPTOR_LIMIT // com.ditchoom.transport/LOW_DESCRIPTOR_LIMIT|{}LOW_DESCRIPTOR_LIMIT[0]
+    final fun <get-LOW_DESCRIPTOR_LIMIT>(): kotlin/Long // com.ditchoom.transport/LOW_DESCRIPTOR_LIMIT.<get-LOW_DESCRIPTOR_LIMIT>|<get-LOW_DESCRIPTOR_LIMIT>(){}[0]
+
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.transport/asLoopEnd(): com.ditchoom.outcome/End // com.ditchoom.transport/asLoopEnd|asLoopEnd@com.ditchoom.outcome.Failure(){}[0]
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.transport/asReadException(kotlin.time/Duration): com.ditchoom.transport/SocketException // com.ditchoom.transport/asReadException|asReadException@com.ditchoom.outcome.Failure(kotlin.time.Duration){}[0]
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.transport/asWriteException(kotlin.time/Duration): com.ditchoom.transport/SocketException // com.ditchoom.transport/asWriteException|asWriteException@com.ditchoom.outcome.Failure(kotlin.time.Duration){}[0]
@@ -3846,6 +3997,7 @@ final fun com.ditchoom.transport/leaseSlotCount(): kotlin/Int // com.ditchoom.tr
 final fun com.ditchoom.transport/linkEnd(kotlin/Throwable): com.ditchoom.outcome/End // com.ditchoom.transport/linkEnd|linkEnd(kotlin.Throwable){}[0]
 final fun com.ditchoom.transport/observedStall(kotlin.time/Duration): com.ditchoom.transport/LocalStall.Observed // com.ditchoom.transport/observedStall|observedStall(kotlin.time.Duration){}[0]
 final fun com.ditchoom.transport/openLeaseCount(): kotlin/Int // com.ditchoom.transport/openLeaseCount|openLeaseCount(){}[0]
+final fun com.ditchoom.transport/readDescriptorCeiling(): com.ditchoom.transport/DescriptorCeiling // com.ditchoom.transport/readDescriptorCeiling|readDescriptorCeiling(){}[0]
 final fun com.ditchoom.transport/readDescriptorLimit(): com.ditchoom.transport/DescriptorLimit // com.ditchoom.transport/readDescriptorLimit|readDescriptorLimit(){}[0]
 final fun com.ditchoom.transport/resolvedInOrder(kotlin.collections/List<com.ditchoom.transport/ResolvedAddress>, kotlin/String): com.ditchoom.transport/Resolution // com.ditchoom.transport/resolvedInOrder|resolvedInOrder(kotlin.collections.List<com.ditchoom.transport.ResolvedAddress>;kotlin.String){}[0]
 final suspend fun (com.ditchoom.transport/ByteSink).com.ditchoom.transport/writeFully(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<com.ditchoom.transport/BytesWritten> // com.ditchoom.transport/writeFully|writeFully@com.ditchoom.transport.ByteSink(com.ditchoom.buffer.ReadBuffer){}[0]

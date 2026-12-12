@@ -42,6 +42,30 @@ private fun procLimit(): DescriptorLimit? {
     return DescriptorLimit.Soft(soft)
 }
 
+/** The JDK raises the soft limit to the hard one at start (`-XX:+MaxFDLimit`, on by default), so there is nothing to raise. */
+internal actual fun raiseDescriptorLimit(): DescriptorRaise = DescriptorRaise.NotOurs
+
+/** The second column of `/proc/self/limits`' "Max open files" line; Darwin and Windows have no such file. */
+@InternalSocketApi
+actual fun readDescriptorCeiling(): DescriptorCeiling =
+    try {
+        val line =
+            File("/proc/self/limits").takeIf { it.canRead() }?.readLines()?.firstOrNull { it.startsWith("Max open files") }
+        val column =
+            line
+                ?.removePrefix("Max open files")
+                ?.trim()
+                ?.split(Regex("\\s+"))
+                ?.getOrNull(1)
+        when {
+            column == null -> DescriptorCeiling.Unreadable
+            column == "unlimited" -> DescriptorCeiling.Unlimited
+            else -> column.toLongOrNull()?.let { DescriptorCeiling.Bounded(it) } ?: DescriptorCeiling.Unreadable
+        }
+    } catch (_: Exception) {
+        DescriptorCeiling.Unreadable
+    }
+
 /** The number the JDK's host gives `EMFILE`: Linux, Android and Darwin share 24; Winsock's `WSAEMFILE` is 10024. */
 internal actual fun platformEmfile(): Int = if (isWindows) 10024 else 24
 

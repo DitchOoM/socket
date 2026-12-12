@@ -5,9 +5,11 @@ package com.ditchoom.tcp
 
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionDsl
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.ServerSocket
@@ -42,6 +44,7 @@ suspend fun ServerSocket.Companion.bind(
             withContext(NonCancellable) { server.close() }
             return Outcome.failed(NotBound(port, (e as? ConnectionFailure)?.reason ?: ConnectionFailureReason.Unknown(e.toString())))
         }
+    DescriptorBudget.Process.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port()))
     return Outcome.ok(SocketServer(server, accepted, config.watch))
 }
 

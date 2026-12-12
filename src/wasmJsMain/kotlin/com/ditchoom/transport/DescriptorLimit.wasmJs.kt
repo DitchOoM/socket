@@ -4,6 +4,11 @@ package com.ditchoom.transport
 @InternalSocketApi
 actual fun readDescriptorLimit(): DescriptorLimit = DescriptorLimit.Unreadable
 
+internal actual fun raiseDescriptorLimit(): DescriptorRaise = DescriptorRaise.NotOurs
+
+@InternalSocketApi
+actual fun readDescriptorCeiling(): DescriptorCeiling = DescriptorCeiling.Unreadable
+
 // A browser reports no errno.
 internal actual fun platformEmfile(): Int = NO_ERRNO
 
