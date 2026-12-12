@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -20,7 +19,7 @@ class ChainWriterRangeTests {
 
     private fun landsAcrossLinks(sourceMemory: BufferFactory) {
         val source = sourceOf(sourceMemory)
-        val writer = ChainWriter(ROOM, { BufferFactory.network().allocate(it.bytes) }, {})
+        val writer = ChainWriter(ROOM, { BufferFactory.Default.allocate(it.bytes) }, {})
         writer.begun().links.beginFresh(FIRST_LINK)
         writer.writeByte(HEAD)
         writer.writeRange(source, OFFSET, LENGTH)

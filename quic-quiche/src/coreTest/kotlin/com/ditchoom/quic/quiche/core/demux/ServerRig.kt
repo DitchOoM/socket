@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.testing.SyncList
 import com.ditchoom.io.loop.notPolledRef
 import kotlin.concurrent.Volatile
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.SocketRef
@@ -184,7 +184,7 @@ internal class ServerRig(
     private val parts =
         ServerParts(
             CoreTestRules,
-            BufferFactory.Default,
+            BufferFactory.network(),
             FlightSize(records = 64),
             testLoopMemory(arenaBytes = 8 * 1024),
             loop.port,
