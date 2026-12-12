@@ -56,8 +56,14 @@ internal class StreamSteer(
     override fun stepped(
         nanos: Long,
         at: Long,
+    ): StreamSide = step(nanos, load.window(at))
+
+    override fun steppedInPass(nanos: Long): StreamSide = step(nanos, load.windowAsClosed())
+
+    private fun step(
+        nanos: Long,
+        now: LoopWindow,
     ): StreamSide {
-        val now = load.window(at)
         // This step ended in the window the loop just closed or in the one after it: when it closed since the stream's last
         // step, the step's time may already be in the closed window's handler share, and is then the stream's own in it.
         var ownShare = lastPermille
@@ -143,8 +149,17 @@ internal class StreamSteer(
     private fun permille(nanos: Long): Int = (nanos * PER_MILLE / LoopCounts.LOAD_WINDOW_NANOS).toInt()
 
     companion object {
-        /** Where a new stream starts: where its connection's streams are, all on the workers off a saturated loop; else on the loop. */
-        fun startOn(crowd: ConnSteer): StreamSide = crowd.side()
+        /**
+         * Where a new stream starts, from a step that ended at [at] on the loop's clock: where its connection's streams are,
+         * all on the workers off a saturated loop; else on the loop.
+         */
+        fun startOn(
+            crowd: ConnSteer,
+            at: Long,
+        ): StreamSide = crowd.side(at)
+
+        /** As [startOn], with no time at hand: where the connection's streams were left by their last steps. */
+        fun startOn(crowd: ConnSteer): StreamSide = crowd.settled()
 
         /** A step this long holds the loop's other connections too long. */
         const val LONG_STEP_NANOS = 2_000_000L

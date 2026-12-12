@@ -174,6 +174,23 @@ internal class HandlerLane(
         }
     }
 
+    /**
+     * As [stepTurnsTo], answering with what [timed] makes of the time the turn was read at, on the loop's clock (no new
+     * reading: the one the turn made), or with [untimed] when the lane runs no timed step.
+     */
+    inline fun <R> stepTurnsTo(
+        site: HandlerSite,
+        timed: (at: Long) -> R,
+        untimed: () -> R,
+    ): R =
+        when (val now = claimNow()) {
+            is LaneClaim.Held -> {
+                now.worker.stepTurnsTo(site)
+                timed(now.worker.stepBegan())
+            }
+            is LaneClaim.Idle, is LaneClaim.Ready -> untimed()
+        }
+
     /** As [stepTurnsTo], answering how long the part of the step before took. */
     fun timedTurnTo(site: HandlerSite): Long =
         when (val now = claim.load()) {

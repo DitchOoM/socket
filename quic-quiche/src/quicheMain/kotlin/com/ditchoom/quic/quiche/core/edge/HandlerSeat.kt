@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.conn.OpLog
+import com.ditchoom.quic.quiche.core.observe.StreamSide
 import com.ditchoom.quic.quiche.core.sched.ConnSteer
 import com.ditchoom.quic.quiche.core.sched.CrowdWord
 import com.ditchoom.quic.quiche.core.sched.Entered
@@ -143,7 +144,24 @@ internal class HandlerSeat(
         stream: Long,
     ): Placement =
         when (home) {
-            is HandlerHome.Auto -> Placement.Seated(seat(ops, stream))
+            is HandlerHome.Auto -> {
+                val placed = placed()
+                Placement.Seated(seat(ops, stream, placed, StreamSteer.startOn(placed.crowd)))
+            }
+            is HandlerHome.Workers, is HandlerHome.ConnectionLoop -> Placement.OnLane
+        }
+
+    /** As [placing], from a step of the connection that ended at [at] on the loop's clock: the loop's load as of then. */
+    fun placing(
+        ops: OpLog,
+        stream: Long,
+        at: Long,
+    ): Placement =
+        when (home) {
+            is HandlerHome.Auto -> {
+                val placed = placed()
+                Placement.Seated(seat(ops, stream, placed, StreamSteer.startOn(placed.crowd, at)))
+            }
             is HandlerHome.Workers, is HandlerHome.ConnectionLoop -> Placement.OnLane
         }
 
@@ -153,16 +171,19 @@ internal class HandlerSeat(
         ops: OpLog,
     ): CoroutineContext =
         when (home) {
-            is HandlerHome.Auto -> seat(ops, 0L)
+            is HandlerHome.Auto -> {
+                val placed = placed()
+                seat(ops, 0L, placed, StreamSteer.startOn(placed.crowd))
+            }
             is HandlerHome.Workers, is HandlerHome.ConnectionLoop -> lane
         }
 
     private fun seat(
         ops: OpLog,
         stream: Long,
+        placed: WorkersLane.Made,
+        start: StreamSide,
     ): StreamSeat {
-        val placed = placed()
-        val start = StreamSteer.startOn(placed.crowd)
         val report = TrailReport(ops, stream)
         return StreamSeat(dispatcher(), placed.lane, start, StreamSteer(loop.load, placed.crowd, start, report), report)
     }

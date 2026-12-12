@@ -3,7 +3,6 @@
 package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.io.loop.Queue
-import com.ditchoom.quic.quiche.core.observe.LoopLoad
 import com.ditchoom.quic.quiche.core.observe.MoveWhy
 import com.ditchoom.quic.quiche.core.observe.StreamSide
 import kotlinx.coroutines.CoroutineDispatcher
@@ -80,20 +79,19 @@ internal class StreamSeat(
         if (nanos >= boundNanos) report.held(side(), nanos)
         val done = ended.load() + 1
         ended.store(done)
-        steered(nanos, done, at)
+        steered(done, steer.stepped(nanos, at))
     }
 
     /** The end of the stream's first step, run where it was started, not dispatched here. */
-    fun firstStepped(nanos: Long) = steered(nanos, ended.load(), LoopLoad.JUST_RAN)
+    fun firstStepped(nanos: Long) = steered(ended.load(), steer.steppedInPass(nanos))
 
     fun side(): StreamSide = SeatWord(word.load()).side
 
     private fun steered(
-        nanos: Long,
         done: Long,
-        at: Long,
+        steerWants: StreamSide,
     ) {
-        wanted = steer.stepped(nanos, at)
+        wanted = steerWants
         while (true) {
             val now = SeatWord(word.load())
             // A step dispatched and not ended runs, or waits, on the side now: the move waits for the last to end.
@@ -133,10 +131,16 @@ internal interface SeatReport {
 }
 
 /** Where a stream's steps should run: told of each step as it returns, never of two at once. */
-internal fun interface Steer {
-    /** A step of [nanos] ended at [at] on the loop's clock ([LoopLoad.JUST_RAN] for none): the side the stream's next steps should run on. */
+internal interface Steer {
+    /** A step of [nanos] ended at [at] on the loop's clock: the side the stream's next steps should run on. */
     fun stepped(
         nanos: Long,
         at: Long,
     ): StreamSide
+
+    /**
+     * As [stepped], for a step that ended inside the loop's own pass, where its last window is the loop's current one and no
+     * gap has aged it.
+     */
+    fun steppedInPass(nanos: Long): StreamSide
 }

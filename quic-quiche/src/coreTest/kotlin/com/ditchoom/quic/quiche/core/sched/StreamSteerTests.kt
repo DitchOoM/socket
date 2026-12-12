@@ -245,7 +245,7 @@ class StreamSteerTests {
             assertEquals(StreamSide.Loop, quiet.stepped(MICRO), "the quiet stream followed the busy one")
             busy.stepped(MICRO)
         }
-        assertEquals(StreamSide.Loop, StreamSteer.startOn(crowd), "a new stream started where the busy one went")
+        assertEquals(StreamSide.Loop, StreamSteer.startOn(crowd, clock), "a new stream started where the busy one went")
         assertEquals(0, crowd.now().outings, "one stream's move moved the connection's streams together")
     }
 
@@ -268,12 +268,31 @@ class StreamSteerTests {
 
     @Test
     fun aNewStreamStartsWhereItsConnectionsStreamsAre() {
-        assertEquals(StreamSide.Loop, StreamSteer.startOn(crowd))
+        assertEquals(StreamSide.Loop, StreamSteer.startOn(crowd, clock))
         close(busy = StreamSteer.SATURATED_PERMILLE)
-        assertEquals(StreamSide.Workers, StreamSteer.startOn(crowd))
+        assertEquals(StreamSide.Workers, StreamSteer.startOn(crowd, clock))
         // A loop with time to spare: the connection's streams stay off it until it has been calm long enough.
         close(busy = StreamSteer.CALM_LOOP_PERMILLE - 1, handler = 500)
-        assertEquals(StreamSide.Workers, StreamSteer.startOn(crowd))
+        assertEquals(StreamSide.Workers, StreamSteer.startOn(crowd, clock))
+    }
+
+    @Test
+    fun aNewStreamAfterAnIdleGapStartsOnTheLoopAndDoesNotMoveTheCrowd() {
+        close(busy = StreamSteer.SATURATED_PERMILLE)
+        close(busy = StreamSteer.SATURATED_PERMILLE)
+        idleFor(5)
+        assertEquals(StreamSide.Loop, StreamSteer.startOn(crowd, clock), "the saturated window the parked loop never closed is aged")
+        assertEquals(0, crowd.now().outings, "a stale window moved the connection's streams")
+        assertEquals(StreamSide.Loop, StreamSteer.startOn(crowd), "with no time at hand the crowd's own side is read, no window")
+    }
+
+    @Test
+    fun aNewStreamWithNoTimeAtHandReadsNoWindowAndStartsWhereTheCrowdWas() {
+        close(busy = StreamSteer.SATURATED_PERMILLE)
+        assertEquals(StreamSide.Loop, StreamSteer.startOn(crowd), "no step has moved the crowd yet: a window read here moved nothing")
+        assertEquals(0, crowd.now().outings)
+        assertEquals(StreamSide.Workers, StreamSteer.startOn(crowd, clock), "a step's time reads the window")
+        assertEquals(StreamSide.Workers, StreamSteer.startOn(crowd), "and the crowd stays where that step left it")
     }
 
     @Test

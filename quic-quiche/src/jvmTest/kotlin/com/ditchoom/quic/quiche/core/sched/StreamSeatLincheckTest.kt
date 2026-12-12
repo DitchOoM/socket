@@ -47,6 +47,8 @@ internal abstract class SeatRaceHarness {
                     next =
                         if (it == StreamSide.Loop) StreamSide.Workers else StreamSide.Loop
                 }
+
+            override fun steppedInPass(nanos: Long): StreamSide = stepped(nanos, 0L)
         }
 
     private val dispatcher = seat(loopSide, workersSide, steer)

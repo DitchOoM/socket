@@ -72,28 +72,46 @@ internal class LoopLoad {
     /** When [last] closed, on the loop's clock; stored before the window, so a reader of a window reads its time or a later one. */
     private val closedAt = AtomicLong(0L)
 
-    /** Loop thread: [window] closed at [at], on the loop's clock. */
+    /** Loop thread: [window] closed at [at], on the loop's clock. The time first, the window after: see [window]. */
     fun publish(
         window: LoopWindow,
         at: Long,
     ) {
-        closedAt.store(at)
-        last.store(window.packed)
+        storeClosedAt(at)
+        storeWindow(window)
     }
 
-    /** Any thread: the last window the loop closed, whatever the time since. */
-    fun window(): LoopWindow = LoopWindow(last.load())
+    /** One of [publish]'s two stores, apart so the order of them can be forced (and its reverse shown to break a reader). */
+    internal fun storeClosedAt(at: Long) = closedAt.store(at)
+
+    /** The other of [publish]'s two stores. */
+    internal fun storeWindow(window: LoopWindow) = last.store(window.packed)
+
+    /** One of [window]'s two loads, apart as the stores are. */
+    internal fun loadWindow(): LoopWindow = LoopWindow(last.load())
+
+    /** The other of [window]'s two loads. */
+    internal fun loadClosedAt(): Long = closedAt.load()
+
+    /**
+     * Any thread: the last window the loop closed, whatever the time since. For a reader that has no time of its step, or
+     * whose own thread is the loop's, inside the pass that closes the next ([windowAsClosed]).
+     */
+    fun window(): LoopWindow = loadWindow()
+
+    /** The loop's thread, inside a pass: the window the loop last closed, which no gap has aged. */
+    fun windowAsClosed(): LoopWindow = loadWindow()
 
     /**
      * Any thread, at [at] on the loop's clock: the last window the loop closed, or when it closed [STALE_NANOS] or more
      * before [at], the idle window the gap since made, numbered as the windows the gap spans: the loop was parked, or inside
-     * one pass longer than that, and either way it was not busy in the time since. [JUST_RAN] reads the window as it is.
+     * one pass longer than that, and either way it was not busy in the time since. The window is loaded before its time, and
+     * [publish] stores the time before the window, so the time read is the window's or a later one's: a reader never takes a
+     * window just closed for one closed long ago (a later time only reads an older window as the window it was).
      */
     fun window(at: Long): LoopWindow {
-        val window = LoopWindow(last.load())
-        if (at == JUST_RAN || window.number == 0L) return window
-        val since = at - closedAt.load()
-        return if (since < STALE_NANOS) window else LoopWindow.of(window.number + since / LoopCounts.LOAD_WINDOW_NANOS, 0, 0)
+        val window = loadWindow()
+        return aged(window, loadClosedAt(), at)
     }
 
     /** Any thread: the share of the last window the loop spent in passes. */
@@ -107,7 +125,15 @@ internal class LoopLoad {
          */
         const val STALE_NANOS = 2 * LoopCounts.LOAD_WINDOW_NANOS
 
-        /** Read at no time: a reader on the loop's own thread, inside a pass, whose last window is the loop's current one. */
-        const val JUST_RAN = Long.MIN_VALUE
+        /** [window] closed at [closedAt], as read at [at]: itself, or the idle window of the gap since. */
+        fun aged(
+            window: LoopWindow,
+            closedAt: Long,
+            at: Long,
+        ): LoopWindow {
+            if (window.number == 0L) return window
+            val since = at - closedAt
+            return if (since < STALE_NANOS) window else LoopWindow.of(window.number + since / LoopCounts.LOAD_WINDOW_NANOS, 0, 0)
+        }
     }
 }

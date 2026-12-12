@@ -64,6 +64,6 @@ class LoopLoadTests {
         // The wake that closes it numbers it alike.
         counts.cycle(window / 100, 3 * window + 5 - window / 100)
         assertEquals(idle.number, counts.load.window().number)
-        assertEquals(counts.load.window(), counts.load.window(LoopLoad.JUST_RAN), "a reader inside a pass reads the window as it is")
+        assertEquals(counts.load.window(), counts.load.windowAsClosed(), "a reader inside a pass reads the window as it is")
     }
 }
