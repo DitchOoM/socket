@@ -80,6 +80,8 @@ internal class CoreConnection(
 ) : CoroutineScope by scope,
     OutboxHost,
     InboxHost {
+    override val chunkFactory: BufferFactory get() = (bufferFactory as? PurposeFactory)?.chunks ?: bufferFactory
+
     val state: StateFlow<ConnectionPhase> = edge.state
     val unreadAtClose: StateFlow<QuicUnreadAtClose> = edge.unread
     val sessionTicket: StateFlow<QuicSessionTicketState> = edge.ticket

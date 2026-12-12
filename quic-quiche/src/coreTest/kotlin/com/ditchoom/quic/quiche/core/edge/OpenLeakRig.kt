@@ -213,8 +213,7 @@ internal fun OpenHeld.within(
         parked <= base.parked + level.parked &&
         handed <= base.handed + level.handed &&
         reads <= base.reads + level.reads &&
-        // A read handed to its caller at the first read size is as large as a stream's first send chunk.
-        chunks <= base.chunks + level.chunks + maxOf(handed - base.handed, 0) &&
+        chunks <= base.chunks + level.chunks &&
         datagrams <= base.datagrams + LoopMemory.COPY_CAP &&
         other <= base.other + level.other &&
         (plain < 0 || plain <= base.plain + level.plain)

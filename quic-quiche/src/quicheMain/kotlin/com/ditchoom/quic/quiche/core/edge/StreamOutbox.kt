@@ -51,7 +51,7 @@ internal class StreamOutbox(
     private fun nextCopyChunk(size: Int): Int = maxOf(size, copyChunkAfter(host.firstCopyChunk, slotsQueued()))
 
     override fun fresh(size: Int): PlatformBuffer =
-        host.bufferFactory.allocate(nextCopyChunk(size).bytes).also {
+        host.chunkFactory.allocate(nextCopyChunk(size).bytes).also {
             nativeOrFreed(it)
             it.resetForWrite()
         }
@@ -113,7 +113,7 @@ internal class StreamOutbox(
         }
         val rest = taking - joined
         if (rest > 0) {
-            val chunk = host.bufferFactory.allocate(nextCopyChunk(rest).bytes)
+            val chunk = host.chunkFactory.allocate(nextCopyChunk(rest).bytes)
             nativeOrFreed(chunk)
             copyInto(bytes, from + joined, chunk, rest)
             publish(chunk, rest, ChunkKind.Copies)
