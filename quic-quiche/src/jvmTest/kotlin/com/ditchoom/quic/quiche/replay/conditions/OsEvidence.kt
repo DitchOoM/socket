@@ -5,6 +5,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.quiche.trace.TraceAddressRedaction
+import com.ditchoom.transport.network.toNetworkState
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.osnet.OsLink
 import java.net.Inet4Address
@@ -68,7 +69,7 @@ internal class OsEvidence(
         val clocked = events.filterIsInstance<TraceEvent.OsNet>().partition { it.at <= lastDatagram + UNCLOCKED_AFTER }
         val links = clocked.first.sortedBy { it.at }
         val first = nets.filter { it.at <= from }.ifEmpty { listOf(nets.first()) }.last()
-        val startState = first.state
+        val startState = first.state.toNetworkState()
         if (startState !is NetworkState.Up) return OsTimeline.Refused(Refusal.StartsWithoutNetwork)
         val start = NetUp(handleOf(startState.id), validationOf(startState))
         val bound = addressesOn(startState.id, linksAt(links, from)).toSet()
@@ -79,8 +80,8 @@ internal class OsEvidence(
         for (reading in readings) {
             val at = reading.at - from
             if (reading is TraceEvent.Net) {
-                state = reading.state
-                out += eventOf(at, reading.state)
+                state = reading.state.toNetworkState()
+                out += eventOf(at, reading.state.toNetworkState())
             }
             val now = routeOf(state, start.network, bound, linksOf(reading, links), links.isEmpty())
             if (now != route) {

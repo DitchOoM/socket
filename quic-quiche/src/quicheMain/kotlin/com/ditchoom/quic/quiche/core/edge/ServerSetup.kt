@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.pool.FixedPool
+import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
@@ -39,8 +41,6 @@ import com.ditchoom.quic.quiche.core.loop.jdkViewsOf
 import com.ditchoom.quic.quiche.core.loop.waitsOf
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
-import com.ditchoom.quic.quiche.core.pool.FixedPool
-import com.ditchoom.quic.quiche.core.pool.MemoryHold
 import com.ditchoom.quic.quiche.core.ready.NativePoller
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.ready.PollerOpened

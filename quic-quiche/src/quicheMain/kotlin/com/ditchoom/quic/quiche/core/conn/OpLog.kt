@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.MoveWhy
@@ -10,7 +11,6 @@ import com.ditchoom.quic.quiche.core.observe.OpMark
 import com.ditchoom.quic.quiche.core.observe.OpOutcome
 import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.observe.OpTrail
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.observe.StreamSide
 import com.ditchoom.quic.quiche.core.observe.TraceSection
 import com.ditchoom.quic.quiche.core.observe.kind

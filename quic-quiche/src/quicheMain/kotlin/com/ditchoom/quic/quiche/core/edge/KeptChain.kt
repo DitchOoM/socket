@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.MAX_CERT_CAPACITY
 import com.ditchoom.quic.quiche.MAX_CHAIN_LENGTH
@@ -11,7 +12,6 @@ import com.ditchoom.quic.quiche.PeerCertPosition
 import com.ditchoom.quic.quiche.core.conn.ChainGap
 import com.ditchoom.quic.quiche.core.conn.PeerChain
 import com.ditchoom.quic.quiche.core.conn.free
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.transport.PeerCertificateRejection
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

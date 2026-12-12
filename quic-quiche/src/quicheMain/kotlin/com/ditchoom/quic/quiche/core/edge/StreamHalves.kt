@@ -8,14 +8,14 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
+import com.ditchoom.io.loop.CallerSide
+import com.ditchoom.io.loop.Published
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.quiche.core.conn.Arrival
-import com.ditchoom.quic.quiche.core.observe.CallerSide
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import kotlinx.coroutines.currentCoroutineContext

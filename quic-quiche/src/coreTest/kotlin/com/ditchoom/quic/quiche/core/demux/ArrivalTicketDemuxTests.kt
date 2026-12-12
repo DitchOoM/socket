@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.initial
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.peer
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.short
-import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.BatchLimits

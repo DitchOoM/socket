@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.quic.quiche.core.observe.Queue
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.udp.ChainLinks
 import com.ditchoom.quic.quiche.core.udp.ChainStart

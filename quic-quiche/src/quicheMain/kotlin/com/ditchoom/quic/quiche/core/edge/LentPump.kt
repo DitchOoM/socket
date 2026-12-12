@@ -5,9 +5,9 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.observe.Queue
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.LentDrop
 import com.ditchoom.quic.quiche.core.udp.LentDrops

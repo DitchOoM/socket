@@ -6,6 +6,52 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:io-loop>
+open annotation class com.ditchoom.io.loop/CallerSide : kotlin/Annotation { // com.ditchoom.io.loop/CallerSide|null[0]
+    constructor <init>() // com.ditchoom.io.loop/CallerSide.<init>|<init>(){}[0]
+}
+
+open annotation class com.ditchoom.io.loop/Confined : kotlin/Annotation { // com.ditchoom.io.loop/Confined|null[0]
+    constructor <init>() // com.ditchoom.io.loop/Confined.<init>|<init>(){}[0]
+}
+
+open annotation class com.ditchoom.io.loop/Link : kotlin/Annotation { // com.ditchoom.io.loop/Link|null[0]
+    constructor <init>() // com.ditchoom.io.loop/Link.<init>|<init>(){}[0]
+}
+
+open annotation class com.ditchoom.io.loop/LoopOnly : kotlin/Annotation { // com.ditchoom.io.loop/LoopOnly|null[0]
+    constructor <init>() // com.ditchoom.io.loop/LoopOnly.<init>|<init>(){}[0]
+}
+
+open annotation class com.ditchoom.io.loop/Pool : kotlin/Annotation { // com.ditchoom.io.loop/Pool|null[0]
+    constructor <init>() // com.ditchoom.io.loop/Pool.<init>|<init>(){}[0]
+}
+
+open annotation class com.ditchoom.io.loop/Published : kotlin/Annotation { // com.ditchoom.io.loop/Published|null[0]
+    constructor <init>() // com.ditchoom.io.loop/Published.<init>|<init>(){}[0]
+}
+
+open annotation class com.ditchoom.io.loop/Queue : kotlin/Annotation { // com.ditchoom.io.loop/Queue|null[0]
+    constructor <init>() // com.ditchoom.io.loop/Queue.<init>|<init>(){}[0]
+}
+
+open annotation class com.ditchoom.io.loop/SingleOwner : kotlin/Annotation { // com.ditchoom.io.loop/SingleOwner|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.io.loop/SingleOwner.<init>|<init>(kotlin.String){}[0]
+
+    final val owner // com.ditchoom.io.loop/SingleOwner.owner|{}owner[0]
+        final fun <get-owner>(): kotlin/String // com.ditchoom.io.loop/SingleOwner.owner.<get-owner>|<get-owner>(){}[0]
+}
+
+final enum class com.ditchoom.io.loop.pool/ClaimRelease : kotlin/Enum<com.ditchoom.io.loop.pool/ClaimRelease> { // com.ditchoom.io.loop.pool/ClaimRelease|null[0]
+    enum entry AlreadyReleased // com.ditchoom.io.loop.pool/ClaimRelease.AlreadyReleased|null[0]
+    enum entry Released // com.ditchoom.io.loop.pool/ClaimRelease.Released|null[0]
+
+    final val entries // com.ditchoom.io.loop.pool/ClaimRelease.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.loop.pool/ClaimRelease> // com.ditchoom.io.loop.pool/ClaimRelease.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.loop.pool/ClaimRelease // com.ditchoom.io.loop.pool/ClaimRelease.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.loop.pool/ClaimRelease> // com.ditchoom.io.loop.pool/ClaimRelease.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.io.loop/SelectedKeys : kotlin/Enum<com.ditchoom.io.loop/SelectedKeys> { // com.ditchoom.io.loop/SelectedKeys|null[0]
     enum entry ByConsumer // com.ditchoom.io.loop/SelectedKeys.ByConsumer|null[0]
     enum entry BySet // com.ditchoom.io.loop/SelectedKeys.BySet|null[0]
@@ -91,6 +137,22 @@ abstract interface com.ditchoom.io.loop/Poller { // com.ditchoom.io.loop/Poller|
     abstract fun wake() // com.ditchoom.io.loop/Poller.wake|wake(){}[0]
 }
 
+sealed interface <#A: out kotlin/Any?> com.ditchoom.io.loop.pool/Hold { // com.ditchoom.io.loop.pool/Hold|null[0]
+    final class <#A1: out kotlin/Any?> AlreadyFreed : com.ditchoom.io.loop.pool/Hold<#A1> { // com.ditchoom.io.loop.pool/Hold.AlreadyFreed|null[0]
+        constructor <init>(#A1) // com.ditchoom.io.loop.pool/Hold.AlreadyFreed.<init>|<init>(1:0){}[0]
+
+        final val why // com.ditchoom.io.loop.pool/Hold.AlreadyFreed.why|{}why[0]
+            final fun <get-why>(): #A1 // com.ditchoom.io.loop.pool/Hold.AlreadyFreed.why.<get-why>|<get-why>(){}[0]
+    }
+
+    final class Held : com.ditchoom.io.loop.pool/Hold<kotlin/Nothing> { // com.ditchoom.io.loop.pool/Hold.Held|null[0]
+        constructor <init>(com.ditchoom.io.loop.pool/MemoryHold.Claim<*>) // com.ditchoom.io.loop.pool/Hold.Held.<init>|<init>(com.ditchoom.io.loop.pool.MemoryHold.Claim<*>){}[0]
+
+        final val claim // com.ditchoom.io.loop.pool/Hold.Held.claim|{}claim[0]
+            final fun <get-claim>(): com.ditchoom.io.loop.pool/MemoryHold.Claim<*> // com.ditchoom.io.loop.pool/Hold.Held.claim.<get-claim>|<get-claim>(){}[0]
+    }
+}
+
 sealed interface <#A: out kotlin/Any?> com.ditchoom.io.loop/InboxLink { // com.ditchoom.io.loop/InboxLink|null[0]
     final object End : com.ditchoom.io.loop/InboxLink<kotlin/Nothing> { // com.ditchoom.io.loop/InboxLink.End|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/InboxLink.End.equals|equals(kotlin.Any?){}[0]
@@ -104,6 +166,14 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.io.loop/Pushed { // com.ditc
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/Pushed.Open.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/Pushed.Open.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.loop/Pushed.Open.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.loop.pool/Taken { // com.ditchoom.io.loop.pool/Taken|null[0]
+    final object Empty : com.ditchoom.io.loop.pool/Taken { // com.ditchoom.io.loop.pool/Taken.Empty|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop.pool/Taken.Empty.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop.pool/Taken.Empty.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.loop.pool/Taken.Empty.toString|toString(){}[0]
     }
 }
 
@@ -157,6 +227,13 @@ abstract class <#A: com.ditchoom.io.loop/InboxItem<#A>> com.ditchoom.io.loop/Inb
     abstract fun self(): #A // com.ditchoom.io.loop/InboxItem.self|self(){}[0]
 }
 
+abstract class com.ditchoom.io.loop.pool/Pooled : com.ditchoom.io.loop.pool/Taken { // com.ditchoom.io.loop.pool/Pooled|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.io.loop.pool/Pooled.<init>|<init>(kotlin.Int){}[0]
+
+    final val index // com.ditchoom.io.loop.pool/Pooled.index|{}index[0]
+        final fun <get-index>(): kotlin/Int // com.ditchoom.io.loop.pool/Pooled.index.<get-index>|<get-index>(){}[0]
+}
+
 abstract class com.ditchoom.io.loop/DeadlineNode : com.ditchoom.io.loop/DeadlineQueue.Inbox, com.ditchoom.io.loop/NodeState, com.ditchoom.io.loop/StateCell, kotlinx.coroutines/DisposableHandle { // com.ditchoom.io.loop/DeadlineNode|null[0]
     constructor <init>(com.ditchoom.io.loop/DeadlineQueue, kotlin/Long) // com.ditchoom.io.loop/DeadlineNode.<init>|<init>(com.ditchoom.io.loop.DeadlineQueue;kotlin.Long){}[0]
 
@@ -183,6 +260,23 @@ abstract class com.ditchoom.io.loop/StateCell { // com.ditchoom.io.loop/StateCel
     final fun loadState(): com.ditchoom.io.loop/NodeState // com.ditchoom.io.loop/StateCell.loadState|loadState(){}[0]
     final fun setInitial(com.ditchoom.io.loop/NodeState) // com.ditchoom.io.loop/StateCell.setInitial|setInitial(com.ditchoom.io.loop.NodeState){}[0]
     final fun swapState(com.ditchoom.io.loop/NodeState, com.ditchoom.io.loop/NodeState): kotlin/Boolean // com.ditchoom.io.loop/StateCell.swapState|swapState(com.ditchoom.io.loop.NodeState;com.ditchoom.io.loop.NodeState){}[0]
+}
+
+final class <#A: com.ditchoom.io.loop.pool/Pooled> com.ditchoom.io.loop.pool/FixedPool { // com.ditchoom.io.loop.pool/FixedPool|null[0]
+    constructor <init>(kotlin/Int, kotlin/Function1<kotlin/Int, #A>) // com.ditchoom.io.loop.pool/FixedPool.<init>|<init>(kotlin.Int;kotlin.Function1<kotlin.Int,1:0>){}[0]
+
+    final val items // com.ditchoom.io.loop.pool/FixedPool.items|{}items[0]
+        final fun <get-items>(): kotlin.collections/List<#A> // com.ditchoom.io.loop.pool/FixedPool.items.<get-items>|<get-items>(){}[0]
+    final val size // com.ditchoom.io.loop.pool/FixedPool.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // com.ditchoom.io.loop.pool/FixedPool.size.<get-size>|<get-size>(){}[0]
+
+    final fun available(): kotlin/Int // com.ditchoom.io.loop.pool/FixedPool.available|available(){}[0]
+    final fun get(kotlin/Int): #A // com.ditchoom.io.loop.pool/FixedPool.get|get(kotlin.Int){}[0]
+    final fun give(#A) // com.ditchoom.io.loop.pool/FixedPool.give|give(1:0){}[0]
+    final fun operations(): kotlin/Long // com.ditchoom.io.loop.pool/FixedPool.operations|operations(){}[0]
+    final fun takeTop(): kotlin/Int // com.ditchoom.io.loop.pool/FixedPool.takeTop|takeTop(){}[0]
+    final fun tryTake(): com.ditchoom.io.loop.pool/Taken // com.ditchoom.io.loop.pool/FixedPool.tryTake|tryTake(){}[0]
+    final inline fun <#A1: kotlin/Any?> take(kotlin/Function1<#A, #A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.io.loop.pool/FixedPool.take|take(kotlin.Function1<1:0,0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
 }
 
 final class <#A: com.ditchoom.io.loop/InboxItem<#A>, #B: kotlin/Any?> com.ditchoom.io.loop/LoopPort { // com.ditchoom.io.loop/LoopPort|null[0]
@@ -216,11 +310,73 @@ final class <#A: com.ditchoom.io.loop/InboxItem<#A>, #B: kotlin/Any?> com.ditcho
     final fun shut(#B, kotlin/Function1<#A, kotlin/Unit>): kotlin/Int // com.ditchoom.io.loop/WorkInbox.shut|shut(1:1;kotlin.Function1<1:0,kotlin.Unit>){}[0]
 }
 
+final class <#A: kotlin/Any> com.ditchoom.io.loop.pool/LongObjectMap { // com.ditchoom.io.loop.pool/LongObjectMap|null[0]
+    constructor <init>(#A) // com.ditchoom.io.loop.pool/LongObjectMap.<init>|<init>(1:0){}[0]
+
+    final val size // com.ditchoom.io.loop.pool/LongObjectMap.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // com.ditchoom.io.loop.pool/LongObjectMap.size.<get-size>|<get-size>(){}[0]
+
+    final fun clear() // com.ditchoom.io.loop.pool/LongObjectMap.clear|clear(){}[0]
+    final fun containsKey(kotlin/Long): kotlin/Boolean // com.ditchoom.io.loop.pool/LongObjectMap.containsKey|containsKey(kotlin.Long){}[0]
+    final fun forEachValue(kotlin/Function1<#A, kotlin/Unit>) // com.ditchoom.io.loop.pool/LongObjectMap.forEachValue|forEachValue(kotlin.Function1<1:0,kotlin.Unit>){}[0]
+    final fun getOrDefault(kotlin/Long, #A): #A // com.ditchoom.io.loop.pool/LongObjectMap.getOrDefault|getOrDefault(kotlin.Long;1:0){}[0]
+    final fun remove(kotlin/Long): kotlin/Boolean // com.ditchoom.io.loop.pool/LongObjectMap.remove|remove(kotlin.Long){}[0]
+    final fun set(kotlin/Long, #A) // com.ditchoom.io.loop.pool/LongObjectMap.set|set(kotlin.Long;1:0){}[0]
+}
+
+final class <#A: kotlin/Any?> com.ditchoom.io.loop.pool/MemoryHold { // com.ditchoom.io.loop.pool/MemoryHold|null[0]
+    constructor <init>(kotlinx.coroutines/Runnable) // com.ditchoom.io.loop.pool/MemoryHold.<init>|<init>(kotlinx.coroutines.Runnable){}[0]
+
+    final val founding // com.ditchoom.io.loop.pool/MemoryHold.founding|{}founding[0]
+        final fun <get-founding>(): com.ditchoom.io.loop.pool/MemoryHold.Founding<#A> // com.ditchoom.io.loop.pool/MemoryHold.founding.<get-founding>|<get-founding>(){}[0]
+
+    final fun acquire(): com.ditchoom.io.loop.pool/Hold<#A> // com.ditchoom.io.loop.pool/MemoryHold.acquire|acquire(){}[0]
+
+    final inner class Claim { // com.ditchoom.io.loop.pool/MemoryHold.Claim|null[0]
+        final fun release(): com.ditchoom.io.loop.pool/ClaimRelease // com.ditchoom.io.loop.pool/MemoryHold.Claim.release|release(){}[0]
+    }
+
+    final inner class Founding { // com.ditchoom.io.loop.pool/MemoryHold.Founding|null[0]
+        final fun release(#A): com.ditchoom.io.loop.pool/ClaimRelease // com.ditchoom.io.loop.pool/MemoryHold.Founding.release|release(2:0){}[0]
+    }
+}
+
 final class <#A: out kotlin/Any?> com.ditchoom.io.loop/Shut : com.ditchoom.io.loop/InboxLink<kotlin/Nothing>, com.ditchoom.io.loop/Pushed<#A> { // com.ditchoom.io.loop/Shut|null[0]
     constructor <init>(#A) // com.ditchoom.io.loop/Shut.<init>|<init>(1:0){}[0]
 
     final val end // com.ditchoom.io.loop/Shut.end|{}end[0]
         final fun <get-end>(): #A // com.ditchoom.io.loop/Shut.end.<get-end>|<get-end>(){}[0]
+}
+
+final class com.ditchoom.io.loop.pool/IntStack { // com.ditchoom.io.loop.pool/IntStack|null[0]
+    constructor <init>() // com.ditchoom.io.loop.pool/IntStack.<init>|<init>(){}[0]
+
+    final fun held(): kotlin/Int // com.ditchoom.io.loop.pool/IntStack.held|held(){}[0]
+    final fun push(kotlin/Int) // com.ditchoom.io.loop.pool/IntStack.push|push(kotlin.Int){}[0]
+    final fun takeNewest(): kotlin/Int // com.ditchoom.io.loop.pool/IntStack.takeNewest|takeNewest(){}[0]
+    final inline fun popOr(kotlin/Function0<kotlin/Int>): kotlin/Int // com.ditchoom.io.loop.pool/IntStack.popOr|popOr(kotlin.Function0<kotlin.Int>){}[0]
+}
+
+final class com.ditchoom.io.loop.pool/LongQueue { // com.ditchoom.io.loop.pool/LongQueue|null[0]
+    constructor <init>() // com.ditchoom.io.loop.pool/LongQueue.<init>|<init>(){}[0]
+
+    final val size // com.ditchoom.io.loop.pool/LongQueue.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // com.ditchoom.io.loop.pool/LongQueue.size.<get-size>|<get-size>(){}[0]
+
+    final fun addLast(kotlin/Long) // com.ditchoom.io.loop.pool/LongQueue.addLast|addLast(kotlin.Long){}[0]
+    final fun isNotEmpty(): kotlin/Boolean // com.ditchoom.io.loop.pool/LongQueue.isNotEmpty|isNotEmpty(){}[0]
+    final fun takeOldest(): kotlin/Long // com.ditchoom.io.loop.pool/LongQueue.takeOldest|takeOldest(){}[0]
+    final inline fun drain(kotlin/Function1<kotlin/Long, kotlin/Unit>) // com.ditchoom.io.loop.pool/LongQueue.drain|drain(kotlin.Function1<kotlin.Long,kotlin.Unit>){}[0]
+}
+
+final class com.ditchoom.io.loop.pool/LongSet { // com.ditchoom.io.loop.pool/LongSet|null[0]
+    constructor <init>() // com.ditchoom.io.loop.pool/LongSet.<init>|<init>(){}[0]
+
+    final fun add(kotlin/Long) // com.ditchoom.io.loop.pool/LongSet.add|add(kotlin.Long){}[0]
+    final fun clear() // com.ditchoom.io.loop.pool/LongSet.clear|clear(){}[0]
+    final fun contains(kotlin/Long): kotlin/Boolean // com.ditchoom.io.loop.pool/LongSet.contains|contains(kotlin.Long){}[0]
+    final fun isNotEmpty(): kotlin/Boolean // com.ditchoom.io.loop.pool/LongSet.isNotEmpty|isNotEmpty(){}[0]
+    final fun remove(kotlin/Long): kotlin/Boolean // com.ditchoom.io.loop.pool/LongSet.remove|remove(kotlin.Long){}[0]
 }
 
 final class com.ditchoom.io.loop.uring/IoUringFailure : kotlin/RuntimeException { // com.ditchoom.io.loop.uring/IoUringFailure|null[0]
@@ -269,6 +425,16 @@ final class com.ditchoom.io.loop/ChannelLoopGroup { // com.ditchoom.io.loop/Chan
 
         final fun defaultSize(): kotlin/Int // com.ditchoom.io.loop/ChannelLoopGroup.Companion.defaultSize|defaultSize(){}[0]
     }
+}
+
+final class com.ditchoom.io.loop/Counter { // com.ditchoom.io.loop/Counter|null[0]
+    constructor <init>() // com.ditchoom.io.loop/Counter.<init>|<init>(){}[0]
+
+    final fun add(kotlin/Int) // com.ditchoom.io.loop/Counter.add|add(kotlin.Int){}[0]
+    final fun add(kotlin/Long) // com.ditchoom.io.loop/Counter.add|add(kotlin.Long){}[0]
+    final fun decrement() // com.ditchoom.io.loop/Counter.decrement|decrement(){}[0]
+    final fun increment() // com.ditchoom.io.loop/Counter.increment|increment(){}[0]
+    final fun value(): kotlin/Long // com.ditchoom.io.loop/Counter.value|value(){}[0]
 }
 
 final class com.ditchoom.io.loop/DeadlineQueue { // com.ditchoom.io.loop/DeadlineQueue|null[0]

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.time
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 
 /** Whether anything asked for a wake since the last [WakeSink.reset]. */
 internal enum class WakeState { Asked, NotAsked }

@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicDatagramBatch
 import com.ditchoom.quic.quiche.DatagramRefusal
@@ -16,7 +17,6 @@ import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.conn.LentAtEnd
 import com.ditchoom.quic.quiche.core.conn.Receipt
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.OpKind
 import com.ditchoom.quic.quiche.core.observe.OpMark

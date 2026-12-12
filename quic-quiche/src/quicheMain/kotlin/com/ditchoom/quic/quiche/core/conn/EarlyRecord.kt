@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.stream.EarlyCopy
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_INVALID_STREAM_STATE
 import com.ditchoom.quic.quiche.core.stream.ReplayStart

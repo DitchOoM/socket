@@ -11,7 +11,7 @@ import com.ditchoom.transport.trace.osnet.CellularStatus
 import com.ditchoom.transport.trace.osnet.OsNetworkReading
 import com.ditchoom.transport.trace.osnet.OsNetworkSource
 import com.ditchoom.transport.trace.osnet.SimState
-import com.ditchoom.transport.trace.osnet.osLinksFrom
+import com.ditchoom.transport.network.osLinksFrom
 import kotlinx.coroutines.runBlocking
 import platform.CoreTelephony.CTRadioAccessTechnologyCDMA1x
 import platform.CoreTelephony.CTRadioAccessTechnologyCDMAEVDORev0

@@ -1156,3 +1156,178 @@ Latency neutral (paired new/old p50 per round, median 0.98, 1.02, 1.00), but a s
 Latency: macOS p50 tcpRoundTrip64 48.5 us old / 47.4 us new, tcpGathered1024 50.1 / 49.1, udpEcho64 48.4 / 47.3; Linux p50 175.8 / 166.8, 187.1 / 173.2, 160.7 / 149.7 (the Linux box ran other jobs, per-round spread 132-330 us, new is inside old's range everywhere). No boxing across the klib: `failureOf(Throwable)`, `counted(ReadBuffer)` and `ThrownFailures` take reference types and return a reference or `Unit`, so there is nothing to box.
 
 **Rejected:** moving the `catch` clauses of the waiting path out of line into a helper (`threwWhileWaiting` / `threw`): the continuation fields did not change (the spill is `this`, not the exception), so it was reverted.
+## 2026-12-12: JVM TLS record path lends its ciphertext buffers; where the "server costs 60 us more" went (base `543197e05`)
+
+**Question:** the 2x2 above read 137 us (ours server / ours client) against 49 us (JSSE server / ours client) for a 64 B echo and 400 against 810 handshakes/s. Is the server's TLS slower than JSSE's for the same `SSLEngine` work, and where do copies and allocations go?
+
+**Method:** `TlsServerBench` (tcp jvmTest `main`, `TlsServerBenchKt <server ours|jsse> <client ours|jsse> <rounds> [echo,full,resumed]`; one JVM per round; echo 64 B and 16 KiB on one connection, connect + handshake + 1 B echo + close with the client's sessions dropped (full) or kept (resumed); whole-process allocation and thread CPU per op). Base and head alternated, one process each, on the laptop (quiet: spread 3-10%), JDK 27, loopback, TLS 1.3. The Studio could not be used for latency: its load average was 70-160 from other agents and the same cell read 40 to 230 us p50 round to round.
+
+**Findings:**
+- The 137 us was the loaded host. Quiet, ours/ours is 62-70 us p50 (JSSE/JSSE 28-31, ours server with a JSSE client 53-66, JSSE server with our client 55-61): each of our ends costs about 25 us more than JSSE's, the two together 35-40, not 88.
+- A handshake's server CPU is the same as JSSE's: JFR (1 ms) on the server threads, 987 samples ours against 718 for JSSE's thread per connection over the same run, the extra being once-per-server key parsing (`TlsServerContexts.of`, 34) and the echo handler; the delegated task is one task of 520-680 us wall (X25519 + ECDSA), one hop to `Dispatchers.IO` costs 8-15 us, a handshake flight's writes 25-45 us. Seeding with DRBG against SHA1PRNG or NativePRNG: no difference (5 interleaved runs each, task 618-722 us in all). Whole-process allocation per full handshake is 524 KB against JSSE/JSSE 579 KB (the JSSE server's 64 KiB echo chunk and its thread are counted from the thread's end), so the server allocates no more than JSSE's.
+- On the echo path, 11-13% of the CPU of both ends was `SegmentFactories.initNativeMemory`: `TlsRecords.sendRecord` allocated (and zero-filled and freed) a 16.5 KiB native segment for every record, 64 B writes included.
+
+**Changed:** `sendRecord` lends the ciphertext buffer from the pool the reads use (`takeRaw`/`giveBackRaw`, nothing held between writes, no retained-memory change); the handshake reads into one buffer (freed when it ends) instead of a new `packetBufferSize` buffer per read, left to the GC, and a handshake flight (a server's ServerHello through Finished) is sealed into one buffer and written once rather than a write per record; the tasks the engine has ready run in one `Dispatchers.IO` hop.
+
+| ours server / ours client, laptop, base -> head (median, min-max, 6 interleaved rounds) | base | head |
+|---|---|---|
+| 64 B echo p50 us | 72 (69-74) | 70 (62-70) |
+| 64 B echo CPU us | 76 (74-78) | 73 (67-76) |
+| 64 B echo heap B / echo | 11,020 | 10,395 (-5.7%, clear) |
+| 16 KiB echo heap B / echo | 22,423 | 21,361 (-4.7%, clear) |
+| full handshake p50 us | 1,954 (1,900-2,068) | 1,925 (1,872-1,987) |
+| handshake heap B | 559,318 | 555,806 (-0.6%) |
+
+Ours server / JSSE client and JSSE server / ours client rows are inside the same spread (64 B echo p50 66 -> 66 and 61 -> 63; full handshake 2,036 -> 2,051 and 1,811 -> 1,921); the latency is not distinguishable from noise, the heap per echo is lower in all three (-4 to -5%). The native zero-fill and malloc per record, which `getThreadAllocatedBytes` does not count, is what JFR showed at 11-13% of CPU; a latency gain of that size was not resolved by 5-6 rounds on this laptop (spread 5-10%).
+
+**Not found / rejected:** a server-only cost in the engine work (none: CPU equal to JSSE's); a different `SecureRandom` (no effect); batching the handshake flight's writes and the delegated tasks' hops (neutral on wall time; kept because it is fewer syscalls and packets). The remaining 25 us an end is the hop from the loop thread to a `Dispatchers.Default` coroutine and back for each read and write, not TLS; moving it needs the owned-loop read path to resume the reader inline and is a separate change. The connection's own 64 KiB `ciphertext` buffer (held while idle) is not borrowed here: it is the retained-memory gates' figure and lowering it is its own change.
+
+**Gates:** `:tcp:jvmTest`, `:tcp:jvmAllocationC1Test` (the single writer's 256 B ceiling held only after the lent buffer replaced a second local that rode in the send's frame: 264 B), `:tcp:retainedMemoryTest` (no gate raised; a first version that lent the handshake's 64 KiB chunks read 163,840 B direct per parked server connection against the gate's 135,168, so the handshake buffers stay the connection's own and are freed).
+
+## 2026-12-12: one UDP engine S1, markers, Counter and the fixed pools move from `quic-quiche` to `io-loop` (base `5d8ac6b75`)
+
+**Question:** does moving `FixedPool`, `MemoryHold`, `LongObjectMap`, the primitive collections, `Counter` and the ownership markers to another module (internal to public `@InternalIoApi`) change what QUIC or TCP cost?
+
+**Method:** `knbench` release executables of the base and the move commit (`scripts/native-bench/build.sh`, `ab.sh --host alien --cpuset 4-11`), Kotlin/Native linuxX64, 6 interleaved rounds (order flips each round), 5 iterations of 1 s after 3 s warm-up, one process per benchmark per side per round. The host was shared with other work (1-min load 0.5 to 12.8 over the runs). Bar: every new median inside the old min-max. The JVM bytecode change is a package rename and a visibility change, with no new call.
+
+| benchmark | metric | old median (range) | new median (range) |
+|---|---|---|---|
+| quicBulk | MiB/s | 220.6 (187.8-229.5) | 219.7 (181.8-233.9) |
+| quicLongLived64 | p50 us | 194.5 (176.6-288.4) | 196.8 (185.7-203.0) |
+| quicLongLived1024 | p50 us | 190.7 (183.6-240.2) | 205.4 (189.3-287.1) |
+| quicStreamPerRequest64 | p50 us | 299.0 (273.2-447.5) | 302.1 (291.7-430.4) |
+| quicLongLived64 / 1024 / StreamPerRequest64 | objects/op | 30.09 / 31.36 / 200.7 | 29.79 / 31.44 / 200.6 |
+| udpEcho64 | p50 us | 153.6 (139.3-287.9) | 155.6 (139.4-700.2) |
+| tcpRoundTrip64 | p50 us | 155.0 (132.8-261.5) | 160.9 (153.5-292.0) |
+| tcpGathered65536 | p50 us | 285.6 (266.0-378.6) | 282.6 (270.8-445.3) |
+
+Every new median is inside the old range except two in the first run: `tcpGathered1024` p50 (171.5 against a range of 153.8-171.3) and p99 (414.1 against 295.1-407.6) fell just outside it, in two rounds where the host was loaded (the tool flags both). TCP does not touch the moved code, so it was re-run alone for 10 rounds: p50 177.1 (155.7-190.6) against 177.6 (157.8-190.8), p99 340.1 against 332.1, both inside. Allocation per op is unchanged on every benchmark. Not measured: handshakes per second (knbench has no handshake benchmark; S0's baseline is meant to add one).
+
+**Tests:** `:quic-quiche:jvmTest` 2065 (was 2072: the 7 `MemoryHoldTests` and `PrimitiveCollectionsTests` cases now run in `:io-loop`), `jvmSimTest` 54, `coreAllocationTest` 62, 0 failed. `lincheckTest` has 2 reds (`DatagramQueueLincheckTest`, `DatagramSharedValueLincheckTest`, "execution has hung") that fail the same way on the base commit.
+
+
+## 2026-12-12: one UDP engine S2, the datagram vocabulary and the transport/monitor inversion (base `543197e05`)
+
+**Question:** does adding `PeerKey`, `DatagramRefusal`, `DatagramLink`, `NetworkBinding`, `UdpBatching` and `SocketAddressEncoding` (moved to `:udp`), and taking `network-monitor` off the transport's dependencies (trace values root owns, converters in the new `:transport-network`), change what QUIC, UDP or TCP cost? Nothing in a send or receive path calls the new types; the one moved piece, `encodeToNative`, is the same code.
+
+**Method:** `knbench` release executables of the base and the head (`scripts/native-bench/build.sh`, `ab.sh --host alien --cpuset 4-11`), Kotlin/Native linuxX64, 6 interleaved rounds (order flips each round), 5 iterations of 1 s after 3 s warm-up, one process per benchmark per side per round; the box ran no other A/B. The handshake benchmark of `a6/udp-baseline-bench` needs a second host serving and was not run: no handshake code is touched, and long-lived round trips and stream-per-request stand in.
+
+| benchmark | metric | old median (range) | new median (range) |
+|---|---|---|---|
+| quicBulk | MiB/s | 226.2 (120.6-235.6) | 223.3 (198.3-228.0) |
+| quicLongLived64 | p50 us | 201.0 (188.7-332.3) | 217.8 (187.2-338.1) |
+| quicLongLived1024 | p50 us | 234.8 (187.8-322.5) | 225.9 (192.1-333.4) |
+| quicStreamPerRequest64 | p50 us | 298.5 (281.6-338.0) | 297.2 (289.2-402.9) |
+| quicLongLived64 / 1024 / StreamPerRequest64 | objects/op | 29.94 / 31.41 / 200.8 | 29.97 / 31.37 / 201.0 |
+| udpEcho64 | p50 us | 169.4 (131.8-290.0) | 167.7 (141.6-194.4) |
+| udpEcho64 | objects/op | 102.4 | 102.4 |
+| tcpRoundTrip64 | p50 us | 174.9 (158.7-226.4) | 194.2 (157.0-237.5) |
+| tcpGathered65536 | p50 us | 284.3 (267.7-324.8) | 288.3 (270.5-309.4) |
+
+Every new median is inside the old range, and every objects/op is within 1% except `quicBulk` and `tcpBurst16` (counts of thousands per op that vary by 20% within one side). **Result:** neutral, as expected; kept.
+
+## 2026-12-12: UDP engine baseline (S0a) on the a6 head `543197e05`: wire and loopback, JVM and Kotlin/Native
+
+**Question:** what do QUIC and plain UDP cost today, per platform, so each stage of the one-UDP-engine design (S1..S8) can be held to "every new median inside the old range"?
+
+**Harness (bench-only commit, branch a6/udp-baseline-bench):** `benchmarks/native` (knbench) now also builds a JVM target (`:benchmark-native:jvmBenchDist`, same common code as the Kotlin/Native executable) and has `--serve` (a QUIC echo/sink server, a plain-UDP echo on port+1 and a TCP sink on port+2) and wire benchmarks `wire*` that run against a `--serve` process on another machine. `scripts/udp-baseline/run.py` drives interleaved rounds over ssh; `summary.py` makes the table. Reproduce: `scripts/udp-baseline/run.py --config <private rigs.json> --out <dir> --rounds 5`.
+
+**Method:** 5 rounds, rows rotated every round, one fresh server per row per round, one client process per benchmark (fresh heap), 2 s warm-up then 5 iterations of 1 s (bulk 2 s). Each cell is the median over rounds of the iteration medians, with [min..max] over rounds. Allocation per op is counted on the QUIC RTT and plain-UDP benchmarks (JVM: bytes, exact, live threads; Kotlin/Native: objects, the allocator charges pages so bytes are not honest). Wire rows use IPv6 on the 2.5 GbE switch (the Linux box's Tailscale drops LAN IPv4, which was not changed); the Linux box is WSL2, client and server pinned to 8 of its 24 cores; the Thunderbolt rows go over the bridge between the two Macs (route checked). Rig load is in the last column (1-minute load, client / server at the start of each run; the Studio, the TB5 server, carried other agents' builds at load 10-40).
+
+**Row names:** `lan-<client>-to-<server>` is over the switch, `tb5-...` over the Thunderbolt bridge, `loop-<impl>-<rig>` an in-process loopback pair. Clients/servers: `jvmmac` = JVM (FFM) on macOS, `nwmac` = Kotlin/Native macOS (Apple NW client path), `jvmlinux` = JVM FFM on the Linux box, `knlinux` = Kotlin/Native Linux (epoll). Benchmarks: `wireQuicBulk` 16 MiB streams (p50/p99 are per 16 MiB op); `wireQuicRtt64` 64 B echo on one stream; `wireQuicHandshake1/8` connect+close sequentially / 8 at once (units = handshakes); `wireQuicPeers256` 256 connections each with a stream, one op = all 256 round trips at once (p50/p99 are the whole op); `wireTcpBulk` 16 MiB over TCP; `wireUdpEcho64` one 64 B datagram at a time; `wireUdpWindow64` 32 in flight (packets a second both ways). Client CPU is the client process's CPU per unit; the server column is the server's CPU for its whole run divided by the client's timed units, an upper bound good only for comparing across stages.
+
+| row | benchmark | rounds | units/s (unit) | p50 us | p99 us | client CPU us/unit | server CPU us/unit (its whole run: an upper bound, compare across stages only) | alloc/op | load (client / server) |
+|---|---|---|---|---|---|---|---|---|---|
+| lan-jvmlinux-to-jvmmac | wireQuicBulk | 5 | 63.3 [53.3..121.6] MiB/s | 255,782.4 [120,747.7..292,216.0] | 350,488.9 [164,338.4..378,870.7] | 2,065.97 [1,852.13..2,246.62] | 17,784.09 [8,932.93..20,902.78] | - | 1.12/5.67 .. 2.07/4.79 |
+| lan-jvmlinux-to-jvmmac | wireQuicHandshake1 | 5 | 46.1 [42.7..46.9] handshakes/s | 21,369.9 [21,233.3..21,658.5] | 24,455.9 [24,312.3..43,004.0] | 7,106.38 [6,890.76..7,847.53] | 8,127.66 [6,610.17..10,096.62] | - | 1.37/5.05 .. 2.16/4.37 |
+| lan-jvmlinux-to-jvmmac | wireQuicHandshake8 | 5 | 75.0 [73.3..77.6] handshakes/s | 106,386.8 [105,168.0..108,563.1] | 119,007.3 [109,482.9..138,662.7] | 5,142.05 [4,875.00..5,305.56] | 4,325.00 [4,289.77..6,277.78] | - | 1.31/5.16 .. 1.98/4.01 |
+| lan-jvmlinux-to-jvmmac | wireQuicPeers256 | 5 | 10,272.8 [9,967.6..10,454.7] rtts/s | 24,333.7 [23,914.9..24,924.2] | 37,100.6 [31,458.4..40,139.1] | 100.02 [99.36..106.81] | 138.51 [135.20..144.63] | - | 1.11/4.60 .. 1.99/4.01 |
+| lan-jvmlinux-to-jvmmac | wireQuicRtt64 | 5 | 3,407.9 [3,156.0..4,330.7] ops/s | 271.5 [215.1..319.1] | 491.8 [405.1..547.7] | 71.39 [61.82..81.68] | 200.17 [127.06..233.06] | 441 B | 1.02/6.01 .. 2.04/4.53 |
+| lan-jvmlinux-to-jvmmac | wireTcpBulk | 5 | 273.0 [272.2..274.0] MiB/s | 58,584.1 [58,372.9..58,746.4] | 58,977.6 [58,794.8..59,192.4] | 395.83 [340.28..423.61] | 1,819.44 [1,770.83..1,875.00] | - | 1.32/2.17 .. 1.68/2.72 |
+| lan-jvmlinux-to-jvmmac | wireUdpEcho64 | 5 | 3,313.6 [2,836.5..3,909.2] ops/s | 299.3 [242.6..341.3] | 467.4 [435.5..604.6] | 97.61 [75.77..119.51] | 179.60 [139.96..242.52] | 1,824 B | 1.09/4.95 .. 2.59/4.07 |
+| lan-jvmlinux-to-jvmmac | wireUdpWindow64 | 5 | 19,909.9 [16,054.7..20,033.7] pkts/s | 1,591.6 [1,549.5..1,907.4] | 2,640.7 [2,201.1..2,981.7] | 45.05 [40.45..58.26] | 40.74 [32.45..57.46] | 35,107 B | 1.07/4.53 .. 2.46/3.98 |
+| lan-jvmmac-to-jvmlinux | wireQuicBulk | 5 | 264.3 [255.1..266.0] MiB/s | 60,376.5 [60,060.0..62,195.1] | 63,429.9 [61,209.6..67,269.9] | 2,254.78 [2,131.04..2,401.47] | 3,698.22 [3,676.47..4,629.63] | - | 2.07/0.74 .. 5.17/1.69 |
+| lan-jvmmac-to-jvmlinux | wireQuicHandshake1 | 5 | 641.4 [612.0..740.1] handshakes/s | 1,498.2 [1,296.0..1,576.5] | 2,570.8 [2,337.4..2,659.6] | 1,357.41 [1,142.26..1,472.36] | 1,573.32 [1,435.54..1,595.41] | - | 2.94/0.56 .. 5.52/1.61 |
+| lan-jvmmac-to-jvmlinux | wireQuicHandshake8 | 5 | 1,530.9 [1,502.6..1,573.2] handshakes/s | 5,068.7 [4,970.3..5,286.5] | 6,761.8 [6,471.9..7,781.1] | 783.85 [743.38..843.35] | 931.84 [919.12..1,033.06] | - | 3.19/0.70 .. 5.88/1.51 |
+| lan-jvmmac-to-jvmlinux | wireQuicPeers256 | 5 | 68,768.4 [64,361.2..78,444.1] rtts/s | 3,191.5 [3,067.6..3,868.5] | 5,239.9 [4,639.8..29,419.3] | 48.68 [44.12..54.07] | 34.81 [33.78..38.42] | - | 3.01/0.64 .. 7.74/1.43 |
+| lan-jvmmac-to-jvmlinux | wireQuicRtt64 | 5 | 4,118.5 [2,724.6..4,230.9] ops/s | 235.7 [226.0..359.9] | 418.7 [367.2..577.8] | 49.23 [40.29..86.98] | 149.39 [92.67..221.27] | 417 B | 2.74/0.72 .. 4.61/1.81 |
+| lan-jvmmac-to-jvmlinux | wireTcpBulk | 5 | 274.3 [268.3..274.5] MiB/s | 58,321.7 [58,274.4..59,435.2] | 58,470.5 [58,426.1..61,714.5] | 816.23 [365.14..907.79] | 2,906.98 [2,205.88..3,472.22] | - | 2.11/1.73 .. 2.14/2.10 |
+| lan-jvmmac-to-jvmlinux | wireUdpEcho64 | 5 | 3,370.4 [2,690.0..3,862.4] ops/s | 290.6 [249.0..348.8] | 507.6 [416.7..705.6] | 66.21 [58.08..109.98] | 293.82 [212.13..304.27] | 1,824 B | 3.57/1.10 .. 8.95/1.48 |
+| lan-jvmmac-to-jvmlinux | wireUdpWindow64 | 5 | 20,999.0 [19,050.3..21,810.2] pkts/s | 1,493.8 [1,409.6..1,620.3] | 2,362.1 [1,837.9..2,749.8] | 19.98 [16.95..24.85] | 37.16 [33.25..54.55] | 35,688 B | 3.74/1.00 .. 8.22/1.15 |
+| lan-jvmmac-to-knlinux | wireQuicBulk | 5 | 245.6 [235.0..254.5] MiB/s | 62,769.3 [60,007.8..66,788.2] | 86,321.4 [67,699.2..249,683.8] | 2,316.06 [2,109.77..2,566.47] | 3,515.62 [3,424.66..4,351.27] | - | 3.00/1.16 .. 5.19/1.63 |
+| lan-jvmmac-to-knlinux | wireQuicHandshake1 | 5 | 615.1 [522.8..703.9] handshakes/s | 1,471.4 [1,391.7..1,790.8] | 3,062.2 [2,378.3..4,828.1] | 1,584.71 [1,203.52..1,896.91] | 1,133.14 [936.33..1,495.33] | - | 3.23/1.06 .. 4.39/1.40 |
+| lan-jvmmac-to-knlinux | wireQuicHandshake8 | 5 | 1,460.1 [1,077.3..1,506.5] handshakes/s | 5,406.1 [5,130.8..7,074.2] | 7,533.6 [6,926.1..11,969.7] | 832.13 [757.89..901.43] | 935.83 [809.06..1,304.02] | - | 3.60/0.98 .. 4.28/1.67 |
+| lan-jvmmac-to-knlinux | wireQuicPeers256 | 5 | 53,406.2 [42,373.7..59,119.0] rtts/s | 4,393.3 [3,674.2..5,871.5] | 10,682.7 [5,909.7..30,807.1] | 49.91 [46.18..54.71] | 47.95 [42.67..61.40] | - | 4.35/0.91 .. 4.69/2.74 |
+| lan-jvmmac-to-knlinux | wireQuicRtt64 | 5 | 3,084.8 [2,729.3..3,808.5] ops/s | 313.4 [248.7..357.2] | 589.5 [360.4..625.1] | 55.75 [53.60..70.41] | 195.53 [105.12..285.49] | 417 B | 3.69/1.18 .. 5.16/1.48 |
+| lan-jvmmac-to-knlinux | wireTcpBulk | 5 | 274.7 [268.4..275.1] MiB/s | 58,142.2 [58,111.3..59,647.5] | 58,855.1 [58,252.0..60,769.3] | 482.96 [450.32..991.62] | 2,777.78 [1,470.59..2,873.56] | - | 1.93/1.60 .. 2.85/1.72 |
+| lan-jvmmac-to-knlinux | wireUdpEcho64 | 5 | 3,856.3 [3,188.9..4,234.5] ops/s | 247.4 [226.4..300.4] | 413.4 [348.6..609.5] | 64.43 [57.54..70.64] | 104.07 [94.37..261.45] | 1,824 B | 4.73/1.00 .. 5.19/2.39 |
+| lan-jvmmac-to-knlinux | wireUdpWindow64 | 5 | 41,372.5 [38,236.6..61,247.2] pkts/s | 749.0 [508.7..810.2] | 1,207.6 [757.8..1,543.9] | 20.23 [12.78..22.14] | 10.19 [8.97..14.50] | 35,433 B | 6.07/1.14 .. 4.77/2.26 |
+| lan-knlinux-to-jvmmac | wireQuicBulk | 5 | 70.7 [51.7..166.1] MiB/s | 224,293.8 [86,754.4..334,805.6] | 262,073.0 [162,083.1..363,512.6] | 1,835.49 [1,684.38..1,949.29] | 15,892.86 [9,102.94..20,608.55] | - | 1.21/6.07 .. 2.39/3.46 |
+| lan-knlinux-to-jvmmac | wireQuicHandshake1 | 5 | 93.8 [74.5..94.7] handshakes/s | 10,621.9 [10,544.0..10,764.8] | 12,979.7 [12,456.1..147,180.2] | 1,211.29 [1,140.75..1,273.43] | 7,305.26 [5,557.89..7,728.24] | - | 1.30/4.71 .. 2.17/5.47 |
+| lan-knlinux-to-jvmmac | wireQuicHandshake8 | 5 | 93.7 [93.3..94.6] handshakes/s | 85,431.3 [84,303.5..85,882.3] | 87,549.5 [86,996.4..93,219.2] | 1,209.25 [1,181.47..1,278.83] | 4,937.50 [3,679.25..5,166.67] | - | 1.41/4.22 .. 1.91/4.85 |
+| lan-knlinux-to-jvmmac | wireQuicPeers256 | 5 | 7,907.1 [4,835.5..8,364.2] rtts/s | 29,911.1 [28,853.6..52,977.5] | 43,826.9 [41,345.6..60,751.2] | 148.14 [135.23..160.81] | 168.44 [141.28..259.81] | - | 1.42/3.73 .. 1.76/4.26 |
+| lan-knlinux-to-jvmmac | wireQuicRtt64 | 5 | 2,948.2 [2,631.1..3,062.0] ops/s | 337.1 [314.5..376.0] | 534.7 [492.7..592.7] | 80.54 [78.94..106.59] | 252.60 [224.87..345.83] | 18 obj | 1.16/5.38 .. 2.21/3.62 |
+| lan-knlinux-to-jvmmac | wireTcpBulk | 5 | 273.4 [273.2..273.7] MiB/s | 58,537.4 [58,411.2..58,595.4] | 58,795.6 [58,787.8..58,867.3] | 340.82 [303.47..379.57] | 1,826.39 [1,756.94..1,923.61] | - | 1.26/2.66 .. 2.39/4.44 |
+| lan-knlinux-to-jvmmac | wireUdpEcho64 | 5 | 3,860.4 [3,182.1..4,111.4] ops/s | 252.0 [232.2..311.4] | 400.5 [344.8..451.5] | 48.35 [47.59..66.24] | 152.68 [137.20..243.12] | 86 obj | 1.58/3.77 .. 1.44/3.68 |
+| lan-knlinux-to-jvmmac | wireUdpWindow64 | 5 | 20,169.3 [19,093.6..45,413.1] pkts/s | 1,573.3 [608.3..1,663.6] | 1,935.6 [1,177.0..2,116.5] | 25.25 [14.80..27.69] | 49.47 [27.60..59.94] | 2,123 obj | 1.49/3.26 .. 1.43/3.07 |
+| lan-nwmac-to-jvmlinux | wireQuicBulk | 5 | 251.8 [233.5..264.5] MiB/s | 63,639.7 [59,954.7..67,961.6] | 68,430.3 [68,247.0..80,588.0] | 5,811.82 [4,784.66..6,129.46] | 4,192.07 [3,225.81..5,822.98] | - | 2.41/2.97 .. 7.34/1.27 |
+| lan-nwmac-to-jvmlinux | wireQuicHandshake1 | 5 | 389.9 [246.0..531.6] handshakes/s | 2,320.3 [1,609.3..3,505.8] | 5,758.4 [5,268.1..10,223.8] | 2,508.50 [1,868.60..3,596.79] | 2,390.06 [2,080.08..4,901.96] | - | 2.79/2.22 .. 6.36/1.62 |
+| lan-nwmac-to-jvmlinux | wireQuicHandshake8 | 5 | 811.0 [681.6..813.6] handshakes/s | 8,999.8 [8,876.3..11,532.1] | 21,593.0 [20,057.9..28,579.0] | 1,988.73 [1,912.07..2,245.47] | 1,230.31 [982.32..1,988.64] | - | 2.68/2.02 .. 5.77/1.52 |
+| lan-nwmac-to-jvmlinux | wireQuicPeers256 | 5 | 54,325.6 [44,176.5..58,391.8] rtts/s | 4,423.6 [3,920.5..5,481.1] | 31,215.0 [7,365.1..33,140.4] | 61.16 [59.38..74.54] | 43.24 [32.73..54.13] | - | 2.54/1.94 .. 5.35/1.64 |
+| lan-nwmac-to-jvmlinux | wireQuicRtt64 | 5 | 3,389.8 [3,063.8..3,678.4] ops/s | 281.9 [258.8..306.5] | 484.8 [412.9..635.0] | 140.83 [109.34..163.66] | 115.98 [53.78..131.01] | 28 obj | 2.82/2.67 .. 7.34/1.62 |
+| lan-nwmac-to-jvmlinux | wireTcpBulk | 5 | 274.6 [274.4..274.7] MiB/s | 58,257.7 [58,234.3..58,280.5] | 58,345.7 [58,287.8..58,613.8] | 1,183.88 [1,155.90..1,316.59] | 3,472.22 [2,777.78..3,472.22] | - | 2.01/1.61 .. 2.28/1.92 |
+| lan-nwmac-to-jvmlinux | wireUdpEcho64 | 5 | 3,257.3 [2,697.2..3,733.6] ops/s | 302.2 [254.0..356.0] | 516.6 [440.9..628.2] | 99.11 [67.49..143.29] | 300.84 [214.92..435.82] | 54 obj | 3.50/1.64 .. 5.72/1.86 |
+| lan-nwmac-to-jvmlinux | wireUdpWindow64 | 5 | 21,167.1 [14,582.9..24,662.1] pkts/s | 1,474.2 [1,155.8..2,148.4] | 2,219.5 [2,133.5..4,494.4] | 47.21 [42.43..55.75] | 56.04 [41.76..82.89] | 1,705 obj | 3.09/1.28 .. 5.13/1.74 |
+| loop-jvm-linuxwsl | quicBulk | 5 | 225.0 [198.9..236.1] MiB/s | 70,897.7 [67,351.1..80,253.8] | 74,427.8 [71,233.6..88,296.4] | 4,451.01 [4,150.00..5,700.76] | - | - | 8.62/8.62 .. 8.22/8.22 |
+| loop-jvm-linuxwsl | quicLongLived64 | 5 | 5,285.7 [2,897.7..5,893.5] ops/s | 178.1 [154.0..320.8] | 417.3 [336.4..703.0] | 99.64 [85.09..212.84] | - | - | 7.67/7.67 .. 8.84/8.84 |
+| loop-jvm-linuxwsl | udpEcho64V6 | 5 | 6,748.3 [3,887.8..9,036.7] ops/s | 145.1 [114.1..237.4] | 308.0 [290.8..655.6] | 178.24 [151.95..246.79] | - | 2,647 B | 7.18/7.18 .. 9.18/9.18 |
+| loop-jvm-linuxvps | quicBulk | 5 | 447.4 [429.0..535.2] MiB/s | 34,837.0 [28,149.1..37,582.5] | 46,133.7 [43,902.2..53,855.9] | 4,677.01 [4,125.74..5,009.19] | - | - | 0.13/0.13 .. 0.06/0.06 |
+| loop-jvm-linuxvps | quicLongLived64 | 5 | 8,469.0 [4,061.9..8,786.5] ops/s | 109.7 [106.5..227.4] | 240.4 [215.4..905.0] | 173.05 [166.71..324.35] | - | - | 0.44/0.44 .. 0.51/0.51 |
+| loop-jvm-linuxvps | udpEcho64V6 | 5 | 11,091.5 [8,580.5..11,411.5] ops/s | 81.9 [81.1..92.4] | 189.2 [162.2..653.8] | 108.32 [106.43..130.09] | - | 2,688 B | 0.24/0.24 .. 1.94/1.94 |
+| loop-jvm-maclaptop | quicBulk | 5 | 1,450.1 [1,218.5..1,536.4] MiB/s | 11,004.7 [10,482.2..13,205.0] | 12,480.9 [11,147.4..17,361.2] | 1,491.18 [1,369.91..1,632.63] | - | - | 6.70/6.70 .. 3.90/3.90 |
+| loop-jvm-maclaptop | quicLongLived64 | 5 | 22,720.3 [19,088.6..25,244.1] ops/s | 43.2 [38.9..44.4] | 54.9 [51.4..127.1] | 50.44 [43.72..54.73] | - | - | 7.13/7.13 .. 4.23/4.23 |
+| loop-jvm-maclaptop | udpEcho64V6 | 5 | 20,476.4 [16,267.9..25,450.7] ops/s | 46.7 [37.8..54.7] | 95.7 [50.9..140.2] | 58.88 [50.30..74.46] | - | 2,697 B | 7.54/7.54 .. 4.28/4.28 |
+| loop-kn-linuxwsl | quicBulk | 5 | 222.0 [217.9..235.9] MiB/s | 69,826.9 [68,047.7..73,494.6] | 75,697.5 [70,247.0..84,344.9] | 5,723.28 [5,097.86..6,043.33] | - | - | 8.29/8.29 .. 9.18/9.18 |
+| loop-kn-linuxwsl | quicLongLived64 | 5 | 3,824.6 [3,756.0..4,663.0] ops/s | 222.2 [201.7..248.6] | 518.1 [422.4..606.5] | 142.16 [112.04..179.17] | - | - | 8.47/8.47 .. 9.25/9.25 |
+| loop-kn-linuxwsl | udpEcho64V6 | 5 | 11,943.8 [6,644.9..16,333.0] ops/s | 71.9 [51.7..133.7] | 218.3 [206.4..431.0] | 63.74 [42.51..97.01] | - | 112 obj | 8.99/8.99 .. 9.05/9.05 |
+| loop-kn-linuxvps | quicBulk | 5 | 409.7 [342.0..476.2] MiB/s | 39,225.9 [32,990.5..45,768.2] | 49,090.5 [45,648.6..60,509.6] | 4,959.14 [4,467.44..5,290.51] | - | - | 0.39/0.39 .. 1.53/1.53 |
+| loop-kn-linuxvps | quicLongLived64 | 5 | 5,976.6 [5,657.6..6,245.8] ops/s | 158.1 [150.9..168.5] | 280.5 [268.1..421.7] | 229.59 [212.80..237.91] | - | - | 0.68/0.68 .. 3.12/3.12 |
+| loop-kn-linuxvps | udpEcho64V6 | 5 | 9,972.5 [9,130.2..10,072.8] ops/s | 95.3 [85.8..97.1] | 186.8 [172.1..687.9] | 104.43 [90.16..106.67] | - | 112 obj | 0.59/0.59 .. 2.71/2.71 |
+| loop-kn-maclaptop | quicBulk | 5 | 1,216.6 [1,088.5..1,347.2] MiB/s | 12,992.8 [11,801.4..14,134.1] | 15,387.8 [12,873.3..19,629.1] | 2,615.88 [2,325.30..2,791.90] | - | - | 7.32/7.32 .. 4.46/4.46 |
+| loop-kn-maclaptop | quicLongLived64 | 5 | 14,280.4 [13,272.0..14,895.4] ops/s | 69.0 [65.5..73.6] | 85.8 [82.8..109.2] | 108.68 [101.16..113.15] | - | - | 7.30/7.30 .. 4.42/4.42 |
+| loop-kn-maclaptop | udpEcho64V6 | 5 | 20,413.6 [19,204.7..22,007.5] ops/s | 48.8 [45.4..50.5] | 57.6 [51.9..80.2] | 62.71 [55.74..69.49] | - | 80 obj | 6.72/6.72 .. 5.01/5.01 |
+| tb5-jvmmac-to-jvmmac | wireQuicBulk | 5 | 901.5 [562.9..1,004.1] MiB/s | 17,642.3 [15,142.2..26,490.1] | 22,066.0 [20,727.8..54,837.8] | 780.92 [656.40..938.21] | 1,529.78 [1,381.63..2,273.07] | - | 3.23/68.61 .. 2.83/7.31 |
+| tb5-jvmmac-to-jvmmac | wireQuicHandshake1 | 5 | 825.7 [619.1..866.8] handshakes/s | 1,161.5 [1,098.2..1,567.5] | 1,955.7 [1,775.7..2,759.2] | 1,191.62 [1,054.15..1,383.73] | 1,429.68 [1,334.48..2,102.48] | - | 2.72/59.84 .. 2.46/7.46 |
+| tb5-jvmmac-to-jvmmac | wireQuicHandshake8 | 5 | 1,457.6 [1,134.5..1,563.5] handshakes/s | 5,453.7 [5,088.7..7,083.2] | 8,191.8 [6,600.9..9,677.2] | 863.24 [759.49..956.23] | 974.65 [838.53..1,365.91] | - | 2.61/57.97 .. 2.61/7.15 |
+| tb5-jvmmac-to-jvmmac | wireQuicPeers256 | 5 | 12,395.1 [7,859.1..14,556.5] rtts/s | 20,041.0 [17,383.6..32,211.0] | 27,560.4 [21,675.2..37,256.0] | 65.53 [61.50..89.15] | 115.15 [99.63..174.43] | - | 2.56/56.61 .. 2.44/7.46 |
+| tb5-jvmmac-to-jvmmac | wireQuicRtt64 | 5 | 7,207.7 [5,644.6..8,091.2] ops/s | 139.3 [118.4..155.2] | 209.2 [199.7..385.5] | 33.27 [30.44..39.69] | 107.46 [83.44..183.44] | 417 B | 3.03/63.34 .. 2.55/7.34 |
+| tb5-jvmmac-to-jvmmac | wireTcpBulk | 5 | 6,646.9 [6,484.5..7,586.6] MiB/s | 2,335.1 [2,031.3..2,389.8] | 4,846.3 [4,430.6..4,903.9] | 107.31 [99.93..115.29] | 208.94 [190.83..226.20] | - | 3.34/7.85 .. 4.13/10.86 |
+| tb5-jvmmac-to-jvmmac | wireUdpEcho64 | 5 | 7,844.8 [5,881.6..10,029.5] ops/s | 128.1 [93.9..160.9] | 172.8 [151.5..281.7] | 37.65 [32.87..38.61] | 88.43 [71.26..184.77] | 1,824 B | 2.78/53.45 .. 2.33/7.42 |
+| tb5-jvmmac-to-jvmmac | wireUdpWindow64 | 5 | 47,193.3 [32,466.4..58,056.1] pkts/s | 637.7 [515.0..974.7] | 1,056.9 [807.8..1,310.4] | 21.56 [20.03..28.92] | 28.92 [23.54..40.12] | 47,972 B | 2.51/49.77 .. 2.12/7.29 |
+| tb5-jvmmac-to-nwmac | wireQuicBulk | 5 | 842.4 [550.3..1,063.5] MiB/s | 18,749.5 [15,028.0..28,397.4] | 24,299.7 [16,756.8..39,386.9] | 746.91 [644.83..1,017.20] | 1,575.98 [1,171.76..2,098.47] | - | 3.74/31.83 .. 2.35/7.16 |
+| tb5-jvmmac-to-nwmac | wireQuicHandshake1 | 5 | 748.8 [563.6..859.0] handshakes/s | 1,237.6 [1,058.8..1,484.6] | 2,023.2 [1,980.9..4,453.7] | 1,183.58 [1,083.49..1,461.43] | 1,373.03 [919.29..1,576.39] | - | 4.39/27.46 .. 3.02/8.25 |
+| tb5-jvmmac-to-nwmac | wireQuicHandshake8 | 5 | 1,341.5 [1,211.4..1,546.6] handshakes/s | 5,732.8 [5,108.1..6,467.2] | 8,334.1 [6,785.0..9,264.6] | 821.50 [785.22..909.01] | 937.15 [821.43..1,095.58] | - | 4.60/28.07 .. 2.95/13.48 |
+| tb5-jvmmac-to-nwmac | wireQuicPeers256 | 5 | 11,904.9 [8,920.2..14,246.4] rtts/s | 21,153.0 [17,821.2..28,717.3] | 26,359.5 [21,569.5..32,498.4] | 65.02 [62.60..82.64] | 116.69 [102.45..155.13] | - | 4.98/26.62 .. 3.03/22.01 |
+| tb5-jvmmac-to-nwmac | wireQuicRtt64 | 5 | 8,057.2 [5,732.8..9,225.4] ops/s | 113.6 [105.3..153.6] | 232.3 [139.9..369.8] | 31.20 [28.37..33.81] | 113.86 [74.76..188.47] | 417 B | 4.58/30.32 .. 3.10/7.30 |
+| tb5-jvmmac-to-nwmac | wireTcpBulk | 5 | 2,834.3 [2,516.5..3,050.8] MiB/s | 5,570.0 [5,192.3..6,369.3] | 6,961.2 [6,415.5..7,220.7] | 179.56 [172.59..204.69] | 725.00 [674.57..821.45] | - | 5.03/5.58 .. 2.26/12.33 |
+| tb5-jvmmac-to-nwmac | wireUdpEcho64 | 5 | 8,920.7 [5,846.7..10,221.9] ops/s | 108.2 [92.5..162.3] | 170.3 [158.1..304.5] | 35.62 [31.39..45.40] | 79.90 [54.67..176.88] | 1,824 B | 6.22/25.23 .. 5.90/21.11 |
+| tb5-jvmmac-to-nwmac | wireUdpWindow64 | 5 | 28,452.5 [18,462.8..32,429.6] pkts/s | 1,085.2 [918.8..1,688.7] | 1,881.5 [1,768.5..2,564.9] | 29.35 [28.06..33.96] | 47.89 [41.92..71.99] | 55,036 B | 7.37/31.12 .. 5.46/19.30 |
+| tb5-nwmac-to-jvmmac | wireQuicBulk | 5 | 900.2 [420.0..1,059.7] MiB/s | 17,581.0 [14,516.3..37,270.4] | 27,220.7 [19,726.8..69,999.2] | 1,455.85 [1,206.05..2,636.86] | 1,580.00 [1,299.62..3,078.01] | - | 2.50/46.44 .. 2.02/7.74 |
+| tb5-nwmac-to-jvmmac | wireQuicHandshake1 | 5 | 453.9 [388.4..556.8] handshakes/s | 1,899.3 [1,561.9..2,271.5] | 4,957.5 [3,991.8..5,664.0] | 2,326.58 [1,822.21..2,710.55] | 1,841.43 [1,762.70..2,774.92] | - | 2.34/43.21 .. 2.61/8.73 |
+| tb5-nwmac-to-jvmmac | wireQuicHandshake8 | 5 | 758.0 [637.4..785.5] handshakes/s | 10,256.2 [9,761.8..12,322.5] | 15,777.1 [15,180.8..18,999.5] | 2,056.95 [2,012.66..2,772.77] | 1,170.59 [1,090.26..1,325.67] | - | 2.29/39.49 .. 2.56/8.75 |
+| tb5-nwmac-to-jvmmac | wireQuicPeers256 | 5 | 17,175.0 [12,250.0..18,153.0] rtts/s | 14,662.1 [13,902.9..20,350.8] | 18,660.5 [16,960.4..27,595.9] | 124.00 [110.72..164.66] | 90.35 [83.30..117.68] | - | 4.73/8.23 .. 2.31/8.18 |
+| tb5-nwmac-to-jvmmac | wireQuicRtt64 | 5 | 5,236.6 [2,453.8..7,852.5] ops/s | 171.2 [121.4..387.9] | 357.7 [218.9..679.5] | 95.73 [71.63..246.30] | 161.79 [74.65..360.11] | 28 obj | 2.49/45.96 .. 2.63/8.11 |
+| tb5-nwmac-to-jvmmac | wireTcpBulk | 5 | 4,044.7 [3,804.6..4,994.4] MiB/s | 3,943.3 [3,160.3..4,147.8] | 4,466.1 [3,817.4..5,128.0] | 345.77 [275.77..355.13] | 303.90 [278.22..358.56] | - | 4.56/8.64 .. 3.94/11.67 |
+| tb5-nwmac-to-jvmmac | wireUdpEcho64 | 5 | 9,383.1 [6,384.7..9,709.2] ops/s | 103.6 [99.1..147.3] | 163.9 [155.0..263.4] | 50.12 [44.86..51.90] | 80.53 [71.94..164.38] | 54 obj | 3.15/37.03 .. 2.61/8.01 |
+| tb5-nwmac-to-jvmmac | wireUdpWindow64 | 5 | 22,862.7 [17,752.6..25,669.3] pkts/s | 1,401.5 [1,228.3..1,567.7] | 1,509.3 [1,453.5..3,358.6] | 53.82 [47.02..61.49] | 38.33 [32.45..44.53] | 1,705 obj | 3.69/34.13 .. 2.51/7.62 |
+
+**Reading it:**
+- The switch caps LAN bulk near 2.35 Gbit/s (~280 MiB/s): `lan-jvmmac-to-jvmlinux` QUIC bulk (264 MiB/s) is link-bound, so gate that row on CPU per MiB. The Thunderbolt rows are where the stack's own ceiling shows: QUIC bulk 840-900 MiB/s there, TCP bulk in its own rows.
+- The Linux box as the CLIENT to a Mac server is slow on both JVM and Kotlin/Native (bulk 63-71 MiB/s against 245-264 the other way, sequential handshakes 46-94 against 615-641 a second) while its plain-UDP echo and 32-in-flight numbers match the others. Same on two implementations, so it is below the library (the WSL2 sender path or the Mac as receiver); not investigated. Treat those rows as a baseline of the path, not of the engine.
+- TCP bulk fills the switch from every client (273-275 MiB/s), including the Linux box to a Mac, so the slow Linux-client QUIC rows are UDP/QUIC-path specific. On the Thunderbolt bridge TCP bulk runs 2.8-6.6 GiB/s against QUIC's 0.85-0.9 GiB/s: that gap is the stack's own ceiling to watch (the JVM client to the K/N server is the slowest TCP pair, 2.8 GiB/s).
+- The K/N Linux server answers the 32-in-flight UDP window at 41 k packets/s against 21 k for the JVM server on the same box.
+- Apple NW as the QUIC client takes a lot more CPU per unit than the JVM client on every cell (RTT 96-141 us/op against 31-49) and handshakes 1.6-2 times slower (390-454 against 641-826 a second).
+- The 256-peer cell opened with a raised descriptor limit: with macOS's default 256 the library refuses the 256th peer (`DescriptorsExhausted(Process, Soft 256)`, an uncaught exception in the Kotlin/Native client), which is the designed behaviour but a trap for a benchmark; `run.py` raises the soft limit.
+
+**Not in this baseline (and why):** the Raspberry Pi 5 rows (no linux-arm64 libquiche/qnet cross-build, and the harness has no linuxArm64 target yet), the Pixel and Realme (an instrumented harness is needed, not built), the iPhone (needs a signed wrapper; ios-probe is not wired to knbench), the Windows JVM (the Linux box's Windows side), the internet path to the VPS (its UDP and ICMP do not answer from home: a provider firewall, not changed), the Android emulator (not cheap). The VPS has loopback rows only (native Linux kernel, 3 cores, nice 10). Apple on an iPhone, Pi and phones are the next additions to the same harness.
+

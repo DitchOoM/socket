@@ -1,11 +1,11 @@
 package com.ditchoom.transport.trace.osnet
 
-import com.ditchoom.network.NetworkState
 import com.ditchoom.transport.trace.decodeInternetAccess
 import com.ditchoom.transport.trace.decodeNetworkId
 import com.ditchoom.transport.trace.encodeInternetAccess
 import com.ditchoom.transport.trace.encodeNetworkId
 import com.ditchoom.transport.trace.escapeLabel
+import com.ditchoom.transport.trace.net.TracedNetworkState
 import com.ditchoom.transport.trace.unescapeLabel
 
 // The one rendering of OsNetworkFacts, used verbatim by the probe log's `OS-NET` line and the replay
@@ -36,36 +36,36 @@ internal fun decodeOsNetworkFacts(fields: String): OsNetworkFacts {
     )
 }
 
-// --- NetworkState, as ONE token ---------------------------------------------------------------
+// --- TracedNetworkState, as ONE token ---------------------------------------------------------------
 // Unknown | Offline | LinkLocal|<id> | Routable|<id>|<internet>
 //
 // Pipe-joined rather than space-joined (as the standalone `NET` line writes it) so the whole state
 // is a single `key=value` value: a variable-arity field would have to be last and could never be
 // followed by another, which is exactly the constraint that makes a line grammar impossible to
-// extend. '|' appears in no NetworkId — NetworkKind.Other's free-form label escapes it.
+// extend. '|' appears in no TracedNetworkId — TracedNetworkKind.Other's free-form label escapes it.
 
-internal fun encodeOsNetworkState(state: NetworkState): String =
+internal fun encodeOsNetworkState(state: TracedNetworkState): String =
     when (state) {
-        NetworkState.Unknown -> "Unknown"
-        NetworkState.Offline -> "Offline"
-        is NetworkState.LinkLocal -> "LinkLocal|${encodeNetworkId(state.id)}"
-        is NetworkState.Routable -> "Routable|${encodeNetworkId(state.id)}|${encodeInternetAccess(state.internet)}"
+        TracedNetworkState.Unknown -> "Unknown"
+        TracedNetworkState.Offline -> "Offline"
+        is TracedNetworkState.LinkLocal -> "LinkLocal|${encodeNetworkId(state.id)}"
+        is TracedNetworkState.Routable -> "Routable|${encodeNetworkId(state.id)}|${encodeInternetAccess(state.internet)}"
     }
 
-internal fun decodeOsNetworkState(s: String): NetworkState {
+internal fun decodeOsNetworkState(s: String): TracedNetworkState {
     val f = s.split('|')
     return when (f[0]) {
-        "Unknown" -> NetworkState.Unknown
-        "Offline" -> NetworkState.Offline
+        "Unknown" -> TracedNetworkState.Unknown
+        "Offline" -> TracedNetworkState.Offline
         "LinkLocal" -> {
             require(f.size == 2) { "LinkLocal expects 1 field (id), got ${f.size - 1}: '$s'" }
-            NetworkState.LinkLocal(decodeNetworkId(f[1]))
+            TracedNetworkState.LinkLocal(decodeNetworkId(f[1]))
         }
         "Routable" -> {
             require(f.size == 3) { "Routable expects 2 fields (id, internet), got ${f.size - 1}: '$s'" }
-            NetworkState.Routable(decodeNetworkId(f[1]), decodeInternetAccess(f[2]))
+            TracedNetworkState.Routable(decodeNetworkId(f[1]), decodeInternetAccess(f[2]))
         }
-        else -> throw IllegalArgumentException("malformed NetworkState '$s'")
+        else -> throw IllegalArgumentException("malformed TracedNetworkState '$s'")
     }
 }
 

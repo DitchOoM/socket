@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.quiche.core.observe.Published
+import com.ditchoom.io.loop.Published
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions

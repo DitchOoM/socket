@@ -1,13 +1,13 @@
 package com.ditchoom.transport.trace
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.network.InternetAccess
-import com.ditchoom.network.MonitorCapability
-import com.ditchoom.network.MonitorMechanism
-import com.ditchoom.network.NetworkId
-import com.ditchoom.network.NetworkKind
-import com.ditchoom.network.NetworkState
-import com.ditchoom.network.ReachResolution
+import com.ditchoom.transport.trace.net.TracedCapability
+import com.ditchoom.transport.trace.net.TracedInternetAccess
+import com.ditchoom.transport.trace.net.TracedMechanism
+import com.ditchoom.transport.trace.net.TracedNetworkId
+import com.ditchoom.transport.trace.net.TracedNetworkKind
+import com.ditchoom.transport.trace.net.TracedNetworkState
+import com.ditchoom.transport.trace.net.TracedResolution
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -22,7 +22,7 @@ import kotlin.time.Duration.Companion.seconds
  * written as text and read back as types, and everything downstream reads the types.
  */
 class TraceGapCodecTests {
-    private val wifi = NetworkId.Link(NetworkKind.Wifi, handle = 441492361229L)
+    private val wifi = TracedNetworkId.Link(TracedNetworkKind.Wifi, handle = 441492361229L)
 
     @Test
     fun netGapRoundTripsThroughTheLineFormat() {
@@ -62,12 +62,12 @@ class TraceGapCodecTests {
             listOf<TraceEvent>(
                 TraceEvent.NetCapability(
                     Duration.ZERO,
-                    MonitorCapability(MonitorMechanism.PlatformSignalled, ReachResolution.RouteAndInternet),
+                    TracedCapability(TracedMechanism.PlatformSignalled, TracedResolution.RouteAndInternet),
                 ),
-                TraceEvent.Net(Duration.ZERO, NetworkState.Routable(wifi, InternetAccess.Observed.Confirmed)),
+                TraceEvent.Net(Duration.ZERO, TracedNetworkState.Routable(wifi, TracedInternetAccess.Observed.Confirmed)),
                 TraceEvent.DgramOut(1_000L.nanoseconds, len = 3.bytes, path = null, payloadHex = "aabbcc"),
                 TraceEvent.NetGap(1.seconds, dropped = 12),
-                TraceEvent.Net(1.seconds, NetworkState.Offline),
+                TraceEvent.Net(1.seconds, TracedNetworkState.Offline),
             )
         assertEquals(trace, TraceEvent.parseAll(trace.joinToString("\n")))
     }

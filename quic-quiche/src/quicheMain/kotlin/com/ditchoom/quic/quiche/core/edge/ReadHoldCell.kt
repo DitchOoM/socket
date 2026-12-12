@@ -3,8 +3,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.quiche.core.observe.Landed
-import com.ditchoom.quic.quiche.core.observe.Queue
 import com.ditchoom.quic.quiche.core.stream.Retry
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

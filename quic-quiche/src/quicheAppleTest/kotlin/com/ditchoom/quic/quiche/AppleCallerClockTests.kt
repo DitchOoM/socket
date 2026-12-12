@@ -21,6 +21,7 @@ import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.appleSockAddrLayout
+import com.ditchoom.udp.encodeToNative
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.allocArray

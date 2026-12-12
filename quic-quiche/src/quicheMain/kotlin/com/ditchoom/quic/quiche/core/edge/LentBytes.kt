@@ -3,8 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.quiche.core.observe.Queue
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReadAddress
 

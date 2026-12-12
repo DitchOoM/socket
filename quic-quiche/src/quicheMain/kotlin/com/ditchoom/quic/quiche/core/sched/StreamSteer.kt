@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.sched
 
-import com.ditchoom.quic.quiche.core.observe.Confined
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.observe.LoopLoad
 import com.ditchoom.quic.quiche.core.observe.LoopWindow

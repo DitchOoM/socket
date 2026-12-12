@@ -3,7 +3,6 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ProbeOutcome
@@ -14,6 +13,7 @@ import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.decodePathKey
 import com.ditchoom.quic.quiche.encodeToNative
+import com.ditchoom.udp.EncodedSockAddr
 
 /** A client's quiche path calls toward its one peer, each named by the local endpoint it leaves from. */
 internal class TowardPeer(

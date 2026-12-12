@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.trace.FlightSide
 import com.ditchoom.trace.LiveAnswer
 import com.ditchoom.trace.LiveFlight

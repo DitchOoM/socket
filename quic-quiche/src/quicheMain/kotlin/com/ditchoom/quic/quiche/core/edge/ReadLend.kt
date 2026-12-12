@@ -4,12 +4,12 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.OpId
 import com.ditchoom.quic.quiche.core.observe.OpPlace
-import com.ditchoom.quic.quiche.core.observe.Queue
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonDisposableHandle

@@ -3,8 +3,8 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.io.loop.Span
-import com.ditchoom.quic.quiche.core.observe.SingleOwner
 
 /** Where a silent path's rebinds stand: the ladder of asks for a fresh port, kept across the path's silences. */
 @SingleOwner(owner = "path/PathsRebind.kt")

@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 
 /**
  * The [DatagramBatchIo] of the native stack: one `qnet` call per batch, whatever the batching. Sending is [NativeSend]

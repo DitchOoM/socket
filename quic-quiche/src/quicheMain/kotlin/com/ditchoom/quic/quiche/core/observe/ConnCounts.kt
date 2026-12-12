@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.io.loop.Counter
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicDatagramDrops
 import com.ditchoom.quic.QuicStatsRead

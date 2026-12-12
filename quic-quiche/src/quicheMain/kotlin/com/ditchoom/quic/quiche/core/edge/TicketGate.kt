@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.conn.ChainSource
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.session.QuicSessionTicket
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

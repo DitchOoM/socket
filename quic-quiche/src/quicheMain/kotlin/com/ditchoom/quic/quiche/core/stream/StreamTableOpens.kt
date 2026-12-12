@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.stream
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.observe.Confined
 
 /** A connection's [OpenLane] of each kind. Inside the connection only. */
 @Confined

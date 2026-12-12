@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
+import com.ditchoom.io.loop.LoopOnly
 
 /** What an ended connection's first destination id routes to: nothing that starts a connection. */
 internal data object EndedId

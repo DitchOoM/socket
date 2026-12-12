@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.io.loop.DeadlineNode
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import kotlinx.coroutines.Runnable
 

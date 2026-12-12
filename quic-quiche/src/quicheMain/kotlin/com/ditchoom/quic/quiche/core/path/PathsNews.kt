@@ -3,8 +3,8 @@
 
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.Span
-import com.ditchoom.quic.quiche.core.observe.Published
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlin.concurrent.atomics.AtomicLong

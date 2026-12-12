@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.quic.quiche.core.conn.CarriedCell
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 

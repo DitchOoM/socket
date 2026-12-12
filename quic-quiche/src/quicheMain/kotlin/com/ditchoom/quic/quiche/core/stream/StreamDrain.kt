@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.stream
 
+import com.ditchoom.io.loop.Confined
+import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.quiche.core.observe.Confined
-import com.ditchoom.quic.quiche.core.pool.FixedPool
 
 /**
  * Reads what quiche holds for a stream nobody will read, into a borrowed [DrainSlot], and drops it. Reading is what

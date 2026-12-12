@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
+import com.ditchoom.io.loop.LoopOnly
 
 /**
  * The native stack's [SocketMaker]: a wildcard [listener]'s siblings, each bound to one local address, in [slots]' table.

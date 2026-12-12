@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.CallerSide
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.quiche.core.observe.CallerSide
 import com.ditchoom.quic.quiche.core.stream.ReadChunk
 
 /**

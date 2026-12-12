@@ -3,7 +3,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.Span
 import com.ditchoom.io.loop.since
 import com.ditchoom.quic.quiche.NO_DATAGRAM_ROOM
@@ -13,9 +15,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.life.endOf
-import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.stream.Backlog
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_DONE
 import com.ditchoom.quic.quiche.core.time.LoopClock

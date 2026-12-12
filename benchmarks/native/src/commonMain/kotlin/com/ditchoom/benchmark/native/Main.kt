@@ -17,3 +17,16 @@ internal val ALL: List<() -> Bench> =
     )
 
 internal fun names(): List<String> = ALL.map { it().name }
+
+/** The wire benchmarks: one client process against a `--serve` process on another machine. Not part of `all`. */
+internal val WIRE: List<() -> Bench> =
+    listOf(
+        { WireQuicBulk() },
+        { WireQuicRtt(64) },
+        { WireQuicHandshake(1) },
+        { WireQuicHandshake(8) },
+        { WireQuicPeers(256) },
+        { WireTcpBulk() },
+        { WireUdpEcho(64) },
+        { WireUdpWindow(64, 32) },
+    )

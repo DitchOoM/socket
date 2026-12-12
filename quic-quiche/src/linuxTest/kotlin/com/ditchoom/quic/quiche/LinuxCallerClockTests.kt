@@ -20,6 +20,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.encodeToNative
 import com.ditchoom.udp.linuxSockAddrLayout
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.UByteVar

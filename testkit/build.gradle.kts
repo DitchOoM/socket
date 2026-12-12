@@ -87,6 +87,7 @@ kotlin {
             api(project(":"))
             // api: NetworkMonitorRecorder and the osnet fixtures carry NetworkMonitor, NetworkState and NetworkId.
             api(project(":network-monitor"))
+            api(project(":transport-network"))
             // The trace model (TraceSink / TraceEvent / v1 codec) lives in :trace so that
             // production modules can use it without this harness. `api`: testkit users keep seeing
             // those types exactly as before.

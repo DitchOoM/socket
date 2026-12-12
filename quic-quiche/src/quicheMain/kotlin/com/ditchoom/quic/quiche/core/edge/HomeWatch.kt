@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.CallerSide
 import com.ditchoom.io.loop.Span
 import com.ditchoom.network.AddressOwner
 import com.ditchoom.network.LinkAddresses
@@ -13,7 +14,6 @@ import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
-import com.ditchoom.quic.quiche.core.observe.CallerSide
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.hostLiteral

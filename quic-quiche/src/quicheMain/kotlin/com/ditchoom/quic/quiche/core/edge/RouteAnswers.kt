@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
-import com.ditchoom.quic.quiche.core.observe.Confined
 import kotlin.time.TimeSource
 
 /**

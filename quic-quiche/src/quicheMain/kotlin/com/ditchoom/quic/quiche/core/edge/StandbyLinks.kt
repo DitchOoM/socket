@@ -2,11 +2,11 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.path.FeedWake
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.udp.SocketPin

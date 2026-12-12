@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.observe.LoopLoad
 import com.ditchoom.quic.quiche.core.observe.LoopWindow
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.observe.StreamSide
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

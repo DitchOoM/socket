@@ -20,6 +20,8 @@ internal class TrackingBuffers(
 ) : BufferFactory {
     private val entries = ArrayDeque<Entry>()
 
+    override val allocatesNativeMemory: Boolean get() = delegate.allocatesNativeMemory
+
     class Entry(
         val size: Int,
         val site: Throwable,

@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.quiche.core.conn.IssueIdsWork
 import com.ditchoom.quic.quiche.core.life.SpareId
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 
 /**
  * The routes of the spare connection ids a server's connections hand their peers for new paths: routed before they are

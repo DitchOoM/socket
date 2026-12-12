@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.nativeShim
 import com.ditchoom.quic.tuning.UdpBatching

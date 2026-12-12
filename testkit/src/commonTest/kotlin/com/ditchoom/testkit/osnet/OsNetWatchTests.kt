@@ -10,6 +10,8 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
 import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.network.networkMonitorScript
+import com.ditchoom.transport.network.netCapabilityEvent
+import com.ditchoom.transport.network.toNetworkState
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
 import com.ditchoom.transport.trace.osnet.CellularData
@@ -68,13 +70,13 @@ class OsNetWatchTests {
 
         // The three states a phone really passes through in a lift: radio registered with no bearer,
         // Wi-Fi associating, Wi-Fi up — the ladder reads Offline, Offline, Routable.
-        watch.sample(OsNetworkFixtures.registeredNoBearer.state)
+        watch.sample(OsNetworkFixtures.registeredNoBearer.state.toNetworkState())
         now = 1.seconds
         source.reading = readingOf(OsNetworkFixtures.wifiScanning)
-        watch.sample(OsNetworkFixtures.wifiScanning.state)
+        watch.sample(OsNetworkFixtures.wifiScanning.state.toNetworkState())
         now = 2.seconds
         source.reading = readingOf(OsNetworkFixtures.wifiNoGlobalV6)
-        watch.sample(OsNetworkFixtures.wifiNoGlobalV6.state)
+        watch.sample(OsNetworkFixtures.wifiNoGlobalV6.state.toNetworkState())
 
         assertEquals(
             listOf(
@@ -108,19 +110,19 @@ class OsNetWatchTests {
         var now = Duration.ZERO
         val watch = OsNetWatch(source, { now }, { recording.lines += it }, recording.sink, signals)
 
-        watch.sample(registered.state)
+        watch.sample(registered.state.toNetworkState())
         assertEquals(Duration.ZERO, signals.networkChangedAt)
 
         now = 5.seconds
         val addressesOnly = registered.copy(links = OsNetworkFixtures.wifiNoGlobalV6.links)
         source.reading = readingOf(addressesOnly)
-        watch.sample(addressesOnly.state)
+        watch.sample(addressesOnly.state.toNetworkState())
         assertEquals(2, recording.lines.size, "the address change is still recorded: ${recording.lines}")
         assertEquals(Duration.ZERO, signals.networkChangedAt, "an address-only change is not a network change")
 
         now = 9.seconds
         source.reading = readingOf(OsNetworkFixtures.wifiNoGlobalV6)
-        watch.sample(OsNetworkFixtures.wifiNoGlobalV6.state)
+        watch.sample(OsNetworkFixtures.wifiNoGlobalV6.state.toNetworkState())
         assertEquals(9.seconds, signals.networkChangedAt)
     }
 
@@ -130,7 +132,7 @@ class OsNetWatchTests {
         val source = FakeSource(readingOf(OsNetworkFixtures.wifiNoGlobalV6))
         val watch = watchOn(source, recording)
 
-        repeat(21) { watch.sample(OsNetworkFixtures.wifiNoGlobalV6.state) }
+        repeat(21) { watch.sample(OsNetworkFixtures.wifiNoGlobalV6.state.toNetworkState()) }
 
         assertEquals(1, recording.lines.size, recording.lines.toString())
         assertEquals(1, recording.events.size)
@@ -144,14 +146,14 @@ class OsNetWatchTests {
         val registered = OsNetworkFixtures.registeredNoBearer
         val source = FakeSource(readingOf(registered))
         val watch = watchOn(source, recording)
-        watch.sample(registered.state)
+        watch.sample(registered.state.toNetworkState())
 
         // Data roaming switched on: same rung, same links, a bearer where there was none. The ladder
         // sees nothing; this is the whole point of recording the radio.
         val connected = (registered.cellular as CellularStatus.Reported).copy(data = CellularData.Connected)
         source.reading = OsNetworkReading(connected, registered.links)
 
-        watch.sample(registered.state)
+        watch.sample(registered.state.toNetworkState())
         assertEquals(2, recording.lines.size)
         assertTrue(recording.lines[1].contains("data=Connected"), recording.lines[1])
     }
@@ -189,7 +191,7 @@ class OsNetWatchTests {
             val recording = Recording()
             watchOn(FakeSource(OsNetworkReading(CellularStatus.NotReported, emptyList())), recording).declare(capability)
             // `... NET_CAP <mechanism> <resolution>` — the codec lives in :trace and is internal to it.
-            val tokens = TraceEvent.NetCapability(Duration.ZERO, capability).toString().split(' ')
+            val tokens = netCapabilityEvent(Duration.ZERO, capability).toString().split(' ')
             val at = tokens.indexOf("NET_CAP")
             assertTrue(at >= 0 && tokens.size == at + 3, "$tokens")
             val mechanism = tokens[at + 1]
@@ -214,7 +216,7 @@ class OsNetWatchTests {
         watch.seed(connection.sink)
         assertEquals(emptyList<TraceEvent>(), connection.events)
 
-        watch.sample(OsNetworkFixtures.cellularWithGlobalV6.state)
+        watch.sample(OsNetworkFixtures.cellularWithGlobalV6.state.toNetworkState())
         now = 30.seconds
         watch.seed(connection.sink)
 

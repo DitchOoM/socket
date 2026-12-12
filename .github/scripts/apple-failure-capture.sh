@@ -304,6 +304,7 @@ ring() { # <dir> <mode>
     for pid in $(pgrep -x "$NATIVE_NAME" 2>/dev/null | head -"$MAX_PIDS"); do
       [ -d "$rd/pid-$pid" ] && continue
       ring_pid_loop "$rd" "$pid" "$mode" </dev/null >>"$rd/ring.log" 2>&1 &
+      echo $! >"$rd/loop-$pid.pid"
     done
   done
 }
@@ -314,14 +315,41 @@ collect_ring() { # <dir> <out>
   local dir="$1" out="$2/ring" rd="$1/ring" total=0 kept=0 cut=0 f size name waited=0 t
   [ -d "$rd" ] || return 0
   touch "$rd/stop"
+  # Only THIS capture's recorders (the pids it wrote down): a machine-wide pgrep/pkill on the command line
+  # also saw, waited for and killed another job's or another test run's recordings on the same Mac.
+  local recorders=() r still
   for f in "$rd"/pid-*/xctrace.pid; do
     [ -f "$f" ] || continue
-    kill -INT "$(cat "$f")" 2>/dev/null
+    r="$(cat "$f")"
+    [ -n "$r" ] && recorders+=("$r") && kill -INT "$r" 2>/dev/null
   done
-  # xctrace saves on SIGINT; wait for every recorder to finish writing.
-  while pgrep -f "xctrace record --template" >/dev/null 2>&1 && [ "$waited" -lt "$RING_XCTRACE_SAVE_WAIT" ]; do sleep 2; waited=$((waited + 2)); done
-  pkill -f "xctrace record --template" 2>/dev/null
+  # xctrace saves on SIGINT; wait for every recorder of ours to finish writing.
+  while [ "$waited" -lt "$RING_XCTRACE_SAVE_WAIT" ]; do
+    still=0
+    for r in ${recorders[@]+"${recorders[@]}"}; do kill -0 "$r" 2>/dev/null && still=1; done
+    [ "$still" = 0 ] && break
+    sleep 2; waited=$((waited + 2))
+  done
+  for r in ${recorders[@]+"${recorders[@]}"}; do kill "$r" 2>/dev/null; done
+  # A snapshot still being taken or pruned when collect starts would be read half-written (or leave one over the
+  # ring's size), so the sampling loops are waited for first: each ends at its next look at `stop`, after its
+  # `sample` (at most RING_SAMPLE_HOLD s) and its interval.
+  local loops_wait=0 lp alive
+  while [ "$loops_wait" -lt $((RING_SAMPLE_HOLD + RING_SAMPLE_INTERVAL + 5)) ]; do
+    alive=0
+    for lp in "$rd"/loop-*.pid; do
+      [ -f "$lp" ] || continue
+      kill -0 "$(cat "$lp")" 2>/dev/null && alive=1
+    done
+    [ "$alive" = 0 ] && break
+    sleep 1; loops_wait=$((loops_wait + 1))
+  done
   mkdir -p "$out"
+  # An attach that failed (`xctrace` prints "Recording failed with errors", most often under heavy load, and still
+  # saves a trace with no samples) says why only in its own log: print those, so the job log explains an empty recording.
+  for f in "$rd"/pid-*/xctrace-*.log; do
+    [ -f "$f" ] && grep -q "failed with errors\|rror" "$f" 2>/dev/null && echo "ring: ${f#"$rd"/} reports: $(tr '\n' ' ' <"$f" | head -c 600)"
+  done
   # The windows frozen at failures first: they are what the rolling ring could not keep.
   for t in $(ls -d "$rd"/pid-*/frozen-*/* 2>/dev/null) $(ls -td "$rd"/pid-*/xctrace-*.trace "$rd"/pid-*/sample-*.txt "$rd"/pid-*/threads-*.txt "$rd"/pid-*/ticks.log 2>/dev/null); do
     case "$t" in

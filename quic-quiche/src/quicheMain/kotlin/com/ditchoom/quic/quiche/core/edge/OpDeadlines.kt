@@ -2,8 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.DeadlineFired
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.Rearmable
 import com.ditchoom.io.loop.Wanted
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -11,8 +13,6 @@ import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.Confined
-import com.ditchoom.quic.quiche.core.observe.Published
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration

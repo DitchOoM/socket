@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.quiche.NwConnection
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.copyOut
-import com.ditchoom.quic.quiche.core.observe.Queue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.convert
 import platform.darwin.DISPATCH_QUEUE_PRIORITY_DEFAULT

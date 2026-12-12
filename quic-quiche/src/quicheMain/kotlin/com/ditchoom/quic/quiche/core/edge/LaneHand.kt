@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.quiche.core.observe.Landed
-import com.ditchoom.quic.quiche.core.observe.Published
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration

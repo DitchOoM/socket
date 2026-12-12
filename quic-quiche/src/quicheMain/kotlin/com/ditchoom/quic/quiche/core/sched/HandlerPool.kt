@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.io.loop.WorkInbox
-import com.ditchoom.quic.quiche.core.observe.Queue
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import kotlinx.coroutines.Dispatchers

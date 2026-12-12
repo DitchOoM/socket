@@ -7,8 +7,8 @@ import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
+import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
-import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.EchoQuiche
 import com.ditchoom.quic.quiche.core.testing.FakeIo

@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
-import com.ditchoom.quic.quiche.core.observe.Published
+import com.ditchoom.io.loop.LoopOnly
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.isWildcard
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

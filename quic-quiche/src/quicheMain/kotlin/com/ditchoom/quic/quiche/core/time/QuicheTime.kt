@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.time
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.PinAnswer
 import com.ditchoom.quic.quiche.PinLookup
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheClockPin
 import com.ditchoom.quic.quiche.QuicheClockPins
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 
 /**
  * Whose clock libquiche reads on a loop, chosen once when the loop is made. A clock read is a system call on some

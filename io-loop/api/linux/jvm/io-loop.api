@@ -8,6 +8,9 @@ public final class com/ditchoom/io/loop/Began : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/loop/Began;
 }
 
+public abstract interface annotation class com/ditchoom/io/loop/CallerSide : java/lang/annotation/Annotation {
+}
+
 public final class com/ditchoom/io/loop/ChannelLoop : java/lang/Runnable {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun attach (Lcom/ditchoom/io/loop/SocketRef;ILcom/ditchoom/io/loop/ChannelSeat;)Lcom/ditchoom/io/loop/SeatKey;
@@ -51,11 +54,23 @@ public abstract interface class com/ditchoom/io/loop/ChannelSeat {
 	public abstract fun ready (I)V
 }
 
+public abstract interface annotation class com/ditchoom/io/loop/Confined : java/lang/annotation/Annotation {
+}
+
 public final class com/ditchoom/io/loop/ConsumerScan {
 	public fun <init> (Ljava/nio/channels/Selector;Ljava/util/function/Consumer;)V
 	public final fun forever ()I
 	public final fun now ()I
 	public final fun timed (J)I
+}
+
+public final class com/ditchoom/io/loop/Counter {
+	public fun <init> ()V
+	public final fun add (I)V
+	public final fun add (J)V
+	public final fun decrement ()V
+	public final fun increment ()V
+	public final fun value ()J
 }
 
 public abstract interface class com/ditchoom/io/loop/DeadlineFired {
@@ -161,6 +176,9 @@ public final class com/ditchoom/io/loop/LatenessCell {
 	public final fun read-67Y0Q18 (J)Lcom/ditchoom/io/loop/LoopLateness;
 }
 
+public abstract interface annotation class com/ditchoom/io/loop/Link : java/lang/annotation/Annotation {
+}
+
 public abstract interface class com/ditchoom/io/loop/LoopClock {
 	public abstract fun nanos ()J
 }
@@ -176,6 +194,9 @@ public final class com/ditchoom/io/loop/LoopLateness {
 	public final fun getLatest-UwyO8pc ()J
 	public final fun getPassRunningFor-UwyO8pc ()J
 	public final fun getWorst-UwyO8pc ()J
+}
+
+public abstract interface annotation class com/ditchoom/io/loop/LoopOnly : java/lang/annotation/Annotation {
 }
 
 public final class com/ditchoom/io/loop/LoopPort {
@@ -302,6 +323,9 @@ public abstract interface class com/ditchoom/io/loop/Poller {
 	public abstract fun wake ()V
 }
 
+public abstract interface annotation class com/ditchoom/io/loop/Pool : java/lang/annotation/Annotation {
+}
+
 public abstract interface class com/ditchoom/io/loop/PortWork {
 	public abstract fun gone (Lcom/ditchoom/io/loop/InboxItem;Ljava/lang/Object;)V
 	public abstract fun run (Lcom/ditchoom/io/loop/InboxItem;Lcom/ditchoom/io/loop/LoopPort;)V
@@ -317,6 +341,9 @@ public final class com/ditchoom/io/loop/PostLink$End : com/ditchoom/io/loop/Post
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface annotation class com/ditchoom/io/loop/Published : java/lang/annotation/Annotation {
+}
+
 public abstract interface class com/ditchoom/io/loop/Pushed {
 }
 
@@ -325,6 +352,9 @@ public final class com/ditchoom/io/loop/Pushed$Open : com/ditchoom/io/loop/Pushe
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface annotation class com/ditchoom/io/loop/Queue : java/lang/annotation/Annotation {
 }
 
 public final class com/ditchoom/io/loop/Readiness : java/lang/Enum {
@@ -416,6 +446,10 @@ public final class com/ditchoom/io/loop/SetScan {
 public final class com/ditchoom/io/loop/Shut : com/ditchoom/io/loop/InboxLink, com/ditchoom/io/loop/Pushed {
 	public fun <init> (Ljava/lang/Object;)V
 	public final fun getEnd ()Ljava/lang/Object;
+}
+
+public abstract interface annotation class com/ditchoom/io/loop/SingleOwner : java/lang/annotation/Annotation {
+	public abstract fun owner ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/loop/SleepPlan : java/lang/Enum {
@@ -577,5 +611,105 @@ public final class com/ditchoom/io/loop/edge/ReadinessSeat : com/ditchoom/io/loo
 	public final fun close ()V
 	public fun loopStopped (Lcom/ditchoom/io/loop/LoopStopped;)V
 	public fun ready (I)V
+}
+
+public final class com/ditchoom/io/loop/pool/ClaimRelease : java/lang/Enum {
+	public static final field AlreadyReleased Lcom/ditchoom/io/loop/pool/ClaimRelease;
+	public static final field Released Lcom/ditchoom/io/loop/pool/ClaimRelease;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/loop/pool/ClaimRelease;
+	public static fun values ()[Lcom/ditchoom/io/loop/pool/ClaimRelease;
+}
+
+public final class com/ditchoom/io/loop/pool/FixedPool {
+	public fun <init> (ILkotlin/jvm/functions/Function1;)V
+	public final fun available ()I
+	public final fun get (I)Lcom/ditchoom/io/loop/pool/Pooled;
+	public final fun getItems ()Ljava/util/List;
+	public final fun getSize ()I
+	public final fun give (Lcom/ditchoom/io/loop/pool/Pooled;)V
+	public final fun operations ()J
+	public final fun take (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public final fun takeTop ()I
+	public final fun tryTake ()Lcom/ditchoom/io/loop/pool/Taken;
+}
+
+public abstract interface class com/ditchoom/io/loop/pool/Hold {
+}
+
+public final class com/ditchoom/io/loop/pool/Hold$AlreadyFreed : com/ditchoom/io/loop/pool/Hold {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getWhy ()Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/loop/pool/Hold$Held : com/ditchoom/io/loop/pool/Hold {
+	public fun <init> (Lcom/ditchoom/io/loop/pool/MemoryHold$Claim;)V
+	public final fun getClaim ()Lcom/ditchoom/io/loop/pool/MemoryHold$Claim;
+}
+
+public final class com/ditchoom/io/loop/pool/IntStack {
+	public fun <init> ()V
+	public final fun held ()I
+	public final fun popOr (Lkotlin/jvm/functions/Function0;)I
+	public final fun push (I)V
+	public final fun takeNewest ()I
+}
+
+public final class com/ditchoom/io/loop/pool/LongObjectMap {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun clear ()V
+	public final fun containsKey (J)Z
+	public final fun forEachValue (Lkotlin/jvm/functions/Function1;)V
+	public final fun getOrDefault (JLjava/lang/Object;)Ljava/lang/Object;
+	public final fun getSize ()I
+	public final fun remove (J)Z
+	public final fun set (JLjava/lang/Object;)V
+}
+
+public final class com/ditchoom/io/loop/pool/LongQueue {
+	public fun <init> ()V
+	public final fun addLast (J)V
+	public final fun drain (Lkotlin/jvm/functions/Function1;)V
+	public final fun getSize ()I
+	public final fun isNotEmpty ()Z
+	public final fun takeOldest ()J
+}
+
+public final class com/ditchoom/io/loop/pool/LongSet {
+	public fun <init> ()V
+	public final fun add (J)V
+	public final fun clear ()V
+	public final fun contains (J)Z
+	public final fun isNotEmpty ()Z
+	public final fun remove (J)Z
+}
+
+public final class com/ditchoom/io/loop/pool/MemoryHold {
+	public fun <init> (Ljava/lang/Runnable;)V
+	public final fun acquire ()Lcom/ditchoom/io/loop/pool/Hold;
+	public final fun getFounding ()Lcom/ditchoom/io/loop/pool/MemoryHold$Founding;
+}
+
+public final class com/ditchoom/io/loop/pool/MemoryHold$Claim {
+	public final fun release ()Lcom/ditchoom/io/loop/pool/ClaimRelease;
+}
+
+public final class com/ditchoom/io/loop/pool/MemoryHold$Founding {
+	public final fun release (Ljava/lang/Object;)Lcom/ditchoom/io/loop/pool/ClaimRelease;
+}
+
+public abstract class com/ditchoom/io/loop/pool/Pooled : com/ditchoom/io/loop/pool/Taken {
+	public fun <init> (I)V
+	public final fun getIndex ()I
+}
+
+public abstract interface class com/ditchoom/io/loop/pool/Taken {
+}
+
+public final class com/ditchoom/io/loop/pool/Taken$Empty : com/ditchoom/io/loop/pool/Taken {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/pool/Taken$Empty;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 

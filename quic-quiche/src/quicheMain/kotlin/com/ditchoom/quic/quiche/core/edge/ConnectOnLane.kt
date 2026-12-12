@@ -45,6 +45,7 @@ import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.encodeToNative
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 

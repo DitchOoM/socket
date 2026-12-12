@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.LoopOnly
+import com.ditchoom.io.loop.pool.Pooled
+import com.ditchoom.io.loop.pool.Taken
 import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
-import com.ditchoom.quic.quiche.core.pool.Pooled
-import com.ditchoom.quic.quiche.core.pool.Taken
 
 /** Which of a socket's descriptors a receive reads: the carrying one, the second one beside it, or a listener's [Sibling]. */
 internal sealed interface ReceiveOn {

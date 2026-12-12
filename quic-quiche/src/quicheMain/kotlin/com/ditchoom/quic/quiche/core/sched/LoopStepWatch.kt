@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
-import com.ditchoom.quic.quiche.core.observe.Published
+import com.ditchoom.io.loop.Published
 import com.ditchoom.trace.BlockedLoop
 import com.ditchoom.trace.Evidence
 import com.ditchoom.trace.FlightEvidence

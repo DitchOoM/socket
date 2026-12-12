@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Confined
+import com.ditchoom.io.loop.pool.LongQueue
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.quiche.core.observe.Confined
-import com.ditchoom.quic.quiche.core.pool.LongQueue
 import com.ditchoom.quic.quiche.core.stream.InHand
 import com.ditchoom.quic.quiche.core.stream.Waiter
 

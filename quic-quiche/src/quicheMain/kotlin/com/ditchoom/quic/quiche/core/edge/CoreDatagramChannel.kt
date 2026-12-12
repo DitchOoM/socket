@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramRoomWait
 import com.ditchoom.quic.DatagramSend
@@ -41,7 +42,6 @@ import com.ditchoom.quic.quiche.core.conn.maxBytes
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.endOf
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.quic.quiche.core.udp.Thrown

@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.testing
 
 import com.ditchoom.io.loop.SelectorPoller
 import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -12,7 +13,6 @@ import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Route
 import com.ditchoom.quic.quiche.core.loop.startLoopThread
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
-import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
 import com.ditchoom.quic.quiche.core.sched.CallerLanes

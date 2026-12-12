@@ -43,6 +43,10 @@ allprojects {
             val artifact = publishedArtifactName()
             val recordedFile = layout.projectDirectory.file("runtime-graph.txt").asFile
             val update = providers.gradleProperty("updateRuntimeGraph").isPresent
+            // The transport, TCP, UDP and the I/O layers never depend on the network monitor: what joins the two is
+            // :transport-network, which they do not depend on either. A new edge from one of them to either is a red build.
+            val monitorFree = path in setOf(":", ":tcp", ":udp", ":io", ":io-loop")
+            val monitorEdges = if (monitorFree) actual.filter { it.endsWith(" network-monitor") || it.endsWith(" transport-network") } else emptyList()
             val verify =
                 tasks.register("verifyRuntimeGraph") {
                     group = "verification"
@@ -50,8 +54,15 @@ allprojects {
                     inputs.property("actual", actual)
                     inputs.property("built", builtConfigurations.sorted())
                     inputs.property("update", update)
+                    inputs.property("monitorEdges", monitorEdges)
                     outputs.upToDateWhen { false }
                     doLast {
+                        if (monitorEdges.isNotEmpty()) {
+                            throw GradleException(
+                                "verifyRuntimeGraph: $artifact must not depend on the network monitor or :transport-network " +
+                                    "(only modules above them may):\n" + monitorEdges.joinToString("") { "  $it\n" },
+                            )
+                        }
                         val recorded =
                             if (recordedFile.exists()) recordedFile.readLines().filter { it.isNotBlank() } else emptyList()
                         if (update) {

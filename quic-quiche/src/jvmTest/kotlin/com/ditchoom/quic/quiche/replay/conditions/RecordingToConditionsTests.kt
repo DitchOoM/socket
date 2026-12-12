@@ -6,6 +6,8 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.network.netEvent
+import com.ditchoom.transport.network.toTraced
 import com.ditchoom.transport.trace.TraceDirection
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TracePath
@@ -32,7 +34,7 @@ class RecordingToConditionsTests {
         at: Duration,
         state: NetworkState,
         vararg addresses: String,
-    ) = TraceEvent.OsNet(at, OsNetworkFacts(state, CellularStatus.NotReported, listOf(OsLink("wlan0", addresses.toList()))))
+    ) = TraceEvent.OsNet(at, OsNetworkFacts(state.toTraced(), CellularStatus.NotReported, listOf(OsLink("wlan0", addresses.toList()))))
 
     private fun sent(
         at: Duration,
@@ -49,7 +51,7 @@ class RecordingToConditionsTests {
     fun aRecordingWithAnOverwrittenPayloadIsRefusedAsThatCondition() =
         recordedBlocking {
             val gone = TraceEvent.DgramOverwritten(300.milliseconds, TraceDirection.In, 40.bytes, path)
-            val events = listOf(TraceEvent.Net(0.milliseconds, up(wifi)), sent(0.milliseconds, 0), sent(250.milliseconds, 1), gone)
+            val events = listOf(netEvent(0.milliseconds, up(wifi)), sent(0.milliseconds, 0), sent(250.milliseconds, 1), gone)
             val refused = assertIs<Converted.Refused>(RecordingToConditions.convert("overwritten", "test", events))
             assertEquals(gone, assertIs<Refusal.PayloadOverwritten>(refused.why).record)
         }
@@ -61,16 +63,16 @@ class RecordingToConditionsTests {
     @Test
     fun aFlapIsAnOutageUntilTheNetworkIsBackAndTheRouteStaysBound() {
         val events = ArrayList<TraceEvent>()
-        events += TraceEvent.Net(0.milliseconds, up(wifi))
+        events += netEvent(0.milliseconds, up(wifi))
         events += osNet(1.milliseconds, up(wifi), "fe80::1", "192.0.2.10")
         for (n in 0 until 120) {
             val at = (n * 250).milliseconds
             events += sent(at, n)
             if (at < 10.seconds) events += received(at + 40.milliseconds, n)
         }
-        events += TraceEvent.Net(10.seconds, NetworkState.Offline)
+        events += netEvent(10.seconds, NetworkState.Offline)
         events += osNet(10.3.seconds, NetworkState.Offline)
-        events += TraceEvent.Net(15.seconds, up(wifiAgain))
+        events += netEvent(15.seconds, up(wifiAgain))
         events += osNet(15.4.seconds, up(wifiAgain), "fe80::1", "192.0.2.10")
 
         val converted = RecordingToConditions.convert("flap", "test", events, window = Window.Between(0.seconds, 30.seconds))
@@ -101,7 +103,7 @@ class RecordingToConditionsTests {
     fun bothRecordingsGiveTheLossOfEachDirection() {
         val ours = ArrayList<TraceEvent>()
         val peer = ArrayList<TraceEvent>()
-        ours += TraceEvent.Net(0.milliseconds, up(wifi))
+        ours += netEvent(0.milliseconds, up(wifi))
         for (n in 0 until 100) {
             val at = (n * 100).milliseconds
             ours += sent(at, n)

@@ -17,6 +17,8 @@ import com.ditchoom.network.ObservationSequence
 import com.ditchoom.network.ReachResolution
 import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.network.networkMonitorScript
+import com.ditchoom.transport.network.netCapabilityEvent
+import com.ditchoom.transport.network.netEvent
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -105,10 +107,10 @@ class NetworkMonitorRecorderTests {
             record(flapScript, sink)
             assertEquals(
                 listOf<TraceEvent>(
-                    TraceEvent.NetCapability(Duration.ZERO, fullLadder),
-                    TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
-                    TraceEvent.Net(1.seconds, confirmed(cellular)),
-                    TraceEvent.Net(1500.milliseconds, NetworkState.Offline),
+                    netCapabilityEvent(Duration.ZERO, fullLadder),
+                    netEvent(Duration.ZERO, confirmed(wifi)),
+                    netEvent(1.seconds, confirmed(cellular)),
+                    netEvent(1500.milliseconds, NetworkState.Offline),
                 ),
                 sink.events.toList(),
             )
@@ -189,11 +191,11 @@ class NetworkMonitorRecorderTests {
 
             assertEquals(
                 listOf<TraceEvent>(
-                    TraceEvent.NetCapability(Duration.ZERO, fullLadder),
-                    TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
-                    TraceEvent.Net(100.milliseconds, confirmed(wifi)),
-                    TraceEvent.Net(200.milliseconds, confirmed(wifi)),
-                    TraceEvent.Net(300.milliseconds, confirmed(wifi)),
+                    netCapabilityEvent(Duration.ZERO, fullLadder),
+                    netEvent(Duration.ZERO, confirmed(wifi)),
+                    netEvent(100.milliseconds, confirmed(wifi)),
+                    netEvent(200.milliseconds, confirmed(wifi)),
+                    netEvent(300.milliseconds, confirmed(wifi)),
                 ),
                 sink.events.toList(),
                 "every observation is recorded, including the three that folded to no visible change",
@@ -257,12 +259,12 @@ class NetworkMonitorRecorderTests {
 
             assertEquals(
                 listOf<TraceEvent>(
-                    TraceEvent.NetCapability(Duration.ZERO, fullLadder),
-                    TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
-                    TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
+                    netCapabilityEvent(Duration.ZERO, fullLadder),
+                    netEvent(Duration.ZERO, confirmed(wifi)),
+                    netEvent(Duration.ZERO, confirmed(wifi)),
                     TraceEvent.NetGap(Duration.ZERO, dropped = 36),
-                    TraceEvent.Net(Duration.ZERO, confirmed(cellular)),
-                    TraceEvent.Net(Duration.ZERO, NetworkState.Offline),
+                    netEvent(Duration.ZERO, confirmed(cellular)),
+                    netEvent(Duration.ZERO, NetworkState.Offline),
                 ),
                 sink.events.toList(),
             )
@@ -292,10 +294,10 @@ class NetworkMonitorRecorderTests {
 
             assertEquals(
                 listOf<TraceEvent>(
-                    TraceEvent.NetCapability(Duration.ZERO, fullLadder),
-                    TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
-                    TraceEvent.Net(Duration.ZERO, confirmed(cellular)),
-                    TraceEvent.Net(Duration.ZERO, NetworkState.Offline),
+                    netCapabilityEvent(Duration.ZERO, fullLadder),
+                    netEvent(Duration.ZERO, confirmed(wifi)),
+                    netEvent(Duration.ZERO, confirmed(cellular)),
+                    netEvent(Duration.ZERO, NetworkState.Offline),
                 ),
                 sink.events.toList(),
                 "a monitor with no sequence has nothing to compute a gap from",
@@ -332,12 +334,12 @@ class NetworkMonitorRecorderTests {
 
             assertEquals(
                 listOf<TraceEvent>(
-                    TraceEvent.NetCapability(Duration.ZERO, fullLadder),
-                    TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
-                    TraceEvent.Net(100.milliseconds, confirmed(wifi)),
+                    netCapabilityEvent(Duration.ZERO, fullLadder),
+                    netEvent(Duration.ZERO, confirmed(wifi)),
+                    netEvent(100.milliseconds, confirmed(wifi)),
                     TraceEvent.NetGap(200.milliseconds, dropped = 36),
-                    TraceEvent.Net(200.milliseconds, confirmed(cellular)),
-                    TraceEvent.Net(300.milliseconds, NetworkState.Offline),
+                    netEvent(200.milliseconds, confirmed(cellular)),
+                    netEvent(300.milliseconds, NetworkState.Offline),
                 ),
                 first.events.toList(),
                 "the ride's own losses are in its trace",
@@ -368,13 +370,13 @@ class NetworkMonitorRecorderTests {
     fun aGapFoldsIntoTheFollowingTransitionAcrossInterleavedEvents() {
         val mixed =
             listOf(
-                TraceEvent.NetCapability(Duration.ZERO, fullLadder),
-                TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
+                netCapabilityEvent(Duration.ZERO, fullLadder),
+                netEvent(Duration.ZERO, confirmed(wifi)),
                 TraceEvent.DgramOut(5_000.nanoseconds, len = 3.bytes, path = null, payloadHex = "abcdef"),
                 TraceEvent.NetGap(1.seconds, dropped = 12),
                 TraceEvent.State(6_000.nanoseconds, name = "Established", detail = null),
-                TraceEvent.Net(1.seconds, confirmed(cellular)),
-                TraceEvent.Net(2.seconds, NetworkState.Offline),
+                netEvent(1.seconds, confirmed(cellular)),
+                netEvent(2.seconds, NetworkState.Offline),
             )
         val script = networkMonitorScriptFromTrace(mixed)
         assertEquals(confirmed(wifi), script.initialState)
@@ -399,8 +401,8 @@ class NetworkMonitorRecorderTests {
         val leading =
             listOf(
                 TraceEvent.NetGap(Duration.ZERO, dropped = 4),
-                TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
-                TraceEvent.Net(1.seconds, confirmed(cellular)),
+                netEvent(Duration.ZERO, confirmed(wifi)),
+                netEvent(1.seconds, confirmed(cellular)),
             )
         assertEquals(
             listOf(NetworkMonitorScript.Transition(1.seconds, confirmed(cellular))),
@@ -410,8 +412,8 @@ class NetworkMonitorRecorderTests {
 
         val truncated =
             listOf(
-                TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
-                TraceEvent.Net(1.seconds, confirmed(cellular)),
+                netEvent(Duration.ZERO, confirmed(wifi)),
+                netEvent(1.seconds, confirmed(cellular)),
                 TraceEvent.NetGap(2.seconds, dropped = 7),
             )
         assertEquals(
@@ -426,10 +428,10 @@ class NetworkMonitorRecorderTests {
     fun aTraceWithNoGapLinesParsesAsItAlwaysDid() {
         val old =
             listOf(
-                TraceEvent.NetCapability(Duration.ZERO, fullLadder),
-                TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
-                TraceEvent.Net(1.seconds, confirmed(cellular)),
-                TraceEvent.Net(2.seconds, NetworkState.Offline),
+                netCapabilityEvent(Duration.ZERO, fullLadder),
+                netEvent(Duration.ZERO, confirmed(wifi)),
+                netEvent(1.seconds, confirmed(cellular)),
+                netEvent(2.seconds, NetworkState.Offline),
             )
         assertEquals(
             listOf(
@@ -456,11 +458,11 @@ class NetworkMonitorRecorderTests {
         // A mixed trace (e.g. a QUIC recording) projects to just its network observations.
         val mixed =
             listOf(
-                TraceEvent.NetCapability(Duration.ZERO, fullLadder),
+                netCapabilityEvent(Duration.ZERO, fullLadder),
                 TraceEvent.DgramOut(5_000.nanoseconds, len = 3.bytes, path = null, payloadHex = "abcdef"),
-                TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
+                netEvent(Duration.ZERO, confirmed(wifi)),
                 TraceEvent.State(6_000.nanoseconds, name = "Established", detail = null),
-                TraceEvent.Net(2.seconds, confirmed(cellular)),
+                netEvent(2.seconds, confirmed(cellular)),
             )
         val script = networkMonitorScriptFromTrace(mixed)
         assertEquals(confirmed(wifi), script.initialState)
@@ -479,8 +481,8 @@ class NetworkMonitorRecorderTests {
     fun aTraceWithoutCapabilityDerivesTheWeakestOneThatFits() {
         val observed =
             listOf(
-                TraceEvent.Net(Duration.ZERO, confirmed(wifi)),
-                TraceEvent.Net(1.seconds, NetworkState.Routable(wifi, InternetAccess.Observed.Blocked(BlockReason.Suspended))),
+                netEvent(Duration.ZERO, confirmed(wifi)),
+                netEvent(1.seconds, NetworkState.Routable(wifi, InternetAccess.Observed.Blocked(BlockReason.Suspended))),
             )
         // A verdict was recorded, so only a full-ladder monitor explains it.
         assertEquals(
@@ -491,16 +493,16 @@ class NetworkMonitorRecorderTests {
         // LinkLocal needs route visibility but no verdict — RouteOnly is the weakest that fits.
         val routes =
             listOf(
-                TraceEvent.Net(Duration.ZERO, NetworkState.LinkLocal(wifi)),
-                TraceEvent.Net(1.seconds, NetworkState.Routable(wifi, InternetAccess.Unobserved)),
+                netEvent(Duration.ZERO, NetworkState.LinkLocal(wifi)),
+                netEvent(1.seconds, NetworkState.Routable(wifi, InternetAccess.Unobserved)),
             )
         assertEquals(ReachResolution.RouteOnly, networkMonitorScriptFromTrace(routes).capability.resolution)
 
         // Offline + Routable(Unobserved) only — a browser/Node timeline.
         val linkOnly =
             listOf(
-                TraceEvent.Net(Duration.ZERO, NetworkState.Offline),
-                TraceEvent.Net(1.seconds, NetworkState.Routable(NetworkId.Unidentified, InternetAccess.Unobserved)),
+                netEvent(Duration.ZERO, NetworkState.Offline),
+                netEvent(1.seconds, NetworkState.Routable(NetworkId.Unidentified, InternetAccess.Unobserved)),
             )
         assertEquals(ReachResolution.LinkOnly, networkMonitorScriptFromTrace(linkOnly).capability.resolution)
     }

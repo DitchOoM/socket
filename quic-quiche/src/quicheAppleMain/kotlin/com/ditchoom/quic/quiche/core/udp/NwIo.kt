@@ -2,13 +2,13 @@
 
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.quiche.NetworkErrorDomain
 import com.ditchoom.quic.quiche.NetworkRefusal
 import com.ditchoom.quic.quiche.NwConnection
 import com.ditchoom.quic.quiche.NwCreated
 import com.ditchoom.quic.quiche.NwInterface
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.observe.Queue
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

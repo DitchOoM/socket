@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.MigrateOutcome
-import com.ditchoom.quic.quiche.core.observe.Confined
 
 /** What the loop losing a second socket did to a client's move. */
 internal enum class SecondLoss {

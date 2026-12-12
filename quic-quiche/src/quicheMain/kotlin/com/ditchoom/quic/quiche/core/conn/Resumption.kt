@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Confined
+import com.ditchoom.io.loop.pool.FixedPool
+import com.ditchoom.io.loop.pool.Pooled
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.ServerEarlyData
@@ -8,9 +11,6 @@ import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.SessionOffer
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.observe.Confined
-import com.ditchoom.quic.quiche.core.pool.FixedPool
-import com.ditchoom.quic.quiche.core.pool.Pooled
 import com.ditchoom.quic.quiche.core.stream.ReplayStart
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
