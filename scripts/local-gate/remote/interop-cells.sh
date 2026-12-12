@@ -20,7 +20,21 @@ fi
 # ngtcp2's server: it answers the first 1015 of the 1999 requests and every later one with its 404 page (137 bytes), the request
 # arriving intact, which the runner reports as "File size doesn't match. Original: 32 bytes, downloaded: 137 bytes". The cells run with
 # a high limit, as CI's hosts evidently do.
-sed -i -E "s/^(    container_name: (sim|server|client))\$/\\1\\n    ulimits:\\n      nofile:\\n        soft: 1048576\\n        hard: 1048576/" docker-compose.yml
+grep -q '^      memlock: 67108864$' docker-compose.yml || { echo "the runner's compose file has no ulimits to extend: the open-file limit cannot be raised"; exit 1; }
+sed -i -E 's/^      memlock: 67108864$/&\n      nofile:\n        soft: 1048576\n        hard: 1048576/' docker-compose.yml
+# The rig check: the open-file limit a cell's container really gets, read from a throwaway container started with the limit the compose
+# file now carries. `multiplexing` serves and downloads 1999 files at once-ish (ngtcp2's server holds one fd per served file), plus about
+# ten fds of its own: below NEED a cell fails for the rig's sake, so the lane stops here as a rig fault, never as a peer's or our bug.
+NEED=4096
+want=$(sed -n 's/^        soft: \([0-9]*\)$/\1/p' docker-compose.yml | head -1)
+seen=$(docker run --rm --ulimit "nofile=${want:-0}:${want:-0}" --entrypoint sh "$IMAGE" -c 'ulimit -n' 2>/dev/null || echo 0)
+echo "rig: cell containers get $seen open files (compose asks for ${want:-none}; multiplexing needs at least $NEED)"
+echo "cell containers open files: $seen" > "$RESULTS/rig.txt"
+if ! [ "$seen" -ge "$NEED" ] 2>/dev/null; then
+  echo "RIG FAULT: cell containers allow $seen open files; multiplexing needs at least $NEED (1999 files held open by the server, plus its own descriptors). This is the docker host's limit, not a peer or our endpoint."
+  echo "RIG FAULT: cell containers allow $seen open files, multiplexing needs at least $NEED" > "$RESULTS/rig-fault.txt"
+  exit 5
+fi
 FILE=implementations_quic.json
 [ -f "$FILE" ] || FILE=implementations.json
 jq --arg img "$IMAGE" '. + {"ditchoom": {"image": $img, "url": "https://github.com/DitchOoM/socket", "role": "both"}}' "$FILE" > /tmp/impl.json && mv /tmp/impl.json "$FILE"

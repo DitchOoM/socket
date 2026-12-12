@@ -82,6 +82,12 @@ env_remote="GATE_INTEROP_CPUS=${GATE_INTEROP_CPUS:-} GATE_INTEROP_CLEAN_IMAGES=$
 rc=${PIPESTATUS[0]}
 gate_log "remote exit $rc"
 "${SSH[@]}" "cd $remote_out 2>/dev/null && tar -cf - ." | tar -xf - -C "$GATE_LANE_DIR/results" 2>/dev/null
+[ ! -s "$GATE_LANE_DIR/results/rig.txt" ] || gate_log "rig: $(cat "$GATE_LANE_DIR/results/rig.txt")"
+if [ -s "$GATE_LANE_DIR/results/rig-fault.txt" ]; then
+  "${SSH[@]}" "rm -rf $remote_out ~/ditchoom-gate/in/interop-src-$sha12.tgz" >/dev/null 2>&1
+  gate_verdict error "RIG FAULT, no cell ran: $(cat "$GATE_LANE_DIR/results/rig-fault.txt")"
+  exit 1
+fi
 "${SSH[@]}" "rm -rf $remote_out ~/ditchoom-gate/in/interop-src-$sha12.tgz" >/dev/null 2>&1
 
 # Judge. A partial run is judged on the cells it ran: a copy of the expectations with only those peers and tests.
