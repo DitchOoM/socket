@@ -1139,3 +1139,24 @@ Against the JVM ours / ours row above (137.3 us echo p50, 400 handshakes/s seque
 Every new median is inside the old range except two in the first run: `tcpGathered1024` p50 (171.5 against a range of 153.8-171.3) and p99 (414.1 against 295.1-407.6) fell just outside it, in two rounds where the host was loaded (the tool flags both). TCP does not touch the moved code, so it was re-run alone for 10 rounds: p50 177.1 (155.7-190.6) against 177.6 (157.8-190.8), p99 340.1 against 332.1, both inside. Allocation per op is unchanged on every benchmark. Not measured: handshakes per second (knbench has no handshake benchmark; S0's baseline is meant to add one).
 
 **Tests:** `:quic-quiche:jvmTest` 2065 (was 2072: the 7 `MemoryHoldTests` and `PrimitiveCollectionsTests` cases now run in `:io-loop`), `jvmSimTest` 54, `coreAllocationTest` 62, 0 failed. `lincheckTest` has 2 reds (`DatagramQueueLincheckTest`, `DatagramSharedValueLincheckTest`, "execution has hung") that fail the same way on the base commit.
+
+
+## 2026-12-12: one UDP engine S2, the datagram vocabulary and the transport/monitor inversion (base `543197e05`)
+
+**Question:** does adding `PeerKey`, `DatagramRefusal`, `DatagramLink`, `NetworkBinding`, `UdpBatching` and `SocketAddressEncoding` (moved to `:udp`), and taking `network-monitor` off the transport's dependencies (trace values root owns, converters in the new `:transport-network`), change what QUIC, UDP or TCP cost? Nothing in a send or receive path calls the new types; the one moved piece, `encodeToNative`, is the same code.
+
+**Method:** `knbench` release executables of the base and the head (`scripts/native-bench/build.sh`, `ab.sh --host alien --cpuset 4-11`), Kotlin/Native linuxX64, 6 interleaved rounds (order flips each round), 5 iterations of 1 s after 3 s warm-up, one process per benchmark per side per round; the box ran no other A/B. The handshake benchmark of `a6/udp-baseline-bench` needs a second host serving and was not run: no handshake code is touched, and long-lived round trips and stream-per-request stand in.
+
+| benchmark | metric | old median (range) | new median (range) |
+|---|---|---|---|
+| quicBulk | MiB/s | 226.2 (120.6-235.6) | 223.3 (198.3-228.0) |
+| quicLongLived64 | p50 us | 201.0 (188.7-332.3) | 217.8 (187.2-338.1) |
+| quicLongLived1024 | p50 us | 234.8 (187.8-322.5) | 225.9 (192.1-333.4) |
+| quicStreamPerRequest64 | p50 us | 298.5 (281.6-338.0) | 297.2 (289.2-402.9) |
+| quicLongLived64 / 1024 / StreamPerRequest64 | objects/op | 29.94 / 31.41 / 200.8 | 29.97 / 31.37 / 201.0 |
+| udpEcho64 | p50 us | 169.4 (131.8-290.0) | 167.7 (141.6-194.4) |
+| udpEcho64 | objects/op | 102.4 | 102.4 |
+| tcpRoundTrip64 | p50 us | 174.9 (158.7-226.4) | 194.2 (157.0-237.5) |
+| tcpGathered65536 | p50 us | 284.3 (267.7-324.8) | 288.3 (270.5-309.4) |
+
+Every new median is inside the old range, and every objects/op is within 1% except `quicBulk` and `tcpBurst16` (counts of thousands per op that vary by 20% within one side). **Result:** neutral, as expected; kept.
