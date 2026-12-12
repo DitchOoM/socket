@@ -25,7 +25,7 @@ import com.ditchoom.io.InternalIoApi
         BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = SMALLEST.bytes, factory = BufferFactory.Default)
 
     /** A write-ready buffer of at least [size] bytes; back with [giveBack], once. */
-    fun take(size: Int): PlatformBuffer = pool.acquireRaw(poolFriendlySize(size).bytes)
+    fun take(size: Int): PlatformBuffer = pool.acquireRaw(size.bytes)
 
     fun giveBack(buffer: PlatformBuffer) = pool.releaseRaw(buffer)
 
