@@ -91,9 +91,56 @@ internal class TlsRecords(
         }
     }
 
-    /** A handshake message the engine has to send (it asked to wrap): sealed from no plaintext. */
+    /**
+     * What the engine has to send (it asked to wrap), sealed from no plaintext: every record of the flight it has ready,
+     * together in one buffer and one write (a server's ServerHello through Finished was one write a record, each a trip
+     * through the socket's loop and a packet).
+     */
     suspend fun sendHandshake(timeout: Duration) {
-        writeOrder.withLock { sendRecord(emptyPlainText(), timeout) }
+        writeOrder.withLock {
+            // Its own and freed here, not lent: a server answering a thousand handshakes at once would each hold a pooled
+            // chunk (64 KiB) for the length of its flight, past what the pool keeps.
+            val flight = allocateBuffer(engine.session.packetBufferSize * FLIGHT_RECORDS)
+            try {
+                val empty = emptyPlainText()
+                val packet = engine.session.packetBufferSize
+                do {
+                    val produced = seal(empty, flight).bytesProduced()
+                } while (produced > 0 &&
+                    engine.handshakeStatus == SSLEngineResult.HandshakeStatus.NEED_WRAP &&
+                    flight.byteBuffer.remaining() >= packet
+                )
+                flight.resetForRead()
+                while (flight.hasRemaining()) rawWrite(flight, timeout)
+            } finally {
+                flight.freeIfNeeded()
+            }
+        }
+    }
+
+    /** One engine wrap of [plainText] into [encrypted] (write mode), failures typed and statuses checked. */
+    private fun seal(
+        plainText: BaseJvmBuffer,
+        encrypted: BaseJvmBuffer,
+    ): SSLEngineResult {
+        val result =
+            try {
+                engine.wrap(plainText.byteBuffer, encrypted.byteBuffer)
+            } catch (e: javax.net.ssl.SSLHandshakeException) {
+                throw SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
+            } catch (e: javax.net.ssl.SSLException) {
+                throw SSLProtocolException(e.message ?: "TLS wrap error", e)
+            }
+        when (checkNotNull(result.status)) {
+            SSLEngineResult.Status.BUFFER_UNDERFLOW ->
+                throw IllegalStateException("SSL Engine Buffer Underflow - wrap")
+            SSLEngineResult.Status.BUFFER_OVERFLOW ->
+                throw IllegalStateException("SSL Engine Buffer Overflow - wrap")
+            SSLEngineResult.Status.CLOSED,
+            SSLEngineResult.Status.OK,
+            -> Unit
+        }
+        return result
     }
 
     /** Ends our direction: seals close_notify after every record already sealed, and sends it. [unwrap] goes on until the peer's. */
@@ -115,25 +162,14 @@ internal class TlsRecords(
         plainText: BaseJvmBuffer,
         timeout: Duration,
     ): SentRecord {
-        val encrypted = allocateBuffer(engine.session.packetBufferSize)
+        // Borrowed from the pool the reads use, not allocated: a fresh zero-filled 16 KiB native segment per record was a
+        // tenth of an echo's CPU on each end, and no connection holds one between writes.
+        // A raw buffer is its own storage (unwrapFully() is itself), so the one local goes back: a second would ride in this
+        // frame across every send.
+        val encrypted = plaintexts.takeRaw(engine.session.packetBufferSize.bytes) as BaseJvmBuffer
+        encrypted.resetForWrite()
         try {
-            val result =
-                try {
-                    engine.wrap(plainText.byteBuffer, encrypted.byteBuffer)
-                } catch (e: javax.net.ssl.SSLHandshakeException) {
-                    throw SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
-                } catch (e: javax.net.ssl.SSLException) {
-                    throw SSLProtocolException(e.message ?: "TLS wrap error", e)
-                }
-            when (checkNotNull(result.status)) {
-                SSLEngineResult.Status.BUFFER_UNDERFLOW ->
-                    throw IllegalStateException("SSL Engine Buffer Underflow - wrap")
-                SSLEngineResult.Status.BUFFER_OVERFLOW ->
-                    throw IllegalStateException("SSL Engine Buffer Overflow - wrap")
-                SSLEngineResult.Status.CLOSED,
-                SSLEngineResult.Status.OK,
-                -> Unit
-            }
+            val result = seal(plainText, encrypted)
             encrypted.resetForRead()
             while (encrypted.hasRemaining()) {
                 rawWrite(encrypted, timeout)
@@ -143,7 +179,7 @@ internal class TlsRecords(
                 ciphertextSent = BytesWritten(result.bytesProduced()),
             )
         } finally {
-            encrypted.freeIfNeeded()
+            plaintexts.giveBackRaw(encrypted)
         }
     }
 
@@ -323,3 +359,6 @@ internal class TlsRecords(
 }
 
 internal fun emptyPlainText(): BaseJvmBuffer = EMPTY_BUFFER.unwrapFully() as BaseJvmBuffer
+
+/** The handshake flight [TlsRecords.sendHandshake] gathers is at most this many records long before it is written. */
+private const val FLIGHT_RECORDS = 2

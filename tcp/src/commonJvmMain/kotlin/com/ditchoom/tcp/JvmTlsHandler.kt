@@ -5,6 +5,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.tcp.internal.seat.Whose
@@ -309,50 +310,51 @@ internal class JvmTlsHandler(
     suspend fun sendCloseNotify(timeout: Duration) = records.sendCloseNotify(timeout)
 
     private suspend fun doHandshake(timeout: Duration) {
-        var cachedBuffer: BaseJvmBuffer? = null
-        val emptyBuffer = emptyPlainText()
-        while (engine.handshakeStatus != SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING) {
-            when (engine.handshakeStatus) {
-                SSLEngineResult.HandshakeStatus.NEED_WRAP -> records.sendHandshake(timeout)
-                SSLEngineResult.HandshakeStatus.NEED_TASK ->
-                    withContext(Dispatchers.IO) { engine.delegatedTask.run() }
-                else -> { // UNWRAP + UNWRAP AGAIN
-                    val dataRead =
-                        if (cachedBuffer != null) {
-                            cachedBuffer
-                        } else {
-                            // Ciphertext: sized to hold a whole record, as the read path's buffers are.
-                            val encrypted = allocateBuffer(engine.session.packetBufferSize)
-                            rawRead(encrypted, timeout)
-                            encrypted.resetForRead()
-                            encrypted
+        // One buffer holds every ciphertext read of the handshake (a record at a time, what a read brings past it kept
+        // for the next), freed when it ends: a fresh one a read was a native segment zero-filled and left to the GC. Its
+        // own, not lent: a server answering a thousand handshakes at once would hold a pooled chunk (64 KiB) each.
+        val inbound = allocateBuffer(engine.session.packetBufferSize)
+        inbound.resetForRead()
+        inbound.byteBuffer.limit(0)
+        try {
+            val emptyBuffer = emptyPlainText()
+            while (engine.handshakeStatus != SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING) {
+                when (engine.handshakeStatus) {
+                    SSLEngineResult.HandshakeStatus.NEED_WRAP -> records.sendHandshake(timeout)
+                    SSLEngineResult.HandshakeStatus.NEED_TASK ->
+                        // Every task the engine has ready, in one hop to Dispatchers.IO rather than one hop each.
+                        withContext(Dispatchers.IO) {
+                            while (true) (engine.delegatedTask ?: break).run()
                         }
-                    val result = engine.unwrap(dataRead.byteBuffer, emptyBuffer.byteBuffer)
-                    cachedBuffer =
-                        if (dataRead.byteBuffer.hasRemaining()) {
-                            dataRead
-                        } else {
-                            null
+                    else -> { // UNWRAP + UNWRAP AGAIN
+                        if (!inbound.hasRemaining()) {
+                            inbound.resetForWrite()
+                            rawRead(inbound, timeout)
+                            inbound.resetForRead()
                         }
-                    when (checkNotNull(result.status)) {
-                        SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
-                            cachedBuffer ?: continue
-                            cachedBuffer.compact()
-                            rawRead(cachedBuffer, timeout)
-                            cachedBuffer.resetForRead()
+                        val result = engine.unwrap(inbound.byteBuffer, emptyBuffer.byteBuffer)
+                        when (checkNotNull(result.status)) {
+                            SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
+                                // Part of a record: the rest of it after what is kept.
+                                inbound.compact()
+                                rawRead(inbound, timeout)
+                                inbound.resetForRead()
+                            }
+                            SSLEngineResult.Status.BUFFER_OVERFLOW ->
+                                throw IllegalStateException("Unwrap Buffer Overflow")
+                            SSLEngineResult.Status.CLOSED ->
+                                throw IllegalStateException("SSLEngineResult Status Closed")
+                            SSLEngineResult.Status.OK -> Unit
                         }
-                        SSLEngineResult.Status.BUFFER_OVERFLOW ->
-                            throw IllegalStateException("Unwrap Buffer Overflow")
-                        SSLEngineResult.Status.CLOSED ->
-                            throw IllegalStateException("SSLEngineResult Status Closed")
-                        SSLEngineResult.Status.OK -> continue
                     }
                 }
             }
+            // Records the server wrote right after its Finished (a TLS 1.3 NewSessionTicket, or data) can share the
+            // handshake's last read; they are the next records to open, so the read path starts with them.
+            if (inbound.hasRemaining()) records.readAhead(inbound)
+        } finally {
+            inbound.freeIfNeeded()
         }
-        // Records the server wrote right after its Finished (a TLS 1.3 NewSessionTicket, or data) can share the
-        // handshake's last read; they are the next records to open, so the read path starts with them.
-        cachedBuffer?.let { records.readAhead(it) }
     }
 
     private fun allocateBuffer(size: Int): BaseJvmBuffer = bufferFactory.allocate(size.bytes).unwrapFully() as BaseJvmBuffer
