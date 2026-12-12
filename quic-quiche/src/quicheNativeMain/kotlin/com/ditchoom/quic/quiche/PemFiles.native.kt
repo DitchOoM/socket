@@ -14,6 +14,7 @@ import com.ditchoom.quic.trust.PeerCertificateFailure
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.set
 import kotlinx.cinterop.toCPointer
@@ -88,9 +89,8 @@ private fun SetupLaneProof.createOwnerOnlyTempFile(prefix: String): MadeFile =
     memScoped {
         val dir = getenv("TMPDIR")?.toKString()?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: "/tmp"
         val template = "$dir/$prefix-XXXXXX"
-        val path = allocArray<ByteVar>(template.length + 1)
-        for (i in template.indices) path[i] = template[i].code.toByte()
-        path[template.length] = 0
+        // UTF-8 with its NUL, as a path is: a TMPDIR is not always ASCII.
+        val path = template.cstr.getPointer(this)
         val fd = mkstemp(path)
         if (fd < 0) throw PeerCertificateException(PeerCertificateFailure.PemFilesFailed("mkstemp($template) errno=$errno"))
         MadeFile(fd, path.toKString())

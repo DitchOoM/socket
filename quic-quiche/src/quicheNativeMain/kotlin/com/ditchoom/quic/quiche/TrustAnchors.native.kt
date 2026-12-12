@@ -3,16 +3,12 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Utf8
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.QuicOptions
-import kotlinx.cinterop.ByteVar
+import com.ditchoom.quic.quiche.core.edge.nullTerminated
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.set
 import kotlinx.cinterop.toKString
 import platform.posix.close
 import platform.posix.fclose
@@ -93,10 +89,7 @@ private inline fun withNativePath(
     bufferFactory: BufferFactory,
     use: (Long) -> Int,
 ): Int? {
-    val name = bufferFactory.allocate((path.length + 1).bytes)
-    name.writeText(path, Utf8.Strict)
-    name.writeByte(0)
-    name.resetForRead()
+    val name = nullTerminated(path, bufferFactory)
     val result =
         when (val access = name.nativeMemoryAccess) {
             null -> null
@@ -121,9 +114,8 @@ private fun writePemBundle(bundle: String): PemBundle =
     memScoped {
         val dir = getenv("TMPDIR")?.toKString()?.trimEnd('/') ?: "/tmp"
         val template = "$dir/ditchoom-quic-ca-XXXXXX"
-        val path = allocArray<ByteVar>(template.length + 1)
-        for (i in template.indices) path[i] = template[i].code.toByte()
-        path[template.length] = 0
+        // UTF-8 with its NUL, as a path is: a TMPDIR is not always ASCII.
+        val path = template.cstr.getPointer(this)
         val fd = mkstemp(path)
         if (fd < 0) return@memScoped PemBundle.NotWritten
         val file = fdopen(fd, "w")
