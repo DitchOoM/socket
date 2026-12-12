@@ -1,22 +1,26 @@
-@file:OptIn(InternalSocketApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.Staging
+import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.io.WriteRoute
 
-/** The [ScopedSends] of a link that writes one buffer after another through [route]. */
-@InternalSocketApi
-class ChunkedSends(
+/**
+ * The [ScopedSends] of a link that writes one buffer after another through [route]: a socket, a file, an in-memory sink.
+ * What the route throws means a [Failure] for the link by [failures]; a transport counts what it hands over by overriding
+ * [counted].
+ */
+@InternalIoApi
+open class ChunkedSends(
     private val route: WriteRoute,
-    private val reads: ChunkedReads,
+    private val failures: ThrownFailures,
 ) : ScopedSends() {
     override fun sendNow(
         bytes: ReadBuffer,
@@ -44,8 +48,8 @@ class ChunkedSends(
                 route.write(bytes, policy.toDuration())
             }
             Unit
-        } catch (e: SocketException) {
-            reads.sendFailure(e)
+        } catch (e: Exception) {
+            failures.failure(e)
         }
 
     override fun <T> valueNow(
@@ -62,24 +66,12 @@ class ChunkedSends(
 
     override fun sendDone(bytes: PlatformBuffer) = Staging.giveBack(bytes)
 
-    /** [bytes] are handed to the link: counted when an observer watches. */
-    private fun counted(bytes: ReadBuffer) {
-        val counted = reads.tally
-        if (counted is LinkTally.On) counted.bytesOut.addAndFetch(bytes.remaining().toLong())
-    }
+    /** [bytes] are handed to the link: a transport counts them for its observer. */
+    protected open fun counted(bytes: ReadBuffer) {}
 
     private fun settled(answer: Any): Any =
         when (answer) {
-            is SocketException -> reads.sendFailure(answer)
-            is Throwable -> throw answer
+            is Throwable -> failures.failure(answer)
             else -> answer
         }
 }
-
-/** The scoped sends of a link that writes through [route]. */
-@Suppress("ktlint:standard:function-naming")
-@InternalSocketApi
-fun ScopedSends(
-    route: WriteRoute,
-    reads: ChunkedReads,
-): ChunkedSends = ChunkedSends(route, reads)

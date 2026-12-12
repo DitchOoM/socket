@@ -1,5 +1,3 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.BufferFactory
@@ -15,6 +13,7 @@ import com.ditchoom.io.DecodeRejected
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OurSide
 import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.ScopedReads
@@ -32,23 +31,27 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Watch
-import com.ditchoom.sansio.Where
 import kotlin.concurrent.Volatile
-import kotlin.concurrent.atomics.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.TimeSource
 
-/** The [ScopedReads] of a link that answers one buffer after another: what a read left is kept here, and joined by copy. */
-@InternalSocketApi
-class ChunkedReads(
+/**
+ * The [ScopedReads] of a link that answers one buffer after another: what a read left is kept here, and joined by copy.
+ * Every byte source with a [ChunkReads] runs through this one turn, lease and frame logic: a socket, a file, an in-memory
+ * stream. [source] answers [End.PeerFinished] when the bytes are over, and any other [Failure] ends the reads the same way.
+ *
+ * What a source throws is its own: a transport maps its exceptions to a [Failure] by overriding [failureOf] (a file's
+ * source never throws), and counts what it carries by overriding [counted]. A [Throwable] no one maps is a bug and is
+ * thrown on.
+ */
+@InternalIoApi
+open class ChunkedReads(
     private val source: ChunkReads,
     private val leases: LeaseTable = Leases,
     /** The most bytes held for a block that uses none of them. */
     var mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
-) : ScopedReads() {
+) : ScopedReads(), ThrownFailures {
     private val stripe = leases.stripe()
 
     // Everything below belongs to whoever has the turn.
@@ -60,26 +63,14 @@ class ChunkedReads(
     @Volatile
     private var ending: Ending = Ending.None
 
-    /** What this link counts for its observer: [LinkTally.Off] unless one watches. Set once, before the link is handed out. */
-    internal var tally: LinkTally = LinkTally.Off
-        private set
+    /** What [thrown], which the source threw or answered as a value, ended the link with; null for a bug, which is thrown on. */
+    protected open fun failureOf(thrown: Throwable): Failure? = null
 
-    /** Counts this link's bytes from now on, and tells its end to [watch] as about [at] when it closes. */
-    @InternalSocketApi
-    fun observe(
-        watch: Watch,
-        at: Where.Link,
-    ) {
-        if (watch !is Watch.On) return
-        tally = LinkTally.On(LinkEnd().also { it.arm(watch, at) })
-    }
+    /** [bytes] came from the source: a transport counts them for its observer. Called inside the read, after its own resumption. */
+    open fun counted(bytes: ReadBuffer) {}
 
-    /** The link's handler threw [cause]: its end is [End.Threw], told now, before the close that follows. */
-    @InternalSocketApi
-    fun threw(cause: Throwable) {
-        val counted = tally
-        if (counted is LinkTally.On) counted.told(End.Threw(cause))
-    }
+    /** How the end of the reads is told: nothing, here. A transport's observer hears it. */
+    protected open fun closed(end: End) {}
 
     /** The lease of the read whose block runs; stale otherwise. */
     private var open = Lent(0)
@@ -148,20 +139,17 @@ class ChunkedReads(
 
     override fun close() {
         turn.close()
-        val counted = tally
-        if (counted is LinkTally.On) {
-            counted.told(
-                when (val seen = ending) {
-                    is Ending.Over -> seen.end
-                    Ending.None -> LinkFailures.weClosed
-                },
-            )
-        }
+        closed(
+            when (val seen = ending) {
+                is Ending.Over -> seen.end
+                Ending.None -> LinkFailures.weClosed
+            },
+        )
     }
 
     /** What a send that threw [thrown] came to: a link its reads already saw lost is closed for that, not by us. */
-    internal fun sendFailure(thrown: SocketException): Failure {
-        val failure = thrown.asFailure(ourSide)
+    override fun failure(thrown: Throwable): Failure {
+        val failure = failureOf(thrown) ?: throw thrown
         val seen = ending
         return if (failure === LinkFailures.weClosed &&
             ourSide == OurSide.Open &&
@@ -174,7 +162,8 @@ class ChunkedReads(
         }
     }
 
-    private val ourSide: OurSide get() = turn.ourSide
+    /** Which side closed the link, as the reads saw it. */
+    protected val ourSide: OurSide get() = turn.ourSide
 
     /**
      * The link's owned read: bytes a scoped read kept come first, copied, then what [read] answers. A link whose bytes
@@ -182,24 +171,14 @@ class ChunkedReads(
      *
      * @throws ReadInProgress while a scoped read, its block included, has the turn.
      */
-    @InternalSocketApi
+    @InternalIoApi
     suspend inline fun owned(read: () -> Outcome<ReadBuffer>): Outcome<ReadBuffer> =
         when (val kept = kept()) {
             is Kept.Answer -> kept.read
             Kept.None -> read()
         }
 
-    /**
-     * [bytes], an owned read's, counted when an observer watches. Called inside the transport's read, after its own
-     * resumption: counting here in [owned] measured +128 B a read under C2, observed or not (the read gains a frame).
-     */
-    internal fun counted(bytes: ReadBuffer): ReadBuffer {
-        val counted = tally
-        if (counted is LinkTally.On) counted.bytesIn.addAndFetch(bytes.remaining().toLong())
-        return bytes
-    }
-
-    @InternalSocketApi
+    @InternalIoApi
     sealed interface Kept {
         data object None : Kept
 
@@ -325,8 +304,7 @@ class ChunkedReads(
                     counted(got)
                     held.add(got)
                 }
-            is SocketException -> ended(got.asFailure(ourSide))
-            is Throwable -> throw got
+            is Throwable -> ended(failureOf(got) ?: throw got)
             else -> got
         }
 
@@ -370,11 +348,11 @@ class ChunkedReads(
                 got =
                     try {
                         arrived(source.next(left))
-                    } catch (e: SocketException) {
-                        ended(e.asFailure(ourSide))
                     } catch (e: CancellationException) {
                         keepLate()
                         throw e
+                    } catch (e: Exception) {
+                        ended(failureOf(e) ?: throw e)
                     }
                 if (got === this) got = look()
             }
@@ -399,27 +377,3 @@ class ChunkedReads(
         if (late.hasRemaining()) held.add(late)
     }
 }
-
-/** What an observed link counts: nothing ([Off]), or its bytes each way and its [end]. */
-internal sealed class LinkTally {
-    object Off : LinkTally()
-
-    class On(
-        val end: LinkEnd,
-    ) : LinkTally() {
-        val bytesIn = AtomicLong(0L)
-        val bytesOut = AtomicLong(0L)
-
-        /** The link ended with [end]: told once, with the counts so far. */
-        fun told(end: End) = this.end.end(end, bytesIn.load(), bytesOut.load())
-    }
-}
-
-/** The scoped reads of a link that answers [source]'s buffers. */
-@Suppress("ktlint:standard:function-naming")
-@InternalSocketApi
-fun ScopedReads(
-    source: ChunkReads,
-    leases: LeaseTable = Leases,
-    unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,
-): ChunkedReads = ChunkedReads(source, leases, unreadBound)

@@ -8,7 +8,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
-import com.ditchoom.transport.ChunkedReads
+import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.ConnectionDsl
@@ -57,7 +57,7 @@ private suspend fun observedDial(
     val answer = withContext(recorder) { dial(host, port, config) }
     val socket = answer.getOrElse { failure -> return answer.also { recorder.failed(failure) } }
     recorder.connected(socket.tls)
-    socket.scopedReads.let { if (it is ChunkedReads) it.observe(watch, recorder.at) }
+    socket.scopedReads.let { if (it is SocketReads) it.observe(watch, recorder.at) }
     return answer
 }
 

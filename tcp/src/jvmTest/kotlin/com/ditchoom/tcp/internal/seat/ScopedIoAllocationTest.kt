@@ -21,7 +21,7 @@ import com.ditchoom.io.send
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
-import com.ditchoom.transport.ChunkedReads
+import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.LinkNames
@@ -66,7 +66,7 @@ open class ScopedIoAllocationTest {
                             OwnFactory,
                         ).withIo(IoTuning.Default.withReadBufferSize(MESSAGE.bytes))
                 val link = SeatServerToClientSocket(channel, config)
-                if (observed) (link.scopedReads as ChunkedReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
+                if (observed) (link.scopedReads as SocketReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
                 try {
                     server.accept().use { peer -> test(link, peer) }
                 } finally {
