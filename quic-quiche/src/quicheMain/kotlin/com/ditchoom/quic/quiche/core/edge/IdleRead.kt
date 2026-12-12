@@ -140,7 +140,8 @@ internal class IdleRead {
         factory: BufferFactory,
     ): ReadAnswer.Data {
         val into =
-            (if (shared(factory)) IdleReadBank.process.claim(capacity) else claimOwn(capacity)) ?: ReadAnswer.Data(factory.allocate(capacity.bytes))
+            (if (shared(factory)) IdleReadBank.process.claim(capacity) else claimOwn(capacity))
+                ?: ReadAnswer.Data(factory.allocate(capacity.bytes))
         // A pooled factory may return a larger buffer than asked for; the read asks for the chunk, not the buffer.
         into.buffer.position(0)
         into.buffer.setLimit(capacity)

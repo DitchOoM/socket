@@ -327,12 +327,15 @@ private class AllocMark(
     companion object {
         val ZERO = AllocMark(0, 0, -1, -1)
         private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        private val direct = ManagementFactory.getPlatformMXBeans(java.lang.management.BufferPoolMXBean::class.java).first { it.name == "direct" }
+        private val direct =
+            ManagementFactory.getPlatformMXBeans(java.lang.management.BufferPoolMXBean::class.java).first {
+                it.name ==
+                    "direct"
+            }
         private val counts: Class<*>? =
             runCatching { Class.forName("com.ditchoom.quic.quiche.core.edge.IdleReadCounts") }.getOrNull()
 
-        private fun counter(name: String): Long =
-            counts?.let { c -> (c.getMethod(name).invoke(null) as Long) } ?: -1
+        private fun counter(name: String): Long = counts?.let { c -> (c.getMethod(name).invoke(null) as Long) } ?: -1
 
         fun now(): AllocMark {
             val ids = threads.allThreadIds
