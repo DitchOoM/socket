@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.TextPolicy
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
@@ -14,6 +15,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.SizedEncoder
 
 /**
@@ -59,6 +61,25 @@ internal object Framed : Codec<String>, FrameDetector {
     fun bytesOf(value: String): ByteArray {
         val text = value.encodeToByteArray()
         return byteArrayOf((text.size shr Byte.SIZE_BITS).toByte(), text.size.toByte()) + text
+    }
+}
+
+/** [Framed] whose codec, not the platform, picks how text a policy refuses is handled: it writes with [policy]. */
+internal class FramedWith<W>(
+    private val policy: TextPolicy<W, *>,
+) : Codec<String> by Framed {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: String,
+        context: EncodeContext,
+    ) {
+        val start = buffer.position()
+        buffer.writeShort(0)
+        buffer.writeText(value, policy)
+        val end = buffer.position()
+        buffer.position(start)
+        buffer.writeShort((end - start - 2).toShort())
+        buffer.position(end)
     }
 }
 

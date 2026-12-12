@@ -33,7 +33,7 @@ internal class SlotWriter private constructor(
     WriteBuffer by writer,
     NativeMemoryAccess {
     constructor(memory: NativeBytes, factory: BufferFactory) : this(
-        PastEndWriter(memory.owner, memory.capacity) { factory.allocate(it.bytes) },
+        PastEndWriter(memory.owner, memory.capacity),
         memory.address,
     )
 
