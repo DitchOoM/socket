@@ -182,4 +182,10 @@ enum class TlsIdentityFault(
 
     /** The platform cannot serve TLS from a TCP server. */
     ServerTlsUnsupported("this platform cannot terminate TLS on a TCP server yet"),
+
+    /** The platform cannot use a PEM identity; use [TlsIdentity.pkcs12] (Apple takes PKCS#12 only). */
+    PemUnsupportedOnPlatform("this platform cannot use a PEM identity; use TlsIdentity.pkcs12"),
+
+    /** The platform cannot serve [ClientAuth.Optional] (Apple: Network.framework has no way to ask without requiring). */
+    ClientAuthOptionalUnsupported("this platform cannot serve ClientAuth.Optional; use None or Required"),
 }

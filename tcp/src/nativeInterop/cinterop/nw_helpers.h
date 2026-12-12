@@ -5,6 +5,25 @@
 #include <Foundation/Foundation.h>
 
 // ============================================================
+// TLS identity (a PKCS#12 store imported to process memory only; PEM is not supported on Apple)
+// ============================================================
+
+// Why an identity could not be made: the values of the Kotlin TlsIdentityFault the caller maps them to.
+static const int32_t IdentityFaultNone = 0;
+static const int32_t IdentityFaultUnreadable = 1;
+static const int32_t IdentityFaultIncomplete = 2;
+static const int32_t IdentityFaultWrongPassword = 3;
+// The system made no identity object from what it imported.
+static const int32_t IdentityFaultUnavailable = 6;
+
+// An identity is an opaque object (a sec_identity_t, which Kotlin never touches), reference counted by Kotlin and released
+// with it. Nothing is written to any keychain: the key lives in this process only. Each function returns the identity, or nil
+// with the reason in [fault].
+
+// An identity from a PKCS#12 store opened with [password], imported to memory only (kSecImportToMemoryOnly).
+id _Nullable nw_helper_identity_from_pkcs12(NSData * _Nonnull store, NSString * _Nonnull password, int32_t * _Nonnull fault);
+
+// ============================================================
 // TCP receive/send helpers (dispatch_data_t <-> NSData bridge)
 // ============================================================
 
@@ -55,6 +74,8 @@ void nw_helper_send(
 // anchor_certificates: DER certificates (NSData) the chain must lead to in place of the system's roots; nil for the
 // system's. A connection given anchors resumes no session and offers none.
 // alpn: the TLS ALPN offer (NSString names, most preferred first); nil or empty offers none.
+// identity: the client certificate and key to present when the server asks for one (mutual TLS); nil presents none. A connection
+// given one resumes no session and offers none to others.
 nw_connection_t _Nullable nw_helper_create_tcp_connection(
     const char * _Nonnull host,
     uint16_t port,
@@ -63,10 +84,14 @@ nw_connection_t _Nullable nw_helper_create_tcp_connection(
     NSArray<NSData *> * _Nullable anchor_certificates,
     int32_t timeout_seconds,
     NSNumber * _Nonnull no_delay,
-    NSArray<NSString *> * _Nullable alpn);
+    NSArray<NSString *> * _Nullable alpn,
+    id _Nullable identity);
 
 // The application protocol a ready TLS connection's handshake settled on (ALPN), or nil for none.
 NSString * _Nullable nw_helper_tls_negotiated_protocol(nw_connection_t _Nonnull conn);
+
+// The DER certificates (leaf first) the peer of a ready TLS connection presented, or nil when it presented none.
+NSArray<NSData *> * _Nullable nw_helper_tls_peer_certificates(nw_connection_t _Nonnull conn);
 
 // The TLS version a ready TLS connection's handshake settled on, as its wire code (0x0304 = TLS 1.3),
 // or 0 when the connection has no TLS metadata.
@@ -201,6 +226,24 @@ nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog)
 // IPv6 table. Probes with throwaway sockets it closes again. Returns the port, or -errno when its
 // IPv4 half (or, for 0, any IPv6 port) cannot be had. See NWServerWrapper.portOwnedForIpv4.
 int32_t nw_helper_listen_port_probe(int32_t port);
+
+// Client authentication of a TLS listener.
+static const int32_t ServerClientAuthNone = 0;
+// A certificate is required; one the trust refuses, or none, fails the handshake.
+static const int32_t ServerClientAuthRequired = 2;
+
+// A listener whose every connection completes a TLS handshake before it is ready: it presents [identity], picks from [alpn]
+// (NSString names, most preferred first), refuses TLS older than 1.[min_minor] (2 or 3), and asks the client for a
+// certificate as [client_auth] says. [client_anchors_pem]: PEM text of the roots a client certificate must lead to, and
+// only those (no system roots); nil trusts the system's.
+nw_listener_t _Nullable nw_helper_create_tls_listener(
+    int32_t port,
+    int32_t backlog,
+    id _Nonnull identity,
+    NSArray<NSString *> * _Nullable alpn,
+    int32_t min_minor,
+    int32_t client_auth,
+    NSData * _Nullable client_anchors_pem);
 
 void nw_helper_listener_set_new_connection_handler(
     nw_listener_t _Nonnull listener,

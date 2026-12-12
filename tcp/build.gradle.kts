@@ -62,6 +62,9 @@ repositories {
     mavenCentral()
 }
 
+/** The TCP server handshake's allocation gate (src/appleTest), run by `nativeAllocationGate`. */
+val tcpAllocationGateClass = "com.ditchoom.tcp.AppleServerHandshakeGates"
+
 // Configure cinterop for NW helpers (C bridge for dispatch_data_t → NSData, connection creation, WS support)
 fun KotlinNativeTarget.configureNWHelpersCinterop() {
     compilations["main"].cinterops {
@@ -325,7 +328,16 @@ kotlin {
     // Apple targets with Network.framework zero-copy socket implementation
     if (appleTargets) {
         // macOS
-        macosArm64 { configureNWHelpersCinterop() }
+        macosArm64 {
+            configureNWHelpersCinterop()
+            // The allocation gates (AppleServerHandshakeGates) on an optimized test binary, the code that ships:
+            // macosArm64AllocationGateTest. Every other native test task leaves them out.
+            binaries { test(listOf(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE)) }
+            testRuns.create("allocationGate") {
+                setExecutionSourceFrom(binaries.getTest(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE))
+                filter { includeTestsMatching(tcpAllocationGateClass) }
+            }
+        }
 
         // iOS
         iosArm64 { configureNWHelpersCinterop() }
@@ -702,4 +714,20 @@ kotlin.sourceSets.named("commonTest") {
 }
 tasks.withType<org.gradle.api.tasks.testing.AbstractTestTask>().configureEach {
     dependsOn(rootHarnessConfig)
+}
+
+// The TCP server handshake's allocation gate (AppleServerHandshakeGates): counted on the optimized macOS arm64 test binary
+// with the collector's heap account, so it runs in a task of its own, never in a native test lane.
+tasks
+    .withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>()
+    .matching { it.name != "macosArm64AllocationGateTest" }
+    .configureEach { filter.excludeTestsMatching(tcpAllocationGateClass) }
+tasks.matching { it.name == "macosArm64AllocationGateTest" }.configureEach {
+    doNotTrackState("an allocation gate measures the run it is in; a cached result is not a measurement")
+}
+
+tasks.register("nativeAllocationGate") {
+    group = "verification"
+    description = "Runs the TCP server handshake's allocation gate on the macOS arm64 release test binary"
+    dependsOn("macosArm64AllocationGateTest")
 }

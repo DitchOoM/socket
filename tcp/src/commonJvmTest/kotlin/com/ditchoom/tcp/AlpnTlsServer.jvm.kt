@@ -97,3 +97,5 @@ internal fun testServerTlsContext(): SSLContext {
 internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent
 
 internal actual val tlsTruncation: TlsTruncation = TlsTruncation.Reported
+
+internal actual val identitiesArePkcs12Only: Boolean = false

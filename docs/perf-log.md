@@ -1105,3 +1105,16 @@ Linux latency (WSL2, io_uring, 150 us a round trip): tcpRoundTrip64 p50 155.7 / 
 | tls-server-parked-read | 9,928 | 131,072 |
 
 The server holds what the client holds (the 64 KiB ciphertext buffer, and the 128 KiB with a read parked), plus about 0.8 KB of heap for the server engine's session state.
+
+## TCP server TLS on Apple (macOS arm64), ours / ours
+
+`:tcp:nativeAllocationGate` (release test binary, `AppleServerHandshakeGates`), loopback, `TlsConfig.Insecure` client, Network.framework on both ends:
+
+| metric | value |
+|---|---|
+| connect + 1 B echo + close, 200 sequential, p50 / p99 | 1,475-1,587 us / 1,912-2,059 us (622-677 handshakes/s) |
+| 1 B echo on one connection, 2,000 trips, p50 / p99 | 62 us / 151 us |
+| process objects per handshake (client + server + NW callbacks) | 470 |
+
+Against the JVM ours / ours row above (137.3 us echo p50, 400 handshakes/s sequential): the Apple echo round trip is 62 us against 137 us, and handshakes run 1.6 times as fast (Security's own TLS 1.3 and one dispatch queue hop per connection, no owned loops shared by both ends). The 1,475 us is a whole connection (TCP connect, handshake, echo, close), not the handshake alone. Not a gate; nothing pinned.
+

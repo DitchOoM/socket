@@ -71,6 +71,71 @@ void nw_helper_send(
         });
 }
 
+
+// ============================================================
+// TLS identity
+// ============================================================
+
+// [identity] as the sec_identity_t it is, or nil.
+static sec_identity_t _Nullable identity_of_holder(id _Nullable identity)
+{
+    return (sec_identity_t)identity;
+}
+
+// The DER bodies of every PEM block of [label] in [pem], in order; NO when a block is not base64.
+static BOOL pem_blocks(NSData *pem, NSString *label, NSMutableArray<NSData *> *out)
+{
+    NSString *text = [[NSString alloc] initWithData:pem encoding:NSUTF8StringEncoding];
+    if (text == nil) return NO;
+    NSString *begin = [NSString stringWithFormat:@"-----BEGIN %@-----", label];
+    NSString *end = [NSString stringWithFormat:@"-----END %@-----", label];
+    NSUInteger from = 0;
+    while (from < text.length) {
+        NSRange b = [text rangeOfString:begin options:0 range:NSMakeRange(from, text.length - from)];
+        if (b.location == NSNotFound) break;
+        NSUInteger bodyStart = b.location + b.length;
+        NSRange e = [text rangeOfString:end options:0 range:NSMakeRange(bodyStart, text.length - bodyStart)];
+        if (e.location == NSNotFound) return NO;
+        NSString *body = [text substringWithRange:NSMakeRange(bodyStart, e.location - bodyStart)];
+        NSData *der = [[NSData alloc] initWithBase64EncodedString:body options:NSDataBase64DecodingIgnoreUnknownCharacters];
+        if (der == nil || der.length == 0) return NO;
+        [out addObject:der];
+        from = e.location + e.length;
+    }
+    return YES;
+}
+
+// [sec_identity] with the certificates after it as one identity, or the fault.
+static id _Nullable identity_made(SecIdentityRef sec_identity, NSArray *chain_after_leaf, int32_t *fault)
+{
+    sec_identity_t made = chain_after_leaf.count == 0
+        ? sec_identity_create(sec_identity)
+        : sec_identity_create_with_certificates(sec_identity, (__bridge CFArrayRef)chain_after_leaf);
+    if (made == NULL) *fault = IdentityFaultUnavailable;
+    return made;
+}
+
+id _Nullable nw_helper_identity_from_pkcs12(NSData * _Nonnull store, NSString * _Nonnull password, int32_t * _Nonnull out_fault)
+{
+    *out_fault = IdentityFaultNone;
+    NSDictionary *options = @{
+        (__bridge id)kSecImportExportPassphrase: password,
+        // macOS otherwise imports into the default keychain; memory only is already iOS's behaviour.
+        (__bridge id)kSecImportToMemoryOnly: @YES,
+    };
+    CFArrayRef items = NULL;
+    OSStatus status = SecPKCS12Import((__bridge CFDataRef)store, (__bridge CFDictionaryRef)options, &items);
+    NSArray *imported = (__bridge_transfer NSArray *)items;
+    if (status == errSecAuthFailed) { *out_fault = IdentityFaultWrongPassword; return nil; }
+    if (status != errSecSuccess) { *out_fault = IdentityFaultUnreadable; return nil; }
+    NSDictionary *first = imported.firstObject;
+    SecIdentityRef sec_identity = (__bridge SecIdentityRef)first[(__bridge id)kSecImportItemIdentity];
+    if (sec_identity == NULL) { *out_fault = IdentityFaultIncomplete; return nil; }
+    NSArray *chain = first[(__bridge id)kSecImportItemCertChain];
+    NSArray *after_leaf = chain.count > 1 ? [chain subarrayWithRange:NSMakeRange(1, chain.count - 1)] : @[];
+    return identity_made(sec_identity, after_leaf, out_fault);
+}
+
 // ============================================================
 // TLS configuration helper (internal)
 // ============================================================
@@ -165,7 +230,8 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
     NSArray<NSData *> * _Nullable anchors,
     int32_t timeout_seconds,
     bool no_delay,
-    NSArray<NSString *> * _Nullable alpn)
+    NSArray<NSString *> * _Nullable alpn,
+    NSArray * _Nullable identity)
 {
     nw_parameters_t params;
     if (security == ConnectionSecurityPlain) {
@@ -185,6 +251,7 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
                 sec_protocol_options_add_tls_application_protocol(sec_options, protocol.UTF8String);
             }
             if (sni_override != nil) sec_protocol_options_set_tls_server_name(sec_options, sni_override.UTF8String);
+            if (identity_of_holder(identity) != nil) sec_protocol_options_set_local_identity(sec_options, identity_of_holder(identity));
             // Resuming: off unless asked for, and TLS 1.2 only (1.3 is never resumed without early data).
             sec_protocol_options_set_tls_tickets_enabled(sec_options, true);
             if (security == ConnectionSecurityTlsUnchecked) {
@@ -201,7 +268,7 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
     // privacy context, endpoint host and port, so each set of checks keeps its own: one made with fewer checks must not be
     // resumed by a connection that makes more. The server name is no part of that key, so a connection to an address
     // under a name of its own keeps its sessions to itself, as does one given its own anchors.
-    if (anchors != nil || sni_override != nil) {
+    if (anchors != nil || sni_override != nil || identity != nil) {
         nw_parameters_set_privacy_context(params, nw_privacy_context_create("TLS of one connection"));
     } else if (security == ConnectionSecurityTlsUnchecked) {
         nw_parameters_set_privacy_context(params, unchecked_context());
@@ -223,13 +290,14 @@ nw_connection_t _Nullable nw_helper_create_tcp_connection(
     NSArray<NSData *> * _Nullable anchor_certificates,
     int32_t timeout_seconds,
     NSNumber * _Nonnull no_delay,
-    NSArray<NSString *> * _Nullable alpn)
+    NSArray<NSString *> * _Nullable alpn,
+    NSArray * _Nullable identity)
 {
     nw_endpoint_t endpoint = nw_endpoint_create_host(host,
         [[NSString stringWithFormat:@"%u", port] UTF8String]);
     NSString *sni_override = strcmp(host, server_name) == 0 ? nil : [NSString stringWithUTF8String:server_name];
     nw_parameters_t params = create_tcp_parameters(
-        sni_override, security, anchor_certificates, timeout_seconds, no_delay.boolValue, alpn);
+        sni_override, security, anchor_certificates, timeout_seconds, no_delay.boolValue, alpn, identity);
     return nw_connection_create(endpoint, params);
 }
 
@@ -247,6 +315,21 @@ NSString * _Nullable nw_helper_tls_negotiated_protocol(nw_connection_t _Nonnull 
     if (sec == NULL) return nil;
     const char *protocol = sec_protocol_metadata_get_negotiated_protocol(sec);
     return protocol == NULL ? nil : [NSString stringWithUTF8String:protocol];
+}
+
+NSArray<NSData *> * _Nullable nw_helper_tls_peer_certificates(nw_connection_t _Nonnull conn)
+{
+    sec_protocol_metadata_t sec = copy_tls_metadata(conn);
+    if (sec == NULL) return nil;
+    NSMutableArray<NSData *> *chain = [NSMutableArray array];
+    sec_protocol_metadata_access_peer_certificate_chain(sec, ^(sec_certificate_t _Nonnull certificate) {
+        SecCertificateRef ref = sec_certificate_copy_ref(certificate);
+        if (ref == NULL) return;
+        CFDataRef der = SecCertificateCopyData(ref);
+        CFRelease(ref);
+        if (der != NULL) [chain addObject:(__bridge_transfer NSData *)der];
+    });
+    return chain.count == 0 ? nil : chain;
 }
 
 int32_t nw_helper_tls_negotiated_version(nw_connection_t _Nonnull conn)
@@ -495,6 +578,78 @@ nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog)
         nw_listener_set_new_connection_limit(listener, backlog);
     }
 
+    return listener;
+}
+
+// Has [sec_options] verify the client's chain: it must lead to [anchors] alone (DER), or to the system's roots when nil, under
+// the TLS client policy (no name to check).
+static void check_client_chain(sec_protocol_options_t _Nonnull sec_options, NSArray<NSData *> * _Nullable anchors)
+{
+    sec_protocol_options_set_verify_block(sec_options,
+        ^(sec_protocol_metadata_t _Nonnull metadata,
+          sec_trust_t _Nonnull trust,
+          sec_protocol_verify_complete_t _Nonnull completion) {
+            SecTrustRef secTrust = sec_trust_copy_ref(trust);
+            SecPolicyRef client_policy = SecPolicyCreateSSL(false, NULL);
+            SecTrustSetPolicies(secTrust, client_policy);
+            CFRelease(client_policy);
+            CFArrayRef anchor_certificates = copy_anchor_certificates(anchors);
+            if (anchor_certificates != NULL) {
+                SecTrustSetAnchorCertificates(secTrust, anchor_certificates);
+                SecTrustSetAnchorCertificatesOnly(secTrust, true);
+                CFRelease(anchor_certificates);
+            }
+            CFErrorRef cfError = NULL;
+            bool result = SecTrustEvaluateWithError(secTrust, &cfError);
+            CFRelease(secTrust);
+            if (cfError != NULL) CFRelease(cfError);
+            completion(result);
+        },
+        dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+}
+
+nw_listener_t _Nullable nw_helper_create_tls_listener(
+    int32_t port,
+    int32_t backlog,
+    NSArray * _Nonnull identity,
+    NSArray<NSString *> * _Nullable alpn,
+    int32_t min_minor,
+    int32_t client_auth,
+    NSData * _Nullable client_anchors_pem)
+{
+    if (identity_of_holder(identity) == nil) return NULL;
+    NSArray<NSData *> *anchors = nil;
+    if (client_anchors_pem != nil) {
+        NSMutableArray<NSData *> *ders = [NSMutableArray array];
+        if (!pem_blocks(client_anchors_pem, @"CERTIFICATE", ders)) return NULL;
+        anchors = ders;
+    }
+    nw_parameters_t params = nw_parameters_create_secure_tcp(
+        ^(nw_protocol_options_t _Nonnull tls_options) {
+            sec_protocol_options_t sec_options = nw_tls_copy_sec_protocol_options(tls_options);
+            sec_protocol_options_set_local_identity(sec_options, identity_of_holder(identity));
+            sec_protocol_options_set_min_tls_protocol_version(
+                sec_options, min_minor >= 3 ? tls_protocol_version_TLSv13 : tls_protocol_version_TLSv12);
+            for (NSString *protocol in alpn) {
+                sec_protocol_options_add_tls_application_protocol(sec_options, protocol.UTF8String);
+            }
+            if (client_auth == ServerClientAuthRequired) {
+                sec_protocol_options_set_peer_authentication_required(sec_options, true);
+                check_client_chain(sec_options, anchors);
+            }
+        },
+        NW_PARAMETERS_DEFAULT_CONFIGURATION);
+
+    nw_listener_t listener;
+    if (port < 0) {
+        listener = nw_listener_create(params);
+    } else {
+        char port_str[8];
+        snprintf(port_str, sizeof(port_str), "%d", port);
+        listener = nw_listener_create_with_port(port_str, params);
+    }
+    if (listener == NULL) return NULL;
+    nw_listener_set_new_connection_limit(listener, backlog < 1 ? NW_LISTENER_INFINITE_CONNECTION_LIMIT : (uint32_t)backlog);
     return listener;
 }
 

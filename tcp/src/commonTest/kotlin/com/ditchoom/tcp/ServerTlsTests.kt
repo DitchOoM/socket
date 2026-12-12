@@ -8,6 +8,9 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.testkit.skip.SkipGate
+import com.ditchoom.testkit.skip.SkipReason
+import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HandshakeRefused
@@ -39,7 +42,6 @@ class ServerTlsTests {
     @Test
     fun anAcceptedConnectionCarriesBytesOverTls13AndReportsWhatItNegotiated() =
         runTestNoTimeSkipping {
-            if (isRunningInSimulator()) return@runTestNoTimeSkipping
             val seen = CompletableDeferredNegotiation()
             withTlsServer(ServerTlsTests::class, handler = {
                 seen.complete(negotiated)
@@ -60,7 +62,6 @@ class ServerTlsTests {
     @Test
     fun theServerPicksItsMostPreferredProtocolTheClientOffered() =
         runTestNoTimeSkipping {
-            if (isRunningInSimulator()) return@runTestNoTimeSkipping
             val seen = CompletableDeferredNegotiation()
             val tls = testServerTls().withApplicationProtocols(listOf(ApplicationProtocol.Http2, ApplicationProtocol.Http1))
             withTlsServer(ServerTlsTests::class, tls, handler = {
@@ -80,7 +81,15 @@ class ServerTlsTests {
     @Test
     fun aClientThatEndsItsDirectionIsReadToItsEndAndStillReadsTheAnswer() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (isRunningInSimulator()) return@runTestNoTimeSkipping
+            if (tlsWriteShutdown == WriteShutdown.Unsupported) {
+                // The client under test cannot end its direction under TLS here (Network.framework has no TLS half-close).
+                recordSkip(
+                    ServerTlsTests::class,
+                    SkipReason.TransportUnavailable("this platform's TLS client cannot end its own direction"),
+                    gate = SkipGate.HostCannotProvideIt("TLS half-close"),
+                )
+                return@runTestNoTimeSkipping
+            }
             withTlsServer(ServerTlsTests::class, handler = {
                 val got = StringBuilder()
                 while (true) {
@@ -108,7 +117,6 @@ class ServerTlsTests {
     @Test
     fun twoMebibytesEachWayArriveIntact() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (isRunningInSimulator()) return@runTestNoTimeSkipping
             val size = 2 * 1024 * 1024
             withTlsServer(ServerTlsTests::class) { port ->
                 ClientSocket
@@ -149,7 +157,6 @@ class ServerTlsTests {
     @Test
     fun manyHandshakesAtOnceAllComplete() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (isRunningInSimulator()) return@runTestNoTimeSkipping
             withTlsServer(ServerTlsTests::class) { port ->
                 val answers =
                     (0 until 32)
@@ -169,7 +176,6 @@ class ServerTlsTests {
     @Test
     fun aPlaintextClientIsRefusedAndTheListenerKeepsAccepting() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (isRunningInSimulator()) return@runTestNoTimeSkipping
             val events = ServerEvents()
             withTlsServer(ServerTlsTests::class, config = TransportConfig.Default.withObserver(events.observer)) { port ->
                 // Bytes that are not a ClientHello.
@@ -190,7 +196,6 @@ class ServerTlsTests {
     @Test
     fun aClientThatConnectsAndSaysNothingHoldsUpNoOneElse() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (isRunningInSimulator()) return@runTestNoTimeSkipping
             withTlsServer(ServerTlsTests::class) { port ->
                 val silent = ClientSocket.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
                 ClientSocket
@@ -206,7 +211,6 @@ class ServerTlsTests {
     @Test
     fun aHandshakeThatDoesNotFinishInTheConnectTimeoutIsRefused() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (isRunningInSimulator()) return@runTestNoTimeSkipping
             val events = ServerEvents()
             withTlsServer(
                 ServerTlsTests::class,
