@@ -90,10 +90,11 @@ class AdmissionTests {
                 com.ditchoom.io.loop
                     .Nanos(rig.clock.at.value + 1_000_000L)
         }
-        repeat(300) { rig.io.arrive(ServerRig.short(it.toLong(), it.toLong()), peer(it)) }
+        val waiting = com.ditchoom.quic.quiche.core.loop.MAX_PER_PASS
+        repeat(waiting) { rig.io.arrive(ServerRig.short(it.toLong(), it.toLong()), peer(it)) }
         rig.pass(rig.clock.at.value)
         assertEquals(0, rig.io.unread, "every datagram waiting was read in the pass")
-        assertEquals(300L, rig.counts.droppedUnknown)
+        assertEquals(waiting.toLong(), rig.counts.droppedUnknown)
     }
 
     /**
