@@ -23,6 +23,8 @@ internal class PeakLiveBytesFactory private constructor() : BufferFactory {
     var peakBytes: Long = 0L
         private set
 
+    override val allocatesNativeMemory: Boolean get() = leaf.allocatesNativeMemory
+
     override fun allocate(
         size: ByteCount,
         byteOrder: ByteOrder,

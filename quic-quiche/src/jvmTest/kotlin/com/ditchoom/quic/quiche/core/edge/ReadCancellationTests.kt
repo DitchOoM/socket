@@ -225,6 +225,8 @@ class ReadCancellationTests {
 
         fun handedOut(): List<PlatformBuffer> = synchronized(buffers) { buffers.toList() }
 
+        override val allocatesNativeMemory: Boolean get() = delegate.allocatesNativeMemory
+
         override fun allocate(
             size: ByteCount,
             byteOrder: ByteOrder,

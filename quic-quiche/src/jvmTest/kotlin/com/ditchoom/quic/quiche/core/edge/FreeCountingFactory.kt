@@ -54,6 +54,8 @@ internal class FreeCountingFactory(
         Core({ it.className.startsWith(CORE) && !it.className.startsWith(TEST_FACTORY) }),
     }
 
+    override val allocatesNativeMemory: Boolean get() = inner.allocatesNativeMemory
+
     override fun allocate(
         size: ByteCount,
         byteOrder: ByteOrder,
