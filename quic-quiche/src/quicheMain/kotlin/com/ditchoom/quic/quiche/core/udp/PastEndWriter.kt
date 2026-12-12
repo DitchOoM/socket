@@ -4,7 +4,6 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.quic.RangeWriter
 import com.ditchoom.quic.quiche.core.observe.CallerSide
 
 /**
@@ -18,7 +17,7 @@ import com.ditchoom.quic.quiche.core.observe.CallerSide
 internal class PastEndWriter(
     private val into: PlatformBuffer,
     private var room: Int,
-) : RangeWriter {
+) : WriteBuffer {
     private var at = 0
     private var reach = 0
 
@@ -145,15 +144,15 @@ internal class PastEndWriter(
         }
     }
 
-    /** Takes [length] bytes of [source] from its index [from], by address where it has one; [source] is not moved. */
-    override fun writeRange(
+    /** Takes [length] bytes of [source] from its index [sourceOffset], by address where it has one; [source] is not moved. */
+    override fun write(
         source: ReadBuffer,
-        from: Int,
+        sourceOffset: Int,
         length: Int,
     ) {
         val start = at
         when (takes(length)) {
-            Placement.Kept -> into.set(start, source, from, length)
+            Placement.Kept -> into.set(start, source, sourceOffset, length)
             Placement.Counted -> Unit
         }
     }

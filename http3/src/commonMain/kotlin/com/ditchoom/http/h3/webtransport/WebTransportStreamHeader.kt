@@ -7,7 +7,6 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.http.h3.VarIntCodec
-import com.ditchoom.http.h3.writeUnmoved
 import com.ditchoom.quic.SizedEncoder
 
 // A stream this side opens in a session starts with its header (draft-ietf-webtrans-http3-17 §4.2, §4.3): the stream's
@@ -126,7 +125,7 @@ internal class BytesPiece(
         buffer: WriteBuffer,
         value: ReadBuffer,
         context: EncodeContext,
-    ) = buffer.writeUnmoved(value, value.position(), length)
+    ) = buffer.write(value, value.position(), length)
 
     override fun encodedBytes(
         value: ReadBuffer,

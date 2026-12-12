@@ -1,12 +1,8 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.managedMemoryAccess
-import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.quic.RangeWriter
 import com.ditchoom.quic.SizedEncoder
 
 /**
@@ -23,8 +19,8 @@ internal object Http3FrameEncoder : SizedEncoder<Http3Frame> {
         VarIntCodec.encode(buffer, value.wireType, context)
         VarIntCodec.encode(buffer, payloadBytes(value).toLong(), context)
         when (value) {
-            is Http3Frame.Data -> buffer.writeUnmoved(value.payload)
-            is Http3Frame.Headers -> buffer.writeUnmoved(value.encodedFieldSection)
+            is Http3Frame.Data -> buffer.writeRemaining(value.payload)
+            is Http3Frame.Headers -> buffer.writeRemaining(value.encodedFieldSection)
             is Http3Frame.Settings ->
                 for (i in value.entries.indices) {
                     val setting = value.entries[i]
@@ -36,9 +32,9 @@ internal object Http3FrameEncoder : SizedEncoder<Http3Frame> {
             is Http3Frame.CancelPush -> VarIntCodec.encode(buffer, value.pushId, context)
             is Http3Frame.PushPromise -> {
                 VarIntCodec.encode(buffer, value.pushId, context)
-                buffer.writeUnmoved(value.encodedFieldSection)
+                buffer.writeRemaining(value.encodedFieldSection)
             }
-            is Http3Frame.Unknown -> buffer.writeUnmoved(value.payload)
+            is Http3Frame.Unknown -> buffer.writeRemaining(value.payload)
         }
     }
 
@@ -93,7 +89,7 @@ internal class Http3DataPiece(
     ) {
         VarIntCodec.encode(buffer, Http3FrameType.DATA, context)
         VarIntCodec.encode(buffer, length.toLong(), context)
-        buffer.writeUnmoved(value, value.position() + offset, length)
+        buffer.write(value, value.position() + offset, length)
     }
 
     override fun encodedBytes(
@@ -128,36 +124,5 @@ internal object PushStreamHeader : SizedEncoder<Long> {
     ): Int = 1 + VarIntCodec.encodedLength(value)
 }
 
-/**
- * Writes [length] bytes of [source] from its index [from] at this buffer's position, moving only this buffer: by the
- * writer's own [RangeWriter.writeRange] when it has one, from [source]'s heap array when it has one, by address when both
- * have one, else through a view of [source].
- */
-internal fun WriteBuffer.writeUnmoved(
-    source: ReadBuffer,
-    from: Int,
-    length: Int,
-) {
-    if (length == 0) return
-    if (this is RangeWriter) return writeRange(source, from, length)
-    val heap = source.managedMemoryAccess
-    if (heap != null) {
-        writeBytes(heap.backingArray, heap.arrayOffset + from, length)
-        return
-    }
-    val origin = source.nativeMemoryAccess
-    val target = nativeMemoryAccess
-    val at = position()
-    if (origin != null && target != null && UnsafeMemory.isSupported && at.toLong() + length <= target.nativeSize) {
-        UnsafeMemory.copyMemory(origin.nativeAddress + from, target.nativeAddress + at, length.toLong())
-        position(at + length)
-        return
-    }
-    val view = source.slice()
-    view.position(from - source.position())
-    view.setLimit(from - source.position() + length)
-    write(view)
-}
-
-/** Writes all of [source]'s remaining bytes at this buffer's position, moving only this buffer. */
-private fun WriteBuffer.writeUnmoved(source: ReadBuffer) = writeUnmoved(source, source.position(), source.remaining())
+/** [source]'s remaining bytes at this buffer's position, moving only this buffer: [WriteBuffer.write] of the range. */
+private fun WriteBuffer.writeRemaining(source: ReadBuffer) = write(source, source.position(), source.remaining())

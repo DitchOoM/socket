@@ -15,7 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * A range of a caller's buffer without an address, copied by [writeUnmoved] from its heap array or, with neither address
+ * A range of a caller's buffer without an address, copied by [WriteBuffer.write] of a range from its heap array or, with neither address
  * nor array, through a view: the range's bytes land at the destination's position and the caller's buffer is never
  * moved, not even moved and put back.
  */
@@ -50,7 +50,7 @@ class UnmovedRangeCopyTests {
         assertNull(source.nativeMemoryAccess, "the caller's buffer has no address")
         val into = destination.allocate(SIZE.bytes)
         into.writeByte(AHEAD)
-        into.writeUnmoved(source, FROM, LENGTH)
+        into.write(source, FROM, LENGTH)
         assertUnmoved(source)
         assertEquals(1 + LENGTH, into.position(), "the destination moved past the range")
         for (i in 0 until LENGTH) assertEquals((FROM + i).toByte(), into[1 + i], "byte ${FROM + i}")

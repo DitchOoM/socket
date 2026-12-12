@@ -17,7 +17,7 @@ class Http3WriteAllocationTest {
 
     /**
      * The core encodes through a writer with no address of its own, which copies a range of the body by the body's
-     * address ([com.ditchoom.quic.RangeWriter]): a body in native memory costs no view of it, as with the stream's
+     * address (a custom writer's own write of a range): a body in native memory costs no view of it, as with the stream's
      * memory itself.
      */
     @Test

@@ -3172,27 +3172,6 @@ public final class com/ditchoom/quic/QuicWriteTarget$Stream : com/ditchoom/quic/
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/quic/RangeWriter : com/ditchoom/buffer/WriteBuffer {
-	public abstract fun writeRange (Lcom/ditchoom/buffer/ReadBuffer;II)V
-}
-
-public final class com/ditchoom/quic/RangeWriter$DefaultImpls {
-	public static fun fill (Lcom/ditchoom/quic/RangeWriter;B)Lcom/ditchoom/buffer/WriteBuffer;
-	public static fun hasRemaining (Lcom/ditchoom/quic/RangeWriter;)Z
-	public static fun remaining (Lcom/ditchoom/quic/RangeWriter;)I
-	public static fun set (Lcom/ditchoom/quic/RangeWriter;ID)Lcom/ditchoom/buffer/WriteBuffer;
-	public static fun set (Lcom/ditchoom/quic/RangeWriter;IF)Lcom/ditchoom/buffer/WriteBuffer;
-	public static fun set (Lcom/ditchoom/quic/RangeWriter;II)Lcom/ditchoom/buffer/WriteBuffer;
-	public static fun set (Lcom/ditchoom/quic/RangeWriter;IJ)Lcom/ditchoom/buffer/WriteBuffer;
-	public static fun set (Lcom/ditchoom/quic/RangeWriter;IS)Lcom/ditchoom/buffer/WriteBuffer;
-	public static fun write (Lcom/ditchoom/quic/RangeWriter;Lcom/ditchoom/buffer/ReadBuffer;II)V
-	public static fun writeDouble (Lcom/ditchoom/quic/RangeWriter;D)Lcom/ditchoom/buffer/WriteBuffer;
-	public static fun writeFloat (Lcom/ditchoom/quic/RangeWriter;F)Lcom/ditchoom/buffer/WriteBuffer;
-	public static fun writeInt (Lcom/ditchoom/quic/RangeWriter;I)Lcom/ditchoom/buffer/WriteBuffer;
-	public static fun writeLong (Lcom/ditchoom/quic/RangeWriter;J)Lcom/ditchoom/buffer/WriteBuffer;
-	public static fun writeShort (Lcom/ditchoom/quic/RangeWriter;S)Lcom/ditchoom/buffer/WriteBuffer;
-}
-
 public final class com/ditchoom/quic/ReadAtLeast {
 	public static final field Companion Lcom/ditchoom/quic/ReadAtLeast$Companion;
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/quic/ReadAtLeast;

@@ -7,7 +7,6 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.quic.RangeWriter
 import com.ditchoom.quic.quiche.core.udp.MadeMemory
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.PastEndWriter
@@ -28,8 +27,7 @@ internal sealed interface Readied {
 internal class SlotWriter private constructor(
     private val writer: PastEndWriter,
     override val nativeAddress: Long,
-) : RangeWriter,
-    WriteBuffer by writer,
+) : WriteBuffer by writer,
     NativeMemoryAccess {
     constructor(memory: NativeBytes, factory: BufferFactory) : this(
         PastEndWriter(memory.owner, memory.capacity),
@@ -37,12 +35,6 @@ internal class SlotWriter private constructor(
     )
 
     override val nativeSize: Long get() = writer.room().toLong()
-
-    override fun writeRange(
-        source: ReadBuffer,
-        from: Int,
-        length: Int,
-    ) = writer.writeRange(source, from, length)
 
     /** Starts the next value, which may take [room] bytes, at most the memory's capacity. */
     fun restart(room: Int) = writer.restart(room)
