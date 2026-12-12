@@ -2511,6 +2511,15 @@ sealed interface com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transpo
         final fun toString(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.NotReported.toString|toString(){}[0]
     }
 
+    final object SuppliedAnchors : com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transport/TrustStoreUsed.SuppliedAnchors|null[0]
+        final val description // com.ditchoom.transport/TrustStoreUsed.SuppliedAnchors.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.SuppliedAnchors.description.<get-description>|<get-description>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TrustStoreUsed.SuppliedAnchors.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.SuppliedAnchors.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.SuppliedAnchors.toString|toString(){}[0]
+    }
+
     final object SystemAnchors : com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transport/TrustStoreUsed.SystemAnchors|null[0]
         final val description // com.ditchoom.transport/TrustStoreUsed.SystemAnchors.description|{}description[0]
             final fun <get-description>(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.SystemAnchors.description.<get-description>|<get-description>(){}[0]

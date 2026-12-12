@@ -2235,6 +2235,14 @@ public final class com/ditchoom/transport/TrustStoreUsed$NotReported : com/ditch
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/TrustStoreUsed$SuppliedAnchors : com/ditchoom/transport/TrustStoreUsed {
+	public static final field INSTANCE Lcom/ditchoom/transport/TrustStoreUsed$SuppliedAnchors;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/TrustStoreUsed$SystemAnchors : com/ditchoom/transport/TrustStoreUsed {
 	public static final field INSTANCE Lcom/ditchoom/transport/TrustStoreUsed$SystemAnchors;
 	public fun equals (Ljava/lang/Object;)Z
