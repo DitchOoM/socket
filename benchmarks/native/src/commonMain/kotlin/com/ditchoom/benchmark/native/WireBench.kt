@@ -123,9 +123,10 @@ internal class WireQuicBulk : WireBench("wireQuicBulk", Kind.Throughput, unitsPe
     }
 
     override suspend fun tearDown() {
-        reportStats("bulk client", client)
-        chunk.freeIfNeeded()
-        remote.close()
+        // A set-up that failed has neither: its own failure is the one to report, not a missing property.
+        if (::client.isInitialized) reportStats("bulk client", client)
+        if (::chunk.isInitialized) chunk.freeIfNeeded()
+        if (::remote.isInitialized) remote.close()
     }
 
     override suspend fun op() {
