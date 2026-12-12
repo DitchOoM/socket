@@ -102,7 +102,8 @@ class OpenConnectionLeakTests {
                 run.drive(0, WARM_UP)
                 val warm = run.settle("a warm-up of $WARM_UP streams", idle)
                 // The control: handed reads exist, and nothing is leaked.
-                assertTrue((warm.client?.handed ?: 0) + (warm.server?.handed ?: 0) > 0, "the run holds no handed read to hide a chunk behind")
+                val handed = (warm.client?.handed ?: 0) + (warm.server?.handed ?: 0)
+                assertTrue(handed > 0, "the run holds no handed read to hide a chunk behind")
                 val planted = run.clientCore.chunkFactory.allocate(OUTBOX_FIRST_COPY_CHUNK.bytes)
                 try {
                     val failure =
