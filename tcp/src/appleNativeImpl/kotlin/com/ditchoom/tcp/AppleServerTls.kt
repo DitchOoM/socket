@@ -64,7 +64,7 @@ internal class AppleServerTls private constructor(
 
     /** The roots a client certificate is checked against. */
     val clientTrust: TrustStoreUsed
-        get() = if (clientAnchorsPem == null) TrustStoreUsed.SystemAnchors else TrustStoreUsed.NotReported
+        get() = if (clientAnchorsPem == null) TrustStoreUsed.SystemAnchors else TrustStoreUsed.SuppliedAnchors
 
     fun createListener(
         port: Int,

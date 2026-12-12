@@ -6,6 +6,7 @@ import com.ditchoom.transport.MinimumTlsVersion
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsServerConfig
+import com.ditchoom.transport.TrustStoreUsed
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.net.ssl.SSLContext
@@ -18,7 +19,15 @@ internal class JvmServerTls(
     val config: TlsServerConfig,
     val context: SSLContext,
     val protocols: Array<String>,
-)
+) {
+    /** The roots a client certificate is checked against when the application named them; null for the platform's own (JSSE's default manager). */
+    val clientTrust: TrustStoreUsed? =
+        when (val auth = config.clientAuth) {
+            ClientAuth.None -> null
+            is ClientAuth.Optional -> if (auth.trust is ClientTrust.Anchors) TrustStoreUsed.SuppliedAnchors else null
+            is ClientAuth.Required -> if (auth.trust is ClientTrust.Anchors) TrustStoreUsed.SuppliedAnchors else null
+        }
+}
 
 /** Builds a [JvmServerTls] from a [TlsServerConfig]. Blocks (key parsing, the trust store, entropy): not for the caller's thread. */
 internal object TlsServerContexts {

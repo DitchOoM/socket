@@ -23,6 +23,7 @@ import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
@@ -215,6 +216,7 @@ class ServerTlsJvmTests {
                 assertFails { jsse(server, presenting = stranger).dial(port).roundTrip("x") }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
+                assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore, "only the supplied anchors vouched: ${chain.trustStore.description}")
                 // A stranger with the anchor's own subject name fails the signature check; one with another name has no issuer.
                 assertTrue(chain.verdict.fault in setOf(ChainFault.UntrustedIssuer, ChainFault.Other), "${chain.verdict}")
             }

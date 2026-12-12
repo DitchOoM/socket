@@ -97,7 +97,7 @@ internal object NodeServerTls {
         if (auth !is ClientAuth.Optional) return null
         if (!presented(socket)) return null
         if (socket.authorized == true) return null
-        return rejection(socket.authorizationError, null)
+        return rejection(socket.authorizationError, null, auth)
     }
 
     private fun presented(socket: dynamic): Boolean = socket.getPeerCertificate()?.raw != null
@@ -118,8 +118,8 @@ internal object NodeServerTls {
             "no_application_protocol" in said || "no application protocol" in said ->
                 NoApplicationProtocolException(config.applicationProtocols)
             // A client certificate Node refused (`rejectUnauthorized`) ends the connection with no error of its own: the reason is the socket's.
-            socket?.authorizationError != null -> rejection(socket.authorizationError, null) ?: SSLHandshakeFailedException(message)
-            else -> rejection(error, config) ?: SSLHandshakeFailedException(message.ifEmpty { "TLS handshake failed" })
+            socket?.authorizationError != null -> rejection(socket.authorizationError, null, config.clientAuth) ?: SSLHandshakeFailedException(message)
+            else -> rejection(error, config, config.clientAuth) ?: SSLHandshakeFailedException(message.ifEmpty { "TLS handshake failed" })
         }
     }
 
@@ -127,6 +127,7 @@ internal object NodeServerTls {
     private fun rejection(
         error: dynamic,
         config: TlsServerConfig?,
+        auth: ClientAuth,
     ): SSLSocketException? {
         val verifyCode = error as? String
         val code = verifyCode ?: (error?.code as? String).orEmpty()
@@ -140,10 +141,21 @@ internal object NodeServerTls {
             PeerCertificateRejection.ChainNotVerified(
                 "the client",
                 ChainVerdict(fault, PlatformVerifyError.X509(0, message.ifEmpty { code })),
-                TrustStoreUsed.NotReported,
+                trustUsed(auth),
                 PresentedChain.NotReported,
             )
         return ClientCertificateRejectedException(rejection)
+    }
+
+    /** The roots a client's certificate was checked against, as far as Node says: only the anchors the application supplied are named. */
+    private fun trustUsed(auth: ClientAuth): TrustStoreUsed {
+        val trust =
+            when (auth) {
+                ClientAuth.None -> null
+                is ClientAuth.Optional -> auth.trust
+                is ClientAuth.Required -> auth.trust
+            }
+        return if (trust is ClientTrust.Anchors) TrustStoreUsed.SuppliedAnchors else TrustStoreUsed.NotReported
     }
 
     /** Node's X509 verification codes (the `X509_V_ERR_*` names) as the portable fault, or null for a code that is not one. */

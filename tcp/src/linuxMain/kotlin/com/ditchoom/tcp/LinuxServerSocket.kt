@@ -123,6 +123,8 @@ class LinuxServerSocket internal constructor(
 
     private fun adoptPlain(fd: Int): ClientSocket {
         // Apply the server's injected config so accepted sockets obey the same read/write policy + buffer factory as clients.
+        // The same descriptor mode a client's connect leaves (and the TLS path sets): accept4 hands over a blocking one.
+        setNonBlocking(fd)
         val wrapper = LinuxSocketWrapper()
         wrapper.configure(config)
         wrapper.adopt(fd)

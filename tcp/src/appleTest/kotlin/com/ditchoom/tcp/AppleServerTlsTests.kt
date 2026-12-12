@@ -27,6 +27,7 @@ import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
@@ -150,7 +151,8 @@ class AppleServerTlsTests {
             withTlsServer(AppleServerTlsTests::class, mutual(), TransportConfig.Default.withObserver(events.observer)) { port ->
                 assertFails { connectsWith(p12(MtlsTestMaterial.STRANGER_P12_BASE64), port) }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
-                assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
+                val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
+                assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore, "only the supplied anchors vouched: ${chain.trustStore.description}")
             }
         }
 

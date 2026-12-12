@@ -91,13 +91,14 @@ internal object JvmChainRejection {
     fun of(
         failure: Throwable,
         serverName: String,
+        trustStore: TrustStoreUsed? = null,
     ): PeerCertificateRejection.ChainNotVerified? {
         val causes = generateSequence(failure) { it.cause?.takeIf { next -> next !== it } }.take(MAX_CAUSES).toList()
         if (causes.none { it is CertPathValidatorException || it is CertPathBuilderException || it is CertificateException }) return null
         val presented =
             causes.firstNotNullOfOrNull { it.suppressed.firstNotNullOfOrNull { refused -> (refused as? RefusedChain)?.presented() } }
                 ?: PresentedChain.NotReported
-        return PeerCertificateRejection.ChainNotVerified(serverName, verdictOf(causes), trustStore(), presented)
+        return PeerCertificateRejection.ChainNotVerified(serverName, verdictOf(causes), trustStore ?: trustStore(), presented)
     }
 
     private fun verdictOf(causes: List<Throwable>): ChainVerdict {

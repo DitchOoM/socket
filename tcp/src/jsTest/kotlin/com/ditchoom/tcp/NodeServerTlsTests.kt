@@ -30,6 +30,7 @@ import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
@@ -139,6 +140,7 @@ class NodeServerTlsTests {
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
                 assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, "${chain.verdict}")
+                assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore, "only the supplied anchors vouched: ${chain.trustStore.description}")
             }
         }
 

@@ -133,7 +133,7 @@ internal class LinuxServerTls private constructor(
                     is ClientTrust.Anchors -> {
                         val read = trust.pem.withNativeAddress { pem, length -> ssl_ctx_trust_only(context, pem.toCPointer(), length) }
                         if (read == 0) throw TlsIdentityException(TlsIdentityFault.Unreadable)
-                        TrustStoreUsed.NotReported
+                        TrustStoreUsed.SuppliedAnchors
                     }
                 }
             ssl_ctx_ask_for_client_certificate(context, if (required) 1 else 0)

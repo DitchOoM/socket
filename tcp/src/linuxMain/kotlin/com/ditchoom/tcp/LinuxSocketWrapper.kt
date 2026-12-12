@@ -71,6 +71,9 @@ open class LinuxSocketWrapper : ClientSocket {
         descriptor.adopt(fd)
     }
 
+    /** Runs [block] with this socket's descriptor while it cannot be closed under it: for tests that read the descriptor's own state. */
+    internal fun <T> withDescriptorNow(block: (fd: Int) -> T): T = descriptor.withOpenNow(block)
+
     override val isOpen: Boolean get() = descriptor.isOpen
 
     override val readPolicy: Deadline get() = config.readPolicy

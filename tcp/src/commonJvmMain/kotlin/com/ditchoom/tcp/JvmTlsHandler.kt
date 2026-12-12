@@ -27,6 +27,7 @@ import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsResumption
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.agreedOn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -146,17 +147,20 @@ internal class JvmTlsHandler(
     private suspend fun refusedChain(failure: Throwable): SSLSocketException? =
         when (side) {
             TlsSide.Client -> chainRejection(failure)
-            is TlsSide.Server -> clientChainRejection(failure)
+            is TlsSide.Server -> clientChainRejection(failure, side.tls.clientTrust)
         }
 
     /** A client's refused chain, or a required certificate it did not send, as [ClientCertificateRejectedException]; null for any other failure. */
-    private suspend fun clientChainRejection(failure: Throwable): ClientCertificateRejectedException? {
+    private suspend fun clientChainRejection(
+        failure: Throwable,
+        clientTrust: TrustStoreUsed?,
+    ): ClientCertificateRejectedException? {
         val causes = generateSequence(failure) { it.cause?.takeIf { next -> next !== it } }.take(MAX_CAUSES)
         if (causes.any { it.message?.contains("Empty client certificate chain", ignoreCase = true) == true }) {
             return ClientCertificateRejectedException(PeerCertificateRejection.NoPeerCertificate, failure)
         }
         return withContext(Dispatchers.IO) {
-            JvmChainRejection.of(failure, "the client")?.let { ClientCertificateRejectedException(it, failure) }
+            JvmChainRejection.of(failure, "the client", clientTrust)?.let { ClientCertificateRejectedException(it, failure) }
         }
     }
 
