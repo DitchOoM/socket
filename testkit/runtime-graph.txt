@@ -26,12 +26,14 @@ jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 jvmRuntimeElements trace
 jvmRuntimeElements transport
 jvmRuntimeElements transport-network
+linuxArm64ApiElements io-testkit
 linuxArm64ApiElements network-monitor
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 linuxArm64ApiElements trace
 linuxArm64ApiElements transport
 linuxArm64ApiElements transport-network
+linuxX64ApiElements io-testkit
 linuxX64ApiElements network-monitor
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
