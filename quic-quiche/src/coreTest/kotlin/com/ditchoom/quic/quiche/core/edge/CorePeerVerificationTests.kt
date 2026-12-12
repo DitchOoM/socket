@@ -18,7 +18,7 @@ import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.CertificateHashPinningFailure
-import com.ditchoom.transport.ServerCertificateRejection
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TrustFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -121,8 +121,8 @@ class CorePeerVerificationTests {
                                 connectCore(port, loops = loops, options = coreTestOptions.copy(serverCertVerifiers = listOf(rejecting)))
                             },
                         )
-                    assertEquals<ServerCertificateRejection>(
-                        ServerCertificateRejection.RejectedByVerifier("not our key"),
+                    assertEquals<PeerCertificateRejection>(
+                        PeerCertificateRejection.RejectedByVerifier("not our key"),
                         failure.rejection,
                     )
                     assertTrue(leafMatched, "the verifier is handed the served leaf")

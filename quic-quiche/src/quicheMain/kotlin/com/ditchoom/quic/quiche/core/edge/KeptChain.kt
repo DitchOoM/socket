@@ -12,7 +12,7 @@ import com.ditchoom.quic.quiche.core.conn.ChainGap
 import com.ditchoom.quic.quiche.core.conn.PeerChain
 import com.ditchoom.quic.quiche.core.conn.free
 import com.ditchoom.quic.quiche.core.observe.Published
-import com.ditchoom.transport.ServerCertificateRejection
+import com.ditchoom.transport.PeerCertificateRejection
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -104,17 +104,17 @@ internal class KeptChain {
         }
     }
 
-    private fun refused(rejection: ServerCertificateRejection): Nothing =
+    private fun refused(rejection: PeerCertificateRejection): Nothing =
         raise(Raised.ChainRefused(rejection), QuicCloseCircumstance.HandshakeFailed)
 
-    private fun rejectionOf(gap: ChainGap): ServerCertificateRejection =
+    private fun rejectionOf(gap: ChainGap): PeerCertificateRejection =
         when (gap) {
-            is ChainGap.TooLong -> ServerCertificateRejection.ChainTooLong(MAX_CHAIN_LENGTH)
-            is ChainGap.TooLarge -> ServerCertificateRejection.CertificateTooLarge(gap.length.bytes, MAX_CERT_CAPACITY.bytes)
+            is ChainGap.TooLong -> PeerCertificateRejection.ChainTooLong(MAX_CHAIN_LENGTH)
+            is ChainGap.TooLarge -> PeerCertificateRejection.CertificateTooLarge(gap.length.bytes, MAX_CERT_CAPACITY.bytes)
             is ChainGap.Unreadable -> NO_CHAIN
         }
 
     private companion object {
-        val NO_CHAIN = ServerCertificateRejection.NoPeerCertificate
+        val NO_CHAIN = PeerCertificateRejection.NoPeerCertificate
     }
 }

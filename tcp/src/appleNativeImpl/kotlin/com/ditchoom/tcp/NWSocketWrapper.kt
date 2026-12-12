@@ -31,6 +31,7 @@ import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.SSLHandshakeFailedException
@@ -38,7 +39,6 @@ import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
@@ -414,7 +414,7 @@ open class NWSocketWrapper(
                     when {
                         hostname != null && errorCode in SEC_TRUST_REFUSALS ->
                             ServerCertificateRejectedException(
-                                ServerCertificateRejection.ChainNotVerified(
+                                PeerCertificateRejection.ChainNotVerified(
                                     serverName = hostname,
                                     verdict = ChainVerdict(chainFaultOf(errorCode), PlatformVerifyError.SecTrust(errorCode, message)),
                                     trustStore = TrustStoreUsed.SystemAnchors,

@@ -2,10 +2,10 @@ package com.ditchoom.tcp
 
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.transport.ChainFault
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
@@ -23,7 +23,7 @@ class AppleTlsChainRejectionTests {
     @Test
     fun eachTrustStatusNamesItsFault() {
         fun fault(status: Int) =
-            assertIs<ServerCertificateRejection.ChainNotVerified>(
+            assertIs<PeerCertificateRejection.ChainNotVerified>(
                 assertIs<ServerCertificateRejectedException>(
                     NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "TLS error $status", "example.com", status),
                 ).rejection,
@@ -51,7 +51,7 @@ class AppleTlsChainRejectionTests {
                         ),
                     )
                 val chain =
-                    assertIs<ServerCertificateRejection.ChainNotVerified>(
+                    assertIs<PeerCertificateRejection.ChainNotVerified>(
                         assertIs<TrustFailure.Chain>(refused.why, "${refused.why}").rejection,
                         "${refused.why}",
                     )

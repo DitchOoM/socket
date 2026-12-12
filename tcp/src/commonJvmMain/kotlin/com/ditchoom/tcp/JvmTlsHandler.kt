@@ -14,6 +14,7 @@ import com.ditchoom.transport.ClientAuth
 import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.NoApplicationProtocolException
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerCertificates
 import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.ReadBufferSource
@@ -21,7 +22,6 @@ import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsResumption
@@ -154,7 +154,7 @@ internal class JvmTlsHandler(
     private suspend fun clientChainRejection(failure: Throwable): ClientCertificateRejectedException? {
         val causes = generateSequence(failure) { it.cause?.takeIf { next -> next !== it } }.take(MAX_CAUSES)
         if (causes.any { it.message?.contains("Empty client certificate chain", ignoreCase = true) == true }) {
-            return ClientCertificateRejectedException(ServerCertificateRejection.NoPeerCertificate, failure)
+            return ClientCertificateRejectedException(PeerCertificateRejection.NoPeerCertificate, failure)
         }
         return withContext(Dispatchers.IO) {
             JvmChainRejection.of(failure, "the client")?.let { ClientCertificateRejectedException(it, failure) }

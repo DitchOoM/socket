@@ -62,18 +62,18 @@ class ServerTlsTests {
         runTestNoTimeSkipping {
             if (isRunningInSimulator()) return@runTestNoTimeSkipping
             val seen = CompletableDeferredNegotiation()
-            val tls = testServerTls().withApplicationProtocols(listOf(ApplicationProtocol.H2, ApplicationProtocol.Http11))
+            val tls = testServerTls().withApplicationProtocols(listOf(ApplicationProtocol.Http2, ApplicationProtocol.Http1))
             withTlsServer(ServerTlsTests::class, tls, handler = {
                 seen.complete(negotiated)
                 echoUntilEnd()
             }) { port ->
                 ClientSocket
-                    .connect(LOOPBACK, port, client(listOf(ApplicationProtocol.Http11, ApplicationProtocol.H2))) {
-                        assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.H2), negotiated.alpn)
+                    .connect(LOOPBACK, port, client(listOf(ApplicationProtocol.Http1, ApplicationProtocol.Http2))) {
+                        assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.Http2), negotiated.alpn)
                         writeString("x")
                         assertEquals("x", readString(deadline = 5.seconds))
                     }.orReturn { error("no connection: $it") }
-                assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.H2), withTimeout(10.seconds) { seen.await() }.alpn)
+                assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.Http2), withTimeout(10.seconds) { seen.await() }.alpn)
             }
         }
 

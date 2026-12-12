@@ -362,6 +362,7 @@ class NodeClientSocket internal constructor(
         port: Int,
         hostname: String?,
     ) {
+        refuseClientIdentity(config.tls)
         val tls = config.tls
         val useTls = tls != null
         val rejectUnauthorized = tls?.let { it.certificateCheck is CertificateCheck.Required } ?: true

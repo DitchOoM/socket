@@ -2,10 +2,10 @@ package com.ditchoom.tcp
 
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
-import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.TrustStoreUsed
 import java.io.File
 import java.net.Socket
@@ -86,18 +86,18 @@ private class RefusedChain(
 
 private fun X500Principal.name(): String = getName(X500Principal.RFC2253)
 
-/** JSSE's certificate failures as [ServerCertificateRejection.ChainNotVerified], or null when [failure] is not one. */
+/** JSSE's certificate failures as [PeerCertificateRejection.ChainNotVerified], or null when [failure] is not one. */
 internal object JvmChainRejection {
     fun of(
         failure: Throwable,
         serverName: String,
-    ): ServerCertificateRejection.ChainNotVerified? {
+    ): PeerCertificateRejection.ChainNotVerified? {
         val causes = generateSequence(failure) { it.cause?.takeIf { next -> next !== it } }.take(MAX_CAUSES).toList()
         if (causes.none { it is CertPathValidatorException || it is CertPathBuilderException || it is CertificateException }) return null
         val presented =
             causes.firstNotNullOfOrNull { it.suppressed.firstNotNullOfOrNull { refused -> (refused as? RefusedChain)?.presented() } }
                 ?: PresentedChain.NotReported
-        return ServerCertificateRejection.ChainNotVerified(serverName, verdictOf(causes), trustStore(), presented)
+        return PeerCertificateRejection.ChainNotVerified(serverName, verdictOf(causes), trustStore(), presented)
     }
 
     private fun verdictOf(causes: List<Throwable>): ChainVerdict {

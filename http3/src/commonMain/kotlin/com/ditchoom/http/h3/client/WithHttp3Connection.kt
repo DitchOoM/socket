@@ -98,7 +98,7 @@ suspend fun <R> withHttp3Connection(
     }
 
 /** The one protocol an HTTP/3 endpoint offers. */
-internal val H3: Alpn = Alpn(ApplicationProtocol.H3)
+internal val H3: Alpn = Alpn(ApplicationProtocol.Http3)
 
 /**
  * Bootstraps the HTTP/3 client role (RFC 9114) over [this] connection and runs [block] with it. HTTP/3

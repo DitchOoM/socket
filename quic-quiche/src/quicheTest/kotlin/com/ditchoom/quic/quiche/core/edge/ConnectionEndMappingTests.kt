@@ -27,7 +27,7 @@ import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicEarlyDataRejection
 import com.ditchoom.transport.NetworkAccess
-import com.ditchoom.transport.ServerCertificateRejection
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TrustFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,7 +74,7 @@ class ConnectionEndMappingTests {
             ConnEnd.HandshakeSendRefused(progress, SendRefusal.PermissionDenied),
             ConnEnd.AccessDenied(QuicAccessDenial.AndroidPermissionNotHeld),
             ConnEnd.EarlyDataRejected(QuicEarlyDataRejection.DeclinedByPeer, QuicEarlyDataChange.UnidirectionalStreams(4, 1, 2)),
-            ConnEnd.ServerCertificateRefused(TrustFailure.Chain(ServerCertificateRejection.RejectedByVerifier("not our key"))),
+            ConnEnd.ServerCertificateRefused(TrustFailure.Chain(PeerCertificateRejection.RejectedByVerifier("not our key"))),
             ConnEnd.ByPeerApplication(QuicAppErrorCode(7)),
             ConnEnd.NeverSent(10.seconds, QuicPreSendHold.SetupQueued(9.seconds)),
         )

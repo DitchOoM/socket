@@ -13,7 +13,7 @@ import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.udp.SpecLayoutMismatch
-import com.ditchoom.transport.ServerCertificateRejection
+import com.ditchoom.transport.PeerCertificateRejection
 import kotlin.time.Duration
 
 /** Every failure a caller of the edge can receive. */
@@ -120,6 +120,6 @@ internal sealed interface Raised : OpFailure {
 
     /** The server's chain was not kept whole for its check, which therefore fails as [rejection]. */
     class ChainRefused(
-        val rejection: ServerCertificateRejection,
+        val rejection: PeerCertificateRejection,
     ) : Raised
 }

@@ -9,8 +9,8 @@ import com.ditchoom.quic.quiche.PeerCertPosition
 import com.ditchoom.quic.quiche.core.conn.ChainGap
 import com.ditchoom.quic.quiche.core.conn.LeafPart
 import com.ditchoom.quic.quiche.core.conn.PeerChain
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.ServerCertificateRejection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -39,7 +39,7 @@ class KeptChainTests {
         kept.letGo()
         kept.keep(PeerChain.Copied(listOf(certificate(LEAF))))
         assertEquals(listOf(1), factory.edgeBuffers().map { it.frees.get() })
-        assertEquals(ServerCertificateRejection.NoPeerCertificate, rejectionOf(kept), "a chain let go is never read")
+        assertEquals(PeerCertificateRejection.NoPeerCertificate, rejectionOf(kept), "a chain let go is never read")
     }
 
     @Test
@@ -47,31 +47,31 @@ class KeptChainTests {
         val kept = KeptChain()
         kept.keep(PeerChain.Copied(listOf(certificate(LEAF))))
         kept.letGo()
-        assertEquals(ServerCertificateRejection.NoPeerCertificate, rejectionOf(kept))
+        assertEquals(PeerCertificateRejection.NoPeerCertificate, rejectionOf(kept))
     }
 
     @Test
     fun everyChainNotKeptWholeReadsAsItsRejection() {
-        assertEquals(ServerCertificateRejection.NoPeerCertificate, rejectionOf(KeptChain()), "none delivered")
-        assertEquals(ServerCertificateRejection.NoPeerCertificate, rejectionOf(kept(PeerChain.Copied(emptyList()))), "none presented")
-        assertEquals(ServerCertificateRejection.NoPeerCertificate, rejectionOf(kept(PeerChain.NotCopied)), "none copied")
-        assertEquals<ServerCertificateRejection>(
-            ServerCertificateRejection.ChainTooLong(MAX_CHAIN_LENGTH),
+        assertEquals(PeerCertificateRejection.NoPeerCertificate, rejectionOf(KeptChain()), "none delivered")
+        assertEquals(PeerCertificateRejection.NoPeerCertificate, rejectionOf(kept(PeerChain.Copied(emptyList()))), "none presented")
+        assertEquals(PeerCertificateRejection.NoPeerCertificate, rejectionOf(kept(PeerChain.NotCopied)), "none copied")
+        assertEquals<PeerCertificateRejection>(
+            PeerCertificateRejection.ChainTooLong(MAX_CHAIN_LENGTH),
             rejectionOf(kept(PeerChain.Incomplete(ChainGap.TooLong, LeafPart.Absent))),
         )
-        assertEquals<ServerCertificateRejection>(
-            ServerCertificateRejection.CertificateTooLarge((MAX_CERT_CAPACITY + 1).bytes, MAX_CERT_CAPACITY.bytes),
+        assertEquals<PeerCertificateRejection>(
+            PeerCertificateRejection.CertificateTooLarge((MAX_CERT_CAPACITY + 1).bytes, MAX_CERT_CAPACITY.bytes),
             rejectionOf(kept(PeerChain.Incomplete(ChainGap.TooLarge(MAX_CERT_CAPACITY + 1), LeafPart.Absent))),
         )
         assertEquals(
-            ServerCertificateRejection.NoPeerCertificate,
+            PeerCertificateRejection.NoPeerCertificate,
             rejectionOf(kept(PeerChain.Incomplete(ChainGap.Unreadable, LeafPart.Absent))),
         )
     }
 
     private fun kept(chain: PeerChain) = KeptChain().also { it.keep(chain) }
 
-    private fun rejectionOf(kept: KeptChain): ServerCertificateRejection =
+    private fun rejectionOf(kept: KeptChain): PeerCertificateRejection =
         assertFailsWith<ServerCertificateRejectedException> {
             kept.copy(PeerCertPosition.InChain(0), BufferFactory.deterministic().allocate(LEAF.bytes), LEAF)
         }.rejection

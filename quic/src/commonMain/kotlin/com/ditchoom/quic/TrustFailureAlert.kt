@@ -1,6 +1,6 @@
 package com.ditchoom.quic
 
-import com.ditchoom.transport.ServerCertificateRejection
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TrustFailure
 
 /** The TLS alert (RFC 8446 §6.2) a refused server is closed with: `certificate_unknown` for the trust store, else `bad_certificate`. */
@@ -11,13 +11,13 @@ import com.ditchoom.transport.TrustFailure
             is TrustFailure.Alerted -> alert
             is TrustFailure.Chain ->
                 when (rejection) {
-                    is ServerCertificateRejection.UntrustedBySystem,
-                    is ServerCertificateRejection.ChainNotVerified,
+                    is PeerCertificateRejection.UntrustedBySystem,
+                    is PeerCertificateRejection.ChainNotVerified,
                     -> TLS_CERTIFICATE_UNKNOWN
-                    is ServerCertificateRejection.NoPeerCertificate,
-                    is ServerCertificateRejection.CertificateTooLarge,
-                    is ServerCertificateRejection.ChainTooLong,
-                    is ServerCertificateRejection.RejectedByVerifier,
+                    is PeerCertificateRejection.NoPeerCertificate,
+                    is PeerCertificateRejection.CertificateTooLarge,
+                    is PeerCertificateRejection.ChainTooLong,
+                    is PeerCertificateRejection.RejectedByVerifier,
                     -> TLS_BAD_CERTIFICATE
                 }
         }

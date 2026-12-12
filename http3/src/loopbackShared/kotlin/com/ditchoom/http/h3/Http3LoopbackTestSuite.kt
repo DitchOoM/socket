@@ -8,7 +8,6 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeText
-import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.client.withHttp3Connection
@@ -1093,13 +1092,13 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     port = 0,
                     tlsConfig = testTlsConfig(),
                     quicOptions = serverOptions,
-                    alpn = Alpn(ApplicationProtocol.H3, listOf(ApplicationProtocol("raw-echo"))),
+                    alpn = Alpn(ApplicationProtocol.Http3, listOf(ApplicationProtocol("raw-echo"))),
                 ) {
                     val serverJob =
                         launch {
                             connections {
                                 when (handshake.applicationProtocol) {
-                                    ApplicationProtocol.H3 ->
+                                    ApplicationProtocol.Http3 ->
                                         serveHttp3(connectionOptions = connectionOptions) {
                                             val body = textBuffer("h3:${request.path}")
                                             try {

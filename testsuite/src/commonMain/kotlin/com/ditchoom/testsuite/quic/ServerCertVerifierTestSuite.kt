@@ -21,8 +21,8 @@ import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.IpFamily
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.ResolvedAddress
-import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable
@@ -162,7 +162,7 @@ abstract class ServerCertVerifierTestSuite {
                             }
                         val failed = assertIs<Untrusted>(connect.failure(), "a rejected server does not connect")
                         assertEquals<TrustFailure>(
-                            TrustFailure.Chain(ServerCertificateRejection.RejectedByVerifier("not our key")),
+                            TrustFailure.Chain(PeerCertificateRejection.RejectedByVerifier("not our key")),
                             failed.why,
                             "a verifier's rejection is answered with the verifier's own reason",
                         )

@@ -10,7 +10,11 @@ import com.ditchoom.buffer.ReadBuffer
  * observer as [HandshakeRefused], never ending the listener.
  *
  * ```
- * val tls = TlsServerConfig.of(ServerIdentity.Pem(chainPem, keyPem)).withApplicationProtocols(listOf(ApplicationProtocol.H2))
+ * // Sensible defaults in one line:
+ * ServerSocket.bind(8443, TransportConfig.Default.withServerTls(TlsIdentity.pem(chainPem, keyPem))) { serve { echo() } }
+ *
+ * // Overrides, each `with...` returning a copy:
+ * val tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem)).withApplicationProtocols(Http2, Http1)
  * ServerSocket.bind(8443, TransportConfig.Default.withServerTls(tls)) { serve { echo() } }
  * ```
  *
@@ -18,7 +22,7 @@ import com.ditchoom.buffer.ReadBuffer
  */
 class TlsServerConfig private constructor(
     /** The certificate chain and private key this server presents. */
-    val identity: ServerIdentity,
+    val identity: TlsIdentity,
     /** The protocols this server picks from, most preferred first; the first the client offered wins. Empty picks none. */
     val applicationProtocols: List<ApplicationProtocol>,
     /** Whether the server asks the client for a certificate. */
@@ -26,6 +30,13 @@ class TlsServerConfig private constructor(
     /** The oldest TLS version the server negotiates. */
     val minimumVersion: MinimumTlsVersion,
 ) {
+    /** This config picking from [first], then [second] and [third] when given, most preferred first (a value class cannot be a vararg). */
+    fun withApplicationProtocols(
+        first: ApplicationProtocol,
+        second: ApplicationProtocol? = null,
+        third: ApplicationProtocol? = null,
+    ): TlsServerConfig = withApplicationProtocols(listOfNotNull(first, second, third))
+
     /** This config picking from [protocols], most preferred first. Throws [InvalidApplicationProtocolException] when the list cannot be encoded. */
     fun withApplicationProtocols(protocols: List<ApplicationProtocol>): TlsServerConfig =
         TlsServerConfig(identity, ApplicationProtocol.checkedOffer(protocols.toList()), clientAuth, minimumVersion)
@@ -52,7 +63,7 @@ class TlsServerConfig private constructor(
 
     companion object {
         /** A server presenting [identity]: TLS 1.2+, no client authentication, no ALPN. */
-        fun of(identity: ServerIdentity): TlsServerConfig = TlsServerConfig(identity, emptyList(), ClientAuth.None, MinimumTlsVersion.Tls12)
+        fun of(identity: TlsIdentity): TlsServerConfig = TlsServerConfig(identity, emptyList(), ClientAuth.None, MinimumTlsVersion.Tls12)
     }
 }
 
@@ -63,10 +74,26 @@ enum class MinimumTlsVersion {
 }
 
 /**
- * What a TLS server proves to its clients. The library reads the buffers once, when the server binds, and keeps no
- * reference to them: the caller may clear them after the bind answers.
+ * A certificate chain and its private key: what a TLS server proves to its clients ([TlsServerConfig.of]), and what a TLS
+ * client proves to a server that asks for a certificate ([TlsConfig.withClientIdentity], mutual TLS). The library reads the
+ * buffers once, when the server binds or the client connects, and keeps no reference to them: the caller may clear them
+ * once that answers.
  */
-sealed interface ServerIdentity {
+sealed interface TlsIdentity {
+    companion object {
+        /** The PEM identity of [chain] (certificates, leaf first) and [privateKey] (one unencrypted PKCS#8 key); see [Pem]. */
+        fun pem(
+            chain: ReadBuffer,
+            privateKey: ReadBuffer,
+        ): TlsIdentity = Pem(chain, privateKey)
+
+        /** The identity in the PKCS#12 [store], opened with [password]; see [Pkcs12]. */
+        fun pkcs12(
+            store: ReadBuffer,
+            password: CharArray,
+        ): TlsIdentity = Pkcs12(store, password)
+    }
+
     /**
      * PEM text: [chain] holds the certificates leaf first (`BEGIN CERTIFICATE`), [privateKey] one unencrypted PKCS#8 key
      * (`BEGIN PRIVATE KEY`) for the leaf. Each is read from its position to its limit; neither position moves.
@@ -74,7 +101,7 @@ sealed interface ServerIdentity {
     data class Pem(
         val chain: ReadBuffer,
         val privateKey: ReadBuffer,
-    ) : ServerIdentity {
+    ) : TlsIdentity {
         override fun toString(): String = "Pem(chain=${chain.remaining()} bytes, privateKey=redacted)"
     }
 
@@ -85,7 +112,7 @@ sealed interface ServerIdentity {
     data class Pkcs12(
         val store: ReadBuffer,
         val password: CharArray,
-    ) : ServerIdentity {
+    ) : TlsIdentity {
         override fun equals(other: Any?): Boolean = other is Pkcs12 && store == other.store && password.contentEquals(other.password)
 
         override fun hashCode(): Int = 31 * store.hashCode() + password.contentHashCode()

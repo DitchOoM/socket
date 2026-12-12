@@ -14,13 +14,13 @@ import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.MinimumTlsVersion
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerCertificates
-import com.ditchoom.transport.ServerCertificateRejection
-import com.ditchoom.transport.ServerIdentity
-import com.ditchoom.transport.ServerIdentityFault
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TlsIdentity
+import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
@@ -200,7 +200,7 @@ class ServerTlsJvmTests {
                 assertFails { jsse(server).dial(port).roundTrip("x") }
                 val refused = events.next<HandshakeRefused>()
                 val why = assertIs<ClientCertificateRejectedException>(refused.failure)
-                assertEquals(ServerCertificateRejection.NoPeerCertificate, why.rejection)
+                assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
                 assertEquals(ConnectionFailureReason.TlsBadCertificate, why.reason)
                 jsse(server, presenting = client).dial(port).use { assertEquals("ok", it.roundTrip("ok")) }
             }
@@ -214,7 +214,7 @@ class ServerTlsJvmTests {
             serving(tls().withClientAuth(trusted.trustedAsClient(required = true))) { port, events ->
                 assertFails { jsse(server, presenting = stranger).dial(port).roundTrip("x") }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
-                val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(why.rejection)
+                val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
                 // A stranger with the anchor's own subject name fails the signature check; one with another name has no issuer.
                 assertTrue(chain.verdict.fault in setOf(ChainFault.UntrustedIssuer, ChainFault.Other), "${chain.verdict}")
             }
@@ -269,7 +269,7 @@ class ServerTlsJvmTests {
     @Test
     fun aClientOfferingNoProtocolTheServerPicksIsRefusedWithTheAlpnAlert() =
         runUnit {
-            serving(tls().withApplicationProtocols(listOf(ApplicationProtocol.H2))) { port, events ->
+            serving(tls().withApplicationProtocols(listOf(ApplicationProtocol.Http2))) { port, events ->
                 val client = jsse(server).dial(port)
                 client.sslParameters = client.sslParameters.also { it.applicationProtocols = arrayOf("http/1.1") }
                 assertFailsWith<SSLException> { client.roundTrip("x") }
@@ -321,33 +321,33 @@ class ServerTlsJvmTests {
         runUnit {
             val other = TestKeys.generate()
             val identity =
-                ServerIdentity.Pem(
+                TlsIdentity.Pem(
                     TestKeys.buffer(server.certificatePem.encodeToByteArray()),
                     TestKeys.buffer(other.keyPem.encodeToByteArray()),
                 )
-            assertEquals(ServerIdentityFault.KeyDoesNotMatch, unbindable(TlsServerConfig.of(identity)))
+            assertEquals(TlsIdentityFault.KeyDoesNotMatch, unbindable(TlsServerConfig.of(identity)))
         }
 
     @Test
     fun aWrongPkcs12PasswordDoesNotBind() =
-        runUnit { assertEquals(ServerIdentityFault.WrongPassword, unbindable(TlsServerConfig.of(server.pkcs12Identity("nope")))) }
+        runUnit { assertEquals(TlsIdentityFault.WrongPassword, unbindable(TlsServerConfig.of(server.pkcs12Identity("nope")))) }
 
     @Test
     fun textThatIsNotPemDoesNotBind() =
         runUnit {
             val junk =
-                ServerIdentity.Pem(
+                TlsIdentity.Pem(
                     TestKeys.buffer("not a certificate".encodeToByteArray()),
                     TestKeys.buffer("nor a key".encodeToByteArray()),
                 )
-            assertTrue(unbindable(TlsServerConfig.of(junk)) in setOf(ServerIdentityFault.Unreadable, ServerIdentityFault.Incomplete))
+            assertTrue(unbindable(TlsServerConfig.of(junk)) in setOf(TlsIdentityFault.Unreadable, TlsIdentityFault.Incomplete))
         }
 
     @Test
     fun theBufferTheIdentityWasReadFromIsLeftWhereItWas() {
         val pem = TestKeys.buffer(server.certificatePem.encodeToByteArray())
         val before = pem.position() to pem.remaining()
-        runUnit { serving(TlsServerConfig.of(ServerIdentity.Pem(pem, TestKeys.buffer(server.keyPem.encodeToByteArray())))) { _, _ -> } }
+        runUnit { serving(TlsServerConfig.of(TlsIdentity.Pem(pem, TestKeys.buffer(server.keyPem.encodeToByteArray())))) { _, _ -> } }
         assertEquals(before, pem.position() to pem.remaining())
     }
 
@@ -372,7 +372,7 @@ class ServerTlsJvmTests {
             assertTrue(resumptions[1] != com.ditchoom.transport.TlsResumption.Full, "the second handshake was full: $resumptions")
         }
 
-    private suspend fun unbindable(tls: TlsServerConfig): ServerIdentityFault {
+    private suspend fun unbindable(tls: TlsServerConfig): TlsIdentityFault {
         val why =
             ServerSocket.bindLoopback(0, TransportConfig.Default.withServerTls(tls)).fold({
                 it.close()

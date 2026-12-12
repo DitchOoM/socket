@@ -41,7 +41,7 @@ sealed interface TrustFailure {
     class Chain
         @InternalSocketApi
         constructor(
-            val rejection: ServerCertificateRejection,
+            val rejection: PeerCertificateRejection,
         ) : TrustFailure {
             override fun equals(other: Any?): Boolean = other is Chain && rejection == other.rejection
 

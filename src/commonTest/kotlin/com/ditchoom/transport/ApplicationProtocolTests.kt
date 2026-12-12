@@ -7,9 +7,9 @@ import kotlin.test.assertFailsWith
 class ApplicationProtocolTests {
     @Test
     fun constantsAreTheRegisteredNames() {
-        assertEquals("h2", ApplicationProtocol.H2.name)
-        assertEquals("http/1.1", ApplicationProtocol.Http11.name)
-        assertEquals("h3", ApplicationProtocol.H3.name)
+        assertEquals("h2", ApplicationProtocol.Http2.name)
+        assertEquals("http/1.1", ApplicationProtocol.Http1.name)
+        assertEquals("h3", ApplicationProtocol.Http3.name)
     }
 
     @Test
@@ -54,8 +54,8 @@ class ApplicationProtocolTests {
 
     @Test
     fun aConfigKeepsItsOfferInOrder() {
-        val config = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.H2, ApplicationProtocol.Http11))
-        assertEquals(listOf(ApplicationProtocol.H2, ApplicationProtocol.Http11), config.applicationProtocols)
+        val config = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http2, ApplicationProtocol.Http1))
+        assertEquals(listOf(ApplicationProtocol.Http2, ApplicationProtocol.Http1), config.applicationProtocols)
         assertEquals(true, config.isInsecure())
         assertEquals(emptyList(), TlsConfig.Default.applicationProtocols)
     }

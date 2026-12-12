@@ -1,10 +1,10 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.transport.ChainFault
+import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
-import com.ditchoom.transport.ServerCertificateRejection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A chain JSSE refuses is reported as [ServerCertificateRejection.ChainNotVerified] with the portable fault, the trust
+ * A chain JSSE refuses is reported as [PeerCertificateRejection.ChainNotVerified] with the portable fault, the trust
  * store read and the chain presented, as Linux and Apple do, not as a bare `SSLHandshakeFailedException`.
  */
 class JvmTlsChainRejectionTests {
@@ -44,7 +44,7 @@ class JvmTlsChainRejectionTests {
                         ),
                     )
                 val chain =
-                    assertIs<ServerCertificateRejection.ChainNotVerified>(
+                    assertIs<PeerCertificateRejection.ChainNotVerified>(
                         assertIs<TrustFailure.Chain>(refused.why, "${refused.why}").rejection,
                         "${refused.why}",
                     )
@@ -81,7 +81,7 @@ class JvmTlsChainRejectionTests {
                         ),
                     )
                 val chain =
-                    assertIs<ServerCertificateRejection.ChainNotVerified>(
+                    assertIs<PeerCertificateRejection.ChainNotVerified>(
                         assertIs<TrustFailure.Chain>(refused.why, "${refused.why}").rejection,
                         "${refused.why}",
                     )

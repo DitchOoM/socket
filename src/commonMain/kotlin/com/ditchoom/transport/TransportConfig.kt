@@ -154,6 +154,12 @@ class TransportConfig private constructor(
     /** This configuration making a server complete a TLS handshake configured by [tls] with every connection it accepts. */
     fun withServerTls(tls: TlsServerConfig): TransportConfig = with(security = Security.ServerTls(tls))
 
+    /**
+     * This configuration making a server present [identity] with every connection it accepts, with the defaults of
+     * [TlsServerConfig.of]: TLS 1.2 and newer, no client authentication, no application protocol picked.
+     */
+    fun withServerTls(identity: TlsIdentity): TransportConfig = withServerTls(TlsServerConfig.of(identity))
+
     /** This configuration without TLS, client or server. */
     fun withoutTls(): TransportConfig = with(security = Security.Plain)
 

@@ -43,7 +43,7 @@ ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConf
     { why ->
         when (why) {
             is Unreachable -> println("cannot connect: ${why.why}")      // refused, no route, unknown host, timed out
-            is Untrusted -> println("certificate refused: ${why.why}")   // ServerCertificateRejection
+            is Untrusted -> println("certificate refused: ${why.why}")   // PeerCertificateRejection
             is NoCommonProtocol -> println("no ALPN in common: ${why.offered}")
             else -> println(why)
         }

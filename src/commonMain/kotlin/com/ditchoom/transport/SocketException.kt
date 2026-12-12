@@ -361,51 +361,54 @@ class CertificateHashPinningException(
  * the caller, a TLS client during the handshake. The connection is already closed.
  */
 class ServerCertificateRejectedException(
-    val rejection: ServerCertificateRejection,
+    val rejection: PeerCertificateRejection,
 ) : SSLSocketException(rejection.description) {
     override val reason: ConnectionFailureReason get() = ConnectionFailureReason.TlsBadCertificate
 }
 
-/** A TLS server could not use its configured identity ([fault]); thrown from the bind, which is then not bound. */
-class ServerIdentityException(
-    val fault: ServerIdentityFault,
+/** A TLS endpoint could not use its configured identity ([fault]): thrown from a bind, which is then not bound, or from a connect. */
+class TlsIdentityException(
+    val fault: TlsIdentityFault,
     cause: Throwable? = null,
-) : SSLSocketException("TLS server identity unusable: ${fault.description}", cause) {
+) : SSLSocketException("TLS identity unusable: ${fault.description}", cause) {
     override val reason: ConnectionFailureReason get() = ConnectionFailureReason.TlsIdentityUnusable(fault)
 }
 
 /**
- * A server refused the certificate chain a client presented, for [rejection] ([ServerCertificateRejection.NoPeerCertificate]
+ * A server refused the certificate chain a client presented, for [rejection] ([PeerCertificateRejection.NoPeerCertificate]
  * when [ClientAuth.Required] found none): the connection is closed and the server goes on accepting.
  */
 class ClientCertificateRejectedException(
-    val rejection: ServerCertificateRejection,
+    val rejection: PeerCertificateRejection,
     cause: Throwable? = null,
 ) : SSLSocketException(rejection.description, cause) {
     override val reason: ConnectionFailureReason get() = ConnectionFailureReason.TlsBadCertificate
 }
 
-/** Why [ServerCertificateRejectedException] was thrown. */
-sealed interface ServerCertificateRejection {
+/**
+ * Why a peer's certificate chain was refused: a client refusing the server's ([ServerCertificateRejectedException]), or a
+ * server refusing the client's ([ClientCertificateRejectedException]).
+ */
+sealed interface PeerCertificateRejection {
     val description: String
 
-    /** The server presented no certificate on a connection that was not resumed. */
-    data object NoPeerCertificate : ServerCertificateRejection {
-        override val description get() = "The server presented no certificate"
+    /** The peer presented no certificate on a connection that was not resumed (a server that requires one found none). */
+    data object NoPeerCertificate : PeerCertificateRejection {
+        override val description get() = "The peer presented no certificate"
     }
 
     /** One certificate was larger than the [maxBytes] this client reads. */
     data class CertificateTooLarge(
         val sizeBytes: ByteCount,
         val maxBytes: ByteCount,
-    ) : ServerCertificateRejection {
+    ) : PeerCertificateRejection {
         override val description get() = "A server certificate ($sizeBytes bytes) exceeds the $maxBytes-byte limit"
     }
 
     /** The chain was longer than the [maxCertificates] this client reads. */
     data class ChainTooLong(
         val maxCertificates: Int,
-    ) : ServerCertificateRejection {
+    ) : PeerCertificateRejection {
         override val description get() = "The server's certificate chain is longer than $maxCertificates certificates"
     }
 
@@ -413,14 +416,14 @@ sealed interface ServerCertificateRejection {
     data class UntrustedBySystem(
         val serverName: String,
         val failure: SystemTrustFailure,
-    ) : ServerCertificateRejection {
+    ) : PeerCertificateRejection {
         override val description get() = "The system trust store does not trust the certificate for $serverName: ${failure.description}"
     }
 
     /** The connection's `ServerCertVerifier` rejected the chain. */
     data class RejectedByVerifier(
         val reason: String,
-    ) : ServerCertificateRejection {
+    ) : PeerCertificateRejection {
         override val description get() = "The server certificate verifier rejected the chain: $reason"
     }
 
@@ -433,7 +436,7 @@ sealed interface ServerCertificateRejection {
         val verdict: ChainVerdict,
         val trustStore: TrustStoreUsed,
         val chain: PresentedChain,
-    ) : ServerCertificateRejection {
+    ) : PeerCertificateRejection {
         override val description get() =
             "The certificate chain for $serverName was not verified: ${verdict.description}; trusted ${trustStore.description}; " +
                 "presented ${chain.description}"

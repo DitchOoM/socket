@@ -15,9 +15,9 @@ import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.ServerIdentity
-import com.ditchoom.transport.ServerIdentityFault
 import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TlsIdentity
+import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
@@ -33,8 +33,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** The test certificate ([AlpnTestCertificate]) as a server identity, from PEM buffers the library does not keep. */
-internal fun testServerIdentity(): ServerIdentity =
-    ServerIdentity.Pem(
+internal fun testServerIdentity(): TlsIdentity =
+    TlsIdentity.Pem(
         BufferFactory.Default.wrap(AlpnTestCertificate.CERT_PEM.encodeToByteArray()),
         BufferFactory.Default.wrap(AlpnTestCertificate.KEY_PEM.encodeToByteArray()),
     )
@@ -57,7 +57,7 @@ internal class ServerEvents {
 /**
  * Binds a TLS server on loopback answering with [handler] (echo by default), runs [block] with its port, and unbinds. Where
  * the platform cannot terminate TLS on a TCP server the test is recorded as skipped, with the typed reason, and [block] does
- * not run: the bind answers [ConnectionFailureReason.TlsIdentityUnusable] with [ServerIdentityFault.ServerTlsUnsupported].
+ * not run: the bind answers [ConnectionFailureReason.TlsIdentityUnusable] with [TlsIdentityFault.ServerTlsUnsupported].
  */
 internal suspend fun withTlsServer(
     site: KClass<*>,
@@ -70,7 +70,7 @@ internal suspend fun withTlsServer(
     val server =
         bound.fold({ it }, { why ->
             val reason = (why as? com.ditchoom.transport.NotBound)?.why
-            if (reason == ConnectionFailureReason.TlsIdentityUnusable(ServerIdentityFault.ServerTlsUnsupported)) {
+            if (reason == ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) {
                 recordSkip(
                     site,
                     SkipReason.TransportUnavailable("TCP server TLS is not implemented on this platform yet: $why"),
