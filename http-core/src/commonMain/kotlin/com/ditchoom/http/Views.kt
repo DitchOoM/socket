@@ -13,9 +13,7 @@ public fun viewOf(
     buffer: ReadBuffer,
     from: Int,
     to: Int,
-): ReadBuffer {
-    return buffer.slice(from, to - from)
-}
+): ReadBuffer = buffer.slice(from, to - from)
 
 /** The octets of [buffer] at `[from, to)` as text, one char per octet (ISO-8859-1, lossless); the position is not moved. */
 @InternalHttpApi

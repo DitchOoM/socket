@@ -56,7 +56,8 @@ private val networkFactory: BufferFactory =
     )
 
 /** [BufferFactory.Default] where it allocates native memory, else [BufferFactory.deterministic] (Linux's Default is heap). */
-private fun nativeSeed(): BufferFactory = if (BufferFactory.Default.allocatesNativeMemory) BufferFactory.Default else BufferFactory.deterministic()
+private fun nativeSeed(): BufferFactory =
+    if (BufferFactory.Default.allocatesNativeMemory) BufferFactory.Default else BufferFactory.deterministic()
 
 /** Idle buffers the process-wide pool keeps, across all size classes. */
 private const val NETWORK_POOL_BUFFERS = 256
