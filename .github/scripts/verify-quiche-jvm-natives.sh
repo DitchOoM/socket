@@ -3,14 +3,15 @@
 # for that platform's CPU, and quic's own JVM jar carries none.
 #
 # Each platform has its own artifact, quic-quiche-natives-<platform>. It must hold libquiche (the FFM backend
-# on JDK 21+) AND libquiche_jni (the JNI backend on JDK 17-20, which NativeLibLoader extracts beside libquiche).
+# on JDK 21+), libquiche_jni (the JNI backend on JDK 17-20, which NativeLibLoader extracts beside libquiche) AND
+# libditchoom_qnet (the network I/O library, a library of its own that both backends load: QnetLibLoader / FFM).
 # Checking for the platform's directory alone is not enough: 4.19.0-4.21.0 shipped META-INF/native/macos-x64/
 # holding only libquiche.dylib, so an Intel Mac on JDK 17 failed to load quiche at all, and a directory check
 # passed. The architecture is checked too, because a shim built on an arm64 host without `-arch x86_64` is an
 # arm64 binary under a macos-x64 name.
 #
 # The expected set mirrors `natives` in quic-quiche-natives/<platform>/gradle.properties. Windows ships one
-# self-contained quiche_jni.dll that serves both backends.
+# self-contained quiche_jni.dll           that serves both backends, and no libditchoom_qnet (Windows runs the JDK stack).
 #
 # Usage: verify-quiche-jvm-natives.sh <Maven repository> <version>
 set -euo pipefail
@@ -20,15 +21,19 @@ version="${2:?usage: $0 <Maven repository> <version>}"
 
 # platform  file  `file(1)` must report this architecture
 expected="
-linux-x64    libquiche.so         x86-64
-linux-x64    libquiche_jni.so     x86-64
-linux-arm64  libquiche.so         aarch64
-linux-arm64  libquiche_jni.so     aarch64
-macos-x64    libquiche.dylib      x86_64
-macos-x64    libquiche_jni.dylib  x86_64
-macos-arm64  libquiche.dylib      arm64
-macos-arm64  libquiche_jni.dylib  arm64
-windows-x64  quiche_jni.dll       x86-64
+linux-x64    libquiche.so             x86-64
+linux-x64    libquiche_jni.so         x86-64
+linux-x64    libditchoom_qnet.so      x86-64
+linux-arm64  libquiche.so             aarch64
+linux-arm64  libquiche_jni.so         aarch64
+linux-arm64  libditchoom_qnet.so      aarch64
+macos-x64    libquiche.dylib          x86_64
+macos-x64    libquiche_jni.dylib      x86_64
+macos-x64    libditchoom_qnet.dylib   x86_64
+macos-arm64  libquiche.dylib          arm64
+macos-arm64  libquiche_jni.dylib      arm64
+macos-arm64  libditchoom_qnet.dylib   arm64
+windows-x64  quiche_jni.dll           x86-64
 "
 
 work="$(mktemp -d)"

@@ -18,6 +18,8 @@ kept() { if [ -e "$work/$1" ]; then report "keeps $1" 0; else report "keeps $1" 
 mk() { mkdir -p "$(dirname "$work/$1")"; echo x > "$work/$1"; }
 for f in \
   linux-x64/lib/libquiche.so linux-x64/lib/libquiche.a linux-x64/lib/libquiche_jni.so \
+  linux-x64/lib/libditchoom_qnet.so linux-x64/lib/.qnet-built-0123456789abcdef \
+  macos-arm64/lib/libditchoom_qnet.dylib macos-arm64/lib/.qnet-built-0123456789abcdef \
   linux-x64/lib/.built-0.29.3-qlog-jvm-0123456789ab linux-x64/lib/.jni-built-0.29.3 \
   macos-arm64/lib/libquiche.dylib macos-arm64/lib/libquiche.a macos-arm64/lib/libquiche_jni.dylib \
   macos-arm64/lib/.built-0.29.3-qlog-0123456789ab macos-arm64/lib/.built-0.29.3-qlog-jvm-0123456789ab \
@@ -30,6 +32,10 @@ done
 out=$(bash "$script" "$work/linux-x64" "$work/macos-arm64/lib" "$work/ios-arm64/lib" "$work/sim/lib" "$work/not-restored")
 
 gone linux-x64/lib/libquiche_jni.so
+gone linux-x64/lib/libditchoom_qnet.so
+gone linux-x64/lib/.qnet-built-0123456789abcdef
+gone macos-arm64/lib/libditchoom_qnet.dylib
+gone macos-arm64/lib/.qnet-built-0123456789abcdef
 gone linux-x64/lib/.jni-built-0.29.3
 gone macos-arm64/lib/libquiche_jni.dylib
 gone macos-arm64/lib/.jni-built-0.29.3
@@ -48,7 +54,7 @@ kept ios-arm64/lib/.bssl-vendored
 kept sim/lib/libquiche_sim.dylib
 kept sim/lib/.built-0.29.3-qlog-jvm-0123456789abSim
 
-if grep -q 'scrubbed 7 shim file(s)' <<<"$out"; then report "counts what it removed" 0; else report "counts what it removed" 1; fi
+if grep -q 'scrubbed 11 shim file(s)' <<<"$out"; then report "counts what it removed" 0; else report "counts what it removed" 1; fi
 if grep -q 'not-restored: absent' <<<"$out"; then report "an absent directory is a miss, not an error" 0; else report "an absent directory is a miss, not an error" 1; fi
 if bash "$script" >/dev/null 2>&1; then report "no argument is a usage error" 1; else report "no argument is a usage error" 0; fi
 

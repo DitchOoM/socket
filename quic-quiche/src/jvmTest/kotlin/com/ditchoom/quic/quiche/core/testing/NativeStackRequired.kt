@@ -27,4 +27,4 @@ internal fun nativeShim(site: KClass<*>): NetShim =
         }
     }
 
-private const val NO_QNET = "qnet has no Windows build (src/jni/qnet.c is #ifndef _WIN32), so Windows runs the JDK stack"
+private const val NO_QNET = "qnet has no Windows build (src/qnet/qnet.c is #ifndef _WIN32), so Windows runs the JDK stack"

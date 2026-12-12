@@ -4,7 +4,7 @@
 The JVM binds every JNI `external fun` and every FFM downcall by symbol name, at the first call, so a library
 that compiled and loaded but lacks one entry point passes every test that does not reach it and fails the one
 that does with UnsatisfiedLinkError (Windows' quiche_jni.dll carried no qnet, and a test reached
-JniNetShim.nSpecLayout). This reads the names from the Kotlin sources and the export table from the binary:
+JniNetShim.nSpecLayout; qnet has since moved into a library of its own, libditchoom_qnet). This reads the names from the Kotlin sources and the export table from the binary:
 
   jni-quiche   Java_<JniQuicheApi>_<name> for each `external fun` in JniQuicheApi.kt
   jni-qnet     Java_<JniNetShim>_<name>   for each `external fun` in JniNetShim.kt
@@ -13,7 +13,8 @@ JniNetShim.nSpecLayout). This reads the names from the Kotlin sources and the ex
 
 Which sets a library carries is the caller's statement about that platform: Windows' DLL carries jni-quiche and
 ffm-quiche (qnet is #ifndef _WIN32, so Windows runs the JDK stack); a Linux or macOS libquiche_jni carries
-jni-quiche, jni-qnet and ffm-qnet, and its sibling libquiche carries ffm-quiche.
+jni-quiche, its sibling libquiche carries ffm-quiche, and libditchoom_qnet (Android's too) carries jni-qnet and
+ffm-qnet and nothing of quiche.
 
   check-native-exports.py --library <file> --carries <set>[,<set>...] [--tool <nm|objdump>] [--exports <listing>]
 

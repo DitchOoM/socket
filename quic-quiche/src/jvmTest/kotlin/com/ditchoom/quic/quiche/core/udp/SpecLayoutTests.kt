@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 class SpecLayoutTests {
     @Test
     fun theKotlinOffsetsAreTheHeadersOffsets() {
-        val header = File("src/jni/qnet.h").readText()
+        val header = File("src/qnet/qnet.h").readText()
 
         fun define(name: String): Int =
             Regex("#define QN_SPEC_$name (\\d+)")

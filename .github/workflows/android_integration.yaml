@@ -175,7 +175,7 @@ jobs:
         run: echo "ORG_GRADLE_PROJECT_quicheAndroidNativesPrebuilt=true" >> "$GITHUB_ENV"
 
       # buildAndroidJniX86_64 emits the dedup'd pair into src/androidMain/jniLibs/x86_64/: a thin
-      # libquiche_jni.so (DT_NEEDED=libquiche.so) beside a self-contained libquiche.so, exactly what
+      # libquiche_jni.so (DT_NEEDED=libquiche.so) and libditchoom_qnet.so beside a self-contained libquiche.so, exactly what
       # the emulator loads. Via Gradle, so this cannot drift from build.gradle.kts.
       - name: Build Android QUIC native libs (x86_64, via Gradle)
         if: steps.android_natives.outputs.cache-hit != 'true'
@@ -196,6 +196,7 @@ jobs:
           set -euo pipefail
           for f in quic-quiche/src/androidMain/jniLibs/x86_64/libquiche.so \
                    quic-quiche/src/androidMain/jniLibs/x86_64/libquiche_jni.so \
+                   quic-quiche/src/androidMain/jniLibs/x86_64/libditchoom_qnet.so \
                    test-harness/quic-echo/quic-echo.jar \
                    test-harness/quic-echo/testcerts/cert.crt \
                    test-harness/quic-echo/testcerts/cert.key; do

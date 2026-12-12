@@ -593,16 +593,22 @@ jobs:
       # this runs, so the only way this can throw is a real shim-link problem, and a real problem fails
       # the job that has it, with Gradle's error in this log, instead of leaving the marker out and
       # having every consumer relink — or fail — on its own two minutes later.
-      - name: Build the JNI shims through Gradle too (writes the .jni-built markers)
+      #
+      # libditchoom_qnet (src/qnet, the network I/O library) is built here too, and only here: it is a library of
+      # its own that links no quiche, so the task has no cargo build under it and its marker `.qnet-built-<digest of
+      # src/qnet>` names the sources it was built from, not an mtime an artifact round trip would rewrite.
+      - name: Build the JNI shims and libditchoom_qnet through Gradle too (writes the .jni-built and .qnet-built markers)
         run: >-
           ./gradlew
           :quic-quiche:buildJvmJniShimLinuxX64
           :quic-quiche:buildJvmJniShimLinuxArm64
+          :quic-quiche:buildQnetLinuxX64
+          :quic-quiche:buildQnetLinuxArm64
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # ⚠️ The producer checks its own output (#461). Every file every consumer relies on — per target:
-      # libquiche.a + libquiche.so + libquiche_jni.so + the `.built-<ver>-qlog-jvm-*` and
-      # `.jni-built-<ver>` DOTFILE markers for linux-x64 and linux-arm64, and the arm64-v8a pair for
+      # libquiche.a + libquiche.so + libquiche_jni.so + libditchoom_qnet.so + the `.built-<ver>-qlog-jvm-*`,
+      # `.jni-built-<ver>` and `.qnet-built-<digest>` DOTFILE markers for linux-x64 and linux-arm64, and the arm64-v8a pair for
       # Android — must exist and be non-empty here, or this job fails with one ::error:: per missing
       # file BEFORE any upload step runs. Replaces the warn-only `Verify JNI shims exist` listing, which
       # printed "WARN" into a green job. The Windows DLL is required too as of #515. Run it locally
@@ -620,7 +626,9 @@ jobs:
           for t in linux-x64:nm linux-arm64:aarch64-linux-gnu-nm; do
             dir="$libs/${t%%:*}/lib" nm="${t#*:}"
             python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche_jni.so" \
-              --carries jni-quiche,jni-qnet,ffm-qnet --tool "$nm"
+              --carries jni-quiche --tool "$nm"
+            python3 -I .github/scripts/check-native-exports.py --library "$dir/libditchoom_qnet.so" \
+              --carries jni-qnet,ffm-qnet --tool "$nm"
             python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche.so" \
               --carries ffm-quiche --tool "$nm"
           done
@@ -1426,6 +1434,7 @@ jobs:
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
             quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
+            quic-quiche/libs/quiche/linux-x64/lib/libditchoom_qnet.so
           retention-days: 7
           if-no-files-found: ignore
 
@@ -1951,6 +1960,7 @@ jobs:
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
             quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
+            quic-quiche/libs/quiche/linux-x64/lib/libditchoom_qnet.so
           retention-days: 90
           if-no-files-found: ignore
 
@@ -3170,6 +3180,7 @@ jobs:
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
             quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
+            quic-quiche/libs/quiche/linux-x64/lib/libditchoom_qnet.so
           retention-days: 7
           if-no-files-found: ignore
 
@@ -3343,6 +3354,7 @@ jobs:
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
             quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
+            quic-quiche/libs/quiche/linux-x64/lib/libditchoom_qnet.so
           retention-days: 7
           if-no-files-found: ignore
 
@@ -3504,7 +3516,7 @@ jobs:
           set -euo pipefail
           jar=test-harness/quic-echo/quic-echo.jar
           listing=$(unzip -l "$jar")
-          for lib in libquiche.so libquiche_jni.so; do
+          for lib in libquiche.so libquiche_jni.so libditchoom_qnet.so; do
             if ! grep -q "META-INF/native/linux-arm64/$lib" <<<"$listing"; then
               echo "::error::$jar has no META-INF/native/linux-arm64/$lib"
               grep "META-INF/native" <<<"$listing" || echo "(no natives at all)"

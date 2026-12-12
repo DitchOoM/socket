@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche
 
-/** [NetShim] over JNI (`src/jni/qnet_jni.c` in `libquiche_jni`): JDK 17–21 and Android. */
+/** [NetShim] over JNI (`src/qnet/qnet_jni.c` in `libditchoom_qnet`): JDK 17–21 and Android. */
 internal object JniNetShim : NetShim {
     init {
-        NativeLibLoader.load()
+        QnetLibLoader.load()
     }
 
     override val binding: NetBinding get() = NetBinding.Jni

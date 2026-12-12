@@ -4,8 +4,8 @@ headerFilter = qnet.h
 # glibc declares sendmmsg/recvmmsg only under _GNU_SOURCE, which must precede the first system header.
 compilerOpts.linux = -D_GNU_SOURCE
 ---
-/* The native stack's poller and UDP calls, compiled into this klib from the same sources the JVM's libquiche_jni
- * carries (src/jni/qnet*.c). */
+/* The native stack's poller and UDP calls, compiled into this klib from the same sources the JVM's libditchoom_qnet
+ * compiles (src/qnet/qnet*.c). */
 #include "qnet.c"
 
 /* The host's interface MTUs, for a connection's datagram ceiling (Kotlin/Native only; the JVM reads the JDK's table).

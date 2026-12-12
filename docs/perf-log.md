@@ -998,3 +998,17 @@ Linux latency (WSL2, io_uring, 150 us a round trip): tcpRoundTrip64 p50 155.7 / 
 | JMH QuicLongLivedStreamRoundTrip 64 B p50 us | 43.33 43.14 44.74 43.33 43.52 | 43.58 43.65 48.32 43.58 43.20 | 43.33 / 43.58 (+0.6%, inside the spread) |
 
 **Reading:** inside the spread on every row, as designed (the third JMH round is a slow host round on both sides). Rejected: an `aborted` flag read by the read and write paths (a branch for a rare call), so the already-closed state each path checks is the only thing `abort()` flips.
+
+## 2026-12-12: qnet in its own native library (base `66b3e6c1b`, head = this commit)
+
+**Question:** moving qnet (the poller and UDP calls) out of `libquiche_jni` into `libditchoom_qnet` changes what a process loads (FFM: one library, no longer the shim plus quiche; JNI: two libraries). Does the QUIC round trip move?
+
+**What changed:** nothing on a call path: the same C, the same `static final` FFM handles and the same `native` methods, bound to a different file. FFM no longer loads the quiche JNI shim to reach qnet.
+
+**Method:** `benchmarks/jvm` JMH jars of base and head, JDK 21, FFM, loopback, one fork, 5 x 1 s warm-up, 10 x 1 s measured, `QuicLongLivedStreamRoundTrip` size 64, 12 rounds alternating head/base. The laptop was loaded by other sessions (load 20 to 40), so the spread is wide.
+
+| JMH QuicLongLivedStreamRoundTrip 64 B p50 us, rounds 1-12 | base | head | medians |
+|---|---|---|---|
+| | 156.9 81.0 120.4 229.4 262.7 172.8 52.9 69.0 80.9 48.7 52.1 224.8 | 122.9 63.9 145.7 433.7 247.3 139.3 108.3 101.8 84.1 73.7 45.2 98.2 | 100.7 / 105.0 (min 48.7 / 45.2), inside the spread |
+
+**Reading:** neutral inside a spread of 45 to 433 us; no per-call change is possible by construction. Not measured: process start-up (a dlopen of a 54 KB library instead of a 95 KB one).

@@ -5,6 +5,7 @@ import com.ditchoom.quic.QuicRefusedException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 
 class HostNativesTests {
     @Test
@@ -30,5 +31,17 @@ class HostNativesTests {
         assertEquals(HostNatives.WindowsX64.engine, HostNatives.WindowsX64.shim)
         assertEquals("META-INF/native/linux-arm64/libquiche.so", HostNatives.LinuxArm64.engine)
         assertEquals("META-INF/native/macos-x64/libquiche_jni.dylib", HostNatives.MacosX64.shim)
+    }
+
+    @Test
+    fun qnetIsALibraryOfItsOwnBesideQuicheOnEveryHostThatHasOne() {
+        assertEquals("META-INF/native/linux-x64/libditchoom_qnet.so", HostNatives.LinuxX64.qnet)
+        assertEquals("META-INF/native/linux-arm64/libditchoom_qnet.so", HostNatives.LinuxArm64.qnet)
+        assertEquals("META-INF/native/macos-arm64/libditchoom_qnet.dylib", HostNatives.MacosArm64.qnet)
+        assertEquals("META-INF/native/macos-x64/libditchoom_qnet.dylib", HostNatives.MacosX64.qnet)
+        for (host in HostNatives.entries) {
+            assertNotEquals(host.shim, host.qnet)
+            assertNotEquals(host.engine, host.qnet)
+        }
     }
 }

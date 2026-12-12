@@ -30,8 +30,8 @@ def macho(cpu):
 
 pe = b"MZ" + bytes(58) + struct.pack("<I", 64) + b"PE\0\0" + struct.pack("<HHIIIHH", 0x8664, 0, 0, 0, 0, 240, 0x2022)
 pe += struct.pack("<H", 0x20B) + bytes(238)
-so = ["libquiche.so", "libquiche_jni.so"]
-dylib = ["libquiche.dylib", "libquiche_jni.dylib"]
+so = ["libquiche.so", "libquiche_jni.so", "libditchoom_qnet.so"]
+dylib = ["libquiche.dylib", "libquiche_jni.dylib", "libditchoom_qnet.dylib"]
 platforms = {
     "linux-x64": (elf(62), so),
     "linux-arm64": (elf(183), so),
@@ -76,6 +76,10 @@ fails_with "a platform whose artifact was not published" "missing quic-quiche-na
 repository "$work/repo"
 zip -q -d "$(jar quic-quiche-natives-macos-x64)" META-INF/native/macos-x64/libquiche_jni.dylib
 fails_with "an artifact without its JNI shim" "missing META-INF/native/macos-x64/libquiche_jni.dylib"
+
+repository "$work/repo"
+zip -q -d "$(jar quic-quiche-natives-linux-x64)" META-INF/native/linux-x64/libditchoom_qnet.so
+fails_with "an artifact without libditchoom_qnet" "missing META-INF/native/linux-x64/libditchoom_qnet.so"
 
 repository "$work/repo"
 mkdir -p "$work/META-INF/native/macos-x64"

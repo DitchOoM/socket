@@ -23,7 +23,7 @@ class PinHandleTests {
     /** `qnet.h`'s two pin codes are read as the refusals they name, not as an unmapped error. */
     @Test
     fun theLibrarysPinCodesAreTypedRefusals() {
-        val header = File("src/jni/qnet.h").readText()
+        val header = File("src/qnet/qnet.h").readText()
 
         fun code(name: String): Int =
             Regex("#define QN_$name (\\d+)")

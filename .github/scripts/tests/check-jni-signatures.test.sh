@@ -11,6 +11,8 @@ script="$here/../check-jni-signatures.py"
 root="$(cd "$here/../../.." && pwd)"
 kt="$root/quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt"
 c="$root/quic-quiche/src/jni/quiche_jni.c"
+qkt="${kt%/*}/JniNetShim.kt"
+qc="$root/quic-quiche/src/qnet/qnet_jni.c"
 pass=0
 fail=0
 
@@ -29,7 +31,7 @@ trap 'rm -rf "$tmp"' EXIT
 out="$(python3 -I "$script" 2>&1)"; rc=$?
 check "the real Kotlin and C agree" 0 "$rc" "$out" "ok: "
 
-out="$(python3 -I "$script" --kotlin "${kt%/*}/JniNetShim.kt" --c "${c%/*}/qnet_jni.c" --macro QN_JNI 2>&1)"; rc=$?
+out="$(python3 -I "$script" --kotlin "$qkt" --c "$qc" --macro QN_JNI 2>&1)"; rc=$?
 check "qnet's JNI externals and qnet_jni.c agree" 0 "$rc" "$out" "ok: "
 
 # Run the check on a copy of both files with one edit applied: mutate <file: kt|c> <python-expr on s>.
@@ -70,6 +72,28 @@ mutate c 's.replace("#define JNI_FN(name) Java_com_ditchoom_quic_quiche_JniQuich
 
 mutate kt 's + "\n    @JvmStatic private external fun nBrandNew(x: Long)\n"' &&
   check "a new external with no C body is reported" 1 "$RC" "$OUT" "nBrandNew: an \`external fun\` in Kotlin with no JNI_FN"
+
+# The same drift in libditchoom_qnet's own pair: Kotlin JniNetShim.kt against src/qnet/qnet_jni.c.
+qmutate() { # <file: kt|c> <python-expr on s>
+  cp "$qkt" "$tmp/JniNetShim.kt"; cp "$qc" "$tmp/qnet_jni.c"
+  python3 -I - "$tmp" "$1" "$2" <<'PY'
+import sys
+d, which, expr = sys.argv[1:4]
+f = d + ("/JniNetShim.kt" if which == "kt" else "/qnet_jni.c")
+s = open(f).read()
+t = eval(expr)
+assert t != s, "mutation changed nothing: " + expr
+open(f, "w").write(t)
+PY
+  [ $? -eq 0 ] || { echo "FAIL: could not apply mutation $2"; fail=$((fail + 1)); return 1; }
+  OUT="$(python3 -I "$script" --kotlin "$tmp/JniNetShim.kt" --c "$tmp/qnet_jni.c" --macro QN_JNI 2>&1)"; RC=$?
+}
+
+qmutate c 's.replace("QN_JNI(nPollerWake)", "QN_JNI(nPollerWakee)")' &&
+  check "qnet: a renamed C function is reported" 1 "$RC" "$OUT" "nPollerWake: an \`external fun\` in Kotlin with no JNI_FN"
+
+qmutate c 's.replace("QN_JNI(nFdBudget)(JNIEnv *env, jclass cls)", "QN_JNI(nFdBudget)(JNIEnv *env, jclass cls, jint extra)")' &&
+  check "qnet: an added C parameter is reported" 1 "$RC" "$OUT" "nFdBudget: C takes 1 parameter(s) after env/class, Kotlin passes 0"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

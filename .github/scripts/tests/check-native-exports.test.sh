@@ -47,9 +47,19 @@ listing "$tmp/no-recv.txt" jni-quiche,ffm-quiche quiche_conn_recv ""
 out="$(python3 -I "$script" --library "$tmp/lib.dll" --carries jni-quiche,ffm-quiche --exports "$tmp/no-recv.txt" 2>&1)"; rc=$?
 check "a missing FFM downcall is named" 1 "$rc" "$out" "ffm-quiche: quiche_conn_recv"
 
-listing "$tmp/macho.txt" jni-quiche,jni-qnet,ffm-qnet "" "_"
-out="$(python3 -I "$script" --library "$tmp/lib.dll" --carries jni-quiche,jni-qnet,ffm-qnet --exports "$tmp/macho.txt" 2>&1)"; rc=$?
+listing "$tmp/macho.txt" jni-qnet,ffm-qnet "" "_"
+out="$(python3 -I "$script" --library "$tmp/lib.dll" --carries jni-qnet,ffm-qnet --exports "$tmp/macho.txt" 2>&1)"; rc=$?
 check "Mach-O's leading underscore is the same export" 0 "$rc" "$out" "ok: "
+
+# libditchoom_qnet carries qnet alone: a listing of exactly its names passes, and one that lacks a downcall names it.
+listing "$tmp/qnet.txt" jni-qnet,ffm-qnet "" ""
+out="$(python3 -I "$script" --library "$tmp/lib.dll" --carries jni-qnet,ffm-qnet --exports "$tmp/qnet.txt" 2>&1)"; rc=$?
+check "libditchoom_qnet's names alone satisfy the qnet sets" 0 "$rc" "$out" "ok: "
+listing "$tmp/qnet-short.txt" jni-qnet,ffm-qnet qn_udp_send ""
+out="$(python3 -I "$script" --library "$tmp/lib.dll" --carries jni-qnet,ffm-qnet --exports "$tmp/qnet-short.txt" 2>&1)"; rc=$?
+check "a libditchoom_qnet without qn_udp_send is refused" 1 "$rc" "$out" "ffm-qnet: qn_udp_send"
+out="$(python3 -I "$script" --library "$tmp/lib.dll" --carries jni-quiche --exports "$tmp/qnet.txt" 2>&1)"; rc=$?
+check "qnet's library carries no quiche entry point" 1 "$rc" "$out" "jni-quiche: Java_com_ditchoom_quic_quiche_JniQuicheApi_"
 
 out="$(python3 -I "$script" --library "$tmp/lib.dll" --carries jni-quic --exports "$tmp/full.txt" 2>&1)"; rc=$?
 check "an unknown set is refused" 1 "$rc" "$out" "unknown set(s) ['jni-quic']"

@@ -8551,7 +8551,7 @@ fun createBuildJvmJniShimTask(
         description = "Build the $stem JNI shim for $os-$arch (JDK 17–20 fallback path)"
         dependsOn(buildShared)
         inputs.property("quicheVersion", quicheVersion)
-        // quiche_jni.c includes the native stack's sources (qnet*.c, qnet.h) from the same directory.
+        // quiche_jni.c includes qj_win_rwlock.c from the same directory; qnet is a library of its own (createBuildQnetTask).
         val jniSources = fileTree(projectDir.resolve("src/jni")) { exclude("test/**") }
         inputs.files(jniSources)
         inputs.files(pinLibs.values)
@@ -8711,6 +8711,121 @@ fun createBuildJvmJniShimTask(
     }
 }
 
+// --- libditchoom_qnet: the network I/O library (JVM, desktop macOS / Linux) ---
+// qnet (src/qnet: the poller and the UDP socket calls) is a native library of its own, beside libquiche and the
+// JNI shim, not a part of either: it links neither quiche nor BoringSSL, and JDK 21+ binds it through FFM
+// (FfmNetShim) while JDK 17-20 and Android bind it through JNI (JniNetShim, qnet_jni.c). Windows has none.
+// The task has no dependency on a cargo build, and its output is current when the marker named for the digest
+// of its sources is there: a marker keyed on content, not on an mtime, which an artifact round trip rewrites.
+fun createBuildQnetTask(
+    os: String,
+    arch: String,
+): TaskProvider<Task> {
+    val outputDir = QuicheFlavour.Production.libsDir("$os-$arch").resolve("lib")
+    val libExt = if (os == "macos") "dylib" else "so"
+    val outputLib = outputDir.resolve("libditchoom_qnet.$libExt")
+    val qnetDir = projectDir.resolve("src/qnet")
+    val qnetSources = fileTree(qnetDir) { exclude("test/**") }
+
+    return tasks.register("buildQnet${os.replaceFirstChar { it.uppercase() }}${arch.replaceFirstChar { it.uppercase() }}") {
+        group = "build"
+        description = "Build libditchoom_qnet (the network I/O library) for $os-$arch"
+        inputs.files(qnetSources)
+        outputs.file(outputLib)
+
+        // The digest of every source and of the link line's platform, named by the marker beside the library.
+        fun digest(): String {
+            val md = MessageDigest.getInstance("SHA-256")
+            md.update("$os-$arch\n".toByteArray())
+            for (f in qnetSources.files.sortedBy { it.relativeTo(qnetDir).path }) {
+                md.update("${f.relativeTo(qnetDir).path}\n".toByteArray())
+                md.update(f.readBytes())
+            }
+            return md.digest().joinToString("") { "%02x".format(it) }.take(16)
+        }
+        onlyIf { !outputLib.isFile || !outputDir.resolve(".qnet-built-${digest()}").exists() }
+
+        doLast {
+            val javaHome =
+                System.getenv("JAVA_HOME") ?: org.gradle.internal.jvm.Jvm
+                    .current()
+                    .javaHome.absolutePath
+            val jdkIncludeOs = if (os == "macos") "darwin" else "linux"
+            val source = qnetDir.resolve("qnet_jni.c")
+            outputDir.mkdirs()
+            val command =
+                if (os == "macos") {
+                    listOf(
+                        "clang",
+                        "-dynamiclib",
+                        // Explicit, so either arch builds on either host (see the JNI shim's task).
+                        "-arch",
+                        if (arch == "x64") "x86_64" else "arm64",
+                        "-O2",
+                        "-fno-omit-frame-pointer",
+                        "-Wall",
+                        "-o",
+                        outputLib.absolutePath,
+                        source.absolutePath,
+                        "-I$javaHome/include",
+                        "-I$javaHome/include/$jdkIncludeOs",
+                        "-Wl,-install_name,@rpath/${outputLib.name}",
+                    )
+                } else {
+                    val hostArch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
+                    val cc =
+                        if (arch == hostArch) {
+                            "cc"
+                        } else if (arch == "arm64") {
+                            "aarch64-linux-gnu-gcc"
+                        } else {
+                            "x86_64-linux-gnu-gcc"
+                        }
+                    listOf(
+                        cc,
+                        "-shared",
+                        "-fPIC",
+                        "-O2",
+                        "-fno-omit-frame-pointer",
+                        "-Wall",
+                        "-o",
+                        outputLib.absolutePath,
+                        source.absolutePath,
+                        "-I$javaHome/include",
+                        "-I$javaHome/include/$jdkIncludeOs",
+                        "-lm",
+                        "-ldl",
+                        "-lpthread",
+                        "-Wl,--no-undefined",
+                    )
+                }
+            logger.lifecycle("Compiling ${outputLib.name} for $os-$arch...")
+            val process = ProcessBuilder(command).redirectErrorStream(true).start()
+            process.inputStream.bufferedReader().forEachLine { logger.lifecycle(it) }
+            val result = process.waitFor()
+            if (result != 0) throw GradleException("${outputLib.name} compilation failed for $os-$arch (exit $result)")
+            // --strip-debug (NOT --strip-all): keep the .symtab names, as the JNI shim does, so a crash names qn_* frames.
+            val strip =
+                if (os ==
+                    "macos"
+                ) {
+                    listOf("strip", "-x", outputLib.absolutePath)
+                } else {
+                    listOf("strip", "--strip-debug", outputLib.absolutePath)
+                }
+            ProcessBuilder(strip).inheritIO().start().waitFor()
+            outputDir.listFiles { f -> f.name.startsWith(".qnet-built-") }?.forEach { it.delete() }
+            outputDir.resolve(".qnet-built-${digest()}").writeText("libditchoom_qnet $os-$arch built on ${System.currentTimeMillis()}")
+            logger.lifecycle("libditchoom_qnet built successfully ($os-$arch, ${outputLib.length() / 1024}KB)")
+        }
+    }
+}
+
+val qnetMacosX64 = if (isMacOS) createBuildQnetTask("macos", "x64") else null
+val qnetMacosArm64 = if (isMacOS) createBuildQnetTask("macos", "arm64") else null
+val qnetLinuxX64 = if (isLinux) createBuildQnetTask("linux", "x64") else null
+val qnetLinuxArm64 = if (isLinux) createBuildQnetTask("linux", "arm64") else null
+
 val jvmJniShimMacosX64 =
     if (isMacOS) createBuildJvmJniShimTask("macos", "x64", buildQuicheSharedMacosX64!!) else null
 val jvmJniShimMacosArm64 =
@@ -8744,7 +8859,7 @@ fun registerQuicheSimNatives(owner: Project): List<TaskProvider<Task>> {
 
 extra["registerQuicheSimNatives"] = ::registerQuicheSimNatives
 
-// qnet's own red tests (src/jni/test/qnet_selftest.c), below every binding, on this host's kernel: every batching it
+// qnet's own red tests (src/qnet/test/qnet_selftest.c), below every binding, on this host's kernel: every batching it
 // offers, a batch refused part way, segmented groups arriving as their datagrams, the poller. The JVM suites depend on
 // it, so each Linux and macOS lane proves its kernel's batching before any Kotlin runs on it.
 val qnetSelftest =
@@ -8752,9 +8867,9 @@ val qnetSelftest =
         group = "verification"
         description = "Compile and run qnet's C selftest on this host's kernel"
         onlyIf { isMacOS || isLinux }
-        val jniDir = projectDir.resolve("src/jni")
+        val qnetDir = projectDir.resolve("src/qnet")
         val binary = layout.buildDirectory.file("qnet/qnet_selftest")
-        inputs.files(fileTree(jniDir))
+        inputs.files(fileTree(qnetDir))
         outputs.file(binary)
         doLast {
             val out = binary.get().asFile
@@ -8765,7 +8880,7 @@ val qnetSelftest =
                 process.inputStream.bufferedReader().forEachLine { logger.lifecycle(it) }
                 if (process.waitFor() != 0) throw GradleException("qnet selftest failed: ${command.joinToString(" ")}")
             }
-            run("cc", "-O1", "-Wall", "-o", out.absolutePath, jniDir.resolve("test/qnet_selftest.c").absolutePath)
+            run("cc", "-O1", "-Wall", "-o", out.absolutePath, qnetDir.resolve("test/qnet_selftest.c").absolutePath)
             run(out.absolutePath)
         }
     }
@@ -8778,8 +8893,8 @@ tasks.matching { it.name == "jvmTest" }.configureEach { dependsOn(qnetSelftest) 
 if (isMacOS) {
     tasks.register("buildPublishedMacosQuicheNatives") {
         group = "build"
-        description = "Build libquiche + the JNI shim for macos-arm64 and macos-x64 (the published macOS natives)"
-        dependsOn(jvmJniShimMacosArm64!!, jvmJniShimMacosX64!!)
+        description = "Build libquiche, the JNI shim and libditchoom_qnet for macos-arm64 and macos-x64 (the published macOS natives)"
+        dependsOn(jvmJniShimMacosArm64!!, jvmJniShimMacosX64!!, qnetMacosArm64!!, qnetMacosX64!!)
     }
 }
 
@@ -8787,17 +8902,19 @@ if (isMacOS) {
 // needed to exercise quic on the current host's JVM (shared + JNI shim).
 tasks.register("prepareQuicheNativeLib") {
     group = "build"
-    description = "Build quiche shared lib + JNI shim for the current host OS/arch"
+    description = "Build quiche shared lib, JNI shim and libditchoom_qnet for the current host OS/arch"
     if (isMacOS) {
         val hostArch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
         dependsOn(
             if (hostArch == "arm64") jvmJniShimMacosArm64!! else jvmJniShimMacosX64!!,
+            if (hostArch == "arm64") qnetMacosArm64!! else qnetMacosX64!!,
         )
     }
     if (isLinux) {
         val hostArch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
         dependsOn(
             if (hostArch == "arm64") jvmJniShimLinuxArm64!! else jvmJniShimLinuxX64!!,
+            if (hostArch == "arm64") qnetLinuxArm64!! else qnetLinuxX64!!,
         )
     }
 }
@@ -8830,11 +8947,12 @@ tasks.register("prepareQuicheSource") {
 val stagedNativeResourcesDir = layout.buildDirectory.dir("generated-native-resources/jvmMain")
 val nativeLibsByPlatform =
     mapOf(
-        "linux-x64" to listOf("libquiche.so", "libquiche_jni.so"),
-        "linux-arm64" to listOf("libquiche.so", "libquiche_jni.so"),
-        "macos-x64" to listOf("libquiche.dylib", "libquiche_jni.dylib"),
-        "macos-arm64" to listOf("libquiche.dylib", "libquiche_jni.dylib"),
-        // Windows ships one self-contained DLL: quiche and BoringSSL are linked into quiche_jni.dll
+        "linux-x64" to listOf("libquiche.so", "libquiche_jni.so", "libditchoom_qnet.so"),
+        "linux-arm64" to listOf("libquiche.so", "libquiche_jni.so", "libditchoom_qnet.so"),
+        "macos-x64" to listOf("libquiche.dylib", "libquiche_jni.dylib", "libditchoom_qnet.dylib"),
+        "macos-arm64" to listOf("libquiche.dylib", "libquiche_jni.dylib", "libditchoom_qnet.dylib"),
+        // Windows ships one self-contained DLL, and no libditchoom_qnet (it runs the JDK stack):
+        // quiche and BoringSSL are linked into quiche_jni.dll
         // (--whole-archive libquiche.a in build-linux.yaml's MinGW cross-compile), which exports both the
         // JNI entry points (JDK < 21, NativeLibLoader) and quiche's C API (JDK 21+, the FFM loader).
         "windows-x64" to listOf("quiche_jni.dll"),
@@ -8915,10 +9033,14 @@ tasks.register<Copy>("stageQuicheNativeResources") {
         if (isLinux) {
             jvmJniShimLinuxX64?.let { dependsOn(it) }
             jvmJniShimLinuxArm64?.let { dependsOn(it) }
+            qnetLinuxX64?.let { dependsOn(it) }
+            qnetLinuxArm64?.let { dependsOn(it) }
         }
         if (isMacOS) {
             jvmJniShimMacosX64?.let { dependsOn(it) }
             jvmJniShimMacosArm64?.let { dependsOn(it) }
+            qnetMacosX64?.let { dependsOn(it) }
+            qnetMacosArm64?.let { dependsOn(it) }
         }
     }
 }
@@ -9292,6 +9414,7 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
     val ndk = androidNdkDir ?: return null
     val outputDir = projectDir.resolve("src/androidMain/jniLibs/${abi.abi}")
     val outputLib = outputDir.resolve("libquiche_jni.so")
+    val qnetLib = outputDir.resolve("libditchoom_qnet.so")
 
     return tasks.register("buildAndroidJni${abi.abi.replace("-", "").replaceFirstChar { it.uppercase() }}") {
         group = "build"
@@ -9305,14 +9428,15 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
         // the host JNI-shim task. Do NOT reintroduce a marker + onlyIf gate.
         inputs.property("quicheVersion", quicheVersion)
         inputs.property("quichePatchDigest", quichePatchDigest)
-        // quiche_jni.c and the native stack's sources it includes (qnet*.c, qnet.h).
+        // quiche_jni.c, and the sources of libditchoom_qnet (qnet*.c, qnet.h), the network I/O library of its own.
         inputs.files(fileTree(projectDir.resolve("src/jni")) { exclude("test/**") })
-        // Both natives are outputs: the thin JNI shim AND the self-contained cdylib it DT_NEEDEDs.
-        outputs.files(outputLib, outputDir.resolve("libquiche.so"))
+        inputs.files(fileTree(projectDir.resolve("src/qnet")) { exclude("test/**") })
+        // All three natives are outputs: the thin JNI shim, the self-contained cdylib it DT_NEEDEDs, and qnet.
+        outputs.files(outputLib, outputDir.resolve("libquiche.so"), qnetLib)
 
         doLast {
             if (androidNativesPrebuilt) {
-                val missing = listOf(outputLib, outputDir.resolve("libquiche.so")).filterNot { it.isFile && it.length() > 0 }
+                val missing = listOf(outputLib, outputDir.resolve("libquiche.so"), qnetLib).filterNot { it.isFile && it.length() > 0 }
                 if (missing.isNotEmpty()) {
                     throw GradleException(
                         "quicheAndroidNativesPrebuilt=true but ${abi.abi} natives are missing: $missing. " +
@@ -9423,6 +9547,36 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
             if (clangResult != 0) throw GradleException("JNI shim compilation failed for ${abi.abi}")
 
             ProcessBuilder(llvmStrip.absolutePath, "--strip-all", outputLib.absolutePath).start().waitFor()
+
+            // 5. libditchoom_qnet: the network I/O library, a library of its own that links no quiche.
+            logger.lifecycle("Compiling libditchoom_qnet for ${abi.abi}...")
+            val qnetResult =
+                ProcessBuilder(
+                    ndkClang.absolutePath,
+                    "-shared",
+                    "-fPIC",
+                    "-Wall",
+                    "-o",
+                    qnetLib.absolutePath,
+                    projectDir.resolve("src/qnet/qnet_jni.c").absolutePath,
+                    "-I$javaHome/include",
+                    "-I$javaHome/include/${if (org.gradle.internal.os.OperatingSystem
+                            .current()
+                            .isMacOsX
+                    ) {
+                        "darwin"
+                    } else {
+                        "linux"
+                    }}",
+                    "-lm",
+                    "-ldl",
+                    "-Wl,--no-undefined",
+                ).redirectErrorStream(true)
+                    .start()
+                    .also { it.inputStream.bufferedReader().forEachLine { line -> logger.lifecycle(line) } }
+                    .waitFor()
+            if (qnetResult != 0) throw GradleException("libditchoom_qnet compilation failed for ${abi.abi}")
+            ProcessBuilder(llvmStrip.absolutePath, "--strip-all", qnetLib.absolutePath).start().waitFor()
 
             logger.lifecycle("Built: ${outputLib.absolutePath} (${outputLib.length() / 1024}KB)")
         }
@@ -10389,7 +10543,7 @@ kotlin {
         }
     }
 
-    // The native stack (`qnet`, src/jni) on Kotlin/Native: the same C the JVM's libquiche_jni carries, compiled into a
+    // The native stack (`qnet`, src/qnet) on Kotlin/Native: the same C the JVM's libditchoom_qnet is built from, compiled into a
     // QNet cinterop klib, with its binding (src/qnetMain), on every Kotlin/Native target: the core's loops wait in its
     // poller, and servers use its sockets. On iOS qnet is compiled without Darwin's batched calls (TARGET_OS_IPHONE:
     // not in the public SDK, so not even looked up), and a client's datagrams ride Network.framework.
@@ -10397,9 +10551,9 @@ kotlin {
         compilations["main"].cinterops {
             create("QNet") {
                 defFile("src/nativeInterop/cinterop/QNet.def")
-                includeDirs("src/jni")
+                includeDirs("src/qnet")
                 // The def includes qnet.c, which includes the rest: every source is an input of the klib.
-                tasks.named(interopProcessingTaskName) { inputs.files(fileTree("src/jni") { exclude("test/**") }) }
+                tasks.named(interopProcessingTaskName) { inputs.files(fileTree("src/qnet") { exclude("test/**") }) }
             }
         }
         compilations["main"].defaultSourceSet.kotlin.srcDir("src/qnetMain/kotlin")
