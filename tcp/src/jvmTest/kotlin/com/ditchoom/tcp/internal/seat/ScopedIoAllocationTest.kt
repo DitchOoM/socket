@@ -45,6 +45,9 @@ open class ScopedIoAllocationTest {
     /** Whether the link counts its bytes for an observer, as a connect with one does. */
     protected open val observed: Boolean = false
 
+    /** The link's own end: what the peer sends is not "there" until the kernel has queued it here. */
+    private lateinit var received: SocketChannel
+
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     private fun withLink(test: suspend (ClientSocket, SocketChannel) -> Unit) =
@@ -52,6 +55,7 @@ open class ScopedIoAllocationTest {
             ServerSocketChannel.open().use { server ->
                 server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
                 val channel = SocketChannel.open(server.localAddress)
+                received = channel
                 // Not the default factory itself, whose shared pool's buffers would take a whole round in one read.
                 val config = TransportConfig.Default.withBufferFactory(OwnFactory).withIo(IoTuning.Default.withReadBufferSize(MESSAGE))
                 val link = SeatServerToClientSocket(channel, config)
@@ -152,10 +156,24 @@ open class ScopedIoAllocationTest {
             assertTrue(received.min() / OPS <= RECEIVE_FRAME, "bytes per round of $OPS received messages: $received")
         }
 
+    /**
+     * Writes [from] to the link and returns once all of it is queued on the link's end, so each read of the round finds
+     * its [MESSAGE] bytes there. Waiting by a fixed pause is a guess: where the loopback is a virtual NIC (WSL2's
+     * mirrored 127.0.0.1, 1500-byte frames), a loaded host delivers the bytes later than any pause, and a read that
+     * finds half a message fails the round for a reason that is not the library's.
+     */
     private fun SocketChannel.fill(from: ByteBuffer) {
         from.clear()
+        val total = from.remaining()
         while (from.hasRemaining()) write(from)
-        Thread.sleep(SETTLE_MILLIS)
+        val queued = received.socket().getInputStream()
+        val giveUp = System.nanoTime() + ARRIVAL_NANOS
+        while (queued.available() < total) {
+            check(
+                System.nanoTime() < giveUp,
+            ) { "only ${queued.available()} of $total bytes reached the link's end in ${ARRIVAL_NANOS / 1_000_000} ms" }
+            Thread.sleep(SETTLE_MILLIS)
+        }
     }
 
     /** Reads off what the link has sent, so its next round never fills the kernel's buffers. */
@@ -199,6 +217,7 @@ open class ScopedIoAllocationTest {
         const val WARM_UP = 200
         const val ROUNDS = 8
         const val SETTLE_MILLIS = 1L
+        const val ARRIVAL_NANOS = 10_000_000_000L
 
         /** A message's own bytes: measured 16 to send, and to receive the guarded view its decoder reads, 24 (C2) or 56 (C1). */
         const val SEND_FRAME = 16L
