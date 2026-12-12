@@ -94,7 +94,11 @@ for (host in hosts) {
             into("META-INF/native/$host") { from(libraries) }
             // This machine's own libraries are built on demand; any other host's are packaged if they are there.
             if (host == thisHost) dependsOn(quic.tasks.named("prepareQuicheNativeLib"))
-            mustRunAfter(quic.tasks.matching { it.name.startsWith("buildQuiche") || it.name.startsWith("buildJvmJniShim") || it.name.startsWith("buildQnet") })
+            mustRunAfter(
+                quic.tasks.matching {
+                    it.name.startsWith("buildQuiche") || it.name.startsWith("buildJvmJniShim") || it.name.startsWith("buildQnet")
+                },
+            )
         }
         tasks.withType<AbstractPublishToMaven>().configureEach {
             onlyIf("this machine has the libraries of $host") { libraries.all { it.isFile } }
