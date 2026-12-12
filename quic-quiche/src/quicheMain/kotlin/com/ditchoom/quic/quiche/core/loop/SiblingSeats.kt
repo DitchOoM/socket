@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.observe.TraceSection
 import com.ditchoom.quic.quiche.core.observe.traced
 import com.ditchoom.quic.quiche.core.time.LoopClock

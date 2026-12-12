@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.ReadyTokens
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
-import com.ditchoom.quic.quiche.core.pool.IntStack
+import com.ditchoom.io.loop.pool.IntStack
 
 /** Whether some socket's io holds datagrams it has not handed up, which the poller cannot see. */
 internal enum class Backlog { None, Held }

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 
 /**
  * The keys of the peers a socket hears from, so a datagram from a peer it heard recently builds no key. Two ways per set:

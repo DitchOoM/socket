@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.pool.Hold
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnectionIdentity
@@ -40,7 +41,6 @@ import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
 import com.ditchoom.quic.quiche.core.path.SilenceRule
 import com.ditchoom.quic.quiche.core.path.SocketAsk
-import com.ditchoom.quic.quiche.core.pool.Hold
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.Entrant
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice

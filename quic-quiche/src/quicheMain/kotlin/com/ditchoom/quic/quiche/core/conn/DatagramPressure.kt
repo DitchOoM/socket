@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.quic.quiche.core.observe.Confined
+import com.ditchoom.io.loop.Confined
 
 /**
  * Where the batch reader stood when quiche's queue dropped datagrams: away with its last batch; parked on the box and

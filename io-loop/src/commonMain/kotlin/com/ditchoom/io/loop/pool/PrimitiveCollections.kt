@@ -1,10 +1,12 @@
-package com.ditchoom.quic.quiche.core.pool
+package com.ditchoom.io.loop.pool
 
-import com.ditchoom.quic.quiche.core.observe.Confined
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.Confined
 
 /** A set of primitive longs for one thread, over a [LongObjectMap]: no key is boxed. */
 @Confined
-internal class LongSet {
+@InternalIoApi
+class LongSet {
     private val map = LongObjectMap(Present)
 
     fun add(key: Long) {
@@ -25,7 +27,8 @@ internal class LongSet {
 
 /** A first-in, first-out queue of primitive longs for one thread: a ring that grows, no element boxed. */
 @Confined
-internal class LongQueue {
+@InternalIoApi
+class LongQueue {
     private var ring = LongArray(INITIAL)
     private var head = 0
     private var count = 0
@@ -46,8 +49,7 @@ internal class LongQueue {
         while (isNotEmpty()) each(takeOldest())
     }
 
-    @PublishedApi
-    internal fun takeOldest(): Long {
+    fun takeOldest(): Long {
         val value = ring[head]
         head = (head + 1) and (ring.size - 1)
         count--
@@ -68,7 +70,8 @@ internal class LongQueue {
 
 /** A last-in, first-out stack of primitive ints for one thread, no element boxed. */
 @Confined
-internal class IntStack {
+@InternalIoApi
+class IntStack {
     private var items = IntArray(INITIAL)
     private var count = 0
 
@@ -80,11 +83,9 @@ internal class IntStack {
     /** The newest value, taken out, or [empty]'s answer when there is none. */
     inline fun popOr(empty: () -> Int): Int = if (held() == 0) empty() else takeNewest()
 
-    @PublishedApi
-    internal fun held(): Int = count
+    fun held(): Int = count
 
-    @PublishedApi
-    internal fun takeNewest(): Int = items[--count]
+    fun takeNewest(): Int = items[--count]
 
     private companion object {
         const val INITIAL = 8

@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.GateState
 import com.ditchoom.quic.quiche.core.observe.HandOffOutcome
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.UdpError
 import kotlin.concurrent.atomics.AtomicReference

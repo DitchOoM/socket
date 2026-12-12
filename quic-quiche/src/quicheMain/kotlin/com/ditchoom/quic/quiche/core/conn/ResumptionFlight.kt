@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.observe.Confined
 
 /** Whether a datagram just written is of a client's 0-RTT flight. */
 internal enum class Leaving { Yes, No }

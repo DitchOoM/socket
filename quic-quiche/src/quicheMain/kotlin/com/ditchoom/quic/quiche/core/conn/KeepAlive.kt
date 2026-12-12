@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.time.WakeSink
 
 private enum class KeepPhase { Handshaking, Established }

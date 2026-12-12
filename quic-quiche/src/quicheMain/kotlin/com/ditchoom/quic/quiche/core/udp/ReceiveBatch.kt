@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.LoopOnly
+import com.ditchoom.io.loop.pool.FixedPool
+import com.ditchoom.io.loop.pool.Taken
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
-import com.ditchoom.quic.quiche.core.pool.FixedPool
-import com.ditchoom.quic.quiche.core.pool.Taken
 
 /**
  * The datagrams of one receive, each in a buffer of [pool]. The loop reads them by position and then calls

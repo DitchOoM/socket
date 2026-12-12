@@ -3,12 +3,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.quiche.core.observe.Published
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.InternalCoroutinesApi

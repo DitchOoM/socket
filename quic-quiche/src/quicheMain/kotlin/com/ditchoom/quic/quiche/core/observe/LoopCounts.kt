@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.trace.LoopTally
 

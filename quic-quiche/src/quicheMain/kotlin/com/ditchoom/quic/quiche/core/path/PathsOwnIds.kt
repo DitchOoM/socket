@@ -3,12 +3,12 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.LowestOwnId
 import com.ditchoom.quic.quiche.OwnIdRoom
 import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.life.SpareId
-import com.ditchoom.quic.quiche.core.observe.Confined
 
 /** What the last push-out of a client's own ids came to, for the flight recording. */
 internal enum class Push {

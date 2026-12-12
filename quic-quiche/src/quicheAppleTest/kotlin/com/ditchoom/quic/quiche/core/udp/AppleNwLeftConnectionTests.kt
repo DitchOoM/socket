@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.ApplePosixUdp
 import com.ditchoom.quic.quiche.NwTeardown
@@ -12,7 +13,6 @@ import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.edge.FirstPin
 import com.ditchoom.quic.quiche.core.edge.NwConnector
 import com.ditchoom.quic.quiche.core.edge.connect
-import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
@@ -8,7 +9,6 @@ import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.OpKind
 import com.ditchoom.quic.quiche.core.observe.OpMark

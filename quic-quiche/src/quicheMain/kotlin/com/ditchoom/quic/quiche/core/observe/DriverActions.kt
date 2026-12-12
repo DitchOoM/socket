@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicError
 
 /**

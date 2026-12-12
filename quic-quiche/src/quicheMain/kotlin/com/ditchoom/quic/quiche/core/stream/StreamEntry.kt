@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.stream
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.Confined
 
 /** Whether a write or an open waits for room the peer gives. */
 internal enum class Backlog { None, Waiting }

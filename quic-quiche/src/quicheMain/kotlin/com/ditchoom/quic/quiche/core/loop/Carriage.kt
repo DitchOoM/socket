@@ -1,13 +1,13 @@
 package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.io.loop.DeadlineNode
+import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.io.loop.Span
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.conn.MoveTo
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.SingleOwner
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket

@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.core.observe.Published
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AddressedDatagramChannel

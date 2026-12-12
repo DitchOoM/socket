@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.CallerSide
+import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.Carried
-import com.ditchoom.quic.quiche.core.observe.CallerSide
-import com.ditchoom.quic.quiche.core.observe.SingleOwner
 import com.ditchoom.quic.quiche.core.path.PathNews
 import com.ditchoom.quic.quiche.core.path.Told
 import com.ditchoom.quic.quiche.core.udp.SocketPin

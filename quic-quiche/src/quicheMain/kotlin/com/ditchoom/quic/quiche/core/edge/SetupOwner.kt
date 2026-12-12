@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
-import com.ditchoom.quic.quiche.core.pool.MemoryHold
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import kotlinx.coroutines.Runnable
 

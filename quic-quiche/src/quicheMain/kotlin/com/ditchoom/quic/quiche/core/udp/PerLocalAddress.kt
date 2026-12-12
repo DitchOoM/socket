@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.isWildcard
 
 /** Whether the host still has an address on an interface that is up. */

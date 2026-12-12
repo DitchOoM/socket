@@ -1,6 +1,7 @@
-package com.ditchoom.quic.quiche.core.pool
+package com.ditchoom.io.loop.pool
 
-import com.ditchoom.quic.quiche.core.observe.Confined
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.Confined
 
 /** One slot of a [LongObjectMap]'s table. */
 private sealed interface MapSlot<out V> {
@@ -19,7 +20,8 @@ private sealed interface MapSlot<out V> {
  * applies.
  */
 @Confined
-internal class LongObjectMap<V : Any>(
+@InternalIoApi
+class LongObjectMap<V : Any>(
     private val cleared: V,
 ) {
     private var keys = LongArray(MIN_CAPACITY)

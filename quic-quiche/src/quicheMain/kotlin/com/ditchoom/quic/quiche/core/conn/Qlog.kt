@@ -1,13 +1,13 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.QlogDeletion
 import com.ditchoom.quic.quiche.QlogEnvironment
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
-import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.deleteQlogFile
 import com.ditchoom.quic.quiche.environmentSetting
 import com.ditchoom.quic.quiche.qlogFileBytes

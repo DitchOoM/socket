@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.SendTarget
-import com.ditchoom.quic.quiche.core.observe.Confined
 
 /**
  * The datagrams a pass has for the network, in order, in one contiguous block: slot `i` starts at

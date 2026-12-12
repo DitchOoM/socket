@@ -2,12 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathChanged
 import com.ditchoom.quic.PathFailed
 import com.ditchoom.quic.PathFailure
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where

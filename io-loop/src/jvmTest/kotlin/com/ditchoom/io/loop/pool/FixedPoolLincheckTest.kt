@@ -1,6 +1,6 @@
-package com.ditchoom.quic.quiche.core.pool
+package com.ditchoom.io.loop.pool
 
-import com.ditchoom.quic.quiche.LincheckBudget
+import com.ditchoom.io.loop.LincheckBudget
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate

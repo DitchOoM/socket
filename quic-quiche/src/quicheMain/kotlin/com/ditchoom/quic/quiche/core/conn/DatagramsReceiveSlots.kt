@@ -4,9 +4,9 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.Confined
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.observe.Confined
-import com.ditchoom.quic.quiche.core.observe.Queue
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import kotlin.concurrent.atomics.AtomicInt

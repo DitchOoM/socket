@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.conn.MoveTo
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.Reopened
 import com.ditchoom.quic.quiche.core.udp.SocketFault

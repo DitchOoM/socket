@@ -2,11 +2,11 @@
 
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.observe.Confined
 
 /**
  * Where a client's move stands, and whether its carrying path answered since the move's last validation began: held

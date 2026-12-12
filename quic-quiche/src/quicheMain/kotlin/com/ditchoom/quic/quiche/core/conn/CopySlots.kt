@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.quic.quiche.core.observe.Pool
-import com.ditchoom.quic.quiche.core.pool.FixedPool
-import com.ditchoom.quic.quiche.core.pool.Pooled
+import com.ditchoom.io.loop.Pool
+import com.ditchoom.io.loop.pool.FixedPool
+import com.ditchoom.io.loop.pool.Pooled
 import com.ditchoom.quic.quiche.core.udp.MadeMemory
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import kotlin.concurrent.atomics.AtomicReference

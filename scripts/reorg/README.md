@@ -80,3 +80,20 @@ Then the hand fixes, in this order (each is a commit): `java.*` stand-ins in `co
 (`pathKeyOf`, `ByteSink`, `SyncList`, `OrderedQueue`); platform calls as `CorePlatform.{jvm,native}.kt` functions
 (`testPinHandle`, `testBindFailure`, `testIoFailure`); `BufferFactory.network()` for payloads (Linux refuses heap memory
 in a QUIC write); the `replay` package staged for Android. What stays in jvmTest and why is in the S2 commit message.
+
+## One UDP engine, S1: the generic markers, counters and pools move from `quic-quiche` to `io-loop`
+
+Table: `engine-support-packages.tsv` (move-packages.py step `es.1`, read with `PACKAGES_TSV`). The mover changes the packages
+(`core.observe.{Counter,Ownership}` to `com.ditchoom.io.loop`, `core.pool` to `com.ditchoom.io.loop.pool`) and every import, inside
+`quic-quiche`; the files then change module by hand:
+
+```sh
+PACKAGES_TSV=scripts/reorg/engine-support-packages.tsv python3 scripts/reorg/move-packages.py es.1
+# git mv quicheMain/.../io/loop/{pool/*,Counter.kt} -> io-loop/src/commonMain/kotlin/com/ditchoom/io/loop/
+# git mv jvmTest/.../pool/*LincheckTest.kt -> io-loop/src/jvmTest, quicheTest/.../pool/*Tests.kt -> io-loop/src/commonTest
+# merge Ownership.kt into io-loop's own (LoopOnly, Queue and Link were declared in both), make every moved declaration
+# public and @InternalIoApi, then ktlintFormat (import order) and the ABI dumps of :io-loop.
+```
+
+`LoopOnly`, `Queue` and `Link` existed twice (internal in each module); the io-loop copies are the ones kept. The QUIC-named
+observe types (the counts, flight ring, op trails, trace sections) stay in `quic-quiche`.

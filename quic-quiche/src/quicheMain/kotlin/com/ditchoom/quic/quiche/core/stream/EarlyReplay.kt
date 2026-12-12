@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.stream
 
+import com.ditchoom.io.loop.Confined
+import com.ditchoom.io.loop.pool.LongSet
 import com.ditchoom.quic.quiche.StreamSendStep
-import com.ditchoom.quic.quiche.core.observe.Confined
-import com.ditchoom.quic.quiche.core.pool.LongSet
 import kotlinx.coroutines.Runnable
 
 /** Where a client's [StreamSend] also hands each send quiche took before its server settled 0-RTT. */

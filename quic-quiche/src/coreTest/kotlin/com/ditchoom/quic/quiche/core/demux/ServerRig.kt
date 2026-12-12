@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.notPolledRef
+import com.ditchoom.io.loop.pool.FixedPool
+import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.PathKey
@@ -20,8 +22,6 @@ import com.ditchoom.quic.quiche.core.loop.Readiness
 import com.ditchoom.quic.quiche.core.loop.Route
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
-import com.ditchoom.quic.quiche.core.pool.FixedPool
-import com.ditchoom.quic.quiche.core.pool.MemoryHold
 import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend

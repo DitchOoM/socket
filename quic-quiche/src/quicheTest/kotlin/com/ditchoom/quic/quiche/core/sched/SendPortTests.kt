@@ -3,13 +3,13 @@ package com.ditchoom.quic.quiche.core.sched
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.SleepPlan
+import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.core.observe.CallerCounts
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.GateState
 import com.ditchoom.quic.quiche.core.observe.HandOffOutcome
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
-import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.testing.Limits

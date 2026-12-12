@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.ready
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.PollHandle
@@ -15,7 +16,6 @@ import com.ditchoom.quic.quiche.checkedAdd
 import com.ditchoom.quic.quiche.checkedModify
 import com.ditchoom.quic.quiche.checkedWait
 import com.ditchoom.quic.quiche.checkedWake
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 
 /** What opening a [NativePoller] did. */
 internal sealed interface PollerOpened {

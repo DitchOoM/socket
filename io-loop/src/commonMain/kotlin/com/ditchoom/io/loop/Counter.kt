@@ -1,14 +1,16 @@
 @file:OptIn(ExperimentalAtomicApi::class)
 
-package com.ditchoom.quic.quiche.core.observe
+package com.ditchoom.io.loop
 
+import com.ditchoom.io.InternalIoApi
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 
 /** A count any thread may add to and any thread may read. */
 @Published
-internal class Counter {
+@InternalIoApi
+class Counter {
     private val total = AtomicLong(0L)
 
     fun add(count: Int) {

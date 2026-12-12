@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
-import com.ditchoom.quic.quiche.core.observe.Published
+import com.ditchoom.io.loop.Published
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

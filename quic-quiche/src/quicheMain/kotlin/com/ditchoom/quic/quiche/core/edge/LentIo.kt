@@ -3,9 +3,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SendTarget
-import com.ditchoom.quic.quiche.core.observe.Queue
 import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.BatchCapability
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo

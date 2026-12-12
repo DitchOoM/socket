@@ -1,6 +1,8 @@
 
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.loop.Confined
+import com.ditchoom.io.loop.Counter
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.PathKey
@@ -13,8 +15,6 @@ import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.conn.HeldReads
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.Confined
-import com.ditchoom.quic.quiche.core.observe.Counter
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import kotlinx.coroutines.Runnable
 

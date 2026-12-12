@@ -2,9 +2,9 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicVarInt
 import com.ditchoom.quic.quiche.PeerTransportParams
-import com.ditchoom.quic.quiche.core.observe.Confined
 
 /**
  * The server transport parameters a replay of rejected 0-RTT is judged on (RFC 9000 §7.4.1, RFC 9221 §3), as a ticket remembers them or a

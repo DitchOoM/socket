@@ -1,6 +1,6 @@
-package com.ditchoom.quic.quiche.core.pool
+package com.ditchoom.io.loop.pool
 
-import com.ditchoom.quic.quiche.LincheckBudget
+import com.ditchoom.io.loop.LincheckBudget
 import kotlinx.coroutines.Runnable
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation

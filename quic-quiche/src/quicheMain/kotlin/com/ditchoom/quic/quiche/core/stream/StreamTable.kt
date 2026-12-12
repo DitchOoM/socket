@@ -1,16 +1,16 @@
 package com.ditchoom.quic.quiche.core.stream
 
+import com.ditchoom.io.loop.Confined
+import com.ditchoom.io.loop.pool.FixedPool
+import com.ditchoom.io.loop.pool.LongObjectMap
+import com.ditchoom.io.loop.pool.LongQueue
+import com.ditchoom.io.loop.pool.LongSet
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheStreamIter
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.observe.Confined
-import com.ditchoom.quic.quiche.core.pool.FixedPool
-import com.ditchoom.quic.quiche.core.pool.LongObjectMap
-import com.ditchoom.quic.quiche.core.pool.LongQueue
-import com.ditchoom.quic.quiche.core.pool.LongSet
 
 /**
  * A connection's streams: entries by id, operations waiting to write, opens waiting for the peer's stream credit, and

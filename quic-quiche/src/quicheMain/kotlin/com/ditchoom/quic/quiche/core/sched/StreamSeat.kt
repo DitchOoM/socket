@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.quiche.core.observe.MoveWhy
-import com.ditchoom.quic.quiche.core.observe.Queue
 import com.ditchoom.quic.quiche.core.observe.StreamSide
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable

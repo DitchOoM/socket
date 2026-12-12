@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.conn.OpLog
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.sched.ConnSteer
 import com.ditchoom.quic.quiche.core.sched.CrowdWord
 import com.ditchoom.quic.quiche.core.sched.Entered

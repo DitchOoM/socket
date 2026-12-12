@@ -3,6 +3,8 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.Confined
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuichePathEventType
@@ -13,8 +15,6 @@ import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.life.RetiredId
 import com.ditchoom.quic.quiche.core.life.SpareId
-import com.ditchoom.quic.quiche.core.observe.Confined
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.decodePathKey
 import com.ditchoom.quic.quiche.encodeToNative

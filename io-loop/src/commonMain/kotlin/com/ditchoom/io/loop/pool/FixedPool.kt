@@ -1,8 +1,9 @@
 @file:OptIn(ExperimentalAtomicApi::class)
 
-package com.ditchoom.quic.quiche.core.pool
+package com.ditchoom.io.loop.pool
 
-import com.ditchoom.quic.quiche.core.observe.Pool
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.Pool
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -14,7 +15,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * compare-and-set instead of taking an item that was taken in between.
  */
 @Pool
-internal class FixedPool<T : Pooled>(
+@InternalIoApi
+class FixedPool<T : Pooled>(
     count: Int,
     make: (index: Int) -> T,
 ) {

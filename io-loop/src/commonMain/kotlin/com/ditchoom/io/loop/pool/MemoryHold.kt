@@ -1,15 +1,17 @@
 @file:OptIn(ExperimentalAtomicApi::class)
 
-package com.ditchoom.quic.quiche.core.pool
+package com.ditchoom.io.loop.pool
 
-import com.ditchoom.quic.quiche.core.observe.Published
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.Published
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** What [MemoryHold.acquire] answers. */
-internal sealed interface Hold<out W> {
+@InternalIoApi
+sealed interface Hold<out W> {
     /** The memory is held until [claim] is released. */
     class Held(
         val claim: MemoryHold<*>.Claim,
@@ -22,7 +24,8 @@ internal sealed interface Hold<out W> {
 }
 
 /** What [MemoryHold.Claim.release] and [MemoryHold.Founding.release] did. */
-internal enum class ClaimRelease { Released, AlreadyReleased }
+@InternalIoApi
+enum class ClaimRelease { Released, AlreadyReleased }
 
 /** Who holds a [MemoryHold]'s memory. */
 private sealed interface Holders<out W> {
@@ -50,7 +53,8 @@ private sealed interface Holders<out W> {
  * and a later [acquire] is told the founder's why.
  */
 @Published
-internal class MemoryHold<W>(
+@InternalIoApi
+class MemoryHold<W>(
     private val freeAll: Runnable,
 ) {
     private val holders = AtomicReference<Holders<W>>(Holders.Founded(0))

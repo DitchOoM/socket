@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
-import com.ditchoom.quic.quiche.core.observe.Queue
+import com.ditchoom.io.loop.LoopOnly
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.quiche.currentThreadId
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

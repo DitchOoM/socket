@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.io.loop.Confined
+
 /** What a connection's timer did, counted by whoever is inside the connection; a test reads it between operations. */
 @Confined
 internal class TimerCounts {

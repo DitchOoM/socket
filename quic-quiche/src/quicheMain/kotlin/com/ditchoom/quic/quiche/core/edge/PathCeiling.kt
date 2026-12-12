@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.loop.MAX_DATAGRAM
-import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.udp.InterfaceMtu
 import com.ditchoom.quic.quiche.core.udp.InterfaceReach
 import com.ditchoom.quic.quiche.core.udp.UDP_IPV4_HEADERS

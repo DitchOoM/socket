@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.stream
 
-import com.ditchoom.quic.quiche.core.pool.Pooled
+import com.ditchoom.io.loop.pool.Pooled
 
 /**
  * Memory a drain reads a stream nobody reads into, and drops: one of a loop's few, held for the length of one call,

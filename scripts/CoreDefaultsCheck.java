@@ -499,19 +499,18 @@ public class CoreDefaultsCheck {
     static final Map<String, Set<String>> ADJACENCY = new LinkedHashMap<>();
 
     static {
-        ADJACENCY.put("pool", Set.of());
         ADJACENCY.put("time", Set.of());
         ADJACENCY.put("observe", Set.of());
-        ADJACENCY.put("udp", Set.of("pool"));
+        ADJACENCY.put("udp", Set.of());
         ADJACENCY.put("ready", Set.of("time"));
         ADJACENCY.put("life", Set.of("udp", "time"));
-        ADJACENCY.put("sched", Set.of("life", "udp", "ready", "pool", "time"));
-        ADJACENCY.put("stream", Set.of("life", "pool"));
+        ADJACENCY.put("sched", Set.of("life", "udp", "ready", "time"));
+        ADJACENCY.put("stream", Set.of("life"));
         ADJACENCY.put("path", Set.of("life", "udp", "time"));
-        ADJACENCY.put("conn", Set.of("stream", "path", "life", "sched", "udp", "pool", "time"));
-        ADJACENCY.put("demux", Set.of("conn", "life", "sched", "udp", "pool", "time"));
-        ADJACENCY.put("loop", Set.of("demux", "conn", "life", "sched", "ready", "udp", "pool", "time"));
-        ADJACENCY.put("edge", Set.copyOf(List.of("pool", "time", "observe", "udp", "ready", "life", "sched", "stream",
+        ADJACENCY.put("conn", Set.of("stream", "path", "life", "sched", "udp", "time"));
+        ADJACENCY.put("demux", Set.of("conn", "life", "sched", "udp", "time"));
+        ADJACENCY.put("loop", Set.of("demux", "conn", "life", "sched", "ready", "udp", "time"));
+        ADJACENCY.put("edge", Set.copyOf(List.of("time", "observe", "udp", "ready", "life", "sched", "stream",
             "path", "conn", "demux", "loop", "edge")));
     }
 
@@ -535,7 +534,6 @@ public class CoreDefaultsCheck {
         SEAMS.put("ConnSink", "conn");
         // A client's network feed acts on its connection through this, so a test can drive the feed alone.
         SEAMS.put("FeedTarget", "edge");
-        SEAMS.put("Pooled", "pool");
         // A platform's standby link (Android's cellular standby), and the feed's clock, which a test drives on virtual time.
         SEAMS.put("StandbyHold", "edge");
         SEAMS.put("FeedTimer", "edge");
