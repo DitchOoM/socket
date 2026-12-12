@@ -1118,7 +1118,7 @@ The server holds what the client holds (the 64 KiB ciphertext buffer, and the 12
 
 Against the JVM ours / ours row above (137.3 us echo p50, 400 handshakes/s sequential): the Apple echo round trip is 62 us against 137 us, and handshakes run 1.6 times as fast (Security's own TLS 1.3 and one dispatch queue hop per connection, no owned loops shared by both ends). The 1,475 us is a whole connection (TCP connect, handshake, echo, close), not the handshake alone. Not a gate; nothing pinned.
 
-=======
+
 ## 2026-12-12: one UDP engine S1, markers, Counter and the fixed pools move from `quic-quiche` to `io-loop` (base `5d8ac6b75`)
 
 **Question:** does moving `FixedPool`, `MemoryHold`, `LongObjectMap`, the primitive collections, `Counter` and the ownership markers to another module (internal to public `@InternalIoApi`) change what QUIC or TCP cost?
@@ -1139,4 +1139,3 @@ Against the JVM ours / ours row above (137.3 us echo p50, 400 handshakes/s seque
 Every new median is inside the old range except two in the first run: `tcpGathered1024` p50 (171.5 against a range of 153.8-171.3) and p99 (414.1 against 295.1-407.6) fell just outside it, in two rounds where the host was loaded (the tool flags both). TCP does not touch the moved code, so it was re-run alone for 10 rounds: p50 177.1 (155.7-190.6) against 177.6 (157.8-190.8), p99 340.1 against 332.1, both inside. Allocation per op is unchanged on every benchmark. Not measured: handshakes per second (knbench has no handshake benchmark; S0's baseline is meant to add one).
 
 **Tests:** `:quic-quiche:jvmTest` 2065 (was 2072: the 7 `MemoryHoldTests` and `PrimitiveCollectionsTests` cases now run in `:io-loop`), `jvmSimTest` 54, `coreAllocationTest` 62, 0 failed. `lincheckTest` has 2 reds (`DatagramQueueLincheckTest`, `DatagramSharedValueLincheckTest`, "execution has hung") that fail the same way on the base commit.
->>>>>>> d8c2ef6d2 (build(io-loop): S1 ABI dumps (macOS and Linux) for the moved markers and pools, perf-log entry)
