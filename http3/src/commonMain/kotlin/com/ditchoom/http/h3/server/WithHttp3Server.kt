@@ -131,10 +131,10 @@ private suspend fun <R> QuicListener.runHttp3Server(
  * ALPN, say, and share one UDP port between HTTP/3 and other QUIC protocols:
  *
  * ```kotlin
- * QuicListener.bind(engine, 443, Alpn(ApplicationProtocol.H3, listOf(ApplicationProtocol("my-proto"))), tls) {
+ * QuicListener.bind(engine, 443, Alpn(ApplicationProtocol.Http3, listOf(ApplicationProtocol("my-proto"))), tls) {
  *     serve {
  *         when (handshake.applicationProtocol) {
- *             ApplicationProtocol.H3 -> serveHttp3(onRequest = { /* … */ })
+ *             ApplicationProtocol.Http3 -> serveHttp3(onRequest = { /* … */ })
  *             else -> { /* raw QUIC streams/datagrams */ }
  *         }
  *     }
@@ -144,7 +144,7 @@ private suspend fun <R> QuicListener.runHttp3Server(
  * Bootstraps the server control + (optionally) QPACK streams and hands each request stream to [onRequest].
  * HTTP/3 handles every stream the client opens, so the connection is HTTP/3's from here. Returns how the
  * connection ended, once it has and every request handler has returned. Because the caller binds the
- * listener, keep [ApplicationProtocol.H3] in its [com.ditchoom.quic.Alpn] and let the client open unidirectional streams;
+ * listener, keep [ApplicationProtocol.Http3] in its [com.ditchoom.quic.Alpn] and let the client open unidirectional streams;
  * with [WebTransportUse.On], also turn the listener's datagrams on, or every session is refused for want of them.
  * [onWebTransport] answers each WebTransport CONNECT when [webTransport] is on.
  *

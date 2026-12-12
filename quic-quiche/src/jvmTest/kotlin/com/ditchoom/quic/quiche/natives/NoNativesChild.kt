@@ -18,7 +18,7 @@ internal object NoNativesChild {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))
+        val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3))
         // Never read: a serve without natives is refused before it looks at its certificate.
         val tls = QuicTlsConfig("no-such.crt", "no-such.key")
         recordedBlocking {

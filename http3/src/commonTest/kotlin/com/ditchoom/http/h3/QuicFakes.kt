@@ -485,7 +485,7 @@ internal class FakeQuicConnection(
     override val identity: QuicConnectionIdentity = QuicConnectionIdentity(QuicSessionId("fake"), QuicWireConnectionId.Known("fake"))
     override val handshake: QuicHandshakeFacts =
         QuicHandshakeFacts(
-            ApplicationProtocol.H3,
+            ApplicationProtocol.Http3,
             QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered),
             QuicPeerLeaf.NotPresented,
         )

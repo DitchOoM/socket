@@ -54,7 +54,7 @@ class NscChainRejection {
         assumeTrue("no host/trustedPort argument", target != null)
         runBlocking {
             ClientSocket
-                .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http11))
+                .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1))
                 .orReturn {
                     error("no connection: $it")
                 }.close()
@@ -68,7 +68,7 @@ class NscChainRejection {
         val refused =
             runBlocking {
                 ClientSocket
-                    .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http11))
+                    .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1))
                     .fold({ socket ->
                         socket.close()
                         null
@@ -87,7 +87,7 @@ class NscChainRejection {
         assumeTrue("no host/untrustedPort argument", target != null)
         val http =
             Http(
-                ClientSocket.transport(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http11)),
+                ClientSocket.transport(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)),
                 Authority(target.authority),
                 BufferFactory.Default,
             )

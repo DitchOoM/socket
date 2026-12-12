@@ -57,7 +57,7 @@ package app
 import com.ditchoom.socket.quic.QuicOptions
 
 suspend fun quic(listener: QuicListener) {
-    val o = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), datagrams = DatagramSupport.Enabled())
+    val o = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3), datagrams = DatagramSupport.Enabled())
     val d = o.copy(idleTimeout = 5.seconds)
     val p = point.copy(x = 1)
     listener.handleConnections { connection -> connection.close() }
@@ -122,7 +122,7 @@ expect "an IoTuning size is a with… call" "$c" 'val io = IoTuning.Default.with
 expect "an IoTuning flag is reported" "$out" "C.kt:20: by hand: IoTuning(tcpNoDelay = true): moved, IoTuning.Default.withNoDelay() for true"
 q=$(cat "$tmp/app/src/Q.kt")
 expect "QuicOptions' settings are with… calls" "$q" 'val o = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())'
-expect "the ALPN is reported as moved to the connect" "$out" "Q.kt:6: by hand: QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)): moved, the connect or bind's Alpn"
+expect "the ALPN is reported as moved to the connect" "$out" "Q.kt:6: by hand: QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3)): moved, the connect or bind's Alpn"
 expect "a copy of QuicOptions is with… calls" "$q" 'val d = o.withIdleTimeout(5.seconds)'
 expect "another type's copy stays" "$q" 'val p = point.copy(x = 1)'
 expect "handleConnections is serve, its parameter the receiver" "$q" 'listener.serve { val connection = this; connection.close() }'

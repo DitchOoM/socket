@@ -10,7 +10,7 @@ import com.ditchoom.buffer.ReadBuffer
  * observer as [HandshakeRefused], never ending the listener.
  *
  * ```
- * val tls = TlsServerConfig.of(ServerIdentity.Pem(chainPem, keyPem)).withApplicationProtocols(listOf(ApplicationProtocol.H2))
+ * val tls = TlsServerConfig.of(ServerIdentity.Pem(chainPem, keyPem)).withApplicationProtocols(listOf(ApplicationProtocol.Http2))
  * ServerSocket.bind(8443, TransportConfig.Default.withServerTls(tls)) { serve { echo() } }
  * ```
  *

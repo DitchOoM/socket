@@ -210,7 +210,7 @@ internal class OursH1Client(
     private val route = Route(Method.Get, ReplaySafety.Safe)
     private val http =
         Http(
-            ClientSocket.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.Http11)),
+            ClientSocket.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.Http1)),
             Authority(target.authority),
             BufferFactory.Default,
         )
@@ -307,7 +307,7 @@ internal class OursH2Client(
     private val closed =
         scope.async {
             session.runOn(
-                ClientSocket.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.H2)),
+                ClientSocket.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.Http2)),
             )
         }
 

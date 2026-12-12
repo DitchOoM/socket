@@ -32,7 +32,7 @@ class AndroidQuicTests {
     @Test
     fun aConnectToAnUnreachableHostAnswersNotConnected() =
         recordedBlocking(Dispatchers.IO) {
-            val opts = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))
+            val opts = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3))
             // A documentation address (RFC 5737) routes nowhere: the connect wires up the native lib, answers why it did
             // not connect as a value within its timeout, and never runs the block.
             var ran = false
@@ -43,7 +43,7 @@ class AndroidQuicTests {
 
     @Test
     fun quicOptionsValidates() {
-        val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))
+        val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3))
         assertTrue(options.applicationProtocols.isNotEmpty())
         assertTrue(options.maxUdpPayloadSize >= 1200.bytes)
     }

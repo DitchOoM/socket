@@ -80,7 +80,7 @@ class SessionMemoryTests {
         assertEquals(key, QuicSessionKey.of("example.test", 443, options.copy(idleTimeout = IdleTimeout.After(1.minutes))))
         assertNotEquals(key, QuicSessionKey.of("example.test", 8443, options))
         assertNotEquals(key, QuicSessionKey.of("other.test", 443, options))
-        assertNotEquals(key, QuicSessionKey.of("example.test", 443, options.copy(applicationProtocols = listOf(ApplicationProtocol.H3))))
+        assertNotEquals(key, QuicSessionKey.of("example.test", 443, options.copy(applicationProtocols = listOf(ApplicationProtocol.Http3))))
         // Resuming skips the certificate: a ticket from an unchecked connection is not one a checked connection offers.
         assertNotEquals(key, QuicSessionKey.of("example.test", 443, options.copy(peerVerification = PeerVerification.Skipped)))
         val memory = QuicSessionMemory()

@@ -269,7 +269,7 @@ class ServerTlsJvmTests {
     @Test
     fun aClientOfferingNoProtocolTheServerPicksIsRefusedWithTheAlpnAlert() =
         runUnit {
-            serving(tls().withApplicationProtocols(listOf(ApplicationProtocol.H2))) { port, events ->
+            serving(tls().withApplicationProtocols(listOf(ApplicationProtocol.Http2))) { port, events ->
                 val client = jsse(server).dial(port)
                 client.sslParameters = client.sslParameters.also { it.applicationProtocols = arrayOf("http/1.1") }
                 assertFailsWith<SSLException> { client.roundTrip("x") }
