@@ -1,0 +1,165 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalAtomicApi::class, InternalIoApi::class, ExperimentalDatagramApi::class)
+
+package com.ditchoom.benchmark.native
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.read
+import com.ditchoom.io.writeFully
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.BoundServer
+import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.bind
+import com.ditchoom.tcp.connect
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ServerSocket
+import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.UdpSocket
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/** One UDP echo pair on loopback: a bound echo server and a connected client. */
+internal class UdpPair(
+    private val size: Int,
+    private val host: String,
+) {
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var server: AddressedDatagramChannel
+    private lateinit var client: ConnectedDatagramChannel
+    private lateinit var request: PlatformBuffer
+
+    suspend fun setUp() {
+        server = UdpSocket.bind(host, 0)
+        serverScope.launch {
+            try {
+                while (true) {
+                    val got = server.receive() as? DatagramReadResult.Received ?: break
+                    val d = got.datagram
+                    server.send(d.payload, to = d.peer)
+                    d.payload.freeIfNeeded()
+                }
+            } catch (_: Exception) {
+                // Teardown closed the channel.
+            }
+        }
+        client = UdpSocket.connect(host, server.localAddress.port, host, 0)
+        request = BufferFactory.Default.allocate(size.bytes)
+        repeat(size) { request.writeByte('u'.code.toByte()) }
+        request.resetForRead()
+    }
+
+    suspend fun roundTrip() {
+        request.position(0)
+        client.send(request)
+        val got = client.receive() as DatagramReadResult.Received
+        got.datagram.payload.freeIfNeeded()
+    }
+
+    fun tearDown() {
+        client.close()
+        server.close()
+        serverScope.cancel()
+        request.freeIfNeeded()
+    }
+}
+
+/** A [size]-byte datagram sent to a UDP echo and read back: UDP's round trip on one connected channel. */
+internal class UdpEcho(
+    private val size: Int,
+    private val host: String = "127.0.0.1",
+) : Bench("udpEcho$size${hostSuffix(host)}", Bench.Kind.Latency) {
+    private val pair = UdpPair(size, host)
+
+    override suspend fun setUp(config: Config) = pair.setUp()
+
+    override suspend fun tearDown() = pair.tearDown()
+
+    override suspend fun op() = pair.roundTrip()
+}
+
+/**
+ * One process using TCP and UDP together: an op is a [size]-byte TCP round trip and a [size]-byte UDP round trip, started at the same
+ * time, so their operations are in the process's ring (or rings) at once. The latency is the pair's, the later of the two.
+ */
+internal class TcpUdpMixed(
+    private val size: Int,
+    private val host: String = "127.0.0.1",
+) : Bench("tcpUdpMixed$size${hostSuffix(host)}", Bench.Kind.Latency) {
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var server: BoundServer
+    private lateinit var client: ClientSocket
+    private lateinit var request: PlatformBuffer
+    private val udp = UdpPair(size, host)
+
+    override suspend fun setUp(config: Config) {
+        server = ServerSocket.bind(0, host = host).orReturn { error("not bound: $it") }
+        serverScope.launch { server.serve { echo(this) } }
+        client = ClientSocket.connect(host, server.port).orReturn { error("no connection: $it") }
+        request = BufferFactory.Default.allocate(size.bytes)
+        repeat(size) { request.writeByte('r'.code.toByte()) }
+        request.resetForRead()
+        udp.setUp()
+    }
+
+    override suspend fun tearDown() {
+        client.close()
+        server.close()
+        serverScope.cancel()
+        request.freeIfNeeded()
+        udp.tearDown()
+    }
+
+    override suspend fun op() {
+        coroutineScope {
+            val u = async(Dispatchers.Default) { udp.roundTrip() }
+            tcpRoundTrip()
+            u.await()
+        }
+    }
+
+    private suspend fun tcpRoundTrip() {
+        request.position(0)
+        client.writeFully(request, IO_TIMEOUT)
+        var got = 0
+        while (got < size) {
+            got +=
+                client
+                    .read(Deadline.Within(IO_TIMEOUT)) {
+                        val n = it.remaining
+                        it.skip()
+                        n
+                    }.fold({ it }, { break })
+        }
+    }
+
+    private suspend fun echo(peer: ClientSocket) {
+        try {
+            while (true) {
+                peer
+                    .read(Deadline.Within(IO_TIMEOUT * 20)) { lent -> peer.writeFully(lent.unguarded(), IO_TIMEOUT) }
+                    .fold({ }, { break })
+            }
+        } catch (_: Exception) {
+            // Teardown closed the connection.
+        } finally {
+            peer.close()
+        }
+    }
+}
+
+private fun hostSuffix(host: String): String = if (host == "::1") "V6" else ""

@@ -1,21 +1,17 @@
 language = C
 package = com.ditchoom.udp.linux
 
-# Linux UDP datagram substrate: io_uring async I/O over plain POSIX UDP sockets.
+# Linux UDP datagram substrate: POSIX UDP sockets and control messages, driven through io_uring.
 #
 # Deliberately TLS-free — unlike root :socket's LinuxSockets.def (which links -lssl -lcrypto for
-# K/N TLS), UDP needs neither OpenSSL nor BoringSSL. Only liburing + libc.
-#
-# Dependency: liburing static lib, reused from root :socket's libs/liburing/linux-<arch>/ (built by
-# root's buildLiburing<Arch> task). libraryPaths/staticLibraries are injected by the generate task in
-# build.gradle.kts (which rewrites the linkerOpts.linux line below into static-library embedding).
+# K/N TLS), UDP needs neither OpenSSL nor BoringSSL. The ring itself (liburing.h, the static library, the engine) is :io-loop's,
+# shared with :tcp: its UringRing cinterop is the only one that includes liburing.h.
 
-headers = sys/socket.h sys/types.h netinet/in.h netinet/ip.h arpa/inet.h netdb.h unistd.h fcntl.h errno.h string.h stdint.h net/if.h ifaddrs.h sys/eventfd.h poll.h sys/select.h sys/time.h liburing.h
+headers = sys/socket.h sys/types.h netinet/in.h netinet/ip.h arpa/inet.h netdb.h unistd.h fcntl.h errno.h string.h stdint.h net/if.h ifaddrs.h sys/eventfd.h poll.h sys/select.h sys/time.h
 
 compilerOpts.linux = -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L
 
-# Rewritten by generateUdpSocketsDef<Arch> into libraryPaths + staticLibraries + -lpthread.
-linkerOpts.linux = -luring -lpthread
+linkerOpts.linux = -lpthread
 
 ---
 

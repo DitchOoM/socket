@@ -12,6 +12,7 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ClientSocket
@@ -28,6 +29,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.io.OrderedWrites
 import kotlinx.cinterop.*
 import kotlinx.coroutines.yield
+import platform.posix.close
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 

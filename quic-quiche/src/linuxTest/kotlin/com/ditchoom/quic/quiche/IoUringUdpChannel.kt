@@ -4,9 +4,9 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.udp.IoUringManager
-import com.ditchoom.udp.linux.io_uring_prep_recv
-import com.ditchoom.udp.linux.io_uring_prep_send
+import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_send
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.toCPointer

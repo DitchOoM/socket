@@ -1,0 +1,18 @@
+language = C
+package = com.ditchoom.io.loop.uring.linux
+
+# The io_uring ring the whole process shares: liburing (queue setup, SQE preparation, completion waits) and the eventfd that
+# wakes the ring's worker thread. This is the ONLY cinterop that includes liburing.h: :tcp and :udp prepare their operations with
+# these `io_uring_prep_*` functions and hand them to the engine in this module (IoUringManager), so there is one binding of the
+# ring's types, not one per transport.
+#
+# liburing itself is the static library root :socket builds (libs/liburing/linux-<arch>/, task buildLiburing<Arch>).
+# libraryPaths/staticLibraries are injected by the generateUringRingDef<Arch> task in build.gradle.kts, which rewrites the
+# linkerOpts.linux line below into static-library embedding.
+
+headers = liburing.h sys/eventfd.h poll.h string.h errno.h unistd.h
+
+compilerOpts.linux = -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L
+
+# Rewritten by generateUringRingDef<Arch> into libraryPaths + staticLibraries + -lpthread.
+linkerOpts.linux = -luring -lpthread

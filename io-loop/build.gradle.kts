@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -32,6 +33,60 @@ repositories {
     mavenCentral()
 }
 
+// The io_uring ring every native Linux transport of the process shares (IoUringManager, in linuxMain). Its cinterop is the only one
+// that includes liburing.h; the static library is the one root :socket builds, embedded here and so linked once.
+fun KotlinNativeTarget.configureUringRingCinterop(arch: String) {
+    val liburingDir = rootProject.projectDir.resolve("libs/liburing/linux-$arch")
+    val liburingLibDir = liburingDir.resolve("lib")
+    val liburingIncludeDir = liburingDir.resolve("include")
+    val buildLiburingTask = rootProject.tasks.named(if (arch == "x64") "buildLiburingX64" else "buildLiburingArm64")
+
+    val systemIncludeDirs =
+        if (arch == "x64") {
+            listOf("/usr/include", "/usr/include/x86_64-linux-gnu")
+        } else {
+            // ARM64 is cross-compiled from x64.
+            val crossRoot = "/usr/aarch64-linux-gnu"
+            val crossInclude = "/usr/include/aarch64-linux-gnu"
+            when {
+                File(crossRoot).exists() -> listOf("$crossRoot/include")
+                File(crossInclude).exists() -> listOf(crossInclude)
+                else -> listOf("/usr/include/aarch64-linux-gnu")
+            }
+        }
+
+    val generatedDefFile = projectDir.resolve("build/generated/cinterop/UringRing-$arch.def")
+    val generateDefTask =
+        tasks.register("generateUringRingDef${arch.replaceFirstChar { it.uppercase() }}") {
+            inputs.file("src/nativeInterop/cinterop/UringRing.def")
+            outputs.file(generatedDefFile)
+            doLast {
+                val base = file("src/nativeInterop/cinterop/UringRing.def").readText()
+                val modified =
+                    base.replace(
+                        "linkerOpts.linux = -luring -lpthread",
+                        """libraryPaths.linux = ${liburingLibDir.absolutePath}
+staticLibraries.linux = liburing.a
+linkerOpts.linux = -lpthread""",
+                    )
+                check(modified != base) { "UringRing.def lost its linkerOpts placeholder" }
+                generatedDefFile.parentFile.mkdirs()
+                generatedDefFile.writeText(modified)
+            }
+        }
+
+    compilations["main"].cinterops {
+        create("UringRing") {
+            defFile(generatedDefFile)
+            includeDirs(*(listOf(liburingIncludeDir.absolutePath) + systemIncludeDirs).toTypedArray())
+            tasks.named(interopProcessingTaskName) {
+                dependsOn(generateDefTask)
+                dependsOn(buildLiburingTask)
+            }
+        }
+    }
+}
+
 kotlin {
     jvmToolchain(21)
 
@@ -50,8 +105,8 @@ kotlin {
     }
 
     if (linuxTargets) {
-        linuxX64()
-        linuxArm64()
+        linuxX64 { configureUringRingCinterop("x64") }
+        linuxArm64 { configureUringRingCinterop("arm64") }
     }
 
     compilerOptions {

@@ -36,6 +36,34 @@ round (the timings here are `TimeSource.Monotonic` around each op).
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-12: native Linux runs one io_uring ring for TCP and UDP (F2; base `bd3dc2521`)
+
+**Question:** the engine was compiled into `:tcp` and `:udp` separately, so a process using both owned two rings, two poller threads and two socket counts. It now lives once in `:io-loop` (one `IoUringManager`, one ring, one poller thread, one socket count). Does anything cost more?
+
+**Cause of the first A/B's regression (+4 objects per TCP round trip, +22 on the mixed run).** The first build of the move measured `tcpRoundTrip64` at 123.9 objects/op against 119.9. Found by counting allocator calls per calling function under gdb (a breakpoint on `kotlin::alloc::CustomAllocator::Allocate`, frame 1 aggregated), base against new: `IoUringManager.drainSubmissionChannel` allocated twice as often, and nothing else moved. The engine hands each submission to the poller as a `(CPointer<io_uring_sqe>, Long) -> Unit`; a function type boxes both arguments on every call, and in the old layout (engine and callers in one module) the whole-program optimiser removed those two boxes, but across the klib boundary it cannot. `SubmissionRequest.prepareOp` is now a `fun interface SqePreparer` (`IoUringManager.kt`, `SqePreparer`; used at `drainSubmissionChannel`'s `request.prepareOp.prepare(sqe, userData)`), which takes both unboxed. Ruled out first, each by its own build: the `submitOnRing` wrapper (failure mapped inside the existing `try` instead: same 123.9), the new counters, the `platform.posix` import switch (syscalls per round trip equal under `strace -c`: `io_uring_enter`, `sendto`, `recvfrom`, `futex` per op within noise).
+
+**Also fixed on the way.** The poller scanned its pending operations with `for ((k, v) in map)`, which allocates an entry object per pending operation twice per loop turn (the top allocator in both builds, 134 k calls in the gdb run). On one shared ring a parked UDP receive stays pending through every turn of the TCP traffic, so the mixed run paid more for it (+13 on the IPv4 mixed row before this). Both scans now iterate `values` (`PendingOperation` carries its `userData`). The eventfd wake-up and drain no longer open a `memScoped` (the wake-up allocated on the submitting thread whenever the loop slept).
+
+Rig: x86-64 box under WSL2 (127.0.0.1 is a Hyper-V NIC, so `::1` rows are listed too), K/N release executables, pinned to cores 4-11, `scripts/native-bench/ab.sh`, 5 interleaved rounds, 3 s warm-up and 5 x 1 s iterations, load average 1.6 to 10 (another job ran during round 1). A = base `bd3dc2521` with the bench harness, B = the same plus this change.
+
+| Benchmark | A median (min-max) | B median (min-max) | B vs A |
+|---|---|---|---|
+| tcpRoundTrip64 objects/op | 120.1 (119.9-120.2) | 100.3 (100.2-100.3) | -16.5% |
+| udpEcho64 objects/op | 117.4 (117.4-117.4) | 101.4 (101.4-101.4) | -13.6% |
+| udpEcho64V6 objects/op | 123.4 (123.3-123.4) | 111.4 (111.4-111.4) | -9.7% |
+| tcpUdpMixed64 objects/op | 281.4 (279.6-285.2) | 243.2 (241.2-247.2) | -13.6% |
+| tcpUdpMixed64V6 objects/op | 277.8 (276.9-279.0) | 243.0 (241.5-245.1) | -12.5% |
+| tcpBurst16 objects/op | 16430 (16260-16830) | 16070 (15860-16500) | -2.2% |
+| tcpRoundTrip64 mean us | 169.1 (162.8-202.4) | 171.1 (159.8-206.0) | +1.2%, inside spread |
+| udpEcho64 mean us | 164.4 (148.1-231.6) | 163.2 (146.9-207.3) | -0.7% |
+| udpEcho64V6 mean us | 63.87 (60.07-79.26) | 60.68 (60.51-65.42) | -5.0% |
+| tcpUdpMixed64 mean us | 195.0 (191.8-277.6) | 193.9 (183.0-262.3) | -0.6% |
+| tcpUdpMixed64V6 mean us | 115.0 (114.4-116.1) | 98.77 (94.18-103.2) | -14.1%, clear |
+| tcpBurst16 msgs/s | 211.9k (201.4k-228.2k) | 224.3k (192.5k-231.6k) | +5.8%, inside spread |
+
+**Reading:** objects/op is below base on every row, not merely equal: the unboxed submission and the entry-free scans save more than the module split cost. The earlier udpEcho64V6 "2 slow rounds" did not recur (five rounds: 60.1-79.3 us on A, 60.5-65.4 us on B; both sides have one slow round, so it is the rig). The `::1` mixed row is faster because one ring serves both transports with one wake-up thread, where two rings meant two. Per-op `CompletableDeferred` and `SubmissionRequest` allocation is unchanged (F9 removes it).
+Not measured: linuxArm64, Pi, TLS, a real NIC.
+
 ## 2026-12-11: what an idle connection retains (data collection; nothing changed, base `273b7fd73`)
 
 **Question:** per connection that has connected, echoed one small message and gone idle, how many bytes does the library hold, and does an idle connection own a read buffer (decides capacity by up to 10x)?

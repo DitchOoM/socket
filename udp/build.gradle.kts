@@ -32,20 +32,13 @@ repositories {
 
 // --- Native cinterop wiring (RFC Phase 3) ---
 //
-// Deliberately liburing-ONLY on Linux and Network.framework-ONLY on Apple: UDP has no TLS, so unlike
+// Deliberately POSIX-ONLY on Linux and Network.framework-ONLY on Apple: UDP has no TLS, so unlike
 // root :socket's LinuxSockets.def (which bundles BoringSSL for K/N TLS) the UDP datapath needs neither
-// OpenSSL nor BoringSSL. We reuse root :socket's already-built liburing static lib (the `.a` is
-// TLS-free — exactly how :quic-quiche gets io_uring transitively) instead of duplicating the
-// download/build machinery.
+// OpenSSL nor BoringSSL. The io_uring ring (liburing, its binding and the engine) is :io-loop's, shared with
+// :tcp: this module prepares its datagram operations with :io-loop's `io_uring_prep_*` and hands them to its IoUringManager.
 
-// Configure the Linux io_uring cinterop (liburing static lib + POSIX socket/cmsg C shims, NO OpenSSL).
+// Configure the Linux POSIX socket/cmsg C shims (no liburing, no OpenSSL).
 fun KotlinNativeTarget.configureLinuxUdpCinterop(arch: String) {
-    val liburingDir = rootProject.projectDir.resolve("libs/liburing/linux-$arch")
-    val liburingLibDir = liburingDir.resolve("lib")
-    val liburingIncludeDir = liburingDir.resolve("include")
-    val buildLiburingTask =
-        rootProject.tasks.named(if (arch == "x64") "buildLiburingX64" else "buildLiburingArm64")
-
     val systemIncludeDirs =
         if (arch == "x64") {
             listOf("/usr/include", "/usr/include/x86_64-linux-gnu")
@@ -59,39 +52,11 @@ fun KotlinNativeTarget.configureLinuxUdpCinterop(arch: String) {
             }
         }
 
-    // Rewrite the base def's placeholder linkerOpts into static-library embedding (liburing.a), the
-    // same technique root :socket uses for OpenSSL+liburing — minus everything TLS.
-    val generatedDefFile = projectDir.resolve("build/generated/cinterop/UdpSockets-$arch.def")
-    val generateDefTask =
-        tasks.register("generateUdpSocketsDef${arch.replaceFirstChar { it.uppercase() }}") {
-            inputs.file("src/nativeInterop/cinterop/UdpSockets.def")
-            outputs.file(generatedDefFile)
-            doLast {
-                val base = file("src/nativeInterop/cinterop/UdpSockets.def").readText()
-                val modified =
-                    base.replace(
-                        "linkerOpts.linux = -luring -lpthread",
-                        """libraryPaths.linux = ${liburingLibDir.absolutePath}
-staticLibraries.linux = liburing.a
-linkerOpts.linux = -lpthread""",
-                    )
-                generatedDefFile.parentFile.mkdirs()
-                generatedDefFile.writeText(modified)
-            }
-        }
-
     compilations["main"].cinterops {
         create("UdpSockets") {
-            defFile(generatedDefFile)
-            includeDirs(*(listOf(liburingIncludeDir.absolutePath) + systemIncludeDirs).toTypedArray())
-            tasks.named(interopProcessingTaskName) {
-                dependsOn(generateDefTask)
-                dependsOn(buildLiburingTask)
-            }
+            defFile("src/nativeInterop/cinterop/UdpSockets.def")
+            includeDirs(*systemIncludeDirs.toTypedArray())
         }
-    }
-    binaries.all {
-        linkerOpts("-L${liburingLibDir.absolutePath}", "-luring", "-lpthread")
     }
 }
 
@@ -114,34 +79,6 @@ fun KotlinNativeTarget.configureNwUdpCinterop() {
 //
 // Phase 2 shipped JVM + Android (NIO DatagramChannel). Phase 3 adds Linux io_uring + Apple
 // Network.framework native actuals. Node dgram and the QUIC cutover land in later phases.
-// The io_uring engine: the one source in the root project's src/linuxIoUringShared (tests:
-// src/linuxIoUringSharedTest), copied into this module's package, because two klibs declaring the
-// same internal name cannot link into one binary. The package rewrite also selects this module's
-// cinterop.
-fun Sync.ioUringCopy(
-    source: String,
-    target: String,
-) {
-    from(rootProject.file(source))
-    into(layout.buildDirectory.dir(target))
-    filter { line ->
-        line
-            .replace("com.ditchoom.tcp.uring", "com.ditchoom.udp")
-            // Public, so :quic-quiche's Linux test relays (IoUringUdpChannel) submit on the engine this module ships.
-            .replace("internal object IoUringManager", "object IoUringManager")
-    }
-}
-val generateIoUring by tasks.registering(Sync::class) {
-    ioUringCopy("src/linuxIoUringShared", "generated/ioUring/kotlin")
-    val manager = destinationDir.resolve("IoUringManager.kt")
-    doLast {
-        check("\nobject IoUringManager {" in manager.readText()) { "IoUringManager was not made public for :quic-quiche's tests" }
-    }
-}
-val generateIoUringTest by tasks.registering(Sync::class) {
-    ioUringCopy("src/linuxIoUringSharedTest", "generated/ioUringTest/kotlin")
-}
-
 kotlin {
     jvmToolchain(25)
 
@@ -265,8 +202,8 @@ kotlin {
         }
 
         if (linuxTargets) {
-            named("linuxMain") { kotlin.srcDir(generateIoUring) }
-            named("linuxTest") { kotlin.srcDir(generateIoUringTest) }
+            // The process's one io_uring ring: the engine (IoUringManager) and the liburing binding are :io-loop's, shared with :tcp.
+            named("linuxMain") { dependencies { implementation(project(":io-loop")) } }
         }
 
         val commonJvmTest by creating {

@@ -1,14 +1,28 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package com.ditchoom.tcp
 
+import com.ditchoom.io.loop.uring.IoUringFailure
+import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.SqePreparer
 import com.ditchoom.transport.IoUringUnavailableException
+import kotlin.time.Duration
 
-// This module's side of the shared io_uring engine (src/linuxIoUringShared).
+// This module's side of the process's io_uring engine (IoUringManager, in :io-loop): the engine reports a ring the kernel refused
+// as its own IoUringFailure, and a TCP caller sees the exception this module's API names.
 
-/** What a caller sees when the kernel gives this module no io_uring ring. */
-internal typealias IoUringFailure = IoUringUnavailableException
-
-/** This module, as named in io_uring failures and diagnostics. */
-internal const val IO_URING_MODULE = ":socket"
-
-/** The name of the worker thread that owns this module's ring. */
-internal const val IO_URING_POLLER_THREAD = "io_uring-poller"
+/**
+ * [IoUringManager.submitAndWait] with a refused ring answered by [IoUringUnavailableException], the type TCP's callers
+ * handle. Inline, so an operation costs no continuation object beyond its caller's (the engine is shared with :udp,
+ * whose callers handle their own).
+ */
+internal suspend inline fun submitOnRing(
+    timeout: Duration? = null,
+    noinline abandoned: (result: Int) -> Unit = {},
+    prepareOp: SqePreparer,
+): Int =
+    try {
+        IoUringManager.submitAndWait(timeout, abandoned, prepareOp)
+    } catch (e: IoUringFailure) {
+        throw IoUringUnavailableException(e.errno, e.message ?: "io_uring is unavailable (errno=${e.errno})")
+    }

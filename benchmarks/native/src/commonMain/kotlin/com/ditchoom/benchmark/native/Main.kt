@@ -8,6 +8,10 @@ internal val ALL: List<() -> Bench> =
         { QuicBulk() },
         { TcpRoundTrip(64) },
         { TcpBurst() },
+        { UdpEcho(64) },
+        { TcpUdpMixed(64) },
+        { UdpEcho(64, "::1") },
+        { TcpUdpMixed(64, "::1") },
     )
 
 internal fun names(): List<String> = ALL.map { it().name }

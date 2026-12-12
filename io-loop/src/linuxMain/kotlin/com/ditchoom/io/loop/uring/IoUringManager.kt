@@ -1,6 +1,9 @@
-package com.ditchoom.tcp.uring
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
-import com.ditchoom.tcp.uring.linux.*
+package com.ditchoom.io.loop.uring
+
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.loop.uring.linux.*
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -16,13 +19,32 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-// The one io_uring engine for every module that owns a ring (root :socket and :udp). Each
-// module's build copies this directory into its own package, rewriting `com.ditchoom.tcp.uring`
-// to that package (which also selects the module's own cinterop), because two klibs declaring the
-// same internal name cannot link into one binary. What differs per module is declared next to its
-// copy: `IoUringFailure` (the typed exception a caller sees when no ring can be set up),
-// `IO_URING_MODULE` and `IO_URING_POLLER_THREAD`. Root :socket's build also makes [IoUringManager]
-// public, because :quic submits through it.
+// The one io_uring engine of the process, compiled once, here, for every module that owns ring operations
+// (:tcp, :udp; the file engine joins them). One ring, one worker thread, one [IoUringManager]: TCP and UDP
+// operations of a process share them. This module has no sockets of its own, so the callers hand over
+// what they have: each prepares its own submission queue entries (SQEs) with the `io_uring_prep_*` functions of this module's
+// cinterop (package `com.ditchoom.io.loop.uring.linux`), and counts its open descriptors with
+// [IoUringManager.onSocketOpened] and [IoUringManager.onSocketClosed]. A ring the kernel refuses is
+// reported as [IoUringFailure]; each caller module turns that into the exception type its own public API names.
+
+/** The name of the worker thread that owns the process's ring. */
+private const val IO_URING_POLLER_THREAD = "io_uring-poller"
+
+/** This engine, as named in diagnostics. */
+private const val IO_URING_MODULE = ":io-loop"
+
+/**
+ * The kernel gave this process no io_uring ring: [errno] is its answer. The usual causes are a container
+ * seccomp profile that blocks io_uring (Docker 25+ and Kubernetes `RuntimeDefault`), the
+ * `kernel.io_uring_disabled` sysctl, or a kernel older than 5.1. The transports above this engine map it
+ * to their own public exception ([com.ditchoom.transport.IoUringUnavailableException] for TCP and
+ * `com.ditchoom.udp.IoUringUnavailableException` for UDP).
+ */
+@InternalIoApi
+class IoUringFailure(
+    val errno: Int,
+    message: String,
+) : RuntimeException(message)
 
 /**
  * An operation the kernel holds, and when it expires.
@@ -33,6 +55,7 @@ import kotlin.time.TimeSource
  * kernel is done with it.
  */
 private class PendingOperation(
+    val userData: Long,
     val deferred: CompletableDeferred<Int>,
     val deadline: TimeSource.Monotonic.ValueTimeMark?,
     var cancelRequested: Boolean = false,
@@ -57,7 +80,7 @@ internal class SubmissionRequest(
     val deferred: CompletableDeferred<Int>,
     val deadline: TimeSource.Monotonic.ValueTimeMark?,
     val kind: SubmissionKind,
-    val prepareOp: (sqe: CPointer<io_uring_sqe>, userData: Long) -> Unit,
+    val prepareOp: SqePreparer,
 )
 
 /** The `io_uring_queue_init_params` call ring setup makes, given a ring and params whose flags are set. */
@@ -133,7 +156,8 @@ private sealed interface LoopExit {
 private const val EVENTFD_USER_DATA = 0L
 
 /**
- * The process-wide io_uring ring and the single event loop that owns it.
+ * The process-wide io_uring ring and the single event loop that owns it: the one every TCP, UDP and file
+ * operation of the process goes through.
  *
  * - One worker thread owns the ring; nothing else touches it.
  * - Callers hand operations to the running loop's queue, a lock-free channel, and an eventfd wakes the
@@ -144,8 +168,9 @@ private const val EVENTFD_USER_DATA = 0L
  *   next operation starts a new one. [cleanup] stops it unconditionally. The worker thread is kept for
  *   the process lifetime.
  */
+@InternalIoApi
 @OptIn(ExperimentalForeignApi::class)
-internal object IoUringManager {
+object IoUringManager {
     private val ringRef = AtomicReference<CPointer<io_uring>?>(null)
 
     /** Process-wide ring depth. */
@@ -164,7 +189,7 @@ internal object IoUringManager {
     private val activeSocketCount = AtomicInt(0)
 
     /** Sockets currently counted as open; the last one's close releases the ring. */
-    internal val activeSockets: Int get() = activeSocketCount.value
+    val activeSockets: Int get() = activeSocketCount.value
 
     private val state = AtomicReference<PollerState>(PollerState.Idle)
 
@@ -213,25 +238,32 @@ internal object IoUringManager {
     /** The loop's life right now. */
     internal val pollerState: PollerState get() = state.value
 
+    /** Whether the running loop's queue holds no submission it has not yet put on the ring. True with no loop running. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val submissionQueueIsEmpty: Boolean get() = (state.value as? PollerState.Running)?.queue?.isEmpty != false
+
     /**
      * Worker threads this manager has created. The worker is kept across [cleanup], so a start/stop
      * cycle must not add one.
      */
-    internal val pollerDispatchersCreated = AtomicInt(0)
+    val pollerDispatchersCreated = AtomicInt(0)
 
     /**
      * Rings created and released over the process lifetime. `created - released` is the number alive:
      * every ring is charged to the process until `io_uring_queue_exit`, so this ledger is what reads an
      * `io_uring_setup` `ENOMEM` as a leak or as a budget exhausted by something else.
      */
-    internal val ringsCreated = AtomicInt(0)
-    internal val ringsReleased = AtomicInt(0)
+    val ringsCreated = AtomicInt(0)
+    val ringsReleased = AtomicInt(0)
+
+    /** Rings alive now: one while any transport of the process has an operation or a socket, none after the idle release. */
+    val liveRings: Int get() = ringsCreated.value - ringsReleased.value
 
     /** Cancel SQEs submitted by [cancelOperation]. */
-    internal val cancelSubmitCount = AtomicInt(0)
+    val cancelSubmitCount = AtomicInt(0)
 
     /** Cancel SQEs submitted because an operation's deadline passed. */
-    internal val timeoutCancelSubmitCount = AtomicInt(0)
+    val timeoutCancelSubmitCount = AtomicInt(0)
 
     /**
      * The `io_uring_queue_init_params` call ring setup makes. A test substitutes one that refuses, to
@@ -250,7 +282,7 @@ internal object IoUringManager {
     internal val idleReleaseGranted = AtomicReference<(PollerState.Running) -> Unit> { }
 
     /** This manager's state plus the host's, for a failure report. Failure path only. */
-    internal fun diagnosticSnapshot(): String =
+    fun diagnosticSnapshot(): String =
         buildString {
             appendLine("io_uring manager ($IO_URING_MODULE):")
             appendLine(
@@ -316,7 +348,7 @@ internal object IoUringManager {
                 throw IoUringFailure(
                     refused,
                     "Failed to initialize io_uring: ${strerror(refused)?.toKString() ?: "Unknown error"} " +
-                        "(errno=$refused). $IO_URING_MODULE requires Linux kernel 5.1+ with io_uring allowed. " +
+                        "(errno=$refused). Native Linux sockets require Linux kernel 5.1+ with io_uring allowed. " +
                         "Likely causes: a container seccomp profile that blocks io_uring (Docker 25+ and Kubernetes " +
                         "RuntimeDefault do by default; run with a profile that allows io_uring_setup, io_uring_enter " +
                         "and io_uring_register, or seccomp=unconfined), the kernel.io_uring_disabled sysctl, or a " +
@@ -354,24 +386,15 @@ internal object IoUringManager {
 
     private fun writeWakeup() {
         val fd = wakeupFd.value
-        if (fd >= 0) {
-            memScoped {
-                val buf = alloc<eventfd_tVar>()
-                buf.value = 1u
-                eventfd_write(fd, buf.value)
-            }
-        }
+        // eventfd_write takes the value itself, so a wake-up allocates nothing (a memScoped here cost a MemScope and its
+        // arena objects on the submitting thread each time the loop was asleep, which depends on timing).
+        if (fd >= 0) eventfd_write(fd, 1u)
     }
 
     /** Resets the eventfd counter after a wakeup. On the event loop thread. */
-    private fun drainEventfd() {
+    private fun drainEventfd(buf: CPointer<eventfd_tVar>) {
         val fd = wakeupFd.value
-        if (fd >= 0) {
-            memScoped {
-                val buf = alloc<eventfd_tVar>()
-                eventfd_read(fd, buf.ptr)
-            }
-        }
+        if (fd >= 0) eventfd_read(fd, buf)
     }
 
     /** The running loop's life, starting one if there is none. */
@@ -477,7 +500,9 @@ internal object IoUringManager {
     private fun calculateNextTimeout(pendingOps: HashMap<Long, PendingOperation>): Duration {
         var earliest: Duration? = null
 
-        for ((_, op) in pendingOps) {
+        // values, not entries: the map's entry iterator allocates an entry object per pending operation per loop turn,
+        // and with TCP and UDP on one ring a parked receive stays pending through every turn of the other's traffic.
+        for (op in pendingOps.values) {
             val deadline = op.deadline ?: continue
             // Already cancel-requested: only its CQE is awaited. Counting it would peg the wait at
             // zero and spin until that CQE lands.
@@ -506,7 +531,8 @@ internal object IoUringManager {
         pendingOps: HashMap<Long, PendingOperation>,
     ): Boolean {
         var submittedCancel = false
-        for ((userData, op) in pendingOps) {
+        for (op in pendingOps.values) {
+            val userData = op.userData
             val deadline = op.deadline ?: continue
             if (op.cancelRequested || op.deferred.isCompleted) continue
             if (!deadline.hasPassedNow()) continue
@@ -535,7 +561,7 @@ internal object IoUringManager {
             // Already completed (e.g. its caller was cancelled): nothing to submit.
             if (request.deferred.isCompleted) continue
 
-            pendingOps[request.userData] = PendingOperation(request.deferred, request.deadline)
+            pendingOps[request.userData] = PendingOperation(request.userData, request.deferred, request.deadline)
 
             val sqe = io_uring_get_sqe(ring)
             if (sqe == null) {
@@ -545,7 +571,7 @@ internal object IoUringManager {
                 continue
             }
 
-            request.prepareOp(sqe, request.userData)
+            request.prepareOp.prepare(sqe, request.userData)
             io_uring_sqe_set_data64(sqe, request.userData.toULong())
             submitted = true
         }
@@ -556,7 +582,7 @@ internal object IoUringManager {
      * One life's event loop, on the worker thread. It runs while the state is [life]: drain the queue
      * onto the ring, submit, sleep until a CQE, a deadline or a wakeup, complete the waiters, cancel
      * what expired. A ring that cannot be set up ends the life with every queued submission failed by
-     * the module's [IoUringFailure].
+     * [IoUringFailure].
      */
     private fun eventLoop(life: PollerState.Running) {
         // Stopped before this life reached the thread: nothing to set up.
@@ -577,6 +603,7 @@ internal object IoUringManager {
 
         val cqePtr = nativeHeap.alloc<CPointerVar<io_uring_cqe>>()
         val ts = nativeHeap.alloc<__kernel_timespec>()
+        val drained = nativeHeap.alloc<eventfd_tVar>()
 
         val exit = AtomicReference<LoopExit>(LoopExit.Stopped)
         try {
@@ -639,7 +666,7 @@ internal object IoUringManager {
                     io_uring_cqe_seen(ring, cqeVal)
 
                     if (userData == EVENTFD_USER_DATA) {
-                        drainEventfd()
+                        drainEventfd(drained.ptr)
                         // Without IORING_CQE_F_MORE the multi-shot poll has ended; re-arm it.
                         if (flags.toInt() and IORING_CQE_F_MORE.toInt() == 0) {
                             val pollSqe = io_uring_get_sqe(ring)
@@ -667,6 +694,7 @@ internal object IoUringManager {
             }
         } finally {
             nativeHeap.free(ts)
+            nativeHeap.free(drained)
             nativeHeap.free(cqePtr)
 
             // Empty on an idle exit: the release was granted only with nothing in flight.
@@ -701,7 +729,7 @@ internal object IoUringManager {
     /**
      * Submits an operation and suspends until its CQE. [prepareOp] runs on the event loop thread.
      * Returns the CQE result: `>= 0` on success, `-errno` on failure. If no ring can be set up, throws
-     * the module's [IoUringFailure].
+     * [IoUringFailure].
      *
      * On cancellation the kernel operation is cancelled and its CQE awaited before the CancellationException
      * propagates, so the kernel no longer holds the caller's buffers. The operation may have completed anyway:
@@ -712,7 +740,7 @@ internal object IoUringManager {
     suspend fun submitAndWait(
         timeout: Duration? = null,
         abandoned: (result: Int) -> Unit = {},
-        prepareOp: (sqe: CPointer<io_uring_sqe>, userData: Long) -> Unit,
+        prepareOp: SqePreparer,
     ): Int {
         val userData = nextUserData()
         val deferred = CompletableDeferred<Int>()
@@ -739,7 +767,9 @@ internal object IoUringManager {
         prepareOp: (sqe: CPointer<io_uring_sqe>) -> Unit,
     ): Int {
         val deadline = timeout?.let { TimeSource.Monotonic.markNow() + it }
-        enqueue(SubmissionRequest(userData, deferred, deadline, SubmissionKind.Awaited) { sqe, _ -> prepareOp(sqe) })
+        enqueue(
+            SubmissionRequest(userData, deferred, deadline, SubmissionKind.Awaited, SqePreparer { sqe, _ -> prepareOp(sqe) }),
+        )
         return awaitCompletion(userData, deferred, abandoned = {})
     }
 
@@ -848,4 +878,17 @@ internal object IoUringManager {
 @OptIn(ExperimentalForeignApi::class)
 private fun reportToStderr(line: String) {
     fputs("$line\n", stderr)
+}
+
+/**
+ * Fills one submission queue entry on the poller thread. A named interface rather than a `(CPointer, Long) -> Unit`:
+ * a function type boxes its `CPointer` and its `Long` on every call, two objects a submission, while an interface
+ * method takes both unboxed.
+ */
+@InternalIoApi
+fun interface SqePreparer {
+    fun prepare(
+        sqe: CPointer<io_uring_sqe>,
+        userData: Long,
+    )
 }

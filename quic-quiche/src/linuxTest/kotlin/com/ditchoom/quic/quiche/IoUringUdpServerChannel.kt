@@ -6,11 +6,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.udp.IoUringManager
-import com.ditchoom.udp.linux.io_uring_prep_recvmsg
-import com.ditchoom.udp.linux.io_uring_prep_sendmsg
-import com.ditchoom.udp.linux.iovec
-import com.ditchoom.udp.linux.msghdr
+import com.ditchoom.io.loop.uring.IoUringManager
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_recvmsg
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
+import com.ditchoom.io.loop.uring.linux.iovec
+import com.ditchoom.io.loop.uring.linux.msghdr
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.alloc

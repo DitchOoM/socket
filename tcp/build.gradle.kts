@@ -72,7 +72,8 @@ fun KotlinNativeTarget.configureNWHelpersCinterop() {
     }
 }
 
-// Configure cinterop for Linux targets with BoringSSL (or OpenSSL fallback) and liburing
+// Configure cinterop for Linux targets with BoringSSL (or OpenSSL fallback). liburing is not here: the io_uring ring and its
+// binding are :io-loop's, shared with :udp.
 // Requires: sudo apt install build-essential cmake
 // For ARM64 cross-compilation: sudo apt install gcc-aarch64-linux-gnu
 fun KotlinNativeTarget.configureLinuxCinterop(arch: String) {
@@ -81,13 +82,7 @@ fun KotlinNativeTarget.configureLinuxCinterop(arch: String) {
     // boringsslDir(triple) returns <cache>/<version>/<triple>/{include,lib}.
     val boringsslDir = boringssl.boringsslDir(if (arch == "x64") "linuxX64" else "linuxArm64")
     val boringsslIncDir = boringsslDir.resolve("include")
-    val liburingDir = rootProject.projectDir.resolve("libs/liburing/linux-$arch")
-    val liburingLibDir = liburingDir.resolve("lib")
-    val liburingIncludeDir = liburingDir.resolve("include")
-    // The liburing static library is built once, by the root project: every io_uring module links the same archive.
-    val buildLiburingTask = rootProject.tasks.named(if (arch == "x64") "buildLiburingX64" else "buildLiburingArm64")
-
-    // System include paths for standard headers (not liburing - we build that ourselves)
+    // System include paths for standard headers
     val systemIncludeDirs =
         if (arch == "x64") {
             listOf("/usr/include", "/usr/include/x86_64-linux-gnu")
@@ -102,7 +97,7 @@ fun KotlinNativeTarget.configureLinuxCinterop(arch: String) {
             }
         }
 
-    // Generate .def file with library paths for static libraries
+    // Generate the .def file with the linker flags the final link needs
     val generatedDefFile = projectDir.resolve("build/generated/cinterop/LinuxSockets-$arch.def")
 
     val generateDefTask =
@@ -111,17 +106,15 @@ fun KotlinNativeTarget.configureLinuxCinterop(arch: String) {
             outputs.file(generatedDefFile)
             doLast {
                 val baseDefContent = file("src/nativeInterop/cinterop/LinuxSockets.def").readText()
-                // Add libraryPaths and staticLibraries directives
                 // getentropy is referenced by OpenSSL but requires glibc 2.25+. Since io_uring
                 // requires Linux 5.1+ (which ships glibc 2.29+), getentropy is available at runtime.
                 // Use --unresolved-symbols=ignore-in-object-files to allow linking.
                 val modifiedContent =
                     baseDefContent.replace(
-                        "linkerOpts.linux = -lssl -lcrypto -luring -lpthread -ldl",
-                        """libraryPaths.linux = ${liburingLibDir.absolutePath}
-staticLibraries.linux = liburing.a
-linkerOpts.linux = -lpthread -ldl --unresolved-symbols=ignore-in-object-files""",
+                        "linkerOpts.linux = -lssl -lcrypto -lpthread -ldl",
+                        "linkerOpts.linux = -lpthread -ldl --unresolved-symbols=ignore-in-object-files",
                     )
+                check(modifiedContent != baseDefContent) { "LinuxSockets.def lost its linkerOpts placeholder" }
                 generatedDefFile.parentFile.mkdirs()
                 generatedDefFile.writeText(modifiedContent)
             }
@@ -130,54 +123,23 @@ linkerOpts.linux = -lpthread -ldl --unresolved-symbols=ignore-in-object-files"""
     compilations["main"].cinterops {
         create("LinuxSockets") {
             defFile(generatedDefFile)
-            // Include: system headers, our built liburing headers, and BoringSSL/OpenSSL headers
+            // Include: system headers and BoringSSL/OpenSSL headers
             // BoringSSL headers FIRST — must shadow system OpenSSL headers
             // to avoid cinterop picking up system's SSL_ctrl macro
             val allIncludes =
                 listOf(boringsslIncDir.absolutePath) +
-                    liburingIncludeDir.absolutePath +
                     systemIncludeDirs
             includeDirs(*allIncludes.toTypedArray())
 
             tasks.named(interopProcessingTaskName) {
                 dependsOn(generateDefTask)
-                dependsOn(buildLiburingTask)
             }
         }
     }
     // No binaries.all linkerOpts block here: the old -L...boringssl -lssl -lcrypto was a SECOND
     // BoringSSL owner (duplicate-symbol hazard). BoringSSL symbols now resolve from the single
-    // :boringssl-canonical owner klib (added as `api` to linuxMain). liburing.a stays embedded via the
-    // cinterop def (staticLibraries.linux = liburing.a) and the pthread/dl floor rides the def's
-    // linkerOpts.linux, so both still propagate to the final link.
-}
-
-// The io_uring engine: one source, src/linuxIoUringShared (tests: src/linuxIoUringSharedTest), also
-// compiled by :udp. Each module takes its own copy in its own package, because two klibs
-// declaring the same internal name cannot link into one binary. The package rewrite also selects the
-// module's own cinterop. This module's IoUringManager is public: :quic-quiche submits through it.
-fun Sync.ioUringCopy(
-    source: String,
-    target: String,
-) {
-    from(rootProject.file(source))
-    into(layout.buildDirectory.dir(target))
-    filter { line ->
-        line
-            .replace("com.ditchoom.tcp.uring.linux", "com.ditchoom.tcp.linux")
-            .replace("com.ditchoom.tcp.uring", "com.ditchoom.tcp")
-            .replace("internal object IoUringManager", "object IoUringManager")
-    }
-}
-val generateIoUring by tasks.registering(Sync::class) {
-    ioUringCopy("src/linuxIoUringShared", "generated/ioUring/kotlin")
-    val manager = destinationDir.resolve("IoUringManager.kt")
-    doLast {
-        check("\nobject IoUringManager {" in manager.readText()) { "IoUringManager was not made public for :quic-quiche's tests" }
-    }
-}
-val generateIoUringTest by tasks.registering(Sync::class) {
-    ioUringCopy("src/linuxIoUringSharedTest", "generated/ioUringTest/kotlin")
+    // :boringssl-canonical owner klib (added as `api` to linuxMain). liburing.a is embedded by :io-loop's cinterop (the one ring
+    // binding), and the pthread/dl floor rides this def's linkerOpts.linux, so both still propagate to the final link.
 }
 
 /**
@@ -515,11 +477,11 @@ kotlin {
             val linuxMain by getting {
                 dependsOn(seatShared)
                 kotlin.srcDir(posixNativeImplDir)
-                kotlin.srcDir(generateIoUring)
             }
             named("linuxTest") {
+                // The one-ring test runs TCP and UDP in one process.
+                dependencies { implementation(project(":udp")) }
                 dependsOn(seatSharedTest)
-                kotlin.srcDir(generateIoUringTest)
                 kotlin.srcDir(posixNativeTestDir)
             }
         }

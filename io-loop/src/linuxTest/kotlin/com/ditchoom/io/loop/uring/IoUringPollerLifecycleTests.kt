@@ -1,6 +1,8 @@
-package com.ditchoom.tcp.uring
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
-import com.ditchoom.tcp.uring.linux.io_uring_prep_nop
+package com.ditchoom.io.loop.uring
+
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
