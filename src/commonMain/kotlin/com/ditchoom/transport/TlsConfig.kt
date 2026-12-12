@@ -33,12 +33,8 @@ class TlsConfig private constructor(
      */
     fun withClientIdentity(identity: TlsIdentity): TlsConfig = TlsConfig(certificateCheck, applicationProtocols, identity)
 
-    /** This config offering [first], then [second] and [third] when given, most preferred first (a value class cannot be a vararg). */
-    fun withApplicationProtocols(
-        first: ApplicationProtocol,
-        second: ApplicationProtocol? = null,
-        third: ApplicationProtocol? = null,
-    ): TlsConfig = withApplicationProtocols(listOfNotNull(first, second, third))
+    /** This config offering [protocols], most preferred first: `withApplicationProtocols(Http2, Http1)`. */
+    fun withApplicationProtocols(vararg protocols: ApplicationProtocol): TlsConfig = withApplicationProtocols(protocols.asList())
 
     /**
      * This config offering [protocols], most preferred first. Throws [InvalidApplicationProtocolException]

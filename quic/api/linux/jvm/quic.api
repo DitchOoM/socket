@@ -1,6 +1,6 @@
 public final class com/ditchoom/quic/Alpn {
-	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/transport/ApplicationProtocol;Ljava/util/List;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/ApplicationProtocol;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Ljava/lang/String;[Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getProtocols ()Ljava/util/List;
@@ -2065,8 +2065,8 @@ public final class com/ditchoom/quic/QuicFullHandshakeReason$TicketUnusable : co
 }
 
 public final class com/ditchoom/quic/QuicHandshakeFacts {
-	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/quic/QuicResumptionOutcome;Lcom/ditchoom/quic/QuicPeerLeaf;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getApplicationProtocol-XRjQaaU ()Ljava/lang/String;
+	public fun <init> (Lcom/ditchoom/transport/ApplicationProtocol;Lcom/ditchoom/quic/QuicResumptionOutcome;Lcom/ditchoom/quic/QuicPeerLeaf;)V
+	public final fun getApplicationProtocol ()Lcom/ditchoom/transport/ApplicationProtocol;
 	public final fun getPeerLeaf ()Lcom/ditchoom/quic/QuicPeerLeaf;
 	public final fun getResumption ()Lcom/ditchoom/quic/QuicResumptionOutcome;
 }
@@ -2417,14 +2417,14 @@ public abstract interface class com/ditchoom/quic/QuicRefusal$Option$EarlyData :
 }
 
 public final class com/ditchoom/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered : com/ditchoom/quic/QuicRefusal$Option$EarlyData {
-	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-XRjQaaU ()Ljava/lang/String;
+	public fun <init> (Lcom/ditchoom/transport/ApplicationProtocol;Ljava/util/List;)V
+	public final fun component1 ()Lcom/ditchoom/transport/ApplicationProtocol;
 	public final fun component2 ()Ljava/util/List;
-	public final fun copy-X8k0DpA (Ljava/lang/String;Ljava/util/List;)Lcom/ditchoom/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;
-	public static synthetic fun copy-X8k0DpA$default (Lcom/ditchoom/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;
+	public final fun copy (Lcom/ditchoom/transport/ApplicationProtocol;Ljava/util/List;)Lcom/ditchoom/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;Lcom/ditchoom/transport/ApplicationProtocol;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOffered ()Ljava/util/List;
-	public final fun getSessionProtocol-XRjQaaU ()Ljava/lang/String;
+	public final fun getSessionProtocol ()Lcom/ditchoom/transport/ApplicationProtocol;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3619,14 +3619,14 @@ public abstract interface class com/ditchoom/quic/session/QuicEarlyDataChange {
 }
 
 public final class com/ditchoom/quic/session/QuicEarlyDataChange$ApplicationProtocol : com/ditchoom/quic/session/QuicEarlyDataChange {
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-XRjQaaU ()Ljava/lang/String;
-	public final fun component2-XRjQaaU ()Ljava/lang/String;
-	public final fun copy-SzrHej0 (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/quic/session/QuicEarlyDataChange$ApplicationProtocol;
-	public static synthetic fun copy-SzrHej0$default (Lcom/ditchoom/quic/session/QuicEarlyDataChange$ApplicationProtocol;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicEarlyDataChange$ApplicationProtocol;
+	public fun <init> (Lcom/ditchoom/transport/ApplicationProtocol;Lcom/ditchoom/transport/ApplicationProtocol;)V
+	public final fun component1 ()Lcom/ditchoom/transport/ApplicationProtocol;
+	public final fun component2 ()Lcom/ditchoom/transport/ApplicationProtocol;
+	public final fun copy (Lcom/ditchoom/transport/ApplicationProtocol;Lcom/ditchoom/transport/ApplicationProtocol;)Lcom/ditchoom/quic/session/QuicEarlyDataChange$ApplicationProtocol;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/session/QuicEarlyDataChange$ApplicationProtocol;Lcom/ditchoom/transport/ApplicationProtocol;Lcom/ditchoom/transport/ApplicationProtocol;ILjava/lang/Object;)Lcom/ditchoom/quic/session/QuicEarlyDataChange$ApplicationProtocol;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getNegotiated-XRjQaaU ()Ljava/lang/String;
-	public final fun getRemembered-XRjQaaU ()Ljava/lang/String;
+	public final fun getNegotiated ()Lcom/ditchoom/transport/ApplicationProtocol;
+	public final fun getRemembered ()Lcom/ditchoom/transport/ApplicationProtocol;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3885,14 +3885,14 @@ public final class com/ditchoom/quic/session/QuicSessionStore$Supplied : com/dit
 public final class com/ditchoom/quic/session/QuicSessionTicket {
 	public static final field Companion Lcom/ditchoom/quic/session/QuicSessionTicket$Companion;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getProtocol-XRjQaaU ()Ljava/lang/String;
+	public final fun getProtocol ()Lcom/ditchoom/transport/ApplicationProtocol;
 	public fun hashCode ()I
 	public final fun serialized ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/session/QuicSessionTicket$Companion {
-	public final fun restore-qMz6_9o (Lcom/ditchoom/buffer/ReadBuffer;Ljava/lang/String;)Lcom/ditchoom/quic/session/QuicSessionTicket;
+	public final fun restore (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/transport/ApplicationProtocol;)Lcom/ditchoom/quic/session/QuicSessionTicket;
 }
 
 public abstract interface class com/ditchoom/quic/session/QuicSessionTicketKeys {

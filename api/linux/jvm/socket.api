@@ -24,25 +24,19 @@ public final class com/ditchoom/transport/ApplicationProtocol {
 	public static final field Companion Lcom/ditchoom/transport/ApplicationProtocol$Companion;
 	public static final field MAX_OCTETS I
 	public static final field MAX_OFFER_OCTETS I
-	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/transport/ApplicationProtocol;
-	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
-	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
 	public final fun getName ()Ljava/lang/String;
-	public static final fun getOctets-impl (Ljava/lang/String;)I
+	public final fun getOctets ()I
 	public fun hashCode ()I
-	public static fun hashCode-impl (Ljava/lang/String;)I
-	public static final fun octetString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final fun octetString ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/ApplicationProtocol$Companion {
-	public final fun getHttp1-XRjQaaU ()Ljava/lang/String;
-	public final fun getHttp2-XRjQaaU ()Ljava/lang/String;
-	public final fun getHttp3-XRjQaaU ()Ljava/lang/String;
+	public final fun getHttp1 ()Lcom/ditchoom/transport/ApplicationProtocol;
+	public final fun getHttp2 ()Lcom/ditchoom/transport/ApplicationProtocol;
+	public final fun getHttp3 ()Lcom/ditchoom/transport/ApplicationProtocol;
 }
 
 public abstract interface class com/ditchoom/transport/AttemptLog {
@@ -1359,12 +1353,12 @@ public abstract interface class com/ditchoom/transport/ProtocolNegotiation {
 }
 
 public final class com/ditchoom/transport/ProtocolNegotiation$Agreed : com/ditchoom/transport/ProtocolNegotiation {
-	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-XRjQaaU ()Ljava/lang/String;
-	public final fun copy-_mEjczM (Ljava/lang/String;)Lcom/ditchoom/transport/ProtocolNegotiation$Agreed;
-	public static synthetic fun copy-_mEjczM$default (Lcom/ditchoom/transport/ProtocolNegotiation$Agreed;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/transport/ProtocolNegotiation$Agreed;
+	public fun <init> (Lcom/ditchoom/transport/ApplicationProtocol;)V
+	public final fun component1 ()Lcom/ditchoom/transport/ApplicationProtocol;
+	public final fun copy (Lcom/ditchoom/transport/ApplicationProtocol;)Lcom/ditchoom/transport/ProtocolNegotiation$Agreed;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/ProtocolNegotiation$Agreed;Lcom/ditchoom/transport/ApplicationProtocol;ILjava/lang/Object;)Lcom/ditchoom/transport/ProtocolNegotiation$Agreed;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getProtocol-XRjQaaU ()Ljava/lang/String;
+	public final fun getProtocol ()Lcom/ditchoom/transport/ApplicationProtocol;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1953,8 +1947,7 @@ public final class com/ditchoom/transport/TlsConfig {
 	public final fun isInsecure ()Z
 	public fun toString ()Ljava/lang/String;
 	public final fun withApplicationProtocols (Ljava/util/List;)Lcom/ditchoom/transport/TlsConfig;
-	public final fun withApplicationProtocols-hia_jco (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/transport/TlsConfig;
-	public static synthetic fun withApplicationProtocols-hia_jco$default (Lcom/ditchoom/transport/TlsConfig;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/transport/TlsConfig;
+	public final fun withApplicationProtocols ([Lcom/ditchoom/transport/ApplicationProtocol;)Lcom/ditchoom/transport/TlsConfig;
 	public final fun withCertificateCheck (Lcom/ditchoom/transport/CertificateCheck;)Lcom/ditchoom/transport/TlsConfig;
 	public final fun withClientIdentity (Lcom/ditchoom/transport/TlsIdentity;)Lcom/ditchoom/transport/TlsConfig;
 }
@@ -2074,8 +2067,7 @@ public final class com/ditchoom/transport/TlsServerConfig {
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 	public final fun withApplicationProtocols (Ljava/util/List;)Lcom/ditchoom/transport/TlsServerConfig;
-	public final fun withApplicationProtocols-hia_jco (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/transport/TlsServerConfig;
-	public static synthetic fun withApplicationProtocols-hia_jco$default (Lcom/ditchoom/transport/TlsServerConfig;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/transport/TlsServerConfig;
+	public final fun withApplicationProtocols ([Lcom/ditchoom/transport/ApplicationProtocol;)Lcom/ditchoom/transport/TlsServerConfig;
 	public final fun withClientAuth (Lcom/ditchoom/transport/ClientAuth;)Lcom/ditchoom/transport/TlsServerConfig;
 	public final fun withMinimumVersion (Lcom/ditchoom/transport/MinimumTlsVersion;)Lcom/ditchoom/transport/TlsServerConfig;
 }
