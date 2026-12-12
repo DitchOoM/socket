@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testIoFailure
 import com.ditchoom.quic.quiche.core.testing.testBindFailure
-import com.ditchoom.quic.quiche.core.testing.OrderedQueue
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.buffer.BufferFactory
@@ -108,13 +107,26 @@ internal class Sent(
  * run between passes.
  */
 internal class VirtualPair private constructor(
-    var oneWay: Duration,
+    oneWay: Duration,
     private val api: QuicheApi,
     private val delivery: Delivery,
+    linkSeed: Long,
 ) {
     val clock = VirtualClock(Nanos(ORIGIN))
-    private val inFlight = OrderedQueue<InFlight>(compareBy<InFlight>({ it.arrives }, { it.order }))
-    private var order = 0L
+
+    /**
+     * The network between the ends: delay, jitter, loss, reordering, duplication, MTU and NAT rebinding, on this pair's
+     * virtual clock. A test sets what it wants of the link before or during a run; the pair's other knobs are about its
+     * sockets, not the network.
+     */
+    val link = FakeDatagramLink({ clock.at.value }, linkSeed).also { it.oneWay = oneWay }
+
+    /** The delay each datagram takes each way; a test may change it, and datagrams sent after take the new delay. */
+    var oneWay: Duration
+        get() = link.oneWay
+        set(value) {
+            link.oneWay = value
+        }
     private val waiting = mapOf(End.Client to ArrayDeque<Arrived>(), End.Server to ArrayDeque())
 
     /** A datagram that reached an end: from the client's port [port] at the server, to it at the client; sent from [from]. */
@@ -126,50 +138,40 @@ internal class VirtualPair private constructor(
 
     /** Every datagram either end sent, in order, the lost ones included. */
     val sent = ArrayList<Sent>()
-    private val dropping = mutableMapOf(End.Client to 0, End.Server to 0)
 
     /** The largest datagram the link carries, its MTU less the headers; a larger one is sent and lost, as DF makes it. */
-    var carries: Int = Int.MAX_VALUE
+    var carries: Int
+        get() = link.mtu
+        set(value) {
+            link.mtu = value
+        }
 
     /** The link loses the next [count] datagrams [end] sends. */
     fun lose(
         end: End,
         count: Int,
     ) {
-        dropping[end] = count
+        link.dropNext(end, count)
     }
-
-    private val held = mapOf(End.Client to ArrayList<InFlight>(), End.Server to ArrayList())
-    private val holding = HashSet<End>()
 
     /** The link holds what [end] sends from now on until [release]. */
-    fun hold(end: End) {
-        holding += end
-    }
+    fun hold(end: End) = link.hold(end)
 
     /** What [end] sent while held arrives now, at the other end's sockets, before the next pass reads them. */
     fun deliverHeldNow(end: End) {
-        holding -= end
-        for (datagram in held.getValue(end)) {
+        for (datagram in link.takeHeld(end)) {
             when (val port = deliveredTo(datagram)) {
                 null -> Unit
                 else -> waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port, datagram.source))
             }
         }
-        held.getValue(end).clear()
     }
 
     /** What [end] sent while held leaves now, in order, and arrives together: one receive batch at the other end. */
-    fun release(end: End) {
-        holding -= end
-        val arrives = clock.at.value + oneWay.inWholeNanoseconds
-        val sent = held.getValue(end)
-        for (datagram in sent) inFlight.add(InFlight(arrives, order++, datagram.to, datagram.bytes, datagram.port, datagram.source))
-        held.getValue(end).clear()
-    }
+    fun release(end: End) = link.release(end)
 
     /** How many datagrams the link holds from [end]. */
-    fun heldFrom(end: End): Int = held.getValue(end).size
+    fun heldFrom(end: End): Int = link.heldFrom(end)
 
     /** Datagrams the client's quiche was handed, counted at the client's api. */
     var clientRecvs = 0
@@ -373,13 +375,13 @@ internal class VirtualPair private constructor(
         api.setThreadVirtualTimeNanos(nanos)
     }
 
-    private fun nextArrival(): Long = if (inFlight.isEmpty()) Long.MAX_VALUE else inFlight.peek().arrives
+    private fun nextArrival(): Long = link.nextArrival()
 
     private suspend fun settle(): Long {
         var due = Long.MAX_VALUE
         repeat(ROUNDS) {
-            while (inFlight.isNotEmpty() && inFlight.peek().arrives <= clock.at.value) {
-                val datagram = inFlight.poll()
+            while (true) {
+                val datagram = link.takeDue(clock.at.value) ?: break
                 when (val port = deliveredTo(datagram)) {
                     null -> Unit
                     else -> waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port, datagram.source))
@@ -402,7 +404,7 @@ internal class VirtualPair private constructor(
     }
 
     /** The port a datagram arrives at the client on, or the client port it came from at the server; null when lost. */
-    private fun deliveredTo(datagram: InFlight): Int? {
+    private fun deliveredTo(datagram: FakeDatagramLink.Wired): Int? {
         if (datagram.to == End.Server) return datagram.port
         val open = datagram.port == clientKey.port || datagram.port == second?.key?.port || datagram.port == left?.key?.port
         return when {
@@ -412,24 +414,8 @@ internal class VirtualPair private constructor(
         }
     }
 
-    private class InFlight(
-        val arrives: Long,
-        val order: Long,
-        val to: End,
-        val bytes: ByteArray,
-        /** The client port it is addressed to, or, toward the server, the client port it was sent from. */
-        val port: Int,
-        /** The address of the socket that sent it, whichever socket carries the connection when it arrives. */
-        val source: PathKey,
-    )
-
     /** The link loses every datagram [end] sent that has not arrived yet; returns how many. */
-    fun loseInFlight(end: End): Int {
-        val toward = if (end == End.Client) End.Server else End.Client
-        val lost = inFlight.filter { it.to == toward }
-        inFlight.removeAll(lost.toSet())
-        return lost.size
-    }
+    fun loseInFlight(end: End): Int = link.loseInFlight(end)
 
     /** One end's socket on the link. */
     private inner class Socket(
@@ -441,12 +427,7 @@ internal class VirtualPair private constructor(
             for (n in 0 until batch.pending) {
                 val bytes = ByteArray(batch.lengthOf(n)) { batch.storage.byteAt(batch.offsetOf(n) + it).toByte() }
                 sent += Sent(end, now(), bytes)
-                if (bytes.size > carries) continue
-                if (dropping.getValue(end) > 0) {
-                    dropping[end] = dropping.getValue(end) - 1
-                    continue
-                }
-                val to = if (end == End.Client) End.Server else End.Client
+                if (!link.admit(end, bytes.size)) continue
                 val source =
                     if (end == End.Client) {
                         // The client socket it leaves from: the one its ticket names, or none.
@@ -477,8 +458,7 @@ internal class VirtualPair private constructor(
                     }
                 val pinned = port in pinnedPorts
                 if (port in deadClientPorts || (defaultDark && !pinned) || (pinnedDark && pinned)) continue
-                val datagram = InFlight(clock.at.value + oneWay.inWholeNanoseconds, order++, to, bytes, port, source)
-                if (end in holding) held.getValue(end).add(datagram) else inFlight.add(datagram)
+                link.carry(end, bytes, port, source)
             }
             return SendBatchResult.AllTaken
         }
@@ -659,6 +639,10 @@ internal class VirtualPair private constructor(
             tls: QuicTlsConfig = platformTlsConfig(),
             serverConfig: ServerConfig = ServerConfig(),
             delivery: Delivery = Delivery.ToEnd,
+            /** The seed of the link's draws: loss, jitter, reordering and duplication replay from it. */
+            linkSeed: Long = 1L,
+            /** What the network does from the first datagram: the handshake runs over it too. */
+            network: FakeDatagramLink.() -> Unit = {},
             start: PairStart = PairStart.Established,
             clientApi: (QuicheApi) -> QuicheApi = { it },
             serverApi: (QuicheApi) -> QuicheApi = { it },
@@ -669,7 +653,8 @@ internal class VirtualPair private constructor(
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
         ) = recordedBlocking {
             val api = platformQuicheApi()
-            val pair = VirtualPair(oneWay, api, delivery)
+            val pair = VirtualPair(oneWay, api, delivery, linkSeed)
+            pair.link.network()
             api.setThreadVirtualTimeNanos(ORIGIN)
             try {
                 pair.server =
