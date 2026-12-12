@@ -17,10 +17,12 @@ jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements transport
 linuxArm64ApiElements com.ditchoom:buffer
 linuxArm64ApiElements com.ditchoom:buffer-codec
+linuxArm64ApiElements io-loop
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxArm64ApiElements transport
 linuxX64ApiElements com.ditchoom:buffer
 linuxX64ApiElements com.ditchoom:buffer-codec
+linuxX64ApiElements io-loop
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxX64ApiElements transport
 macosArm64ApiElements com.ditchoom:buffer

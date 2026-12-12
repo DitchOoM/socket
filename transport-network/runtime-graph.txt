@@ -6,6 +6,10 @@ jsRuntimeElements network-monitor
 jsRuntimeElements transport
 jvmRuntimeElements network-monitor
 jvmRuntimeElements transport
+linuxArm64ApiElements network-monitor
+linuxArm64ApiElements transport
+linuxX64ApiElements network-monitor
+linuxX64ApiElements transport
 macosArm64ApiElements network-monitor
 macosArm64ApiElements transport
 metadataApiElements network-monitor

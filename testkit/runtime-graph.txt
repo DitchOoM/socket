@@ -27,11 +27,13 @@ linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 linuxArm64ApiElements trace
 linuxArm64ApiElements transport
+linuxArm64ApiElements transport-network
 linuxX64ApiElements network-monitor
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 linuxX64ApiElements trace
 linuxX64ApiElements transport
+linuxX64ApiElements transport-network
 macosArm64ApiElements network-monitor
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test

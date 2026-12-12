@@ -2,9 +2,7 @@ iosArm64ApiElements transport
 iosSimulatorArm64ApiElements transport
 jsRuntimeElements transport
 jvmRuntimeElements transport
-linuxArm64ApiElements network-monitor
 linuxArm64ApiElements transport
-linuxX64ApiElements network-monitor
 linuxX64ApiElements transport
 macosArm64ApiElements transport
 metadataApiElements transport

@@ -15,13 +15,13 @@ jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements transport
 jvmRuntimeElements transport-network
 linuxArm64ApiElements com.ditchoom:buffer-crypto
-linuxArm64ApiElements network-monitor
 linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxArm64ApiElements transport
+linuxArm64ApiElements transport-network
 linuxX64ApiElements com.ditchoom:buffer-crypto
-linuxX64ApiElements network-monitor
 linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 linuxX64ApiElements transport
+linuxX64ApiElements transport-network
 macosArm64ApiElements com.ditchoom:buffer-crypto
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements transport
