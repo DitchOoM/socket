@@ -4,7 +4,6 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.core.observe.Pool
-import com.ditchoom.quic.quiche.core.udp.HeapInto
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
@@ -16,10 +15,9 @@ import kotlin.concurrent.atomics.incrementAndFetch
 internal sealed interface SlotMemory {
     data object Unmade : SlotMemory
 
-    /** [into] is how the slot's holder copies a caller's heap bytes into [bytes], and [writer] how it encodes a value there. */
+    /** [writer] is how the slot's holder encodes a value into [bytes]. */
     class Made(
         val bytes: NativeBytes,
-        val into: HeapInto,
         val writer: SlotWriter,
     ) : SlotMemory,
         Readied

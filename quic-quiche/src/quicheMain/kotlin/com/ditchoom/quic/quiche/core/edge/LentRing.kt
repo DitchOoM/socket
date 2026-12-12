@@ -4,9 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.quiche.core.observe.Queue
-import com.ditchoom.quic.quiche.core.udp.HeapInto
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.quic.quiche.core.udp.heapIntoOf
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import kotlin.concurrent.atomics.AtomicInt
@@ -18,7 +16,7 @@ import kotlin.concurrent.atomics.incrementAndFetch
  * a slot of memory of its own: the producer writes the slot [next] names and [publish]es it, the consumer reads the
  * oldest ([head]) and [pop]s it. [slots] is a power of two in size, so a position that wraps past the largest Int still
  * names its slot. Nothing is allocated per datagram; the slots are freed once, by the last of its two users out. The
- * producer copies a caller's bytes in with [fillNext], through each slot's own [HeapInto].
+ * producer copies a caller's bytes in with [fillNext].
  */
 @Queue
 internal class LentRing(
@@ -26,7 +24,6 @@ internal class LentRing(
     firstAddress: SocketAddress,
 ) {
     private val capacity = slots.size
-    private val intos = Array(capacity) { heapIntoOf(slots[it].owner, slots[it].address) }
     private val lengths = IntArray(capacity)
     private val addresses = Array(capacity) { firstAddress }
     private val added = AtomicInt(0)
@@ -45,7 +42,7 @@ internal class LentRing(
         length: Int,
     ) {
         val at = added.load() and (capacity - 1)
-        slots[at].copyIn(from, length, intos[at])
+        slots[at].copyIn(from, length)
     }
 
     /** Producer: the datagram written into [next] is [length] bytes, from or to [address]. */

@@ -153,10 +153,7 @@ internal class PastEndWriter(
     ) {
         val start = at
         when (takes(length)) {
-            Placement.Kept ->
-                if (!NativeBytes.copyBufferOwned(source, from, length, into, start)) {
-                    for (i in 0 until length) into[start + i] = source[from + i]
-                }
+            Placement.Kept -> into.set(start, source, from, length)
             Placement.Counted -> Unit
         }
     }

@@ -37,7 +37,6 @@ import com.ditchoom.quic.quiche.allocation.Rig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.quic.quiche.core.udp.heapIntoOf
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.bufferOrNull
@@ -179,10 +178,9 @@ class CoreAllocationGates {
     @Test
     fun anIndexedCopyLandsEveryByteAndLeavesTheCallersBuffer() {
         val (memory, source) = indexedCopyParts()
-        val into = heapIntoOf(memory.owner, memory.address)
         for (length in COPY_LENGTHS) {
             for (i in 0 until COPY_MEMORY step 4) memory.putInt(i, 0)
-            NativeBytes.copyBuffer(source, length, memory.address + TO_OFFSET, into)
+            memory.copyIn(source, length, TO_OFFSET)
             assertEquals(FROM, source.position(), "the caller's position")
             assertEquals(COPY_MEMORY - SLICE_TAIL, source.limit(), "the caller's limit")
             for (i in 0 until length) {
@@ -198,11 +196,10 @@ class CoreAllocationGates {
     fun anIndexedCopy() =
         recordedBlocking {
             val (memory, source) = indexedCopyParts()
-            val into = heapIntoOf(memory.owner, memory.address)
-            gate.check(
+                gate.check(
                 CoreGate.IndexedCopy,
                 object : Rig(COPIES) {
-                    override suspend fun op() = NativeBytes.copyBuffer(source, INDEXED_COPY, memory.address + TO_OFFSET, into)
+                    override suspend fun op() = memory.copyIn(source, INDEXED_COPY, TO_OFFSET)
                 },
             )
             assertEquals(FROM, source.position(), "the caller's position")

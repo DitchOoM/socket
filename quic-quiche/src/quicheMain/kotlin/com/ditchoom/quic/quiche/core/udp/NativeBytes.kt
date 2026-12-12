@@ -47,15 +47,18 @@ internal class NativeBytes private constructor(
     ) = UnsafeMemory.copyMemory(from.address + fromOffset, address + toOffset, length.toLong())
 
     /**
-     * Copies [length] bytes of [from], from its position on, to this memory at [toOffset], as [copyBuffer] does; [into] is
-     * this memory's own, and only its one writer calls this.
+     * Copies [length] bytes of [from], from its position on, to this memory at [toOffset], with [WriteBuffer.set]: [from]
+     * and [owner]'s position are never moved. The slot's limit is made its capacity first, because an earlier encoder
+     * may have left it short. Allocates nothing.
      */
     fun copyIn(
         from: ReadBuffer,
         length: Int,
-        into: HeapInto,
         toOffset: Int = 0,
-    ) = copyBuffer(from, length, address + toOffset, into)
+    ) {
+        owner.setLimit(owner.capacity)
+        owner.set(toOffset, from, from.position(), length)
+    }
 
     /** Copies the first [length] bytes to the memory at [address]. Allocates nothing. */
     fun copyOut(
@@ -97,59 +100,6 @@ internal class NativeBytes private constructor(
             to: Long,
             length: Int,
         ) = UnsafeMemory.copyMemory(from, to, length.toLong())
-
-        /**
-         * Copies [length] bytes of [from], from its position on, to the memory at [to]: by address, from its heap array
-         * through [into] (that memory's own, used by its one writer), or byte by index. [from] is read and never written,
-         * so threads may copy one buffer at once. Allocates nothing.
-         */
-        fun copyBuffer(
-            from: ReadBuffer,
-            length: Int,
-            to: Long,
-            into: HeapInto,
-        ) {
-            val start = from.position()
-            addressing(
-                from,
-                at = { source -> UnsafeMemory.copyMemory(source + start, to, length.toLong()) },
-                notAddressable = {
-                    when (val heap = from.managedMemoryAccess) {
-                        null -> for (i in 0 until length) UnsafeMemory.putByte(to + i, from[start + i])
-                        else -> copyHeapToAddress(heap, heap.arrayOffset + start, to, length, into)
-                    }
-                },
-            )
-        }
-
-        /**
-         * Copies [length] bytes of [from], from its index [start] on, into [owner] at its index [into]; [from] is read in
-         * place and never moved. [owner]'s position is no input: it is set to the end of the copy, [into] + [length], on
-         * every platform. [owner] is memory whose one writer is the caller, so it is its own writer-only view for heap
-         * bytes. Returns false, writing nothing, when [owner] has no address. Allocates nothing.
-         */
-        fun copyBufferOwned(
-            from: ReadBuffer,
-            start: Int,
-            length: Int,
-            owner: PlatformBuffer,
-            into: Int,
-        ): Boolean {
-            val access = owner.nativeMemoryAccess ?: return false
-            val to = access.nativeAddress.toLong() + into
-            addressing(
-                from,
-                at = { source -> UnsafeMemory.copyMemory(source + start, to, length.toLong()) },
-                notAddressable = {
-                    when (val heap = from.managedMemoryAccess) {
-                        null -> for (i in 0 until length) UnsafeMemory.putByte(to + i, from[start + i])
-                        else -> copyHeapToOwned(heap, heap.arrayOffset + start, owner, into, length)
-                    }
-                },
-            )
-            owner.position(into + length)
-            return true
-        }
 
         /** Reads [buffer]'s address once, here; a buffer without one is [Addressed.NotAddressable]. */
         fun of(buffer: PlatformBuffer): Addressed {

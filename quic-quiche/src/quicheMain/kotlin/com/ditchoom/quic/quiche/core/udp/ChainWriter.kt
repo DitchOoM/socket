@@ -198,7 +198,7 @@ internal class ChainWriter(
 
     /**
      * [length] bytes of [from] at its index [start] into the aimed link at the position; [from] is not moved. The
-     * destination is the chunk's index [into]; the chunk's position is no input ([copyBufferOwned] sets it after).
+     * destination is the chunk's index [into]; [WriteBuffer.set] moves no position.
      */
     private fun copyPiece(
         from: ReadBuffer,
@@ -207,9 +207,7 @@ internal class ChainWriter(
     ) {
         val chunk = links.aimed()
         val into = links.linkStart + at - links.linkBase
-        if (!NativeBytes.copyBufferOwned(from, start, length, chunk, into)) {
-            for (i in 0 until length) chunk[into + i] = from[start + i]
-        }
+        chunk.set(into, from, start, length)
     }
 
     private companion object {
