@@ -1118,3 +1118,41 @@ The server holds what the client holds (the 64 KiB ciphertext buffer, and the 12
 
 Against the JVM ours / ours row above (137.3 us echo p50, 400 handshakes/s sequential): the Apple echo round trip is 62 us against 137 us, and handshakes run 1.6 times as fast (Security's own TLS 1.3 and one dispatch queue hop per connection, no owned loops shared by both ends). The 1,475 us is a whole connection (TCP connect, handshake, echo, close), not the handshake alone. Not a gate; nothing pinned.
 
+
+## 2026-12-12: ChunkedReads / ChunkedSends moved from the root module into `:io` (F3b), A/B against base `c609dabd3`
+
+**Question:** do the engines cost anything now that they sit in another module (JVM: an open class with `SocketReads` / `SocketSends` subclasses; Kotlin/Native: a klib boundary the optimiser cannot see across, the lesson of the `SqePreparer` entry above)?
+
+**Method:** base `c609dabd3` against the branch before the fix (`5123a0e65`), both with `-PbufferVersion=7.0.0-a7local-tf4`. JVM: the JMH jars of each side built on the Studio and run on the MacBook (arm64, 18 cores, Zulu 25.0.5) with `-f 1 -wi 5 -i 8 -r 1s -prof gc`, six interleaved rounds with the side order alternating each round, loopback; the machine was shared with other agents' benchmarks (1-minute load 5.2 at the start of a run, mean), one JMH at a time because JMH's lock was held by another job when the run began. Kotlin/Native: `knbench` release executables, `scripts/native-bench/ab.sh`, eight interleaved rounds, macOS arm64 on that MacBook and Linux x64 on the Linux box (`--cpuset 4-11`).
+
+**JVM, before the fix (medians of six rounds, range in brackets):**
+
+| benchmark | p50 us old | p50 us new | alloc B/op old | alloc B/op new |
+|---|---|---|---|---|
+| TcpRoundTrip 64 B | 32.4 (30.9-37.7) | 32.0 (30.9-35.7) | 2,933 | 2,949 |
+| TcpGatheredRoundTrip 1 KiB | 30.8 (30.7-34.7) | 31.7 (30.7-38.1) | 2,381 | 2,397 |
+| TcpGatheredRoundTrip 64 KiB | 58.9 (56.7-61.6) | 58.7 (56.8-68.2) | 3,596 | 3,600 |
+
+Latency neutral (paired new/old p50 per round, median 0.98, 1.02, 1.00), but a steady +16 B a round trip on the two small sizes in every round (old 2,932-2,935, new 2,948-2,952).
+
+**Cause:** the state-machine continuations of the waiting paths. `ChunkedReads$takeWaiting$1` and `ChunkedSends$sendWaiting$1` (and `frameWaiting$1`) each gained one spilled reference (`L$6` / `L$3`, the bytecode shows `aload_0` stored into `L$0`): an `override suspend fun` in an `open` class spills `this` into the continuation, where the same function in the old `final` class did not. 4 B of field is 16 B after object alignment. Fixed by making every override of the two classes `final` (`SocketReads` / `SocketSends` override only the hooks `failureOf`, `closed`, `counted`). The continuation field lists are then the same as base's, field for field.
+
+**JVM, after the fix (old against the fixed branch, six interleaved rounds):**
+
+| benchmark | p50 us old | p50 us fixed | alloc B/op old | alloc B/op fixed |
+|---|---|---|---|---|
+| TcpRoundTrip 64 B | 31.1 (30.9-35.4) | 31.2 (30.9-31.7) | 2,932 | 2,933 |
+| TcpGatheredRoundTrip 1 KiB | 30.9 (30.7-31.0) | 30.8 (30.7-31.1) | 2,380 | 2,381 |
+| TcpGatheredRoundTrip 64 KiB | 57.1 (56.5-57.4) | 56.8 (55.6-59.2) | 3,622 | 3,607 |
+
+**Kotlin/Native (objects per operation, the key number; the branch before the fix, which changes nothing a klib sees):**
+
+| benchmark | macOS old | macOS new | Linux old | Linux new |
+|---|---|---|---|---|
+| tcpRoundTrip64 | 69.031 | 69.031 | 100.2 | 100.3 |
+| tcpGathered1024 | 73.031 | 73.031 | 112.3 | 112.2 |
+| udpEcho64 | 70.157 | 70.157 | 102.4 | 102.4 |
+
+Latency: macOS p50 tcpRoundTrip64 48.5 us old / 47.4 us new, tcpGathered1024 50.1 / 49.1, udpEcho64 48.4 / 47.3; Linux p50 175.8 / 166.8, 187.1 / 173.2, 160.7 / 149.7 (the Linux box ran other jobs, per-round spread 132-330 us, new is inside old's range everywhere). No boxing across the klib: `failureOf(Throwable)`, `counted(ReadBuffer)` and `ThrownFailures` take reference types and return a reference or `Unit`, so there is nothing to box.
+
+**Rejected:** moving the `catch` clauses of the waiting path out of line into a helper (`threwWhileWaiting` / `threw`): the continuation fields did not change (the spill is `this`, not the exception), so it was reverted.

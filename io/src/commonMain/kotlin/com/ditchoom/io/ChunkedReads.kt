@@ -34,6 +34,9 @@ import kotlin.time.TimeSource
  * What a source throws is its own: a transport maps its exceptions to a [Failure] by overriding [failureOf] (a file's
  * source never throws), and counts what it carries by overriding [counted]. A [Throwable] no one maps is a bug and is
  * thrown on.
+ *
+ * Every override here is final: an open override of a suspend member spills `this` into its continuation, which measured
+ * +16 B a round trip on the JVM against the same code in a final class.
  */
 @InternalIoApi
 open class ChunkedReads(
@@ -66,9 +69,9 @@ open class ChunkedReads(
     /** The lease of the read whose block runs; stale otherwise. */
     private var open = Lent(0)
 
-    override val lent: Lent get() = open
+    final override val lent: Lent get() = open
 
-    override val decoded: Any? get() = frames.value
+    final override val decoded: Any? get() = frames.value
 
     /** How the link's reads ended: once they did, every later read answers the same. */
     private sealed interface Ending {
@@ -89,26 +92,26 @@ open class ChunkedReads(
         ) : Over
     }
 
-    override fun takeNow(atLeast: Int): Any {
+    final override fun takeNow(atLeast: Int): Any {
         if (!turn.start()) return LinkFailures.weClosed
         return within { look(atLeast) }
     }
 
-    override suspend fun takeWaiting(
+    final override suspend fun takeWaiting(
         policy: Deadline,
         atLeast: Int,
     ): Any = waiting(policy) { look(atLeast) }
 
-    override fun blockThrew() = unused.threw()
+    final override fun blockThrew() = unused.threw()
 
-    override fun readDone() {
+    final override fun readDone() {
         leases.end(open.lease)
         unused.over(held.remaining)
         held.dropIfRead()
         turn.finish()
     }
 
-    override fun <D> frameNow(
+    final override fun <D> frameNow(
         decoder: D,
         maxFrameBytes: ByteCount,
     ): Any where D : Decoder<*>, D : FrameDetector {
@@ -116,19 +119,19 @@ open class ChunkedReads(
         return within { lookForFrame(decoder, maxFrameBytes) }
     }
 
-    override suspend fun <D> frameWaiting(
+    final override suspend fun <D> frameWaiting(
         decoder: D,
         maxFrameBytes: ByteCount,
         policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector = waiting(policy) { lookForFrame(decoder, maxFrameBytes) }
 
-    override fun frameDone() {
+    final override fun frameDone() {
         leases.end(open.lease)
         leaveFrame()
         turn.finish()
     }
 
-    override fun close() {
+    final override fun close() {
         turn.close()
         closed(
             when (val seen = ending) {
@@ -139,7 +142,7 @@ open class ChunkedReads(
     }
 
     /** What a send that threw [thrown] came to: a link its reads already saw lost is closed for that, not by us. */
-    override fun failure(thrown: Throwable): Failure {
+    final override fun failure(thrown: Throwable): Failure {
         val failure = failureOf(thrown) ?: throw thrown
         val seen = ending
         return if (failure === LinkFailures.weClosed &&

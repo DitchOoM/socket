@@ -13,13 +13,16 @@ import com.ditchoom.outcome.Failure
  * The [ScopedSends] of a link that writes one buffer after another through [route]: a socket, a file, an in-memory sink.
  * What the route throws means a [Failure] for the link by [failures]; a transport counts what it hands over by overriding
  * [counted].
+ *
+ * Every override here is final: an open override of a suspend member spills `this` into its continuation, which measured
+ * +16 B a round trip on the JVM against the same code in a final class.
  */
 @InternalIoApi
 open class ChunkedSends(
     private val route: WriteRoute,
     private val failures: ThrownFailures,
 ) : ScopedSends() {
-    override fun sendNow(
+    final override fun sendNow(
         bytes: ReadBuffer,
         policy: Deadline,
     ): Any =
@@ -32,7 +35,7 @@ open class ChunkedSends(
             else -> NotNow
         }
 
-    override suspend fun sendWaiting(
+    final override suspend fun sendWaiting(
         now: Any,
         bytes: ReadBuffer,
         policy: Deadline,
@@ -49,19 +52,19 @@ open class ChunkedSends(
             failures.failure(e)
         }
 
-    override fun <T> valueNow(
+    final override fun <T> valueNow(
         value: T,
         encoder: Encoder<T>,
     ): Any = Staging.encoded(value, encoder)
 
     /** Never: [valueNow] answers the buffer. */
-    override suspend fun <T> valueWaiting(
+    final override suspend fun <T> valueWaiting(
         value: T,
         encoder: Encoder<T>,
         policy: Deadline,
     ): Any = NotNow
 
-    override fun sendDone(bytes: PlatformBuffer) = Staging.giveBack(bytes)
+    final override fun sendDone(bytes: PlatformBuffer) = Staging.giveBack(bytes)
 
     /** [bytes] are handed to the link: a transport counts them for its observer. */
     protected open fun counted(bytes: ReadBuffer) {}
