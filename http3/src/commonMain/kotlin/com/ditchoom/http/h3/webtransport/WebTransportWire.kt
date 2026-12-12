@@ -12,6 +12,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.VarIntCodec
+import com.ditchoom.quic.QuicVarInt
 
 /**
  * Wire constants and codecs for WebTransport over HTTP/3 (draft-ietf-webtrans-http3 §4 / §6,
@@ -239,13 +240,12 @@ internal object WebTransportWire {
      */
     fun nextCapsule(capsules: StreamProcessor): CapsuleParse {
         if (capsules.available() < 1) return CapsuleParse.NeedMore
-        val typeFirst = capsules.peekByte(0).toInt() and 0xFF
-        val typeLen = VarIntCodec.lengthFromPrefix(typeFirst)
+        val typeLen = QuicVarInt.lengthFromFirstByte(capsules.peekByte(0).toInt())
         if (capsules.available() < typeLen + 1) return CapsuleParse.NeedMore
-        val lenFirst = capsules.peekByte(typeLen).toInt() and 0xFF
-        val lenLen = VarIntCodec.lengthFromPrefix(lenFirst)
+        val lenLen = QuicVarInt.lengthFromFirstByte(capsules.peekByte(typeLen).toInt())
         if (capsules.available() < typeLen + lenLen) return CapsuleParse.NeedMore
-        val length = peekVarIntAt(capsules, typeLen) // Long — do NOT narrow before the bounds check
+        // Long — do NOT narrow before the bounds check
+        val length = QuicVarInt.peek(typeLen, capsules.available()) { capsules.peekByte(it).toInt() }
         val total = typeLen.toLong() + lenLen.toLong() + length
         if (capsules.available().toLong() < total) return CapsuleParse.NeedMore
         // total <= available() (an Int), so both narrowings below are safe.
@@ -263,19 +263,5 @@ internal object WebTransportWire {
                 else -> if (isFlowControlCapsule(type)) CapsuleParse.FlowControlSkipped(type) else CapsuleParse.Skipped
             }
         }
-    }
-
-    /** Decode the varint at byte [offset] in [processor] (assumes a full varint is buffered there). */
-    private fun peekVarIntAt(
-        processor: StreamProcessor,
-        offset: Int,
-    ): Long {
-        val first = processor.peekByte(offset).toInt() and 0xFF
-        val length = VarIntCodec.lengthFromPrefix(first)
-        var value = (first and 0x3F).toLong()
-        for (i in 1 until length) {
-            value = (value shl 8) or (processor.peekByte(offset + i).toLong() and 0xFF)
-        }
-        return value
     }
 }

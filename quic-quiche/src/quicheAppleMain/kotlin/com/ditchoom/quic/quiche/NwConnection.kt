@@ -1,8 +1,10 @@
-@file:OptIn(ExperimentalForeignApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalForeignApi::class, ExperimentalAtomicApi::class, ExperimentalDatagramApi::class)
 
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.quiche.core.udp.Arrival
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.udp.SockAddrWire
 import com.ditchoom.udp.nw.nw_udp_cancel
 import com.ditchoom.udp.nw.nw_udp_copy_local_sockaddr
 import com.ditchoom.udp.nw.nw_udp_copy_remote_sockaddr
@@ -95,37 +97,19 @@ internal class NwConnection private constructor(
         local: Boolean,
     ): PathKey =
         memScoped {
-            val storage = allocArray<ByteVar>(SOCKADDR_STORAGE)
+            val storage = allocArray<ByteVar>(SockAddrWire.STORAGE_SIZE)
             val length =
                 if (local) {
                     nw_udp_copy_local_sockaddr(
                         conn,
                         storage,
-                        SOCKADDR_STORAGE,
+                        SockAddrWire.STORAGE_SIZE,
                     )
                 } else {
-                    nw_udp_copy_remote_sockaddr(conn, storage, SOCKADDR_STORAGE)
+                    nw_udp_copy_remote_sockaddr(conn, storage, SockAddrWire.STORAGE_SIZE)
                 }
-            val port = ((storage[2].toInt() and 0xFF) shl 8) or (storage[3].toInt() and 0xFF)
-            when {
-                length <= 0 -> PathKey(peer.family, 0, 0L, 0L)
-                storage[1].toInt() == AF_INET6_DARWIN -> PathKey(6, port, bigEndian(storage, V6_AT), bigEndian(storage, V6_AT + 8))
-                else -> {
-                    var v4 = 0L
-                    for (i in V4_AT until V4_AT + 4) v4 = (v4 shl 8) or (storage[i].toLong() and 0xFF)
-                    PathKey(4, port, 0L, v4)
-                }
-            }
+            if (length <= 0) PathKey(peer.family, 0, 0L, 0L) else pathKeyOf(hostSockAddrLayout) { storage[it].toInt() }
         }
-
-    private fun bigEndian(
-        storage: kotlinx.cinterop.CPointer<ByteVar>,
-        from: Int,
-    ): Long {
-        var value = 0L
-        for (i in from until from + 8) value = (value shl 8) or (storage[i].toLong() and 0xFF)
-        return value
-    }
 
     companion object {
         /**
@@ -157,11 +141,6 @@ internal class NwConnection private constructor(
 
         /** `nw_interface_type_cellular`. */
         private const val NW_INTERFACE_CELLULAR = 2
-
-        private const val SOCKADDR_STORAGE = 128
-        private const val AF_INET6_DARWIN = 30
-        private const val V4_AT = 4
-        private const val V6_AT = 8
     }
 }
 

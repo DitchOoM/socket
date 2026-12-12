@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.quic.QuicVarInt
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -107,9 +108,9 @@ class Http3FrameCodecFuzzTests {
      */
     private fun isTruncated(wire: ByteArray): Boolean {
         if (wire.isEmpty()) return false
-        val typeLen = VarIntCodec.lengthFromPrefix(wire[0].toInt() and 0xFF)
+        val typeLen = QuicVarInt.lengthFromFirstByte(wire[0].toInt() and 0xFF)
         if (wire.size < typeLen + 1) return false
-        val lenLen = VarIntCodec.lengthFromPrefix(wire[typeLen].toInt() and 0xFF)
+        val lenLen = QuicVarInt.lengthFromFirstByte(wire[typeLen].toInt() and 0xFF)
         if (wire.size < typeLen + lenLen) return false
         var length = (wire[typeLen].toInt() and 0x3F).toLong()
         for (i in 1 until lenLen) length = (length shl 8) or (wire[typeLen + i].toLong() and 0xFF)

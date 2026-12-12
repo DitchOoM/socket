@@ -2,6 +2,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.quic.QuicVarInt
 
 // The HTTP/3 Datagram framing of WebTransport (RFC 9297 §2.1, draft-ietf-webtrans-http3-17 §4.5): a QUIC DATAGRAM is the
 // session's Quarter Stream ID as a varint, then the application's payload unmodified.
@@ -35,11 +36,9 @@ internal inline fun readQuarterId(
     onViolation: (DatagramViolation) -> Unit,
 ) {
     if (lent.remaining() < 1) return onViolation(DatagramViolation.TooShort)
-    val first = lent.readByte().toInt() and 0xFF
-    val rest = (1 shl (first ushr 6)) - 1
-    if (lent.remaining() < rest) return onViolation(DatagramViolation.TooShort)
-    var value = (first and 0x3F).toLong()
-    repeat(rest) { value = (value shl 8) or (lent.readByte().toLong() and 0xFF) }
+    val value = QuicVarInt.get(lent, lent.position())
+    if (value == QuicVarInt.NEEDS_MORE) return onViolation(DatagramViolation.TooShort)
+    lent.position(lent.position() + QuicVarInt.lengthFromFirstByte(lent[lent.position()].toInt()))
     if (value > LARGEST_QUARTER) return onViolation(DatagramViolation.QuarterIdTooLarge(value))
     onQuarter(value)
 }

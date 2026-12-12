@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.udp.SockAddrLayout
+import com.ditchoom.udp.SockAddrWire
+
 /**
  * Allocation-free identity for a network path's local or peer address, used by the
  * multi-socket migration driver (slice 3) to route each outgoing datagram to the
@@ -29,5 +33,27 @@ internal fun QuicheApi.decodePathKey(addr: Long): PathKey =
     when (sockAddrFamily(addr)) {
         4 -> PathKey(family = 4, port = sockAddrPort(addr), hi = 0L, lo = sockAddrV4(addr))
         6 -> PathKey(family = 6, port = sockAddrPort(addr), hi = sockAddrV6Hi(addr), lo = sockAddrV6Lo(addr))
+        else -> PathKey(family = 0, port = 0, hi = 0L, lo = 0L)
+    }
+
+/**
+ * The [PathKey] of the sockaddr whose bytes [u8] reads (offset to byte, low 8 bits), in [layout]: the one reader for
+ * every source of sockaddr bytes that is not quiche's own struct (a buffer, a Network.framework copy). Inline, so a
+ * lambda literal costs no object.
+ */
+@OptIn(ExperimentalDatagramApi::class)
+internal inline fun pathKeyOf(
+    layout: SockAddrLayout,
+    u8: (Int) -> Int,
+): PathKey =
+    when (SockAddrWire.familyOf(layout, u8)) {
+        4 -> PathKey(family = 4, port = SockAddrWire.port(u8), hi = 0L, lo = SockAddrWire.v4(u8))
+        6 ->
+            PathKey(
+                family = 6,
+                port = SockAddrWire.port(u8),
+                hi = SockAddrWire.v6Hi(u8),
+                lo = SockAddrWire.v6Lo(u8),
+            )
         else -> PathKey(family = 0, port = 0, hi = 0L, lo = 0L)
     }

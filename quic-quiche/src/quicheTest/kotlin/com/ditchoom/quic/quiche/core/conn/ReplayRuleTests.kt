@@ -72,6 +72,22 @@ class ReplayRuleTests {
     }
 
     @Test
+    fun aParameterVarIntCutShortInsideItsWidthIsUnreadableNotZero() {
+        // id 0x20, size 8, then an 8-byte varint (0xC0 prefix) with only 3 of its bytes before the end of the parameters.
+        val cut = byteArrayOf(0x20, 0x08, 0xC0.toByte(), 0x00, 0x00)
+        assertEquals(TicketRead.Unreadable, ticketParamsOf(session(cut)), "a varint cut inside its width")
+        // a varint id cut inside its width, at the very end
+        assertEquals(TicketRead.Unreadable, ticketParamsOf(session(byteArrayOf(0x40))), "an id with its second byte missing")
+    }
+
+    @Test
+    fun aNonMinimalVarIntInAParameterIsReadAsItsValue() {
+        // initial_max_streams_uni (0x09) of 5, with the value written in four bytes and the size in two.
+        val read = assertIs<TicketRead.Read>(ticketParamsOf(session(byteArrayOf(0x09, 0x40, 0x04, 0x80.toByte(), 0x00, 0x00, 0x05))))
+        assertEquals(5L, read.params.streamsUni)
+    }
+
+    @Test
     fun aSessionForgetsItsParametersAndKeepsItsTlsSession() {
         val offered = session(byteArrayOf(0x01, 0x02, 0x44, 0x00)).apply { position(limit()) }
         val length = forgetParams(offered)

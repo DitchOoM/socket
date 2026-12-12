@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.quic.QuicVarInt
 import com.ditchoom.quic.quiche.PeerTransportParams
 import com.ditchoom.quic.quiche.core.observe.Confined
 
@@ -142,11 +143,15 @@ private class ParamReader(
         return if (value < 0) 0L else value
     }
 
-    /** An RFC 9000 §16 variable-length integer. */
+    /** An RFC 9000 §16 variable-length integer, read by [QuicVarInt]; one that is not whole in the bytes is past the end. */
     fun varInt(): Long {
-        val first = byteAt()
-        var value = first and VARINT_FIRST_MASK
-        repeat((1 shl (first.toInt() ushr VARINT_PREFIX_SHIFT)) - 1) { value = (value shl BYTE_BITS) or byteAt() }
+        val value = QuicVarInt.get(bytes, at.toInt())
+        if (value == QuicVarInt.NEEDS_MORE) {
+            read = Read.PastTheEnd
+            at = limit
+            return 0L
+        }
+        at += QuicVarInt.lengthFromFirstByte(bytes[at.toInt()].toInt())
         return value
     }
 
@@ -162,7 +167,5 @@ private class ParamReader(
         const val FIXED_BYTES = 8
         const val BYTE_BITS = 8
         const val BYTE_MASK = 0xFFL
-        const val VARINT_PREFIX_SHIFT = 6
-        const val VARINT_FIRST_MASK = 0x3FL
     }
 }

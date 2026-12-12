@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, com.ditchoom.transport.ExperimentalDatagramApi::class)
 
 package com.ditchoom.quic.quiche
 
@@ -140,6 +140,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_stream_iter_free
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_stream_iter_next
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_transport_params
 import com.ditchoom.quic.read
+import com.ditchoom.udp.SockAddrWire
 import kotlinx.cinterop.BooleanVar
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
@@ -1454,38 +1455,18 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
         return at.tv_sec.toLong() * 1_000_000_000L + at.tv_nsec.toLong()
     }
 
-    // --- sockaddr decode (port at byte 2 BE, sin_addr at 4, sin6_addr at 8 on every supported platform) ---
+    // --- sockaddr decode: the layout is udp's SockAddrWire over this target's layout; only the byte read is ours ---
 
-    private fun u8(
-        addr: Long,
-        off: Int,
-    ): Int =
-        addr
-            .toCPointer<UByteVar>()!![off]
-            .toInt() and 0xFF
+    override fun sockAddrFamily(addr: Long): Int =
+        addr.toCPointer<UByteVar>()!!.let { p -> SockAddrWire.familyOf(hostSockAddrLayout) { p[it].toInt() } }
 
-    private fun beLong(
-        addr: Long,
-        off: Int,
-    ): Long {
-        var v = 0L
-        for (i in off until off + 8) v = (v shl 8) or u8(addr, i).toLong()
-        return v
-    }
+    override fun sockAddrPort(addr: Long): Int = addr.toCPointer<UByteVar>()!!.let { p -> SockAddrWire.port { p[it].toInt() } }
 
-    override fun sockAddrFamily(addr: Long): Int = readSockAddrFamily(addr)
+    override fun sockAddrV4(addr: Long): Long = addr.toCPointer<UByteVar>()!!.let { p -> SockAddrWire.v4 { p[it].toInt() } }
 
-    override fun sockAddrPort(addr: Long): Int = (u8(addr, 2) shl 8) or u8(addr, 3)
+    override fun sockAddrV6Hi(addr: Long): Long = addr.toCPointer<UByteVar>()!!.let { p -> SockAddrWire.v6Hi { p[it].toInt() } }
 
-    override fun sockAddrV4(addr: Long): Long {
-        var v = 0L
-        for (i in 4 until 8) v = (v shl 8) or u8(addr, i).toLong()
-        return v
-    }
-
-    override fun sockAddrV6Hi(addr: Long): Long = beLong(addr, 8)
-
-    override fun sockAddrV6Lo(addr: Long): Long = beLong(addr, 16)
+    override fun sockAddrV6Lo(addr: Long): Long = addr.toCPointer<UByteVar>()!!.let { p -> SockAddrWire.v6Lo { p[it].toInt() } }
 
     override fun connActivePathRttNanos(conn: QuicheConn): Long =
         memScoped {

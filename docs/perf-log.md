@@ -1027,3 +1027,22 @@ Linux latency (WSL2, io_uring, 150 us a round trip): tcpRoundTrip64 p50 155.7 / 
 | | 156.9 81.0 120.4 229.4 262.7 172.8 52.9 69.0 80.9 48.7 52.1 224.8 | 122.9 63.9 145.7 433.7 247.3 139.3 108.3 101.8 84.1 73.7 45.2 98.2 | 100.7 / 105.0 (min 48.7 / 45.2), inside the spread |
 
 **Reading:** neutral inside a spread of 45 to 433 us; no per-call change is possible by construction. Not measured: process start-up (a dlopen of a 54 KB library instead of a 95 KB one).
+## 2026-12-12: one QUIC varint and one sockaddr layout (base `66b3e6c1b`, head `e23b5c8c4`)
+
+**Question:** the QUIC varint (7 hand copies) and the C sockaddr byte layout (8 places, 4 encoders) each moved to one implementation (`QuicVarInt` in `:quic`, `SockAddrWire` in `:udp`). Both are on hot paths: the HTTP/3 frame head and capsule parse read varints per frame, and every datagram's address is read by `sockAddrFamily/Port/V4/V6` (FFM, cinterop) and written for sends (Linux `writeSockaddr`, pktinfo). The bar is no slower and no more objects per op.
+
+**What changed:** the readers are `inline` over a byte-source lambda (`QuicVarInt.peek`, `SockAddrWire.port/v4/v6Hi/v6Lo/familyOf`), so a `MemorySegment`, a K/N `CPointer`, a buffer or a stream processor use the same code with no object per call; call sites pass lambda literals (a lambda held in a `val` would allocate). Writers take an inline `put`.
+
+**Method:** JMH on JDK 21 (FFM), the CI profile (1 fork, 3 warm-up, 5 measured iterations of 1 s, `-prof gc`), 3 interleaved rounds base then head from the benchmark jar of each tree. The host was busy with other agents' work throughout (1-min load 17 to 22, against about 3 on a quiet run), so the QUIC round trips carry no signal: 64 B p50 ran 54 to 291 us on base alone (43 us quiet). They are recorded because the bar asks for them; the allocation column is the reliable one.
+
+| Benchmark | base, per round | head, per round |
+|---|---|---|
+| JMH VarInt.encodeDecode ns/op (4 encodes + 4 decodes) | 10.26 9.71 9.63 | 8.35 7.61 9.40 |
+| JMH VarInt.encodeDecode B/op | 0 0 0 | 0 0 0 |
+| JMH QuicLongLivedStreamRoundTrip 64 B p50 us (loaded host) | 54.0 291.3 62.1 | 108.9 80.3 160.0 |
+| JMH QuicLongLivedStreamRoundTrip 64 B B/op | 834 1020 837 | 840 849 925 |
+| JMH QuicLongLivedStreamRoundTrip 1024 B B/op | 903 871 833 | 870 871 906 |
+| JMH QuicBulkThroughput MiB/s (loaded host) | 901 693 609 | 870 804 521 |
+| JMH QuicBulkThroughput B/op | 11558 12162 12052 | 11946 11763 12341 |
+
+**Reading:** the varint micro is no slower (the head is lower or equal in every round) and allocates 0 B. Allocation per op of the QUIC benchmarks is inside its own round-to-round spread on both sides (64 B: 834 to 1020 base against 840 to 925 head). Latency and bulk throughput are not readable on this host; the A/B is to be repeated on a quiet host before it counts as a throughput claim. No HTTP/3 request JMH benchmark exists in the repo (`CodecBenchmarks` has QPACK and the varint only), so the frame-head parse is covered by the varint micro and the 2068-test http3 suite, not by a request A/B. Rejected: a value class for a validated varint (it would box through the generic `VariableLengthCodec<Long>` and every inline reader, and a `Long` in `0..2^62-1` with the `NEEDS_MORE` sentinel already says valid or not whole without an object).

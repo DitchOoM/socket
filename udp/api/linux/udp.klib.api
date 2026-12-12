@@ -883,6 +883,37 @@ sealed class com.ditchoom.udp/MulticastException : kotlin/RuntimeException { // 
     }
 }
 
+final object com.ditchoom.udp/SockAddrWire { // com.ditchoom.udp/SockAddrWire|null[0]
+    final const val PORT_AT // com.ditchoom.udp/SockAddrWire.PORT_AT|{}PORT_AT[0]
+        final fun <get-PORT_AT>(): kotlin/Int // com.ditchoom.udp/SockAddrWire.PORT_AT.<get-PORT_AT>|<get-PORT_AT>(){}[0]
+    final const val STORAGE_SIZE // com.ditchoom.udp/SockAddrWire.STORAGE_SIZE|{}STORAGE_SIZE[0]
+        final fun <get-STORAGE_SIZE>(): kotlin/Int // com.ditchoom.udp/SockAddrWire.STORAGE_SIZE.<get-STORAGE_SIZE>|<get-STORAGE_SIZE>(){}[0]
+    final const val V4_AT // com.ditchoom.udp/SockAddrWire.V4_AT|{}V4_AT[0]
+        final fun <get-V4_AT>(): kotlin/Int // com.ditchoom.udp/SockAddrWire.V4_AT.<get-V4_AT>|<get-V4_AT>(){}[0]
+    final const val V4_SIZE // com.ditchoom.udp/SockAddrWire.V4_SIZE|{}V4_SIZE[0]
+        final fun <get-V4_SIZE>(): kotlin/Int // com.ditchoom.udp/SockAddrWire.V4_SIZE.<get-V4_SIZE>|<get-V4_SIZE>(){}[0]
+    final const val V6_AT // com.ditchoom.udp/SockAddrWire.V6_AT|{}V6_AT[0]
+        final fun <get-V6_AT>(): kotlin/Int // com.ditchoom.udp/SockAddrWire.V6_AT.<get-V6_AT>|<get-V6_AT>(){}[0]
+    final const val V6_SCOPE_AT // com.ditchoom.udp/SockAddrWire.V6_SCOPE_AT|{}V6_SCOPE_AT[0]
+        final fun <get-V6_SCOPE_AT>(): kotlin/Int // com.ditchoom.udp/SockAddrWire.V6_SCOPE_AT.<get-V6_SCOPE_AT>|<get-V6_SCOPE_AT>(){}[0]
+    final const val V6_SIZE // com.ditchoom.udp/SockAddrWire.V6_SIZE|{}V6_SIZE[0]
+        final fun <get-V6_SIZE>(): kotlin/Int // com.ditchoom.udp/SockAddrWire.V6_SIZE.<get-V6_SIZE>|<get-V6_SIZE>(){}[0]
+
+    final fun sizeOf(kotlin/Boolean): kotlin/Int // com.ditchoom.udp/SockAddrWire.sizeOf|sizeOf(kotlin.Boolean){}[0]
+    final fun write(com.ditchoom.buffer/WriteBuffer, com.ditchoom.udp/SockAddrLayout, kotlin/Boolean, kotlin/Int, kotlin/Long, kotlin/Long, kotlin/Int = ...): kotlin/Int // com.ditchoom.udp/SockAddrWire.write|write(com.ditchoom.buffer.WriteBuffer;com.ditchoom.udp.SockAddrLayout;kotlin.Boolean;kotlin.Int;kotlin.Long;kotlin.Long;kotlin.Int){}[0]
+    final inline fun beUnsigned(kotlin/Int, kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Long // com.ditchoom.udp/SockAddrWire.beUnsigned|beUnsigned(kotlin.Int;kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
+    final inline fun familyOf(com.ditchoom.udp/SockAddrLayout, kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Int // com.ditchoom.udp/SockAddrWire.familyOf|familyOf(com.ditchoom.udp.SockAddrLayout;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
+    final inline fun hostInt(kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Int // com.ditchoom.udp/SockAddrWire.hostInt|hostInt(kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
+    final inline fun port(kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Int // com.ditchoom.udp/SockAddrWire.port|port(kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
+    final inline fun putBigEndian(kotlin/Int, kotlin/Int, kotlin/Long, kotlin/Function2<kotlin/Int, kotlin/Byte, kotlin/Unit>) // com.ditchoom.udp/SockAddrWire.putBigEndian|putBigEndian(kotlin.Int;kotlin.Int;kotlin.Long;kotlin.Function2<kotlin.Int,kotlin.Byte,kotlin.Unit>){}[0]
+    final inline fun putHostInt(kotlin/Int, kotlin/Int, kotlin/Function2<kotlin/Int, kotlin/Byte, kotlin/Unit>) // com.ditchoom.udp/SockAddrWire.putHostInt|putHostInt(kotlin.Int;kotlin.Int;kotlin.Function2<kotlin.Int,kotlin.Byte,kotlin.Unit>){}[0]
+    final inline fun scopeId(kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Int // com.ditchoom.udp/SockAddrWire.scopeId|scopeId(kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
+    final inline fun v4(kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Long // com.ditchoom.udp/SockAddrWire.v4|v4(kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
+    final inline fun v6Hi(kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Long // com.ditchoom.udp/SockAddrWire.v6Hi|v6Hi(kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
+    final inline fun v6Lo(kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Long // com.ditchoom.udp/SockAddrWire.v6Lo|v6Lo(kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
+    final inline fun write(com.ditchoom.udp/SockAddrLayout, kotlin/Boolean, kotlin/Int, kotlin/Long, kotlin/Long, kotlin/Int, kotlin/Function2<kotlin/Int, kotlin/Byte, kotlin/Unit>): kotlin/Int // com.ditchoom.udp/SockAddrWire.write|write(com.ditchoom.udp.SockAddrLayout;kotlin.Boolean;kotlin.Int;kotlin.Long;kotlin.Long;kotlin.Int;kotlin.Function2<kotlin.Int,kotlin.Byte,kotlin.Unit>){}[0]
+}
+
 final object com.ditchoom.udp/UdpSocket { // com.ditchoom.udp/UdpSocket|null[0]
     final suspend fun bind(kotlin/String? = ..., kotlin/Int = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/AddressedDatagramChannel // com.ditchoom.udp/UdpSocket.bind|bind(kotlin.String?;kotlin.Int;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory){}[0]
     final suspend fun bindMulticast(kotlin/Int, com.ditchoom.transport/AddressFamily = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/MulticastDatagramChannel // com.ditchoom.udp/UdpSocket.bindMulticast|bindMulticast(kotlin.Int;com.ditchoom.transport.AddressFamily;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.BufferFactory){}[0]
