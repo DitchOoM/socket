@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.udp.EncodedSockAddr
 import java.net.InetSocketAddress
 
 /**

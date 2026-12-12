@@ -7,7 +7,6 @@ import com.ditchoom.io.loop.Counter
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.pool.MemoryHold
-import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
@@ -35,6 +34,7 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.nameTrafficSecretsLog
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.udp.EncodedSockAddr
 import kotlinx.coroutines.Runnable
 
 /** What [PeerMemory.of] answers. */

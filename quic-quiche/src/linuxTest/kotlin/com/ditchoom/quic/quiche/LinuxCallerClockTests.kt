@@ -36,6 +36,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import com.ditchoom.udp.encodeToNative
 
 /**
  * linuxX64 proof that the caller-clock source patch (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §6.1) actually

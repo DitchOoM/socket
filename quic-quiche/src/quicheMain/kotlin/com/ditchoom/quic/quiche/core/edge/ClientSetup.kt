@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.core.conn.freeUnbuilt
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.loop.Loop
+import com.ditchoom.udp.EncodedSockAddr
 
 /**
  * How far a connect's setup got, and so who ends what it made if it fails or is cancelled: each thing it made has one

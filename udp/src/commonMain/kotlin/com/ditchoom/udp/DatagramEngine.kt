@@ -1,0 +1,160 @@
+package com.ditchoom.udp
+
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramLink
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
+
+/**
+ * What opens [DatagramLink]s on one platform: one engine per platform, behind the one seam QUIC and plain UDP both run
+ * on. An engine is chosen explicitly by whoever opens the link; nothing falls back from one engine to another.
+ */
+@InternalDatagramLoopApi
+@OptIn(InternalIoApi::class, InternalSocketApi::class)
+interface DatagramEngine {
+    /** Opens the socket [spec] describes, or says why it could not. */
+    fun open(spec: LinkSpec): Opened
+}
+
+/** What a [DatagramEngine.open] did. */
+@InternalDatagramLoopApi
+@OptIn(InternalIoApi::class)
+sealed interface Opened {
+    /** The socket is open: [link] sends and receives, and [paths] opens a second beside it while a client moves. */
+    class Link(
+        val link: DatagramLink,
+        val paths: LinkPaths,
+    ) : Opened
+
+    class Refused(
+        val refusal: DatagramRefusal,
+    ) : Opened
+}
+
+/**
+ * What one socket is to be: where it binds, what it talks to, which network it rides, and how it batches. Nothing in it
+ * is optional by absence: each choice is a value.
+ */
+@InternalDatagramLoopApi
+@OptIn(InternalIoApi::class, InternalSocketApi::class)
+class LinkSpec(
+    val local: PeerKey,
+    val peering: Peering,
+    val binding: NetworkBinding,
+    val share: PortShare,
+    val buffers: SocketBufferSizes,
+    val batching: UdpBatching,
+    val fragmentation: Fragmentation,
+)
+
+/** Who a socket talks to. */
+@InternalDatagramLoopApi
+@OptIn(InternalIoApi::class)
+sealed interface Peering {
+    /** Any peer: each send names its target, each receive names its sender. */
+    data object Unconnected : Peering
+
+    /** One [peer]: the kernel filters to it and reports its ICMP errors. */
+    class Connected(
+        val peer: PeerKey,
+    ) : Peering
+}
+
+/** How a socket holds its port. */
+@InternalDatagramLoopApi
+enum class PortShare {
+    /** The socket is the only one on the port. */
+    Alone,
+
+    /** The socket sits beside a wildcard listener on the same port (a server's per-address sibling). */
+    BesideWildcard,
+}
+
+/** Whether a datagram may be cut on the way. */
+@InternalDatagramLoopApi
+enum class Fragmentation {
+    /** The path may fragment. */
+    Allowed,
+
+    /** Every datagram is sent with Don't Fragment set, and one the path cannot carry is refused as too large. */
+    Never,
+}
+
+/** The kernel buffers a socket asks for. */
+@InternalDatagramLoopApi
+sealed interface SocketBufferSizes {
+    /** The platform's own. */
+    data object PlatformDefault : SocketBufferSizes
+
+    /** [send] and [receive] bytes, which the kernel may round or cap. */
+    class Sized(
+        val send: ByteCount,
+        val receive: ByteCount,
+    ) : SocketBufferSizes
+}
+
+/**
+ * The second socket a client opens beside the carrying one while it moves to another network: the mechanics every
+ * user of a link gets. The protocol decides which network, when, and whether to move; the link only carries it out.
+ */
+@InternalDatagramLoopApi
+@OptIn(InternalIoApi::class, InternalSocketApi::class)
+interface LinkPaths {
+    /** Opens a socket beside the carrying one, bound to [local] and pinned as [binding] says; a second still open is closed first. */
+    fun openBeside(
+        local: PeerKey,
+        binding: NetworkBinding,
+    ): Beside
+
+    /** Each pass while [openBeside] answered [Beside.Arriving]: whether the second socket is ready. */
+    fun settleBeside(): Beside
+
+    /** The second socket carries from now on; the old one is left, receive-only. */
+    fun promote()
+
+    /** Closes the same 4-tuple's socket and opens one on the network that carries that address now. */
+    fun reopen(): Reopened
+
+    /** Closes the second socket: the one being made, or a left one. */
+    fun closeSecond()
+}
+
+/** What an [LinkPaths.openBeside] did. */
+@InternalDatagramLoopApi
+@OptIn(InternalIoApi::class)
+sealed interface Beside {
+    /** A second socket is bound to [local]; the carrying one is unchanged. */
+    class Opened(
+        val local: PeerKey,
+    ) : Beside
+
+    /** No socket could be opened: the carrying one is unchanged. */
+    class Refused(
+        val refusal: DatagramRefusal,
+    ) : Beside
+
+    /** A socket is being made without waiting: [LinkPaths.settleBeside] says when it is ready. */
+    data object Arriving : Beside
+
+    /** This kind of socket follows the device's paths by itself: no second one is opened. */
+    data object Unsupported : Beside
+
+    /** This kind of socket cannot be pinned to the network asked for. */
+    data object Unpinnable : Beside
+}
+
+/** What a [LinkPaths.reopen] did. */
+@InternalDatagramLoopApi
+@OptIn(InternalIoApi::class)
+sealed interface Reopened {
+    /** A new socket holds the same local address and port. */
+    data object SameEndpoint : Reopened
+
+    /** No socket could be opened there again: the old one is closed. */
+    class Refused(
+        val refusal: DatagramRefusal,
+    ) : Reopened
+}

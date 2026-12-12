@@ -7,7 +7,6 @@ import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.network
-import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
@@ -49,6 +48,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SharedOnly
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
+import com.ditchoom.udp.EncodedSockAddr
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.Volatile
 

@@ -5,7 +5,6 @@ import com.ditchoom.io.loop.pool.Hold
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicConnectionIdentity
-import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.SendTarget
@@ -55,6 +54,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.transport.SocketAddress
+import com.ditchoom.udp.EncodedSockAddr
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 

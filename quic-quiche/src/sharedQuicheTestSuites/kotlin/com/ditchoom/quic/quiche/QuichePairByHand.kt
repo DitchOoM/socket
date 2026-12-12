@@ -19,6 +19,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.network
 import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.encodeToNative
 import kotlin.random.Random
 import kotlin.time.Duration
 
