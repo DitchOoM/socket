@@ -65,6 +65,15 @@ val quicheVersion = libs.versions.quiche.get()
  * and no LTO: BoringSSL's archives carry no bitcode.
  */
 val quicheRustcOpt = "-C opt-level=3 -C codegen-units=1"
+
+/**
+ * cargo profile of every quiche build, as environment (`-C lto` cannot ride RUSTFLAGS: cargo adds `-C embed-bitcode=no` to a
+ * staticlib, which rustc refuses beside it). Fat LTO is over the Rust crates only (BoringSSL's C objects stay as they are, which
+ * is what the "no LTO" note above was about: thin LTO/embed-bitcode want bitcode from them). `panic = abort` costs no behaviour:
+ * quiche's ffi is `extern "C"`, where a panic aborts the process already. Measured (x86-64 Linux, in-process pairs, 8 interleaved
+ * rounds, one pinned core): 192 MiB bulk +10%, 64-byte echoes +26%, handshakes +3%; iOS arm64 app zip -7%.
+ */
+val quicheCargoProfile = mapOf("CARGO_PROFILE_RELEASE_LTO" to "fat", "CARGO_PROFILE_RELEASE_PANIC" to "abort")
 val quicheSha256 = libs.versions.quicheSha256.get()
 val quicheBoringCrateVersion = libs.versions.quicheBoringCrate.get()
 val quicheBuildDir = layout.buildDirectory.dir("quiche")
@@ -8144,6 +8153,7 @@ fun createBuildQuicheSharedTask(
             val boringsslDir = if (os == "linux") boringssl.boringsslDir(if (arch == "x64") "linuxX64" else "linuxArm64") else null
             val usesExternalBssl = boringsslDir?.resolve("lib/libssl.a")?.exists() == true
             val env = mutableMapOf<String, String>()
+            env.putAll(quicheCargoProfile)
             // Note: avoid -C lto=thin / -C embed-bitcode=yes — they conflict with
             // pre-built BoringSSL objects that lack LTO bitcode.
             // macOS takes no `-C strip`: on Apple targets rustc strips by rewriting the linked dylib with
@@ -8422,6 +8432,7 @@ fun createBuildQuicheAppleStaticTask(
             logger.lifecycle("Building quiche $quicheVersion (static, $libSubdir / $rustTarget)...")
 
             val env = mutableMapOf<String, String>()
+            env.putAll(quicheCargoProfile)
             env["RUSTFLAGS"] = "$quicheRustcOpt -C strip=symbols"
             rustToolchain.requireTarget(rustTarget)
             env["PATH"] = rustToolchain.childPath()
@@ -9453,6 +9464,7 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
             // 2. Build quiche for Android via cargo ndk
             logger.lifecycle("Building quiche for Android ${abi.abi}...")
             val env = mutableMapOf<String, String>()
+            env.putAll(quicheCargoProfile)
             env["ANDROID_NDK_HOME"] = ndk.absolutePath
             env["RUSTFLAGS"] = "$quicheRustcOpt -C strip=symbols"
             rustToolchain.requireTarget(abi.rustTarget)
