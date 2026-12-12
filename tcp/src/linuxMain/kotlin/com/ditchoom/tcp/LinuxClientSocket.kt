@@ -226,9 +226,7 @@ class LinuxClientSocket internal constructor(
                 io_uring_prep_connect(sqe, fd, addr, addrLen)
             }
 
-        if (result < 0) {
-            throw mapErrnoToException(-result, "connect")
-        }
+        throwUnlessConnected(fd, result)
     }
 
     private suspend fun initTls(
