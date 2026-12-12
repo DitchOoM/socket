@@ -29,6 +29,9 @@ internal class NodeTrust(
         return checked
     }
 
+    /** The CA certificates this trust names itself, or null where Node's own apply. */
+    fun rootsOrNull(): Array<String>? = roots
+
     /** Has the connection [options] makes check its server's certificate against this trust. */
     fun checkWith(options: Options) {
         if (roots != null) options.asDynamic().secureContext = context
