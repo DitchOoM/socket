@@ -20,7 +20,7 @@ import kotlinx.cinterop.toCPointer
 
 /**
  * Native memory a send reads from when the caller's buffer is not one contiguous window [withNativeAddress] can hand
- * out without a copy (a composite buffer, or an empty window); taken and returned on any thread. [withNativeAddress]
+ * out without a copy (a composite buffer); taken and returned on any thread. [withNativeAddress]
  * would stage these too, but into a fresh native allocation per send; this is the pool, which allocates nothing.
  */
 internal object NativeSendStaging {
@@ -35,7 +35,7 @@ internal object NativeSendStaging {
             factory = BufferFactory.deterministic(),
         )
 
-    /** A read-ready native copy of [source]'s remaining bytes (one scratch byte if none); [source]'s position is unchanged. Back with [giveBack], once. */
+    /** A read-ready native copy of [source]'s remaining bytes (a one-byte buffer if none); [source]'s position is unchanged. Back with [giveBack], once. */
     fun copyOf(
         source: ReadBuffer,
         length: Int,
@@ -52,7 +52,7 @@ internal object NativeSendStaging {
 }
 
 /**
- * Runs [send] with the address of this buffer's readable window, `[position, limit)`, in native memory.
+ * Runs [send] with the address (null for an empty window) of this buffer's readable window, `[position, limit)`, in native memory.
  *
  * A buffer with native memory, or a backing array (pinned for the call), is sent from where it is ([withNativeAddress]):
  * no copy, no allocation. Any other (a composite) is copied into a pooled native buffer first, because
@@ -62,14 +62,13 @@ internal object NativeSendStaging {
  * returns or throws. A send that hands the bytes on to something that reads them later (and does not wait for it) must
  * not use this.
  *
- * An empty window is always staged (one scratch byte, so there is an address): buffer's `withNativeAddress` of an empty
- * window at the end of a GC-heap array pins index `size` of the array, which is out of range, and throws. Remove this
- * branch when buffer fixes that (buffer #455).
+ * An empty window goes through [withNativeAddress] like any other: it calls the block with address 0 and length 0,
+ * so [send] gets a null pointer there and must send nothing from it.
  */
-internal inline fun <R> ReadBuffer.withNativeWindow(send: (CPointer<ByteVar>) -> R): R {
+internal inline fun <R> ReadBuffer.withNativeWindow(send: (CPointer<ByteVar>?) -> R): R {
     val length = remaining()
-    if (length > 0 && (nativeMemoryAccess != null || managedMemoryAccess != null)) {
-        return withNativeAddress { address, _ -> send(address.toCPointer<ByteVar>()!!) }
+    if (nativeMemoryAccess != null || managedMemoryAccess != null) {
+        return withNativeAddress { address, _ -> send(address.toCPointer<ByteVar>()) }
     }
     val staged = NativeSendStaging.copyOf(this, length)
     try {

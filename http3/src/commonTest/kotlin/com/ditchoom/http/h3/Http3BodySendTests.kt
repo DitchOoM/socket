@@ -130,6 +130,8 @@ class Http3BodySendTests {
     private class CountingFactory : BufferFactory {
         var allocatedBytes = 0L
 
+        override val allocatesNativeMemory: Boolean get() = BufferFactory.Default.allocatesNativeMemory
+
         override fun allocate(
             size: ByteCount,
             byteOrder: ByteOrder,

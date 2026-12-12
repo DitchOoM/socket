@@ -283,6 +283,8 @@ class TlsBulkReadTests {
     private class CountingFactory : BufferFactory {
         var allocated = 0
 
+        override val allocatesNativeMemory: Boolean get() = BufferFactory.Default.allocatesNativeMemory
+
         override fun allocate(
             size: ByteCount,
             byteOrder: ByteOrder,
