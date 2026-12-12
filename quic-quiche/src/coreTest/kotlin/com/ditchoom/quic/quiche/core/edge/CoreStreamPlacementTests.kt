@@ -312,10 +312,8 @@ class CoreStreamPlacementTests {
                 }
                 s.trip(20, SPIN)
                 s.trip(21, SPIN)
-                repeat(20) {
-                    s.trip(22 + it)
-                    paced()
-                }
+                // Back to back: a stream on the workers returns after calm windows, and paced echoes are calm ones.
+                repeat(20) { s.trip(22 + it) }
                 val seen = servedNow()
                 onlyTheTwoSpinsRanLong(s)
                 assertEquals("L".repeat(22), seen.take(22), "the long steps themselves ran where the stream was: $seen")
