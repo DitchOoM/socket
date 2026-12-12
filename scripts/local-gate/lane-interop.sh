@@ -95,9 +95,10 @@ exp=$GATE_SRC/test-harness/quic-interop/expectations.json
 judge_exp=$exp
 if [ "$GATE_MODE" != full ]; then
   judge_exp=$GATE_LANE_DIR/expectations-subset.json
-  python3 -I - "$exp" "$judge_exp" "$tests" "$peers" <<'PY'
+  python3 -I - "$exp" "$judge_exp" "$tests" "$peers" "${GATE_INTEROP_CELLS:+$cells}" <<'PY'
 import json, sys
-exp, out, tests, peers = sys.argv[1:5]
+exp, out, tests, peers, cells = sys.argv[1:6]
+keep_cells = set(cells.split())
 keep_tests = None if tests == "-" else set(tests.split(","))
 keep_peers = set(peers.split())
 e = json.load(open(exp))
@@ -110,7 +111,7 @@ for direction, by_peer in e.items():
         sub[direction] = by_peer
         continue
     sub[direction] = {p: ({t: v for t, v in ts.items() if keep_tests is None or t in keep_tests} if isinstance(ts, dict) else ts)
-                      for p, ts in by_peer.items() if p in keep_peers}
+                      for p, ts in by_peer.items() if p in keep_peers and (not keep_cells or f"{direction}:{p}" in keep_cells)}
 json.dump(sub, open(out, "w"), indent=1)
 PY
 fi
