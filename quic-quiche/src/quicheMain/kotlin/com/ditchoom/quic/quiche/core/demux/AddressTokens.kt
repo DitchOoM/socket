@@ -193,7 +193,7 @@ internal class AddressTokens(
     ) {
         work.resetForWrite()
         for (i in 0 until BLOCK_WORDS) work.writeLong(keyWord(i) xor IPAD)
-        for (i in 0 until prefix) work.writeByte(message[i])
+        work.write(message, 0, prefix)
         work.writeLong(w0)
         work.writeLong(w1)
         work.writeLong(hi)

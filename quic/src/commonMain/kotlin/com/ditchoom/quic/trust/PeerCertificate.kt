@@ -393,7 +393,7 @@ private fun privateKeyPem(
 /** A GC-managed copy of the readable bytes, so it survives the native original being freed. */
 private fun ReadBuffer.managedCopy(): ReadBuffer {
     val copy = BufferFactory.Default.allocate(remaining().bytes)
-    for (i in position() until limit()) copy.writeByte(this[i])
+    copy.write(this, position(), remaining())
     copy.resetForRead()
     return copy
 }

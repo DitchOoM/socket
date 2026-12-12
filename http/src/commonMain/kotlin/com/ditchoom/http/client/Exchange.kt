@@ -442,7 +442,7 @@ public class Exchange internal constructor(
             fresh.carry(head, ReadBuffer.EMPTY_BUFFER, 0)
         } else {
             val copy = buffers.allocate((contentTo - contentFrom).bytes)
-            for (i in contentFrom until contentTo) copy.writeByte(content[i])
+            copy.write(content, contentFrom, contentTo - contentFrom)
             copy.resetForRead()
             fresh.carry(head, copy, hasContent)
         }

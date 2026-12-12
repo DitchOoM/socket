@@ -278,7 +278,7 @@ public object H1Writer {
             ascii(out, fields.name(i).text)
             out.writeByte(':'.code.toByte())
             out.writeByte(SP)
-            fields.valueBytes(i) { value, from, to -> for (k in from until to) out.writeByte(value[k]) }
+            fields.valueBytes(i) { value, from, to -> out.write(value, from, to - from) }
             crlf(out)
         }
     }

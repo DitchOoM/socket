@@ -222,7 +222,7 @@ private fun copy(
     end: Int,
     dest: WriteBuffer,
 ) {
-    for (i in start until end) dest.writeByte(source[i])
+    dest.write(source, start, end - start)
 }
 
 private const val PEM_LINE_CHARS = 64

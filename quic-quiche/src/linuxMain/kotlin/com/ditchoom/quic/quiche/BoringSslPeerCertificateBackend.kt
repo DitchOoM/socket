@@ -61,11 +61,11 @@ private class BoringSslP256KeyPair(
     private val point: PlatformBuffer,
 ) : P256KeyPair {
     override fun writePublicKey(dest: WriteBuffer) {
-        for (i in 0 until P256_POINT_BYTES) dest.writeByte(point[i])
+        dest.write(point, 0, P256_POINT_BYTES)
     }
 
     override fun writePrivateKey(dest: WriteBuffer) {
-        for (i in 0 until P256_SCALAR_BYTES) dest.writeByte(scalar[i])
+        dest.write(scalar, 0, P256_SCALAR_BYTES)
     }
 
     override fun sign(
@@ -102,7 +102,7 @@ private class BoringSslP256KeyPair(
                     P256_MAX_SIGNATURE_BYTES.convert(),
                 ).toInt()
             if (length == 0) throw PeerCertificateException(PeerCertificateFailure.SigningFailed("ECDSA_sign failed"))
-            for (i in 0 until length) dest.writeByte(signature[i])
+            dest.write(signature, 0, length)
         } finally {
             signature.freeNativeMemory()
         }
