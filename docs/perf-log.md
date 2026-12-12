@@ -1372,3 +1372,15 @@ Not tried: a bank per loop (a read's buffer is taken on the caller's thread, not
 Heap bytes a request are the base's (585 vs 585 - 590 RT, 6,090 vs 6,093 SPR). The one RT 64 median that differs by 7 % (42.8k vs 39.6k) has ranges of 35.0 - 45.5k and 35.8 - 44.1k: the machine. No gate changed.
 
 **Tests this adds:** `IdleReadBankLincheckTest` (model checks take/park/free/drain from three threads: no buffer held twice, none lost, none freed twice, a too-small kept buffer freed and not reused; mutating `claim`'s swap to an unconditional exchange turns it red: "a buffer was not freed exactly once: [2]"), `IdleReadBankInterleavingTest` (thread A loads the kept buffer and stops before its swap, B takes it: A must get nothing; the same test run over a swap that does not compare hands the buffer to both, and a buffer parked again before A's swap is taken once), `IdleReadRetentionTests` (5,000 reads ended at once leave exactly the bank's slots live, in buffers counted, so it runs on every target).
+
+**Kotlin/Native A/B, linuxX64 on alien (`ab.sh`, `--cpuset 4-11`, 6 interleaved rounds, one process per benchmark per side, base = `dbfcfee5b` the integration head, head = this branch with the 256-slot bank), medians (range):**
+
+| benchmark | base | head | verdict |
+|---|---|---|---|
+| quicLongLived64 p50 / p99 us | 244.8 (200 - 308) / 472.5 (427 - 1,407) | 224.1 (201 - 275) / 448.5 (311 - 495) | neutral |
+| quicLongLived1024 p50 / p99 us | 246.7 (190 - 287) / 495.7 | 231.0 (208 - 318) / 472.8 | neutral |
+| quicStreamPerRequest64 p50 / p99 us | 318.9 (294 - 384) / 618.2 | 317.7 (237 - 425) / 569.2 | neutral |
+| quicBulk MiB/s | 223.5 (215 - 233) | 227.1 (202 - 232) | neutral |
+| objects/op (LL64, LL1024, SPR64) | 30.02, 31.43, 201.5 | 30.06, 31.40, 201.5 | same |
+
+**Retained memory off the JVM:** no native allocator counter a test can read exists on Kotlin/Native (the platform libraries expose neither `mallinfo` nor `malloc_zone_statistics`) nor on ART, and a figure in RSS is not a count of buffers. What the change does there is common code, so `IdleReadRetentionTests` (5,000 reads ended at once leave exactly the bank's slots live; one buffer going round makes one) counts buffers the bank holds, and runs on macosArm64 and linuxX64 (K/N) and on the JVM. It passes on macosArm64 and linuxX64.
