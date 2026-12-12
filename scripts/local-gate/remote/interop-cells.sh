@@ -21,7 +21,7 @@ fi
 # arriving intact, which the runner reports as "File size doesn't match. Original: 32 bytes, downloaded: 137 bytes". The cells run with
 # a high limit, as CI's hosts evidently do.
 grep -q '^      memlock: 67108864$' docker-compose.yml || { echo "the runner's compose file has no ulimits to extend: the open-file limit cannot be raised"; exit 1; }
-sed -i -E 's/^      memlock: 67108864$/&\n      nofile:\n        soft: 1048576\n        hard: 1048576/' docker-compose.yml
+sed -i -E 's/^      memlock: 67108864$/&\n      nofile:\n        soft: '"${GATE_INTEROP_NOFILE:-1048576}"'\n        hard: '"${GATE_INTEROP_NOFILE:-1048576}"'/' docker-compose.yml
 # The rig check: the open-file limit a cell's container really gets, read from a throwaway container started with the limit the compose
 # file now carries. `multiplexing` serves and downloads 1999 files at once-ish (ngtcp2's server holds one fd per served file), plus about
 # ten fds of its own: below NEED a cell fails for the rig's sake, so the lane stops here as a rig fault, never as a peer's or our bug.

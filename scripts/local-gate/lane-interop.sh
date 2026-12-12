@@ -76,7 +76,7 @@ if [ "$build_host" != "$host" ]; then
   "${SSHB[@]}" 'docker save ditchoom-gate-interop:local ditchoom-gate-runner:current' | "${SSH[@]}" 'docker load' >/dev/null \
     || { gate_verdict error "streaming the endpoint and runner images failed"; exit 1; }
 fi
-env_remote="GATE_INTEROP_CPUS=${GATE_INTEROP_CPUS:-} GATE_INTEROP_CLEAN_IMAGES=${GATE_INTEROP_CLEAN_IMAGES:-0} GATE_INTEROP_MIN_FREE_GB=${GATE_INTEROP_MIN_FREE_GB:-10} GATE_INTEROP_KEEP_LOGS=${GATE_INTEROP_KEEP_LOGS:-0}"
+env_remote="GATE_INTEROP_CPUS=${GATE_INTEROP_CPUS:-} GATE_INTEROP_CLEAN_IMAGES=${GATE_INTEROP_CLEAN_IMAGES:-0} GATE_INTEROP_MIN_FREE_GB=${GATE_INTEROP_MIN_FREE_GB:-10} GATE_INTEROP_KEEP_LOGS=${GATE_INTEROP_KEEP_LOGS:-0} GATE_INTEROP_NOFILE=${GATE_INTEROP_NOFILE:-1048576}"
 "${SSH[@]}" "$env_remote nice -n 10 bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz $remote_out '$tests' $cells" \
   < "$here/remote/interop-run.sh" 2>&1 | sed 's/^/[interop] /'
 rc=${PIPESTATUS[0]}
