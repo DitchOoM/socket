@@ -24,7 +24,7 @@ sealed interface FileUnavailable : Unavailable
 @ExperimentalIoApi
 sealed interface FileFailure {
     /** No file or directory at [path], or one of its directories is missing. */
-    class NotFound(
+    data class NotFound(
         val path: FilePath,
     ) : FileFailure,
         FileRejected {
@@ -32,7 +32,7 @@ sealed interface FileFailure {
     }
 
     /** Something is at [path] already, where the call required nothing to be. */
-    class AlreadyExists(
+    data class AlreadyExists(
         val path: FilePath,
     ) : FileFailure,
         FileRejected {
@@ -40,7 +40,7 @@ sealed interface FileFailure {
     }
 
     /** The system refuses this process the file at [path]. */
-    class AccessDenied(
+    data class AccessDenied(
         val path: FilePath,
     ) : FileFailure,
         FileRejected {
@@ -48,7 +48,7 @@ sealed interface FileFailure {
     }
 
     /** [path] is a [found] where the call needed the other kind (`EISDIR`, `ENOTDIR`). */
-    class WrongKind(
+    data class WrongKind(
         val path: FilePath,
         val found: FileKind,
     ) : FileFailure,
@@ -57,7 +57,7 @@ sealed interface FileFailure {
     }
 
     /** The directory at [path] has entries, where the call needed it empty. */
-    class NotEmpty(
+    data class NotEmpty(
         val path: FilePath,
     ) : FileFailure,
         FileRejected {
@@ -65,7 +65,7 @@ sealed interface FileFailure {
     }
 
     /** [from] and [to] are on different volumes: a rename cannot move it, so a copy then a delete must. */
-    class CrossDevice(
+    data class CrossDevice(
         val from: FilePath,
         val to: FilePath,
     ) : FileFailure,
@@ -74,12 +74,12 @@ sealed interface FileFailure {
     }
 
     /** The volume takes no writes. */
-    object ReadOnlyVolume : FileFailure, FileRejected {
+    data object ReadOnlyVolume : FileFailure, FileRejected {
         override fun toString(): String = "Failure/Rejected/FileFailure.ReadOnlyVolume"
     }
 
     /** Text that is not a path, for [why]. */
-    class InvalidPath(
+    data class InvalidPath(
         val why: PathProblem,
     ) : FileFailure,
         FileRejected {
@@ -87,7 +87,7 @@ sealed interface FileFailure {
     }
 
     /** This platform's engine has no [what]: a browser has no file system at all. */
-    class Unsupported(
+    data class Unsupported(
         val what: FileFeature,
     ) : FileFailure,
         FileRejected {
@@ -95,7 +95,7 @@ sealed interface FileFailure {
     }
 
     /** A call on a handle after it was closed. */
-    object Closed : FileFailure, FileRejected {
+    data object Closed : FileFailure, FileRejected {
         override fun toString(): String = "Failure/Rejected/FileFailure.Closed"
     }
 
@@ -103,7 +103,7 @@ sealed interface FileFailure {
      * The volume is full (`ENOSPC`, `EDQUOT`): [written] bytes of the failed write are stored, the rest are not, and a
      * write that follows once space is freed starts where those end.
      */
-    class NoSpace(
+    data class NoSpace(
         val written: ByteCount,
     ) : FileFailure,
         FileUnavailable {
@@ -111,7 +111,7 @@ sealed interface FileFailure {
     }
 
     /** No file descriptor was left to open the file with; [why] says whose table was full. */
-    class OutOfDescriptors(
+    data class OutOfDescriptors(
         val why: DescriptorExhaustion,
     ) : FileFailure,
         FileUnavailable {
@@ -119,12 +119,12 @@ sealed interface FileFailure {
     }
 
     /** The lane that runs blocking file calls is full: retry once some finish. */
-    object Busy : FileFailure, FileUnavailable {
+    data object Busy : FileFailure, FileUnavailable {
         override fun toString(): String = "Failure/Unavailable/FileFailure.Busy"
     }
 
     /** The system failed the call with [code], an error that no other case names. */
-    class Os(
+    data class Os(
         val code: OsCode,
     ) : FileFailure,
         FileUnavailable {
