@@ -18,6 +18,9 @@ import kotlin.test.assertTrue
 class QnetLoadCheckTests {
     private val faultLibrary: String = checkNotNull(System.getProperty("qnet.faultLibrary")) { "qnet.faultLibrary is not set" }
 
+    /** A Windows (or other) JVM has no `libditchoom_qnet`: the engine falls back to the JDK stack, and the load says so in a typed refusal. */
+    private val hostHasQnet: Boolean = runCatching { QnetHost.ofThisJvm() }.isSuccess
+
     private fun loadInChildJvm(
         library: String,
         fault: String?,
@@ -37,16 +40,19 @@ class QnetLoadCheckTests {
 
     @Test
     fun aLibraryWhoseNativesAllBindLoads() {
+        if (!hostHasQnet) return
         assertEquals("LOADED abi=${QnetLibrary.ABI_VERSION}", loadInChildJvm(faultLibrary, fault = null))
     }
 
     @Test
     fun aNativeTheKotlinClassDoesNotDeclareFailsTheLoadAndIsNamed() {
+        if (!hostHasQnet) return
         assertEquals("MISSING noSuchNative", loadInChildJvm(faultLibrary, fault = "name"))
     }
 
     @Test
     fun aNativeBoundWithTheWrongDescriptorFailsTheLoadAndIsNamed() {
+        if (!hostHasQnet) return
         assertEquals("MISSING close", loadInChildJvm(faultLibrary, fault = "signature"))
     }
 
@@ -58,6 +64,11 @@ class QnetLoadCheckTests {
 
     @Test
     fun theShippedLibraryLoadsAndAnswersItsAbiVersionThroughTheCheckedWay() {
+        if (!hostHasQnet) {
+            // No library for this host: the refusal is typed, never an UnsatisfiedLinkError or a crash.
+            assertFailsWith<QnetLoadRefusal.NoQnetForHost> { QnetLibrary.jni() }
+            return
+        }
         val jni = QnetLibrary.jni()
         assertEquals(QnetLibrary.ABI_VERSION, jni.abiVersion())
         assertNotEquals(0, jni.specLayout())
