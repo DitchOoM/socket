@@ -746,16 +746,16 @@ internal abstract class IoUringDatagramChannelCore(
         val data = cmsg_data(cmsg.ptr)!!.reinterpret<ByteVar>()
         if (ipv6) {
             val addr = (data + IN6_PKTINFO_ADDR_OFFSET)!!
-            for (i in 0 until 8) addr[i] = ((source.hi shr (56 - 8 * i)) and 0xFF).toByte()
-            for (i in 0 until 8) addr[8 + i] = ((source.lo shr (56 - 8 * i)) and 0xFF).toByte()
+            SockAddrWire.putBigEndian(0, 8, source.hi) { at, byte -> addr[at] = byte }
+            SockAddrWire.putBigEndian(8, 8, source.lo) { at, byte -> addr[at] = byte }
             // ipi6_ifindex, host byte order. 0 when the address carries no scope, which is correct for
             // every global address and fatal for a link-local — hence the refusal in [sourcePinFor]
             // rather than a zero written here and an unattributable EINVAL from the kernel.
             val ifIndex = (data + IN6_PKTINFO_IFINDEX_OFFSET)!!
-            for (i in 0 until 4) ifIndex[i] = ((source.scopeId ushr (8 * i)) and 0xFF).toByte()
+            SockAddrWire.putHostInt(0, source.scopeId) { at, byte -> ifIndex[at] = byte }
         } else {
             val addr = (data + IN_PKTINFO_SPEC_DST_OFFSET)!!
-            for (i in 0 until 4) addr[i] = ((source.lo shr (24 - 8 * i)) and 0xFF).toByte()
+            SockAddrWire.putBigEndian(0, 4, source.lo) { at, byte -> addr[at] = byte }
         }
     }
 
@@ -984,8 +984,7 @@ internal abstract class IoUringDatagramChannelCore(
         offset: Int,
         port: Int,
     ): SocketAddress {
-        var lo = 0L
-        for (i in 0 until 4) lo = (lo shl 8) or ((ptr + offset)!![i].toLong() and 0xFF)
+        val lo = SockAddrWire.beUnsigned(offset, 4) { ptr[it].toInt() }
         val b0 = (lo shr 24) and 0xFF
         val b1 = (lo shr 16) and 0xFF
         val b2 = (lo shr 8) and 0xFF
@@ -997,11 +996,7 @@ internal abstract class IoUringDatagramChannelCore(
     private fun ifIndexAt(
         ptr: CPointer<ByteVar>,
         offset: Int,
-    ): Int {
-        var index = 0
-        for (i in 0 until 4) index = index or (((ptr + offset)!![i].toInt() and 0xFF) shl (8 * i))
-        return index
-    }
+    ): Int = SockAddrWire.hostInt(offset) { ptr[it].toInt() }
 
     /**
      * Build an IPv6 [SocketAddress] from 16 network-order address bytes at [ptr]+[offset] with [port],
@@ -1013,10 +1008,8 @@ internal abstract class IoUringDatagramChannelCore(
         port: Int,
         scopeId: Int,
     ): SocketAddress {
-        var hi = 0L
-        var lo = 0L
-        for (i in 0 until 8) hi = (hi shl 8) or ((ptr + offset)!![i].toLong() and 0xFF)
-        for (i in 0 until 8) lo = (lo shl 8) or ((ptr + offset)!![8 + i].toLong() and 0xFF)
+        val hi = SockAddrWire.beUnsigned(offset, 8) { ptr[it].toInt() }
+        val lo = SockAddrWire.beUnsigned(offset + 8, 8) { ptr[it].toInt() }
         val groups = IntArray(8)
         for (i in 0 until 4) groups[i] = ((hi shr (48 - 16 * i)) and 0xFFFF).toInt()
         for (i in 0 until 4) groups[4 + i] = ((lo shr (48 - 16 * i)) and 0xFFFF).toInt()

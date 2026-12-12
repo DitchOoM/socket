@@ -35,8 +35,6 @@ import platform.posix.addrinfo
 import platform.posix.freeaddrinfo
 import platform.posix.getaddrinfo
 import platform.posix.sockaddr
-import platform.posix.sockaddr_in
-import platform.posix.sockaddr_in6
 import platform.posix.sockaddr_storage
 import platform.posix.socklen_t
 
@@ -118,31 +116,11 @@ val linuxSockAddrLayout: SockAddrLayout = SockAddrLayout(hasLenByte = false, afI
 internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t {
     val linux = asLinuxAddress()
     val bytes = storage.ptr.reinterpret<ByteVar>()
-    // zero the whole storage so unwritten trailing fields (flowinfo, scope_id) are 0
+    // zero the whole storage so the bytes past the sockaddr are 0
     for (i in 0 until sizeOf<sockaddr_storage>().toInt()) bytes[i] = 0
-    return when (linux.family) {
-        AddressFamily.IPv4 -> {
-            bytes[0] = (AF_INET and 0xFF).toByte()
-            bytes[1] = ((AF_INET shr 8) and 0xFF).toByte()
-            bytes[2] = ((linux.port shr 8) and 0xFF).toByte()
-            bytes[3] = (linux.port and 0xFF).toByte()
-            for (i in 0 until 4) bytes[4 + i] = ((linux.lo shr (24 - 8 * i)) and 0xFF).toByte()
-            sizeOf<sockaddr_in>().convert()
-        }
-        AddressFamily.IPv6 -> {
-            bytes[0] = (AF_INET6 and 0xFF).toByte()
-            bytes[1] = ((AF_INET6 shr 8) and 0xFF).toByte()
-            bytes[2] = ((linux.port shr 8) and 0xFF).toByte()
-            bytes[3] = (linux.port and 0xFF).toByte()
-            // offset 4..7 sin6_flowinfo = 0 (already zeroed)
-            for (i in 0 until 8) bytes[8 + i] = ((linux.hi shr (56 - 8 * i)) and 0xFF).toByte()
-            for (i in 0 until 8) bytes[16 + i] = ((linux.lo shr (56 - 8 * i)) and 0xFF).toByte()
-            // sin6_scope_id at offset 24, in HOST byte order (unlike the port and address above) —
-            // it is an interface index, not something that travels on the wire. 0 stays 0.
-            for (i in 0 until 4) bytes[24 + i] = ((linux.scopeId ushr (8 * i)) and 0xFF).toByte()
-            sizeOf<sockaddr_in6>().convert()
-        }
-    }
+    val v6 = linux.family == AddressFamily.IPv6
+    val size = SockAddrWire.write(linuxSockAddrLayout, v6, linux.port, linux.hi, linux.lo, linux.scopeId) { at, byte -> bytes[at] = byte }
+    return size.convert()
 }
 
 /**
@@ -171,27 +149,24 @@ internal fun SocketAddress.asLinuxAddress(): LinuxSocketAddress = this as? Linux
 @ExperimentalDatagramApi
 internal fun sockaddrToLinuxSocketAddress(addr: CPointer<sockaddr>): LinuxSocketAddress? {
     val bytes = addr.reinterpret<ByteVar>()
-    val family = (bytes[0].toInt() and 0xFF) or ((bytes[1].toInt() and 0xFF) shl 8)
-    val port = ((bytes[2].toInt() and 0xFF) shl 8) or (bytes[3].toInt() and 0xFF)
-    return when (family) {
-        AF_INET -> {
-            var lo = 0L
-            for (i in 0 until 4) lo = (lo shl 8) or (bytes[4 + i].toLong() and 0xFF)
-            LinuxSocketAddress(inetNtop(addr, AF_INET, addrOffset = 4), port, AddressFamily.IPv4, 0L, lo)
+    // Lambda literals at each call, so the inline readers cost no object per datagram.
+    val port = SockAddrWire.port { bytes[it].toInt() }
+    return when (SockAddrWire.familyOf(linuxSockAddrLayout) { bytes[it].toInt() }) {
+        4 -> {
+            val host = inetNtop(addr, AF_INET, addrOffset = SockAddrWire.V4_AT)
+            LinuxSocketAddress(host, port, AddressFamily.IPv4, 0L, SockAddrWire.v4 { bytes[it].toInt() })
         }
-        AF_INET6 -> {
-            var hi = 0L
-            var lo = 0L
-            for (i in 0 until 8) hi = (hi shl 8) or (bytes[8 + i].toLong() and 0xFF)
-            for (i in 0 until 8) lo = (lo shl 8) or (bytes[16 + i].toLong() and 0xFF)
-            // sin6_scope_id (host order). Every caller passes a sockaddr_storage or a getaddrinfo
-            // sockaddr_in6, both of which are at least 28 bytes, so offset 24 is in bounds whenever
-            // the family says IPv6. The kernel fills it for a link-local peer, and getaddrinfo fills
-            // it for a `fe80::1%eth0` literal, so both arrive here already scoped.
-            var scope = 0
-            for (i in 0 until 4) scope = scope or ((bytes[24 + i].toInt() and 0xFF) shl (8 * i))
-            LinuxSocketAddress(inetNtop(addr, AF_INET6, addrOffset = 8), port, AddressFamily.IPv6, hi, lo, scope)
-        }
+        6 ->
+            // sin6_scope_id is filled by the kernel for a link-local peer and by getaddrinfo for a `fe80::1%eth0`
+            // literal; every caller passes a storage of at least 28 bytes, so it is in bounds whenever the family says IPv6.
+            LinuxSocketAddress(
+                inetNtop(addr, AF_INET6, addrOffset = SockAddrWire.V6_AT),
+                port,
+                AddressFamily.IPv6,
+                SockAddrWire.v6Hi { bytes[it].toInt() },
+                SockAddrWire.v6Lo { bytes[it].toInt() },
+                SockAddrWire.scopeId { bytes[it].toInt() },
+            )
         else -> null
     }
 }

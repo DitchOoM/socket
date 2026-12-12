@@ -20,10 +20,10 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 
 /** `sizeof(sockaddr_in)` — IPv4 wire length. */
-internal const val SOCKADDR_IN_SIZE: Int = 16
+internal const val SOCKADDR_IN_SIZE: Int = SockAddrWire.V4_SIZE
 
 /** `sizeof(sockaddr_in6)` — IPv6 wire length. */
-internal const val SOCKADDR_IN6_SIZE: Int = 28
+internal const val SOCKADDR_IN6_SIZE: Int = SockAddrWire.V6_SIZE
 
 /**
  * The platform-specific bits of the C `sockaddr` layout, supplied per target so [SocketAddressCodec]
@@ -91,29 +91,7 @@ class SocketAddressCodec(
                         "SocketAddressCodec encodes only :udp resolved addresses; got " +
                             "${value::class.simpleName}. Resolve via UdpSocket.resolve/connect first.",
                 )
-        val v6 = value.family == AddressFamily.IPv6
-        val af = if (v6) layout.afInet6 else layout.afInet
-        val size = if (v6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE
-        // family field
-        if (layout.hasLenByte) {
-            buffer.writeByte(size.toByte()) // sin_len / sin6_len
-            buffer.writeByte((af and 0xFF).toByte()) // single-byte sa_family (BSD)
-        } else {
-            buffer.writeByte((af and 0xFF).toByte()) // sa_family as uint16, host order (LE targets)
-            buffer.writeByte(((af shr 8) and 0xFF).toByte())
-        }
-        // port — network byte order
-        buffer.writeByte(((value.port shr 8) and 0xFF).toByte())
-        buffer.writeByte((value.port and 0xFF).toByte())
-        if (v6) {
-            repeat(4) { buffer.writeByte(0) } // sin6_flowinfo = 0
-            for (i in 0 until 8) buffer.writeByte(((packed.packedHi shr (56 - 8 * i)) and 0xFF).toByte())
-            for (i in 0 until 8) buffer.writeByte(((packed.packedLo shr (56 - 8 * i)) and 0xFF).toByte())
-            repeat(4) { buffer.writeByte(0) } // sin6_scope_id = 0
-        } else {
-            for (i in 0 until 4) buffer.writeByte(((packed.packedLo shr (24 - 8 * i)) and 0xFF).toByte())
-            repeat(8) { buffer.writeByte(0) } // sin_zero
-        }
+        SockAddrWire.write(buffer, layout, value.family == AddressFamily.IPv6, value.port, packed.packedHi, packed.packedLo)
     }
 
     /**
@@ -126,26 +104,18 @@ class SocketAddressCodec(
         buffer: ReadBuffer,
         context: DecodeContext,
     ): SocketAddress {
-        val b0 = buffer.readByte().toInt() and 0xFF
-        val b1 = buffer.readByte().toInt() and 0xFF
-        val af = if (layout.hasLenByte) b1 else (b0 or (b1 shl 8))
-        val port = ((buffer.readByte().toInt() and 0xFF) shl 8) or (buffer.readByte().toInt() and 0xFF)
-        return if (af == layout.afInet6) {
-            repeat(4) { buffer.readByte() } // skip flowinfo
-            val words = IntArray(8)
-            for (i in 0 until 8) {
-                val hiB = buffer.readByte().toInt() and 0xFF
-                val loB = buffer.readByte().toInt() and 0xFF
-                words[i] = (hiB shl 8) or loB
-            }
-            val host = words.joinToString(":") { it.toString(16) }
+        val start = buffer.position()
+        val port = SockAddrWire.port { buffer[start + it].toInt() }
+        return if (SockAddrWire.familyOf(layout) { buffer[start + it].toInt() } == 6) {
+            val hi = SockAddrWire.v6Hi { buffer[start + it].toInt() }
+            val lo = SockAddrWire.v6Lo { buffer[start + it].toInt() }
+            buffer.position(start + SOCKADDR_IN6_SIZE)
+            val host = (0 until 8).joinToString(":") { (((if (it < 4) hi else lo) ushr (48 - 16 * (it % 4))) and 0xFFFF).toString(16) }
             SocketAddress.ofLiteral(host, port)
         } else {
-            val a = buffer.readByte().toInt() and 0xFF
-            val b = buffer.readByte().toInt() and 0xFF
-            val c = buffer.readByte().toInt() and 0xFF
-            val d = buffer.readByte().toInt() and 0xFF
-            SocketAddress.ofLiteral("$a.$b.$c.$d", port)
+            val v4 = SockAddrWire.v4 { buffer[start + it].toInt() }
+            buffer.position(start + SOCKADDR_IN_SIZE)
+            SocketAddress.ofLiteral("${(v4 ushr 24) and 0xFF}.${(v4 ushr 16) and 0xFF}.${(v4 ushr 8) and 0xFF}.${v4 and 0xFF}", port)
         }
     }
 }

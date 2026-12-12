@@ -1,4 +1,5 @@
 @file:Suppress("unused") // Loaded at runtime via multi-release JAR
+@file:OptIn(com.ditchoom.transport.ExperimentalDatagramApi::class, com.ditchoom.udp.InternalDatagramLoopApi::class)
 
 package com.ditchoom.quic.quiche
 
@@ -7,6 +8,9 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseFrameType
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.udp.SockAddrLayout
+import com.ditchoom.udp.SockAddrWire
+import com.ditchoom.udp.hostOsSockAddrLayout
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.JAVA_BOOLEAN
@@ -1385,41 +1389,17 @@ internal class FfmQuicheApi private constructor(
         NATIVE.get(JAVA_LONG, info.handle + SEND_INFO_AT_OFFSET) * 1_000_000_000L +
             NATIVE.get(JAVA_LONG, info.handle + SEND_INFO_AT_OFFSET + 8)
 
-    // --- sockaddr decode (slice 3 migration) ---
-    // FFM reads the struct directly. The JVM runs on Linux/macOS/Windows, so this
-    // must mirror SockAddrUtil's encode layout: BSD puts sin_len at byte 0 and
-    // sa_family at byte 1; Linux/Windows put sa_family as a uint16 at byte 0.
-    // AF_INET = 2 everywhere; AF_INET6 = 10 (Linux) / 30 (BSD) / 23 (Windows).
-    // sin_port is at offset 2, sin_addr at 4, sin6_addr at 8 in both layouts.
+    // --- sockaddr decode: the layout is udp's SockAddrWire over this host's SockAddrLayout; only the byte read is ours ---
 
-    private fun u8(addr: Long): Int = NATIVE.get(JAVA_BYTE, addr).toInt() and 0xFF
+    override fun sockAddrFamily(addr: Long): Int = SockAddrWire.familyOf(SOCKADDR_LAYOUT) { NATIVE.get(JAVA_BYTE, addr + it).toInt() }
 
-    private fun beLong(addr: Long): Long {
-        var v = 0L
-        for (i in 0 until 8) v = (v shl 8) or u8(addr + i).toLong()
-        return v
-    }
+    override fun sockAddrPort(addr: Long): Int = SockAddrWire.port { NATIVE.get(JAVA_BYTE, addr + it).toInt() }
 
-    override fun sockAddrFamily(addr: Long): Int {
-        val fam = if (IS_BSD) u8(addr + 1) else u8(addr) or (u8(addr + 1) shl 8)
-        return when (fam) {
-            AF_INET -> 4
-            AF_INET6 -> 6
-            else -> 0
-        }
-    }
+    override fun sockAddrV4(addr: Long): Long = SockAddrWire.v4 { NATIVE.get(JAVA_BYTE, addr + it).toInt() }
 
-    override fun sockAddrPort(addr: Long): Int = (u8(addr + 2) shl 8) or u8(addr + 3)
+    override fun sockAddrV6Hi(addr: Long): Long = SockAddrWire.v6Hi { NATIVE.get(JAVA_BYTE, addr + it).toInt() }
 
-    override fun sockAddrV4(addr: Long): Long {
-        var v = 0L
-        for (i in 4 until 8) v = (v shl 8) or u8(addr + i).toLong()
-        return v
-    }
-
-    override fun sockAddrV6Hi(addr: Long): Long = beLong(addr + 8)
-
-    override fun sockAddrV6Lo(addr: Long): Long = beLong(addr + 16)
+    override fun sockAddrV6Lo(addr: Long): Long = SockAddrWire.v6Lo { NATIVE.get(JAVA_BYTE, addr + it).toInt() }
 
     override fun connActivePathRttNanos(conn: QuicheConn): Long {
         val out = outParams.get().pathStats
@@ -1449,16 +1429,7 @@ internal class FfmQuicheApi private constructor(
          */
         private val NATIVE: MemorySegment = MemorySegment.NULL.reinterpret(Long.MAX_VALUE)
 
-        private const val AF_INET = 2
-        private val IS_BSD: Boolean =
-            System.getProperty("os.name").lowercase().let { it.contains("mac") || it.contains("darwin") || it.contains("bsd") }
-        private val IS_WINDOWS: Boolean = System.getProperty("os.name").lowercase().contains("win")
-        private val AF_INET6: Int =
-            when {
-                IS_BSD -> 30
-                IS_WINDOWS -> 23
-                else -> 10
-            }
+        private val SOCKADDR_LAYOUT: SockAddrLayout = hostOsSockAddrLayout()
 
         private const val QUICHE_ERR_DONE = -1L
 
