@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.quic.quiche.core.observe.Published
-import com.ditchoom.quic.quiche.core.pool.FixedPool
+import com.ditchoom.io.loop.Published
+import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.core.stream.DrainSlot
 import com.ditchoom.quic.quiche.core.udp.MadeMemory
 import com.ditchoom.quic.quiche.core.udp.NativeBytes

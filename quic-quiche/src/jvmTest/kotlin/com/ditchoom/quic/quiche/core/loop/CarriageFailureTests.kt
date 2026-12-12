@@ -1,13 +1,13 @@
 package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
-import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend

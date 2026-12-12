@@ -2,12 +2,12 @@ package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.CinteropNetShim
 import com.ditchoom.quic.quiche.NetBinding
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SendTarget
-import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.quic.tuning.UdpBatching
 import kotlin.test.Test
 import kotlin.test.assertEquals

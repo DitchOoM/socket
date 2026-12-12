@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
-import com.ditchoom.quic.quiche.core.observe.Queue
+import com.ditchoom.io.loop.Queue
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference

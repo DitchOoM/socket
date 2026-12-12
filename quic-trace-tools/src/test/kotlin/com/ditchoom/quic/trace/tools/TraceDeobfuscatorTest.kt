@@ -2,6 +2,7 @@ package com.ditchoom.quic.trace.tools
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.network.NetworkState
+import com.ditchoom.transport.network.netEvent
 import com.ditchoom.transport.trace.TraceDirection
 import com.ditchoom.transport.trace.TraceEvent
 import kotlin.test.Test
@@ -30,7 +31,7 @@ class TraceDeobfuscatorTest {
     fun non_class_events_pass_through_untouched() {
         val dgram = TraceEvent.DgramOut(3L.nanoseconds, 3.bytes, null, "aabbcc")
         assertEquals(dgram, prefixing.deobfuscate(dgram))
-        val net = TraceEvent.Net(4L.nanoseconds, NetworkState.Offline)
+        val net = netEvent(4L.nanoseconds, NetworkState.Offline)
         assertEquals(net, prefixing.deobfuscate(net))
     }
 

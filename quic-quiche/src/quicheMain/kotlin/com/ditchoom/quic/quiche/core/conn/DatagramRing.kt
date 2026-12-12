@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.quic.quiche.core.observe.Queue
+import com.ditchoom.io.loop.Queue
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicLongArray
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

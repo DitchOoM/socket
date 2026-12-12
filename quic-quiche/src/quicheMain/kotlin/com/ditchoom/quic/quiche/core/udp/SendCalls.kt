@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.SocketRefusal
-import com.ditchoom.quic.quiche.core.observe.Published
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

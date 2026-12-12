@@ -1,0 +1,76 @@
+// Klib ABI Dump
+// Targets: [js, linuxArm64, linuxX64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:transport-network>
+final enum class com.ditchoom.transport.network/BindingRefusal : kotlin/Enum<com.ditchoom.transport.network/BindingRefusal> { // com.ditchoom.transport.network/BindingRefusal|null[0]
+    enum entry HandleOutOfRange // com.ditchoom.transport.network/BindingRefusal.HandleOutOfRange|null[0]
+    enum entry KindNotBindable // com.ditchoom.transport.network/BindingRefusal.KindNotBindable|null[0]
+    enum entry KindOnlyCannotPin // com.ditchoom.transport.network/BindingRefusal.KindOnlyCannotPin|null[0]
+    enum entry PlatformCannotPin // com.ditchoom.transport.network/BindingRefusal.PlatformCannotPin|null[0]
+    enum entry Unidentified // com.ditchoom.transport.network/BindingRefusal.Unidentified|null[0]
+
+    final val entries // com.ditchoom.transport.network/BindingRefusal.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.transport.network/BindingRefusal> // com.ditchoom.transport.network/BindingRefusal.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.transport.network/BindingRefusal // com.ditchoom.transport.network/BindingRefusal.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.transport.network/BindingRefusal> // com.ditchoom.transport.network/BindingRefusal.values|values#static(){}[0]
+}
+
+sealed interface com.ditchoom.transport.network/Bindable { // com.ditchoom.transport.network/Bindable|null[0]
+    final class Not : com.ditchoom.transport.network/Bindable { // com.ditchoom.transport.network/Bindable.Not|null[0]
+        constructor <init>(com.ditchoom.transport.network/BindingRefusal) // com.ditchoom.transport.network/Bindable.Not.<init>|<init>(com.ditchoom.transport.network.BindingRefusal){}[0]
+
+        final val reason // com.ditchoom.transport.network/Bindable.Not.reason|{}reason[0]
+            final fun <get-reason>(): com.ditchoom.transport.network/BindingRefusal // com.ditchoom.transport.network/Bindable.Not.reason.<get-reason>|<get-reason>(){}[0]
+    }
+
+    final class To : com.ditchoom.transport.network/Bindable { // com.ditchoom.transport.network/Bindable.To|null[0]
+        constructor <init>(com.ditchoom.transport/NetworkBinding) // com.ditchoom.transport.network/Bindable.To.<init>|<init>(com.ditchoom.transport.NetworkBinding){}[0]
+
+        final val binding // com.ditchoom.transport.network/Bindable.To.binding|{}binding[0]
+            final fun <get-binding>(): com.ditchoom.transport/NetworkBinding // com.ditchoom.transport.network/Bindable.To.binding.<get-binding>|<get-binding>(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.network/NetworkObserved : com.ditchoom.sansio/Observed // com.ditchoom.transport.network/NetworkObserved|null[0]
+
+final class com.ditchoom.transport.network/NetworkChanged : com.ditchoom.transport.network/NetworkObserved { // com.ditchoom.transport.network/NetworkChanged|null[0]
+    final val at // com.ditchoom.transport.network/NetworkChanged.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport.network/NetworkChanged.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.transport.network/NetworkChanged.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport.network/NetworkChanged.level.<get-level>|<get-level>(){}[0]
+    final val state // com.ditchoom.transport.network/NetworkChanged.state|{}state[0]
+        final fun <get-state>(): com.ditchoom.network/NetworkState // com.ditchoom.transport.network/NetworkChanged.state.<get-state>|<get-state>(){}[0]
+
+    final fun component1(): com.ditchoom.network/NetworkState // com.ditchoom.transport.network/NetworkChanged.component1|component1(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.network/NetworkChanged.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport.network/NetworkChanged.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport.network/NetworkChanged.toString|toString(){}[0]
+}
+
+final fun (com.ditchoom.network/BlockReason).com.ditchoom.transport.network/toTraced(): com.ditchoom.transport.trace.net/TracedBlockReason // com.ditchoom.transport.network/toTraced|toTraced@com.ditchoom.network.BlockReason(){}[0]
+final fun (com.ditchoom.network/InternetAccess).com.ditchoom.transport.network/toTraced(): com.ditchoom.transport.trace.net/TracedInternetAccess // com.ditchoom.transport.network/toTraced|toTraced@com.ditchoom.network.InternetAccess(){}[0]
+final fun (com.ditchoom.network/MonitorCapability).com.ditchoom.transport.network/toTraced(): com.ditchoom.transport.trace.net/TracedCapability // com.ditchoom.transport.network/toTraced|toTraced@com.ditchoom.network.MonitorCapability(){}[0]
+final fun (com.ditchoom.network/MonitorMechanism).com.ditchoom.transport.network/toTraced(): com.ditchoom.transport.trace.net/TracedMechanism // com.ditchoom.transport.network/toTraced|toTraced@com.ditchoom.network.MonitorMechanism(){}[0]
+final fun (com.ditchoom.network/NetworkId).com.ditchoom.transport.network/binding(): com.ditchoom.transport.network/Bindable // com.ditchoom.transport.network/binding|binding@com.ditchoom.network.NetworkId(){}[0]
+final fun (com.ditchoom.network/NetworkId).com.ditchoom.transport.network/bindingOn(com.ditchoom.transport/BindingPlatform): com.ditchoom.transport.network/Bindable // com.ditchoom.transport.network/bindingOn|bindingOn@com.ditchoom.network.NetworkId(com.ditchoom.transport.BindingPlatform){}[0]
+final fun (com.ditchoom.network/NetworkId).com.ditchoom.transport.network/toTraced(): com.ditchoom.transport.trace.net/TracedNetworkId // com.ditchoom.transport.network/toTraced|toTraced@com.ditchoom.network.NetworkId(){}[0]
+final fun (com.ditchoom.network/NetworkKind).com.ditchoom.transport.network/toTraced(): com.ditchoom.transport.trace.net/TracedNetworkKind // com.ditchoom.transport.network/toTraced|toTraced@com.ditchoom.network.NetworkKind(){}[0]
+final fun (com.ditchoom.network/NetworkState).com.ditchoom.transport.network/toTraced(): com.ditchoom.transport.trace.net/TracedNetworkState // com.ditchoom.transport.network/toTraced|toTraced@com.ditchoom.network.NetworkState(){}[0]
+final fun (com.ditchoom.network/ReachResolution).com.ditchoom.transport.network/toTraced(): com.ditchoom.transport.trace.net/TracedResolution // com.ditchoom.transport.network/toTraced|toTraced@com.ditchoom.network.ReachResolution(){}[0]
+final fun (com.ditchoom.transport.trace.net/TracedBlockReason).com.ditchoom.transport.network/toBlockReason(): com.ditchoom.network/BlockReason // com.ditchoom.transport.network/toBlockReason|toBlockReason@com.ditchoom.transport.trace.net.TracedBlockReason(){}[0]
+final fun (com.ditchoom.transport.trace.net/TracedCapability).com.ditchoom.transport.network/toMonitorCapability(): com.ditchoom.network/MonitorCapability // com.ditchoom.transport.network/toMonitorCapability|toMonitorCapability@com.ditchoom.transport.trace.net.TracedCapability(){}[0]
+final fun (com.ditchoom.transport.trace.net/TracedInternetAccess).com.ditchoom.transport.network/toInternetAccess(): com.ditchoom.network/InternetAccess // com.ditchoom.transport.network/toInternetAccess|toInternetAccess@com.ditchoom.transport.trace.net.TracedInternetAccess(){}[0]
+final fun (com.ditchoom.transport.trace.net/TracedMechanism).com.ditchoom.transport.network/toMechanism(): com.ditchoom.network/MonitorMechanism // com.ditchoom.transport.network/toMechanism|toMechanism@com.ditchoom.transport.trace.net.TracedMechanism(){}[0]
+final fun (com.ditchoom.transport.trace.net/TracedNetworkId).com.ditchoom.transport.network/toNetworkId(): com.ditchoom.network/NetworkId // com.ditchoom.transport.network/toNetworkId|toNetworkId@com.ditchoom.transport.trace.net.TracedNetworkId(){}[0]
+final fun (com.ditchoom.transport.trace.net/TracedNetworkKind).com.ditchoom.transport.network/toNetworkKind(): com.ditchoom.network/NetworkKind // com.ditchoom.transport.network/toNetworkKind|toNetworkKind@com.ditchoom.transport.trace.net.TracedNetworkKind(){}[0]
+final fun (com.ditchoom.transport.trace.net/TracedNetworkState).com.ditchoom.transport.network/toNetworkState(): com.ditchoom.network/NetworkState // com.ditchoom.transport.network/toNetworkState|toNetworkState@com.ditchoom.transport.trace.net.TracedNetworkState(){}[0]
+final fun (com.ditchoom.transport.trace.net/TracedResolution).com.ditchoom.transport.network/toResolution(): com.ditchoom.network/ReachResolution // com.ditchoom.transport.network/toResolution|toResolution@com.ditchoom.transport.trace.net.TracedResolution(){}[0]
+final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport.network/withNetworkMonitor(kotlin.coroutines/SuspendFunction0<com.ditchoom.network/NetworkMonitor> = ...): com.ditchoom.transport/TransportConfig // com.ditchoom.transport.network/withNetworkMonitor|withNetworkMonitor@com.ditchoom.transport.TransportConfig(kotlin.coroutines.SuspendFunction0<com.ditchoom.network.NetworkMonitor>){}[0]
+final fun com.ditchoom.transport.network/netCapabilityEvent(kotlin.time/Duration, com.ditchoom.network/MonitorCapability): com.ditchoom.transport.trace/TraceEvent.NetCapability // com.ditchoom.transport.network/netCapabilityEvent|netCapabilityEvent(kotlin.time.Duration;com.ditchoom.network.MonitorCapability){}[0]
+final fun com.ditchoom.transport.network/netEvent(kotlin.time/Duration, com.ditchoom.network/NetworkState): com.ditchoom.transport.trace/TraceEvent.Net // com.ditchoom.transport.network/netEvent|netEvent(kotlin.time.Duration;com.ditchoom.network.NetworkState){}[0]
+final fun com.ditchoom.transport.network/osLinksFrom(kotlin.collections/List<com.ditchoom.network/NetworkInterfaceInfo>): kotlin.collections/List<com.ditchoom.transport.trace.osnet/OsLink> // com.ditchoom.transport.network/osLinksFrom|osLinksFrom(kotlin.collections.List<com.ditchoom.network.NetworkInterfaceInfo>){}[0]

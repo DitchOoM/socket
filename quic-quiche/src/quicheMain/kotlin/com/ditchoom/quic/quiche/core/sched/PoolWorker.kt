@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.io.loop.WorkInbox
-import com.ditchoom.quic.quiche.core.observe.Queue
 import com.ditchoom.quic.quiche.currentThreadId
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicLong

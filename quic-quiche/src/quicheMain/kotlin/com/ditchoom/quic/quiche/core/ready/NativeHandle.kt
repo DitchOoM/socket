@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.ready
 
-import com.ditchoom.quic.quiche.core.observe.Published
+import com.ditchoom.io.loop.Published
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch

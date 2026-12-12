@@ -154,6 +154,19 @@ final enum class com.ditchoom.transport/AddressFamily : kotlin/Enum<com.ditchoom
     final fun values(): kotlin/Array<com.ditchoom.transport/AddressFamily> // com.ditchoom.transport/AddressFamily.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.transport/BindingPlatform : kotlin/Enum<com.ditchoom.transport/BindingPlatform> { // com.ditchoom.transport/BindingPlatform|null[0]
+    enum entry Android // com.ditchoom.transport/BindingPlatform.Android|null[0]
+    enum entry Apple // com.ditchoom.transport/BindingPlatform.Apple|null[0]
+    enum entry None // com.ditchoom.transport/BindingPlatform.None|null[0]
+    enum entry Posix // com.ditchoom.transport/BindingPlatform.Posix|null[0]
+
+    final val entries // com.ditchoom.transport/BindingPlatform.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.transport/BindingPlatform> // com.ditchoom.transport/BindingPlatform.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.transport/BindingPlatform // com.ditchoom.transport/BindingPlatform.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.transport/BindingPlatform> // com.ditchoom.transport/BindingPlatform.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.transport/ChainFault : kotlin/Enum<com.ditchoom.transport/ChainFault> { // com.ditchoom.transport/ChainFault|null[0]
     enum entry Expired // com.ditchoom.transport/ChainFault.Expired|null[0]
     enum entry NameMismatch // com.ditchoom.transport/ChainFault.NameMismatch|null[0]
@@ -179,6 +192,18 @@ final enum class com.ditchoom.transport/HostnameCheck : kotlin/Enum<com.ditchoom
 
     final fun valueOf(kotlin/String): com.ditchoom.transport/HostnameCheck // com.ditchoom.transport/HostnameCheck.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<com.ditchoom.transport/HostnameCheck> // com.ditchoom.transport/HostnameCheck.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.transport/InterfaceKind : kotlin/Enum<com.ditchoom.transport/InterfaceKind> { // com.ditchoom.transport/InterfaceKind|null[0]
+    enum entry Cellular // com.ditchoom.transport/InterfaceKind.Cellular|null[0]
+    enum entry Wifi // com.ditchoom.transport/InterfaceKind.Wifi|null[0]
+    enum entry Wired // com.ditchoom.transport/InterfaceKind.Wired|null[0]
+
+    final val entries // com.ditchoom.transport/InterfaceKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.transport/InterfaceKind> // com.ditchoom.transport/InterfaceKind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.transport/InterfaceKind // com.ditchoom.transport/InterfaceKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.transport/InterfaceKind> // com.ditchoom.transport/InterfaceKind.values|values#static(){}[0]
 }
 
 final enum class com.ditchoom.transport/IpFamily : kotlin/Enum<com.ditchoom.transport/IpFamily> { // com.ditchoom.transport/IpFamily|null[0]
@@ -420,7 +445,250 @@ abstract interface com.ditchoom.transport/SocketNetwork { // com.ditchoom.transp
     abstract fun allocateServer(com.ditchoom.transport/TransportConfig): com.ditchoom.transport/ServerSocket // com.ditchoom.transport/SocketNetwork.allocateServer|allocateServer(com.ditchoom.transport.TransportConfig){}[0]
 }
 
-sealed interface com.ditchoom.transport.network/NetworkObserved : com.ditchoom.sansio/Observed // com.ditchoom.transport.network/NetworkObserved|null[0]
+sealed interface com.ditchoom.transport.trace.net/TracedBlockReason { // com.ditchoom.transport.trace.net/TracedBlockReason|null[0]
+    final object CaptivePortal : com.ditchoom.transport.trace.net/TracedBlockReason { // com.ditchoom.transport.trace.net/TracedBlockReason.CaptivePortal|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedBlockReason.CaptivePortal.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedBlockReason.CaptivePortal.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedBlockReason.CaptivePortal.toString|toString(){}[0]
+    }
+
+    final object Suspended : com.ditchoom.transport.trace.net/TracedBlockReason { // com.ditchoom.transport.trace.net/TracedBlockReason.Suspended|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedBlockReason.Suspended.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedBlockReason.Suspended.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedBlockReason.Suspended.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.trace.net/TracedInternetAccess { // com.ditchoom.transport.trace.net/TracedInternetAccess|null[0]
+    sealed interface Observed : com.ditchoom.transport.trace.net/TracedInternetAccess { // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed|null[0]
+        final class Blocked : com.ditchoom.transport.trace.net/TracedInternetAccess.Observed { // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Blocked|null[0]
+            constructor <init>(com.ditchoom.transport.trace.net/TracedBlockReason) // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Blocked.<init>|<init>(com.ditchoom.transport.trace.net.TracedBlockReason){}[0]
+
+            final val reason // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Blocked.reason|{}reason[0]
+                final fun <get-reason>(): com.ditchoom.transport.trace.net/TracedBlockReason // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Blocked.reason.<get-reason>|<get-reason>(){}[0]
+
+            final fun component1(): com.ditchoom.transport.trace.net/TracedBlockReason // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Blocked.component1|component1(){}[0]
+            final fun copy(com.ditchoom.transport.trace.net/TracedBlockReason = ...): com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Blocked // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Blocked.copy|copy(com.ditchoom.transport.trace.net.TracedBlockReason){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Blocked.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Blocked.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Blocked.toString|toString(){}[0]
+        }
+
+        final object Confirmed : com.ditchoom.transport.trace.net/TracedInternetAccess.Observed { // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Confirmed|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Confirmed.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Confirmed.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Confirmed.toString|toString(){}[0]
+        }
+
+        final object Limited : com.ditchoom.transport.trace.net/TracedInternetAccess.Observed { // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Limited|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Limited.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Limited.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Limited.toString|toString(){}[0]
+        }
+
+        final object Pending : com.ditchoom.transport.trace.net/TracedInternetAccess.Observed { // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Pending|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Pending.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Pending.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedInternetAccess.Observed.Pending.toString|toString(){}[0]
+        }
+    }
+
+    final object Unobserved : com.ditchoom.transport.trace.net/TracedInternetAccess { // com.ditchoom.transport.trace.net/TracedInternetAccess.Unobserved|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedInternetAccess.Unobserved.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedInternetAccess.Unobserved.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedInternetAccess.Unobserved.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.trace.net/TracedMechanism { // com.ditchoom.transport.trace.net/TracedMechanism|null[0]
+    final class Polled : com.ditchoom.transport.trace.net/TracedMechanism { // com.ditchoom.transport.trace.net/TracedMechanism.Polled|null[0]
+        constructor <init>(kotlin.time/Duration) // com.ditchoom.transport.trace.net/TracedMechanism.Polled.<init>|<init>(kotlin.time.Duration){}[0]
+
+        final val interval // com.ditchoom.transport.trace.net/TracedMechanism.Polled.interval|{}interval[0]
+            final fun <get-interval>(): kotlin.time/Duration // com.ditchoom.transport.trace.net/TracedMechanism.Polled.interval.<get-interval>|<get-interval>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.transport.trace.net/TracedMechanism.Polled.component1|component1(){}[0]
+        final fun copy(kotlin.time/Duration = ...): com.ditchoom.transport.trace.net/TracedMechanism.Polled // com.ditchoom.transport.trace.net/TracedMechanism.Polled.copy|copy(kotlin.time.Duration){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedMechanism.Polled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedMechanism.Polled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedMechanism.Polled.toString|toString(){}[0]
+    }
+
+    final object PlatformSignalled : com.ditchoom.transport.trace.net/TracedMechanism { // com.ditchoom.transport.trace.net/TracedMechanism.PlatformSignalled|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedMechanism.PlatformSignalled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedMechanism.PlatformSignalled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedMechanism.PlatformSignalled.toString|toString(){}[0]
+    }
+
+    final object Static : com.ditchoom.transport.trace.net/TracedMechanism { // com.ditchoom.transport.trace.net/TracedMechanism.Static|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedMechanism.Static.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedMechanism.Static.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedMechanism.Static.toString|toString(){}[0]
+    }
+
+    final object Unknown : com.ditchoom.transport.trace.net/TracedMechanism { // com.ditchoom.transport.trace.net/TracedMechanism.Unknown|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedMechanism.Unknown.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedMechanism.Unknown.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedMechanism.Unknown.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.trace.net/TracedNetworkId { // com.ditchoom.transport.trace.net/TracedNetworkId|null[0]
+    final class KindOnly : com.ditchoom.transport.trace.net/TracedNetworkId { // com.ditchoom.transport.trace.net/TracedNetworkId.KindOnly|null[0]
+        constructor <init>(com.ditchoom.transport.trace.net/TracedNetworkKind) // com.ditchoom.transport.trace.net/TracedNetworkId.KindOnly.<init>|<init>(com.ditchoom.transport.trace.net.TracedNetworkKind){}[0]
+
+        final val kind // com.ditchoom.transport.trace.net/TracedNetworkId.KindOnly.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.transport.trace.net/TracedNetworkKind // com.ditchoom.transport.trace.net/TracedNetworkId.KindOnly.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun component1(): com.ditchoom.transport.trace.net/TracedNetworkKind // com.ditchoom.transport.trace.net/TracedNetworkId.KindOnly.component1|component1(){}[0]
+        final fun copy(com.ditchoom.transport.trace.net/TracedNetworkKind = ...): com.ditchoom.transport.trace.net/TracedNetworkId.KindOnly // com.ditchoom.transport.trace.net/TracedNetworkId.KindOnly.copy|copy(com.ditchoom.transport.trace.net.TracedNetworkKind){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedNetworkId.KindOnly.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedNetworkId.KindOnly.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkId.KindOnly.toString|toString(){}[0]
+    }
+
+    final class Link : com.ditchoom.transport.trace.net/TracedNetworkId { // com.ditchoom.transport.trace.net/TracedNetworkId.Link|null[0]
+        constructor <init>(com.ditchoom.transport.trace.net/TracedNetworkKind, kotlin/Long) // com.ditchoom.transport.trace.net/TracedNetworkId.Link.<init>|<init>(com.ditchoom.transport.trace.net.TracedNetworkKind;kotlin.Long){}[0]
+
+        final val handle // com.ditchoom.transport.trace.net/TracedNetworkId.Link.handle|{}handle[0]
+            final fun <get-handle>(): kotlin/Long // com.ditchoom.transport.trace.net/TracedNetworkId.Link.handle.<get-handle>|<get-handle>(){}[0]
+        final val kind // com.ditchoom.transport.trace.net/TracedNetworkId.Link.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.transport.trace.net/TracedNetworkKind // com.ditchoom.transport.trace.net/TracedNetworkId.Link.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun component1(): com.ditchoom.transport.trace.net/TracedNetworkKind // com.ditchoom.transport.trace.net/TracedNetworkId.Link.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // com.ditchoom.transport.trace.net/TracedNetworkId.Link.component2|component2(){}[0]
+        final fun copy(com.ditchoom.transport.trace.net/TracedNetworkKind = ..., kotlin/Long = ...): com.ditchoom.transport.trace.net/TracedNetworkId.Link // com.ditchoom.transport.trace.net/TracedNetworkId.Link.copy|copy(com.ditchoom.transport.trace.net.TracedNetworkKind;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedNetworkId.Link.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedNetworkId.Link.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkId.Link.toString|toString(){}[0]
+    }
+
+    final object Unidentified : com.ditchoom.transport.trace.net/TracedNetworkId { // com.ditchoom.transport.trace.net/TracedNetworkId.Unidentified|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedNetworkId.Unidentified.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedNetworkId.Unidentified.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkId.Unidentified.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.trace.net/TracedNetworkKind { // com.ditchoom.transport.trace.net/TracedNetworkKind|null[0]
+    final class Other : com.ditchoom.transport.trace.net/TracedNetworkKind { // com.ditchoom.transport.trace.net/TracedNetworkKind.Other|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.transport.trace.net/TracedNetworkKind.Other.<init>|<init>(kotlin.String){}[0]
+
+        final val raw // com.ditchoom.transport.trace.net/TracedNetworkKind.Other.raw|{}raw[0]
+            final fun <get-raw>(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkKind.Other.raw.<get-raw>|<get-raw>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkKind.Other.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.transport.trace.net/TracedNetworkKind.Other // com.ditchoom.transport.trace.net/TracedNetworkKind.Other.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedNetworkKind.Other.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedNetworkKind.Other.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkKind.Other.toString|toString(){}[0]
+    }
+
+    final class Vpn : com.ditchoom.transport.trace.net/TracedNetworkKind { // com.ditchoom.transport.trace.net/TracedNetworkKind.Vpn|null[0]
+        constructor <init>(kotlin.collections/Set<com.ditchoom.transport.trace.net/TracedNetworkKind> = ...) // com.ditchoom.transport.trace.net/TracedNetworkKind.Vpn.<init>|<init>(kotlin.collections.Set<com.ditchoom.transport.trace.net.TracedNetworkKind>){}[0]
+
+        final val transports // com.ditchoom.transport.trace.net/TracedNetworkKind.Vpn.transports|{}transports[0]
+            final fun <get-transports>(): kotlin.collections/Set<com.ditchoom.transport.trace.net/TracedNetworkKind> // com.ditchoom.transport.trace.net/TracedNetworkKind.Vpn.transports.<get-transports>|<get-transports>(){}[0]
+
+        final fun component1(): kotlin.collections/Set<com.ditchoom.transport.trace.net/TracedNetworkKind> // com.ditchoom.transport.trace.net/TracedNetworkKind.Vpn.component1|component1(){}[0]
+        final fun copy(kotlin.collections/Set<com.ditchoom.transport.trace.net/TracedNetworkKind> = ...): com.ditchoom.transport.trace.net/TracedNetworkKind.Vpn // com.ditchoom.transport.trace.net/TracedNetworkKind.Vpn.copy|copy(kotlin.collections.Set<com.ditchoom.transport.trace.net.TracedNetworkKind>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedNetworkKind.Vpn.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedNetworkKind.Vpn.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkKind.Vpn.toString|toString(){}[0]
+    }
+
+    final object Cellular : com.ditchoom.transport.trace.net/TracedNetworkKind { // com.ditchoom.transport.trace.net/TracedNetworkKind.Cellular|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedNetworkKind.Cellular.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedNetworkKind.Cellular.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkKind.Cellular.toString|toString(){}[0]
+    }
+
+    final object Ethernet : com.ditchoom.transport.trace.net/TracedNetworkKind { // com.ditchoom.transport.trace.net/TracedNetworkKind.Ethernet|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedNetworkKind.Ethernet.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedNetworkKind.Ethernet.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkKind.Ethernet.toString|toString(){}[0]
+    }
+
+    final object Wifi : com.ditchoom.transport.trace.net/TracedNetworkKind { // com.ditchoom.transport.trace.net/TracedNetworkKind.Wifi|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedNetworkKind.Wifi.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedNetworkKind.Wifi.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkKind.Wifi.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.trace.net/TracedNetworkState { // com.ditchoom.transport.trace.net/TracedNetworkState|null[0]
+    sealed interface Up : com.ditchoom.transport.trace.net/TracedNetworkState { // com.ditchoom.transport.trace.net/TracedNetworkState.Up|null[0]
+        abstract val id // com.ditchoom.transport.trace.net/TracedNetworkState.Up.id|{}id[0]
+            abstract fun <get-id>(): com.ditchoom.transport.trace.net/TracedNetworkId // com.ditchoom.transport.trace.net/TracedNetworkState.Up.id.<get-id>|<get-id>(){}[0]
+    }
+
+    final class LinkLocal : com.ditchoom.transport.trace.net/TracedNetworkState.Up { // com.ditchoom.transport.trace.net/TracedNetworkState.LinkLocal|null[0]
+        constructor <init>(com.ditchoom.transport.trace.net/TracedNetworkId) // com.ditchoom.transport.trace.net/TracedNetworkState.LinkLocal.<init>|<init>(com.ditchoom.transport.trace.net.TracedNetworkId){}[0]
+
+        final val id // com.ditchoom.transport.trace.net/TracedNetworkState.LinkLocal.id|{}id[0]
+            final fun <get-id>(): com.ditchoom.transport.trace.net/TracedNetworkId // com.ditchoom.transport.trace.net/TracedNetworkState.LinkLocal.id.<get-id>|<get-id>(){}[0]
+
+        final fun component1(): com.ditchoom.transport.trace.net/TracedNetworkId // com.ditchoom.transport.trace.net/TracedNetworkState.LinkLocal.component1|component1(){}[0]
+        final fun copy(com.ditchoom.transport.trace.net/TracedNetworkId = ...): com.ditchoom.transport.trace.net/TracedNetworkState.LinkLocal // com.ditchoom.transport.trace.net/TracedNetworkState.LinkLocal.copy|copy(com.ditchoom.transport.trace.net.TracedNetworkId){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedNetworkState.LinkLocal.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedNetworkState.LinkLocal.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkState.LinkLocal.toString|toString(){}[0]
+    }
+
+    final class Routable : com.ditchoom.transport.trace.net/TracedNetworkState.Up { // com.ditchoom.transport.trace.net/TracedNetworkState.Routable|null[0]
+        constructor <init>(com.ditchoom.transport.trace.net/TracedNetworkId, com.ditchoom.transport.trace.net/TracedInternetAccess) // com.ditchoom.transport.trace.net/TracedNetworkState.Routable.<init>|<init>(com.ditchoom.transport.trace.net.TracedNetworkId;com.ditchoom.transport.trace.net.TracedInternetAccess){}[0]
+
+        final val id // com.ditchoom.transport.trace.net/TracedNetworkState.Routable.id|{}id[0]
+            final fun <get-id>(): com.ditchoom.transport.trace.net/TracedNetworkId // com.ditchoom.transport.trace.net/TracedNetworkState.Routable.id.<get-id>|<get-id>(){}[0]
+        final val internet // com.ditchoom.transport.trace.net/TracedNetworkState.Routable.internet|{}internet[0]
+            final fun <get-internet>(): com.ditchoom.transport.trace.net/TracedInternetAccess // com.ditchoom.transport.trace.net/TracedNetworkState.Routable.internet.<get-internet>|<get-internet>(){}[0]
+
+        final fun component1(): com.ditchoom.transport.trace.net/TracedNetworkId // com.ditchoom.transport.trace.net/TracedNetworkState.Routable.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.transport.trace.net/TracedInternetAccess // com.ditchoom.transport.trace.net/TracedNetworkState.Routable.component2|component2(){}[0]
+        final fun copy(com.ditchoom.transport.trace.net/TracedNetworkId = ..., com.ditchoom.transport.trace.net/TracedInternetAccess = ...): com.ditchoom.transport.trace.net/TracedNetworkState.Routable // com.ditchoom.transport.trace.net/TracedNetworkState.Routable.copy|copy(com.ditchoom.transport.trace.net.TracedNetworkId;com.ditchoom.transport.trace.net.TracedInternetAccess){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedNetworkState.Routable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedNetworkState.Routable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkState.Routable.toString|toString(){}[0]
+    }
+
+    final object Offline : com.ditchoom.transport.trace.net/TracedNetworkState { // com.ditchoom.transport.trace.net/TracedNetworkState.Offline|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedNetworkState.Offline.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedNetworkState.Offline.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkState.Offline.toString|toString(){}[0]
+    }
+
+    final object Unknown : com.ditchoom.transport.trace.net/TracedNetworkState { // com.ditchoom.transport.trace.net/TracedNetworkState.Unknown|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedNetworkState.Unknown.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedNetworkState.Unknown.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedNetworkState.Unknown.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport.trace.net/TracedResolution { // com.ditchoom.transport.trace.net/TracedResolution|null[0]
+    final object Asserted : com.ditchoom.transport.trace.net/TracedResolution { // com.ditchoom.transport.trace.net/TracedResolution.Asserted|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedResolution.Asserted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedResolution.Asserted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedResolution.Asserted.toString|toString(){}[0]
+    }
+
+    final object LinkOnly : com.ditchoom.transport.trace.net/TracedResolution { // com.ditchoom.transport.trace.net/TracedResolution.LinkOnly|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedResolution.LinkOnly.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedResolution.LinkOnly.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedResolution.LinkOnly.toString|toString(){}[0]
+    }
+
+    final object RouteAndInternet : com.ditchoom.transport.trace.net/TracedResolution { // com.ditchoom.transport.trace.net/TracedResolution.RouteAndInternet|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedResolution.RouteAndInternet.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedResolution.RouteAndInternet.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedResolution.RouteAndInternet.toString|toString(){}[0]
+    }
+
+    final object RouteOnly : com.ditchoom.transport.trace.net/TracedResolution { // com.ditchoom.transport.trace.net/TracedResolution.RouteOnly|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedResolution.RouteOnly.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedResolution.RouteOnly.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedResolution.RouteOnly.toString|toString(){}[0]
+    }
+}
 
 sealed interface com.ditchoom.transport.trace.osnet/CellularBearer { // com.ditchoom.transport.trace.osnet/CellularBearer|null[0]
     final class Other : com.ditchoom.transport.trace.osnet/CellularBearer { // com.ditchoom.transport.trace.osnet/CellularBearer.Other|null[0]
@@ -774,32 +1042,32 @@ sealed interface com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.trans
     }
 
     final class Net : com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.transport.trace/TraceEvent.Net|null[0]
-        constructor <init>(kotlin.time/Duration, com.ditchoom.network/NetworkState) // com.ditchoom.transport.trace/TraceEvent.Net.<init>|<init>(kotlin.time.Duration;com.ditchoom.network.NetworkState){}[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.transport.trace.net/TracedNetworkState) // com.ditchoom.transport.trace/TraceEvent.Net.<init>|<init>(kotlin.time.Duration;com.ditchoom.transport.trace.net.TracedNetworkState){}[0]
 
         final val at // com.ditchoom.transport.trace/TraceEvent.Net.at|{}at[0]
             final fun <get-at>(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.Net.at.<get-at>|<get-at>(){}[0]
         final val state // com.ditchoom.transport.trace/TraceEvent.Net.state|{}state[0]
-            final fun <get-state>(): com.ditchoom.network/NetworkState // com.ditchoom.transport.trace/TraceEvent.Net.state.<get-state>|<get-state>(){}[0]
+            final fun <get-state>(): com.ditchoom.transport.trace.net/TracedNetworkState // com.ditchoom.transport.trace/TraceEvent.Net.state.<get-state>|<get-state>(){}[0]
 
         final fun component1(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.Net.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.network/NetworkState // com.ditchoom.transport.trace/TraceEvent.Net.component2|component2(){}[0]
-        final fun copy(kotlin.time/Duration = ..., com.ditchoom.network/NetworkState = ...): com.ditchoom.transport.trace/TraceEvent.Net // com.ditchoom.transport.trace/TraceEvent.Net.copy|copy(kotlin.time.Duration;com.ditchoom.network.NetworkState){}[0]
+        final fun component2(): com.ditchoom.transport.trace.net/TracedNetworkState // com.ditchoom.transport.trace/TraceEvent.Net.component2|component2(){}[0]
+        final fun copy(kotlin.time/Duration = ..., com.ditchoom.transport.trace.net/TracedNetworkState = ...): com.ditchoom.transport.trace/TraceEvent.Net // com.ditchoom.transport.trace/TraceEvent.Net.copy|copy(kotlin.time.Duration;com.ditchoom.transport.trace.net.TracedNetworkState){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace/TraceEvent.Net.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace/TraceEvent.Net.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.Net.toString|toString(){}[0]
     }
 
     final class NetCapability : com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.transport.trace/TraceEvent.NetCapability|null[0]
-        constructor <init>(kotlin.time/Duration, com.ditchoom.network/MonitorCapability) // com.ditchoom.transport.trace/TraceEvent.NetCapability.<init>|<init>(kotlin.time.Duration;com.ditchoom.network.MonitorCapability){}[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.transport.trace.net/TracedCapability) // com.ditchoom.transport.trace/TraceEvent.NetCapability.<init>|<init>(kotlin.time.Duration;com.ditchoom.transport.trace.net.TracedCapability){}[0]
 
         final val at // com.ditchoom.transport.trace/TraceEvent.NetCapability.at|{}at[0]
             final fun <get-at>(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.NetCapability.at.<get-at>|<get-at>(){}[0]
         final val capability // com.ditchoom.transport.trace/TraceEvent.NetCapability.capability|{}capability[0]
-            final fun <get-capability>(): com.ditchoom.network/MonitorCapability // com.ditchoom.transport.trace/TraceEvent.NetCapability.capability.<get-capability>|<get-capability>(){}[0]
+            final fun <get-capability>(): com.ditchoom.transport.trace.net/TracedCapability // com.ditchoom.transport.trace/TraceEvent.NetCapability.capability.<get-capability>|<get-capability>(){}[0]
 
         final fun component1(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.NetCapability.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.network/MonitorCapability // com.ditchoom.transport.trace/TraceEvent.NetCapability.component2|component2(){}[0]
-        final fun copy(kotlin.time/Duration = ..., com.ditchoom.network/MonitorCapability = ...): com.ditchoom.transport.trace/TraceEvent.NetCapability // com.ditchoom.transport.trace/TraceEvent.NetCapability.copy|copy(kotlin.time.Duration;com.ditchoom.network.MonitorCapability){}[0]
+        final fun component2(): com.ditchoom.transport.trace.net/TracedCapability // com.ditchoom.transport.trace/TraceEvent.NetCapability.component2|component2(){}[0]
+        final fun copy(kotlin.time/Duration = ..., com.ditchoom.transport.trace.net/TracedCapability = ...): com.ditchoom.transport.trace/TraceEvent.NetCapability // com.ditchoom.transport.trace/TraceEvent.NetCapability.copy|copy(kotlin.time.Duration;com.ditchoom.transport.trace.net.TracedCapability){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace/TraceEvent.NetCapability.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace/TraceEvent.NetCapability.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.NetCapability.toString|toString(){}[0]
@@ -1710,6 +1978,47 @@ sealed interface com.ditchoom.transport/NameResolution { // com.ditchoom.transpo
     }
 }
 
+sealed interface com.ditchoom.transport/NetworkBinding { // com.ditchoom.transport/NetworkBinding|null[0]
+    final class Handle : com.ditchoom.transport/NetworkBinding { // com.ditchoom.transport/NetworkBinding.Handle|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.transport/NetworkBinding.Handle.<init>|<init>(kotlin.Long){}[0]
+
+        final val value // com.ditchoom.transport/NetworkBinding.Handle.value|{}value[0]
+            final fun <get-value>(): kotlin/Long // com.ditchoom.transport/NetworkBinding.Handle.value.<get-value>|<get-value>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NetworkBinding.Handle.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/NetworkBinding.Handle.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/NetworkBinding.Handle.toString|toString(){}[0]
+    }
+
+    final class Interface : com.ditchoom.transport/NetworkBinding { // com.ditchoom.transport/NetworkBinding.Interface|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.transport/NetworkBinding.Interface.<init>|<init>(kotlin.Int){}[0]
+
+        final val index // com.ditchoom.transport/NetworkBinding.Interface.index|{}index[0]
+            final fun <get-index>(): kotlin/Int // com.ditchoom.transport/NetworkBinding.Interface.index.<get-index>|<get-index>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NetworkBinding.Interface.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/NetworkBinding.Interface.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/NetworkBinding.Interface.toString|toString(){}[0]
+    }
+
+    final class Kind : com.ditchoom.transport/NetworkBinding { // com.ditchoom.transport/NetworkBinding.Kind|null[0]
+        constructor <init>(com.ditchoom.transport/InterfaceKind) // com.ditchoom.transport/NetworkBinding.Kind.<init>|<init>(com.ditchoom.transport.InterfaceKind){}[0]
+
+        final val kind // com.ditchoom.transport/NetworkBinding.Kind.kind|{}kind[0]
+            final fun <get-kind>(): com.ditchoom.transport/InterfaceKind // com.ditchoom.transport/NetworkBinding.Kind.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NetworkBinding.Kind.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/NetworkBinding.Kind.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/NetworkBinding.Kind.toString|toString(){}[0]
+    }
+
+    final object DefaultRoute : com.ditchoom.transport/NetworkBinding { // com.ditchoom.transport/NetworkBinding.DefaultRoute|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NetworkBinding.DefaultRoute.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/NetworkBinding.DefaultRoute.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/NetworkBinding.DefaultRoute.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.transport/PeerCertificateRejection { // com.ditchoom.transport/PeerCertificateRejection|null[0]
     abstract val description // com.ditchoom.transport/PeerCertificateRejection.description|{}description[0]
         abstract fun <get-description>(): kotlin/String // com.ditchoom.transport/PeerCertificateRejection.description.<get-description>|<get-description>(){}[0]
@@ -2574,18 +2883,20 @@ final class com.ditchoom.transport.io/OrderedWrites : com.ditchoom.transport.io/
     final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration) // com.ditchoom.transport.io/OrderedWrites.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
 
-final class com.ditchoom.transport.network/NetworkChanged : com.ditchoom.transport.network/NetworkObserved { // com.ditchoom.transport.network/NetworkChanged|null[0]
-    final val at // com.ditchoom.transport.network/NetworkChanged.at|{}at[0]
-        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport.network/NetworkChanged.at.<get-at>|<get-at>(){}[0]
-    final val level // com.ditchoom.transport.network/NetworkChanged.level|{}level[0]
-        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport.network/NetworkChanged.level.<get-level>|<get-level>(){}[0]
-    final val state // com.ditchoom.transport.network/NetworkChanged.state|{}state[0]
-        final fun <get-state>(): com.ditchoom.network/NetworkState // com.ditchoom.transport.network/NetworkChanged.state.<get-state>|<get-state>(){}[0]
+final class com.ditchoom.transport.trace.net/TracedCapability { // com.ditchoom.transport.trace.net/TracedCapability|null[0]
+    constructor <init>(com.ditchoom.transport.trace.net/TracedMechanism, com.ditchoom.transport.trace.net/TracedResolution) // com.ditchoom.transport.trace.net/TracedCapability.<init>|<init>(com.ditchoom.transport.trace.net.TracedMechanism;com.ditchoom.transport.trace.net.TracedResolution){}[0]
 
-    final fun component1(): com.ditchoom.network/NetworkState // com.ditchoom.transport.network/NetworkChanged.component1|component1(){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.network/NetworkChanged.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.transport.network/NetworkChanged.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.transport.network/NetworkChanged.toString|toString(){}[0]
+    final val mechanism // com.ditchoom.transport.trace.net/TracedCapability.mechanism|{}mechanism[0]
+        final fun <get-mechanism>(): com.ditchoom.transport.trace.net/TracedMechanism // com.ditchoom.transport.trace.net/TracedCapability.mechanism.<get-mechanism>|<get-mechanism>(){}[0]
+    final val resolution // com.ditchoom.transport.trace.net/TracedCapability.resolution|{}resolution[0]
+        final fun <get-resolution>(): com.ditchoom.transport.trace.net/TracedResolution // com.ditchoom.transport.trace.net/TracedCapability.resolution.<get-resolution>|<get-resolution>(){}[0]
+
+    final fun component1(): com.ditchoom.transport.trace.net/TracedMechanism // com.ditchoom.transport.trace.net/TracedCapability.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.transport.trace.net/TracedResolution // com.ditchoom.transport.trace.net/TracedCapability.component2|component2(){}[0]
+    final fun copy(com.ditchoom.transport.trace.net/TracedMechanism = ..., com.ditchoom.transport.trace.net/TracedResolution = ...): com.ditchoom.transport.trace.net/TracedCapability // com.ditchoom.transport.trace.net/TracedCapability.copy|copy(com.ditchoom.transport.trace.net.TracedMechanism;com.ditchoom.transport.trace.net.TracedResolution){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedCapability.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.net/TracedCapability.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport.trace.net/TracedCapability.toString|toString(){}[0]
 }
 
 final class com.ditchoom.transport.trace.osnet/OsLink { // com.ditchoom.transport.trace.osnet/OsLink|null[0]
@@ -2609,7 +2920,7 @@ final class com.ditchoom.transport.trace.osnet/OsLink { // com.ditchoom.transpor
 }
 
 final class com.ditchoom.transport.trace.osnet/OsNetworkFacts { // com.ditchoom.transport.trace.osnet/OsNetworkFacts|null[0]
-    constructor <init>(com.ditchoom.network/NetworkState, com.ditchoom.transport.trace.osnet/CellularStatus, kotlin.collections/List<com.ditchoom.transport.trace.osnet/OsLink>) // com.ditchoom.transport.trace.osnet/OsNetworkFacts.<init>|<init>(com.ditchoom.network.NetworkState;com.ditchoom.transport.trace.osnet.CellularStatus;kotlin.collections.List<com.ditchoom.transport.trace.osnet.OsLink>){}[0]
+    constructor <init>(com.ditchoom.transport.trace.net/TracedNetworkState, com.ditchoom.transport.trace.osnet/CellularStatus, kotlin.collections/List<com.ditchoom.transport.trace.osnet/OsLink>) // com.ditchoom.transport.trace.osnet/OsNetworkFacts.<init>|<init>(com.ditchoom.transport.trace.net.TracedNetworkState;com.ditchoom.transport.trace.osnet.CellularStatus;kotlin.collections.List<com.ditchoom.transport.trace.osnet.OsLink>){}[0]
 
     final val cellular // com.ditchoom.transport.trace.osnet/OsNetworkFacts.cellular|{}cellular[0]
         final fun <get-cellular>(): com.ditchoom.transport.trace.osnet/CellularStatus // com.ditchoom.transport.trace.osnet/OsNetworkFacts.cellular.<get-cellular>|<get-cellular>(){}[0]
@@ -2618,16 +2929,16 @@ final class com.ditchoom.transport.trace.osnet/OsNetworkFacts { // com.ditchoom.
     final val links // com.ditchoom.transport.trace.osnet/OsNetworkFacts.links|{}links[0]
         final fun <get-links>(): kotlin.collections/List<com.ditchoom.transport.trace.osnet/OsLink> // com.ditchoom.transport.trace.osnet/OsNetworkFacts.links.<get-links>|<get-links>(){}[0]
     final val state // com.ditchoom.transport.trace.osnet/OsNetworkFacts.state|{}state[0]
-        final fun <get-state>(): com.ditchoom.network/NetworkState // com.ditchoom.transport.trace.osnet/OsNetworkFacts.state.<get-state>|<get-state>(){}[0]
+        final fun <get-state>(): com.ditchoom.transport.trace.net/TracedNetworkState // com.ditchoom.transport.trace.osnet/OsNetworkFacts.state.<get-state>|<get-state>(){}[0]
     final val v4 // com.ditchoom.transport.trace.osnet/OsNetworkFacts.v4|{}v4[0]
         final fun <get-v4>(): com.ditchoom.transport.trace.osnet/AddressScope // com.ditchoom.transport.trace.osnet/OsNetworkFacts.v4.<get-v4>|<get-v4>(){}[0]
     final val v6 // com.ditchoom.transport.trace.osnet/OsNetworkFacts.v6|{}v6[0]
         final fun <get-v6>(): com.ditchoom.transport.trace.osnet/AddressScope // com.ditchoom.transport.trace.osnet/OsNetworkFacts.v6.<get-v6>|<get-v6>(){}[0]
 
-    final fun component1(): com.ditchoom.network/NetworkState // com.ditchoom.transport.trace.osnet/OsNetworkFacts.component1|component1(){}[0]
+    final fun component1(): com.ditchoom.transport.trace.net/TracedNetworkState // com.ditchoom.transport.trace.osnet/OsNetworkFacts.component1|component1(){}[0]
     final fun component2(): com.ditchoom.transport.trace.osnet/CellularStatus // com.ditchoom.transport.trace.osnet/OsNetworkFacts.component2|component2(){}[0]
     final fun component3(): kotlin.collections/List<com.ditchoom.transport.trace.osnet/OsLink> // com.ditchoom.transport.trace.osnet/OsNetworkFacts.component3|component3(){}[0]
-    final fun copy(com.ditchoom.network/NetworkState = ..., com.ditchoom.transport.trace.osnet/CellularStatus = ..., kotlin.collections/List<com.ditchoom.transport.trace.osnet/OsLink> = ...): com.ditchoom.transport.trace.osnet/OsNetworkFacts // com.ditchoom.transport.trace.osnet/OsNetworkFacts.copy|copy(com.ditchoom.network.NetworkState;com.ditchoom.transport.trace.osnet.CellularStatus;kotlin.collections.List<com.ditchoom.transport.trace.osnet.OsLink>){}[0]
+    final fun copy(com.ditchoom.transport.trace.net/TracedNetworkState = ..., com.ditchoom.transport.trace.osnet/CellularStatus = ..., kotlin.collections/List<com.ditchoom.transport.trace.osnet/OsLink> = ...): com.ditchoom.transport.trace.osnet/OsNetworkFacts // com.ditchoom.transport.trace.osnet/OsNetworkFacts.copy|copy(com.ditchoom.transport.trace.net.TracedNetworkState;com.ditchoom.transport.trace.osnet.CellularStatus;kotlin.collections.List<com.ditchoom.transport.trace.osnet.OsLink>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.osnet/OsNetworkFacts.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace.osnet/OsNetworkFacts.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport.trace.osnet/OsNetworkFacts.toString|toString(){}[0]
@@ -3575,6 +3886,9 @@ final object com.ditchoom.transport/SocketEvents { // com.ditchoom.transport/Soc
 final const val com.ditchoom.transport/LOW_DESCRIPTOR_LIMIT // com.ditchoom.transport/LOW_DESCRIPTOR_LIMIT|{}LOW_DESCRIPTOR_LIMIT[0]
     final fun <get-LOW_DESCRIPTOR_LIMIT>(): kotlin/Long // com.ditchoom.transport/LOW_DESCRIPTOR_LIMIT.<get-LOW_DESCRIPTOR_LIMIT>|<get-LOW_DESCRIPTOR_LIMIT>(){}[0]
 
+final val com.ditchoom.transport/bindingPlatform // com.ditchoom.transport/bindingPlatform|{}bindingPlatform[0]
+    final fun <get-bindingPlatform>(): com.ditchoom.transport/BindingPlatform // com.ditchoom.transport/bindingPlatform.<get-bindingPlatform>|<get-bindingPlatform>(){}[0]
+
 final fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readFlow(kotlin.time/Duration = ...): kotlinx.coroutines.flow/Flow<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.transport/readFlow|readFlow@com.ditchoom.io.ByteSource(kotlin.time.Duration){}[0]
 final fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readFlowLines(com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.transport/readFlowLines|readFlowLines@com.ditchoom.io.ByteSource(com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
 final fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readFlowString(com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.transport/readFlowString|readFlowString@com.ditchoom.io.ByteSource(com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
@@ -3584,10 +3898,8 @@ final fun (com.ditchoom.outcome/Failure).com.ditchoom.transport/asWriteException
 final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.ditchoom.transport/freeIfData() // com.ditchoom.transport/freeIfData|freeIfData@com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>(){}[0]
 final fun (com.ditchoom.transport/TlsConfig).com.ditchoom.transport/agreedOn(kotlin/String, kotlin/Function1<com.ditchoom.transport/ApplicationProtocol, kotlin/String> = ...): com.ditchoom.transport/ProtocolNegotiation.Agreed // com.ditchoom.transport/agreedOn|agreedOn@com.ditchoom.transport.TlsConfig(kotlin.String;kotlin.Function1<com.ditchoom.transport.ApplicationProtocol,kotlin.String>){}[0]
 final fun (com.ditchoom.transport/TlsConfig).com.ditchoom.transport/noneAgreed(): com.ditchoom.transport/ProtocolNegotiation // com.ditchoom.transport/noneAgreed|noneAgreed@com.ditchoom.transport.TlsConfig(){}[0]
-final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport.network/withNetworkMonitor(kotlin.coroutines/SuspendFunction0<com.ditchoom.network/NetworkMonitor> = ...): com.ditchoom.transport/TransportConfig // com.ditchoom.transport.network/withNetworkMonitor|withNetworkMonitor@com.ditchoom.transport.TransportConfig(kotlin.coroutines.SuspendFunction0<com.ditchoom.network.NetworkMonitor>){}[0]
 final fun (kotlin.coroutines/CoroutineContext).com.ditchoom.transport/attemptLog(): com.ditchoom.transport/AttemptLog // com.ditchoom.transport/attemptLog|attemptLog@kotlin.coroutines.CoroutineContext(){}[0]
 final fun com.ditchoom.transport.io/notTaken(kotlin.time/Duration): com.ditchoom.transport/SocketTimeoutException // com.ditchoom.transport.io/notTaken|notTaken(kotlin.time.Duration){}[0]
-final fun com.ditchoom.transport.trace.osnet/osLinksFrom(kotlin.collections/List<com.ditchoom.network/NetworkInterfaceInfo>): kotlin.collections/List<com.ditchoom.transport.trace.osnet/OsLink> // com.ditchoom.transport.trace.osnet/osLinksFrom|osLinksFrom(kotlin.collections.List<com.ditchoom.network.NetworkInterfaceInfo>){}[0]
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/ChunkedReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount){}[0]
 final fun com.ditchoom.transport/ScopedSends(com.ditchoom.transport.io/WriteRoute, com.ditchoom.transport/ChunkedReads): com.ditchoom.transport/ChunkedSends // com.ditchoom.transport/ScopedSends|ScopedSends(com.ditchoom.transport.io.WriteRoute;com.ditchoom.transport.ChunkedReads){}[0]
 final fun com.ditchoom.transport/dialEnd(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.transport/dialEnd|dialEnd(kotlin.Throwable){}[0]

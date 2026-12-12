@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.Confined
 
 /** What the network monitor said, as a connection is told it. */
 internal enum class NetworkChange {

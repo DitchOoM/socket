@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.quic.quiche.core.observe.Confined
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.core.sched.HostKernel
 import com.ditchoom.quic.quiche.core.sched.kernelOfThisRuntime
 

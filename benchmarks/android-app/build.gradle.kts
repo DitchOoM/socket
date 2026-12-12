@@ -139,6 +139,7 @@ val libraryModules =
     listOf(
         ":",
         ":network-monitor",
+        ":transport-network",
         ":quic-quiche",
         ":tcp",
         ":udp",

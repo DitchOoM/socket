@@ -1,0 +1,4 @@
+# step	kind	module	old	what	new	target
+es.1	file	quic-quiche	com.ditchoom.quic.quiche.core.observe	Counter.kt	com.ditchoom.io.loop
+es.1	file	quic-quiche	com.ditchoom.quic.quiche.core.observe	Ownership.kt	com.ditchoom.io.loop
+es.1	package	quic-quiche	com.ditchoom.quic.quiche.core.pool	*	com.ditchoom.io.loop.pool

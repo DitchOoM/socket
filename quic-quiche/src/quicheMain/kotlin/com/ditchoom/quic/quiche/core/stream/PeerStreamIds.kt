@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.stream
 
+import com.ditchoom.io.loop.Confined
+import com.ditchoom.io.loop.pool.LongSet
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
-import com.ditchoom.quic.quiche.core.observe.Confined
-import com.ditchoom.quic.quiche.core.pool.LongSet
 
 /** Whether a stream quiche reports is one the peer opened that this side sees for the first time. */
 internal enum class Sight { First, Known }

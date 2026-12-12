@@ -4,6 +4,8 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.readString
+import com.ditchoom.io.loop.Published
+import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathFailure
@@ -26,8 +28,6 @@ import com.ditchoom.quic.quiche.core.conn.Owed
 import com.ditchoom.quic.quiche.core.conn.free
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.Published
-import com.ditchoom.quic.quiche.core.observe.SingleOwner
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.trace.record

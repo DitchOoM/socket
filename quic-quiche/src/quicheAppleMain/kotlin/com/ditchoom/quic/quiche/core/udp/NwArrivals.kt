@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.quiche.core.observe.Queue
+import com.ditchoom.io.loop.Queue
 import platform.Foundation.NSData
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt

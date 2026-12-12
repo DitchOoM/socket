@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
@@ -12,7 +13,6 @@ import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.SocketRefusal
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.udp.NativeNetwork
 import com.ditchoom.quic.quiche.core.udp.NativePin
 import com.ditchoom.quic.quiche.core.udp.SocketPin

@@ -2,11 +2,11 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.core.conn.FlightArena
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.loop.DatagramClass
-import com.ditchoom.quic.quiche.core.pool.MemoryHold
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.nativeBytes

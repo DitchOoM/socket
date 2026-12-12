@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.io.loop.Confined
+
 /**
  * A connection's flight recorder: the last [capacity] records of what crossed its edges, in preallocated words, so
  * recording allocates nothing. A record is four longs:

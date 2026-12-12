@@ -3,7 +3,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.quic.quiche.core.observe.Queue
+import com.ditchoom.io.loop.Queue
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.quic.quiche.core.observe.CallerSide
+import com.ditchoom.io.loop.CallerSide
 
 /** Where a value's chain starts: in the rest of the queue's open chunk, or in a fresh chunk. */
 internal enum class ChainStart { InOpen, Fresh }

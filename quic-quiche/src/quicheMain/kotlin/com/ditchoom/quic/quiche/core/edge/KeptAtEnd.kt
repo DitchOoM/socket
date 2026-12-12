@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicUnreadAtClose
-import com.ditchoom.quic.quiche.core.observe.Queue
 import kotlinx.coroutines.flow.update
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

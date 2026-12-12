@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.time.LoopClock
 
 internal enum class Budget { Left, Spent }

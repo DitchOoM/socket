@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.life.SpareId
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 
 /**

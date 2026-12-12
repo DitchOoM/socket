@@ -1,14 +1,14 @@
 package com.ditchoom.transport.trace
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.network.BlockReason
-import com.ditchoom.network.InternetAccess
-import com.ditchoom.network.MonitorCapability
-import com.ditchoom.network.MonitorMechanism
-import com.ditchoom.network.NetworkId
-import com.ditchoom.network.NetworkKind
-import com.ditchoom.network.NetworkState
-import com.ditchoom.network.ReachResolution
+import com.ditchoom.transport.trace.net.TracedBlockReason
+import com.ditchoom.transport.trace.net.TracedCapability
+import com.ditchoom.transport.trace.net.TracedInternetAccess
+import com.ditchoom.transport.trace.net.TracedMechanism
+import com.ditchoom.transport.trace.net.TracedNetworkId
+import com.ditchoom.transport.trace.net.TracedNetworkKind
+import com.ditchoom.transport.trace.net.TracedNetworkState
+import com.ditchoom.transport.trace.net.TracedResolution
 import com.ditchoom.transport.trace.osnet.decodeOsNetworkFacts
 import kotlin.time.Duration.Companion.nanoseconds
 import com.ditchoom.transport.Liveness as TransportLiveness
@@ -325,7 +325,7 @@ internal fun decodeTraceLine(line: String): TraceEvent {
         "OS_NET" -> TraceEvent.OsNet(at, decodeOsNetworkFacts(fields))
         "NET_CAP" -> {
             val (mechanism, resolution) = fields.split(' ', limit = 2)
-            TraceEvent.NetCapability(at, MonitorCapability(decodeMechanism(mechanism), decodeResolution(resolution)))
+            TraceEvent.NetCapability(at, TracedCapability(decodeMechanism(mechanism), decodeResolution(resolution)))
         }
         "LIVENESS" -> TraceEvent.Liveness(at, TransportLiveness.Result.valueOf(fields))
         // `v1` still: QLOG_REFUSED is a new line kind in the existing version, exactly as NET_GAP was
@@ -402,148 +402,148 @@ internal fun decodeTracePath(s: String): TracePath? {
     return TracePath(p[0].toInt(), p[1].toInt(), p[2].toULong(16).toLong(), p[3].toULong(16).toLong())
 }
 
-// --- NetworkState: Unknown | Offline | LinkLocal <id> | Routable <id> <internet> ---
+// --- TracedNetworkState: Unknown | Offline | LinkLocal <id> | Routable <id> <internet> ---
 // <internet> := Confirmed | Pending | Limited | Unobserved | Blocked:CaptivePortal | Blocked:Suspended
 // The rung name comes first so a trace is greppable by rung, and only the rungs that carry a link
 // spend fields on identity — an Offline line is three tokens, exactly as it was.
 
-internal fun encodeNetworkState(state: NetworkState): String =
+internal fun encodeNetworkState(state: TracedNetworkState): String =
     when (state) {
-        NetworkState.Unknown -> "Unknown"
-        NetworkState.Offline -> "Offline"
-        is NetworkState.LinkLocal -> "LinkLocal ${encodeNetworkId(state.id)}"
-        is NetworkState.Routable -> "Routable ${encodeNetworkId(state.id)} ${encodeInternetAccess(state.internet)}"
+        TracedNetworkState.Unknown -> "Unknown"
+        TracedNetworkState.Offline -> "Offline"
+        is TracedNetworkState.LinkLocal -> "LinkLocal ${encodeNetworkId(state.id)}"
+        is TracedNetworkState.Routable -> "Routable ${encodeNetworkId(state.id)} ${encodeInternetAccess(state.internet)}"
     }
 
-internal fun decodeNetworkState(s: String): NetworkState {
+internal fun decodeNetworkState(s: String): TracedNetworkState {
     val f = s.split(' ')
     return when (f[0]) {
-        "Unknown" -> NetworkState.Unknown
-        "Offline" -> NetworkState.Offline
+        "Unknown" -> TracedNetworkState.Unknown
+        "Offline" -> TracedNetworkState.Offline
         "LinkLocal" -> {
             require(f.size == 2) { "LinkLocal expects 1 field (id), got ${f.size - 1}: '$s'" }
-            NetworkState.LinkLocal(decodeNetworkId(f[1]))
+            TracedNetworkState.LinkLocal(decodeNetworkId(f[1]))
         }
         "Routable" -> {
             require(f.size == 3) { "Routable expects 2 fields (id, internet), got ${f.size - 1}: '$s'" }
-            NetworkState.Routable(decodeNetworkId(f[1]), decodeInternetAccess(f[2]))
+            TracedNetworkState.Routable(decodeNetworkId(f[1]), decodeInternetAccess(f[2]))
         }
-        else -> throw IllegalArgumentException("malformed NetworkState '$s'")
+        else -> throw IllegalArgumentException("malformed TracedNetworkState '$s'")
     }
 }
 
-internal fun encodeInternetAccess(access: InternetAccess): String =
+internal fun encodeInternetAccess(access: TracedInternetAccess): String =
     when (access) {
-        InternetAccess.Unobserved -> "Unobserved"
-        InternetAccess.Observed.Confirmed -> "Confirmed"
-        InternetAccess.Observed.Pending -> "Pending"
-        InternetAccess.Observed.Limited -> "Limited"
-        is InternetAccess.Observed.Blocked ->
+        TracedInternetAccess.Unobserved -> "Unobserved"
+        TracedInternetAccess.Observed.Confirmed -> "Confirmed"
+        TracedInternetAccess.Observed.Pending -> "Pending"
+        TracedInternetAccess.Observed.Limited -> "Limited"
+        is TracedInternetAccess.Observed.Blocked ->
             when (access.reason) {
-                BlockReason.CaptivePortal -> "Blocked:CaptivePortal"
-                BlockReason.Suspended -> "Blocked:Suspended"
+                TracedBlockReason.CaptivePortal -> "Blocked:CaptivePortal"
+                TracedBlockReason.Suspended -> "Blocked:Suspended"
             }
     }
 
-internal fun decodeInternetAccess(s: String): InternetAccess =
+internal fun decodeInternetAccess(s: String): TracedInternetAccess =
     when (s) {
-        "Unobserved" -> InternetAccess.Unobserved
-        "Confirmed" -> InternetAccess.Observed.Confirmed
-        "Pending" -> InternetAccess.Observed.Pending
-        "Limited" -> InternetAccess.Observed.Limited
-        "Blocked:CaptivePortal" -> InternetAccess.Observed.Blocked(BlockReason.CaptivePortal)
-        "Blocked:Suspended" -> InternetAccess.Observed.Blocked(BlockReason.Suspended)
-        else -> throw IllegalArgumentException("malformed InternetAccess '$s'")
+        "Unobserved" -> TracedInternetAccess.Unobserved
+        "Confirmed" -> TracedInternetAccess.Observed.Confirmed
+        "Pending" -> TracedInternetAccess.Observed.Pending
+        "Limited" -> TracedInternetAccess.Observed.Limited
+        "Blocked:CaptivePortal" -> TracedInternetAccess.Observed.Blocked(TracedBlockReason.CaptivePortal)
+        "Blocked:Suspended" -> TracedInternetAccess.Observed.Blocked(TracedBlockReason.Suspended)
+        else -> throw IllegalArgumentException("malformed TracedInternetAccess '$s'")
     }
 
-// --- MonitorCapability: <mechanism> <resolution> ---
+// --- TracedCapability: <mechanism> <resolution> ---
 // <mechanism>  := PlatformSignalled | Static | Unknown | Polled(<nanos>)
 // <resolution> := RouteAndInternet | RouteOnly | LinkOnly | Asserted
 
-internal fun encodeMechanism(mechanism: MonitorMechanism): String =
+internal fun encodeMechanism(mechanism: TracedMechanism): String =
     when (mechanism) {
-        MonitorMechanism.PlatformSignalled -> "PlatformSignalled"
-        MonitorMechanism.Static -> "Static"
-        MonitorMechanism.Unknown -> "Unknown"
-        is MonitorMechanism.Polled -> "Polled(${mechanism.interval.inWholeNanoseconds})"
+        TracedMechanism.PlatformSignalled -> "PlatformSignalled"
+        TracedMechanism.Static -> "Static"
+        TracedMechanism.Unknown -> "Unknown"
+        is TracedMechanism.Polled -> "Polled(${mechanism.interval.inWholeNanoseconds})"
     }
 
-private fun decodeMechanism(s: String): MonitorMechanism =
+private fun decodeMechanism(s: String): TracedMechanism =
     when {
-        s == "PlatformSignalled" -> MonitorMechanism.PlatformSignalled
-        s == "Static" -> MonitorMechanism.Static
-        s == "Unknown" -> MonitorMechanism.Unknown
+        s == "PlatformSignalled" -> TracedMechanism.PlatformSignalled
+        s == "Static" -> TracedMechanism.Static
+        s == "Unknown" -> TracedMechanism.Unknown
         s.startsWith("Polled(") && s.endsWith(")") ->
-            MonitorMechanism.Polled(s.substring(7, s.length - 1).toLong().nanoseconds)
-        else -> throw IllegalArgumentException("malformed MonitorMechanism '$s'")
+            TracedMechanism.Polled(s.substring(7, s.length - 1).toLong().nanoseconds)
+        else -> throw IllegalArgumentException("malformed TracedMechanism '$s'")
     }
 
-internal fun encodeResolution(resolution: ReachResolution): String =
+internal fun encodeResolution(resolution: TracedResolution): String =
     when (resolution) {
-        ReachResolution.RouteAndInternet -> "RouteAndInternet"
-        ReachResolution.RouteOnly -> "RouteOnly"
-        ReachResolution.LinkOnly -> "LinkOnly"
-        ReachResolution.Asserted -> "Asserted"
+        TracedResolution.RouteAndInternet -> "RouteAndInternet"
+        TracedResolution.RouteOnly -> "RouteOnly"
+        TracedResolution.LinkOnly -> "LinkOnly"
+        TracedResolution.Asserted -> "Asserted"
     }
 
-private fun decodeResolution(s: String): ReachResolution =
+private fun decodeResolution(s: String): TracedResolution =
     when (s) {
-        "RouteAndInternet" -> ReachResolution.RouteAndInternet
-        "RouteOnly" -> ReachResolution.RouteOnly
-        "LinkOnly" -> ReachResolution.LinkOnly
-        "Asserted" -> ReachResolution.Asserted
-        else -> throw IllegalArgumentException("malformed ReachResolution '$s'")
+        "RouteAndInternet" -> TracedResolution.RouteAndInternet
+        "RouteOnly" -> TracedResolution.RouteOnly
+        "LinkOnly" -> TracedResolution.LinkOnly
+        "Asserted" -> TracedResolution.Asserted
+        else -> throw IllegalArgumentException("malformed TracedResolution '$s'")
     }
 
-// --- NetworkId: Unidentified | KindOnly:<kind> | Link:<kind>:<handle> ---
+// --- TracedNetworkId: Unidentified | KindOnly:<kind> | Link:<kind>:<handle> ---
 // <kind> := Wifi | Cellular | Ethernet | Vpn(<kind>,<kind>,...) | Other(<escaped>)
 // <kind> never contains ':' or ' ' (Other's raw label is %-escaped), so Link splits on the LAST ':'.
 
-internal fun encodeNetworkId(id: NetworkId): String =
+internal fun encodeNetworkId(id: TracedNetworkId): String =
     when (id) {
-        is NetworkId.Unidentified -> "Unidentified"
-        is NetworkId.KindOnly -> "KindOnly:${encodeKind(id.kind)}"
-        is NetworkId.Link -> "Link:${encodeKind(id.kind)}:${id.handle}"
+        is TracedNetworkId.Unidentified -> "Unidentified"
+        is TracedNetworkId.KindOnly -> "KindOnly:${encodeKind(id.kind)}"
+        is TracedNetworkId.Link -> "Link:${encodeKind(id.kind)}:${id.handle}"
     }
 
-internal fun decodeNetworkId(s: String): NetworkId =
+internal fun decodeNetworkId(s: String): TracedNetworkId =
     when {
-        s == "Unidentified" -> NetworkId.Unidentified
-        s.startsWith("KindOnly:") -> NetworkId.KindOnly(decodeKind(s.removePrefix("KindOnly:")))
+        s == "Unidentified" -> TracedNetworkId.Unidentified
+        s.startsWith("KindOnly:") -> TracedNetworkId.KindOnly(decodeKind(s.removePrefix("KindOnly:")))
         s.startsWith("Link:") -> {
             val body = s.removePrefix("Link:")
             val sep = body.lastIndexOf(':')
-            require(sep > 0) { "malformed NetworkId '$s'" }
-            NetworkId.Link(decodeKind(body.substring(0, sep)), body.substring(sep + 1).toLong())
+            require(sep > 0) { "malformed TracedNetworkId '$s'" }
+            TracedNetworkId.Link(decodeKind(body.substring(0, sep)), body.substring(sep + 1).toLong())
         }
-        else -> throw IllegalArgumentException("malformed NetworkId '$s'")
+        else -> throw IllegalArgumentException("malformed TracedNetworkId '$s'")
     }
 
-private fun encodeKind(kind: NetworkKind): String =
+private fun encodeKind(kind: TracedNetworkKind): String =
     when (kind) {
-        NetworkKind.Wifi -> "Wifi"
-        NetworkKind.Cellular -> "Cellular"
-        NetworkKind.Ethernet -> "Ethernet"
-        is NetworkKind.Vpn -> "Vpn(${kind.transports.joinToString(",") { encodeKind(it) }})"
-        is NetworkKind.Other -> "Other(${escapeLabel(kind.raw)})"
+        TracedNetworkKind.Wifi -> "Wifi"
+        TracedNetworkKind.Cellular -> "Cellular"
+        TracedNetworkKind.Ethernet -> "Ethernet"
+        is TracedNetworkKind.Vpn -> "Vpn(${kind.transports.joinToString(",") { encodeKind(it) }})"
+        is TracedNetworkKind.Other -> "Other(${escapeLabel(kind.raw)})"
     }
 
-private fun decodeKind(s: String): NetworkKind =
+private fun decodeKind(s: String): TracedNetworkKind =
     when {
-        s == "Wifi" -> NetworkKind.Wifi
-        s == "Cellular" -> NetworkKind.Cellular
-        s == "Ethernet" -> NetworkKind.Ethernet
+        s == "Wifi" -> TracedNetworkKind.Wifi
+        s == "Cellular" -> TracedNetworkKind.Cellular
+        s == "Ethernet" -> TracedNetworkKind.Ethernet
         s.startsWith("Vpn(") && s.endsWith(")") -> {
             val inner = s.substring(4, s.length - 1)
             if (inner.isEmpty()) {
-                NetworkKind.Vpn(emptySet())
+                TracedNetworkKind.Vpn(emptySet())
             } else {
-                NetworkKind.Vpn(splitTopLevel(inner).map { decodeKind(it) }.toSet())
+                TracedNetworkKind.Vpn(splitTopLevel(inner).map { decodeKind(it) }.toSet())
             }
         }
         s.startsWith("Other(") && s.endsWith(")") ->
-            NetworkKind.Other(unescapeLabel(s.substring(6, s.length - 1)))
-        else -> throw IllegalArgumentException("malformed NetworkKind '$s'")
+            TracedNetworkKind.Other(unescapeLabel(s.substring(6, s.length - 1)))
+        else -> throw IllegalArgumentException("malformed TracedNetworkKind '$s'")
     }
 
 /** Split on commas that are not nested inside `Vpn(...)` parentheses. */
@@ -566,7 +566,7 @@ private fun splitTopLevel(s: String): List<String> {
     return out
 }
 
-// Minimal %-escape for every free-form platform label in the grammar — NetworkKind.Other's, the
+// Minimal %-escape for every free-form platform label in the grammar — TracedNetworkKind.Other's, the
 // cellular bearer's, and an OS_NET link name — so a raw label can never contain a delimiter of any
 // of them: ' ', ':', '(', ')', ',', '|', ';', '='.
 // Char-level (no ByteArray): non-delimiter characters, including non-ASCII, pass through unchanged.

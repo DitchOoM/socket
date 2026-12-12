@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
-import com.ditchoom.quic.quiche.core.observe.Published
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

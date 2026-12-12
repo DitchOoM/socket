@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.CallerSide
 import com.ditchoom.quic.quiche.core.conn.ConnWork
-import com.ditchoom.quic.quiche.core.observe.CallerSide
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job

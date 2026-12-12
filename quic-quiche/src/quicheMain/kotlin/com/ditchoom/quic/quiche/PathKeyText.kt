@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
+import com.ditchoom.udp.EncodedSockAddr
 import com.ditchoom.udp.SockAddrLayout
 import com.ditchoom.udp.SockAddrWire
 import com.ditchoom.udp.SocketAddressCodec

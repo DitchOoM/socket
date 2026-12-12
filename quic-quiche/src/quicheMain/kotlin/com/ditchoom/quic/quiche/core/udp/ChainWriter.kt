@@ -4,7 +4,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.quic.quiche.core.observe.CallerSide
+import com.ditchoom.io.loop.CallerSide
 
 /**
  * The [WriteBuffer] a caller's encoder writes one stream value through, over [links]. A range of another buffer is

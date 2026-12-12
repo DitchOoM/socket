@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.quiche.toSocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi

@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.sched
 
-import com.ditchoom.quic.quiche.core.observe.Link
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
-import com.ditchoom.quic.quiche.core.pool.FixedPool
-import com.ditchoom.quic.quiche.core.pool.Pooled
+import com.ditchoom.io.loop.Link
+import com.ditchoom.io.loop.LoopOnly
+import com.ditchoom.io.loop.pool.FixedPool
+import com.ditchoom.io.loop.pool.Pooled
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 

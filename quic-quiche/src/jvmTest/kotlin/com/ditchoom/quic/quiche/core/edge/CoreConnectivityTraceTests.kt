@@ -16,6 +16,7 @@ import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.network.toNetworkState
 import com.ditchoom.transport.trace.TraceEvent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,9 +73,12 @@ class CoreConnectivityTraceTests {
                     assertTrue(snapshot.any { it.contains("DGRAM_OUT") }, "the connection records the datagrams it sent: $snapshot")
                     assertTrue(snapshot.any { it.contains("DGRAM_IN") }, "the connection records the datagrams it received")
                     val events = TraceEvent.parseAll(snapshot)
-                    assertTrue(events.filterIsInstance<TraceEvent.Net>().any { it.state.networkId == migratedTo }, "identity: $snapshot")
                     assertTrue(
-                        events.filterIsInstance<TraceEvent.Net>().any { it.state == NetworkState.Offline },
+                        events.filterIsInstance<TraceEvent.Net>().any { it.state.toNetworkState().networkId == migratedTo },
+                        "identity: $snapshot",
+                    )
+                    assertTrue(
+                        events.filterIsInstance<TraceEvent.Net>().any { it.state.toNetworkState() == NetworkState.Offline },
                         "reachability: $snapshot",
                     )
                     assertTrue(events.filterIsInstance<TraceEvent.NetCapability>().isNotEmpty(), "declared capability, once: $snapshot")
@@ -93,7 +97,7 @@ class CoreConnectivityTraceTests {
                     .parseAll(
                         synchronized(lines) { lines.toList() },
                     ).filterIsInstance<TraceEvent.Net>()
-                    .none { predicate(it.state) }
+                    .none { predicate(it.state.toNetworkState()) }
             ) {
                 delay(POLL_MILLIS)
             }

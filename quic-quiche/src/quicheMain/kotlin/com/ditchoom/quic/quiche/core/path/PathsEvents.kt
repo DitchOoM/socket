@@ -3,10 +3,10 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuichePathEventType
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.observe.Confined
 
 /** What quiche's path events said of one path since they were last read. */
 internal enum class PathVerdict {

@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.sched
 
-import com.ditchoom.quic.quiche.core.observe.Published
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicReference

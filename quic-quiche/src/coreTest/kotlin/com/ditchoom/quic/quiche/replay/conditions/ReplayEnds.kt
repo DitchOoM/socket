@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.loop.pool.FixedPool
+import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.LinkClass
@@ -59,8 +61,6 @@ import com.ditchoom.quic.quiche.core.loop.RunningLoop
 import com.ditchoom.quic.quiche.core.loop.SpareMade
 import com.ditchoom.quic.quiche.core.loop.jdkViewsOf
 import com.ditchoom.quic.quiche.core.path.Silence
-import com.ditchoom.quic.quiche.core.pool.FixedPool
-import com.ditchoom.quic.quiche.core.pool.MemoryHold
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend

@@ -9,6 +9,8 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
+import com.ditchoom.transport.network.netCapabilityEvent
+import com.ditchoom.transport.network.netEvent
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceMigrationOutcome
 import com.ditchoom.transport.trace.TraceMigrationTrigger
@@ -35,31 +37,31 @@ class TraceRecorderRoundTripTests {
                 TraceEvent.Error(2_000L.nanoseconds, "SimIoException", "ENETDOWN: network is down"),
                 TraceEvent.Error(3_000L.nanoseconds, "QuicCloseException", ""),
                 // Every rung of the ladder, and every InternetAccess verdict, through the line format.
-                TraceEvent.Net(4_000L.nanoseconds, NetworkState.Unknown),
-                TraceEvent.Net(5_000L.nanoseconds, NetworkState.Offline),
-                TraceEvent.Net(6_000L.nanoseconds, NetworkState.LinkLocal(NetworkId.Unidentified)),
-                TraceEvent.Net(
+                netEvent(4_000L.nanoseconds, NetworkState.Unknown),
+                netEvent(5_000L.nanoseconds, NetworkState.Offline),
+                netEvent(6_000L.nanoseconds, NetworkState.LinkLocal(NetworkId.Unidentified)),
+                netEvent(
                     7_000L.nanoseconds,
                     NetworkState.Routable(NetworkId.KindOnly(NetworkKind.Cellular), InternetAccess.Unobserved),
                 ),
-                TraceEvent.Net(
+                netEvent(
                     8_000L.nanoseconds,
                     NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, -42L), InternetAccess.Observed.Confirmed),
                 ),
-                TraceEvent.Net(9_000L.nanoseconds, NetworkState.Routable(NetworkId.Unidentified, InternetAccess.Observed.Pending)),
-                TraceEvent.Net(10_000L.nanoseconds, NetworkState.Routable(NetworkId.Unidentified, InternetAccess.Observed.Limited)),
-                TraceEvent.Net(
+                netEvent(9_000L.nanoseconds, NetworkState.Routable(NetworkId.Unidentified, InternetAccess.Observed.Pending)),
+                netEvent(10_000L.nanoseconds, NetworkState.Routable(NetworkId.Unidentified, InternetAccess.Observed.Limited)),
+                netEvent(
                     11_000L.nanoseconds,
                     NetworkState.Routable(
                         NetworkId.Unidentified,
                         InternetAccess.Observed.Blocked(BlockReason.CaptivePortal),
                     ),
                 ),
-                TraceEvent.Net(
+                netEvent(
                     12_000L.nanoseconds,
                     NetworkState.Routable(NetworkId.Unidentified, InternetAccess.Observed.Blocked(BlockReason.Suspended)),
                 ),
-                TraceEvent.Net(
+                netEvent(
                     13_000L.nanoseconds,
                     NetworkState.LinkLocal(
                         NetworkId.Link(
@@ -70,11 +72,11 @@ class TraceRecorderRoundTripTests {
                 ),
                 // A recorded observation-sequence gap: the losses that happened before the NET after it.
                 TraceEvent.NetGap(13_500L.nanoseconds, dropped = 36),
-                TraceEvent.NetCapability(
+                netCapabilityEvent(
                     14_000L.nanoseconds,
                     MonitorCapability(MonitorMechanism.PlatformSignalled, ReachResolution.RouteAndInternet),
                 ),
-                TraceEvent.NetCapability(
+                netCapabilityEvent(
                     15_000L.nanoseconds,
                     MonitorCapability(MonitorMechanism.Polled(5.seconds), ReachResolution.LinkOnly),
                 ),

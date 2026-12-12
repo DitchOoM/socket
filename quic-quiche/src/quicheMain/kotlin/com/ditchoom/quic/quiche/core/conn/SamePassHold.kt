@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.quic.quiche.core.observe.Confined
+import com.ditchoom.io.loop.Confined
 
 /** Whether the connection's ACK waits for the next serve of this pass. */
 private enum class PassHold { Open, Waiting }

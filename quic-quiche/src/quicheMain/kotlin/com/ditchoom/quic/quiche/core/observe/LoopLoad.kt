@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.io.loop.Published
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.jvm.JvmInline

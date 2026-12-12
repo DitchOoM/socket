@@ -6,6 +6,7 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
 import com.ditchoom.testkit.echo.DeviceSignals
+import com.ditchoom.transport.network.toTraced
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
 import com.ditchoom.transport.trace.osnet.CellularSignal
@@ -80,7 +81,7 @@ public class OsNetWatch(
     /** Read the OS now, and record it if anything moved. Sampling an unchanged network writes nothing. */
     public fun sample(state: NetworkState) {
         val reading = source.read()
-        val facts = OsNetworkFacts(state, reading.cellular, reading.links)
+        val facts = OsNetworkFacts(state.toTraced(), reading.cellular, reading.links)
         while (true) {
             val previous = recorded.value
             if (previous is Recorded.Last && previous.facts == facts) return

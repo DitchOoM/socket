@@ -10534,6 +10534,7 @@ kotlin {
                     // This compilation inherits main's output, not its dependencies: the public types main's API names.
                     implementation(project(":quic"))
                     implementation(project(":network-monitor"))
+                    implementation(project(":transport-network"))
                     implementation(project(":trace"))
                     implementation(project(":"))
                     implementation(project(":udp"))
@@ -10902,7 +10903,7 @@ kotlin {
             api(project(":quic"))
             api(project(":"))
             // api: MigrationPolicy, QuicOptions and NetworkAtClose carry NetworkMonitor, NetworkState and NetworkId.
-            api(project(":network-monitor"))
+            api(project(":transport-network"))
             // TraceSink / TraceEvent live in the small :trace module (NOT :testkit, the
             // test/field-walk harness, which must never reach a production consumer's classpath).
             // QuicTraceCapture's public surface exposes TraceSink, so re-export it via api.

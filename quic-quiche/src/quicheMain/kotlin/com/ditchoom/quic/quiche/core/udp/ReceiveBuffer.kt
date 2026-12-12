@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.pool.Pooled
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.pool.Pooled
 
 /** One slot a datagram is received into; a [ReceiveBatch] lends it to the loop for one pass. */
 internal class ReceiveBuffer(

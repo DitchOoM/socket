@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.io.loop.Counter
+
 /** What a server did with the datagrams that reached it: its loop counts, any thread reads. */
 internal class ServerCounts {
     private val routedCount = Counter()

@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicAccessDenial
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.sched.SendRecord
 import com.ditchoom.quic.quiche.core.udp.AddressReach
 import com.ditchoom.quic.quiche.core.udp.AttachedPrefix

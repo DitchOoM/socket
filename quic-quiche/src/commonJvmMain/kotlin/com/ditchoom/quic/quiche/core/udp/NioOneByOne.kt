@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SendTarget
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.toInetSocketAddress
 import java.io.IOException
 import java.net.Inet4Address

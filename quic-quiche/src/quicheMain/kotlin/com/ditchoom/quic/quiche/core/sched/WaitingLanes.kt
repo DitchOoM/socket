@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.sched
 
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
+import com.ditchoom.io.loop.LoopOnly
 
 /** The lanes whose datagrams the network refused, oldest first; the loop sends them when the socket can take more. */
 @LoopOnly

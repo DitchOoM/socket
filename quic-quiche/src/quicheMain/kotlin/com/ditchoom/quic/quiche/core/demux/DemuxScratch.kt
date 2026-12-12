@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.quiche.QuicheApi
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 
 /** What an Initial's header said about its address-validation token. */

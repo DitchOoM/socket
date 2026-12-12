@@ -6,6 +6,7 @@ import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.Span
 import com.ditchoom.io.loop.notPolledRef
+import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicStreamId
@@ -63,7 +64,6 @@ import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.path.SilenceRule
 import com.ditchoom.quic.quiche.core.path.SinglePath
 import com.ditchoom.quic.quiche.core.path.SocketAsk
-import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.Entrant

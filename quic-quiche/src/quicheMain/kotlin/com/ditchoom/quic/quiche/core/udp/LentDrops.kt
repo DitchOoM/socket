@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.quiche.core.observe.Counter
+import com.ditchoom.io.loop.Counter
 
 /** Why a lent channel's io dropped a datagram, each counted where the drop happened. */
 internal enum class LentDrop {

@@ -1210,7 +1210,7 @@ jobs:
             :network-monitor:netnsJvmProbeClasspath \
             :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest \
             :quic-quiche:jvmProcessResources :quic-quiche:ktlintCheck \
-            :trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:linuxX64Test :trace:ktlintCheck \
+            :trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:linuxX64Test :trace:ktlintCheck :transport-network:jvmTest :transport-network:testDebugUnitTest :transport-network:jsNodeTest :transport-network:wasmJsNodeTest :transport-network:linuxX64Test :transport-network:ktlintCheck \
             :testkit:jvmTest :testkit:testDebugUnitTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :testkit:linuxX64Test :testkit:ktlintCheck \
             :testsuite:jvmTest :testsuite:mainThreadSafetyTest :testsuite:testDebugUnitTest :testsuite:linuxX64Test :testsuite:ktlintCheck \
             :http3:jvmTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test \
@@ -2256,7 +2256,7 @@ jobs:
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh \
             :jvmTest :tcp:jvmTest :network-monitor:jvmTest \
-            :trace:jvmTest :testkit:jvmTest :testsuite:jvmTest \
+            :transport-network:jvmTest :trace:jvmTest :testkit:jvmTest :testsuite:jvmTest \
             :http3:jvmTest :webtransport:jvmTest :udp:jvmTest \
             -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 \
             -PquicEchoAllArches=true -PlinuxTargets=false \
@@ -2276,7 +2276,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          expected=":jvmTest :tcp:jvmTest :network-monitor:jvmTest :trace:jvmTest :testkit:jvmTest :testsuite:jvmTest :http3:jvmTest :webtransport:jvmTest :udp:jvmTest"
+          expected=":jvmTest :tcp:jvmTest :network-monitor:jvmTest :transport-network:jvmTest :trace:jvmTest :testkit:jvmTest :testsuite:jvmTest :http3:jvmTest :webtransport:jvmTest :udp:jvmTest"
           grep -E 'TEST LAUNCHER ' /tmp/gradle-jdk21.log | sed -E 's/^[0-9TZ:.-]* *//' | sort -u
           for t in $expected; do
             if ! grep -qE "TEST LAUNCHER ${t}: JDK 21[.0-9+]*" /tmp/gradle-jdk21.log; then

@@ -2,12 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.loop.CallerSide
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
 import com.ditchoom.quic.quiche.core.conn.Carried
-import com.ditchoom.quic.quiche.core.observe.CallerSide
-import com.ditchoom.quic.quiche.core.observe.SingleOwner
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import kotlinx.coroutines.ExperimentalCoroutinesApi

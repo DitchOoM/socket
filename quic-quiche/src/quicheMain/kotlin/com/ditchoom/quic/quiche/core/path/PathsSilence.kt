@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.path
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.time.WakeSink
 
 /** Whether a serve sent the awaiting-peer probe. */

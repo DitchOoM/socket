@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InPlaceReads
 import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.loop.Published
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicAbortCodes
@@ -27,7 +28,6 @@ import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.ConnEnd
-import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.transport.ScopedReads
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first

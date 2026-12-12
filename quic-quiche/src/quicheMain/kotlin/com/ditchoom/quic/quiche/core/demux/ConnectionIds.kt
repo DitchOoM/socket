@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
-import com.ditchoom.quic.quiche.core.pool.LongObjectMap
+import com.ditchoom.io.loop.LoopOnly
+import com.ditchoom.io.loop.pool.LongObjectMap
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 
 /**

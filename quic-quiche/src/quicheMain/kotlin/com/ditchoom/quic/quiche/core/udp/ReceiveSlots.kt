@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.quic.quiche.core.observe.LoopOnly
-import com.ditchoom.quic.quiche.core.pool.FixedPool
-import com.ditchoom.quic.quiche.core.pool.Taken
+import com.ditchoom.io.loop.LoopOnly
+import com.ditchoom.io.loop.pool.FixedPool
+import com.ditchoom.io.loop.pool.Taken
 
 /**
  * The receive slots of one loop's [ReceiveBatch]: each holds a pool buffer whose address is already written in the
