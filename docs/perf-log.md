@@ -1118,3 +1118,31 @@ The server holds what the client holds (the 64 KiB ciphertext buffer, and the 12
 
 Against the JVM ours / ours row above (137.3 us echo p50, 400 handshakes/s sequential): the Apple echo round trip is 62 us against 137 us, and handshakes run 1.6 times as fast (Security's own TLS 1.3 and one dispatch queue hop per connection, no owned loops shared by both ends). The 1,475 us is a whole connection (TCP connect, handshake, echo, close), not the handshake alone. Not a gate; nothing pinned.
 
+
+## 2026-12-12: JVM TLS record path lends its ciphertext buffers; where the "server costs 60 us more" went (base `543197e05`)
+
+**Question:** the 2x2 above read 137 us (ours server / ours client) against 49 us (JSSE server / ours client) for a 64 B echo and 400 against 810 handshakes/s. Is the server's TLS slower than JSSE's for the same `SSLEngine` work, and where do copies and allocations go?
+
+**Method:** `TlsServerBench` (tcp jvmTest `main`, `TlsServerBenchKt <server ours|jsse> <client ours|jsse> <rounds> [echo,full,resumed]`; one JVM per round; echo 64 B and 16 KiB on one connection, connect + handshake + 1 B echo + close with the client's sessions dropped (full) or kept (resumed); whole-process allocation and thread CPU per op). Base and head alternated, one process each, on the laptop (quiet: spread 3-10%), JDK 27, loopback, TLS 1.3. The Studio could not be used for latency: its load average was 70-160 from other agents and the same cell read 40 to 230 us p50 round to round.
+
+**Findings:**
+- The 137 us was the loaded host. Quiet, ours/ours is 62-70 us p50 (JSSE/JSSE 28-31, ours server with a JSSE client 53-66, JSSE server with our client 55-61): each of our ends costs about 25 us more than JSSE's, the two together 35-40, not 88.
+- A handshake's server CPU is the same as JSSE's: JFR (1 ms) on the server threads, 987 samples ours against 718 for JSSE's thread per connection over the same run, the extra being once-per-server key parsing (`TlsServerContexts.of`, 34) and the echo handler; the delegated task is one task of 520-680 us wall (X25519 + ECDSA), one hop to `Dispatchers.IO` costs 8-15 us, a handshake flight's writes 25-45 us. Seeding with DRBG against SHA1PRNG or NativePRNG: no difference (5 interleaved runs each, task 618-722 us in all). Whole-process allocation per full handshake is 524 KB against JSSE/JSSE 579 KB (the JSSE server's 64 KiB echo chunk and its thread are counted from the thread's end), so the server allocates no more than JSSE's.
+- On the echo path, 11-13% of the CPU of both ends was `SegmentFactories.initNativeMemory`: `TlsRecords.sendRecord` allocated (and zero-filled and freed) a 16.5 KiB native segment for every record, 64 B writes included.
+
+**Changed:** `sendRecord` lends the ciphertext buffer from the pool the reads use (`takeRaw`/`giveBackRaw`, nothing held between writes, no retained-memory change); the handshake reads into one buffer (freed when it ends) instead of a new `packetBufferSize` buffer per read, left to the GC, and a handshake flight (a server's ServerHello through Finished) is sealed into one buffer and written once rather than a write per record; the tasks the engine has ready run in one `Dispatchers.IO` hop.
+
+| ours server / ours client, laptop, base -> head (median, min-max, 6 interleaved rounds) | base | head |
+|---|---|---|
+| 64 B echo p50 us | 72 (69-74) | 70 (62-70) |
+| 64 B echo CPU us | 76 (74-78) | 73 (67-76) |
+| 64 B echo heap B / echo | 11,020 | 10,395 (-5.7%, clear) |
+| 16 KiB echo heap B / echo | 22,423 | 21,361 (-4.7%, clear) |
+| full handshake p50 us | 1,954 (1,900-2,068) | 1,925 (1,872-1,987) |
+| handshake heap B | 559,318 | 555,806 (-0.6%) |
+
+Ours server / JSSE client and JSSE server / ours client rows are inside the same spread (64 B echo p50 66 -> 66 and 61 -> 63; full handshake 2,036 -> 2,051 and 1,811 -> 1,921); the latency is not distinguishable from noise, the heap per echo is lower in all three (-4 to -5%). The native zero-fill and malloc per record, which `getThreadAllocatedBytes` does not count, is what JFR showed at 11-13% of CPU; a latency gain of that size was not resolved by 5-6 rounds on this laptop (spread 5-10%).
+
+**Not found / rejected:** a server-only cost in the engine work (none: CPU equal to JSSE's); a different `SecureRandom` (no effect); batching the handshake flight's writes and the delegated tasks' hops (neutral on wall time; kept because it is fewer syscalls and packets). The remaining 25 us an end is the hop from the loop thread to a `Dispatchers.Default` coroutine and back for each read and write, not TLS; moving it needs the owned-loop read path to resume the reader inline and is a separate change. The connection's own 64 KiB `ciphertext` buffer (held while idle) is not borrowed here: it is the retained-memory gates' figure and lowering it is its own change.
+
+**Gates:** `:tcp:jvmTest`, `:tcp:jvmAllocationC1Test` (the single writer's 256 B ceiling held only after the lent buffer replaced a second local that rode in the send's frame: 264 B), `:tcp:retainedMemoryTest` (no gate raised; a first version that lent the handshake's 64 KiB chunks read 163,840 B direct per parked server connection against the gate's 135,168, so the handshake buffers stay the connection's own and are freed).
