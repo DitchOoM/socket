@@ -30,12 +30,8 @@ class TlsServerConfig private constructor(
     /** The oldest TLS version the server negotiates. */
     val minimumVersion: MinimumTlsVersion,
 ) {
-    /** This config picking from [first], then [second] and [third] when given, most preferred first (a value class cannot be a vararg). */
-    fun withApplicationProtocols(
-        first: ApplicationProtocol,
-        second: ApplicationProtocol? = null,
-        third: ApplicationProtocol? = null,
-    ): TlsServerConfig = withApplicationProtocols(listOfNotNull(first, second, third))
+    /** This config picking from [protocols], most preferred first: `withApplicationProtocols(Http2, Http1)`. */
+    fun withApplicationProtocols(vararg protocols: ApplicationProtocol): TlsServerConfig = withApplicationProtocols(protocols.asList())
 
     /** This config picking from [protocols], most preferred first. Throws [InvalidApplicationProtocolException] when the list cannot be encoded. */
     fun withApplicationProtocols(protocols: List<ApplicationProtocol>): TlsServerConfig =

@@ -1,15 +1,12 @@
 package com.ditchoom.transport
 
-import kotlin.jvm.JvmInline
-
 /**
  * An application protocol a TLS or QUIC handshake negotiates (RFC 7301 ALPN), such as [Http2] or [Http1].
  *
  * [name] goes on the wire as its UTF-8 octets, which must number 1 to 255; any other name throws
  * [InvalidApplicationProtocolException] at construction, so every value that exists can be offered.
  */
-@JvmInline
-value class ApplicationProtocol(
+class ApplicationProtocol(
     val name: String,
 ) {
     init {
@@ -18,6 +15,10 @@ value class ApplicationProtocol(
 
     /** The number of octets [name] occupies on the wire. */
     val octets: Int get() = utf8Octets(name)
+
+    override fun equals(other: Any?): Boolean = other is ApplicationProtocol && name == other.name
+
+    override fun hashCode(): Int = name.hashCode()
 
     override fun toString(): String = name
 

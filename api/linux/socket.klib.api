@@ -2743,6 +2743,34 @@ final class com.ditchoom.transport/Accepted : com.ditchoom.transport/SocketObser
     final fun toString(): kotlin/String // com.ditchoom.transport/Accepted.toString|toString(){}[0]
 }
 
+final class com.ditchoom.transport/ApplicationProtocol { // com.ditchoom.transport/ApplicationProtocol|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.transport/ApplicationProtocol.<init>|<init>(kotlin.String){}[0]
+
+    final val name // com.ditchoom.transport/ApplicationProtocol.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.ditchoom.transport/ApplicationProtocol.name.<get-name>|<get-name>(){}[0]
+    final val octets // com.ditchoom.transport/ApplicationProtocol.octets|{}octets[0]
+        final fun <get-octets>(): kotlin/Int // com.ditchoom.transport/ApplicationProtocol.octets.<get-octets>|<get-octets>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ApplicationProtocol.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/ApplicationProtocol.hashCode|hashCode(){}[0]
+    final fun octetString(): kotlin/String // com.ditchoom.transport/ApplicationProtocol.octetString|octetString(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport/ApplicationProtocol.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.transport/ApplicationProtocol.Companion|null[0]
+        final const val MAX_OCTETS // com.ditchoom.transport/ApplicationProtocol.Companion.MAX_OCTETS|{}MAX_OCTETS[0]
+            final fun <get-MAX_OCTETS>(): kotlin/Int // com.ditchoom.transport/ApplicationProtocol.Companion.MAX_OCTETS.<get-MAX_OCTETS>|<get-MAX_OCTETS>(){}[0]
+        final const val MAX_OFFER_OCTETS // com.ditchoom.transport/ApplicationProtocol.Companion.MAX_OFFER_OCTETS|{}MAX_OFFER_OCTETS[0]
+            final fun <get-MAX_OFFER_OCTETS>(): kotlin/Int // com.ditchoom.transport/ApplicationProtocol.Companion.MAX_OFFER_OCTETS.<get-MAX_OFFER_OCTETS>|<get-MAX_OFFER_OCTETS>(){}[0]
+
+        final val Http1 // com.ditchoom.transport/ApplicationProtocol.Companion.Http1|{}Http1[0]
+            final fun <get-Http1>(): com.ditchoom.transport/ApplicationProtocol // com.ditchoom.transport/ApplicationProtocol.Companion.Http1.<get-Http1>|<get-Http1>(){}[0]
+        final val Http2 // com.ditchoom.transport/ApplicationProtocol.Companion.Http2|{}Http2[0]
+            final fun <get-Http2>(): com.ditchoom.transport/ApplicationProtocol // com.ditchoom.transport/ApplicationProtocol.Companion.Http2.<get-Http2>|<get-Http2>(){}[0]
+        final val Http3 // com.ditchoom.transport/ApplicationProtocol.Companion.Http3|{}Http3[0]
+            final fun <get-Http3>(): com.ditchoom.transport/ApplicationProtocol // com.ditchoom.transport/ApplicationProtocol.Companion.Http3.<get-Http3>|<get-Http3>(){}[0]
+    }
+}
+
 final class com.ditchoom.transport/CertificateHashPinningException : com.ditchoom.transport/SSLSocketException { // com.ditchoom.transport/CertificateHashPinningException|null[0]
     constructor <init>(com.ditchoom.transport/CertificateHashPinningFailure, kotlin/Throwable? = ...) // com.ditchoom.transport/CertificateHashPinningException.<init>|<init>(com.ditchoom.transport.CertificateHashPinningFailure;kotlin.Throwable?){}[0]
 
@@ -3288,8 +3316,8 @@ final class com.ditchoom.transport/TlsConfig { // com.ditchoom.transport/TlsConf
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsConfig.hashCode|hashCode(){}[0]
     final fun isInsecure(): kotlin/Boolean // com.ditchoom.transport/TlsConfig.isInsecure|isInsecure(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/TlsConfig.toString|toString(){}[0]
-    final fun withApplicationProtocols(com.ditchoom.transport/ApplicationProtocol, com.ditchoom.transport/ApplicationProtocol? = ..., com.ditchoom.transport/ApplicationProtocol? = ...): com.ditchoom.transport/TlsConfig // com.ditchoom.transport/TlsConfig.withApplicationProtocols|withApplicationProtocols(com.ditchoom.transport.ApplicationProtocol;com.ditchoom.transport.ApplicationProtocol?;com.ditchoom.transport.ApplicationProtocol?){}[0]
     final fun withApplicationProtocols(kotlin.collections/List<com.ditchoom.transport/ApplicationProtocol>): com.ditchoom.transport/TlsConfig // com.ditchoom.transport/TlsConfig.withApplicationProtocols|withApplicationProtocols(kotlin.collections.List<com.ditchoom.transport.ApplicationProtocol>){}[0]
+    final fun withApplicationProtocols(kotlin/Array<out com.ditchoom.transport/ApplicationProtocol>...): com.ditchoom.transport/TlsConfig // com.ditchoom.transport/TlsConfig.withApplicationProtocols|withApplicationProtocols(kotlin.Array<out|com.ditchoom.transport.ApplicationProtocol>...){}[0]
     final fun withCertificateCheck(com.ditchoom.transport/CertificateCheck): com.ditchoom.transport/TlsConfig // com.ditchoom.transport/TlsConfig.withCertificateCheck|withCertificateCheck(com.ditchoom.transport.CertificateCheck){}[0]
     final fun withClientIdentity(com.ditchoom.transport/TlsIdentity): com.ditchoom.transport/TlsConfig // com.ditchoom.transport/TlsConfig.withClientIdentity|withClientIdentity(com.ditchoom.transport.TlsIdentity){}[0]
 
@@ -3323,8 +3351,8 @@ final class com.ditchoom.transport/TlsServerConfig { // com.ditchoom.transport/T
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TlsServerConfig.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/TlsServerConfig.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/TlsServerConfig.toString|toString(){}[0]
-    final fun withApplicationProtocols(com.ditchoom.transport/ApplicationProtocol, com.ditchoom.transport/ApplicationProtocol? = ..., com.ditchoom.transport/ApplicationProtocol? = ...): com.ditchoom.transport/TlsServerConfig // com.ditchoom.transport/TlsServerConfig.withApplicationProtocols|withApplicationProtocols(com.ditchoom.transport.ApplicationProtocol;com.ditchoom.transport.ApplicationProtocol?;com.ditchoom.transport.ApplicationProtocol?){}[0]
     final fun withApplicationProtocols(kotlin.collections/List<com.ditchoom.transport/ApplicationProtocol>): com.ditchoom.transport/TlsServerConfig // com.ditchoom.transport/TlsServerConfig.withApplicationProtocols|withApplicationProtocols(kotlin.collections.List<com.ditchoom.transport.ApplicationProtocol>){}[0]
+    final fun withApplicationProtocols(kotlin/Array<out com.ditchoom.transport/ApplicationProtocol>...): com.ditchoom.transport/TlsServerConfig // com.ditchoom.transport/TlsServerConfig.withApplicationProtocols|withApplicationProtocols(kotlin.Array<out|com.ditchoom.transport.ApplicationProtocol>...){}[0]
     final fun withClientAuth(com.ditchoom.transport/ClientAuth): com.ditchoom.transport/TlsServerConfig // com.ditchoom.transport/TlsServerConfig.withClientAuth|withClientAuth(com.ditchoom.transport.ClientAuth){}[0]
     final fun withMinimumVersion(com.ditchoom.transport/MinimumTlsVersion): com.ditchoom.transport/TlsServerConfig // com.ditchoom.transport/TlsServerConfig.withMinimumVersion|withMinimumVersion(com.ditchoom.transport.MinimumTlsVersion){}[0]
 
@@ -3431,34 +3459,6 @@ final class com.ditchoom.transport/Untrusted : com.ditchoom.outcome/Rejected { /
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Untrusted.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/Untrusted.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/Untrusted.toString|toString(){}[0]
-}
-
-final value class com.ditchoom.transport/ApplicationProtocol { // com.ditchoom.transport/ApplicationProtocol|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.transport/ApplicationProtocol.<init>|<init>(kotlin.String){}[0]
-
-    final val name // com.ditchoom.transport/ApplicationProtocol.name|{}name[0]
-        final fun <get-name>(): kotlin/String // com.ditchoom.transport/ApplicationProtocol.name.<get-name>|<get-name>(){}[0]
-    final val octets // com.ditchoom.transport/ApplicationProtocol.octets|{}octets[0]
-        final fun <get-octets>(): kotlin/Int // com.ditchoom.transport/ApplicationProtocol.octets.<get-octets>|<get-octets>(){}[0]
-
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ApplicationProtocol.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.transport/ApplicationProtocol.hashCode|hashCode(){}[0]
-    final fun octetString(): kotlin/String // com.ditchoom.transport/ApplicationProtocol.octetString|octetString(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.transport/ApplicationProtocol.toString|toString(){}[0]
-
-    final object Companion { // com.ditchoom.transport/ApplicationProtocol.Companion|null[0]
-        final const val MAX_OCTETS // com.ditchoom.transport/ApplicationProtocol.Companion.MAX_OCTETS|{}MAX_OCTETS[0]
-            final fun <get-MAX_OCTETS>(): kotlin/Int // com.ditchoom.transport/ApplicationProtocol.Companion.MAX_OCTETS.<get-MAX_OCTETS>|<get-MAX_OCTETS>(){}[0]
-        final const val MAX_OFFER_OCTETS // com.ditchoom.transport/ApplicationProtocol.Companion.MAX_OFFER_OCTETS|{}MAX_OFFER_OCTETS[0]
-            final fun <get-MAX_OFFER_OCTETS>(): kotlin/Int // com.ditchoom.transport/ApplicationProtocol.Companion.MAX_OFFER_OCTETS.<get-MAX_OFFER_OCTETS>|<get-MAX_OFFER_OCTETS>(){}[0]
-
-        final val Http1 // com.ditchoom.transport/ApplicationProtocol.Companion.Http1|{}Http1[0]
-            final fun <get-Http1>(): com.ditchoom.transport/ApplicationProtocol // com.ditchoom.transport/ApplicationProtocol.Companion.Http1.<get-Http1>|<get-Http1>(){}[0]
-        final val Http2 // com.ditchoom.transport/ApplicationProtocol.Companion.Http2|{}Http2[0]
-            final fun <get-Http2>(): com.ditchoom.transport/ApplicationProtocol // com.ditchoom.transport/ApplicationProtocol.Companion.Http2.<get-Http2>|<get-Http2>(){}[0]
-        final val Http3 // com.ditchoom.transport/ApplicationProtocol.Companion.Http3|{}Http3[0]
-            final fun <get-Http3>(): com.ditchoom.transport/ApplicationProtocol // com.ditchoom.transport/ApplicationProtocol.Companion.Http3.<get-Http3>|<get-Http3>(){}[0]
-    }
 }
 
 final value class com.ditchoom.transport/LocalAddress { // com.ditchoom.transport/LocalAddress|null[0]
