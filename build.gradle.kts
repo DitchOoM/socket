@@ -879,6 +879,19 @@ project(":quic-quiche") {
             showStandardStreams = true
         }
     }
+    // What an idle QUIC connection retains (heap, direct, resident set): thousands of connections and a settled heap between
+    // counts, so its own task, on the allocation gates' conditions. `-Pretained.report=<dir>` adds the histogram diff and NMT.
+    tasks.register<Test>("retainedMemoryTest") {
+        description = "Measures and gates the heap and direct bytes an idle QUIC connection retains"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm", "prepareQuicheNativeLib", "stageQuicheNativeResources")
+        maxHeapSize = "2g"
+        jvmArgs("-XX:NativeMemoryTracking=summary")
+        listOf("retained.report", "retained.few", "retained.many").forEach { key ->
+            providers.gradleProperty(key).orNull?.let { systemProperty(key, it) }
+        }
+        testLogging { showStandardStreams = true }
+    }
     // Gates that time the core against the wall clock (the datagram drop gate's full-speed reader, the lost-wakeup and
     // deadline tests) run in a JVM of their own after every other Test task in the build: no thread a thousand earlier
     // tests left behind, no other worker JVM, competes for the runner's 3 vCPUs. OpDeadlineAllocationTests matches the
@@ -1062,6 +1075,15 @@ project(":quic-quiche") {
             providers.gradleProperty("allocTestJvmArgs").orNull?.let { extra -> jvmArgs(extra.split(" ")) }
             filter { includeTestsMatching("com.ditchoom.quic.quiche.core.*AllocationTests") }
         }
+        tasks.named<Test>("retainedMemoryTest") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = files(Callable { jvmTestTask.classpath })
+            javaLauncher.set(jvmTestTask.javaLauncher)
+            jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
+            doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
+            systemProperty("kotlinx.coroutines.debug", "off")
+            filter { includeTestsMatching("com.ditchoom.quic.quiche.retained.*Test") }
+        }
         tasks.named<Test>("pendingTest") {
             testClassesDirs = jvmTestTask.testClassesDirs
             classpath = files(Callable { jvmTestTask.classpath })
@@ -1111,6 +1133,7 @@ project(":quic-quiche") {
                 excludeTestsMatching("*MainThreadSafety*")
                 excludeTestsMatching("com.ditchoom.quic.quiche.core.*AllocationTests")
                 excludeTestsMatching("com.ditchoom.quic.quiche.*.Pending*")
+                excludeTestsMatching("com.ditchoom.quic.quiche.retained.*")
                 timingSensitive.forEach(::excludeTestsMatching)
                 seededTests.forEach(::excludeTestsMatching)
                 isFailOnNoMatchingTests = false

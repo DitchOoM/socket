@@ -1,0 +1,173 @@
+package com.ditchoom.tcp.retained
+
+import java.io.File
+import java.lang.management.BufferPoolMXBean
+import java.lang.management.ManagementFactory
+import javax.management.ObjectName
+
+/**
+ * What this JVM holds, read after the garbage is gone: the live heap, the direct-buffer pool, the resident set, the open
+ * descriptors and (where procfs has them) the kernel's socket memory. A reading says nothing alone; the tests take the slope
+ * between two counts of idle connections, so what the process holds before any connection is no part of the answer.
+ */
+internal object RetainedMeter {
+    data class Reading(
+        val heapBytes: Long,
+        val directBytes: Long,
+        val rssKb: Long,
+        val descriptors: Long,
+        val nativeCommittedKb: Long,
+        /** `/proc/net/sockstat` "TCP: ... mem" in pages (host-wide, both ends of a loopback connection), or -1. */
+        val kernelTcpMemPages: Long,
+        /** `/proc/net/sockstat` "UDP: ... mem" in pages (host-wide), or -1. */
+        val kernelUdpMemPages: Long,
+        /** `/proc/meminfo` Slab in KB (host-wide: socket, inode and file structures of both loopback ends), or -1. */
+        val kernelSlabKb: Long,
+    )
+
+    private val directPool: BufferPoolMXBean? =
+        ManagementFactory.getPlatformMXBeans(BufferPoolMXBean::class.java).firstOrNull { it.name == "direct" }
+
+    private val os = ManagementFactory.getOperatingSystemMXBean() as com.sun.management.UnixOperatingSystemMXBean
+
+    private val diagnostics = ObjectName("com.sun.management:type=DiagnosticCommand")
+
+    private fun diagnostic(
+        command: String,
+        vararg args: String,
+    ): String =
+        ManagementFactory.getPlatformMBeanServer().invoke(
+            diagnostics,
+            command,
+            arrayOf<Any>(arrayOf(*args)),
+            arrayOf("[Ljava.lang.String;"),
+        ) as String
+
+    /** Collects until the heap stops shrinking, lets the loops go idle, then reads. */
+    fun settled(pid: Long = ProcessHandle.current().pid()): Reading {
+        var last = Long.MAX_VALUE
+        repeat(8) {
+            System.gc()
+            Thread.sleep(150)
+            val used = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
+            if (used >= last - 4096) return@repeat
+            last = used
+        }
+        System.gc()
+        Thread.sleep(250)
+        val heap = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
+        return Reading(
+            heapBytes = heap,
+            directBytes = directPool?.memoryUsed ?: -1,
+            rssKb = rssKb(pid),
+            descriptors = os.openFileDescriptorCount,
+            nativeCommittedKb = nativeCommittedKb(),
+            kernelTcpMemPages = sockstatMem("TCP"),
+            kernelUdpMemPages = sockstatMem("UDP"),
+            kernelSlabKb = slabKb(),
+        )
+    }
+
+    fun rssKb(pid: Long): Long =
+        try {
+            val status = File("/proc/$pid/status")
+            if (status.exists()) {
+                status
+                    .readLines()
+                    .first { it.startsWith("VmRSS:") }
+                    .substringAfter(':')
+                    .trim()
+                    .removeSuffix("kB")
+                    .trim()
+                    .toLong()
+            } else {
+                val process = ProcessBuilder("ps", "-o", "rss=", "-p", pid.toString()).start()
+                process.inputStream
+                    .bufferedReader()
+                    .readText()
+                    .trim()
+                    .toLong()
+            }
+        } catch (_: Exception) {
+            -1
+        }
+
+    private fun slabKb(): Long =
+        try {
+            File("/proc/meminfo")
+                .readLines()
+                .first { it.startsWith("Slab:") }
+                .substringAfter(':')
+                .trim()
+                .removeSuffix("kB")
+                .trim()
+                .toLong()
+        } catch (_: Exception) {
+            -1
+        }
+
+    private fun sockstatMem(protocol: String): Long =
+        try {
+            File("/proc/net/sockstat").readLines().firstOrNull { it.startsWith("$protocol:") }?.let { line ->
+                val words = line.split(' ')
+                words[words.indexOf("mem") + 1].toLong()
+            } ?: -1
+        } catch (_: Exception) {
+            -1
+        }
+
+    /** `-XX:NativeMemoryTracking=summary`'s total committed, or -1 with it off. */
+    private fun nativeCommittedKb(): Long =
+        try {
+            val summary = diagnostic("vmNativeMemory", "summary")
+            Regex("""Total: reserved=\d+KB, committed=(\d+)KB""")
+                .find(summary)
+                ?.groupValues
+                ?.get(1)
+                ?.toLong() ?: -1
+        } catch (_: Exception) {
+            -1
+        }
+
+    /** The NMT summary, or "" with tracking off. */
+    fun nativeSummary(): String =
+        try {
+            diagnostic("vmNativeMemory", "summary")
+        } catch (_: Exception) {
+            ""
+        }
+
+    /** One class's row of a histogram. */
+    data class ClassRow(
+        val name: String,
+        val instances: Long,
+        val bytes: Long,
+    )
+
+    fun histogram(): Map<String, ClassRow> {
+        val text = diagnostic("gcClassHistogram")
+        val rows = HashMap<String, ClassRow>()
+        for (line in text.lines()) {
+            val words = line.trim().split(Regex("\\s+"))
+            if (words.size >= 4 && words[0].endsWith(":")) {
+                rows[words[3]] = ClassRow(words[3], words[1].toLong(), words[2].toLong())
+            }
+        }
+        return rows
+    }
+
+    /** The classes whose bytes grew most from [before] to [after], per connection of [connections]. */
+    fun histogramDiff(
+        before: Map<String, ClassRow>,
+        after: Map<String, ClassRow>,
+        connections: Int,
+        top: Int = 14,
+    ): String =
+        after.values
+            .map { row -> Triple(row, row.bytes - (before[row.name]?.bytes ?: 0), row.instances - (before[row.name]?.instances ?: 0)) }
+            .sortedByDescending { it.second }
+            .take(top)
+            .joinToString("\n") { (row, bytes, instances) ->
+                "  %8.1f B/conn %6.2f obj/conn  %s".format(bytes.toDouble() / connections, instances.toDouble() / connections, row.name)
+            }
+}
