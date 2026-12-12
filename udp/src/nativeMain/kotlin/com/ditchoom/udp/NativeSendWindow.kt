@@ -67,7 +67,7 @@ internal object NativeSendStaging {
  */
 internal inline fun <R> ReadBuffer.withNativeWindow(send: (CPointer<ByteVar>?) -> R): R {
     val length = remaining()
-    if (nativeMemoryAccess != null || managedMemoryAccess != null)) {
+    if (nativeMemoryAccess != null || managedMemoryAccess != null) {
         return withNativeAddress { address, _ -> send(address.toCPointer<ByteVar>()) }
     }
     val staged = NativeSendStaging.copyOf(this, length)
