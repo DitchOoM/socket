@@ -13,6 +13,7 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.WRITE_EXPIRED
 import com.ditchoom.tcp.internal.nio.moveInto
@@ -31,7 +32,6 @@ import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.io.OrderedWrites
-import com.ditchoom.transport.io.WriteRoute
 import com.ditchoom.transport.io.notTaken
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex

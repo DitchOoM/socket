@@ -615,8 +615,8 @@ type	com.ditchoom.socket.LentAfterScope	com.ditchoom.io.LentAfterScope
 type	com.ditchoom.socket.LinkEnd	com.ditchoom.transport.LinkEnd
 type	com.ditchoom.socket.LinkFailures	com.ditchoom.io.LinkFailures
 type	com.ditchoom.socket.LinkNames	com.ditchoom.transport.LinkNames
-type	com.ditchoom.socket.LinkReads	com.ditchoom.transport.ChunkedReads
-type	com.ditchoom.socket.LinkSends	com.ditchoom.transport.ChunkedSends
+type	com.ditchoom.socket.LinkReads	com.ditchoom.io.ChunkedReads
+type	com.ditchoom.socket.LinkSends	com.ditchoom.io.ChunkedSends
 type	com.ditchoom.socket.LinkTotals	com.ditchoom.transport.LinkTotals
 type	com.ditchoom.socket.Liveness	com.ditchoom.transport.Liveness
 type	com.ditchoom.socket.LocalStall	com.ditchoom.io.LocalStall
@@ -742,7 +742,7 @@ type	com.ditchoom.socket.io.OwnedChunks	com.ditchoom.io.chunk.OwnedChunks
 type	com.ditchoom.socket.io.PackingWriter	com.ditchoom.io.chunk.PackingWriter
 type	com.ditchoom.socket.io.PendingWrite	com.ditchoom.io.chunk.PendingWrite
 type	com.ditchoom.socket.io.QueueTop	com.ditchoom.io.chunk.QueueTop
-type	com.ditchoom.socket.io.WriteRoute	com.ditchoom.transport.io.WriteRoute
+type	com.ditchoom.socket.io.WriteRoute	com.ditchoom.io.chunk.WriteRoute
 type	com.ditchoom.socket.io.WriterResume	com.ditchoom.io.chunk.WriterResume
 type	com.ditchoom.socket.loop.Began	com.ditchoom.io.loop.Began
 type	com.ditchoom.socket.loop.ChannelLoop	com.ditchoom.io.loop.ChannelLoop
@@ -1419,8 +1419,8 @@ facade	com.ditchoom.socket.DescriptorLimit_wasmJsKt	com.ditchoom.io.DescriptorLi
 facade	com.ditchoom.socket.DialEndsKt	com.ditchoom.transport.DialEndsKt
 facade	com.ditchoom.socket.HostResolverKt	com.ditchoom.transport.HostResolverKt
 facade	com.ditchoom.socket.LeasesKt	com.ditchoom.io.LeasesKt
-facade	com.ditchoom.socket.LinkReadsKt	com.ditchoom.transport.ChunkedReadsKt
-facade	com.ditchoom.socket.LinkSendsKt	com.ditchoom.transport.ChunkedSendsKt
+facade	com.ditchoom.socket.LinkReadsKt	com.ditchoom.transport.SocketReadsKt
+facade	com.ditchoom.socket.LinkSendsKt	com.ditchoom.transport.SocketSendsKt
 facade	com.ditchoom.socket.LocalStallKt	com.ditchoom.io.LocalStallKt
 facade	com.ditchoom.socket.NodeEnvironmentKt	com.ditchoom.transport.NodeEnvironmentKt
 facade	com.ditchoom.socket.ObserverRuntimeKt	com.ditchoom.transport.ObserverRuntimeKt
@@ -1648,8 +1648,8 @@ facade	com.ditchoom.transport.LeasesKt	com.ditchoom.io.LeasesKt
 facade	com.ditchoom.transport.LocalStallKt	com.ditchoom.io.LocalStallKt
 facade	com.ditchoom.transport.WriteFullyKt	com.ditchoom.io.WriteFullyKt
 facade	com.ditchoom.transport.sansio.PumpKt	com.ditchoom.io.DriverKt
-type	com.ditchoom.transport.LinkReads	com.ditchoom.transport.ChunkedReads
-type	com.ditchoom.transport.LinkSends	com.ditchoom.transport.ChunkedSends
+type	com.ditchoom.transport.LinkReads	com.ditchoom.io.ChunkedReads
+type	com.ditchoom.transport.LinkSends	com.ditchoom.io.ChunkedSends
 type	com.ditchoom.transport.loop.Began	com.ditchoom.io.loop.Began
 type	com.ditchoom.transport.loop.ChannelLoop	com.ditchoom.io.loop.ChannelLoop
 type	com.ditchoom.transport.loop.ChannelLoopGroup	com.ditchoom.io.loop.ChannelLoopGroup
@@ -1729,8 +1729,8 @@ facade	com.ditchoom.transport.loop.SocketRefKt	com.ditchoom.io.loop.SocketRefKt
 facade	com.ditchoom.transport.loop.SocketRef_jvmKt	com.ditchoom.io.loop.SocketRef_jvmKt
 facade	com.ditchoom.transport.loop.SocketRef_nativeKt	com.ditchoom.io.loop.SocketRef_nativeKt
 facade	com.ditchoom.transport.loop.edge.EpollNotWrittenKt	com.ditchoom.io.loop.edge.EpollNotWrittenKt
-facade	com.ditchoom.transport.LinkReadsKt	com.ditchoom.transport.ChunkedReadsKt
-facade	com.ditchoom.transport.LinkSendsKt	com.ditchoom.transport.ChunkedSendsKt
+facade	com.ditchoom.transport.LinkReadsKt	com.ditchoom.transport.SocketReadsKt
+facade	com.ditchoom.transport.LinkSendsKt	com.ditchoom.transport.SocketSendsKt
 type	com.ditchoom.testkit.echo.DeviceSignals	com.ditchoom.io.testkit.echo.DeviceSignals
 type	com.ditchoom.testkit.echo.EchoCorruption	com.ditchoom.io.testkit.echo.EchoCorruption
 type	com.ditchoom.testkit.echo.EchoFailure	com.ditchoom.io.testkit.echo.EchoFailure
@@ -1766,3 +1766,9 @@ member	com.ditchoom.testkit.isPeerReset	com.ditchoom.io.testkit.isPeerReset
 member	com.ditchoom.testkit.peerResetOrNull	com.ditchoom.io.testkit.peerResetOrNull
 member	com.ditchoom.testkit.wroteBytes	com.ditchoom.io.testkit.wroteBytes
 facade	com.ditchoom.testkit.ReadOutcomesKt	com.ditchoom.io.testkit.ReadOutcomesKt
+type	com.ditchoom.transport.ChunkedReads	com.ditchoom.io.ChunkedReads
+type	com.ditchoom.transport.ChunkedSends	com.ditchoom.io.ChunkedSends
+type	com.ditchoom.transport.ThrownFailures	com.ditchoom.io.ThrownFailures
+type	com.ditchoom.transport.io.WriteRoute	com.ditchoom.io.chunk.WriteRoute
+facade	com.ditchoom.transport.ChunkedReadsKt	com.ditchoom.transport.SocketReadsKt
+facade	com.ditchoom.transport.ChunkedSendsKt	com.ditchoom.transport.SocketSendsKt

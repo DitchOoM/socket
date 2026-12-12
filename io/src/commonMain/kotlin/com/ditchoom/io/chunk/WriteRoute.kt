@@ -1,9 +1,7 @@
-package com.ditchoom.transport.io
+package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.chunk.NotNow
-import com.ditchoom.io.chunk.NowWrite
 import kotlin.time.Duration
 
 /** How a link's scoped sends reach it: every call's bytes whole, from any number of callers. */

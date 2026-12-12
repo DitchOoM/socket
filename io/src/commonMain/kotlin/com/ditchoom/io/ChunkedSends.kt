@@ -1,16 +1,13 @@
-package com.ditchoom.transport
+package com.ditchoom.io
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.io.Deadline
-import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.Staging
+import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.Failure
-import com.ditchoom.transport.io.WriteRoute
 
 /**
  * The [ScopedSends] of a link that writes one buffer after another through [route]: a socket, a file, an in-memory sink.

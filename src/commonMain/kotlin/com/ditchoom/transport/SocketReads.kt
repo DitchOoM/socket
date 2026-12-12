@@ -5,6 +5,7 @@ package com.ditchoom.transport
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.LeaseTable
 import com.ditchoom.io.chunk.Leases

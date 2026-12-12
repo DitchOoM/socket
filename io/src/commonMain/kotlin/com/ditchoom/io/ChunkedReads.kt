@@ -1,4 +1,4 @@
-package com.ditchoom.transport
+package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -8,15 +8,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.io.Deadline
-import com.ditchoom.io.DecodeRejected
-import com.ditchoom.io.Lent
-import com.ditchoom.io.LentAfterScope
-import com.ditchoom.io.LinkFailures
-import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.OurSide
-import com.ditchoom.io.ReadInProgress
-import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.HeldChunk
 import com.ditchoom.io.chunk.HeldFrames
@@ -25,7 +16,6 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.ReadTurn
 import com.ditchoom.io.chunk.UnusedBytes
-import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
@@ -209,7 +199,8 @@ open class ChunkedReads(
         }
 
     /** An owned read got [bytes] just as it was cancelled: they are the next read's, or go back once the link closed. */
-    internal fun keep(bytes: ReadBuffer) {
+    @InternalIoApi
+    fun keep(bytes: ReadBuffer) {
         if (!turn.start()) return source.giveBack(bytes)
         held.add(bytes)
         turn.finish()

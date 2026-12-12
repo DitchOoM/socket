@@ -3,8 +3,9 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.ScopedSends
-import com.ditchoom.transport.io.WriteRoute
+import com.ditchoom.io.chunk.WriteRoute
 
 /** The [ChunkedSends] of a socket: the bytes it hands over are counted for its observer. */
 @InternalSocketApi

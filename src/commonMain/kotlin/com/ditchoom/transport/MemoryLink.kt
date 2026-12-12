@@ -15,12 +15,12 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.receive
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.io.OrderedWrites
-import com.ditchoom.transport.io.WriteRoute
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ChannelResult

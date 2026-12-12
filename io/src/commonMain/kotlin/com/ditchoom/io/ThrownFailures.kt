@@ -1,6 +1,5 @@
-package com.ditchoom.transport
+package com.ditchoom.io
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Failure
 
 /** What a link's send that threw came to: the [Failure] the throw means for that link, or the throw itself when it is a bug. */
