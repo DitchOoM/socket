@@ -17,6 +17,29 @@ import com.ditchoom.transport.TcpOption
 import kotlinx.cinterop.*
 
 /**
+ * The outcome of a non-blocking connect whose ring completion said [result]: a negative one is that errno,
+ * and a 0 can still carry the failure the kernel parked on the socket (a route that vanished between the SYN
+ * and its answer: ENETUNREACH, EHOSTUNREACH). Unread, it surfaces as the connection's first send, long after
+ * the connect race has crowned this address the winner and cancelled the next one. SO_ERROR is where a
+ * non-blocking connect's outcome is defined (connect(2)); reading it clears it.
+ */
+@OptIn(ExperimentalForeignApi::class)
+internal fun throwUnlessConnected(
+    fd: Int,
+    result: Int,
+) {
+    if (result < 0) throw mapErrnoToException(-result, "connect")
+    val parked =
+        memScoped {
+            val error = alloc<IntVar>()
+            val size = alloc<socklen_tVar>()
+            size.value = sizeOf<IntVar>().convert()
+            if (getsockopt(fd, SOL_SOCKET, SO_ERROR, error.ptr, size.ptr) == 0) error.value else 0
+        }
+    if (parked != 0) throw mapErrnoToException(parked, "connect")
+}
+
+/**
  * Maps a POSIX errno value to the appropriate [SocketException] subtype.
  *
  * This is the single source of truth for errno → exception mapping on Linux.

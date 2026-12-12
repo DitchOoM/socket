@@ -8850,11 +8850,23 @@ val nativeLibsByPlatform =
 val quicEchoAllArches =
     providers.gradleProperty("quicEchoAllArches").orNull == "true"
 
+// The platforms whose natives this build produces and stages: the host's arch, or both of the host OS's
+// arches under -PquicEchoAllArches. `libs/quiche/<platform>/lib` is the OUTPUT directory of that
+// platform's build tasks, so the Copy reads exactly the platforms it declares a dependency on (below) and
+// never one another task in the same build writes without it: a Linux build that compiles the linuxArm64
+// Kotlin/Native target runs buildQuicheSharedLinuxArm64, and staging that directory without depending on
+// it failed Gradle's validation. Windows has no Gradle producer (CI cross-builds it into the directory).
+val hostQuicheArch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
+val stagedQuichePlatforms =
+    (listOf("linux").filter { isLinux } + listOf("macos").filter { isMacOS })
+        .flatMap { os -> if (quicEchoAllArches) listOf("$os-x64", "$os-arm64") else listOf("$os-$hostQuicheArch") }
+
 tasks.register<Copy>("stageQuicheNativeResources") {
     group = "build"
     description = "Copy built quiche native libs into jvmTest classpath (META-INF/native/<platform>/...)"
     into(stagedNativeResourcesDir)
     for ((platform, libs) in nativeLibsByPlatform) {
+        if (platform != "windows-x64" && platform !in stagedQuichePlatforms) continue
         val libDir = projectDir.resolve("libs/quiche/$platform/lib")
         into("META-INF/native/$platform") {
             from(libDir) { include(*libs.toTypedArray()) }
@@ -8862,11 +8874,8 @@ tasks.register<Copy>("stageQuicheNativeResources") {
     }
     // A jar built on this host loads this host's natives: staging without them is a build failure here,
     // not an UnsatisfiedLinkError in whoever runs the jar. (A Windows host stages what CI cross-built.)
-    val hostArch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
-    val required =
-        (listOf("linux").filter { isLinux } + listOf("macos").filter { isMacOS }).flatMap { os ->
-            if (quicEchoAllArches) listOf("$os-x64", "$os-arm64") else listOf("$os-$hostArch")
-        }
+    val hostArch = hostQuicheArch
+    val required = stagedQuichePlatforms
     val stagedDir = stagedNativeResourcesDir
     val expected = required.associateWith { nativeLibsByPlatform.getValue(it) }
     doLast {
