@@ -69,7 +69,10 @@ class ReceivePassAckCadenceTests {
                     assertEquals(payload.size, echoed.size)
                     val longest = servers.maxOf { it.longest.load() }
                     assertTrue(longest > 0, "the server received nothing")
-                    assertTrue(longest <= MAX_PER_PASS, "the server took $longest datagrams between two of its sends; a pass is bounded at $MAX_PER_PASS")
+                    assertTrue(
+                        longest <= MAX_PER_PASS,
+                        "the server took $longest datagrams between two of its sends; a pass is bounded at $MAX_PER_PASS",
+                    )
                 } finally {
                     client.connection.close(QuicError.NoError)
                 }
