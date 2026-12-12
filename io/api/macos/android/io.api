@@ -102,6 +102,11 @@ public final class com/ditchoom/io/BytesWritten {
 	public final synthetic fun unbox-impl ()I
 }
 
+public final class com/ditchoom/io/CopyKt {
+	public static final fun copy-0iRKGT8 (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/io/ByteOut;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun copy-0iRKGT8$default (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/io/ByteOut;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public abstract interface class com/ditchoom/io/Deadline {
 	public fun toDuration-UwyO8pc ()J
 }
@@ -315,6 +320,9 @@ public final class com/ditchoom/io/DriverKt {
 	public static final fun drive-a7RMeDY (Lcom/ditchoom/io/ByteLink;Lcom/ditchoom/sansio/Driven;Lcom/ditchoom/sansio/Clock;Lcom/ditchoom/sansio/Limits;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface annotation class com/ditchoom/io/ExperimentalIoApi : java/lang/annotation/Annotation {
+}
+
 public final class com/ditchoom/io/FlowLinesKt {
 	public static final fun lines (Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;
 }
@@ -461,12 +469,52 @@ public final class com/ditchoom/io/MonotonicClock : com/ditchoom/sansio/Clock {
 	public fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/OsCode {
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/OsCode;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getNumber ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
 public final class com/ditchoom/io/OurSide : java/lang/Enum {
 	public static final field Closed Lcom/ditchoom/io/OurSide;
 	public static final field Open Lcom/ditchoom/io/OurSide;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/OurSide;
 	public static fun values ()[Lcom/ditchoom/io/OurSide;
+}
+
+public final class com/ditchoom/io/PulledReads : com/ditchoom/io/ScopedReads {
+	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun blockThrew ()V
+	public fun close ()V
+	public fun frameDone ()V
+	public fun frameNow-IKPSbEI (Lcom/ditchoom/buffer/codec/Decoder;J)Ljava/lang/Object;
+	public fun frameWaiting-bf4m0lg (Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getDecoded ()Ljava/lang/Object;
+	public fun getLent-Qf91F-g ()J
+	public final fun getMostUnused-6dmygjs ()J
+	public fun readDone ()V
+	public final fun setMostUnused-LRkh7Os (J)V
+	public fun takeNow (I)Ljava/lang/Object;
+	public fun takeWaiting (Lcom/ditchoom/io/Deadline;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/PushedSends : com/ditchoom/io/ScopedSends {
+	public fun <init> (Lkotlin/jvm/functions/Function3;)V
+	public fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
+	public fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
+	public fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
+	public fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/ReadInProgress : java/lang/IllegalStateException {

@@ -1,0 +1,12 @@
+iosArm64ApiElements io
+iosSimulatorArm64ApiElements io
+jsRuntimeElements io
+jvmRuntimeElements io
+macosArm64ApiElements io
+metadataApiElements io
+releaseRuntimeElements io
+tvosArm64ApiElements io
+tvosSimulatorArm64ApiElements io
+wasmJsRuntimeElements io
+watchosDeviceArm64ApiElements io
+watchosSimulatorArm64ApiElements io
