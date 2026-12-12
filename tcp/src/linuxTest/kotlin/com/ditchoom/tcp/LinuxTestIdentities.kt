@@ -1,0 +1,76 @@
+package com.ditchoom.tcp
+
+/**
+ * Throwaway identities for the Linux TLS server and client-certificate tests: self-signed P-256 certificates (valid to 2126)
+ * and PKCS#12 stores (AES-256-CBC, SHA-256 MAC, password [PASSWORD]) generated once with `openssl`; none protects anything.
+ */
+internal object LinuxTestIdentities {
+    const val PASSWORD = "changeit"
+
+    /** The client the tests' servers trust, as certificate, PKCS#8 key and PKCS#12 store. */
+    const val CLIENT_CERT_PEM = """-----BEGIN CERTIFICATE-----
+MIIBWDCB/qADAgECAhQtLYTnD8nqUMLuLfvo+ZMXvUtSzjAKBggqhkjOPQQDAjAR
+MQ8wDQYDVQQDDAZjbGllbnQwIBcNMjYxMjEyMTc0OTI1WhgPMjEyNjExMTgxNzQ5
+MjVaMBExDzANBgNVBAMMBmNsaWVudDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IA
+BF1IW+D0GO9ns7NpFj4scM6eyQJ7ro6/X0H2+JY3RhC+38plpLFBMKD/lOIZsFIV
+6rNpLQLdF6e5vc6SRG24lTOjMjAwMB0GA1UdDgQWBBR1t66sKrOApXOY6nJq/R3U
+2e9GZzAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0kAMEYCIQC0sYC1vE8A
+AVgQCvuVBkQ5Ih559hKBKUtZsi6j1E8dJAIhAOYcKUnJtXTrXJTXhO2PHQGpfzCI
+u66BFTlEmDtfmRbT
+-----END CERTIFICATE-----"""
+    const val CLIENT_KEY_PEM = """-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg9MngEGqgM62++i+d
+2pYjFLV+CDTIi+mUdUoliTEd2c+hRANCAARdSFvg9BjvZ7OzaRY+LHDOnskCe66O
+v19B9viWN0YQvt/KZaSxQTCg/5TiGbBSFeqzaS0C3Renub3OkkRtuJUz
+-----END PRIVATE KEY-----"""
+    const val CLIENT_P12_BASE64 =
+        "MIIEBAIBAzCCA7IGCSqGSIb3DQEHAaCCA6MEggOfMIIDmzCCAkoGCSqGSIb3DQEHBqCCAjswggI3AgEAMIICMAYJKoZIhvcNAQcB" +
+            "MF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBDBj+vOEzJINI9mzsjEtl4DAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFl" +
+            "AwQBKgQQjwXqSESfKD3bHG0nn1eQeICCAcBEr36/CM7oDaKuU86miMBIMOpWt6Hl4O6X9X7OJuKLHkn4xsD0M9Cyga3b/W2d9hm9" +
+            "+LsCJqdVr4TtzNp/gh6C/I6nL6b9uMf+qHvZh9ggVmuUIIdcRilZPYnk5EeLcNPtHwnSs9bAmYXCCmemDT7yqDCSJFGSQExZPYXU" +
+            "C1Hmn7wafCtIzoQAG9ckwYAafPiN3bmqp1RQCWXvAiYgXEOL2Ma05QeSjMgXd/Jdn6ISReHttbm7bH88eFebNAOdXe2PN5n6GCGa" +
+            "gWxKB2OCF9Lq+YDOSBmEijRdnI+YMpbhOzOJN13crulOMm5zO19eWc880Zwc9EE3BHz0pc1rAcin8+qYrXSahQvydMDFfDcu5Lo3" +
+            "/HwuL+A8lzDojyEQm0ACc4+U+aCe9Bl1h6Nr+G3egrqwzQy3MOUWsp6dZzdooEMSj8LuoQwRWqDAsuMyMjGYUDpT0ndfLfp2V784" +
+            "Bdj2tj25BDbFwHPILyoPvdkSNbe6C5a1RshSW//cmlr1o/SENaxzQf2hImQ/P6m78P5IBp/t9+Kt+O6MbBoHWqcH67bGlqdyxzg7" +
+            "je3+ytxc6XnvCpl7iigvsTSkEVw4XX/ZMIIBSQYJKoZIhvcNAQcBoIIBOgSCATYwggEyMIIBLgYLKoZIhvcNAQwKAQKggfcwgfQw" +
+            "XwYJKoZIhvcNAQUNMFIwMQYJKoZIhvcNAQUMMCQEEAe8uA1x4no4yNM5a4w9Tb4CAggAMAwGCCqGSIb3DQIJBQAwHQYJYIZIAWUD" +
+            "BAEqBBDbxmacB2kUg+luoLa00zvLBIGQzUsyzJor1KxmUGCkZfsTCNJkJ+7xbZX7OXhJXEAL+hOm+Vkri3nuWWvyasSi83GgL/a8" +
+            "EV+D2YhBz361eaV+AoTxvauTwz9tNr1YYamHswDMnETdPqMagUI+kBbPDCqnxIZ34231Dlp8JQZPwWL5BGf8EWF8bjoEP3Ft5G/4" +
+            "MY8hetcyr3bPhJpGHMifzBEPMSUwIwYJKoZIhvcNAQkVMRYEFGFk5mgzIxa9pvCjX/sjqCuw8dEfMEkwMTANBglghkgBZQMEAgEF" +
+            "AAQgDVcjKv/8KFmtKIz3cFtWFgcqVstxdavK4fSbuTfkBHMEEJz9O16xwrNnjtSsBFHMKPoCAggA"
+
+    /** A client nobody trusts. */
+    const val STRANGER_CERT_PEM = """-----BEGIN CERTIFICATE-----
+MIIBXDCCAQKgAwIBAgIUTJ+Jfmzj9VIxCqeZbn5uJjAi8OMwCgYIKoZIzj0EAwIw
+EzERMA8GA1UEAwwIc3RyYW5nZXIwIBcNMjYxMjEyMTc0OTI1WhgPMjEyNjExMTgx
+NzQ5MjVaMBMxETAPBgNVBAMMCHN0cmFuZ2VyMFkwEwYHKoZIzj0CAQYIKoZIzj0D
+AQcDQgAEB/GJPxTf7fEGD/trQ2MbDHYI/1gWliruvLyCC12iUx1iHw3mDOffYXQw
+KDpuwk6up0K4v5/VhKav7SlRT5x91qMyMDAwHQYDVR0OBBYEFBS/3d8PWZOUKmys
+7U0QTx95IKSmMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIhAK/M
+PHFOlos0m5IR7S02hpR6LS84SbwBOyh0GoP2NlCzAiBqwb9zziOntuzcrmo9M9zp
+wnaqhcQjLRab9kYuZejBlw==
+-----END CERTIFICATE-----"""
+    const val STRANGER_KEY_PEM = """-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgs0/qkXkWTr4S8Z6f
+VW7xQYckdLQNUtacxPdWcpLBFEWhRANCAAQH8Yk/FN/t8QYP+2tDYxsMdgj/WBaW
+Ku68vIILXaJTHWIfDeYM599hdDAoOm7CTq6nQri/n9WEpq/tKVFPnH3W
+-----END PRIVATE KEY-----"""
+
+    /** The server certificate of [AlpnTestCertificate] as a PKCS#12 store. */
+    const val SERVER_P12_BASE64 =
+        "MIIENAIBAzCCA+IGCSqGSIb3DQEHAaCCA9MEggPPMIIDyzCCAnoGCSqGSIb3DQEHBqCCAmswggJnAgEAMIICYAYJKoZIhvcNAQcB" +
+            "MF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBBu4l9eUIkYjoolaDa/DvgUAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFl" +
+            "AwQBKgQQbLvESzmY0C54spLOepXaEICCAfAqtVd2R3TvbjVfS5LdlHiDdblGOe0t8dGQnsNwLkOKV1XmrZLf+vl5RfeRNH+L7mdK" +
+            "fHNSw4CiiwzZYDbTBIOVtk1gO7HFwkN+/RthY+n0SLLrhSJEBJrh6JnGA5Z+DJrL+AAIw4FB6g80bl723GlghP+SHZaVSSQvOKny" +
+            "QfXS8Yo8PYd1qM1iVqMjKHBz8FObwzpFhlCVbXBRY/8Jp+PIRg9ZfrXWqeIZnVeozakzaAag+PGLZfw2kHmyHH+H8IrHSKJEi7uj" +
+            "eZ91bcdHW2GYdTuHovuVep1zkUWD23b6x2El9A4iV9vnXAhxsKp+gDaUr0WoMKAUG2bA80BEpBL/+/s3rLkxFG8vc/DMcRvAy+r/" +
+            "x+OmOEgOHg3uajnma11o13g1MzNnJOsg0Bt2d60dZrPMdYMiCLkb//mgFUmfuBM6hNZWiqlMlODR54W3f3L36ckOLVp375LKYBQv" +
+            "jZRSm3+wpyhRnlvmVeqjnO7QB4CLI/IqNRh0R67RXbqZQ5D8HtmyCUKjen70aGz62GXwW04LjfYFg39wiU5dz2NkW1pAdo5U0rN5" +
+            "ubzrP44ofz0jvpGBezj0gb+UJ03Pt4/rtzy1u0rOO5HNIDBZIK2zjI1qy3WVig0zciBcbne0mHkfY0Kl58nAWKGwVT1Umc+OMIIB" +
+            "SQYJKoZIhvcNAQcBoIIBOgSCATYwggEyMIIBLgYLKoZIhvcNAQwKAQKggfcwgfQwXwYJKoZIhvcNAQUNMFIwMQYJKoZIhvcNAQUM" +
+            "MCQEEI+8mJpA6iepknV686O0oVoCAggAMAwGCCqGSIb3DQIJBQAwHQYJYIZIAWUDBAEqBBDtke1Lz1YT/rAWnjD+TCuLBIGQiY34" +
+            "7M4KMvqt72LmMuJO8b6852pdlzsD+6nfAaysF0N6vNbuI4iT7s8OYb+d4mJd/uTakQsTy5LERD4f2iSsKs8Cd43Uj5925I5X2L1O" +
+            "2puAbSka5/knMhY0ow9daB1/mo5fobeh3HcJNjhyQEdqCc3AyY1DXEy+s6QpisK9FLv/OV2RVnCFQ66WyG00ruQiMSUwIwYJKoZI" +
+            "hvcNAQkVMRYEFO0fausYAP5EmocNdX8q49WjiNpJMEkwMTANBglghkgBZQMEAgEFAAQgAhIXDr+sp7sRmEdBAPoQUS0sX1SU83+p" +
+            "LCRNiGvVpH4EEHBQj0SLoccsImvuZPC5lYACAggA"
+}

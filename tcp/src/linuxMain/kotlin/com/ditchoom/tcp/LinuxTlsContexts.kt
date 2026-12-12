@@ -46,7 +46,7 @@ internal class CaLocation(
 )
 
 /** Debian/Ubuntu, RHEL/Fedora/CentOS, OpenSUSE, Alpine/Arch. */
-private val CA_LOCATIONS =
+internal val CA_LOCATIONS =
     listOf(
         CaLocation("/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/certs"),
         CaLocation("/etc/pki/tls/certs/ca-bundle.crt", "/etc/pki/tls/certs"),

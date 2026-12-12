@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.withNativeAddress
@@ -28,12 +29,15 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
+import com.ditchoom.transport.ClientAuth
+import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PeerCertificates
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
@@ -119,6 +123,7 @@ class LinuxClientSocket internal constructor(
      */
     private val closeRequested = CompletableDeferred<Unit>()
     private var tlsSession: LinuxTlsSession? = null
+    private var serverTls: LinuxServerTls? = null
     private var ssl: CPointer<SSL>? = null
     private var currentTlsConfig: TlsConfig = TlsConfig.Default
 
@@ -144,7 +149,6 @@ class LinuxClientSocket internal constructor(
         port: Int,
         hostname: String?,
     ) {
-        refuseClientIdentity(config.tls)
         val timeout = config.connectTimeout
         val host = hostname ?: "localhost"
         val tlsConfig = config.tls
@@ -266,6 +270,9 @@ class LinuxClientSocket internal constructor(
         this.ssl = ssl
         session.resumeOn(ssl)
 
+        // Mutual TLS: this connection's own certificate and key (the shared context holds none).
+        currentTlsConfig.clientIdentity?.let { useIdentity(it, null, ssl) }
+
         // Set hostname for SNI
         ssl_set_hostname(ssl, hostname)
 
@@ -297,6 +304,122 @@ class LinuxClientSocket internal constructor(
         session.handshakeDone(ssl)
         val version = TlsVersion.ofWire(SSL_version(ssl))
         handshake = Tls.Negotiated(alpnSettled(), version, resumptionOf(ssl, version))
+    }
+
+    /**
+     * Makes this socket the server end of an accepted connection on [fd]: adopts the descriptor and completes the TLS handshake
+     * under [tls] within [timeout]. Anything thrown is the connection's refusal ([ClientCertificateRejectedException],
+     * [NoApplicationProtocolException], [SSLHandshakeFailedException]); the socket is closed then.
+     */
+    internal suspend fun acceptTls(
+        fd: Int,
+        tls: LinuxServerTls,
+        timeout: Duration,
+    ) {
+        descriptor.adopt(fd)
+        try {
+            descriptor.withOpen { open -> serverHandshake(open, tls, timeout) }
+        } catch (e: Throwable) {
+            closeInternal()
+            throw e
+        }
+    }
+
+    private suspend fun serverHandshake(
+        fd: Int,
+        tls: LinuxServerTls,
+        timeout: Duration,
+    ) {
+        if (!tls.hold()) throw SocketClosedException.General("The server is closed")
+        serverTls = tls
+        val ssl = SSL_new(tls.pointer) ?: throw SSLProtocolException("Failed to create SSL object")
+        this.ssl = ssl
+        if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException("Failed to attach the socket to TLS")
+        val mark = TimeSource.Monotonic.markNow()
+        while (true) {
+            val result = SSL_accept(ssl)
+            if (result == 1) break
+            when (SSL_get_error(ssl, result)) {
+                SSL_ERROR_WANT_READ -> awaitHandshake(fd, POLLIN, timeout - mark.elapsedNow())
+                SSL_ERROR_WANT_WRITE -> awaitHandshake(fd, POLLOUT, timeout - mark.elapsedNow())
+                else -> throw serverRefusal(tls)
+            }
+        }
+        val version = TlsVersion.ofWire(SSL_version(ssl))
+        handshake = Tls.Negotiated(serverAlpn(tls), version, resumptionOf(ssl, version), clientCertificates(tls))
+    }
+
+    private suspend fun awaitHandshake(
+        fd: Int,
+        events: Int,
+        remaining: Duration,
+    ) {
+        if (remaining.isNegative() || waitForPoll(fd, SocketDescriptor.Lane.Read, events.toShort(), remaining) == Waited.TimedOut) {
+            throw SSLHandshakeFailedException(Exception("TLS handshake timed out"))
+        }
+    }
+
+    /** Why the server's handshake failed, as the typed refusal; reads the error queue, so call it once. */
+    private fun serverRefusal(tls: LinuxServerTls): Throwable {
+        val kind = ssl_server_failure_kind()
+        val verify = SSL_get_verify_result(ssl)
+        val detail = getOpenSSLError()
+        return when {
+            kind == 2 -> NoApplicationProtocolException(tls.config.applicationProtocols, Exception(detail))
+            kind == 1 -> ClientCertificateRejectedException(PeerCertificateRejection.NoPeerCertificate, Exception(detail))
+            verify != X509_V_OK.convert<Long>() && verify != X509_V_ERR_INVALID_CALL.convert<Long>() ->
+                ClientCertificateRejectedException(
+                    PeerCertificateRejection.ChainNotVerified("the client", verdictOf(verify), tls.trustStore, presentedChain()),
+                    Exception(detail),
+                )
+            else -> SSLHandshakeFailedException(Exception("SSL handshake failed: $detail"))
+        }
+    }
+
+    /** What the server picked, or why it picked nothing: the client offered none, or offered some the server has none of. */
+    private fun serverAlpn(tls: LinuxServerTls): ProtocolNegotiation =
+        memScoped {
+            val picked = alloc<CPointerVar<UByteVar>>()
+            val length = alloc<UIntVar>()
+            SSL_get0_alpn_selected(ssl, picked.ptr, length.ptr)
+            val octets = length.value.toInt()
+            val name = picked.value
+            if (octets > 0 && name != null) {
+                val terminated = allocArray<ByteVar>(octets + 1)
+                memcpy(terminated, name, octets.convert())
+                terminated[octets] = 0
+                val text = terminated.toKString()
+                val offered = tls.config.applicationProtocols.firstOrNull { it.name == text }
+                if (offered != null) {
+                    ProtocolNegotiation.Agreed(offered)
+                } else {
+                    throw SSLProtocolException("The handshake picked an application protocol the server does not offer: $text")
+                }
+            } else if (ssl_client_offered_alpn(ssl) != 0) {
+                ProtocolNegotiation.NotNegotiated
+            } else {
+                ProtocolNegotiation.NotOffered
+            }
+        }
+
+    /** The client's chain as DER, leaf first; anonymous when none was asked for or none came. */
+    private fun clientCertificates(tls: LinuxServerTls): PeerCertificates {
+        if (tls.config.clientAuth == ClientAuth.None) return PeerCertificates.Anonymous
+        val count = ssl_peer_certificate_count(ssl)
+        if (count == 0) return PeerCertificates.Anonymous
+        return memScoped {
+            val scratch = allocArray<UByteVar>(MAX_CERTIFICATE_DER)
+            PeerCertificates.Presented(
+                List(count) { index ->
+                    val length = ssl_peer_certificate_der(ssl, index, scratch, MAX_CERTIFICATE_DER)
+                    if (length < 0) throw SSLProtocolException("A client certificate is larger than $MAX_CERTIFICATE_DER bytes")
+                    val der = config.bufferFactory.allocate(length.bytes)
+                    for (i in 0 until length) der.writeByte(scratch[i].toByte())
+                    der.resetForRead()
+                    der
+                },
+            )
+        }
     }
 
     /** Whether [ssl]'s completed handshake at [version] resumed a session: TLS 1.3 resumes only from a ticket's PSK. */
@@ -811,6 +934,10 @@ class LinuxClientSocket internal constructor(
             it.release()
             tlsSession = null
         }
+        serverTls?.let {
+            it.release()
+            serverTls = null
+        }
     }
 
     override suspend fun close() {
@@ -840,3 +967,6 @@ class LinuxClientSocket internal constructor(
 
 /** Room for one certificate name, as `X509_NAME_oneline` writes it. */
 private const val NAME_LENGTH = 512
+
+/** The most a client certificate's DER may take. */
+private const val MAX_CERTIFICATE_DER = 65536
