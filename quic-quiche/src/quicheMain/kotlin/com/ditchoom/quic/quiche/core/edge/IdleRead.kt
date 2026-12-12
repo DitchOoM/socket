@@ -18,12 +18,17 @@ internal sealed interface Idle {
 }
 
 /**
- * The read buffers the process keeps for the next stream's first read, not one per connection: a connection that
- * finished its streams holds none, so a server's or a phone's idle connections cost nothing for reads. A read that ended
- * without handing its buffer to its caller (the stream finished or was reset) leaves it here ([IdleRead.keep]); the next
- * stream to start, on any connection, takes it ([IdleRead.take]) and so allocates nothing, where handing it back to a
- * pooled factory would allocate a node. At most [IdleReadBank.SLOTS] are kept: a buffer left when all are taken is freed, so the
- * resting cost is [IdleReadBank.SLOTS] times the idle read size, whatever the number of connections or streams that came before.
+ * The read buffers the process keeps for the next stream's first read, not one per connection: a connection that finished
+ * its streams holds none, so a server's or a phone's idle connections cost nothing for reads. A read that ended without
+ * handing its buffer to its caller (the stream finished or was reset) leaves it here ([IdleRead.keep]); the next stream to
+ * start, on any connection, takes it ([IdleRead.take]) and so allocates nothing, where handing it back to a pooled factory
+ * would allocate a node. At most [SLOTS] are kept: a buffer left when all are taken is freed. What rests here is at most what
+ * the process once had reading at the same moment (a buffer is parked only after a read held it), and never more than [SLOTS]
+ * times the idle read size.
+ *
+ * Why 256 and not 4: with 64 or 256 connections each opening a stream a request, four slots missed on 1.3 to 1.7 reads in
+ * every request, each a 64 KiB direct allocation and free (2.2 GB/s of them at 25,000 requests a second); sixteen on 0.7 to 1.4,
+ * sixty-four on 0.03 (64 connections) and 0.65 (256), and 256 on under 0.01 (docs/perf-log.md, 2026-12-12).
  */
 internal class IdleReadBank(
     private val slotCount: Int = SLOTS,
@@ -33,11 +38,15 @@ internal class IdleReadBank(
         require(slotCount > 0 && slotCount and (slotCount - 1) == 0) { "the slot count is a power of two: $slotCount" }
     }
 
+    /** Where [park] starts, so parks spread over the slots instead of meeting at one. */
     private val turn = AtomicInt(0)
 
-    /** The first kept answer this thread takes out of a slot, scanning from a rotating start so threads do not meet. */
+    /** The slot of the latest park: [claim] starts there, so one buffer going round costs one look, not a scan of every slot. */
+    private val latest = AtomicInt(0)
+
+    /** The first kept answer this thread takes out of a slot, scanning on from the latest park. */
     fun claim(capacity: Int): ReadAnswer.Data? {
-        val first = turn.fetchAndAdd(1)
+        val first = latest.load()
         for (i in 0 until slotCount) {
             val at = (first + i) and (slotCount - 1)
             val kept = cells.load(at)
@@ -53,12 +62,16 @@ internal class IdleReadBank(
     fun park(unused: ReadAnswer.Data): Boolean {
         val first = turn.fetchAndAdd(1)
         for (i in 0 until slotCount) {
-            if (cells.compareAndSet((first + i) and (slotCount - 1), Idle.Empty, unused)) return true
+            val at = (first + i) and (slotCount - 1)
+            if (cells.compareAndSet(at, Idle.Empty, unused)) {
+                latest.store(at)
+                return true
+            }
         }
         return false
     }
 
-    /** Frees every buffer kept, for a process or test that wants its direct memory back; later reads allocate again. */
+/** Frees every buffer kept, for a process or test that wants its direct memory back; later reads allocate again. */
     fun drain() {
         for (at in 0 until slotCount) {
             val kept = cells.exchange(at, Idle.Empty)
@@ -67,7 +80,7 @@ internal class IdleReadBank(
     }
 
     companion object {
-        const val SLOTS = 4
+        const val SLOTS = 256
 
         /** The one bank of the process. */
         val process = IdleReadBank()

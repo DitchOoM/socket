@@ -1326,3 +1326,49 @@ A finished stream now costs what a connection with no stream costs. Gates tighte
 
 The medians are the same within the spread; the ranges' tails are the loaded machine, on both sides. Not measured: Android (ART), Kotlin/Native (macOS, Linux) retained memory (no native counter harness exists; the changed code is common and a K/N buffer is freed on the spot, so the same two holders apply, but the figure is not taken), the alien Linux A/B.
 Tests changed with the design: `StreamOutboxEncodeContract` runs its outboxes with a 16 KiB first chunk and on an unpooled factory (a pool-lent larger chunk broke its offsets), `OpenLeakCounts`/`OpenLeakRig` count a 2 KiB chunk and allow a handed read of the same size.
+
+## 2026-12-12: the idle read bank at 64 and 256 live connections (base `543197e05` vs head, JVM 25 FFM on the Mac Studio, `a6/quic-finished-stream-memory`)
+
+**Question:** the entry above measured one connection. With four bank slots and many connections opening streams at once, does a read that finds the bank empty (a 64 KiB direct allocation, and a free when the bank is full again) cost anything?
+
+**Harness:** `:benchmark-jvm:multiConnectionLoad` (one in-process server, M client connections each on an application thread; 2 s warm-up, 4 s measured), now printing heap bytes a request, direct pool MiB, and, on a measurement build only (a throwaway counter in `IdleRead.take`, not committed), the idle read buffers allocated a request. 5 rounds, base and head alternating, the machine shared with other agents (36 cores, load 7 - 10), so medians with ranges. `loadArgs="64,256 2 4 rt,spr"` (rt = 64-byte round trips on one long-lived stream, spr = a new stream per request).
+
+**Four slots, the first design (stream per request, medians):**
+
+| M | side | op/s | p50 us | p99 us | cpu cores | read buffers made a request | direct bytes a request |
+|---|---|---|---|---|---|---|---|
+| 64 | base | 23,545 | 2,694 | 4,346 | 3.19 | 0 | 0 |
+| 64 | 4 slots | 25,928 | 2,311 | 4,237 | 3.25 | 1.344 | 88,093 |
+| 256 | base | 22,508 | 11,695 | 17,290 | 3.48 | 0 | 0 |
+| 256 | 4 slots | 21,815 | 12,074 | 16,660 | 3.60 | 1.699 | 111,364 |
+
+Throughput, p50 and p99 are the same within the spread (5 rounds, ranges overlap), but the head allocated and freed 88 - 111 KB of direct memory a request (about 2.2 GB/s at 25,000 requests a second) where the base allocated none: a connection of the base kept its 64 KiB for its life, which is the retained memory this branch removes. A cost that latency does not show here is still one on a phone's battery and on a loaded box, so the bank was sized, not left.
+
+**Sizes tried (stream per request; read buffers made a request, M = 64 / 256):**
+
+| slots | M=64 | M=256 | verdict |
+|---|---|---|---|
+| 4 | 1.344 | 1.699 | rejected: 88 - 111 KB of direct allocation a request |
+| 16 | 0.698 | 1.353 | rejected |
+| 64 | 0.027 | 0.652 | rejected: still 43 KB a request at 256 connections |
+| 256 | 0.000 | 0.009 | kept |
+
+The round trip phase (one long-lived stream, a buffer never returned) allocated 0 at every size, as it does on the base. Latency and throughput at every size were within the spread of the base (RT 64: 39.5k - 44.7k op/s against 43.5k; SPR 256 p50 12.0 - 12.5 ms against 11.7 ms).
+Not tried: a bank per loop (a read's buffer is taken on the caller's thread, not the loop's, so there is no loop to key it by); freeing buffers parked longer than a time (a timer for 16 MiB at most). A bank of 256 keeps at most 256 x 64 KiB = 16 MiB, and only after the process once had that many reads in flight at once (a buffer is parked only after a read held it), so what rests is never more than what was in use. `claim` starts at the slot of the latest park, so one buffer going round costs one look, not a scan of 256.
+
+**Final head (256 slots, `claim` from the latest park), 5 rounds alternating with the base, `loadArgs="1,16,64,256 2 4 rt,spr"`, medians:**
+
+| phase | M | base op/s | head op/s | base p50 / p99 us | head p50 / p99 us | read buffers made a request (head) |
+|---|---|---|---|---|---|---|
+| RT | 1 | 19,733 | 21,349 | 45 / 138 | 44 / 102 | 0 |
+| RT | 16 | 36,189 | 35,492 | 442 / 892 | 448 / 874 | 0 |
+| RT | 64 | 42,814 | 39,573 | 1,536 / 3,191 | 1,581 / 3,365 | 0 |
+| RT | 256 | 43,076 | 42,054 | 5,722 / 9,337 | 5,896 / 9,547 | 0 |
+| SPR | 1 | 8,926 | 8,758 | 106 / 227 | 105 / 242 | 0 |
+| SPR | 16 | 19,112 | 19,289 | 848 / 1,173 | 841 / 1,178 | 0 |
+| SPR | 64 | 22,338 | 22,186 | 2,846 / 4,302 | 2,866 / 4,254 | 0 |
+| SPR | 256 | 23,665 | 23,842 | 11,103 / 15,762 | 10,792 / 15,996 | 0.012 |
+
+Heap bytes a request are the base's (585 vs 585 - 590 RT, 6,090 vs 6,093 SPR). The one RT 64 median that differs by 7 % (42.8k vs 39.6k) has ranges of 35.0 - 45.5k and 35.8 - 44.1k: the machine. No gate changed.
+
+**Tests this adds:** `IdleReadBankLincheckTest` (model checks take/park/free/drain from three threads: no buffer held twice, none lost, none freed twice, a too-small kept buffer freed and not reused; mutating `claim`'s swap to an unconditional exchange turns it red: "a buffer was not freed exactly once: [2]"), `IdleReadBankInterleavingTest` (thread A loads the kept buffer and stops before its swap, B takes it: A must get nothing; the same test run over a swap that does not compare hands the buffer to both, and a buffer parked again before A's swap is taken once), `IdleReadRetentionTests` (5,000 reads ended at once leave exactly the bank's slots live, in buffers counted, so it runs on every target).
