@@ -1,14 +1,14 @@
 package com.ditchoom.testkit.walk
 
-import com.ditchoom.testkit.echo.EchoFailure
-import com.ditchoom.testkit.echo.EchoLoop
-import com.ditchoom.testkit.echo.EchoLoopEvent
-import com.ditchoom.testkit.echo.EchoPace
-import com.ditchoom.testkit.echo.EchoSession
-import com.ditchoom.testkit.echo.EchoStream
-import com.ditchoom.testkit.echo.EchoWrite
-import com.ditchoom.testkit.echo.ScriptedEchoStream
-import com.ditchoom.testkit.echo.StreamReply
+import com.ditchoom.io.testkit.echo.EchoFailure
+import com.ditchoom.io.testkit.echo.EchoLoop
+import com.ditchoom.io.testkit.echo.EchoLoopEvent
+import com.ditchoom.io.testkit.echo.EchoPace
+import com.ditchoom.io.testkit.echo.EchoSession
+import com.ditchoom.io.testkit.echo.EchoStream
+import com.ditchoom.io.testkit.echo.EchoWrite
+import com.ditchoom.io.testkit.echo.ScriptedEchoStream
+import com.ditchoom.io.testkit.echo.StreamReply
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

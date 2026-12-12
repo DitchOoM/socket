@@ -1,4 +1,4 @@
-package com.ditchoom.testkit.echo
+package com.ditchoom.io.testkit.echo
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

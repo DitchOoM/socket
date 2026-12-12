@@ -1,4 +1,4 @@
-package com.ditchoom.testkit.echo
+package com.ditchoom.io.testkit.echo
 
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
@@ -8,7 +8,7 @@ import kotlin.time.Duration
  * stream is ordered, so an echo never becomes readable before the one written ahead of it, and a
  * read returns everything readable at once, as a real stream coalesces.
  */
-internal class ScriptedEchoStream(
+class ScriptedEchoStream(
     private val clock: () -> Duration,
     private val echoAfter: (write: Int) -> Duration,
 ) : EchoStream {

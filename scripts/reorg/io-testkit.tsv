@@ -1,0 +1,15 @@
+# step F3: the network-free test fixtures move from :testkit to :io-testkit (package com.ditchoom.io.testkit). Read by io-testkit.py.
+# EchoWriteFully (and its test) stay: they name transport's asWriteException. EchoSessionTests stays too: it runs the session over testkit's walk fixtures. ScriptedEchoStream moves to main (testkit's walk tests use it too). :io-testkit has no network.
+# step	kind	module	old	what	new	target
+io.3	file	testkit	com.ditchoom.testkit	ReadOutcomes.kt	com.ditchoom.io.testkit
+io.3	file	testkit	com.ditchoom.testkit.echo	EchoCorruption.kt	com.ditchoom.io.testkit.echo
+io.3	file	testkit	com.ditchoom.testkit.echo	EchoLedger.kt	com.ditchoom.io.testkit.echo
+io.3	file	testkit	com.ditchoom.testkit.echo	EchoLiveness.kt	com.ditchoom.io.testkit.echo
+io.3	file	testkit	com.ditchoom.testkit.echo	EchoLoop.kt	com.ditchoom.io.testkit.echo
+io.3	file	testkit	com.ditchoom.testkit.echo	EchoPace.kt	com.ditchoom.io.testkit.echo
+io.3	file	testkit	com.ditchoom.testkit.echo	EchoSession.kt	com.ditchoom.io.testkit.echo
+io.3	file	testkit	com.ditchoom.testkit.echo	EchoCorruptionTests.kt	com.ditchoom.io.testkit.echo
+io.3	file	testkit	com.ditchoom.testkit.echo	EchoLedgerTests.kt	com.ditchoom.io.testkit.echo
+io.3	file	testkit	com.ditchoom.testkit.echo	EchoLoopTests.kt	com.ditchoom.io.testkit.echo
+io.3	file	testkit	com.ditchoom.testkit.echo	EchoPaceTests.kt	com.ditchoom.io.testkit.echo
+io.3	file	testkit	com.ditchoom.testkit.echo	ScriptedEchoStream.kt	com.ditchoom.io.testkit.echo

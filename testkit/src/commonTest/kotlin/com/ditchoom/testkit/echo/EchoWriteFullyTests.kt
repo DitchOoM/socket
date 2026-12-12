@@ -9,6 +9,10 @@ import com.ditchoom.buffer.writeString
 import com.ditchoom.io.ByteSink
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
+import com.ditchoom.io.testkit.echo.EchoSession
+import com.ditchoom.io.testkit.echo.EchoStep
+import com.ditchoom.io.testkit.echo.EchoWrite
+import com.ditchoom.io.testkit.echo.SessionEnd
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test

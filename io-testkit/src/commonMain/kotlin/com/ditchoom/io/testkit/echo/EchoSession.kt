@@ -1,4 +1,4 @@
-package com.ditchoom.testkit.echo
+package com.ditchoom.io.testkit.echo
 
 import com.ditchoom.buffer.ByteCount
 import kotlin.time.Duration

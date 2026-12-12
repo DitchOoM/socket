@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.osnet
 
+import com.ditchoom.io.testkit.echo.DeviceSignals
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.MonitorMechanism
@@ -9,7 +10,6 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
 import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.network.networkMonitorScript
-import com.ditchoom.testkit.echo.DeviceSignals
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
 import com.ditchoom.transport.trace.osnet.CellularData

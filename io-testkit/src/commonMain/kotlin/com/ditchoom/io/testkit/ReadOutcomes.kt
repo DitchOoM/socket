@@ -1,4 +1,4 @@
-package com.ditchoom.testkit
+package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.WriteResult

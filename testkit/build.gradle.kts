@@ -91,6 +91,9 @@ kotlin {
             // production modules can use it without this harness. `api`: testkit users keep seeing
             // those types exactly as before.
             api(project(":trace"))
+            // The fixtures that need no network (the echo harness, ReadOutcomes) live in :io-testkit; testkit users keep them
+            // on their classpath, under package com.ditchoom.io.testkit.
+            api(project(":io-testkit"))
             // recordedTest wraps runTest; recordedBlocking wraps runBlocking.
             api(libs.kotlinx.coroutines.core)
             api(libs.kotlinx.coroutines.test)

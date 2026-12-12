@@ -5,8 +5,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.isNodeJs
