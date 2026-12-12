@@ -3,8 +3,10 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.MalformedTextException
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
@@ -13,7 +15,6 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import java.io.ByteArrayOutputStream
-import java.nio.charset.CharacterCodingException
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -107,15 +108,28 @@ abstract class StreamOutboxEncodeContract {
         }
 
     @Test
-    fun aLoneSurrogateFailsAsThePlatformFailsItWhereverItFallsAndLeavesTheQueueAsItWas() {
+    fun theQueueIsUntouchedWhenTheCodecsTextPolicyRefuses() {
         for (left in 0 until 8) {
             withOutbox { outbox ->
                 val before = ByteArray(filledTo(outbox, left)) { FILL }
-                assertFailsWith<CharacterCodingException>("$left bytes before the chunk's end") {
-                    outbox.place("ab\uD800c", Framed, WriteEnd.More)
+                assertFailsWith<MalformedTextException.UnpairedSurrogate>("$left bytes before the chunk's end") {
+                    outbox.place("ab\uD800c", FramedWith(Utf8.Strict), WriteEnd.More)
                 }
                 assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.More))
                 assertContentEquals(before + Framed.bytesOf(TEXT), drain(outbox))
+            }
+        }
+    }
+
+    @Test
+    fun aLenientTextPolicyQueuesTheReplacementCharacterByteExact() {
+        val replaced =
+            byteArrayOf(0, 6, 'a'.code.toByte(), 'b'.code.toByte(), 0xEF.toByte(), 0xBF.toByte(), 0xBD.toByte(), 'c'.code.toByte())
+        for (left in 0 until 8) {
+            withOutbox { outbox ->
+                val before = ByteArray(filledTo(outbox, left)) { FILL }
+                assertSame(Queued.All, outbox.place("ab\uD800c", FramedWith(Utf8.Lenient), WriteEnd.More))
+                assertContentEquals(before + replaced, drain(outbox), "$left bytes before the chunk's end")
             }
         }
     }
