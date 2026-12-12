@@ -247,13 +247,13 @@ class QuicRetainedMemoryTest {
         // Gates, in bytes per idle connection: measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-11) plus about
         // 20% (heap) or one 4 KiB page (direct). New gates; docs/perf-log.md has the measured values. The resident set is
         // reported, not gated: it moves 170 - 230 KB a client connection between runs with the allocator's mood.
-        private const val GATE_CLIENT_HEAP = 126_000L // measured 99,279 - 105,417 (FlightRing 64 KiB + OpTrail 10 KiB + the rest)
+        private const val GATE_CLIENT_HEAP = 43_000L // measured 39,266 (was 99,279 - 105,417: the flight ring grows from 2 KiB)
         private const val GATE_CLIENT_DIRECT = 94_208L // measured 90,112: a finished stream's 64 KiB inbox and 16 KiB outbox chunk
-        private const val GATE_SERVER_HEAP = 44_000L // measured 36,846
+        private const val GATE_SERVER_HEAP = 32_500L // measured 29,170 (was 36,846)
         private const val GATE_SERVER_DIRECT = 90_112L // measured 86,016: the same finished-stream residue
-        private const val GATE_CLIENT_NS_HEAP = 125_000L // measured 102,564 - 103,985
+        private const val GATE_CLIENT_NS_HEAP = 41_000L // measured 37,336 (was 102,564 - 103,985)
         private const val GATE_CLIENT_NS_DIRECT = 14_336L // measured 10,240
-        private const val GATE_SERVER_NS_HEAP = 42_500L // measured 35,518
+        private const val GATE_SERVER_NS_HEAP = 31_000L // measured 28,064 (was 35,518)
         private const val GATE_SERVER_NS_DIRECT = 10_240L // measured 6,144
     }
 }

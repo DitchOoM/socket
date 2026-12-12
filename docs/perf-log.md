@@ -1349,3 +1349,27 @@ The S0 baseline had a Linux (WSL2) client 4x slower than the same pair the other
 | loopback quicBulk MiB/s, Linux JVM (WSL2) | 227 [224..237] | 227 [223..242] |
 
 wireQuicHandshake8 to a Linux server was unstable in both variants while other jobs ran on the Linux box (1 to 1400 a second, either side of the change), so it is not compared.
+
+## 2026-12-12: a flight ring grows from 2 KiB as it records (base `bec3352f3`)
+
+An idle QUIC client connection held a 64 KiB `FlightRing` (2048 records x 32 B, a heap `LongArray`; the server's 256 records were 8 KiB), the largest per-connection holder left after the finished-stream work. The ring is `@Confined` to the connection's loop, so the fix needs no cross-thread publication.
+
+| option | verdict |
+|---|---|
+| allocate on first record | rejected: a connection records its first datagram in the handshake, so every connection that ever connected already holds the whole ring; saves nothing for the idle ones that matter |
+| a small head that doubles up to the capacity (64 records = 2 KiB, 4 addresses; before the first wrap, so the records stay in order and read back exactly as from a whole ring) | **taken** |
+| one process-shared ring keyed by connection | rejected without building: it mixes connections' records in one buffer, so a failed connection's flight bundle loses its own history (the CI and field failure rule), and needs a cross-thread publication story the confined ring does not have |
+| fewer bytes per record | rejected: the 32-byte record (nanos, packed kind/sub/addresses/length, two payload words) is what the trace lines read; fewer words drops fields the bundles show |
+
+Retained heap per idle connection, slope 1000 -> 10000 (`:quic-quiche:retainedMemoryTest`, JDK 25, Mac, one run after; before from the finished-stream entry's runs):
+
+| case | before | after |
+|---|---|---|
+| client idle (echoed, stream finished) | 99,279 - 105,417 B | 39,266 B |
+| client, handshake only | 102,564 - 103,985 B | 37,336 B |
+| server idle | 36,846 B | 29,170 B |
+| server, handshake only | 35,518 B | 28,064 B |
+
+Direct bytes are unchanged (the ring is heap). Gates lowered to the measured figure plus about 10%: client 126,000 -> 43,000, client no-stream 125,000 -> 41,000, server 44,000 -> 32,500, server no-stream 42,500 -> 31,000. What is left of the client's 39 KB: 13 KB of `long[]` (11 arrays; `OpTrail`'s 256 x 5 words = 10 KiB is now the largest, any-thread so it needs its own design), 2.5 KB `Object[]`, the rest small objects. A ring that was driven hard once keeps what it grew to (no shrink).
+
+Hot path, knbench linuxX64 (WSL2 box, `--cpuset 4-11`, 6 interleaved rounds, A = `bec3352f3`, B = this change; each ring allocates 5 times in its life, 2 KiB to 64 KiB): objects/op quicLongLived64 30.0 vs 30.0, quicStreamPerRequest64 200.8 vs 200.7, quicBulk neutral (MiB/s 228.6 vs 224.0, range rule neutral); quicLongLived64 p50 229.8 vs 236.8 us and quicStreamPerRequest64 p50 382.7 vs 312.5 us, both neutral by the range rule (load 3.5 - 9.8 from other jobs). No allocation gate was raised.
