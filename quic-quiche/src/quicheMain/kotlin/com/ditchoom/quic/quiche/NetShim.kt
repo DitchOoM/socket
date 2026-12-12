@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche
 
 /**
- * The native stack's poller and UDP socket calls (`qnet`, `src/jni/qnet.h`), in the native library that carries
- * quiche. One implementation per binding: FFM, JNI, or Kotlin/Native cinterop. Integers only, as the C functions
- * take them; a negative result is a negated [SocketRefusal] code. The `checked` calls of `NetShimCalls.kt` turn the
+ * The native stack's poller and UDP socket calls (`qnet`, `src/qnet/qnet.h`), in `libditchoom_qnet`, a native library
+ * of its own beside quiche. One implementation per binding: FFM, JNI, or Kotlin/Native cinterop. Integers only, as the
+ * C functions take them; a negative result is a negated [SocketRefusal] code. The `checked` calls of `NetShimCalls.kt` turn the
  * refusals a caller cannot act on into a [NativeSocketRefusal].
  */
 internal interface NetShim {

@@ -18,7 +18,8 @@ plugins {
 //     :quic-quiche's build script, so both flavours are one patch list; the clone, the cargo target
 //     directory and the outputs (libs/quiche-sim/) are this module's.
 //   * `main`: the seeding API (QuicheRandomPin, QuicheEntropy, QuicheEntropySource, QuicheSimLibrary).
-//   * `image`: the natives as classpath resources, and `com.ditchoom.quic.quiche.QuicheNativeNames` naming them.
+//   * `image`: the natives as classpath resources (and :quic-quiche's own `libditchoom_qnet`, the network I/O library,
+//     which draws no randomness and so has no simulation flavour: the image carries the production one beside them), and `com.ditchoom.quic.quiche.QuicheNativeNames` naming them.
 //     A test task that puts this source set's output ahead of :quic-quiche's classes runs the engine on
 //     `libquiche_sim`; every other test task has neither the class nor the natives and runs the published library.
 //
@@ -62,12 +63,27 @@ val stageQuicheSimNatives =
         group = "build"
         description = "Copy this host's simulation natives into the image resources (META-INF/native/<platform>/...)"
         dependsOn(simNativeTasks)
+        // The test task drops the published natives from its classpath, and with them the production libditchoom_qnet.
+        if (simNativeTasks.isNotEmpty()) {
+            dependsOn(
+                project(
+                    ":quic-quiche",
+                ).tasks.named("buildQnet${hostOs.replaceFirstChar { it.uppercase() }}${hostArch.replaceFirstChar { it.uppercase() }}"),
+            )
+        }
         into(stagedSimImageDir)
         into("META-INF/native/$hostPlatform") {
             from(projectDir.resolve("libs/quiche-sim/$hostPlatform/lib")) { include(simNativeNames) }
+            from(
+                project(":quic-quiche").projectDir.resolve("libs/quiche/$hostPlatform/lib"),
+            ) { include("libditchoom_qnet.$simLibExtension") }
         }
         val staged = stagedSimImageDir
-        val expected = simNativeNames.map { "META-INF/native/$hostPlatform/$it" }.filter { simNativeTasks.isNotEmpty() }
+        val expected =
+            (simNativeNames + "libditchoom_qnet.$simLibExtension")
+                .map {
+                    "META-INF/native/$hostPlatform/$it"
+                }.filter { simNativeTasks.isNotEmpty() }
         doLast {
             val missing =
                 expected.filterNot {

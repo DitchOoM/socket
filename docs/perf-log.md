@@ -1014,3 +1014,16 @@ Linux latency (WSL2, io_uring, 150 us a round trip): tcpRoundTrip64 p50 155.7 / 
 | B/op, bulk (min / median) | 11489 / 11690 | 11586 / 11837 | equal inside the spread |
 
 **Reading:** every metric's two sides overlap across the spread; allocation per operation is unchanged (the 64 B round trip allocates 818 to 828 B on both sides). No regression is measurable and none is claimed to be an improvement. There is no HTTP/2 or HTTP/3 body benchmark in `benchmarks/jvm`; the `http3AllocationTest` and `jvmAllocationC1Test` gates cover the frame encoder and h2 DATA paths, unraised. The TCP staging fallbacks (Linux `LinuxClientSocket`, `IoUringGatherSink`, JVM `ByteBufferClientSocket.writeAny`) serve only buffers with neither an address nor an array, which no benchmark writes; they went from one `putByte` per byte to one `set`.
+## 2026-12-12: qnet in its own native library (base `66b3e6c1b`, head = this commit)
+
+**Question:** moving qnet (the poller and UDP calls) out of `libquiche_jni` into `libditchoom_qnet` changes what a process loads (FFM: one library, no longer the shim plus quiche; JNI: two libraries). Does the QUIC round trip move?
+
+**What changed:** nothing on a call path: the same C, the same `static final` FFM handles and the same `native` methods, bound to a different file. FFM no longer loads the quiche JNI shim to reach qnet.
+
+**Method:** `benchmarks/jvm` JMH jars of base and head, JDK 21, FFM, loopback, one fork, 5 x 1 s warm-up, 10 x 1 s measured, `QuicLongLivedStreamRoundTrip` size 64, 12 rounds alternating head/base. The laptop was loaded by other sessions (load 20 to 40), so the spread is wide.
+
+| JMH QuicLongLivedStreamRoundTrip 64 B p50 us, rounds 1-12 | base | head | medians |
+|---|---|---|---|
+| | 156.9 81.0 120.4 229.4 262.7 172.8 52.9 69.0 80.9 48.7 52.1 224.8 | 122.9 63.9 145.7 433.7 247.3 139.3 108.3 101.8 84.1 73.7 45.2 98.2 | 100.7 / 105.0 (min 48.7 / 45.2), inside the spread |
+
+**Reading:** neutral inside a spread of 45 to 433 us; no per-call change is possible by construction. Not measured: process start-up (a dlopen of a 54 KB library instead of a 95 KB one).

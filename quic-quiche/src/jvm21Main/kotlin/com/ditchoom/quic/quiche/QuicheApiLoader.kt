@@ -67,10 +67,7 @@ internal fun openFfmQuicheLibrary(): SymbolLookup {
     }
 }
 
-/**
- * The one directory this process extracts its FFM natives into: the JNI shim, which carries the native stack's
- * `qnet` calls and links libquiche by `@rpath`/`$ORIGIN`, then resolves the libquiche already loaded from here.
- */
+/** The one directory this process extracts its FFM natives into. */
 private val ffmNativeDir: java.io.File by lazy {
     java.nio.file.Files
         .createTempDirectory("quiche-ffm")
@@ -91,11 +88,10 @@ internal fun extractFfmNative(
 }
 
 /**
- * The JNI shim's path in [ffmNativeDir], extracted beside the libquiche the FFM backend loaded (loaded first here),
- * so the shim's link to libquiche resolves to that same image. Not on Windows: the native stack has no poller there.
+ * The path of `libditchoom_qnet` in [ffmNativeDir]. It links neither quiche nor the JNI shim, so nothing is loaded first
+ * and it needs no sibling beside it. Not on Windows: the native stack has no poller there.
  */
-internal fun extractedJniShim(): String {
-    loadQuicheApi()
-    val shim = HostNatives.ofThisJvm().shim
-    return extractFfmNative(shim, shim.substringAfterLast('/'))
+internal fun extractedQnet(): String {
+    val qnet = HostNatives.ofThisJvm().qnetOnClasspath()
+    return extractFfmNative(qnet, qnet.substringAfterLast('/'))
 }

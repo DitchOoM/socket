@@ -26,6 +26,7 @@ class AndroidQuicTests {
     @Test
     fun nativeLibLoads() {
         System.loadLibrary("quiche_jni")
+        System.loadLibrary("ditchoom_qnet")
     }
 
     @Test

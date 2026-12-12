@@ -2,7 +2,7 @@
 # Prints one digest of everything that decides what a quiche native binary contains. Every CI cache of a
 # quiche native (Linux, Android, Apple) keys on it, so the key moves when an input moves and at no other
 # time. Two scopes:
-#   (default) every input below: libquiche AND the JNI shim built beside it. The Android cache keys on this,
+#   (default) every input below: libquiche, the JNI shim and libditchoom_qnet built beside it. The Android cache keys on this,
 #             because one Gradle task builds both there.
 #   --lib     libquiche alone: the pins, the regions, the header, the plugin (and rustc with --rust), NOT
 #             the shim / qnet / cinterop sources. The Linux, Apple and simulation caches key on this and
@@ -17,7 +17,8 @@
 #     bundle pin. The Gradle build embeds a digest of the same regions in each `.built-` marker, so a key
 #     hit always carries a marker that matches.
 #   * EVERY file under the native source directories (--lib: only libs/quiche/include), found by glob, sorted by path, path included in the
-#     hash: quic-quiche/src/jni (JNI / FFM shim C sources and headers),
+#     hash: quic-quiche/src/jni (the quiche JNI shim's C sources),
+#     quic-quiche/src/qnet (libditchoom_qnet: the network I/O library's C sources and headers),
 #     quic-quiche/src/nativeInterop (cinterop .def files incl. QNet.def, and headers),
 #     quic-quiche/src/qnetMain (the qnet Kotlin/Native binding),
 #     quic-quiche/libs/quiche/include (the quiche C header the shims compile against) and
@@ -49,7 +50,7 @@ done
 
 build=quic-quiche/build.gradle.kts
 case "$scope" in
-  all) NATIVE_DIRS=(quic-quiche/src/jni quic-quiche/src/nativeInterop quic-quiche/src/qnetMain quic-quiche/libs/quiche/include quic-quiche-sim/src/jni) ;;
+  all) NATIVE_DIRS=(quic-quiche/src/jni quic-quiche/src/qnet quic-quiche/src/nativeInterop quic-quiche/src/qnetMain quic-quiche/libs/quiche/include quic-quiche-sim/src/jni) ;;
   lib) NATIVE_DIRS=(quic-quiche/libs/quiche/include) ;;
 esac
 for f in gradle/libs.versions.toml "$build" settings.gradle.kts; do

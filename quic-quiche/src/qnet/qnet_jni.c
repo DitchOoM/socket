@@ -1,8 +1,14 @@
 /*
  * JNI entry points of qnet for com.ditchoom.quic.quiche.JniNetShim (JDK 17-21 and Android). Each forwards its
- * integers unchanged; the FFM binding calls the qn_* functions themselves. Included at the end of quiche_jni.c, so
- * every build of the shim carries it.
+ * integers unchanged; the FFM binding calls the qn_* functions themselves. This file is the whole of
+ * libditchoom_qnet's JNI side: the library links no quiche and no BoringSSL, and has no Windows build.
  */
+
+/* qnet needs glibc's sendmmsg/recvmmsg declarations, which only _GNU_SOURCE exposes, before any system header. */
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
+#include <jni.h>
 #ifndef _WIN32
 #include "qnet.c"
 

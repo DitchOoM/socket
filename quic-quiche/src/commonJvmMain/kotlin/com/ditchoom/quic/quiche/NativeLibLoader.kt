@@ -43,7 +43,7 @@ internal object NativeLibLoader {
         System.load(extract(dir, host.shim).absolutePath)
     }
 
-    private fun extract(
+    internal fun extract(
         dir: File,
         resource: String,
     ): File {

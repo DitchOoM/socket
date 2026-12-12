@@ -11,7 +11,7 @@ import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.invoke.MethodHandle
 
 /**
- * [NetShim] over FFM downcalls to the `qn_*` functions of the JNI shim library (which carries `qnet`). Integers and
+ * [NetShim] over FFM downcalls to the `qn_*` functions of `libditchoom_qnet`. Integers and
  * addresses cross as `int`/`long`, so no call builds a `MemorySegment`.
  */
 internal class FfmNetShim private constructor(
@@ -111,13 +111,13 @@ internal class FfmNetShim private constructor(
 
 /**
  * The `qn_*` downcalls, `static final` so C2 compiles each as a direct native call, not a generic handle
- * invocation. Bound to the JNI shim [extractedJniShim] extracts, for the process lifetime.
+ * invocation. Bound to the `libditchoom_qnet` [extractedQnet] extracts, for the process lifetime.
  */
 internal object NetCalls {
     private val linker: Linker = Linker.nativeLinker()
 
-    // Process lifetime, never an unloadable arena: the shim links libquiche, which may not be unloaded.
-    private val lookup: SymbolLookup = SymbolLookup.libraryLookup(extractedJniShim(), Arena.global())
+    // Process lifetime, never an unloadable arena: a thread that ever called into the library may outlive an unload.
+    private val lookup: SymbolLookup = SymbolLookup.libraryLookup(extractedQnet(), Arena.global())
 
     private fun downcall(
         name: String,

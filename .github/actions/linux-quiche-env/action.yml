@@ -364,6 +364,8 @@ runs:
     #   - libquiche.a  — the K/N link gates -force_load on it at CONFIGURATION time, so its absence
     #                    surfaces as a confusing unresolved-symbol link error many minutes later.
     #   - libquiche.so — NativeLibLoader extracts it beside the shim; DT_NEEDED resolves via $ORIGIN.
+    #   - libditchoom_qnet.so — the network I/O library, a library of its own; the jar and the FFM and JNI loaders
+    #                    take it from beside libquiche.
     #   - libquiche_jni.so — :quic-quiche-natives publishes a platform's artifact only where its libraries
     #                    are. Miss one and `publish` emits a maven-local-linux without that artifact, and
     #                    only validate-artifacts.yaml, much later, says so.
@@ -373,7 +375,7 @@ runs:
         set -euo pipefail
         missing=0
         for d in linux-x64 linux-arm64; do
-          for f in libquiche.a libquiche.so libquiche_jni.so; do
+          for f in libquiche.a libquiche.so libquiche_jni.so libditchoom_qnet.so; do
             p="quic-quiche/libs/quiche/$d/lib/$f"
             if [ ! -f "$p" ]; then echo "::error::missing $p"; missing=1; else echo "ok: $p"; fi
           done
