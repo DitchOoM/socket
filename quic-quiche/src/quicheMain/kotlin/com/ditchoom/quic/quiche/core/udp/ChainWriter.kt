@@ -1,10 +1,8 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.TextForwarding
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.quic.RangeWriter
 import com.ditchoom.quic.quiche.core.observe.CallerSide
@@ -18,27 +16,21 @@ import com.ditchoom.quic.quiche.core.observe.CallerSide
  * written here is the loop's until the queue publishes the links.
  */
 @CallerSide
-@OptIn(InternalBufferApi::class)
 internal class ChainWriter(
     private val most: Int,
     fresh: (Int) -> PlatformBuffer,
     release: (PlatformBuffer) -> Unit,
 ) : RangeWriter,
-    ValueWriter,
-    TextForwarding {
+    ValueWriter {
     val links = ChainLinks(most, fresh, release)
     private var at = 0
-    private val stage = TextStage(this, fresh)
     private var reach = 0
 
     /** Starts a value: what the encoder writes next is at position zero. */
     fun begun(): ChainWriter = also { resetForWrite() }
 
     /** The bytes the value needs: where the encoder left the position, or the furthest any write reached. */
-    fun needed(): Int {
-        stage.flush()
-        return maxOf(reach, at)
-    }
+    fun needed(): Int = maxOf(reach, at)
 
     /** Whether [length] bytes from the position all land in one link, which is then aimed at. */
     private fun inOneLink(length: Int): Boolean = links.locate(at) == LinkPlacement.Kept && at + length <= links.linkEnd
@@ -75,19 +67,11 @@ internal class ChainWriter(
     /** The aimed link's chunk, its position at the writer's. */
     private fun aimed(): PlatformBuffer = links.aimed().also { it.position(links.linkStart + at - links.linkBase) }
 
-    override fun textDestination(text: CharSequence): WriteBuffer = stage.into(text.length)
-
-    override fun stringDestination(text: CharSequence): WriteBuffer = stage.into(text.length)
-
     override val byteOrder: ByteOrder get() = links.aimed().byteOrder
 
-    override fun position(): Int {
-        stage.flush()
-        return at
-    }
+    override fun position(): Int = at
 
     override fun position(newPosition: Int) {
-        stage.flush()
         zeroUpTo(newPosition)
         at = newPosition
     }
@@ -109,20 +93,17 @@ internal class ChainWriter(
     override fun setLimit(limit: Int) = Unit
 
     override fun resetForWrite() {
-        stage.discard()
         at = 0
         reach = 0
     }
 
     override fun writeByte(byte: Byte): WriteBuffer {
-        stage.flush()
         putAt(at, byte)
         moved(Byte.SIZE_BYTES)
         return this
     }
 
     override fun writeShort(short: Short): WriteBuffer {
-        stage.flush()
         if (inOneLink(Short.SIZE_BYTES)) {
             aimed().writeShort(short)
             moved(Short.SIZE_BYTES)
@@ -133,7 +114,6 @@ internal class ChainWriter(
     }
 
     override fun writeInt(int: Int): WriteBuffer {
-        stage.flush()
         if (inOneLink(Int.SIZE_BYTES)) {
             aimed().writeInt(int)
             moved(Int.SIZE_BYTES)
@@ -144,7 +124,6 @@ internal class ChainWriter(
     }
 
     override fun writeLong(long: Long): WriteBuffer {
-        stage.flush()
         if (inOneLink(Long.SIZE_BYTES)) {
             aimed().writeLong(long)
             moved(Long.SIZE_BYTES)
@@ -158,7 +137,6 @@ internal class ChainWriter(
         index: Int,
         byte: Byte,
     ): WriteBuffer {
-        stage.flush()
         zeroUpTo(index)
         putAt(index, byte)
         if (index + 1 > reach) reach = index + 1
@@ -172,7 +150,6 @@ internal class ChainWriter(
         offset: Int,
         length: Int,
     ): WriteBuffer {
-        stage.flush()
         var done = 0
         while (done < length) {
             if (links.locate(at) == LinkPlacement.Counted) {
@@ -189,7 +166,6 @@ internal class ChainWriter(
 
     /** Takes [buffer]'s remaining bytes and moves it to its limit, as [WriteBuffer.write] does; its limit is never moved. */
     override fun write(buffer: ReadBuffer) {
-        stage.flush()
         val length = buffer.remaining()
         if (length == 0) return
         if (inOneLink(length)) {
@@ -207,7 +183,6 @@ internal class ChainWriter(
         from: Int,
         length: Int,
     ) {
-        stage.flush()
         var done = 0
         while (done < length) {
             if (links.locate(at) == LinkPlacement.Counted) {

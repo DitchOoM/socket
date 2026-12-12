@@ -1,10 +1,8 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.TextForwarding
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.quic.RangeWriter
 import com.ditchoom.quic.quiche.core.observe.CallerSide
@@ -17,43 +15,27 @@ import com.ditchoom.quic.quiche.core.observe.CallerSide
  * sender.
  */
 @CallerSide
-@OptIn(InternalBufferApi::class)
 internal class PastEndWriter(
     private val into: PlatformBuffer,
     private var room: Int,
-    allocate: (Int) -> PlatformBuffer,
-) : RangeWriter,
-    TextForwarding {
+) : RangeWriter {
     private var at = 0
-    private val stage = TextStage(this, allocate)
     private var reach = 0
 
     /** The bytes the value needs: where the encoder left the position, or the furthest any write reached. */
-    fun needed(): Int {
-        stage.flush()
-        return maxOf(reach, at)
-    }
+    fun needed(): Int = maxOf(reach, at)
 
     /** Leaves [into] holding the value's bytes, from its start to where the encoder ended, ready to be read. */
     fun flip() {
-        stage.flush()
         into.position(at)
         into.resetForRead()
     }
 
-    override fun textDestination(text: CharSequence): WriteBuffer = stage.into(text.length)
-
-    override fun stringDestination(text: CharSequence): WriteBuffer = stage.into(text.length)
-
     override val byteOrder: ByteOrder get() = into.byteOrder
 
-    override fun position(): Int {
-        stage.flush()
-        return at
-    }
+    override fun position(): Int = at
 
     override fun position(newPosition: Int) {
-        stage.flush()
         zeroUpTo(newPosition)
         at = newPosition
     }
@@ -75,7 +57,6 @@ internal class PastEndWriter(
     override fun setLimit(limit: Int) = Unit
 
     override fun resetForWrite() {
-        stage.discard()
         at = 0
         reach = 0
     }
@@ -101,7 +82,6 @@ internal class PastEndWriter(
     }
 
     override fun writeByte(byte: Byte): WriteBuffer {
-        stage.flush()
         when (takes(Byte.SIZE_BYTES)) {
             Placement.Kept -> into.writeByte(byte)
             Placement.Counted -> Unit
@@ -110,7 +90,6 @@ internal class PastEndWriter(
     }
 
     override fun writeShort(short: Short): WriteBuffer {
-        stage.flush()
         when (takes(Short.SIZE_BYTES)) {
             Placement.Kept -> into.writeShort(short)
             Placement.Counted -> Unit
@@ -119,7 +98,6 @@ internal class PastEndWriter(
     }
 
     override fun writeInt(int: Int): WriteBuffer {
-        stage.flush()
         when (takes(Int.SIZE_BYTES)) {
             Placement.Kept -> into.writeInt(int)
             Placement.Counted -> Unit
@@ -128,7 +106,6 @@ internal class PastEndWriter(
     }
 
     override fun writeLong(long: Long): WriteBuffer {
-        stage.flush()
         when (takes(Long.SIZE_BYTES)) {
             Placement.Kept -> into.writeLong(long)
             Placement.Counted -> Unit
@@ -140,7 +117,6 @@ internal class PastEndWriter(
         index: Int,
         byte: Byte,
     ): WriteBuffer {
-        stage.flush()
         zeroUpTo(index)
         if (index + 1 > reach) reach = index + 1
         if (index < room) into[index] = byte
@@ -154,7 +130,6 @@ internal class PastEndWriter(
         offset: Int,
         length: Int,
     ): WriteBuffer {
-        stage.flush()
         when (takes(length)) {
             Placement.Kept -> into.writeBytes(bytes, offset, length)
             Placement.Counted -> Unit
@@ -164,7 +139,6 @@ internal class PastEndWriter(
 
     /** Takes [buffer]'s remaining bytes and moves it to its limit, as [WriteBuffer.write] does. */
     override fun write(buffer: ReadBuffer) {
-        stage.flush()
         when (takes(buffer.remaining())) {
             Placement.Kept -> into.write(buffer)
             Placement.Counted -> buffer.position(buffer.limit())
@@ -177,7 +151,6 @@ internal class PastEndWriter(
         from: Int,
         length: Int,
     ) {
-        stage.flush()
         val start = at
         when (takes(length)) {
             Placement.Kept ->
