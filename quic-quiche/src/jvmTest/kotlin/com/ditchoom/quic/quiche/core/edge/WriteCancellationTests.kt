@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.network
@@ -12,7 +13,6 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.Nobody
-import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CancellationException

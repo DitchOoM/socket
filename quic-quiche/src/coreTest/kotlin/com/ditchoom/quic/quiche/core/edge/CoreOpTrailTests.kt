@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -18,7 +19,6 @@ import com.ditchoom.quic.quiche.core.observe.pendingTrails
 import com.ditchoom.quic.quiche.core.observe.records
 import com.ditchoom.quic.quiche.core.observe.said
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async

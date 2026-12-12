@@ -1119,6 +1119,43 @@ The server holds what the client holds (the 64 KiB ciphertext buffer, and the 12
 Against the JVM ours / ours row above (137.3 us echo p50, 400 handshakes/s sequential): the Apple echo round trip is 62 us against 137 us, and handshakes run 1.6 times as fast (Security's own TLS 1.3 and one dispatch queue hop per connection, no owned loops shared by both ends). The 1,475 us is a whole connection (TCP connect, handshake, echo, close), not the handshake alone. Not a gate; nothing pinned.
 
 
+## 2026-12-12: ChunkedReads / ChunkedSends moved from the root module into `:io` (F3b), A/B against base `c609dabd3`
+
+**Question:** do the engines cost anything now that they sit in another module (JVM: an open class with `SocketReads` / `SocketSends` subclasses; Kotlin/Native: a klib boundary the optimiser cannot see across, the lesson of the `SqePreparer` entry above)?
+
+**Method:** base `c609dabd3` against the branch before the fix (`5123a0e65`), both with `-PbufferVersion=7.0.0-a7local-tf4`. JVM: the JMH jars of each side built on the Studio and run on the MacBook (arm64, 18 cores, Zulu 25.0.5) with `-f 1 -wi 5 -i 8 -r 1s -prof gc`, six interleaved rounds with the side order alternating each round, loopback; the machine was shared with other agents' benchmarks (1-minute load 5.2 at the start of a run, mean), one JMH at a time because JMH's lock was held by another job when the run began. Kotlin/Native: `knbench` release executables, `scripts/native-bench/ab.sh`, eight interleaved rounds, macOS arm64 on that MacBook and Linux x64 on the Linux box (`--cpuset 4-11`).
+
+**JVM, before the fix (medians of six rounds, range in brackets):**
+
+| benchmark | p50 us old | p50 us new | alloc B/op old | alloc B/op new |
+|---|---|---|---|---|
+| TcpRoundTrip 64 B | 32.4 (30.9-37.7) | 32.0 (30.9-35.7) | 2,933 | 2,949 |
+| TcpGatheredRoundTrip 1 KiB | 30.8 (30.7-34.7) | 31.7 (30.7-38.1) | 2,381 | 2,397 |
+| TcpGatheredRoundTrip 64 KiB | 58.9 (56.7-61.6) | 58.7 (56.8-68.2) | 3,596 | 3,600 |
+
+Latency neutral (paired new/old p50 per round, median 0.98, 1.02, 1.00), but a steady +16 B a round trip on the two small sizes in every round (old 2,932-2,935, new 2,948-2,952).
+
+**Cause:** the state-machine continuations of the waiting paths. `ChunkedReads$takeWaiting$1` and `ChunkedSends$sendWaiting$1` (and `frameWaiting$1`) each gained one spilled reference (`L$6` / `L$3`, the bytecode shows `aload_0` stored into `L$0`): an `override suspend fun` in an `open` class spills `this` into the continuation, where the same function in the old `final` class did not. 4 B of field is 16 B after object alignment. Fixed by making every override of the two classes `final` (`SocketReads` / `SocketSends` override only the hooks `failureOf`, `closed`, `counted`). The continuation field lists are then the same as base's, field for field.
+
+**JVM, after the fix (old against the fixed branch, six interleaved rounds):**
+
+| benchmark | p50 us old | p50 us fixed | alloc B/op old | alloc B/op fixed |
+|---|---|---|---|---|
+| TcpRoundTrip 64 B | 31.1 (30.9-35.4) | 31.2 (30.9-31.7) | 2,932 | 2,933 |
+| TcpGatheredRoundTrip 1 KiB | 30.9 (30.7-31.0) | 30.8 (30.7-31.1) | 2,380 | 2,381 |
+| TcpGatheredRoundTrip 64 KiB | 57.1 (56.5-57.4) | 56.8 (55.6-59.2) | 3,622 | 3,607 |
+
+**Kotlin/Native (objects per operation, the key number; the branch before the fix, which changes nothing a klib sees):**
+
+| benchmark | macOS old | macOS new | Linux old | Linux new |
+|---|---|---|---|---|
+| tcpRoundTrip64 | 69.031 | 69.031 | 100.2 | 100.3 |
+| tcpGathered1024 | 73.031 | 73.031 | 112.3 | 112.2 |
+| udpEcho64 | 70.157 | 70.157 | 102.4 | 102.4 |
+
+Latency: macOS p50 tcpRoundTrip64 48.5 us old / 47.4 us new, tcpGathered1024 50.1 / 49.1, udpEcho64 48.4 / 47.3; Linux p50 175.8 / 166.8, 187.1 / 173.2, 160.7 / 149.7 (the Linux box ran other jobs, per-round spread 132-330 us, new is inside old's range everywhere). No boxing across the klib: `failureOf(Throwable)`, `counted(ReadBuffer)` and `ThrownFailures` take reference types and return a reference or `Unit`, so there is nothing to box.
+
+**Rejected:** moving the `catch` clauses of the waiting path out of line into a helper (`threwWhileWaiting` / `threw`): the continuation fields did not change (the spill is `this`, not the exception), so it was reverted.
 ## 2026-12-12: JVM TLS record path lends its ciphertext buffers; where the "server costs 60 us more" went (base `543197e05`)
 
 **Question:** the 2x2 above read 137 us (ours server / ours client) against 49 us (JSSE server / ours client) for a 64 B echo and 400 against 810 handshakes/s. Is the server's TLS slower than JSSE's for the same `SSLEngine` work, and where do copies and allocations go?
@@ -1384,3 +1421,22 @@ Heap bytes a request are the base's (585 vs 585 - 590 RT, 6,090 vs 6,093 SPR). T
 | objects/op (LL64, LL1024, SPR64) | 30.02, 31.43, 201.5 | 30.06, 31.40, 201.5 | same |
 
 **Retained memory off the JVM:** no native allocator counter a test can read exists on Kotlin/Native (the platform libraries expose neither `mallinfo` nor `malloc_zone_statistics`) nor on ART, and a figure in RSS is not a count of buffers. What the change does there is common code, so `IdleReadRetentionTests` (5,000 reads ended at once leave exactly the bank's slots live; one buffer going round makes one) counts buffers the bank holds, and runs on macosArm64 and linuxX64 (K/N) and on the JVM. It passes on macosArm64 (local) and linuxX64 (alien, with the quic-quiche jvmTest, coreAllocationTest, lincheckTest, 43 min, all green on the commit before the format-only and docs commits), and on the Pixel 10a (Android 17, ART: the same four tests and the chunk schedule). An RSS slope over 1k - 5k idle connections on K/N or ART was not built: it would measure the allocator's page retention, which the finished-stream holders do not change (the JVM `retainedMemoryTest` slope is the figure).
+
+
+## Linux client to a macOS server: two causes (2026-12-12)
+
+The S0 baseline had a Linux (WSL2) client 4x slower than the same pair the other way round: bulk 63-71 against 245-264 MiB/s, sequential handshakes 46-94 against 615-641 a second. Two unrelated causes, neither a loss or timeout (client stats: lost 0, PTO 0).
+
+- Handshakes: a WSL2 (mirrored networking) artefact. `bind()` of an ephemeral UDP port takes 10.8 ms there (1-2 us on native Linux: Hetzner, a Raspberry Pi 5), and a connect binds once (Kotlin/Native 10.7 ms a handshake) or twice (JVM 21 ms). Nothing in the library: a plain `socket.bind((addr, 0))` loop shows it, and a Linux client on the same LAN that is not WSL2 (Pi 5 JVM) handshakes at the same rate in both directions. A fixed port binds in 0.76 ms. Not fixable here; read WSL2 handshake rows as bind-bound.
+- Bulk: ours. A receive pass read up to 512 datagrams before it sent, so a loop that read a burst as it arrived (a macOS loop, a 2.5 GbE Linux sender) sent one ACK per 224-304 datagrams, 2-5 ms after the burst: a cwnd-limited sender sat at 50 MiB/s. The Linux server acked every 20-100 us. `MAX_PER_PASS` is now 128 (two batches).
+
+| row (5 interleaved rounds, median [min..max]) | 512 | 128 |
+|---|---|---|
+| Linux KN client -> Mac JVM server, wireQuicBulk MiB/s | 56 [44..63] | 183 [179..189] |
+| Mac JVM client -> Linux JVM server, wireQuicBulk MiB/s | 263 [246..266] | 264 [251..268] |
+| same, wireQuicRtt64 ops/s (to Mac server / to Linux server) | 3125 [2038..3592] / 3980 [3678..4735] | 2986 [1687..3299] / 4405 [4319..4693] |
+| wireQuicPeers256 rtts/s (to Mac server / to Linux server) | 10848 [9903..12102] / 76169 | 9854 [9336..12060] / 81611 |
+| loopback quicBulk MiB/s, Mac JVM | 1599 [1544..1610] | 1603 [1590..1625] |
+| loopback quicBulk MiB/s, Linux JVM (WSL2) | 227 [224..237] | 227 [223..242] |
+
+wireQuicHandshake8 to a Linux server was unstable in both variants while other jobs ran on the Linux box (1 to 1400 a second, either side of the change), so it is not compared.

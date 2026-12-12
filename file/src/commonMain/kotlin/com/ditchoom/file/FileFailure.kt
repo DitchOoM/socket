@@ -1,0 +1,155 @@
+package com.ditchoom.file
+
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.DescriptorExhaustion
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.OsCode
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
+import kotlin.jvm.JvmInline
+
+/** A file failure that will not work as sent: fix the call. */
+@ExperimentalIoApi
+sealed interface FileRejected : Rejected
+
+/** A file failure that may work later: the same call, after space is freed, a descriptor closed or the system caught up. */
+@ExperimentalIoApi
+sealed interface FileUnavailable : Unavailable
+
+/**
+ * Every way a file operation fails, typed: the branch tree's [Rejected] and [Unavailable] (so a `when` over those two and
+ * the ends covers a file call), each leaf holding plain data and nothing a caller must parse. A failure the system gave that
+ * no case names is [Os], with the platform's own number: never a string. Nothing here is thrown; only cancellation is.
+ */
+@ExperimentalIoApi
+sealed interface FileFailure {
+    /** No file or directory at [path], or one of its directories is missing. */
+    data class NotFound(
+        val path: FilePath,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.NotFound(path=$path)"
+    }
+
+    /** Something is at [path] already, where the call required nothing to be. */
+    data class AlreadyExists(
+        val path: FilePath,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.AlreadyExists(path=$path)"
+    }
+
+    /** The system refuses this process the file at [path]. */
+    data class AccessDenied(
+        val path: FilePath,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.AccessDenied(path=$path)"
+    }
+
+    /** [path] is a [found] where the call needed the other kind (`EISDIR`, `ENOTDIR`). */
+    data class WrongKind(
+        val path: FilePath,
+        val found: FileKind,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.WrongKind(path=$path, found=$found)"
+    }
+
+    /** The directory at [path] has entries, where the call needed it empty. */
+    data class NotEmpty(
+        val path: FilePath,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.NotEmpty(path=$path)"
+    }
+
+    /** [from] and [to] are on different volumes: a rename cannot move it, so a copy then a delete must. */
+    data class CrossDevice(
+        val from: FilePath,
+        val to: FilePath,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.CrossDevice(from=$from, to=$to)"
+    }
+
+    /** The volume takes no writes. */
+    data object ReadOnlyVolume : FileFailure, FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.ReadOnlyVolume"
+    }
+
+    /** Text that is not a path, for [why]. */
+    data class InvalidPath(
+        val why: PathProblem,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.InvalidPath(why=$why)"
+    }
+
+    /** This platform's engine has no [what]: a browser has no file system at all. */
+    data class Unsupported(
+        val what: FileFeature,
+    ) : FileFailure,
+        FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.Unsupported(what=$what)"
+    }
+
+    /** A call on a handle after it was closed. */
+    data object Closed : FileFailure, FileRejected {
+        override fun toString(): String = "Failure/Rejected/FileFailure.Closed"
+    }
+
+    /**
+     * The volume is full (`ENOSPC`, `EDQUOT`): [written] bytes of the failed write are stored, the rest are not, and a
+     * write that follows once space is freed starts where those end.
+     */
+    data class NoSpace(
+        val written: ByteCount,
+    ) : FileFailure,
+        FileUnavailable {
+        override fun toString(): String = "Failure/Unavailable/FileFailure.NoSpace(written=$written)"
+    }
+
+    /** No file descriptor was left to open the file with; [why] says whose table was full. */
+    data class OutOfDescriptors(
+        val why: DescriptorExhaustion,
+    ) : FileFailure,
+        FileUnavailable {
+        override fun toString(): String = "Failure/Unavailable/FileFailure.OutOfDescriptors(why=$why)"
+    }
+
+    /** The lane that runs blocking file calls is full: retry once some finish. */
+    data object Busy : FileFailure, FileUnavailable {
+        override fun toString(): String = "Failure/Unavailable/FileFailure.Busy"
+    }
+
+    /** The system failed the call with [code], an error that no other case names. */
+    data class Os(
+        val code: OsCode,
+    ) : FileFailure,
+        FileUnavailable {
+        override fun toString(): String = "Failure/Unavailable/FileFailure.Os(code=$code)"
+    }
+}
+
+/** What a file system can lack, named in [FileFailure.Unsupported]. An open set. */
+@ExperimentalIoApi
+@JvmInline
+value class FileFeature(
+    val id: Int,
+) {
+    override fun toString(): String =
+        when (this) {
+            FileSystem -> "FileSystem"
+            Directories -> "Directories"
+            else -> "FileFeature($id)"
+        }
+
+    companion object {
+        /** Any file at all: a browser has none. */
+        val FileSystem: FileFeature = FileFeature(1)
+
+        /** Directories: listing, creating and moving them. */
+        val Directories: FileFeature = FileFeature(2)
+    }
+}

@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
@@ -25,8 +27,6 @@ import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamSendStep
 import com.ditchoom.quic.quiche.core.conn.FlightTail
 import com.ditchoom.quic.quiche.core.conn.StallView
-import com.ditchoom.testkit.bufferOrNull
-import com.ditchoom.testkit.isPeerReset
 import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

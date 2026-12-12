@@ -1,0 +1,7 @@
+# step F3b: the generic byte-in/byte-out engines move from the root `transport` module to `io`, one implementation for sockets, files and memory streams. Read by chunked-io.py.
+# SocketReads/SocketSends (the socket exception mapping and the observer counts) stay in transport and extend them.
+# step	kind	module	old	what	new	target
+io.4	file	.	com.ditchoom.transport	ChunkedReads.kt	com.ditchoom.io
+io.4	file	.	com.ditchoom.transport	ChunkedSends.kt	com.ditchoom.io
+io.4	file	.	com.ditchoom.transport	ThrownFailures.kt	com.ditchoom.io
+io.4	file	.	com.ditchoom.transport.io	WriteRoute.kt	com.ditchoom.io.chunk

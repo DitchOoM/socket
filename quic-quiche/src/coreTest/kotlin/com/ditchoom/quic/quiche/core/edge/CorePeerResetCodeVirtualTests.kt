@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.testkit.peerResetOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
@@ -13,7 +14,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
-import com.ditchoom.testkit.peerResetOrNull
 import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

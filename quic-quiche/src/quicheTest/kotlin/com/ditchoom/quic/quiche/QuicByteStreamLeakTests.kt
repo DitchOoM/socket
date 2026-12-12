@@ -5,9 +5,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.use
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.read
-import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test

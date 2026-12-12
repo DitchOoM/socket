@@ -96,8 +96,8 @@ internal suspend fun runBench(
     iterationMillis: Long,
     allocation: Boolean,
 ): String {
-    bench.setUp(config)
     try {
+        bench.setUp(config)
         val warm = TimeSource.Monotonic.markNow()
         var warmOps = 0L
         while (warm.elapsedNow().inWholeMilliseconds < warmupMillis || warmOps < WARM_UP_CHECK_EVERY) {

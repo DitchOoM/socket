@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.Resettable
+import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
@@ -20,7 +21,6 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.testkit.isPeerReset
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.freeIfData
 import kotlinx.coroutines.CoroutineScope

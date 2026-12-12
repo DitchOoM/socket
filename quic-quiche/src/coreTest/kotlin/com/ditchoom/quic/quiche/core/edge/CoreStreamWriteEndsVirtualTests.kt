@@ -5,6 +5,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.WriteResult
+import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -14,7 +15,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamAbort
 import com.ditchoom.quic.QuicStreamException
 import com.ditchoom.quic.network
-import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

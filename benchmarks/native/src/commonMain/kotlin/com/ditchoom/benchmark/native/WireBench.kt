@@ -123,8 +123,10 @@ internal class WireQuicBulk : WireBench("wireQuicBulk", Kind.Throughput, unitsPe
     }
 
     override suspend fun tearDown() {
-        chunk.freeIfNeeded()
-        remote.close()
+        // A set-up that failed has neither: its own failure is the one to report, not a missing property.
+        if (::client.isInitialized) reportStats("bulk client", client)
+        if (::chunk.isInitialized) chunk.freeIfNeeded()
+        if (::remote.isInitialized) remote.close()
     }
 
     override suspend fun op() {
@@ -182,6 +184,7 @@ internal class WireQuicHandshake(
     private val parallel: Int,
 ) : WireBench("wireQuicHandshake$parallel", Kind.Throughput, unitsPerOp = parallel, unit = "handshakes") {
     private lateinit var config: Config
+    private var handshakes = 0
 
     override suspend fun setUp(config: Config) {
         this.config = config
@@ -200,8 +203,9 @@ internal class WireQuicHandshake(
     private suspend fun handshake() {
         val (host, port) = config.peer()
         QuicConnection
-            .connect(Quiche, host, port, QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) { }
-            .getOrElse { error("the handshake failed: $it") }
+            .connect(Quiche, host, port, QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
+                if (++handshakes % 50 == 1) reportStats("handshake #$handshakes", this)
+            }.getOrElse { error("the handshake failed: $it") }
     }
 }
 
@@ -249,7 +253,8 @@ internal class WireQuicPeers(
     override suspend fun tearDown() {
         stop.complete(Unit)
         scope.cancel()
-        request.freeIfNeeded()
+        // setUp can fail before the request exists (a peer refused): its own failure is the one to report.
+        if (::request.isInitialized) request.freeIfNeeded()
     }
 
     override suspend fun op() {
@@ -434,3 +439,19 @@ internal suspend fun serveWire(
 }
 
 private const val TCP_ACK_EVERY = 16L * 1024 * 1024
+
+/** A diagnosis line (`# stats ...`): what the connection's own accounting says about loss and timeouts. Read by whoever runs the benchmark. */
+internal suspend fun reportStats(
+    tag: String,
+    connection: QuicConnection,
+) {
+    val read = connection.stats()
+    if (read !is com.ditchoom.quic.QuicStatsRead.Read) return
+    val st = read.stats
+    val path = st.activePath as? com.ditchoom.quic.QuicActivePathStats.Measured
+    println(
+        "# stats $tag: sent=${st.packetsSent} recv=${st.packetsReceived} lost=${st.packetsLost} spurious=${st.packetsSpuriouslyLost} " +
+            "retx=${st.packetsRetransmitted} pto=${path?.probeTimeouts} srtt=${path?.smoothedRtt} minrtt=${path?.minRtt} cwnd=${path?.congestionWindowBytes} " +
+            "mtu=${path?.pathMtuBytes} rate=${path?.deliveryRateBytesPerSecond}",
+    )
+}

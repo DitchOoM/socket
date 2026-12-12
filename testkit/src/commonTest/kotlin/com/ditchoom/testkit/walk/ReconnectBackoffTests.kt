@@ -1,6 +1,6 @@
 package com.ditchoom.testkit.walk
 
-import com.ditchoom.testkit.echo.DeviceSignals
+import com.ditchoom.io.testkit.echo.DeviceSignals
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy

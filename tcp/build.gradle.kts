@@ -384,6 +384,8 @@ kotlin {
             // api(project(":")), so this is a test→testkit→main chain, not a cycle (main has no
             // back-edge to test). RFC_UNIFIED_NETWORK_TEST_HARNESS.md §3: TCP Tier-A builds on testkit.
             implementation(project(":testkit"))
+            // ByteLinkContract: ByteStreamLink is held to the same rules as every other link.
+            implementation(project(":io-testkit"))
             // The sans-io test kit: the pump is driven by sessions over real loopback sockets.
             implementation(project(":sans-io-testkit"))
             // The HTTP/1.1 server machine runs on accepted connections through the pump (H1ServerOverTcpTests).

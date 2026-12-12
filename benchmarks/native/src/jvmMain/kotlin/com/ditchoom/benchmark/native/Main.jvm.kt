@@ -8,8 +8,8 @@ import java.lang.management.ManagementFactory
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
-    runBlocking { runCli(args, JvmPlatform) }
-    exitProcess(0)
+    val ok = runBlocking { runCli(args, JvmPlatform) }
+    exitProcess(if (ok) 0 else 2)
 }
 
 private object JvmPlatform : Platform {

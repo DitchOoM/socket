@@ -83,6 +83,7 @@ kotlin {
         all {
             languageSettings.optIn("kotlin.concurrent.atomics.ExperimentalAtomicApi")
             languageSettings.optIn("com.ditchoom.io.InternalIoApi")
+            languageSettings.optIn("com.ditchoom.io.ExperimentalIoApi")
         }
         commonMain.dependencies {
             // The byte contract (ReadBuffer, the codecs the byte verbs take) and the coroutines every suspend verb names.
@@ -100,6 +101,8 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             // The sans-io test kit: the driver is run by sessions over a link.
             implementation(project(":sans-io-testkit"))
+            // The in-memory byte streams and links, and the ByteLink conformance kit, with no network.
+            implementation(project(":io-testkit"))
         }
         // JVM and Android share one source set; the default hierarchy template has no such intermediate.
         val commonJvmMain by creating {

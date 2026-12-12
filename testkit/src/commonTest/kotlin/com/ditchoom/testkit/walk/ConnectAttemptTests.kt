@@ -1,8 +1,8 @@
 package com.ditchoom.testkit.walk
 
-import com.ditchoom.testkit.echo.EchoLivenessTotals
-import com.ditchoom.testkit.echo.RunLiveness
-import com.ditchoom.testkit.echo.SessionEnd
+import com.ditchoom.io.testkit.echo.EchoLivenessTotals
+import com.ditchoom.io.testkit.echo.RunLiveness
+import com.ditchoom.io.testkit.echo.SessionEnd
 import com.ditchoom.testkit.migration.PoolProbeHistory
 import com.ditchoom.testkit.migration.RunVerdict
 import com.ditchoom.testkit.migration.forRun

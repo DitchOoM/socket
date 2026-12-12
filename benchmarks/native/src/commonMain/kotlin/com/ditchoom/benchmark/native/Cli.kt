@@ -1,5 +1,7 @@
 package com.ditchoom.benchmark.native
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * knbench [--list | --list-wire] [--bench name[,name...]|all] [--cert-dir dir] [--warmup-ms 3000] [--iterations 5]
  *         [--iteration-ms 1000] [--no-alloc] [--host H --port P]
@@ -13,40 +15,51 @@ package com.ditchoom.benchmark.native
 internal suspend fun runCli(
     args: Array<String>,
     platform: Platform,
-) {
+    extra: List<() -> Bench> = emptyList(),
+): Boolean {
     val options = parse(args)
     if ("--list" in args) {
         names().forEach(::println)
-        return
+        return true
     }
     if ("--list-wire" in args) {
         WIRE.map { it().name }.forEach(::println)
-        return
+        return true
     }
     if (platform.isDebug) println("# WARNING: debug binary: numbers are not comparable; link a release executable")
+    options["udp-batching"]?.let { name -> udpBatchingOverride = com.ditchoom.quic.tuning.UdpBatching.valueOf(name) }
     val certDir = options["cert-dir"] ?: error("--cert-dir <dir with cert.crt and cert.key> is required (quic/testcerts)")
     if ("--serve" in args) {
         serveWire(certDir, options["bind"], options["port"]?.toInt() ?: error("--port is required"))
-        return
+        return true
     }
     val config = Config(certDir, options["host"], options["port"]?.toInt() ?: 0)
     val wanted = (options["bench"] ?: "all").split(',')
-    val chosen = (ALL + WIRE).map { it() }.filter { if ("all" in wanted) it !is WireBench else it.name in wanted }
+    val chosen = (ALL + WIRE + extra).map { it() }.filter { if ("all" in wanted) it !is WireBench else it.name in wanted }
     check(chosen.isNotEmpty()) { "no benchmark named $wanted; --list and --list-wire name them" }
     check(chosen.none { it is WireBench } || config.host != null) { "a wire benchmark needs --host and --port" }
     for (bench in chosen) {
         val line =
-            runBench(
-                bench,
-                config,
-                platform,
-                warmupMillis = options["warmup-ms"]?.toLong() ?: 3_000,
-                iterations = options["iterations"]?.toInt() ?: 5,
-                iterationMillis = options["iteration-ms"]?.toLong() ?: 1_000,
-                allocation = "--no-alloc" !in args,
-            )
+            try {
+                runBench(
+                    bench,
+                    config,
+                    platform,
+                    warmupMillis = options["warmup-ms"]?.toLong() ?: 3_000,
+                    iterations = options["iterations"]?.toInt() ?: 5,
+                    iterationMillis = options["iteration-ms"]?.toLong() ?: 1_000,
+                    allocation = "--no-alloc" !in args,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // A benchmark that cannot run (a peer refused, no descriptor left) is a result, not a crash: one line the driver reads, a failing exit code.
+                println("KNB-FAILED ${bench.name}: ${e.message ?: e::class.simpleName}")
+                return false
+            }
         println("KNB-JSON $line")
     }
+    return true
 }
 
 private val FLAGS = setOf("--list", "--list-wire", "--no-alloc", "--serve")
