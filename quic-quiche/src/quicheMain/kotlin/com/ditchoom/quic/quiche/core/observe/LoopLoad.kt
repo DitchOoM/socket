@@ -61,18 +61,53 @@ internal value class LoopWindow(
 
 /**
  * How busy a loop is: its last closed window (see [LoopCounts]). The loop's thread publishes it; any thread reads it, to
- * place a connection or a stream's handler. A loop parked since its last window keeps that window until its next wake
- * closes one.
+ * place a connection or a stream's handler. A loop closes a window only when it wakes, so one parked since its last window
+ * has none to close: a reader that knows the time ([window] with `at`) takes a window closed [STALE_NANOS] ago or more as
+ * the idle one or ones the loop's wake would have closed over the gap.
  */
 @Published
 internal class LoopLoad {
     private val last = AtomicLong(LoopWindow.NONE.packed)
 
-    fun publish(window: LoopWindow) = last.store(window.packed)
+    /** When [last] closed, on the loop's clock; stored before the window, so a reader of a window reads its time or a later one. */
+    private val closedAt = AtomicLong(0L)
 
-    /** Any thread: the last window the loop closed. */
+    /** Loop thread: [window] closed at [at], on the loop's clock. */
+    fun publish(
+        window: LoopWindow,
+        at: Long,
+    ) {
+        closedAt.store(at)
+        last.store(window.packed)
+    }
+
+    /** Any thread: the last window the loop closed, whatever the time since. */
     fun window(): LoopWindow = LoopWindow(last.load())
+
+    /**
+     * Any thread, at [at] on the loop's clock: the last window the loop closed, or when it closed [STALE_NANOS] or more
+     * before [at], the idle window the gap since made, numbered as the windows the gap spans: the loop was parked, or inside
+     * one pass longer than that, and either way it was not busy in the time since. [JUST_RAN] reads the window as it is.
+     */
+    fun window(at: Long): LoopWindow {
+        val window = LoopWindow(last.load())
+        if (at == JUST_RAN || window.number == 0L) return window
+        val since = at - closedAt.load()
+        return if (since < STALE_NANOS) window else LoopWindow.of(window.number + since / LoopCounts.LOAD_WINDOW_NANOS, 0, 0)
+    }
 
     /** Any thread: the share of the last window the loop spent in passes. */
     fun busyPermille(): Int = window().busyPermille
+
+    companion object {
+        /**
+         * A window closed this long ago is stale: a running loop closes one within a window and the pass it ended in, so two
+         * windows without one is a loop that was parked (or held by one long pass), and a reader in the pass that is
+         * closing one is not taken for a reader after a gap.
+         */
+        const val STALE_NANOS = 2 * LoopCounts.LOAD_WINDOW_NANOS
+
+        /** Read at no time: a reader on the loop's own thread, inside a pass, whose last window is the loop's current one. */
+        const val JUST_RAN = Long.MIN_VALUE
+    }
 }

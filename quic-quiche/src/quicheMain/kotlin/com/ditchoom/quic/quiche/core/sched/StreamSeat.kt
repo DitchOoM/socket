@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.io.loop.Queue
+import com.ditchoom.quic.quiche.core.observe.LoopLoad
 import com.ditchoom.quic.quiche.core.observe.MoveWhy
 import com.ditchoom.quic.quiche.core.observe.StreamSide
 import kotlinx.coroutines.CoroutineDispatcher
@@ -70,27 +71,29 @@ internal class StreamSeat(
         StreamSide.Workers -> workers.dispatch(context, block)
     }
 
-    /** The end of a step dispatched here, which took [nanos]: one over [boundNanos] is reported held. */
+    /** The end of a step dispatched here, which took [nanos] and ended at [at]: one over [boundNanos] is reported held. */
     fun stepped(
         nanos: Long,
         boundNanos: Long,
+        at: Long,
     ) {
         if (nanos >= boundNanos) report.held(side(), nanos)
         val done = ended.load() + 1
         ended.store(done)
-        steered(nanos, done)
+        steered(nanos, done, at)
     }
 
     /** The end of the stream's first step, run where it was started, not dispatched here. */
-    fun firstStepped(nanos: Long) = steered(nanos, ended.load())
+    fun firstStepped(nanos: Long) = steered(nanos, ended.load(), LoopLoad.JUST_RAN)
 
     fun side(): StreamSide = SeatWord(word.load()).side
 
     private fun steered(
         nanos: Long,
         done: Long,
+        at: Long,
     ) {
-        wanted = steer.stepped(nanos)
+        wanted = steer.stepped(nanos, at)
         while (true) {
             val now = SeatWord(word.load())
             // A step dispatched and not ended runs, or waits, on the side now: the move waits for the last to end.
@@ -131,6 +134,9 @@ internal interface SeatReport {
 
 /** Where a stream's steps should run: told of each step as it returns, never of two at once. */
 internal fun interface Steer {
-    /** A step of [nanos] ran: the side the stream's next steps should run on. */
-    fun stepped(nanos: Long): StreamSide
+    /** A step of [nanos] ended at [at] on the loop's clock ([LoopLoad.JUST_RAN] for none): the side the stream's next steps should run on. */
+    fun stepped(
+        nanos: Long,
+        at: Long,
+    ): StreamSide
 }

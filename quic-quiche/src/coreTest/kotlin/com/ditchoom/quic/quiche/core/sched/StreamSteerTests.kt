@@ -15,6 +15,9 @@ import kotlin.test.assertTrue
 class StreamSteerTests {
     private val load = LoopLoad()
     private var window = 0L
+
+    /** The loop's clock, driven by hand: a window closes at it, a step ends at it. */
+    private var clock = 1_000_000_000L
     private val moves = ArrayList<StreamSide>()
     private val whys = ArrayList<MoveWhy>()
     private val crowd = ConnSteer(load)
@@ -44,7 +47,15 @@ class StreamSteerTests {
     private fun close(
         busy: Int = 100,
         handler: Int = 10,
-    ) = load.publish(LoopWindow.of(++window, busy, handler))
+    ) = load.publish(LoopWindow.of(++window, busy, handler), clock)
+
+    /** A step of [nanos] ending now, on the test's clock. */
+    private fun StreamSteer.stepped(nanos: Long): StreamSide = stepped(nanos, clock)
+
+    /** [windows] windows of the loop's time pass, and the loop, parked, closes none. */
+    private fun idleFor(windows: Int) {
+        clock += windows * LoopCounts.LOAD_WINDOW_NANOS
+    }
 
     @Test
     fun shortStepsOnACalmLoopStayOnTheLoop() {
@@ -123,6 +134,56 @@ class StreamSteerTests {
         close(busy = 628, handler = 305)
         assertEquals(StreamSide.Loop, steer.stepped(3_121_875L), "the 305 per mille are the stream's own, alone on its loop")
         assertEquals(emptyList(), moves)
+    }
+
+    @Test
+    fun aCheapStepAfterAnIdleGapDoesNotMoveAStreamForTheBusyWindowBefore() {
+        // The loop closed a busy window, then parked: it closes no window until it wakes. The stream's steps since that window
+        // were under the hog bound; the gap has passed; the one cheap step after it takes them over, and the window it reads
+        // is the stale one. It did nothing wrong in the gap, and the loop did nothing at all.
+        val steer = steer()
+        close(busy = 800, handler = StreamSteer.HOG_LOOP_PERMILLE)
+        assertEquals(StreamSide.Loop, steer.stepped(StreamSteer.HOG_STREAM_NANOS - STEP))
+        idleFor(3)
+        assertEquals(StreamSide.Loop, steer.stepped(STEP), "the loop was idle for three windows")
+        assertEquals(emptyList(), moves)
+    }
+
+    @Test
+    fun aGapUnderTheStaleBoundKeepsTheWindowBeforeIt() {
+        // The control: a window a running loop closed is not read as idle when it has not yet had the time to close the next.
+        val steer = steer()
+        close(busy = 800, handler = StreamSteer.HOG_LOOP_PERMILLE)
+        assertEquals(StreamSide.Loop, steer.stepped(StreamSteer.HOG_STREAM_NANOS - STEP))
+        clock += LoopLoad.STALE_NANOS - 1
+        assertEquals(StreamSide.Workers, steer.stepped(STEP))
+        assertEquals(listOf(StreamSide.Workers), moves)
+    }
+
+    @Test
+    fun aStreamThatHogsAfterTheGapStillMoves() {
+        // The gap decays the window; it does not excuse a stream that then fills a busy one.
+        val steer = steer()
+        close(busy = 800, handler = StreamSteer.HOG_LOOP_PERMILLE)
+        steer.stepped(MICRO)
+        idleFor(3)
+        close(busy = 800, handler = StreamSteer.HOG_LOOP_PERMILLE)
+        var spent = 0L
+        while (spent + STEP < StreamSteer.HOG_STREAM_NANOS) {
+            assertEquals(StreamSide.Loop, steer.stepped(STEP))
+            spent += STEP
+        }
+        assertEquals(StreamSide.Workers, steer.stepped(STEP))
+    }
+
+    @Test
+    fun aSaturatedWindowBeforeAGapDoesNotSendTheConnectionsStreamsToTheWorkers() {
+        val streams = List(3) { steer() }
+        close(busy = StreamSteer.SATURATED_PERMILLE)
+        idleFor(5)
+        streams.forEach { assertEquals(StreamSide.Loop, it.stepped(MICRO), "the loop has been parked since the saturated window") }
+        assertEquals(emptyList(), moves)
+        assertEquals(0, crowd.now().outings)
     }
 
     @Test

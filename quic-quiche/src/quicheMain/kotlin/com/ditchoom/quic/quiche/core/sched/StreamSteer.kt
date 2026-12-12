@@ -9,7 +9,8 @@ import com.ditchoom.quic.quiche.core.observe.StreamSide
 
 /**
  * Where one stream's handler steps should run, from what they cost and how busy their loop is. It reads no clock: each
- * step's time is the one its pool measured, and the loop's load is the window the loop last closed.
+ * step's time and end are the ones its pool measured, and the loop's load is the window the loop last closed, or the idle
+ * one a gap since it closed made ([LoopLoad.window]): a loop parked after a busy window is not busy for the first step after.
  *
  * - On the loop, a stream goes to the workers after [LONG_STEPS] steps of [LONG_STEP_NANOS] or more; or once its steps took
  *   [HOG_STREAM_NANOS] of the loop's current window while the loop was busier than calm and handler steps took
@@ -52,8 +53,11 @@ internal class StreamSteer(
     private var calm = 0
     private var need = FIRST_NEED
 
-    override fun stepped(nanos: Long): StreamSide {
-        val now = load.window()
+    override fun stepped(
+        nanos: Long,
+        at: Long,
+    ): StreamSide {
+        val now = load.window(at)
         // This step ended in the window the loop just closed or in the one after it: when it closed since the stream's last
         // step, the step's time may already be in the closed window's handler share, and is then the stream's own in it.
         var ownShare = lastPermille
