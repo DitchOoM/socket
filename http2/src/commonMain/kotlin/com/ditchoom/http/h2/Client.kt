@@ -428,7 +428,7 @@ public class H2Client(
         if (to - from > block.capacity) return fail(H2Violation.Frame.HeaderBlockTooLarge)
         block.position(0)
         block.setLimit(block.capacity)
-        for (i in from until to) block.writeByte(b[i])
+        block.write(b, from, to - from)
         inBlock = 1
         blockStream = stream
         blockFlags = flags
@@ -444,7 +444,7 @@ public class H2Client(
     ): Int {
         if (inBlock == 0) return fail(H2Violation.Frame.ExpectedContinuation)
         if (end - start > block.remaining()) return fail(H2Violation.Frame.HeaderBlockTooLarge)
-        for (i in start until end) block.writeByte(b[i])
+        block.write(b, start, end - start)
         if (flags and END_HEADERS == 0) return STEP_ON
         inBlock = 0
         return onBlock(block, 0, block.position(), stream, blockFlags)
@@ -925,7 +925,7 @@ public class H2Client(
             if (take <= 0) return false
             frameHeader(w, take, DATA, 0, slot.id)
             val from = piece.position()
-            for (i in 0 until take) w.writeByte(piece[from + i])
+            w.write(piece, from, take)
             piece.position(from + take)
             spend(slot, take)
         }
@@ -1032,7 +1032,7 @@ public class H2Client(
             val last = at + n == total
             val flags = (if (last) END_HEADERS else 0) or (if (type == HEADERS) endStream else 0)
             frameHeader(w, n, type, flags, stream)
-            for (i in at until at + n) w.writeByte(block[i])
+            w.write(block, at, n)
             at += n
             if (last) return
             type = CONTINUATION

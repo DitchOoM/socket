@@ -16,7 +16,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.RangeWriter
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
@@ -101,7 +100,7 @@ internal class InPlaceSend(
 /** Writes into [into] through no address of its own, and copies a range in place, as the core's value writer does. */
 private class NoAddressWriter(
     private val into: PlatformBuffer,
-) : RangeWriter {
+) : WriteBuffer {
     override val byteOrder: ByteOrder get() = into.byteOrder
 
     override fun position(): Int = into.position()
@@ -137,11 +136,9 @@ private class NoAddressWriter(
 
     override fun write(buffer: ReadBuffer) = into.write(buffer)
 
-    override fun writeRange(
+    override fun write(
         source: ReadBuffer,
-        from: Int,
+        sourceOffset: Int,
         length: Int,
-    ) {
-        for (i in 0 until length) into.writeByte(source[from + i])
-    }
+    ) = into.write(source, sourceOffset, length)
 }

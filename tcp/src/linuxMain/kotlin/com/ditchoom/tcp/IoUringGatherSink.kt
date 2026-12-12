@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managedMemoryAccess
@@ -240,7 +239,7 @@ internal class IoUringGatherSink(
                                 staged[i] = scratch
                                 val address = scratch.nativeMemoryAccess!!.nativeAddress
                                 val start = w.unsentFrom
-                                for (k in 0 until length) UnsafeMemory.putByte(address + k, b[start + k])
+                                scratch.set(0, b, start, length)
                                 address.toCPointer<ByteVar>()!!
                             }
                         }

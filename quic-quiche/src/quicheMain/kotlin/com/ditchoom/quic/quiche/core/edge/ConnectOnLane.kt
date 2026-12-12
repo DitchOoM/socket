@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.toHexString
 import com.ditchoom.buffer.use
 import com.ditchoom.io.Deadline
 import com.ditchoom.network.networkId
@@ -126,7 +127,7 @@ internal suspend fun OnSetupLane.connectOnLane(
         setup = encoded
         val (scidHex, handle) =
             SystemEntropy.shared.connectionId(factory).use { scid ->
-                hex(scid) to
+                scid.toHexString() to
                     nullTerminated(serverName, factory).use { name ->
                         withClientConfig(api, options, handshake, ceiling, factory) { shared ->
                             api.connect(

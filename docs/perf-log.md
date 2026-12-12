@@ -998,3 +998,19 @@ Linux latency (WSL2, io_uring, 150 us a round trip): tcpRoundTrip64 p50 155.7 / 
 | JMH QuicLongLivedStreamRoundTrip 64 B p50 us | 43.33 43.14 44.74 43.33 43.52 | 43.58 43.65 48.32 43.58 43.20 | 43.33 / 43.58 (+0.6%, inside the spread) |
 
 **Reading:** inside the spread on every row, as designed (the third JMH round is a slow host round on both sides). Rejected: an `aborted` flag read by the read and write paths (a branch for a rare call), so the already-closed state each path checks is the only thing `abort()` flips.
+
+## 2026-12-12: byte ranges through buffer's `write(source, offset, length)` / `set(...)`, no per-byte copies (base `66b3e6c1b`)
+
+**Question:** the two `writeUnmoved` copies (Bytes, Http3FrameEncoder), `RangeWriter` and its three implementers, and the per-byte staging and copy loops (h2 DATA body and header blocks, h1 field values, TCP staging fallbacks, DER, address tokens) became buffer's `WriteBuffer.write(source, sourceOffset, length)` and `set(index, source, sourceOffset, length)`. Does the QUIC send path, which every stream write goes through, move?
+
+**Method:** `benchmarks/jvm` JMH jars (`mainBenchmarkJar`) of base and new, run directly on the JDK 21 launcher, FFM backend, loopback, one fork, 3 warm-up and 5 measured 1 s iterations, `-prof gc`, 6 rounds alternating old/new and new/old (12 runs), plus 3 earlier rounds of the same pair. Mac Studio with load average 12 to 23 from other sessions: the numbers are noise-dominated, so the reading rests on the allocation counter and the spread, not on the medians. p50 in microseconds (SampleTime), bulk in MiB/s (mean).
+
+| Benchmark | base, per round | new, per round | medians base / new |
+|---|---|---|---|
+| long-lived stream round trip 64 B p50 | 55.9 48.1 76.2 94.1 43.9 50.2 | 39.0 40.6 74.0 82.2 45.8 80.0 | 53.1 / 59.9 (min 43.9 / 39.0) |
+| long-lived stream round trip 1024 B p50 | 43.5 87.4 86.7 85.2 58.4 48.8 | 40.8 41.0 105.2 103.9 61.7 74.5 | 71.8 / 68.1 |
+| bulk MiB/s | 632 828 706 629 788 867 | 969 859 809 738 808 529 | 747 / 809 |
+| B/op, 64 B round trip (min / median) | 818 / 824 | 810 / 828 | equal |
+| B/op, bulk (min / median) | 11489 / 11690 | 11586 / 11837 | equal inside the spread |
+
+**Reading:** every metric's two sides overlap across the spread; allocation per operation is unchanged (the 64 B round trip allocates 818 to 828 B on both sides). No regression is measurable and none is claimed to be an improvement. There is no HTTP/2 or HTTP/3 body benchmark in `benchmarks/jvm`; the `http3AllocationTest` and `jvmAllocationC1Test` gates cover the frame encoder and h2 DATA paths, unraised. The TCP staging fallbacks (Linux `LinuxClientSocket`, `IoUringGatherSink`, JVM `ByteBufferClientSocket.writeAny`) serve only buffers with neither an address nor an array, which no benchmark writes; they went from one `putByte` per byte to one `set`.

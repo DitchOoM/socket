@@ -128,7 +128,7 @@ class ChainWriterStaleBytesTests {
                 resetForRead()
             }
         writer.position(5)
-        writer.writeRange(source, 0, 4)
+        writer.write(source, 0, 4)
         assertEquals(zeros(5) + listOf<Byte>(8, 8, 8, 8), sent(writer))
     }
 

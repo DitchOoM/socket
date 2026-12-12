@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.trace
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.toHexString
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
@@ -191,7 +192,7 @@ internal class QuicTraceRecorder(
         len: Int,
         path: PathKey?,
     ) {
-        val hex = hexOf(buffer, len)
+        val hex = buffer.toHexString(0, len)
         val t = now()
         val tracePath = path?.toTracePath()
         record(
@@ -228,21 +229,4 @@ internal class QuicTraceRecorder(
             pmtu = pmtu.bytes,
             deliveryRate = deliveryRate,
         )
-
-    private companion object {
-        private const val HEX = "0123456789abcdef"
-
-        /** Absolute-indexed hex of [buffer]'s first [len] bytes — no ByteArray, no cursor movement. */
-        private fun hexOf(
-            buffer: PlatformBuffer,
-            len: Int,
-        ): String =
-            buildString(len * 2) {
-                for (i in 0 until len) {
-                    val b = buffer[i].toInt() and 0xFF
-                    append(HEX[b ushr 4])
-                    append(HEX[b and 0x0F])
-                }
-            }
-    }
 }

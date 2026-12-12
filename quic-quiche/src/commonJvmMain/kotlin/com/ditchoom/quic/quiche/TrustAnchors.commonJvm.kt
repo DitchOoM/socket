@@ -1,13 +1,10 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.Utf8
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.use
-import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.core.edge.nullTerminated
 
 /**
  * Write the supplied CA PEM blocks to a single temp bundle file and return its path.
@@ -87,7 +84,7 @@ internal actual fun loadTrustAnchors(
     if (caPems.isNotEmpty()) {
         val caBundlePath = writeCaBundleToTempFile(caPems)
         try {
-            writeNullTerminatedString(caBundlePath, bufferFactory).use { caBuf ->
+            nullTerminated(caBundlePath, bufferFactory).use { caBuf ->
                 val rc = api.configLoadVerifyLocationsFromFile(config, caBuf.nativeMemoryAccess!!.nativeAddress.toLong())
                 check(rc == 0) { "Failed to load trusted CA certificates: $rc" }
             }
@@ -95,15 +92,4 @@ internal actual fun loadTrustAnchors(
             runCatching { java.io.File(caBundlePath).delete() }
         }
     }
-}
-
-internal fun writeNullTerminatedString(
-    str: String,
-    factory: BufferFactory,
-): PlatformBuffer {
-    val buf = factory.allocate((str.length + 1).bytes)
-    buf.writeText(str, Utf8.Strict)
-    buf.writeByte(0)
-    buf.resetForRead()
-    return buf
 }

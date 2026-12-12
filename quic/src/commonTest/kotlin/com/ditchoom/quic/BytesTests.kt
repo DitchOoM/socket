@@ -3,8 +3,10 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ManagedMemoryAccess
+import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
@@ -54,6 +56,30 @@ class BytesTests {
         val into = BufferFactory.Default.allocate(1.bytes)
         Bytes.encode(into, source, EncodeContext.Empty)
         assertEquals(0, into.position())
+    }
+
+    /**
+     * A writer whose memory says it holds fewer bytes than its limit allows must still keep every byte it is given: the
+     * old copy skipped the whole range, yet moved the position past it, when the range ran past the memory's size.
+     */
+    @Test
+    fun aRangePastTheMemorySizeIsStillWrittenInFull() {
+        val source = window(BufferFactory.Default)
+        val inner = BufferFactory.Default.allocate(SIZE.bytes)
+        val into = ShortMemoryWriter(inner, nativeSizeOf = 4)
+        Bytes.encode(into, source, EncodeContext.Empty)
+        assertEquals(LIMIT - START, inner.position(), "the writer moved past the range")
+        for (i in 0 until LIMIT - START) assertEquals((START + i).toByte(), inner[i], "byte $i of the range")
+    }
+
+    /** [inner] seen as memory of [nativeSizeOf] bytes though its limit is further, as a writer that counts what it cannot hold is. */
+    private class ShortMemoryWriter(
+        private val inner: PlatformBuffer,
+        nativeSizeOf: Int,
+    ) : WriteBuffer by inner,
+        NativeMemoryAccess {
+        override val nativeAddress: Long = inner.nativeMemoryAccess?.nativeAddress ?: 0L
+        override val nativeSize: Long = nativeSizeOf.toLong()
     }
 
     private fun copiedUnmoved(
