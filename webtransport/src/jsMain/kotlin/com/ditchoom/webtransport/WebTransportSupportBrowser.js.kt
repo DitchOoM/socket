@@ -1,6 +1,7 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.io.ByteSink
 import com.ditchoom.io.ByteSource
 import com.ditchoom.io.ByteStream
@@ -42,7 +43,7 @@ internal class BrowserWebTransportSupport : WebTransportSupport {
                     .map { hash ->
                         val entry: dynamic = js("({})")
                         entry.algorithm = hash.algorithm
-                        entry.value = hash.value.asUint8Array(hash.value.remaining())
+                        entry.value = hash.value.asUint8Array()
                         entry
                     }.toTypedArray()
         }
@@ -115,7 +116,7 @@ internal class BrowserWebTransportSession(
 
     override suspend fun sendDatagram(payload: ReadBuffer) {
         val n = payload.remaining()
-        val chunk = payload.asUint8Array(n)
+        val chunk = payload.asUint8Array(payload.position(), n)
         datagramWriter.write(chunk).await()
         payload.position(payload.position() + n)
     }

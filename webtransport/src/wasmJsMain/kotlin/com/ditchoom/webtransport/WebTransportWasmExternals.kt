@@ -12,7 +12,6 @@ import kotlin.js.Promise
 import kotlin.wasm.unsafe.UnsafeWasmMemoryApi
 import kotlin.wasm.unsafe.WebAssembly
 import kotlin.wasm.unsafe.wasmMemory
-import kotlin.wasm.unsafe.withScopedMemoryAllocator
 
 // --- External declarations for the browser WebTransport + WHATWG Streams API (wasmJs) ---
 //
@@ -189,26 +188,17 @@ internal fun ReadBuffer.toJsUint8Array(length: Int): JsAny {
         val offset = native.nativeAddress.toInt() + position()
         return jsCopyFromWasmMemory(wasmMemory, offset, length)
     }
-    // Non-native buffer (e.g. a managed ByteArrayBuffer): materialize at the boundary, then rewind so
-    // position() is unchanged for the caller to advance after the write is accepted.
-    @Suppress("NoByteArrayInProd") // WHATWG WritableStream requires a Uint8Array BufferSource at the JS edge
+    // Non-native buffer (e.g. a managed ByteArrayBuffer): stage it into linear memory with one bulk write, copy
+    // out, then rewind so position() is unchanged for the caller to advance after the write is accepted.
+    @Suppress("NoByteArrayInProd") // the staging bridge from a managed buffer into linear memory
     val bytes = readByteArray(length)
     position(position() - length)
-    return bytes.toJsUint8Array()
-}
-
-@Suppress("NoByteArrayInProd") // fallback path materializes a non-native buffer for the JS edge
-private fun ByteArray.toJsUint8Array(): JsAny {
-    if (isEmpty()) return jsEmptyUint8Array()
-    val size = this.size
-    // ByteArray lives in the Wasm-GC heap, not linear memory; stage it through a scoped linear
-    // allocation, copy out to JS, and let the scope free it.
-    withScopedMemoryAllocator { allocator ->
-        val ptr = allocator.allocate(size)
-        for (i in 0 until size) {
-            (ptr + i).storeByte(this[i])
-        }
-        return jsCopyFromWasmMemory(wasmMemory, ptr.address.toInt(), size)
+    val staged = BufferFactory.deterministic().allocate(length.bytes)
+    try {
+        staged.writeBytes(bytes, 0, length)
+        return jsCopyFromWasmMemory(wasmMemory, (staged as NativeMemoryAccess).nativeAddress.toInt(), length)
+    } finally {
+        staged.freeNativeMemory()
     }
 }
 

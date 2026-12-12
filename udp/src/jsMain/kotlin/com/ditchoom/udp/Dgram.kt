@@ -1,9 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.buffer.JsBuffer
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.unwrapFully
-import org.khronos.webgl.Int8Array
 import org.khronos.webgl.Uint8Array
 
 /*
@@ -165,51 +161,4 @@ internal fun dnsLookup(
     ) -> Unit,
 ) {
     js("require('dns').lookup(host, callback)")
-}
-
-/**
- * Zero-copy-or-isolate view of a received Node `Buffer` as an [Int8Array]. Node delivers datagram
- * payloads sliced out of an internal shared pool (`byteOffset > 0` / `byteLength < buffer.byteLength`),
- * so a pooled view **must** be copied to isolate it from the pool before we hand ownership to the
- * caller — otherwise the next datagram could overwrite it. A dedicated buffer is viewed directly.
- * (Lifted verbatim from root `:socket`'s `NodeSocketClient.int8ArrayOf`.)
- */
-internal fun nodeBufferToInt8Array(obj: Any?): Int8Array =
-    js(
-        """
-        if (Buffer.isBuffer(obj)) {
-            if (obj.byteOffset > 0 || obj.byteLength < obj.buffer.byteLength) {
-                var copy = new Uint8Array(obj.byteLength);
-                copy.set(new Uint8Array(obj.buffer, obj.byteOffset, obj.byteLength));
-                return new Int8Array(copy.buffer, 0, obj.byteLength);
-            }
-            return new Int8Array(obj.buffer, obj.byteOffset, obj.byteLength)
-        } else {
-            var buf = Buffer.from(obj);
-            return new Int8Array(buf.buffer, buf.byteOffset, buf.byteLength)
-        }
-        """,
-    ) as Int8Array
-
-/**
- * A [Uint8Array] over exactly the remaining bytes, for `dgram.send`. Zero-copy for the concrete
- * [JsBuffer] (a typed-array view over its backing `ArrayBuffer`); a composite/decorated [ReadBuffer]
- * falls back to a one-shot materialize (the only allocation), the same as root `:socket`'s write path.
- * Callable straight on the caller's payload: neither branch leaves the cursor moved, so the payload is
- * not consumed (send-does-not-consume) and no reference is taken on it.
- */
-internal fun ReadBuffer.asUint8ArrayForSend(): Uint8Array {
-    val length = remaining()
-    val unwrapped = unwrapFully()
-    return if (unwrapped is JsBuffer) {
-        val array = unwrapped.buffer
-        Uint8Array(array.buffer, array.byteOffset + unwrapped.position(), length)
-    } else {
-        // Composite ReadBuffer — at the dgram.send boundary a materialize is unavoidable. ByteArray IS
-        // Int8Array at runtime on Kotlin/JS, so the unsafeCast is zero-copy; only readByteArray allocates.
-        @Suppress("NoByteArrayInProd") // JS dgram.send boundary — no zero-copy path for composite buffers
-        val bytes = readByteArray(length)
-        position(position() - length) // undo the read advance — this IS the caller's payload
-        Uint8Array(bytes.unsafeCast<Int8Array>().buffer, 0, length)
-    }
 }

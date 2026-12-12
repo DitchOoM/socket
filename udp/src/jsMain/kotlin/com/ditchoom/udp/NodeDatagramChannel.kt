@@ -1,9 +1,11 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.JsBuffer
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.asUint8Array
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.SocketAddress
@@ -71,10 +73,7 @@ internal abstract class NodeDatagramChannelCore(
     init {
         socket.on("message") { msg, rinfo ->
             if (!closed) {
-                val int8 = nodeBufferToInt8Array(msg)
-                val payload = JsBuffer(int8)
-                payload.position(int8.length)
-                payload.resetForRead()
+                val payload = PlatformBuffer.wrapNodeBuffer(msg)
                 incoming.trySend(
                     DatagramReadResult.Received(
                         // All five args explicit: a defaulted localAddress rides the default-args
@@ -130,7 +129,7 @@ internal abstract class NodeDatagramChannelCore(
     ) {
         check(!closed) { "sink is closed" }
         applyControlPlane(options)
-        // asUint8ArrayForSend() views the remaining bytes without consuming them, so no slice() is
+        // asUint8Array() views the remaining bytes without consuming them, so no slice() is
         // needed to honor send-does-not-consume — and taking one would be a leak: on a pooled payload
         // ReadBuffer.slice() returns a TrackedSlice holding a reference on the chunk, which this path
         // has nowhere to release, pinning one chunk out of the pool per send.
@@ -138,7 +137,7 @@ internal abstract class NodeDatagramChannelCore(
         // Parity guard: Node reports EMSGSIZE only after the async callback, and only for some sizes;
         // the same condition reports the same typed reason on every backend.
         if (length.bytes > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(length.bytes, maxWritableSize))
-        val msg = payload.asUint8ArrayForSend()
+        val msg = payload.asUint8Array()
         // Node keeps `msg` (a view of the caller's own ArrayBuffer, not a copy) until this callback fires:
         // inline when the kernel takes the datagram at once, later when the socket was full. A send
         // cancelled from outside must therefore not return before the callback does, or the caller

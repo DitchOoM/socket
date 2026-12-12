@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.JsBuffer
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
@@ -10,7 +11,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
-import org.khronos.webgl.Int8Array
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
@@ -48,11 +48,8 @@ class NodeServerSocket(
                     nodeSocket.isClosed = false
                     nodeSocket.netSocket = clientSocket
                     clientSocket.on("data") { data ->
-                        val result = int8ArrayOf(data)
-                        val buffer = JsBuffer(result)
-                        buffer.position(result.length)
-                        buffer.resetForRead()
-                        nodeSocket.received(clientSocket, buffer, result.length)
+                        val buffer = PlatformBuffer.wrapNodeBuffer(data)
+                        nodeSocket.received(clientSocket, buffer, buffer.remaining())
                     }
                     // The client's end: reads drain what came before it, then end; this side may still write.
                     clientSocket.on("end") { _ -> nodeSocket.endIncoming(SocketClosedException.EndOfStream()) }
@@ -101,22 +98,6 @@ class NodeServerSocket(
         untaken.forEach { it.destroy() }
         untaken.clear()
     }
-
-    @Suppress("MemberVisibilityCanBePrivate")
-    fun int8ArrayOf(
-        @Suppress("UNUSED_PARAMETER") obj: Any,
-    ): Int8Array =
-        js(
-            """
-            if (Buffer.isBuffer(obj)) {
-                // Zero-copy view into the Node.js Buffer
-                return new Int8Array(obj.buffer, obj.byteOffset, obj.byteLength)
-            } else {
-                var buf = Buffer.from(obj);
-                return new Int8Array(buf.buffer, buf.byteOffset, buf.byteLength)
-            }
-        """,
-        ) as Int8Array
 
     override fun isListening() = server?.listening ?: false
 
