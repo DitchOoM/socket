@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import kotlin.concurrent.Volatile
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer

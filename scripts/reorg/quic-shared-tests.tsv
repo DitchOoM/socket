@@ -42,18 +42,15 @@ test	com/ditchoom/quic/quiche/core/edge/CloseFreesAtCloseOutVirtualTests.kt	2
 test	com/ditchoom/quic/quiche/core/edge/CloseLingerVirtualTests.kt	7
 test	com/ditchoom/quic/quiche/core/edge/ClosePointVirtualTests.kt	10
 helper	com/ditchoom/quic/quiche/core/edge/ConnectRig.kt	0
-test	com/ditchoom/quic/quiche/core/edge/CoreBulkTransferTests.kt	1
 test	com/ditchoom/quic/quiche/core/edge/CoreDatagramCloseAccountingTests.kt	1
 test	com/ditchoom/quic/quiche/core/edge/CoreDatagramFullQueueTests.kt	1
 test	com/ditchoom/quic/quiche/core/edge/CoreDatagramProbeVirtualTests.kt	2
 test	com/ditchoom/quic/quiche/core/edge/CoreEndedAtConnectVirtualTests.kt	7
-test	com/ditchoom/quic/quiche/core/edge/CoreFirstReadSizeTests.kt	1
 test	com/ditchoom/quic/quiche/core/edge/CoreHandshakeOutcomeAfterCloseTests.kt	1
 test	com/ditchoom/quic/quiche/core/edge/CoreJumboProbeVirtualTests.kt	2
 test	com/ditchoom/quic/quiche/core/edge/CoreKeepAliveVirtualTests.kt	3
 test	com/ditchoom/quic/quiche/core/edge/CoreLeftDrainVirtualTests.kt	4
 test	com/ditchoom/quic/quiche/core/edge/CoreManyMovesVirtualTests.kt	2
-test	com/ditchoom/quic/quiche/core/edge/CoreMoveOpenPendingTests.kt	2
 test	com/ditchoom/quic/quiche/core/edge/CoreMovesPeerRetiresVirtualTests.kt	2
 test	com/ditchoom/quic/quiche/core/edge/CoreOpenAtLimitVirtualTests.kt	7
 test	com/ditchoom/quic/quiche/core/edge/CorePeerResetCodeVirtualTests.kt	2
@@ -73,7 +70,6 @@ test	com/ditchoom/quic/quiche/core/edge/FrameReceiveTests.kt	13
 test	com/ditchoom/quic/quiche/core/edge/HandedWorkTakebackVirtualTests.kt	8
 test	com/ditchoom/quic/quiche/core/edge/HomeWatchSilenceTests.kt	14
 test	com/ditchoom/quic/quiche/core/edge/HomeWatchTests.kt	9
-helper	com/ditchoom/quic/quiche/core/edge/JvmCoreTestSupport.kt	0
 test	com/ditchoom/quic/quiche/core/edge/LocalFailureVirtualTests.kt	1
 test	com/ditchoom/quic/quiche/core/edge/LostCloseVirtualTests.kt	5
 test	com/ditchoom/quic/quiche/core/edge/MovedLingerVirtualTests.kt	1
@@ -130,6 +126,5 @@ helper	com/ditchoom/quic/quiche/core/testing/ConnRig.kt	0
 helper	com/ditchoom/quic/quiche/core/testing/EchoQuiche.kt	0
 helper	com/ditchoom/quic/quiche/core/testing/TestCarried.kt	0
 test	com/ditchoom/quic/quiche/core/udp/ChainWriterRangeTests.kt	2
-test	com/ditchoom/quic/quiche/core/udp/NativeBytesTests.kt	3
 helper	com/ditchoom/quic/quiche/replay/conditions/Conditions.kt	0
 helper	com/ditchoom/quic/quiche/replay/conditions/ReplayEnds.kt	0

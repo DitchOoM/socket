@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -45,7 +46,7 @@ class ZeroRttLimitsVirtualTests {
             incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
         )
 
-    private val tls = coreTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial()))
+    private val tls = platformTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial()))
 
     @Test
     fun aServerWhoseStreamLimitsDroppedSinceItsTicketRejectsZeroRtt() {
@@ -72,7 +73,7 @@ class ZeroRttLimitsVirtualTests {
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
             issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
         }
-        val otherKeys = coreTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial(seed = 11)))
+        val otherKeys = platformTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial(seed = 11)))
         VirtualPair.with(options(1), tls = otherKeys) { pair ->
             val resumption = QuicResumption.ResumeWithEarlyData(checkNotNull(issued)) {}
             val client = pair.reconnect(options(1).copy(resumption = resumption))

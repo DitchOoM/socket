@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.core.testing.ByteSink
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
@@ -19,7 +20,6 @@ import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import java.io.ByteArrayOutputStream
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -227,7 +227,7 @@ abstract class SendOutboxContract {
 
     /** The loop and quiche: takes every byte that waits, in order, by address. */
     private fun drain(): ByteArray {
-        val out = ByteArrayOutputStream()
+        val out = ByteSink()
         assertEquals(GateEntry.In, outbox.loopEnters())
         try {
             while (true) {

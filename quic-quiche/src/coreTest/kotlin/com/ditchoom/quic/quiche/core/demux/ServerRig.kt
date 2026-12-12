@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.quic.quiche.core.testing.SyncList
+import com.ditchoom.io.loop.notPolledRef
+import kotlin.concurrent.Volatile
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeBytes
@@ -49,8 +52,6 @@ import com.ditchoom.quic.quiche.core.udp.SharedOnly
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import kotlinx.coroutines.Runnable
-import java.nio.ByteBuffer
-import java.nio.channels.DatagramChannel
 
 /** A socket whose kernel buffer holds [kernelBuffer] datagrams: one that arrives at a full buffer is lost and counted. */
 internal class BoundedIo(
@@ -71,7 +72,7 @@ internal class BoundedIo(
     val sent = ArrayList<Sent>()
 
     /** What happened to the socket, in order: each datagram sent, and its close. */
-    val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+    val events = SyncList<String>()
     var kernelDrops = 0
         private set
 
@@ -242,7 +243,7 @@ internal class ServerRig(
         )
     val endpoint =
         Endpoint(
-            SocketRefs(SocketRef(DatagramChannel.open()), SocketRef(DatagramChannel.open())),
+            SocketRefs(notPolledRef(), notPolledRef()),
             io,
             socket,
             Route.Demux(demux, OwnBatch(SendBatch(nativeBytes(64 * 1500), BatchLimits(64, 1500))), SharedOnly),
@@ -275,14 +276,23 @@ internal class ServerRig(
             version: Int = 1,
             size: Int = 1_200,
         ): ByteArray {
-            val out = ByteBuffer.allocate(size)
-            out.put(0xC0.toByte()).putInt(version)
-            out.put(dcid.size.toByte()).put(dcid)
-            out.put(8.toByte()).put(ByteArray(8) { 7 })
-            out.put(0.toByte())
-            val payload = size - out.position() - 2
-            out.put((0x40 or (payload shr 8)).toByte()).put(payload.toByte())
-            return out.array()
+            val out = ByteArray(size)
+            var at = 0
+
+            fun put(byte: Int) {
+                out[at++] = byte.toByte()
+            }
+            put(0xC0)
+            for (shift in intArrayOf(24, 16, 8, 0)) put(version shr shift)
+            put(dcid.size)
+            for (b in dcid) put(b.toInt())
+            put(8)
+            repeat(8) { put(7) }
+            put(0)
+            val payload = size - at - 2
+            put(0x40 or (payload shr 8))
+            put(payload)
+            return out
         }
 
         /** A [size]-byte short-header datagram addressed to the 16-byte id whose halves are [c0] and [c1]. */
@@ -291,11 +301,12 @@ internal class ServerRig(
             c1: Long,
             size: Int = 40,
         ): ByteArray =
-            ByteBuffer
-                .allocate(size)
-                .put(0x40.toByte())
-                .putLong(c0)
-                .putLong(c1)
-                .array()
+            ByteArray(size).also { out ->
+                out[0] = 0x40
+                for (i in 0 until 8) {
+                    out[1 + i] = (c0 shr (56 - 8 * i)).toByte()
+                    out[9 + i] = (c1 shr (56 - 8 * i)).toByte()
+                }
+            }
     }
 }

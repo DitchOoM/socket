@@ -54,7 +54,7 @@ class FrameReceiveTests {
         withStream(serve = { receive ->
             val a = receive.seam.receive(Framed, MAX_FRAME.bytes).getOrElse { fail("no first frame: $it") }
             val b = receive.seam.receive(Framed, MAX_FRAME.bytes).getOrElse { fail("no second frame: $it") }
-            val tail = receive.seam.readKeeping { bytes -> String(ByteArray(bytes.remaining()) { bytes.readByte() }) }
+            val tail = receive.seam.readKeeping { bytes -> ByteArray(bytes.remaining()) { bytes.readByte() }.decodeToString() }
             listOf(a, b, tail.getOrElse { fail("no tail: $it") }, receive.seam.receive(Framed, MAX_FRAME.bytes).toString())
         }) { send ->
             write(send, first.copyOfRange(0, half))

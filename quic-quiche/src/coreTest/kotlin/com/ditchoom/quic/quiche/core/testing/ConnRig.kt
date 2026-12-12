@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.loop.Nanos
@@ -82,7 +83,6 @@ import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import kotlinx.coroutines.Runnable
-import java.nio.channels.DatagramChannel
 
 /** What a connection told its sink. */
 internal class RecordingSink : ConnSink {
@@ -268,7 +268,7 @@ internal class ConnRig(
     private var networks = 0L
     val endpoint =
         Endpoint(
-            SocketRefs(SocketRef(DatagramChannel.open()), SocketRef(DatagramChannel.open())),
+            SocketRefs(notPolledRef(), notPolledRef()),
             io,
             socket,
             Route.Fixed(conn, OwnBatch(SendBatch(nativeBytes(maxDatagrams * 1500), BatchLimits(maxDatagrams, 1500))), carried),

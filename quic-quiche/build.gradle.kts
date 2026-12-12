@@ -9474,6 +9474,8 @@ val stageCoreAndroidTests =
         from("src/jvmTest/kotlin/com/ditchoom/quic/quiche/core") {
             include(
                 "testing/FlightEvidenceRule.kt",
+                "edge/JvmCoreTestSupport.kt",
+                "edge/CoreBulkTransferTests.kt",
                 "testing/NioEcho.kt",
                 "testing/SocketView.kt",
                 "testing/NativeStackRequired.kt",

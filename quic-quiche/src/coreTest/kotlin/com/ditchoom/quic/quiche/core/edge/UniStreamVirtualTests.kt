@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -203,7 +204,7 @@ class UniStreamVirtualTests {
      */
     @Test
     fun aClientThatOpenedAUniStreamPastTheReachedServersLimitOfZeroEndsWithTheChangeAndSendsNothing() {
-        val tls = coreTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial()))
+        val tls = platformTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial()))
         val early = options().copy(earlyData = ServerEarlyData.Accepted, sessionStore = QuicSessionStore.NotKept)
         var issued: QuicSessionTicket? = null
         VirtualPair.with(early, tls = tls) { pair ->
@@ -229,7 +230,7 @@ class UniStreamVirtualTests {
     /** The control for the test above: the same 0-RTT unidirectional stream to a server that allows one is answered. */
     @Test
     fun theSameEarlyUniStreamToAServerThatAllowsOneIsAnswered() {
-        val tls = coreTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial()))
+        val tls = platformTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial()))
         val early = options().copy(earlyData = ServerEarlyData.Accepted, sessionStore = QuicSessionStore.NotKept)
         var issued: QuicSessionTicket? = null
         VirtualPair.with(early, tls = tls) { pair ->

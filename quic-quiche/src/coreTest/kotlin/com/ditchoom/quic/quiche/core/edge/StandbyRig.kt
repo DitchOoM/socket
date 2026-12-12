@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.core.testing.testPinHandle
+import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -21,10 +23,7 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
-import com.ditchoom.quic.quiche.core.udp.PinHandle
-import com.ditchoom.quic.quiche.core.udp.Pinning
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.bufferOrNull
@@ -34,7 +33,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import java.net.InetSocketAddress
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -72,7 +70,7 @@ internal class ScriptedStandby(
     }
 
     fun attach(network: NetworkId = STANDBY_CELLULAR) {
-        state.value = StandbyNow.Attached(SocketPin.Network(network, PinHandle.Channel { Pinning.Pinned }))
+        state.value = StandbyNow.Attached(SocketPin.Network(network, testPinHandle()))
     }
 }
 
@@ -112,7 +110,7 @@ internal class StandbyRun(
     val unpinned: Int get() = pair.pins.count { it is SocketPin.Default }
 
     fun start(scope: CoroutineScope) {
-        pair.unpinnedHost = InetSocketAddress(LOCALHOST_ADDRESS, 0).toPathKey()
+        pair.unpinnedHost = pathKeyOf(LOCALHOST_ADDRESS, 0)
         feed =
             pair.client.scope.feedNetwork(
                 monitor,
@@ -121,7 +119,7 @@ internal class StandbyRun(
                 OnMove.Migrate,
                 scope.coroutineContext.minusKey(Job),
                 pair.feedTimer,
-            ) { host -> InetSocketAddress(host, 0).toPathKey() }
+            ) { host -> pathKeyOf(host, 0) }
     }
 
     /** The server echoes each stream; the client echoes one every [ECHO_EVERY], each held until answered. */

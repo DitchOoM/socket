@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import kotlin.concurrent.Volatile
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn

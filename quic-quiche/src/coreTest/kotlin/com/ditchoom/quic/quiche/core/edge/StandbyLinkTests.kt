@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import kotlin.concurrent.Volatile
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId

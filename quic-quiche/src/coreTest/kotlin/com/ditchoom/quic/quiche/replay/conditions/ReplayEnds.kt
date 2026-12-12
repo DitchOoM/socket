@@ -1,5 +1,13 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
+import com.ditchoom.quic.quiche.encodeToNative
+import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.quic.quiche.core.udp.SocketPeer
+import com.ditchoom.quic.quiche.core.udp.NativeIo
+import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.edge.local
+import com.ditchoom.quic.quiche.core.edge.openStackSocket
+import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeString
@@ -36,18 +44,16 @@ import com.ditchoom.quic.quiche.core.edge.CoreConnection
 import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.DatagramSize
 import com.ditchoom.quic.quiche.core.edge.EdgeMemory
-import com.ditchoom.quic.quiche.core.edge.JdkSocket
 import com.ditchoom.quic.quiche.core.edge.LoopDriver
 import com.ditchoom.quic.quiche.core.edge.NetworkSight
 import com.ditchoom.quic.quiche.core.edge.PathCeiling
-import com.ditchoom.quic.quiche.core.edge.SocketBound
 import com.ditchoom.quic.quiche.core.edge.StackSocket
 import com.ditchoom.quic.quiche.core.edge.StandbySource
 import com.ditchoom.quic.quiche.core.edge.TEST_FLIGHT
 import com.ditchoom.quic.quiche.core.edge.addressOf
 import com.ditchoom.quic.quiche.core.edge.clientHandshakeRule
 import com.ditchoom.quic.quiche.core.edge.coreServe
-import com.ditchoom.quic.quiche.core.edge.coreTlsConfig
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.edge.offerPlanned
 import com.ditchoom.quic.quiche.core.edge.offeredAlpn
 import com.ditchoom.quic.quiche.core.edge.sessionPlan
@@ -64,7 +70,6 @@ import com.ditchoom.quic.quiche.core.loop.jdkViewsOf
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.quic.quiche.core.pool.MemoryHold
-import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
@@ -78,23 +83,18 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.quic.quiche.core.udp.GrantedBuffers
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
-import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.testScid
-import com.ditchoom.quic.quiche.toNativeSockAddr
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
-import java.net.InetSocketAddress
-import java.nio.channels.DatagramChannel
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -129,14 +129,14 @@ internal suspend fun replayServer(
     factory: BufferFactory,
     io: DatagramBatchIo,
     clock: VirtualClock,
-    tls: QuicTlsConfig = coreTlsConfig(),
+    tls: QuicTlsConfig = platformTlsConfig(),
     config: ServerConfig = ServerConfig(),
     /** The ceiling of the server's interface; one it knows makes the server probe for it, as a served address does. */
     ceiling: PathCeiling = PathCeiling.Unknown,
 ): CoreServer =
     coreServe(
         mismatch = MismatchResponse.Fail,
-        bind = InetSocketAddress(LOCALHOST, 0).toPathKey(),
+        bind = pathKeyOf(LOCALHOST, 0),
         tls = tls,
         options = options,
         factory = factory,
@@ -192,18 +192,40 @@ internal fun replayClient(
             receive = ReceiveBatch(FixedPool(BATCH) { buffers[it] }, limits),
             freeOnStop = { },
         )
-    val peerInet = InetSocketAddress(LOCALHOST, serverPort)
-    val channel = DatagramChannel.open()
-    channel.bind(InetSocketAddress(LOCALHOST, 0)).connect(peerInet)
-    channel.configureBlocking(false)
-    val local = channel.localAddress as InetSocketAddress
+    val peerKey = pathKeyOf(LOCALHOST, serverPort)
+    // A real socket, bound and connected on the host's own stack, so the loop has an address of its own; the replay's io
+    // stands in for it, and the link, not the kernel, carries the datagrams.
+    val loopIo =
+        when (val stack = testNetStack) {
+            is NetStack.Jdk -> LoopIo.Jdk((jdkViewsOf(stack, buffers) as JdkViewsMade.Made).views)
+            is NetStack.Native ->
+                LoopIo.Native(
+                    stack.shim,
+                    memory.native(NativeIo.RECV_RECORD * NativeIo.MAX_RECEIVE),
+                    listOf(
+                        memory.native(NativeIo.SEND_RECORD * BATCH_DATAGRAMS),
+                        memory.native(NativeIo.SEND_RECORD * LANE_DATAGRAMS),
+                    ),
+                )
+        }
+    val socket =
+        openStackSocket(
+            loopIo,
+            memory,
+            pathKeyOf(LOCALHOST, 0),
+            SocketPeer.Connected(peerKey),
+            SocketBuffers.Default,
+            UdpBatching.PublicCallsOnly,
+            BATCH_DATAGRAMS,
+        )
+    val local = socket.local()
     val config = api.configNew(QUIC_V1)
     encodeAlpnList(offeredAlpn(options), factory).let { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
     applyQuicOptions(options, ApiQuicConfigCalls(api, config), QuicRole.Client, ceiling)
     val handshake = clientHandshakeRule(options, link, Duration.INFINITE)
     handshake.applyTo(api, config)
-    val peer = encoded(peerInet, factory)
-    val localAddress = encoded(local, factory)
+    val peer = peerKey.encodeToNative(factory)
+    val localAddress = local.encodeToNative(factory)
     val name =
         factory.allocate((SERVER_NAME.length + 1).bytes).apply {
             writeString(SERVER_NAME)
@@ -211,7 +233,7 @@ internal fun replayClient(
             resetForRead()
         }
     val scid = testScid(factory, Random(seed))
-    val hex = (scid.position() until scid.limit()).joinToString("") { "%02x".format(scid.get(it)) }
+    val hex = (scid.position() until scid.limit()).joinToString("") { scid.get(it).toUByte().toString(16).padStart(2, '0') }
     val handle =
         api.connect(
             addressOf(name),
@@ -232,7 +254,6 @@ internal fun replayClient(
     val planned = offerPlanned(QuicheConnRef(api, handle), plan, factory)
     val offer = planned.offer
     val scope = CoroutineScope(SupervisorJob())
-    val loopIo = LoopIo.Jdk((jdkViewsOf(jdkStackOfThisRuntime(), buffers) as JdkViewsMade.Made).views)
     val wiring =
         ClientWiring(
             api,
@@ -260,9 +281,9 @@ internal fun replayClient(
                 FixedPool(1) { SessionScratch(it, memory.native(ClientSession.TICKET_BYTES)) },
                 PoolSlot(HandlerThreads.ByLoopCaller, "condition-replay-handler", HandlerPool.DEFAULT_STALL_BOUND),
             ),
-            StackSocket.Jdk(JdkSocket(channel), loopIo, SocketBound(local.toPathKey(), GrantedBuffers(SocketBuffers.Default, 0, 0))),
+            socket,
             { io },
-            peerInet.toPathKey(),
+            peerKey,
             Deadline.Within(REPLAY_DEADLINE),
             Deadline.Within(REPLAY_DEADLINE),
             scope,
@@ -290,7 +311,7 @@ internal fun replayClient(
             SocketAddress.ofLiteral(LOCALHOST, serverPort),
             QuicConnectionIdentity(QuicSessionId(hex), QuicWireConnectionId.Known(hex)),
         )
-    return ReplayClient(connection, parts, loop, scope, local.toPathKey(), offer)
+    return ReplayClient(connection, parts, loop, scope, local, offer)
 }
 
 /** The copy slots and flight arena of a replay client's loop, freed with the client's memory. */
@@ -311,14 +332,6 @@ private fun replayLoopMemory(
         List(LoopMemory.DRAIN_SLOTS) { memory.native(LoopMemory.DRAIN_BYTES) },
         FlightArena(memory.native(LoopMemory.ARENA_BYTES)),
     ) { memory.factory().nativeBytes(datagram) }.also { shared -> memory.alsoReleases(shared::close) }
-
-private fun encoded(
-    address: InetSocketAddress,
-    factory: BufferFactory,
-): EncodedSockAddr {
-    val native = address.toNativeSockAddr(factory)
-    return EncodedSockAddr(native.buffer, native.address, native.length)
-}
 
 /** The host every replayed socket binds: the link, not the kernel, carries the datagrams. */
 internal const val LOCALHOST = "127.0.0.1"

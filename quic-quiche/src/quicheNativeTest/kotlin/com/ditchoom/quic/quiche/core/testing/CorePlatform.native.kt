@@ -6,6 +6,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.CinteropQuicheApi
 import com.ditchoom.quic.quiche.NativeTestFiles
 import com.ditchoom.quic.quiche.QuicheApi
+import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlin.native.concurrent.ObsoleteWorkersApi
@@ -23,6 +24,15 @@ internal expect fun platformPeerCertificates(): PeerCertificateSupport
 
 /** The server certificate the shared core suites serve: Apple and Linux find their test files differently. */
 internal expect fun nativeCoreTls(): QuicTlsConfig
+
+/** A pin handle: Network.framework's cellular interface, which only Apple's connections honour. */
+internal fun testPinHandle(): PinHandle = PinHandle.CellularInterface
+
+/** What a socket's open throws when the host does not hold the address asked: native sockets name no more than the message. */
+internal fun testBindFailure(message: String): Throwable = IllegalStateException(message)
+
+/** What a socket's open throws when the connection fails. */
+internal fun testIoFailure(message: String): Throwable = IllegalStateException(message)
 
 internal fun currentThreadName(): String = Worker.current.name
 

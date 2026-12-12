@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import kotlin.text.CharacterCodingException
+import com.ditchoom.quic.quiche.core.testing.ByteSink
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -14,7 +16,6 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
-import java.io.ByteArrayOutputStream
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -191,7 +192,7 @@ abstract class StreamOutboxEncodeContract {
         outbox: StreamOutbox,
         skipping: Int = 0,
     ): ByteArray {
-        val out = ByteArrayOutputStream()
+        val out = ByteSink()
         assertEquals(GateEntry.In, outbox.loopEnters())
         try {
             while (true) {

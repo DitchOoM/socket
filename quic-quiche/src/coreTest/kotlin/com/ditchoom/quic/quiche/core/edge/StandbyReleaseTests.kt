@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.core.testing.testPinHandle
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.PathKey
@@ -118,9 +119,7 @@ class StandbyReleaseTests {
         val PINNED =
             SocketPin.Network(
                 STANDBY_CELLULAR,
-                com.ditchoom.quic.quiche.core.udp.PinHandle.Channel {
-                    com.ditchoom.quic.quiche.core.udp.Pinning.Pinned
-                },
+                testPinHandle(),
             )
     }
 }

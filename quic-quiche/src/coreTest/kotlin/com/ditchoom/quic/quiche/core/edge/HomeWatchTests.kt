@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
@@ -7,8 +8,6 @@ import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.core.udp.toPathKey
-import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -119,4 +118,4 @@ internal fun carried(
     host: String,
     network: NetworkId,
     ticket: Int = 1,
-): Carried = Carried(SocketTicket(ticket), InetSocketAddress(host, 0).toPathKey(), network)
+): Carried = Carried(SocketTicket(ticket), pathKeyOf(host, 0), network)

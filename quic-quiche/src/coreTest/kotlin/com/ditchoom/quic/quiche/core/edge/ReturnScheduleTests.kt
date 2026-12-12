@@ -1,11 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.core.testing.testPinHandle
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.quiche.core.conn.Carried
-import com.ditchoom.quic.quiche.core.udp.PinHandle
-import com.ditchoom.quic.quiche.core.udp.Pinning
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlin.test.Test
@@ -24,7 +23,7 @@ class ReturnScheduleTests {
         }
     private val wifiUp = NetworkState.Routable(STANDBY_WIFI, InternetAccess.Observed.Confirmed)
     private val onStandby =
-        Carried(SocketTicket(2), ANY_V4, STANDBY_CELLULAR, SocketPin.Network(STANDBY_CELLULAR, PinHandle.Channel { Pinning.Pinned }))
+        Carried(SocketTicket(2), ANY_V4, STANDBY_CELLULAR, SocketPin.Network(STANDBY_CELLULAR, testPinHandle()))
     private val onDefault = Carried(SocketTicket(3), ANY_V4, STANDBY_WIFI)
 
     /** A wake set by a state that no longer stands asks nothing and changes nothing. */

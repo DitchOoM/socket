@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.atomicfu.locks.SynchronizedObject
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -28,7 +30,7 @@ internal class OneBufferOutbox(
     override val gate: SenderGate,
     private val capacity: Int = OUTBOX_CAPACITY,
 ) : SendOutbox {
-    private val lock = Any()
+    private val lock = SynchronizedObject()
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
     private val feed = OutboxFeed(this, host)
     private val listener = AtomicReference<RoomListener>(NoRoomListener)

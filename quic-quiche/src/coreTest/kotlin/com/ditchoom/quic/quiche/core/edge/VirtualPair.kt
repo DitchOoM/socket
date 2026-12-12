@@ -1,6 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BaseJvmBuffer
+import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
+import com.ditchoom.quic.quiche.core.testing.testIoFailure
+import com.ditchoom.quic.quiche.core.testing.testBindFailure
+import com.ditchoom.quic.quiche.core.testing.OrderedQueue
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.unwrapFully
@@ -38,8 +43,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.core.udp.UdpError
-import com.ditchoom.quic.quiche.core.udp.toPathKey
-import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.quiche.replay.conditions.LOCALHOST
 import com.ditchoom.quic.quiche.replay.conditions.ReplayClient
 import com.ditchoom.quic.quiche.replay.conditions.replayClient
@@ -54,9 +57,6 @@ import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
-import java.net.InetSocketAddress
-import java.nio.Buffer
-import java.util.PriorityQueue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -113,7 +113,7 @@ internal class VirtualPair private constructor(
     private val delivery: Delivery,
 ) {
     val clock = VirtualClock(Nanos(ORIGIN))
-    private val inFlight = PriorityQueue<InFlight>(compareBy<InFlight>({ it.arrives }, { it.order }))
+    private val inFlight = OrderedQueue<InFlight>(compareBy<InFlight>({ it.arrives }, { it.order }))
     private var order = 0L
     private val waiting = mapOf(End.Client to ArrayDeque<Arrived>(), End.Server to ArrayDeque())
 
@@ -438,11 +438,8 @@ internal class VirtualPair private constructor(
         override val capability: BatchCapability = BatchCapability.OneByOne
 
         override fun send(batch: SendBatch): SendBatchResult {
-            val view = (batch.storage.owner.unwrapFully() as BaseJvmBuffer).byteBuffer.duplicate()
             for (n in 0 until batch.pending) {
-                (view as Buffer).limit(batch.offsetOf(n) + batch.lengthOf(n)).position(batch.offsetOf(n))
-                val bytes = ByteArray(batch.lengthOf(n))
-                view.get(bytes)
+                val bytes = ByteArray(batch.lengthOf(n)) { batch.storage.byteAt(batch.offsetOf(n) + it).toByte() }
                 sent += Sent(end, now(), bytes)
                 if (bytes.size > carries) continue
                 if (dropping.getValue(end) > 0) {
@@ -519,7 +516,7 @@ internal class VirtualPair private constructor(
             secondReopens++
             return if (refuseSecondReopen) {
                 Reopened.Refused(
-                    Thrown(java.net.BindException("Can't assign requested address")),
+                    Thrown(testBindFailure("Can't assign requested address")),
                 )
             } else {
                 Reopened.SameEndpoint
@@ -529,7 +526,7 @@ internal class VirtualPair private constructor(
         override fun settleBeside(): Beside =
             when {
                 opensStayInTheMaking -> Beside.Arriving
-                opensArriveThenFail -> Beside.Refused(Thrown(java.io.IOException("the connection failed")))
+                opensArriveThenFail -> Beside.Refused(Thrown(testIoFailure("the connection failed")))
                 else -> Beside.Unsupported
             }
 
@@ -548,9 +545,7 @@ internal class VirtualPair private constructor(
                 if (buffer !is ReceiveBuffer) break
                 iterator.remove()
                 val bytes = arrived.bytes
-                val view = (buffer.bytes.owner.unwrapFully() as BaseJvmBuffer).byteBuffer
-                (view as Buffer).clear()
-                view.put(bytes)
+                for (i in bytes.indices) buffer.bytes.putByte(i, bytes[i])
                 val from = if (end == End.Client) serverKey else arrived.from
                 into.received(buffer, bytes.size, from, ArrivedOn.Unreported)
                 got++
@@ -564,7 +559,7 @@ internal class VirtualPair private constructor(
             if (end == End.Server) return Reopened.SameEndpoint
             carryingReopens++
             return if (refuseCarryingReopen) {
-                Reopened.Refused(Thrown(java.net.BindException("Can't assign requested address")))
+                Reopened.Refused(Thrown(testBindFailure("Can't assign requested address")))
             } else {
                 Reopened.SameEndpoint
             }
@@ -582,7 +577,7 @@ internal class VirtualPair private constructor(
             pins += pin
             if (refusePins && pin is SocketPin.Network) return Beside.Unpinnable
             opensAsked++
-            if (refuseOpens) return Beside.Refused(Thrown(java.net.BindException("Can't assign requested address")))
+            if (refuseOpens) return Beside.Refused(Thrown(testBindFailure("Can't assign requested address")))
             if (opensArriveThenFail || opensStayInTheMaking) return Beside.Arriving
             val host = moveHosts.removeFirstOrNull() ?: if (pin is SocketPin.Network) pinnedHost else unpinnedHost ?: clientKey
             val key = host.copy(port = movePorts.removeFirstOrNull() ?: (maxOf(clientKey.port, nextPort) + 1))
@@ -661,7 +656,7 @@ internal class VirtualPair private constructor(
             options: QuicOptions,
             standby: StandbySource = StandbySource.None,
             oneWay: Duration = 30.milliseconds,
-            tls: QuicTlsConfig = coreTlsConfig(),
+            tls: QuicTlsConfig = platformTlsConfig(),
             serverConfig: ServerConfig = ServerConfig(),
             delivery: Delivery = Delivery.ToEnd,
             start: PairStart = PairStart.Established,
@@ -673,7 +668,7 @@ internal class VirtualPair private constructor(
             ceiling: PathCeiling = PathCeiling.Unknown,
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
         ) = recordedBlocking {
-            val api = loadQuicheApi()
+            val api = platformQuicheApi()
             val pair = VirtualPair(oneWay, api, delivery)
             api.setThreadVirtualTimeNanos(ORIGIN)
             try {
@@ -689,7 +684,7 @@ internal class VirtualPair private constructor(
                         serverConfig,
                         ceiling,
                     )
-                pair.serverKey = InetSocketAddress(LOCALHOST, pair.server.port).toPathKey()
+                pair.serverKey = pathKeyOf(LOCALHOST, pair.server.port)
                 pair.client =
                     replayClient(
                         clientApi(pair.CountingClientApi(api)),
@@ -776,8 +771,8 @@ internal class VirtualPair private constructor(
         stopServer()
         loseInFlight(End.Server)
         loseInFlight(End.Client)
-        server = replayServer(api, options, BufferFactory.Default, Socket(End.Server), clock, coreTlsConfig())
-        serverKey = InetSocketAddress(LOCALHOST, server.port).toPathKey()
+        server = replayServer(api, options, BufferFactory.Default, Socket(End.Server), clock, platformTlsConfig())
+        serverKey = pathKeyOf(LOCALHOST, server.port)
     }
 
     /** Tickets this pair's clients keep and offer: the pair's own, so none from another test's server on a reused port. */
