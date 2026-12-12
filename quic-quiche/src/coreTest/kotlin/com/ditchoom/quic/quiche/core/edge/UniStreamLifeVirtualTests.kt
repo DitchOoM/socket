@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -20,6 +19,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.StreamOpenPolicy
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamSendStep

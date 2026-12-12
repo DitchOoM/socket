@@ -1,8 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.network
-import kotlin.text.CharacterCodingException
-import com.ditchoom.quic.quiche.core.testing.ByteSink
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.MalformedTextException
@@ -15,7 +12,9 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.ByteSink
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

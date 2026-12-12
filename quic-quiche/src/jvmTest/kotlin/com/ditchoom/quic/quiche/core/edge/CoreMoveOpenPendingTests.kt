@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import kotlin.concurrent.Volatile
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -13,6 +12,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.Volatile
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals

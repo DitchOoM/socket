@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.Carried
+import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlin.test.Test
 import kotlin.test.assertEquals

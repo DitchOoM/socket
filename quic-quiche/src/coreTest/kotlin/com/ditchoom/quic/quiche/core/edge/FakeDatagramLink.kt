@@ -245,7 +245,11 @@ internal class FakeDatagramLink(
     fun release(from: End) {
         holding -= from
         val arrives = now() + impairment(other(from)).oneWay.inWholeNanoseconds
-        for (datagram in held.getValue(from)) inFlight.add(Wired(arrives, order++, datagram.to, datagram.bytes, datagram.port, datagram.source))
+        for (datagram in held.getValue(
+            from,
+        )) {
+            inFlight.add(Wired(arrives, order++, datagram.to, datagram.bytes, datagram.port, datagram.source))
+        }
         held.getValue(from).clear()
     }
 

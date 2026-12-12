@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.IdleTimeout
@@ -13,6 +12,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.testing.ByteSink
 import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.quic.readEach
@@ -65,7 +65,10 @@ class HostileLinkVirtualTests {
                 assertEquals(BULK, echoed.size, "seed $seed: every byte came back")
                 assertEquals(pattern(BULK).toList(), echoed.toList(), "seed $seed: in order and unchanged")
                 val counts = pair.link.counts
-                assertTrue(counts.lost > 0 && counts.duplicated > 0 && counts.reordered > 0, "seed $seed: the link was hostile: ${counts.sent} sent, ${counts.lost} lost")
+                assertTrue(
+                    counts.lost > 0 && counts.duplicated > 0 && counts.reordered > 0,
+                    "seed $seed: the link was hostile: ${counts.sent} sent, ${counts.lost} lost",
+                )
             }
         }
     }

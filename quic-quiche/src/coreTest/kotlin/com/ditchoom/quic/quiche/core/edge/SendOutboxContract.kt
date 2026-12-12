@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.core.testing.ByteSink
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
@@ -17,6 +16,7 @@ import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.quic.quiche.core.testing.ByteSink
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async

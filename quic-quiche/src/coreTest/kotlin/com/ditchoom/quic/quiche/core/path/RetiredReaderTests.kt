@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.path
 
-import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.RETIRED_SCID_SLOT_BYTES

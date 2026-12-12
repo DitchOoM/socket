@@ -1,7 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.network
-import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -19,11 +17,13 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamOpenPolicy
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.quiche.core.stream.kindOf
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.session.QuicEarlyDataChange
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore

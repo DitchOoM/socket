@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.core.testing.testPinHandle
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.PathKey
@@ -10,6 +9,7 @@ import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
+import com.ditchoom.quic.quiche.core.testing.testPinHandle
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket

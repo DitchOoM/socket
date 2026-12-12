@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -14,6 +13,7 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamAbort
 import com.ditchoom.quic.QuicStreamException
+import com.ditchoom.quic.network
 import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope

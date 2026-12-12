@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.path
 
-import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.OwnIdFacts
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn

@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.life
 
-import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.loop.Nanos
@@ -8,6 +7,7 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseFrameType
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
-import kotlin.jvm.JvmInline
 import com.ditchoom.quic.tuning.HandshakePacing
+import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 
 /**

@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import kotlin.concurrent.Volatile
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
@@ -11,6 +10,7 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import kotlin.concurrent.Volatile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

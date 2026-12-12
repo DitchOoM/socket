@@ -87,7 +87,11 @@ class FakeDatagramLinkTests {
         var run = 0
         val runs = ArrayList<Int>()
         for (carried in first) {
-            if (!carried) run++ else if (run > 0) runs.add(run).also { run = 0 }
+            if (!carried) {
+                run++
+            } else if (run > 0) {
+                runs.add(run).also { run = 0 }
+            }
         }
         assertTrue(runs.isNotEmpty() && runs.all { it % 3 == 0 }, "bursts of three: $runs")
         val rate = first.count { !it } / 500.0

@@ -1,13 +1,10 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.quic.network
-import com.ditchoom.quic.quiche.core.testing.SyncList
-import com.ditchoom.io.loop.notPolledRef
-import kotlin.concurrent.Volatile
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.io.loop.notPolledRef
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
@@ -34,6 +31,7 @@ import com.ditchoom.quic.quiche.core.testing.CoreTestRules
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.testing.RecordingSink
 import com.ditchoom.quic.quiche.core.testing.RecordingWork
+import com.ditchoom.quic.quiche.core.testing.SyncList
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
 import com.ditchoom.quic.quiche.core.testing.loopOver
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
@@ -52,6 +50,7 @@ import com.ditchoom.quic.quiche.core.udp.SharedOnly
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import kotlinx.coroutines.Runnable
+import kotlin.concurrent.Volatile
 
 /** A socket whose kernel buffer holds [kernelBuffer] datagrams: one that arrives at a full buffer is lost and counted. */
 internal class BoundedIo(

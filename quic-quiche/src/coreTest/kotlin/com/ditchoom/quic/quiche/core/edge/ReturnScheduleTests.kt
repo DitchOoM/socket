@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.core.testing.testPinHandle
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.quiche.core.conn.Carried
+import com.ditchoom.quic.quiche.core.testing.testPinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlin.test.Test

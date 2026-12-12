@@ -1,16 +1,15 @@
 package com.ditchoom.quic.quiche.core.testing
 
-import com.ditchoom.quic.network
-import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
-import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.Span
+import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn

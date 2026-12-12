@@ -1,13 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.network
-import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
-import com.ditchoom.quic.quiche.core.testing.testIoFailure
-import com.ditchoom.quic.quiche.core.testing.testBindFailure
-import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -15,6 +8,7 @@ import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StandbyLink
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -25,6 +19,11 @@ import com.ditchoom.quic.quiche.clearThreadVirtualTime
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
+import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.core.testing.testBindFailure
+import com.ditchoom.quic.quiche.core.testing.testIoFailure
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.BatchCapability

@@ -1,13 +1,5 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
-import com.ditchoom.quic.quiche.encodeToNative
-import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.quic.quiche.core.udp.SocketPeer
-import com.ditchoom.quic.quiche.core.udp.NativeIo
-import com.ditchoom.quic.quiche.core.ready.NetStack
-import com.ditchoom.quic.quiche.core.edge.local
-import com.ditchoom.quic.quiche.core.edge.openStackSocket
-import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeString
@@ -23,7 +15,6 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.ApiQuicConfigCalls
-import com.ditchoom.quic.quiche.EncodedSockAddr
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
@@ -47,15 +38,15 @@ import com.ditchoom.quic.quiche.core.edge.EdgeMemory
 import com.ditchoom.quic.quiche.core.edge.LoopDriver
 import com.ditchoom.quic.quiche.core.edge.NetworkSight
 import com.ditchoom.quic.quiche.core.edge.PathCeiling
-import com.ditchoom.quic.quiche.core.edge.StackSocket
 import com.ditchoom.quic.quiche.core.edge.StandbySource
 import com.ditchoom.quic.quiche.core.edge.TEST_FLIGHT
 import com.ditchoom.quic.quiche.core.edge.addressOf
 import com.ditchoom.quic.quiche.core.edge.clientHandshakeRule
 import com.ditchoom.quic.quiche.core.edge.coreServe
-import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.core.edge.local
 import com.ditchoom.quic.quiche.core.edge.offerPlanned
 import com.ditchoom.quic.quiche.core.edge.offeredAlpn
+import com.ditchoom.quic.quiche.core.edge.openStackSocket
 import com.ditchoom.quic.quiche.core.edge.sessionPlan
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.loop.JdkViewsMade
@@ -70,6 +61,7 @@ import com.ditchoom.quic.quiche.core.loop.jdkViewsOf
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.pool.FixedPool
 import com.ditchoom.quic.quiche.core.pool.MemoryHold
+import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
@@ -78,18 +70,24 @@ import com.ditchoom.quic.quiche.core.sched.PoolSlot
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.testing.FakePoller
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
+import com.ditchoom.quic.quiche.core.testing.pathKeyOf
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.NativeIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
+import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
+import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.testScid
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope
@@ -233,7 +231,14 @@ internal fun replayClient(
             resetForRead()
         }
     val scid = testScid(factory, Random(seed))
-    val hex = (scid.position() until scid.limit()).joinToString("") { scid.get(it).toUByte().toString(16).padStart(2, '0') }
+    val hex =
+        (scid.position() until scid.limit()).joinToString("") {
+            scid
+                .get(it)
+                .toUByte()
+                .toString(16)
+                .padStart(2, '0')
+        }
     val handle =
         api.connect(
             addressOf(name),
