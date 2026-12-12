@@ -452,6 +452,8 @@ private class LeakTrackingBufferFactory(
 ) : BufferFactory {
     private var outstanding = 0
 
+    override val allocatesNativeMemory: Boolean get() = delegate.allocatesNativeMemory
+
     /** Payloads allocated through this factory that have not yet been freed. */
     val live: Int get() = outstanding
 

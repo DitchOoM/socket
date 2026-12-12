@@ -77,7 +77,7 @@ class NativeSendStagingAllocationTests {
         val composite = NoMemory(filled(heap = true))
         composite.position(10)
         var first: Byte = 0
-        composite.withNativeWindow { first = it[0] }
+        composite.withNativeWindow { first = it!![0] }
         assertEquals(10, composite.position())
         assertEquals(payload[10], first)
     }
