@@ -41,7 +41,8 @@ open class ChunkedReads(
     private val leases: LeaseTable = Leases,
     /** The most bytes held for a block that uses none of them. */
     var mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
-) : ScopedReads(), ThrownFailures {
+) : ScopedReads(),
+    ThrownFailures {
     private val stripe = leases.stripe()
 
     // Everything below belongs to whoever has the turn.

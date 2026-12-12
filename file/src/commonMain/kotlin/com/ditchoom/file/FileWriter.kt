@@ -8,7 +8,6 @@ import com.ditchoom.io.ByteOut
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.PushedSends
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.outcome.Outcome
 
@@ -30,7 +29,7 @@ class FileWriter internal constructor(
 
     @InternalIoApi
     override val scopedSends: ScopedSends =
-        PushedSends { bytes, _ ->
+        ScopedSends { bytes, _ ->
             put(position, bytes).fold({
                 position = it
                 Outcome.Ok

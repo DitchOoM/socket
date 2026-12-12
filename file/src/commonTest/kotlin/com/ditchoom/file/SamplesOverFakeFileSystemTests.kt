@@ -3,7 +3,6 @@
 package com.ditchoom.file
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.bytes
@@ -223,7 +222,7 @@ class SamplesOverFakeFileSystemTests {
             val stored =
                 fs
                     .write(path("/downloads/upload.bin"), Create.New) { file ->
-                        copy(socket, file.writer(), limit = ByteCount.MAX)
+                        copy(socket, file.writer())
                     }.flatten()
                     .fold({ it }, { error("$it") })
             assertEquals((0 until 50).sumOf { "chunk-$it;".length }.bytes, stored)

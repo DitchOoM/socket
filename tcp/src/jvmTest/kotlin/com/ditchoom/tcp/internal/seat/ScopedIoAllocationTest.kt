@@ -21,11 +21,11 @@ import com.ditchoom.io.send
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
-import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.ObserverDrains
+import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking

@@ -10,11 +10,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ByteIn
+import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
-import com.ditchoom.io.PulledReads
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
@@ -42,7 +42,7 @@ class FileReader internal constructor(
     override val readPolicy: Deadline = Deadline.UntilClosed
 
     @InternalIoApi
-    override val scopedReads: ScopedReads = PulledReads(chunks)
+    override val scopedReads: ScopedReads = ChunkedReads(chunks)
 
     /** Where the next chunk will be read from: after everything the verbs have taken from the file, and the bytes they hold. */
     val position: FilePosition get() = chunks.at

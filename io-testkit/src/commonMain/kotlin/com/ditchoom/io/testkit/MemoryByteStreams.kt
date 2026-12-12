@@ -11,10 +11,9 @@ import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ByteOut
+import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.PulledReads
-import com.ditchoom.io.PushedSends
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.chunk.ChunkReads
@@ -28,7 +27,7 @@ import kotlin.time.Duration
 
 /**
  * A [ByteIn] whose bytes are scripted by the test: each [sends] is one chunk, then the stream [finish]es or [endsWith]
- * an [End]. The read verbs, their guards, unread bytes and deadlines are the real ones ([PulledReads]), so code that
+ * an [End]. The read verbs, their guards, unread bytes and deadlines are the real ones ([ChunkedReads]), so code that
  * reads a socket reads this the same way. A wait follows the scheduler the test runs on.
  */
 class MemoryByteIn(
@@ -60,7 +59,7 @@ class MemoryByteIn(
         }
 
     @InternalIoApi
-    override val scopedReads: ScopedReads = PulledReads(source)
+    override val scopedReads: ScopedReads = ChunkedReads(source)
 
     /** The next chunk of the stream. [bytes] are copied: the caller keeps them. */
     fun sends(bytes: ReadBuffer) {
@@ -97,7 +96,7 @@ class MemoryByteIn(
 
 /**
  * A [ByteOut] that keeps what is sent, in order, for the test to read as [text] or [received]; it can run out of room
- * ([breaksAfter]) as a sink does that fails part way. The send verbs are the real ones ([PushedSends]).
+ * ([breaksAfter]) as a sink does that fails part way. The send verbs are the real ones ([ScopedSends]).
  */
 class MemoryByteOut(
     override val writePolicy: Deadline = Deadline.UntilClosed,
@@ -108,7 +107,7 @@ class MemoryByteOut(
 
     @InternalIoApi
     override val scopedSends: ScopedSends =
-        PushedSends { bytes, _ ->
+        ScopedSends { bytes, _ ->
             val taking = minOf(bytes.remaining().toLong(), budget).toInt()
             if (taking > 0) {
                 val copy = BufferFactory.Default.allocate(taking.bytes)
