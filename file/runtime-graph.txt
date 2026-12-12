@@ -2,6 +2,8 @@ iosArm64ApiElements io
 iosSimulatorArm64ApiElements io
 jsRuntimeElements io
 jvmRuntimeElements io
+linuxArm64ApiElements io
+linuxX64ApiElements io
 macosArm64ApiElements io
 metadataApiElements io
 releaseRuntimeElements io
