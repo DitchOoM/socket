@@ -98,6 +98,7 @@ internal class IoUringGatherSink(
             val first = writer.stagedFirst
             val count = writer.stagedCount
             val asked = unsentOf(first, count)
+            writer.tally.osCall(count, asked)
             val sent = sendNow(fd, first, count)
             if (sent == -EAGAIN) return Inline.NeedsRing
             if (sent < 0) {
@@ -180,6 +181,7 @@ internal class IoUringGatherSink(
         count: Int,
     ) {
         gathers.launch(start = CoroutineStart.UNDISPATCHED) {
+            writer.tally.osCall(count, unsentOf(first, count))
             val sent =
                 try {
                     descriptor.withOpen { fd -> sendGathered(fd, first, count) }

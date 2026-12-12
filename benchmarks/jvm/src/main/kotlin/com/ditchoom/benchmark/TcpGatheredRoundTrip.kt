@@ -1,0 +1,121 @@
+@file:OptIn(InternalIoApi::class)
+
+package com.ditchoom.benchmark
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.read
+import com.ditchoom.io.writeFully
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.BoundServer
+import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.bind
+import com.ditchoom.tcp.connect
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ServerSocket
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.openjdk.jmh.annotations.Benchmark
+import org.openjdk.jmh.annotations.BenchmarkMode
+import org.openjdk.jmh.annotations.Level
+import org.openjdk.jmh.annotations.Mode
+import org.openjdk.jmh.annotations.OutputTimeUnit
+import org.openjdk.jmh.annotations.Param
+import org.openjdk.jmh.annotations.Scope
+import org.openjdk.jmh.annotations.Setup
+import org.openjdk.jmh.annotations.State
+import org.openjdk.jmh.annotations.TearDown
+import java.util.concurrent.TimeUnit
+
+/**
+ * A request written as a header and a body in one `writeGathered` call, echoed back and read in full: the shape of an
+ * HTTP/1 or MQTT write that holds its header apart from its payload. The score is the round trip's latency; the same
+ * source runs on a tree where `writeGathered` is two serial writes and on one where it is one operation.
+ */
+@State(Scope.Benchmark)
+@BenchmarkMode(Mode.SampleTime)
+@OutputTimeUnit(TimeUnit.MICROSECONDS)
+@OptIn(InternalSocketApi::class)
+open class TcpGatheredRoundTrip {
+    @Param("1024", "65536")
+    var body: Int = 0
+
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private lateinit var server: BoundServer
+    private lateinit var client: ClientSocket
+    private lateinit var header: PlatformBuffer
+    private lateinit var payload: PlatformBuffer
+
+    @Setup(Level.Trial)
+    fun setUp() {
+        runBlocking {
+            server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            serverScope.launch { server.serve { echo(this) } }
+            client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        }
+        header = BufferFactory.Default.allocate(HEADER.bytes)
+        repeat(HEADER) { header.writeByte('h'.code.toByte()) }
+        header.resetForRead()
+        payload = BufferFactory.Default.allocate(body.bytes)
+        repeat(body) { payload.writeByte('b'.code.toByte()) }
+        payload.resetForRead()
+    }
+
+    @TearDown(Level.Trial)
+    fun tearDown() {
+        runBlocking {
+            client.close()
+            server.close()
+        }
+        serverScope.cancel()
+        header.freeIfNeeded()
+        payload.freeIfNeeded()
+    }
+
+    @Benchmark
+    fun gatheredRoundTrip(): Int =
+        runBlocking {
+            header.position(0)
+            payload.position(0)
+            client.writeGathered(listOf(header, payload), IO_TIMEOUT)
+            var got = 0
+            while (got < HEADER + body) {
+                got +=
+                    client
+                        .read(Deadline.Within(IO_TIMEOUT)) {
+                            val n = it.remaining
+                            it.skip()
+                            n
+                        }.fold({ it }, { break })
+            }
+            got
+        }
+
+    private suspend fun echo(peer: ClientSocket) {
+        try {
+            while (true) {
+                peer
+                    .read(Deadline.Within(IO_TIMEOUT * 20)) { lent -> peer.writeFully(lent.unguarded(), IO_TIMEOUT) }
+                    .fold({ }, { break })
+            }
+        } catch (_: Exception) {
+            // Trial teardown closed the connection.
+        } finally {
+            peer.close()
+        }
+    }
+
+    private companion object {
+        const val HEADER = 64
+    }
+}

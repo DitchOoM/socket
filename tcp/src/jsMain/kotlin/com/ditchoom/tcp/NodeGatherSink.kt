@@ -45,6 +45,7 @@ internal class NodeGatherSink(
         var w = first
         for (i in 0 until count) total += w.unsent.also { if (i + 1 < count) w = w.nextInBatch!! }
         inFlight = total
+        writer.tally.osCall(count, total) // one uncork flushes the corked chunks as one writev
         if (count > 1) node.cork()
         w = first
         for (i in 0 until count) {

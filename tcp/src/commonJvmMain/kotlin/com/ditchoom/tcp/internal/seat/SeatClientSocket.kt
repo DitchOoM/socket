@@ -14,12 +14,14 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.WRITE_EXPIRED
 import com.ditchoom.tcp.internal.nio.moveInto
 import com.ditchoom.tcp.internal.nio.util.remoteAddressOrNull
 import com.ditchoom.tcp.nio.ByteBufferClientSocket
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
+import com.ditchoom.tcp.writeGroupWithin
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ScopedReads
@@ -184,6 +186,43 @@ internal abstract class SeatClientSocket(
             val taken = writeAny(buffer) { jvm -> tlsHandler?.wrap(jvm, deadline) ?: BytesWritten(rawSocketWrite(jvm, deadline)) }
             WriteResult.Wrote.of(taken.count, buffer.remaining())
         }
+
+    /**
+     * The buffers go in one gather: they enter the seat's write queue together and leave in one `writev` of the channel
+     * (a short write resumes at the exact byte, across buffers). TLS wraps each buffer in turn, so it, a buffer the channel
+     * cannot take as it is, and the Android main thread write them one by one.
+     */
+    override suspend fun writeGathered(
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ): Outcome<BytesWritten> {
+        if (buffers.size < 2) return super.writeGathered(buffers, deadline)
+        val direct = if (tlsHandler != null || onAndroidMainThread() || !::seat.isInitialized) null else jvmBuffersOf(buffers)
+        if (direct == null) {
+            if (::seat.isInitialized) seat.writer.tally.split()
+            return super.writeGathered(buffers, deadline)
+        }
+        if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+        val written = seat.writer.writeGroupWithin(direct, deadline)
+        if (written == WRITE_EXPIRED) {
+            // Destructive like every bounded write here (RFC_WRITE_TIMEOUT_CONTRACT §4): the write capacity is gone.
+            close()
+            throw SocketTimeoutException(TimeoutContext.Write(deadline), seat.loop.stallNow())
+        }
+        return Outcome.ok(BytesWritten(written))
+    }
+
+    /** [buffers] as the channel takes them (the JVM buffers under them), or null when one has none. [buffers] itself when they already are. */
+    private fun jvmBuffersOf(buffers: List<ReadBuffer>): List<ReadBuffer>? {
+        var same = true
+        for (i in 0 until buffers.size) {
+            val buffer = buffers[i]
+            val jvm = buffer.unwrapFully()
+            if (jvm !is BaseJvmBuffer) return null
+            if (jvm !== buffer) same = false
+        }
+        return if (same) buffers else buffers.map { it.unwrapFully() }
+    }
 
     internal override suspend fun rawSocketWrite(
         buffer: BaseJvmBuffer,

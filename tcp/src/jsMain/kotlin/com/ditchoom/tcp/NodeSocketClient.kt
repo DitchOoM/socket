@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.wrapNodeBuffer
+import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
@@ -11,6 +12,7 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.receive
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ApplicationProtocol
@@ -230,11 +232,31 @@ open class NodeSocket(
                 cleanSocket(socket)
                 if (netSocket === socket) netSocket = null
             }
-        return PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also {
+        return PackingWriter(sink, WriteCounting.tally("node")) { cont, result -> cont.resumeWith(result) }.also {
             sink.writer = it
             packer = it
             packedSocket = socket
         }
+    }
+
+    /** The buffers are corked together and flushed by one `uncork`, which Node writes as one `writev`. */
+    override suspend fun writeGathered(
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ): Outcome<BytesWritten> {
+        if (buffers.size < 2) return super.writeGathered(buffers, deadline)
+        val socket = netSocket
+        if (socket == null || !isOpen) {
+            throw SocketClosedException.General("Socket is closed. transmissionError=$hadTransmissionError")
+        }
+        val written = packerFor(socket).writeGroupWithin(buffers, deadline)
+        if (written == WRITE_EXPIRED) {
+            cleanSocket(socket)
+            netSocket = null
+            throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+        }
+        buffers.movedPastWritten()
+        return Outcome.ok(BytesWritten(written))
     }
 
     override suspend fun write(

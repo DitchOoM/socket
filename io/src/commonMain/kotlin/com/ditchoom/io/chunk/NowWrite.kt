@@ -70,6 +70,7 @@ class NowWrite(
     /** The claimer: ready to write [bytes]. */
     fun begin(bytes: ReadBuffer) {
         buffer = bytes
+        continuesGroup = false
         progress.store(Progress.InFlight)
         arm()
     }

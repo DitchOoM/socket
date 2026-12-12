@@ -36,6 +36,38 @@ round (the timings here are `TimeSource.Monotonic` around each op).
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-12: a gathered write is one operation on every TCP engine (S1; base `7cd88382c`)
+
+**Question:** `writeGathered(header, body)` was the default `ByteSink` one: one awaited `writeFully` per buffer, so two OS calls (two `write`, two `nw_connection_send`, two Node writes). `PackingWriter.writeGroup` now offers the buffers to the write queue in one compare-and-set and the sink leaves them as one gather (`writev` / `sendmsg` / one `nw_connection_send` / one corked flush). Does it cost anything?
+
+**OS operations for a 64 B header + 1 KiB body** (`GatherOsCallTests`, the write path's own counters, `WriteCounting`): one gather = 1 operation naming 2 buffers; the same two buffers as two writes = 2 operations, on JVM (owned loop), macOS and iOS simulator (Network.framework), Node and Linux (io_uring).
+
+**Allocation, the thing to watch.** The old serial path allocated nothing on a free link (`writeNow`). The group path did one object per buffer plus a continuation. `PackingWriter.writeGroupNow` is the same free-link path for a group: the members are the writer's own reused ones (the last is its `NowWrite`, the rest are reused `GroupLead`s), so it is allocation-free once the writer has seen a group that long (`TransportPoolAllocationTest.aGroupWrittenOnAFreeLinkAllocatesNothing`, 0 B a round, also with C2 off). On a real seat the JDK's own gathering `write(ByteBuffer[], ...)` allocates 80 B a call (its `IOVecWrapper` shadows; the same on a bare `SocketChannel`), so `SeatAllocationTest.aGroupWrittenInlineOnASeatAllocatesNothing` gates the seat's cost equal to a bare channel's, not 0. No gate was raised. Found on the way: a group's second and later buffers were counted as other writers by the seat's contention gauge, which on a dear link (slow sends) moved the whole link to "wait a turn"; `PackingWriter.callersIn` counts callers, not buffers.
+
+Rig: Apple silicon Mac, JDK 25, loopback, load average 6 to 12 (other agents), JMH `TcpGatheredRoundTrip` (64 B header + body, echoed back and read in full), one fork, 3 x 1 s warm-up, 6 to 8 x 1 s iterations, rounds interleaved old/new (8 rounds at 1 KiB, 10 at 64 KiB). Native: `scripts/native-bench/ab.sh`, 6 interleaved rounds, K/N release executables, macOS on the same Mac (load 6 to 12), Linux x86-64 box under WSL2 pinned to cores 4-11 (load 1 to 3.4). A = `7cd88382c` + the bench commit, B = the same plus this change.
+
+| Case | A median (min-max) | B median (min-max) | B vs A |
+|---|---|---|---|
+| JVM JMH, body 1 KiB, p50 us | 46.0 (41.8-71.6) | 36.0 (34.5-39.4) | -22%, clear |
+| JVM JMH, body 1 KiB, mean us | 53.8 (46.6-79.4) | 42.4 (37.1-52.2) | -21%, clear |
+| JVM JMH, body 1 KiB, p99 us | 114.2 (101.4-202.0) | 104.6 (91.1-137.7) | -8%, noise |
+| JVM JMH, body 64 KiB, p50 us | 55.8 (50.5-101.2) | 65.7 (65.3-68.4) | +18%, **worse** |
+| JVM JMH, body 64 KiB, mean us | 65.7 (53.2-105.9) | 69.0 (65.4-80.0) | +5%, noise |
+| JVM JMH, body 64 KiB, p99 us | 128.9 (110.3-226.3) | 130.9 (86.5-194.0) | noise |
+| macOS native, 1 KiB, objects/op | 137.6 (130.5-139.8) | 73.0 (73.0-73.0) | -47%, clear |
+| macOS native, 1 KiB, p50 us | 74.3 (63.1-116.4) | 60.1 (55.6-74.7) | -19%, clear |
+| macOS native, 64 KiB, objects/op | 152.1 (148-154.9) | 171.7 (171.5-173.4) | +13%, **worse** |
+| macOS native, 64 KiB, p50 us | 108.6 (90.7-140.9) | 114.1 (97.1-144) | +5%, noise |
+| Linux native, 1 KiB, mean us | 304.5 (261.9-310.5) | 169.3 (159.7-184.3) | -44%, clear |
+| Linux native, 1 KiB, objects/op | 210.4 (210.2-210.7) | 112.2 (112.2-112.3) | -47%, clear |
+| Linux native, 64 KiB, mean us | 308.4 (295.2-332) | 290.1 (283.5-302.6) | -6%, clear |
+| Linux native, 64 KiB, objects/op | 253.6 (246.7-260.5) | 149.1 (147.7-151) | -41%, clear |
+| tcpRoundTrip64 (no gather), macOS / Linux, objects/op | 69.0 / 100.2 | 69.0 / 100.2 | unchanged |
+
+**The 64 KiB regressions are one cliff, not a trend.** A 64 KiB body plus the 64 B header is 65 600 bytes, one past 65 536. On the JVM, body sizes of 49 152 and 65 472 (total 65 536) are better with the change (p50 42.8 against 47.7 us, 49.6 against 51.8 us), 131 072 is equal (77.4 against 76.3 us): at 65 600 the gather is the one that does not fit the send buffer at once and resumes on the loop, where the old serial writes happened to fit. On Apple the same bytes cross `EarlySendSink.MAX_EARLY_BYTES` (64 KiB), so that gather completes when Network.framework answers (a suspension and its objects, +20 an op) where each old write was early. Not changed: both are the designs those paths already have for a write that does not fit.
+
+Not measured: Windows, Android devices (the Android quick lane ran quic only), TLS (a TLS socket keeps the serial default), a server under many connections.
+
 ## 2026-12-12: native Linux runs one io_uring ring for TCP and UDP (F2; base `bd3dc2521`)
 
 **Question:** the engine was compiled into `:tcp` and `:udp` separately, so a process using both owned two rings, two poller threads and two socket counts. It now lives once in `:io-loop` (one `IoUringManager`, one ring, one poller thread, one socket count). Does anything cost more?

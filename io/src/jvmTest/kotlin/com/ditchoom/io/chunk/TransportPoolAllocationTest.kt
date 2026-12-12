@@ -122,6 +122,51 @@ class TransportPoolAllocationTest {
         assertEquals((WARM_UP + ROUNDS).toLong() * (MESSAGES_PER_ROUND / BURST) * 2, sink.gathers.toLong())
     }
 
+    /** Takes each gather whole, at once, from inside [gather]: a socket whose send buffer always has room. */
+    private class TakesAtOnceSink : GatherSink {
+        lateinit var writer: PackingWriter
+        var gathers = 0
+
+        override fun gather(
+            first: PendingWrite,
+            count: Int,
+        ) {
+            gathers++
+            var w = first
+            var bytes = 0L
+            for (i in 0 until count) {
+                bytes += w.unsent
+                if (i + 1 < count) w = w.nextInBatch!!
+            }
+            writer.gatherDone(bytes)
+        }
+
+        override fun takenCancelled() = error("nobody cancels here")
+    }
+
+    @Test
+    fun aGroupWrittenOnAFreeLinkAllocatesNothing() {
+        val sink = TakesAtOnceSink()
+        val writer = PackingWriter(sink) { _, _ -> error("no suspended callers here") }.also { sink.writer = it }
+        val header = BufferFactory.Default.allocate(64.bytes)
+        val body = BufferFactory.Default.allocate(1024.bytes)
+        val group = listOf<com.ditchoom.buffer.ReadBuffer>(header, body)
+        var answered = 0
+        val perRound =
+            minBytesPerRound {
+                repeat(MESSAGES_PER_ROUND) {
+                    header.position(0)
+                    header.setLimit(64)
+                    body.position(0)
+                    body.setLimit(1024)
+                    if (writer.writeGroupNow(group) === Unit) answered++
+                }
+            }
+        assertEquals(0L, perRound.min(), "bytes per round of $MESSAGES_PER_ROUND two-buffer groups: $perRound")
+        assertEquals((WARM_UP + ROUNDS).toLong() * MESSAGES_PER_ROUND, answered.toLong())
+        assertEquals(answered, sink.gathers, "one gather per group")
+    }
+
     private companion object {
         const val WARM_UP = 200
         const val ROUNDS = 8

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.loop.ChannelLoop
@@ -91,6 +92,127 @@ class SeatAllocationTest {
         )
         assertEquals(0L, perRound.min(), "bytes per round of $WRITES_PER_ROUND inline writes: $perRound")
         assertEquals((WARM_UP + ROUNDS) * WRITES_PER_ROUND, write.done)
+    }
+
+    /** A header and a body written as one gather on a link that is free: the caller's thread allocates nothing, as for two inline writes. */
+    @Test
+    fun aGroupWrittenInlineOnASeatAllocatesNothing() {
+        val listener = ServerSocketChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
+        val client = SocketChannel.open(listener.localAddress)
+        val peer = listener.accept()
+        val drain =
+            thread(name = "peer-drain", isDaemon = true) {
+                val sink = ByteBuffer.allocateDirect(1 shl 16)
+                try {
+                    while (peer.read(sink.clear()) >= 0) Unit
+                } catch (_: java.io.IOException) {
+                    // closed by the test
+                }
+            }
+        val loop = ChannelLoop("alloc-loop-group").also { it.start() }
+        client.configureBlocking(false)
+        val seat = TcpSeat(client, loop) { error("no reads here") }
+        val header = BufferFactory.Default.allocate(64.bytes)
+        val body = BufferFactory.Default.allocate(1024.bytes)
+        val group = listOf<com.ditchoom.buffer.ReadBuffer>(header, body)
+        val id = Thread.currentThread().threadId()
+
+        fun groupRound() {
+            repeat(WRITES_PER_ROUND) {
+                header.position(0)
+                header.setLimit(64)
+                body.position(0)
+                body.setLimit(1024)
+                var answer = seat.writer.writeGroupNow(group)
+                // A full send buffer parks the rest on the loop; a busy link answers NotNow: wait it out, then go again.
+                var spins = 0
+                while (answer !== Unit) {
+                    check(spins++ < 50_000_000) { "the group never went: $answer" }
+                    check(answer !is Throwable) { "write failed: $answer" }
+                    Thread.onSpinWait()
+                    answer =
+                        if (answer is com.ditchoom.io.chunk.NowWrite) {
+                            answer.look()
+                        } else {
+                            header.position(0)
+                            body.position(0)
+                            seat.writer.writeGroupNow(group)
+                        }
+                }
+            }
+        }
+        val perRound =
+            run {
+                repeat(WARM_UP) { groupRound() }
+                List(ROUNDS) {
+                    val before = threads.getThreadAllocatedBytes(id)
+                    groupRound()
+                    threads.getThreadAllocatedBytes(id) - before
+                }
+            }
+        seat.close()
+        client.close()
+        peer.close()
+        listener.close()
+        drain.join(10_000)
+        PerfEvidence.record(
+            SeatAllocationTest::class.java,
+            "inlineGroupWrites",
+            "bytes per round of $WRITES_PER_ROUND inline two-buffer groups",
+            perRound.min(),
+            "bytes",
+            gate = 0L,
+        )
+        // What the JDK's own gathering write costs on this socket for these buffers (an IOVec and its shadows): the seat adds nothing to it.
+        val jdk = jdkCostOfGatheredWrites(header, body)
+        assertEquals(
+            jdk,
+            perRound.min(),
+            "bytes per round of $WRITES_PER_ROUND inline two-buffer groups: $perRound; a bare channel's gathering write: $jdk",
+        )
+    }
+
+    private fun jdkCostOfGatheredWrites(
+        header: PlatformBuffer,
+        body: PlatformBuffer,
+    ): Long {
+        val listener = ServerSocketChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
+        val client = SocketChannel.open(listener.localAddress)
+        val peer = listener.accept()
+        val drain =
+            thread(name = "peer-drain-jdk", isDaemon = true) {
+                val sink = ByteBuffer.allocateDirect(1 shl 16)
+                try {
+                    while (peer.read(sink.clear()) >= 0) Unit
+                } catch (_: java.io.IOException) {
+                    // closed by the test
+                }
+            }
+        val id = Thread.currentThread().threadId()
+        val h = (header.unwrapFully() as com.ditchoom.buffer.BaseJvmBuffer).byteBuffer
+        val b = (body.unwrapFully() as com.ditchoom.buffer.BaseJvmBuffer).byteBuffer
+        val both = arrayOf(h, b)
+
+        fun round() {
+            repeat(WRITES_PER_ROUND) {
+                h.position(0).limit(64)
+                b.position(0).limit(1024)
+                while (b.hasRemaining() || h.hasRemaining()) client.write(both, 0, 2)
+            }
+        }
+        try {
+            repeat(WARM_UP) { round() }
+            return List(ROUNDS) {
+                val before = threads.getThreadAllocatedBytes(id)
+                round()
+                threads.getThreadAllocatedBytes(id) - before
+            }.min()
+        } finally {
+            client.close()
+            peer.close()
+            listener.close()
+            drain.join(10_000)
+        }
     }
 
     /** A reused direct chunk per read: the seat's own cost, not a pool's. */

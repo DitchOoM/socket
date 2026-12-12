@@ -108,6 +108,8 @@ enum class Entry {
 @InternalIoApi
 class PackingWriter(
     private val sink: GatherSink,
+    /** What this writer's writes and the sink's operating-system calls are counted into: nothing, unless a test or [WriteCounting] asks. */
+    val tally: WriteTally = WriteTally.Off,
     /** Resumes a suspended caller from the completing thread (on JVM, never running the caller's code there). */
     private val resume: WriterResume,
 ) {
@@ -142,6 +144,100 @@ class PackingWriter(
         return total
     }
 
+    /**
+     * Writes all of every buffer's remaining bytes, in order, as ONE gather where the link can make one: the buffers join
+     * the queue together, so nothing queued by another writer lands between them, and the sink writes them in one
+     * operating-system operation (a short write resumes from the exact byte, across buffer boundaries). Answers how many
+     * bytes. A list longer than [MAX_BATCH] non-empty buffers (the vector limit) goes as several gathers, in order, and
+     * counts a [WriteTally.split]. Position moves as in [write]: the sink's to say.
+     */
+    suspend fun writeGroup(buffers: List<ReadBuffer>): Int {
+        var total = 0
+        var runs = 0
+        for (buffer in buffers) {
+            val remaining = buffer.remaining()
+            if (remaining > 0) {
+                total += remaining
+                runs++
+            }
+        }
+        if (runs == 0) return 0
+        if (runs == 1) return write(buffers.first { it.remaining() > 0 })
+        if (runs > MAX_BATCH) tally.split()
+        var at = 0
+        var left = runs
+        while (left > 0) {
+            val n = minOf(left, MAX_BATCH)
+            at = writeRun(buffers, at, n)
+            left -= n
+        }
+        return total
+    }
+
+    /** The next [n] non-empty buffers from [from], as one group; answers where the next run starts. */
+    private suspend fun writeRun(
+        buffers: List<ReadBuffer>,
+        from: Int,
+        n: Int,
+    ): Int {
+        val group = GroupWait(resume)
+        val members = arrayOfNulls<GroupMember>(n)
+        var at = from
+        var made = 0
+        while (made < n) {
+            val buffer = buffers[at++]
+            if (buffer.remaining() == 0) continue
+            val member = GroupMember(buffer, group)
+            member.continuesGroup = made > 0
+            if (made > 0) {
+                members[made - 1]!!.nextInBatch = member
+                member.below = members[made - 1]!!
+            }
+            members[made++] = member
+        }
+        group.last = members[n - 1]!!
+        try {
+            suspendCancellableCoroutine<Unit> { cont ->
+                group.cont = cont
+                submitGroup(members[0]!!, group.last, n)
+            }
+        } catch (cancelled: CancellationException) {
+            for (member in members) cancelledAndOver(member!!)
+            throw cancelled
+        }
+        return at
+    }
+
+    /** Offers a group whose members are linked, oldest first, by [PendingWrite.nextInBatch] and (newest to oldest) [PendingWrite.below]. */
+    private fun submitGroup(
+        first: PendingWrite,
+        last: PendingWrite,
+        count: Int,
+    ) {
+        tally.writeCall(count)
+        when (val offered = queue.offerChain(first, last)) {
+            Offered.Start -> {
+                var member: PendingWrite? = first
+                while (member != null) {
+                    member.take()
+                    member = member.nextInBatch
+                }
+                batchHead = first
+                batchCount = count
+                sink.gather(first, count)
+            }
+            Offered.Queued -> Unit
+            is Offered.Refused -> {
+                var member: PendingWrite? = first
+                while (member != null) {
+                    val next = member.nextInBatch
+                    if (member.completeAny()) member.failed(offered.cause)
+                    member = next
+                }
+            }
+        }
+    }
+
     private val nowWrite = NowWrite(this, resume)
 
     /**
@@ -165,7 +261,66 @@ class PackingWriter(
         nowWrite.take()
         batchHead = nowWrite
         batchCount = 1
+        tally.writeCall(1)
         sink.gather(nowWrite, 1)
+        return nowWrite.look()
+    }
+
+    /** The leading members of the group [writeGroupNow] sends: reused, grown only when a group has more buffers than any before it. */
+    private var leads = arrayOfNulls<GroupLead>(INITIAL_LEADS)
+
+    /**
+     * [writeNow] for a group: when the link is free, [buffers] (two or more non-empty ones, at most [MAX_BATCH]) leave in
+     * one gather with no suspension and no allocation once the writer has seen a group that long. The members are this
+     * writer's own reused ones, the last of them its [NowWrite]: it alone answers the caller, and the writes ahead of it
+     * are over before it is. Answers as [writeNow] does ([Unit], the [Throwable], the [NowWrite] to wait on); [NotNow],
+     * with nothing taken, for any other group or a link not free: then [writeGroup] it.
+     */
+    fun writeGroupNow(buffers: List<ReadBuffer>): Any {
+        var runs = 0
+        for (i in 0 until buffers.size) if (buffers[i].remaining() > 0) runs++
+        if (runs < 2 || runs > MAX_BATCH) return NotNow
+        if (!nowWrite.claim()) return NotNow
+        if (leads.size < runs - 1) leads = leads.copyOf(maxOf(runs - 1, leads.size * 2))
+        var made = 0
+        var previous: PendingWrite? = null
+        for (i in 0 until buffers.size) {
+            val buffer = buffers[i]
+            if (buffer.remaining() == 0) continue
+            val member: PendingWrite =
+                if (made == runs - 1) {
+                    nowWrite.begin(buffer)
+                    nowWrite.continuesGroup = true
+                    nowWrite
+                } else {
+                    val lead = leads[made] ?: GroupLead().also { leads[made] = it }
+                    lead.begin(buffer)
+                    lead.continuesGroup = made > 0
+                    lead
+                }
+            previous?.nextInBatch = member
+            previous = member
+            made++
+        }
+        val first = if (runs == 1) nowWrite else leads[0]!!
+        if (!queue.start()) {
+            nowWrite.free()
+            return NotNow
+        }
+        if (sink.start != GatherStart.Now) {
+            nowWrite.free()
+            if (stageNext()) sink.gather(batchHead!!, batchCount)
+            return NotNow
+        }
+        var member: PendingWrite? = first
+        while (member != null) {
+            member.take()
+            member = member.nextInBatch
+        }
+        batchHead = first
+        batchCount = runs
+        tally.writeCall(runs)
+        sink.gather(first, runs)
         return nowWrite.look()
     }
 
@@ -224,8 +379,9 @@ class PackingWriter(
     fun enter(
         write: PendingWrite,
         latest: GatherStart,
-    ): Entry =
-        when (val offered = queue.offer(write)) {
+    ): Entry {
+        tally.writeCall(1)
+        return when (val offered = queue.offer(write)) {
             Offered.Start -> {
                 write.take()
                 batchHead = write
@@ -249,6 +405,7 @@ class PackingWriter(
                 Entry.Refused
             }
         }
+    }
 
     /** The deferred owner: what queued during its turn joins its staged write, and the gather starts. */
     @InternalIoApi
@@ -271,6 +428,7 @@ class PackingWriter(
 
     /** Queues [write] (armed, with bytes remaining), or starts a gather with it when the link is free. */
     fun submit(write: PendingWrite) {
+        tally.writeCall(1)
         when (val offered = queue.offer(write)) {
             Offered.Start -> {
                 write.take()
@@ -311,6 +469,7 @@ class PackingWriter(
         }
         if (n > 0) {
             // Partly written: the rest of the same batch goes first, in order.
+            tally.shortWrite()
             batchHead = w
             batchCount = n
             return true
@@ -321,6 +480,21 @@ class PackingWriter(
 
     /** The first write of the gather owed. Only for the queue's owner, after [advance] said one is owed, or in [GatherSink.gather]. */
     val stagedFirst: PendingWrite get() = batchHead!!
+
+    /** How many different callers' writes the [count] writes from [first] are: a group's buffers are their caller's one. */
+    fun callersIn(
+        first: PendingWrite,
+        count: Int,
+    ): Int {
+        var callers = 0
+        var w: PendingWrite? = first
+        var n = count
+        while (w != null && n-- > 0) {
+            if (!w.continuesGroup) callers++
+            w = w.nextInBatch
+        }
+        return callers
+    }
 
     /** How many writes from [stagedFirst] the gather owed carries. */
     val stagedCount: Int get() = batchCount
@@ -439,6 +613,8 @@ class PackingWriter(
     internal companion object {
         /** IOV_MAX on Linux and Darwin: the most buffers one gather names. */
         const val MAX_BATCH = 1024
+
+        private const val INITIAL_LEADS = 4
     }
 }
 
@@ -480,6 +656,9 @@ abstract class PendingWrite : QueueTop() {
     /** The next write in order once drained from the queue; the queue's own link is [below]. */
     @InternalIoApi
     var nextInBatch: PendingWrite? = null
+
+    /** Set for the second and later buffers of one caller's group: they are that caller's one write, not another writer's. */
+    internal var continuesGroup = false
 
     private val state = AtomicInt(QUEUED)
 
@@ -578,6 +757,49 @@ private open class SuspendedWrite(
     override fun failed(cause: Throwable) = resume.resume(cont, Result.failure(cause))
 }
 
+/** The caller waiting on a group of writes: resumed once, by the group's last write. */
+private class GroupWait(
+    val resume: WriterResume,
+) {
+    lateinit var cont: CancellableContinuation<Unit>
+    lateinit var last: PendingWrite
+}
+
+/** A member of [PackingWriter.writeGroupNow]'s group ahead of the last: reused; the last one answers the caller. */
+private class GroupLead : PendingWrite() {
+    override var buffer: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+        private set
+
+    fun begin(bytes: ReadBuffer) {
+        buffer = bytes
+        arm()
+    }
+
+    override fun written() = Unit
+
+    override fun failed(cause: Throwable) = Unit
+}
+
+/** One buffer of a group: only the last one, written or failed, answers the caller. */
+private class GroupMember(
+    override val buffer: ReadBuffer,
+    private val group: GroupWait,
+) : PendingWrite() {
+    init {
+        arm()
+    }
+
+    override val callerGaveUp: Boolean get() = group.cont.isCancelled
+
+    override fun written() {
+        if (this === group.last) group.resume.resume(group.cont, Result.success(Unit))
+    }
+
+    override fun failed(cause: Throwable) {
+        if (this === group.last) group.resume.resume(group.cont, Result.failure(cause))
+    }
+}
+
 /** A write whose caller may wait out a turn before its gather starts: the immediate path never makes one. */
 private class DeferrableWrite(
     buffer: ReadBuffer,
@@ -628,6 +850,26 @@ internal class PackingQueue {
                 BusyTop, is PendingWrite -> {
                     write.below = t
                     if (top.compareAndSet(t, write)) return Offered.Queued
+                }
+            }
+        }
+    }
+
+    /**
+     * [offer] for writes that must stay together: [first] .. [last] are linked newest to oldest through [PendingWrite.below]
+     * ([last] newest), and [first] gets what was on top. One compare-and-set, so no other write lands between them.
+     */
+    fun offerChain(
+        first: PendingWrite,
+        last: PendingWrite,
+    ): Offered {
+        while (true) {
+            when (val t = top.load()) {
+                IdleTop -> if (top.compareAndSet(IdleTop, BusyTop)) return Offered.Start
+                is ClosedTop -> return Offered.Refused(t.cause)
+                BusyTop, is PendingWrite -> {
+                    first.below = t
+                    if (top.compareAndSet(t, last)) return Offered.Queued
                 }
             }
         }

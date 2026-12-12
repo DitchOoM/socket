@@ -5,6 +5,7 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.chunk.WriterResume
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.ChannelLoopGroup
@@ -101,7 +102,7 @@ internal class TcpSeat(
         )
 
     /** Every write on the channel: inline while it is free, packed while one is in flight (see [SeatGathers]). */
-    val writer = PackingWriter(gathers, resumeWrite).also { gathers.writer = it }
+    val writer = PackingWriter(gathers, WriteCounting.tally("jvm-seat"), resumeWrite).also { gathers.writer = it }
 
     private val tasks = Job.entries.map { SeatTask(it) }
 
