@@ -2,7 +2,6 @@ iosArm64ApiElements com.ditchoom:buffer
 iosArm64ApiElements com.ditchoom:buffer-codec
 iosArm64ApiElements com.ditchoom:buffer-text
 iosArm64ApiElements io
-iosArm64ApiElements network-monitor
 iosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 iosArm64ApiElements outcome
 iosArm64ApiElements sans-io
@@ -10,7 +9,6 @@ iosSimulatorArm64ApiElements com.ditchoom:buffer
 iosSimulatorArm64ApiElements com.ditchoom:buffer-codec
 iosSimulatorArm64ApiElements com.ditchoom:buffer-text
 iosSimulatorArm64ApiElements io
-iosSimulatorArm64ApiElements network-monitor
 iosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 iosSimulatorArm64ApiElements outcome
 iosSimulatorArm64ApiElements sans-io
@@ -18,7 +16,6 @@ jsRuntimeElements com.ditchoom:buffer
 jsRuntimeElements com.ditchoom:buffer-codec
 jsRuntimeElements com.ditchoom:buffer-text
 jsRuntimeElements io
-jsRuntimeElements network-monitor
 jsRuntimeElements org.jetbrains.kotlin-wrappers:kotlin-js
 jsRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jsRuntimeElements outcome
@@ -27,7 +24,6 @@ jvmRuntimeElements com.ditchoom:buffer
 jvmRuntimeElements com.ditchoom:buffer-codec
 jvmRuntimeElements com.ditchoom:buffer-text
 jvmRuntimeElements io
-jvmRuntimeElements network-monitor
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements outcome
 jvmRuntimeElements sans-io
@@ -53,7 +49,6 @@ macosArm64ApiElements com.ditchoom:buffer
 macosArm64ApiElements com.ditchoom:buffer-codec
 macosArm64ApiElements com.ditchoom:buffer-text
 macosArm64ApiElements io
-macosArm64ApiElements network-monitor
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements outcome
 macosArm64ApiElements sans-io
@@ -61,7 +56,6 @@ metadataApiElements com.ditchoom:buffer
 metadataApiElements com.ditchoom:buffer-codec
 metadataApiElements com.ditchoom:buffer-text
 metadataApiElements io
-metadataApiElements network-monitor
 metadataApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 metadataApiElements outcome
 metadataApiElements sans-io
@@ -69,7 +63,6 @@ releaseRuntimeElements com.ditchoom:buffer
 releaseRuntimeElements com.ditchoom:buffer-codec
 releaseRuntimeElements com.ditchoom:buffer-text
 releaseRuntimeElements io
-releaseRuntimeElements network-monitor
 releaseRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 releaseRuntimeElements outcome
 releaseRuntimeElements sans-io
@@ -77,7 +70,6 @@ tvosArm64ApiElements com.ditchoom:buffer
 tvosArm64ApiElements com.ditchoom:buffer-codec
 tvosArm64ApiElements com.ditchoom:buffer-text
 tvosArm64ApiElements io
-tvosArm64ApiElements network-monitor
 tvosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 tvosArm64ApiElements outcome
 tvosArm64ApiElements sans-io
@@ -85,7 +77,6 @@ tvosSimulatorArm64ApiElements com.ditchoom:buffer
 tvosSimulatorArm64ApiElements com.ditchoom:buffer-codec
 tvosSimulatorArm64ApiElements com.ditchoom:buffer-text
 tvosSimulatorArm64ApiElements io
-tvosSimulatorArm64ApiElements network-monitor
 tvosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 tvosSimulatorArm64ApiElements outcome
 tvosSimulatorArm64ApiElements sans-io
@@ -93,7 +84,6 @@ wasmJsRuntimeElements com.ditchoom:buffer
 wasmJsRuntimeElements com.ditchoom:buffer-codec
 wasmJsRuntimeElements com.ditchoom:buffer-text
 wasmJsRuntimeElements io
-wasmJsRuntimeElements network-monitor
 wasmJsRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 wasmJsRuntimeElements outcome
 wasmJsRuntimeElements sans-io
@@ -101,7 +91,6 @@ watchosDeviceArm64ApiElements com.ditchoom:buffer
 watchosDeviceArm64ApiElements com.ditchoom:buffer-codec
 watchosDeviceArm64ApiElements com.ditchoom:buffer-text
 watchosDeviceArm64ApiElements io
-watchosDeviceArm64ApiElements network-monitor
 watchosDeviceArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 watchosDeviceArm64ApiElements outcome
 watchosDeviceArm64ApiElements sans-io
@@ -109,7 +98,6 @@ watchosSimulatorArm64ApiElements com.ditchoom:buffer
 watchosSimulatorArm64ApiElements com.ditchoom:buffer-codec
 watchosSimulatorArm64ApiElements com.ditchoom:buffer-text
 watchosSimulatorArm64ApiElements io
-watchosSimulatorArm64ApiElements network-monitor
 watchosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 watchosSimulatorArm64ApiElements outcome
 watchosSimulatorArm64ApiElements sans-io

@@ -10,6 +10,9 @@ import com.ditchoom.network.ObservationSequence
 import com.ditchoom.network.ReachResolution
 import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.network.permits
+import com.ditchoom.transport.network.toMonitorCapability
+import com.ditchoom.transport.network.toNetworkState
+import com.ditchoom.transport.network.toTraced
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
@@ -65,12 +68,12 @@ class NetworkMonitorRecorder(
     ) {
         val at = now()
         if (dropped > 0) sink.emit(TraceEvent.NetGap(at, dropped))
-        sink.emit(TraceEvent.Net(at, state))
+        sink.emit(TraceEvent.Net(at, state.toTraced()))
     }
 
     /** Record the monitor's [MonitorCapability] at the current instant (once — it never changes). */
     fun capability(capability: MonitorCapability) {
-        sink.emit(TraceEvent.NetCapability(now(), capability))
+        sink.emit(TraceEvent.NetCapability(now(), capability.toTraced()))
     }
 
     /**
@@ -175,8 +178,12 @@ class NetworkMonitorRecorder(
 fun networkMonitorScriptFromTrace(events: List<TraceEvent>): NetworkMonitorScript {
     val states = events.filterIsInstance<TraceEvent.Net>()
     val capability =
-        events.filterIsInstance<TraceEvent.NetCapability>().firstOrNull()?.capability
-            ?: weakestCapabilityFor(states.map { it.state })
+        events
+            .filterIsInstance<TraceEvent.NetCapability>()
+            .firstOrNull()
+            ?.capability
+            ?.toMonitorCapability()
+            ?: weakestCapabilityFor(states.map { it.state.toNetworkState() })
     val transitions = mutableListOf<NetworkMonitorScript.Transition>()
     var opened = false
     var droppedBefore = 0L
@@ -186,7 +193,7 @@ fun networkMonitorScriptFromTrace(events: List<TraceEvent>): NetworkMonitorScrip
             // writes, but a concatenated or hand-edited trace can hold them, and their losses add up.
             is TraceEvent.NetGap -> droppedBefore += event.dropped
             is TraceEvent.Net -> {
-                if (opened) transitions += NetworkMonitorScript.Transition(event.at, event.state, droppedBefore)
+                if (opened) transitions += NetworkMonitorScript.Transition(event.at, event.state.toNetworkState(), droppedBefore)
                 opened = true
                 droppedBefore = 0L
             }
@@ -195,7 +202,7 @@ fun networkMonitorScriptFromTrace(events: List<TraceEvent>): NetworkMonitorScrip
     }
     return NetworkMonitorScript(
         capability = capability,
-        initialState = states.firstOrNull()?.state ?: NetworkState.Unknown,
+        initialState = states.firstOrNull()?.state?.toNetworkState() ?: NetworkState.Unknown,
         transitions = transitions,
     )
 }

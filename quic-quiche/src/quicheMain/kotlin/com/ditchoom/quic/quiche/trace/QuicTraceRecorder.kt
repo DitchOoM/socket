@@ -10,6 +10,7 @@ import com.ditchoom.quic.describe
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
+import com.ditchoom.transport.network.toTraced
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TracePath
 import com.ditchoom.transport.trace.TracePathStats
@@ -135,12 +136,12 @@ internal class QuicTraceRecorder(
 
     /** Record a `NetworkMonitor.state` emission (NET) — the whole state, identity included. */
     fun networkState(state: NetworkState) {
-        record(TraceEvent.Net(now(), state))
+        record(TraceEvent.Net(now(), state.toTraced()))
     }
 
     /** Record the monitor's [MonitorCapability] (NET_CAP), once — it never changes. */
     fun networkCapability(capability: MonitorCapability) {
-        record(TraceEvent.NetCapability(now(), capability))
+        record(TraceEvent.NetCapability(now(), capability.toTraced()))
     }
 
     /** Record a liveness probe outcome (LIVENESS). */

@@ -12,6 +12,7 @@ import com.ditchoom.network.networkId
 import com.ditchoom.network.pathChanges
 import com.ditchoom.testkit.networkMonitorScriptFromTrace
 import com.ditchoom.testkit.weakestCapabilityFor
+import com.ditchoom.transport.network.toNetworkState
 import com.ditchoom.transport.trace.TraceEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -148,7 +149,7 @@ class AndroidDeviceFlapReplayTests {
 
         assertEquals(ReachResolution.RouteAndInternet, script.capability.resolution)
         assertEquals(
-            weakestCapabilityFor(events.filterIsInstance<TraceEvent.Net>().map { it.state }),
+            weakestCapabilityFor(events.filterIsInstance<TraceEvent.Net>().map { it.state.toNetworkState() }),
             script.capability,
         )
         // A trace does not record whether the platform pushed or the monitor polled.

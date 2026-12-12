@@ -10,6 +10,7 @@ import android.telephony.TelephonyManager
 import com.ditchoom.network.listNetworkInterfaces
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.network.osLinksFrom
 import com.ditchoom.transport.trace.osnet.CellularBearer
 import com.ditchoom.transport.trace.osnet.CellularData
 import com.ditchoom.transport.trace.osnet.CellularLine
@@ -20,7 +21,6 @@ import com.ditchoom.transport.trace.osnet.CellularStatus
 import com.ditchoom.transport.trace.osnet.OsNetworkReading
 import com.ditchoom.transport.trace.osnet.OsNetworkSource
 import com.ditchoom.transport.trace.osnet.SimState
-import com.ditchoom.transport.trace.osnet.osLinksFrom
 
 /**
  * What Android will say about this device's network beyond the ladder — the radio, and the links

@@ -1,12 +1,13 @@
 @file:OptIn(InternalSocketApi::class)
 
-package com.ditchoom.transport
+package com.ditchoom.transport.network
 
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
-import com.ditchoom.transport.network.Bindable
-import com.ditchoom.transport.network.BindingRefusal
-import com.ditchoom.transport.network.bindingOn
+import com.ditchoom.transport.BindingPlatform
+import com.ditchoom.transport.InterfaceKind
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

@@ -1,9 +1,9 @@
 package com.ditchoom.testkit.osnet
 
-import com.ditchoom.network.InternetAccess
-import com.ditchoom.network.NetworkId
-import com.ditchoom.network.NetworkKind
-import com.ditchoom.network.NetworkState
+import com.ditchoom.transport.trace.net.TracedInternetAccess
+import com.ditchoom.transport.trace.net.TracedNetworkId
+import com.ditchoom.transport.trace.net.TracedNetworkKind
+import com.ditchoom.transport.trace.net.TracedNetworkState
 import com.ditchoom.transport.trace.osnet.CellularBearer
 import com.ditchoom.transport.trace.osnet.CellularData
 import com.ditchoom.transport.trace.osnet.CellularRegistration
@@ -16,7 +16,7 @@ import com.ditchoom.transport.trace.osnet.SimState
 /**
  * States a device really was in, as [OsNetworkFacts], so an analysis of them needs no device.
  *
- * Several of these render as the *same* ladder value — [NetworkState.Offline], or a plain
+ * Several of these render as the *same* ladder value — [TracedNetworkState.Offline], or a plain
  * `Routable` — which is exactly why they are here: they are indistinguishable to everything a walk
  * recorded before this record existed, and they call for opposite conclusions. [registeredNoBearer]
  * is a phone with a working radio and no data at all; [airplaneMode] is a phone with the radio off;
@@ -34,7 +34,7 @@ public object OsNetworkFixtures {
      */
     public val registeredNoBearer: OsNetworkFacts =
         OsNetworkFacts(
-            state = NetworkState.Offline,
+            state = TracedNetworkState.Offline,
             cellular =
                 CellularStatus.Reported(
                     sim = SimState.Ready,
@@ -49,18 +49,22 @@ public object OsNetworkFixtures {
     /** The same phone once it joins a known Wi-Fi: validated IPv4, and still no IPv6 beyond link-local. */
     public val wifiNoGlobalV6: OsNetworkFacts =
         OsNetworkFacts(
-            state = NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, 441492361229L), InternetAccess.Observed.Confirmed),
+            state =
+                TracedNetworkState.Routable(
+                    TracedNetworkId.Link(TracedNetworkKind.Wifi, 441492361229L),
+                    TracedInternetAccess.Observed.Confirmed,
+                ),
             cellular = registeredNoBearer.cellular,
             links = listOf(OsLink("wlan0", listOf("192.168.1.6", "fe80::4c2a:8bff:fe31:9f10"))),
         )
 
     /**
      * Wi-Fi associating: a link, no address, and the cellular side unchanged. The rung is
-     * [NetworkState.Offline] on a phone whose radio is perfectly healthy.
+     * [TracedNetworkState.Offline] on a phone whose radio is perfectly healthy.
      */
     public val wifiScanning: OsNetworkFacts =
         OsNetworkFacts(
-            state = NetworkState.Offline,
+            state = TracedNetworkState.Offline,
             cellular = registeredNoBearer.cellular,
             links = listOf(OsLink("wlan0", emptyList())),
         )
@@ -68,7 +72,7 @@ public object OsNetworkFixtures {
     /** Airplane mode: the radio is off, and nothing is up. */
     public val airplaneMode: OsNetworkFacts =
         OsNetworkFacts(
-            state = NetworkState.Offline,
+            state = TracedNetworkState.Offline,
             cellular =
                 CellularStatus.Reported(
                     sim = SimState.Ready,
@@ -86,7 +90,11 @@ public object OsNetworkFixtures {
      */
     public val cellularWithGlobalV6: OsNetworkFacts =
         OsNetworkFacts(
-            state = NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 559036687885L), InternetAccess.Observed.Confirmed),
+            state =
+                TracedNetworkState.Routable(
+                    TracedNetworkId.Link(TracedNetworkKind.Cellular, 559036687885L),
+                    TracedInternetAccess.Observed.Confirmed,
+                ),
             cellular =
                 CellularStatus.Reported(
                     sim = SimState.Ready,
@@ -103,12 +111,12 @@ public object OsNetworkFixtures {
 
     /**
      * An iPhone on a home Wi-Fi. Apple reports no reachability verdict at all
-     * ([InternetAccess.Unobserved]), and iOS exposes no registration, roaming or data state — so the
+     * ([TracedInternetAccess.Unobserved]), and iOS exposes no registration, roaming or data state — so the
      * only cellular fact on the platform is the radio technology, and every other field says so.
      */
     public val iosWifiWithCellularIdle: OsNetworkFacts =
         OsNetworkFacts(
-            state = NetworkState.Routable(NetworkId.Link(NetworkKind.Wifi, 14L), InternetAccess.Unobserved),
+            state = TracedNetworkState.Routable(TracedNetworkId.Link(TracedNetworkKind.Wifi, 14L), TracedInternetAccess.Unobserved),
             cellular =
                 CellularStatus.Reported(
                     sim = SimState.NotReported,
@@ -127,7 +135,7 @@ public object OsNetworkFixtures {
     /** A host with no cellular radio to describe — the honest reading on a desktop or a Wi-Fi-only tablet. */
     public val noCellularRadio: OsNetworkFacts =
         OsNetworkFacts(
-            state = NetworkState.Routable(NetworkId.Link(NetworkKind.Ethernet, 2L), InternetAccess.Unobserved),
+            state = TracedNetworkState.Routable(TracedNetworkId.Link(TracedNetworkKind.Ethernet, 2L), TracedInternetAccess.Unobserved),
             cellular = CellularStatus.NotReported,
             links = listOf(OsLink("en0", listOf("10.0.1.8", "2001:db8::1"))),
         )

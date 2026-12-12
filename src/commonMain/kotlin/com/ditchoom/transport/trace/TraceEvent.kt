@@ -1,8 +1,8 @@
 package com.ditchoom.transport.trace
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.network.MonitorCapability
-import com.ditchoom.network.NetworkState
+import com.ditchoom.transport.trace.net.TracedCapability
+import com.ditchoom.transport.trace.net.TracedNetworkState
 import com.ditchoom.transport.trace.osnet.OsNetworkFacts
 import kotlin.time.Duration
 import com.ditchoom.transport.Liveness as TransportLiveness
@@ -279,7 +279,7 @@ sealed interface TraceEvent {
     }
 
     /**
-     * A `NetworkMonitor.state` emission — the whole [NetworkState], identity included. Input event.
+     * A `NetworkMonitor.state` emission — the whole [TracedNetworkState], identity included. Input event.
      *
      * One variant for the whole state, not one per field: two independently-stamped streams collected
      * by two collectors interleave by scheduling rather than by time, so an earlier reachability line
@@ -288,19 +288,19 @@ sealed interface TraceEvent {
      */
     data class Net(
         override val at: Duration,
-        val state: NetworkState,
+        val state: TracedNetworkState,
     ) : TraceEvent {
         override fun toString(): String = encodeTraceLine(this)
     }
 
     /**
      * [dropped] platform observations were lost before the [Net] that follows this line — the recorded
-     * form of an [com.ditchoom.network.ObservationSequence] gap. Input event.
+     * form of an `ObservationSequence` gap. Input event.
      *
      * **It precedes the [Net] it modifies**: dropped observations happened, *then* this state was seen.
      * A recorded burst deep enough to overrun the relay's `DROP_OLDEST` buffer would otherwise read back
      * as a quiet network — the failure mode a live subscriber can already detect
-     * ([com.ditchoom.network.ObservationSequence.droppedSince]) and a recorded artifact otherwise
+     * (`ObservationSequence.droppedSince`) and a recorded artifact otherwise
      * cannot.
      *
      * **A new sealed case rather than a field on [Net]**, for two reasons that both cut this way:
@@ -356,7 +356,7 @@ sealed interface TraceEvent {
     }
 
     /**
-     * The recorded monitor's [MonitorCapability]. Input event, emitted **once**, at the instant the
+     * The recorded monitor's [TracedCapability]. Input event, emitted **once**, at the instant the
      * recorder subscribes.
      *
      * Capability is constant for a monitor's lifetime, so it is not re-recorded — but it has to be in the
@@ -366,7 +366,7 @@ sealed interface TraceEvent {
      */
     data class NetCapability(
         override val at: Duration,
-        val capability: MonitorCapability,
+        val capability: TracedCapability,
     ) : TraceEvent {
         override fun toString(): String = encodeTraceLine(this)
     }

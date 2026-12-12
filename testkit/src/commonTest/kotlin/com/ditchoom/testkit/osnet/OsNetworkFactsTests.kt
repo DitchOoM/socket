@@ -1,12 +1,13 @@
 package com.ditchoom.testkit.osnet
 
 import com.ditchoom.network.InterfaceIndex
-import com.ditchoom.network.InternetAccess
-import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkInterfaceInfo
-import com.ditchoom.network.NetworkKind
-import com.ditchoom.network.NetworkState
+import com.ditchoom.transport.network.osLinksFrom
 import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.net.TracedInternetAccess
+import com.ditchoom.transport.trace.net.TracedNetworkId
+import com.ditchoom.transport.trace.net.TracedNetworkKind
+import com.ditchoom.transport.trace.net.TracedNetworkState
 import com.ditchoom.transport.trace.osnet.AddressScope
 import com.ditchoom.transport.trace.osnet.CellularBearer
 import com.ditchoom.transport.trace.osnet.CellularData
@@ -17,7 +18,6 @@ import com.ditchoom.transport.trace.osnet.CellularStatus
 import com.ditchoom.transport.trace.osnet.OsLink
 import com.ditchoom.transport.trace.osnet.OsNetworkFacts
 import com.ditchoom.transport.trace.osnet.SimState
-import com.ditchoom.transport.trace.osnet.osLinksFrom
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -106,9 +106,9 @@ class OsNetworkFactsTests {
         val hostile =
             OsNetworkFacts(
                 state =
-                    NetworkState.Routable(
-                        NetworkId.Link(NetworkKind.Other("odd|kind;with=delims, and (parens)"), 7L),
-                        InternetAccess.Unobserved,
+                    TracedNetworkState.Routable(
+                        TracedNetworkId.Link(TracedNetworkKind.Other("odd|kind;with=delims, and (parens)"), 7L),
+                        TracedInternetAccess.Unobserved,
                     ),
                 cellular =
                     CellularStatus.Reported(
@@ -130,7 +130,7 @@ class OsNetworkFactsTests {
     fun theDataLineIsNamedWhenThePlatformSaysAndAnOlderRecordWithoutItReadsAsNotReported() {
         fun facts(line: CellularLine) =
             OsNetworkFacts(
-                state = NetworkState.Routable(NetworkId.Link(NetworkKind.Cellular, 3L), InternetAccess.Unobserved),
+                state = TracedNetworkState.Routable(TracedNetworkId.Link(TracedNetworkKind.Cellular, 3L), TracedInternetAccess.Unobserved),
                 cellular =
                     CellularStatus.Reported(
                         sim = SimState.NotReported,
@@ -169,7 +169,15 @@ class OsNetworkFactsTests {
             addresses: List<String>,
             isUp: Boolean,
             isLoopback: Boolean,
-        ) = NetworkInterfaceInfo(name, InterfaceIndex(index), NetworkKind.Other("scan"), addresses, isUp, isLoopback)
+        ) = NetworkInterfaceInfo(
+            name,
+            InterfaceIndex(index),
+            com.ditchoom.network.NetworkKind
+                .Other("scan"),
+            addresses,
+            isUp,
+            isLoopback,
+        )
 
         val interfaces =
             listOf(

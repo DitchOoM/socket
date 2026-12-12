@@ -1,11 +1,10 @@
 package com.ditchoom.transport.trace.osnet
 
-import com.ditchoom.network.NetworkInterfaceInfo
-import com.ditchoom.network.NetworkState
+import com.ditchoom.transport.trace.net.TracedNetworkState
 
 /**
  * What the **operating system** says about the device's network, beside the
- * [NetworkState][com.ditchoom.network.NetworkState] ladder.
+ * `TracedNetworkState` ladder.
  *
  * The ladder answers *how far traffic reaches* and is deliberately narrow: it carries one rung, one
  * identity, and nothing about the radio or the addresses underneath. A walk recording only the ladder
@@ -19,8 +18,8 @@ import com.ditchoom.network.NetworkState
  * radio was idle.
  */
 public data class OsNetworkFacts(
-    /** The ladder rung and identity the [NetworkMonitor][com.ditchoom.network.NetworkMonitor] published. */
-    val state: NetworkState,
+    /** The ladder rung and identity the `NetworkMonitor` published. */
+    val state: TracedNetworkState,
     /** The cellular radio, as far as the platform will say. */
     val cellular: CellularStatus,
     /** Every link the OS has up, and the addresses it carries. */
@@ -68,8 +67,8 @@ public enum class AddressScope {
 /**
  * One link the OS has up, and the numeric addresses assigned to it.
  *
- * Built from [com.ditchoom.network.listNetworkInterfaces] rather than from the monitor's
- * [NetworkId][com.ditchoom.network.NetworkId], because a `NetworkId.Link.handle` is **not**
+ * Built from the operating system's interface list rather than from a network identity,
+ * because an identity's link handle is **not**
  * an interface index on every platform (it is a `Network.networkHandle` on Android), so there is no
  * portable way to ask "which of these is the default link". Recording them all answers the question
  * the walk actually asks — what address families this device has anywhere — without that unsound step.
@@ -87,17 +86,6 @@ public data class OsLink(
     /** How far IPv6 reaches on this link. */
     val v6: AddressScope get() = addresses.filter { it.contains(':') }.maxOfOrNull(::ipv6Scope) ?: AddressScope.Absent
 }
-
-/**
- * The links of [interfaces] that are up and not loopback, as [OsLink]s.
- *
- * Down and loopback interfaces are dropped here rather than recorded and filtered later: a link that
- * is down carries no traffic, and `lo` carries the same two addresses on every device in the world.
- */
-public fun osLinksFrom(interfaces: List<NetworkInterfaceInfo>): List<OsLink> =
-    interfaces
-        .filter { it.isUp && !it.isLoopback }
-        .map { info -> OsLink(info.name, info.addresses.map { it.substringBefore('%') }) }
 
 /**
  * What the platform says about the cellular radio.
@@ -196,7 +184,7 @@ public enum class CellularRoaming {
  *
  * Sealed rather than an enum because the platforms name far more technologies than are worth
  * branching on: the ones a walk reads are typed, and anything else keeps the platform's own label as
- * diagnostic detail — the same stance [NetworkKind.Other][com.ditchoom.network.NetworkKind.Other]
+ * diagnostic detail — the same stance [TracedNetworkKind.Other]`TracedNetworkKind.Other`
  * takes, and for the same reason.
  */
 public sealed interface CellularBearer {
@@ -232,7 +220,7 @@ public data class OsNetworkReading(
  * How an [OsNetworkSource] learns that its reading changed.
  *
  * Read once, at configuration time, and written into the run's `OS-NET-SOURCE` line — the same
- * read-once-declare-the-ceiling idiom [MonitorCapability][com.ditchoom.network.MonitorCapability] uses
+ * read-once-declare-the-ceiling idiom `TracedCapability` uses
  * for the ladder. It is what tells a later reader whether the absence of an `OS-NET` line for ten
  * minutes means "nothing changed" or "nothing was looked at".
  */
