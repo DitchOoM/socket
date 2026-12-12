@@ -90,6 +90,22 @@ abstract interface com.ditchoom.io.chunk/GatherSink { // com.ditchoom.io.chunk/G
     abstract fun takenCancelled() // com.ditchoom.io.chunk/GatherSink.takenCancelled|takenCancelled(){}[0]
 }
 
+abstract interface com.ditchoom.io.chunk/WriteTally { // com.ditchoom.io.chunk/WriteTally|null[0]
+    abstract fun copied(kotlin/Long) // com.ditchoom.io.chunk/WriteTally.copied|copied(kotlin.Long){}[0]
+    abstract fun osCall(kotlin/Int, kotlin/Long) // com.ditchoom.io.chunk/WriteTally.osCall|osCall(kotlin.Int;kotlin.Long){}[0]
+    abstract fun shortWrite() // com.ditchoom.io.chunk/WriteTally.shortWrite|shortWrite(){}[0]
+    abstract fun split() // com.ditchoom.io.chunk/WriteTally.split|split(){}[0]
+    abstract fun writeCall(kotlin/Int) // com.ditchoom.io.chunk/WriteTally.writeCall|writeCall(kotlin.Int){}[0]
+
+    final object Off : com.ditchoom.io.chunk/WriteTally { // com.ditchoom.io.chunk/WriteTally.Off|null[0]
+        final fun copied(kotlin/Long) // com.ditchoom.io.chunk/WriteTally.Off.copied|copied(kotlin.Long){}[0]
+        final fun osCall(kotlin/Int, kotlin/Long) // com.ditchoom.io.chunk/WriteTally.Off.osCall|osCall(kotlin.Int;kotlin.Long){}[0]
+        final fun shortWrite() // com.ditchoom.io.chunk/WriteTally.Off.shortWrite|shortWrite(){}[0]
+        final fun split() // com.ditchoom.io.chunk/WriteTally.Off.split|split(){}[0]
+        final fun writeCall(kotlin/Int) // com.ditchoom.io.chunk/WriteTally.Off.writeCall|writeCall(kotlin.Int){}[0]
+    }
+}
+
 abstract interface com.ditchoom.io/ByteIn { // com.ditchoom.io/ByteIn|null[0]
     abstract val readPolicy // com.ditchoom.io/ByteIn.readPolicy|{}readPolicy[0]
         abstract fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.io/ByteIn.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
@@ -486,6 +502,17 @@ abstract class com.ditchoom.io/ScopedSends { // com.ditchoom.io/ScopedSends|null
     abstract suspend fun sendWaiting(kotlin/Any, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ScopedSends.sendWaiting|sendWaiting(kotlin.Any;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
 }
 
+final class com.ditchoom.io.chunk/CountingTally : com.ditchoom.io.chunk/WriteTally { // com.ditchoom.io.chunk/CountingTally|null[0]
+    constructor <init>() // com.ditchoom.io.chunk/CountingTally.<init>|<init>(){}[0]
+
+    final fun copied(kotlin/Long) // com.ditchoom.io.chunk/CountingTally.copied|copied(kotlin.Long){}[0]
+    final fun osCall(kotlin/Int, kotlin/Long) // com.ditchoom.io.chunk/CountingTally.osCall|osCall(kotlin.Int;kotlin.Long){}[0]
+    final fun shortWrite() // com.ditchoom.io.chunk/CountingTally.shortWrite|shortWrite(){}[0]
+    final fun snapshot(): com.ditchoom.io.chunk/TallySnapshot // com.ditchoom.io.chunk/CountingTally.snapshot|snapshot(){}[0]
+    final fun split() // com.ditchoom.io.chunk/CountingTally.split|split(){}[0]
+    final fun writeCall(kotlin/Int) // com.ditchoom.io.chunk/CountingTally.writeCall|writeCall(kotlin.Int){}[0]
+}
+
 final class com.ditchoom.io.chunk/HeldChunk { // com.ditchoom.io.chunk/HeldChunk|null[0]
     constructor <init>(com.ditchoom.io.chunk/ChunkReads) // com.ditchoom.io.chunk/HeldChunk.<init>|<init>(com.ditchoom.io.chunk.ChunkReads){}[0]
 
@@ -559,14 +586,17 @@ final class com.ditchoom.io.chunk/OwnedChunks : com.ditchoom.io.chunk/ChunkReads
 }
 
 final class com.ditchoom.io.chunk/PackingWriter { // com.ditchoom.io.chunk/PackingWriter|null[0]
-    constructor <init>(com.ditchoom.io.chunk/GatherSink, com.ditchoom.io.chunk/WriterResume) // com.ditchoom.io.chunk/PackingWriter.<init>|<init>(com.ditchoom.io.chunk.GatherSink;com.ditchoom.io.chunk.WriterResume){}[0]
+    constructor <init>(com.ditchoom.io.chunk/GatherSink, com.ditchoom.io.chunk/WriteTally = ..., com.ditchoom.io.chunk/WriterResume) // com.ditchoom.io.chunk/PackingWriter.<init>|<init>(com.ditchoom.io.chunk.GatherSink;com.ditchoom.io.chunk.WriteTally;com.ditchoom.io.chunk.WriterResume){}[0]
 
     final val stagedCount // com.ditchoom.io.chunk/PackingWriter.stagedCount|{}stagedCount[0]
         final fun <get-stagedCount>(): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.stagedCount.<get-stagedCount>|<get-stagedCount>(){}[0]
     final val stagedFirst // com.ditchoom.io.chunk/PackingWriter.stagedFirst|{}stagedFirst[0]
         final fun <get-stagedFirst>(): com.ditchoom.io.chunk/PendingWrite // com.ditchoom.io.chunk/PackingWriter.stagedFirst.<get-stagedFirst>|<get-stagedFirst>(){}[0]
+    final val tally // com.ditchoom.io.chunk/PackingWriter.tally|{}tally[0]
+        final fun <get-tally>(): com.ditchoom.io.chunk/WriteTally // com.ditchoom.io.chunk/PackingWriter.tally.<get-tally>|<get-tally>(){}[0]
 
     final fun advance(kotlin/Long): kotlin/Boolean // com.ditchoom.io.chunk/PackingWriter.advance|advance(kotlin.Long){}[0]
+    final fun callersIn(com.ditchoom.io.chunk/PendingWrite, kotlin/Int): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.callersIn|callersIn(com.ditchoom.io.chunk.PendingWrite;kotlin.Int){}[0]
     final fun close(kotlin/Throwable) // com.ditchoom.io.chunk/PackingWriter.close|close(kotlin.Throwable){}[0]
     final fun enter(com.ditchoom.io.chunk/PendingWrite, com.ditchoom.io.chunk/GatherStart): com.ditchoom.io.chunk/Entry // com.ditchoom.io.chunk/PackingWriter.enter|enter(com.ditchoom.io.chunk.PendingWrite;com.ditchoom.io.chunk.GatherStart){}[0]
     final fun gatherDone(kotlin/Long) // com.ditchoom.io.chunk/PackingWriter.gatherDone|gatherDone(kotlin.Long){}[0]
@@ -574,9 +604,11 @@ final class com.ditchoom.io.chunk/PackingWriter { // com.ditchoom.io.chunk/Packi
     final fun joinQueued() // com.ditchoom.io.chunk/PackingWriter.joinQueued|joinQueued(){}[0]
     final fun startDeferred() // com.ditchoom.io.chunk/PackingWriter.startDeferred|startDeferred(){}[0]
     final fun submit(com.ditchoom.io.chunk/PendingWrite) // com.ditchoom.io.chunk/PackingWriter.submit|submit(com.ditchoom.io.chunk.PendingWrite){}[0]
+    final fun writeGroupNow(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin/Any // com.ditchoom.io.chunk/PackingWriter.writeGroupNow|writeGroupNow(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
     final fun writeNow(com.ditchoom.buffer/ReadBuffer): kotlin/Any // com.ditchoom.io.chunk/PackingWriter.writeNow|writeNow(com.ditchoom.buffer.ReadBuffer){}[0]
     final suspend fun giveUp(com.ditchoom.io.chunk/PendingWrite) // com.ditchoom.io.chunk/PackingWriter.giveUp|giveUp(com.ditchoom.io.chunk.PendingWrite){}[0]
     final suspend fun write(com.ditchoom.buffer/ReadBuffer): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.write|write(com.ditchoom.buffer.ReadBuffer){}[0]
+    final suspend fun writeGroup(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.writeGroup|writeGroup(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
 }
 
 final class com.ditchoom.io.chunk/ReadTurn { // com.ditchoom.io.chunk/ReadTurn|null[0]
@@ -604,6 +636,41 @@ final class com.ditchoom.io.chunk/ReadTurn { // com.ditchoom.io.chunk/ReadTurn|n
         final fun valueOf(kotlin/String): com.ditchoom.io.chunk/ReadTurn.State // com.ditchoom.io.chunk/ReadTurn.State.valueOf|valueOf#static(kotlin.String){}[0]
         final fun values(): kotlin/Array<com.ditchoom.io.chunk/ReadTurn.State> // com.ditchoom.io.chunk/ReadTurn.State.values|values#static(){}[0]
     }
+}
+
+final class com.ditchoom.io.chunk/TallySnapshot { // com.ditchoom.io.chunk/TallySnapshot|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long) // com.ditchoom.io.chunk/TallySnapshot.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+
+    final val buffersWritten // com.ditchoom.io.chunk/TallySnapshot.buffersWritten|{}buffersWritten[0]
+        final fun <get-buffersWritten>(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.buffersWritten.<get-buffersWritten>|<get-buffersWritten>(){}[0]
+    final val bytesCopied // com.ditchoom.io.chunk/TallySnapshot.bytesCopied|{}bytesCopied[0]
+        final fun <get-bytesCopied>(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.bytesCopied.<get-bytesCopied>|<get-bytesCopied>(){}[0]
+    final val gathersSplit // com.ditchoom.io.chunk/TallySnapshot.gathersSplit|{}gathersSplit[0]
+        final fun <get-gathersSplit>(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.gathersSplit.<get-gathersSplit>|<get-gathersSplit>(){}[0]
+    final val osBuffers // com.ditchoom.io.chunk/TallySnapshot.osBuffers|{}osBuffers[0]
+        final fun <get-osBuffers>(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.osBuffers.<get-osBuffers>|<get-osBuffers>(){}[0]
+    final val osBytes // com.ditchoom.io.chunk/TallySnapshot.osBytes|{}osBytes[0]
+        final fun <get-osBytes>(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.osBytes.<get-osBytes>|<get-osBytes>(){}[0]
+    final val osCalls // com.ditchoom.io.chunk/TallySnapshot.osCalls|{}osCalls[0]
+        final fun <get-osCalls>(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.osCalls.<get-osCalls>|<get-osCalls>(){}[0]
+    final val shortWrites // com.ditchoom.io.chunk/TallySnapshot.shortWrites|{}shortWrites[0]
+        final fun <get-shortWrites>(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.shortWrites.<get-shortWrites>|<get-shortWrites>(){}[0]
+    final val writeCalls // com.ditchoom.io.chunk/TallySnapshot.writeCalls|{}writeCalls[0]
+        final fun <get-writeCalls>(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.writeCalls.<get-writeCalls>|<get-writeCalls>(){}[0]
+
+    final fun component1(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component3|component3(){}[0]
+    final fun component4(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component4|component4(){}[0]
+    final fun component5(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component5|component5(){}[0]
+    final fun component6(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component6|component6(){}[0]
+    final fun component7(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component7|component7(){}[0]
+    final fun component8(): kotlin/Long // com.ditchoom.io.chunk/TallySnapshot.component8|component8(){}[0]
+    final fun copy(kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.io.chunk/TallySnapshot // com.ditchoom.io.chunk/TallySnapshot.copy|copy(kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.chunk/TallySnapshot.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.chunk/TallySnapshot.hashCode|hashCode(){}[0]
+    final fun toJson(): kotlin/String // com.ditchoom.io.chunk/TallySnapshot.toJson|toJson(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.chunk/TallySnapshot.toString|toString(){}[0]
 }
 
 final class com.ditchoom.io.chunk/UnusedBytes { // com.ditchoom.io.chunk/UnusedBytes|null[0]
@@ -736,6 +803,14 @@ final object com.ditchoom.io.chunk/Staging { // com.ditchoom.io.chunk/Staging|nu
     final fun <#A1: kotlin/Any?> encoded(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.io.chunk/Staging.encoded|encoded(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
     final fun giveBack(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.io.chunk/Staging.giveBack|giveBack(com.ditchoom.buffer.PlatformBuffer){}[0]
     final fun take(kotlin/Int): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.io.chunk/Staging.take|take(kotlin.Int){}[0]
+}
+
+final object com.ditchoom.io.chunk/WriteCounting { // com.ditchoom.io.chunk/WriteCounting|null[0]
+    final fun disable() // com.ditchoom.io.chunk/WriteCounting.disable|disable(){}[0]
+    final fun enable() // com.ditchoom.io.chunk/WriteCounting.enable|enable(){}[0]
+    final fun snapshots(): kotlin.collections/Map<kotlin/String, com.ditchoom.io.chunk/TallySnapshot> // com.ditchoom.io.chunk/WriteCounting.snapshots|snapshots(){}[0]
+    final fun tally(kotlin/String): com.ditchoom.io.chunk/WriteTally // com.ditchoom.io.chunk/WriteCounting.tally|tally(kotlin.String){}[0]
+    final fun toJson(): kotlin/String // com.ditchoom.io.chunk/WriteCounting.toJson|toJson(){}[0]
 }
 
 final object com.ditchoom.io/LinkFailures { // com.ditchoom.io/LinkFailures|null[0]

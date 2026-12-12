@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
@@ -15,6 +16,7 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_connect
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_poll_add
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
@@ -639,6 +641,26 @@ class LinuxClientSocket internal constructor(
             descriptor.withOpen { fd -> writeOpen(fd, buffer, deadline) }
         }
 
+    /** The buffers go in one gather: one `sendmsg` with an iovec each, and a short send resumes at the exact byte. TLS writes them one by one. */
+    override suspend fun writeGathered(
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ): Outcome<BytesWritten> {
+        if (buffers.size < 2) return super.writeGathered(buffers, deadline)
+        if (ssl != null) {
+            packer.value.tally.split()
+            return super.writeGathered(buffers, deadline)
+        }
+        if (!descriptor.isOpen) throw SocketClosedException.General("Socket is closed")
+        val written = packer.value.writeGroupWithin(buffers, deadline)
+        if (written == WRITE_EXPIRED) {
+            closeInternal()
+            throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+        }
+        buffers.movedPastWritten()
+        return Outcome.ok(BytesWritten(written))
+    }
+
     /**
      * Plain writes on this socket: one goes out at once when the socket is free, and writes that arrive while one is
      * in flight leave together in one gathering `sendmsg` (opportunistic packing). Every byte of [buffer] is written.
@@ -646,7 +668,7 @@ class LinuxClientSocket internal constructor(
     private val packer: Lazy<PackingWriter> =
         lazy(LazyThreadSafetyMode.PUBLICATION) {
             val sink = IoUringGatherSink(descriptor, ::closeInternal)
-            PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
+            PackingWriter(sink, WriteCounting.tally("linux-uring")) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
         }
 
     private suspend fun writePacked(

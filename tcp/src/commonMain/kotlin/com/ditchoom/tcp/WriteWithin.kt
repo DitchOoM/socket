@@ -44,3 +44,42 @@ internal suspend inline fun PackingWriter.writeWithin(
         WithinDeadline.Expired -> WRITE_EXPIRED
     }
 }
+
+/**
+ * [PackingWriter.writeGroup] within [deadline]: how many bytes, or [WRITE_EXPIRED] when the deadline passed first (the
+ * caller ends the link, as for [writeWithin]). Every buffer is written whole, in order, in one gather where the link can.
+ *
+ * Inline and first through [PackingWriter.writeGroupNow], as [writeWithin] is through [PackingWriter.writeNow]: a free
+ * link takes the group with no suspension and no allocation.
+ */
+internal suspend inline fun PackingWriter.writeGroupWithin(
+    buffers: List<ReadBuffer>,
+    deadline: Duration,
+): Int {
+    var total = 0
+    for (i in 0 until buffers.size) total += buffers[i].remaining()
+    when (val now = writeGroupNow(buffers)) {
+        Unit -> return total
+        is Throwable -> throw now
+        is NowWrite -> {
+            if (deadline.isInfinite()) {
+                now.await()
+                return total
+            }
+            return when (withinDeadline(deadline) { now.await() }) {
+                is WithinDeadline.Completed -> total
+                WithinDeadline.Expired -> WRITE_EXPIRED
+            }
+        }
+    }
+    if (deadline.isInfinite()) return writeGroup(buffers)
+    return when (val waited = withinDeadline(deadline) { writeGroup(buffers) }) {
+        is WithinDeadline.Completed -> waited.value
+        WithinDeadline.Expired -> WRITE_EXPIRED
+    }
+}
+
+/** Moves each buffer past the bytes of it a gather wrote whole: for a sink that leaves positions to the caller. */
+internal fun List<ReadBuffer>.movedPastWritten() {
+    for (buffer in this) buffer.position(buffer.limit())
+}

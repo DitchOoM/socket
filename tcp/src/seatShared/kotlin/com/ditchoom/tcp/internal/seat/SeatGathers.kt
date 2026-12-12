@@ -99,9 +99,11 @@ internal class SeatGathers(
         while (true) {
             if (left-- == 0) return handOff()
             val count = writer.stagedCount
-            val asked = load(writer.stagedFirst, count)
+            val first = writer.stagedFirst
+            val asked = load(first, count)
             val timed = cost.due()
             val began = if (timed) cost.clock.nanos() else 0L
+            writer.tally.osCall(count, asked)
             val written =
                 try {
                     channel.write(sources, count)
@@ -112,7 +114,7 @@ internal class SeatGathers(
                 }
             if (timed) cost.record(cost.clock.nanos() - began)
             clear(count)
-            contention = if (count > 1) Contention.Contended else Contention.Quiet
+            contention = if (count > 1 && writer.callersIn(first, count) > 1) Contention.Contended else Contention.Quiet
             if (!writer.advance(written)) return
             if (written < asked) {
                 // The send buffer is full: the rest waits for the loop to see the socket writable.

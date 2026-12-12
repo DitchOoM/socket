@@ -51,10 +51,8 @@ internal fun ReadBuffer.toNSData(): NSData =
             if (remaining == 0) {
                 NSData()
             } else {
-                val start = position()
                 val scratch = BufferFactory.Default.allocate(remaining.bytes)
-                for (i in 0 until remaining) scratch[i] = this[start + i]
-                scratch.position(remaining)
+                scratch.write(slice()) // the buffer's bulk copy; the slice leaves this buffer's position alone
                 scratch.resetForRead()
                 scratch.toNSData()
             }

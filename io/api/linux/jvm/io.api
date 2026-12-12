@@ -587,6 +587,16 @@ public final class com/ditchoom/io/chunk/ChunkReads$DefaultImpls {
 	public static fun now (Lcom/ditchoom/io/chunk/ChunkReads;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/chunk/CountingTally : com/ditchoom/io/chunk/WriteTally {
+	public fun <init> ()V
+	public fun copied (J)V
+	public fun osCall (IJ)V
+	public fun shortWrite ()V
+	public final fun snapshot ()Lcom/ditchoom/io/chunk/TallySnapshot;
+	public fun split ()V
+	public fun writeCall (I)V
+}
+
 public final class com/ditchoom/io/chunk/Entry : java/lang/Enum {
 	public static final field Deferred Lcom/ditchoom/io/chunk/Entry;
 	public static final field Queued Lcom/ditchoom/io/chunk/Entry;
@@ -687,19 +697,24 @@ public final class com/ditchoom/io/chunk/OwnedChunks : com/ditchoom/io/chunk/Chu
 }
 
 public final class com/ditchoom/io/chunk/PackingWriter {
-	public fun <init> (Lcom/ditchoom/io/chunk/GatherSink;Lcom/ditchoom/io/chunk/WriterResume;)V
+	public fun <init> (Lcom/ditchoom/io/chunk/GatherSink;Lcom/ditchoom/io/chunk/WriteTally;Lcom/ditchoom/io/chunk/WriterResume;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/chunk/GatherSink;Lcom/ditchoom/io/chunk/WriteTally;Lcom/ditchoom/io/chunk/WriterResume;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun advance (J)Z
+	public final fun callersIn (Lcom/ditchoom/io/chunk/PendingWrite;I)I
 	public final fun close (Ljava/lang/Throwable;)V
 	public final fun enter (Lcom/ditchoom/io/chunk/PendingWrite;Lcom/ditchoom/io/chunk/GatherStart;)Lcom/ditchoom/io/chunk/Entry;
 	public final fun gatherDone (J)V
 	public final fun gatherFailed (Ljava/lang/Throwable;)V
 	public final fun getStagedCount ()I
 	public final fun getStagedFirst ()Lcom/ditchoom/io/chunk/PendingWrite;
+	public final fun getTally ()Lcom/ditchoom/io/chunk/WriteTally;
 	public final fun giveUp (Lcom/ditchoom/io/chunk/PendingWrite;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun joinQueued ()V
 	public final fun startDeferred ()V
 	public final fun submit (Lcom/ditchoom/io/chunk/PendingWrite;)V
 	public final fun write (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun writeGroup (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun writeGroupNow (Ljava/util/List;)Ljava/lang/Object;
 	public final fun writeNow (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 }
 
@@ -753,6 +768,32 @@ public final class com/ditchoom/io/chunk/Staging {
 	public final fun take (I)Lcom/ditchoom/buffer/PlatformBuffer;
 }
 
+public final class com/ditchoom/io/chunk/TallySnapshot {
+	public fun <init> (JJJJJJJJ)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun component6 ()J
+	public final fun component7 ()J
+	public final fun component8 ()J
+	public final fun copy (JJJJJJJJ)Lcom/ditchoom/io/chunk/TallySnapshot;
+	public static synthetic fun copy$default (Lcom/ditchoom/io/chunk/TallySnapshot;JJJJJJJJILjava/lang/Object;)Lcom/ditchoom/io/chunk/TallySnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBuffersWritten ()J
+	public final fun getBytesCopied ()J
+	public final fun getGathersSplit ()J
+	public final fun getOsBuffers ()J
+	public final fun getOsBytes ()J
+	public final fun getOsCalls ()J
+	public final fun getShortWrites ()J
+	public final fun getWriteCalls ()J
+	public fun hashCode ()I
+	public final fun toJson ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/chunk/UnusedBytes {
 	public fun <init> ()V
 	public final fun getLastRunIsLeft ()Z
@@ -762,6 +803,32 @@ public final class com/ditchoom/io/chunk/UnusedBytes {
 	public final fun over (I)V
 	public final fun threw ()V
 	public final fun used ()V
+}
+
+public final class com/ditchoom/io/chunk/WriteCounting {
+	public static final field INSTANCE Lcom/ditchoom/io/chunk/WriteCounting;
+	public final fun disable ()V
+	public final fun enable ()V
+	public final fun snapshots ()Ljava/util/Map;
+	public final fun tally (Ljava/lang/String;)Lcom/ditchoom/io/chunk/WriteTally;
+	public final fun toJson ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/io/chunk/WriteTally {
+	public abstract fun copied (J)V
+	public abstract fun osCall (IJ)V
+	public abstract fun shortWrite ()V
+	public abstract fun split ()V
+	public abstract fun writeCall (I)V
+}
+
+public final class com/ditchoom/io/chunk/WriteTally$Off : com/ditchoom/io/chunk/WriteTally {
+	public static final field INSTANCE Lcom/ditchoom/io/chunk/WriteTally$Off;
+	public fun copied (J)V
+	public fun osCall (IJ)V
+	public fun shortWrite ()V
+	public fun split ()V
+	public fun writeCall (I)V
 }
 
 public abstract interface class com/ditchoom/io/chunk/WriterResume {

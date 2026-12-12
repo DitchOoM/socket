@@ -51,6 +51,8 @@ internal class NwGatherSink(
                 lengths[i] = w.unsent.convert()
                 if (i + 1 < count) w = w.nextInBatch!!
             }
+            sink.writer.tally.osCall(count, total)
+            sink.writer.tally.copied(total) // nw_helper_send_tcp_gather copies the gather into one block (D5: no hand-over yet)
             val answer = nw_helper_send_tcp_gather(connection, pointers, lengths, count, completion)
             held.fill(null)
             answer == 0

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
+import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
@@ -13,6 +14,7 @@ import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
+import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
@@ -240,7 +242,14 @@ open class NWSocketWrapper(
         packerCell.value?.let { return it.writer }
         val nw = NwGatherSink(conn)
         val sink = EarlySendSink(nw).also { nw.sink = it }
-        val made = Sending(PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }, sink)
+        val made =
+            Sending(
+                PackingWriter(sink, WriteCounting.tally("apple-nw")) { cont, result -> cont.resumeWith(result) }.also {
+                    sink.writer =
+                        it
+                },
+                sink,
+            )
         return if (packerCell.compareAndSet(null, made)) made.writer else packerCell.value!!.writer
     }
 
@@ -280,6 +289,26 @@ open class NWSocketWrapper(
         // Moved here, by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
         return WriteResult.Wrote.of(written, buffer.remaining())
+    }
+
+    /**
+     * Writes [buffers] as one gather: ONE `nw_connection_send` (the platform's copy of all of them, as for several writes
+     * that queued together), every buffer moved past its bytes once they are sent.
+     */
+    override suspend fun writeGathered(
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ): Outcome<BytesWritten> {
+        if (buffers.size < 2) return super.writeGathered(buffers, deadline)
+        if (closedLocally) throw SocketClosedException.General("Socket is closed")
+        val conn = connection ?: throw SocketClosedException.General("Socket is closed")
+        val written = packerFor(conn).writeGroupWithin(buffers, deadline)
+        if (written == WRITE_EXPIRED) {
+            closeInternal()
+            throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+        }
+        buffers.movedPastWritten()
+        return Outcome.ok(BytesWritten(written))
     }
 
     /**
