@@ -44,8 +44,14 @@ internal class StreamOutbox(
     /** Every chunk was checked for an address when it was queued. */
     override fun addressOf(chunk: PlatformBuffer): Long = checkedAddress(stream, chunk)
 
+    /**
+     * The size of the chunk after the [tailSlots] queued so far, for [size] bytes or more: small for a stream's first,
+     * doubling to [OUTBOX_COPY_CHUNK]. It follows the count of chunks queued, so the stream carries no field for it.
+     */
+    private fun nextCopyChunk(size: Int): Int = maxOf(size, copyChunkAfter(slotsQueued()))
+
     override fun fresh(size: Int): PlatformBuffer =
-        host.bufferFactory.allocate((maxOf(size, OUTBOX_COPY_CHUNK)).bytes).also {
+        host.bufferFactory.allocate(nextCopyChunk(size).bytes).also {
             nativeOrFreed(it)
             it.resetForWrite()
         }
@@ -107,7 +113,7 @@ internal class StreamOutbox(
         }
         val rest = taking - joined
         if (rest > 0) {
-            val chunk = host.bufferFactory.allocate((maxOf(rest, OUTBOX_COPY_CHUNK)).bytes)
+            val chunk = host.bufferFactory.allocate(nextCopyChunk(rest).bytes)
             nativeOrFreed(chunk)
             copyInto(bytes, from + joined, chunk, rest)
             publish(chunk, rest, ChunkKind.Copies)

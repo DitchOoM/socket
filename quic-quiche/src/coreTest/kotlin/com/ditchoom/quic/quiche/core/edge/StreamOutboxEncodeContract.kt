@@ -10,9 +10,9 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.testing.ByteSink
 import kotlin.test.Test
@@ -178,11 +178,14 @@ abstract class StreamOutboxEncodeContract {
      * network pool, so the offsets the tests place values at are the ones they mean.
      */
     internal fun withOutbox(body: (StreamOutbox) -> Unit) {
-        val outbox = StreamOutbox(TestOutboxHost(BufferFactory.network()), QuicStreamId(0), SenderGate())
+        val first = copyChunkFirst
+        copyChunkFirst = OUTBOX_COPY_CHUNK
+        val outbox = StreamOutbox(TestOutboxHost(BufferFactory.deterministic()), QuicStreamId(0), SenderGate())
         try {
             body(outbox)
         } finally {
             outbox.letGo()
+            copyChunkFirst = first
         }
     }
 

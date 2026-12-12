@@ -87,7 +87,7 @@ internal class OpenLiveFactory : BufferFactory {
         fun kindOf(size: Int): OpenBufferKind =
             when (size) {
                 LentBytes.ROOM -> OpenBufferKind.Read
-                OUTBOX_COPY_CHUNK -> OpenBufferKind.Chunk
+                OUTBOX_FIRST_COPY_CHUNK, OUTBOX_COPY_CHUNK -> OpenBufferKind.Chunk
                 else -> if (DatagramClass.entries.any { it.bytes == size }) OpenBufferKind.Datagram else OpenBufferKind.Other
             }
     }
@@ -223,7 +223,8 @@ internal fun OpenHeld.grewFrom(earlier: OpenHeld): String? {
     if (streams > earlier.streams) grown += "streams $streams > ${earlier.streams}"
     if (parked > earlier.parked) grown += "parked $parked > ${earlier.parked}"
     if (reads > earlier.reads) grown += "readBuffers $reads > ${earlier.reads}"
-    if (chunks > earlier.chunks) grown += "sendChunks $chunks > ${earlier.chunks}"
+    // A read handed to its caller at the first read size is as large as a stream's first send chunk.
+    if (chunks > earlier.chunks + maxOf(handed - earlier.handed, 0)) grown += "sendChunks $chunks > ${earlier.chunks}"
     // Buffers of no stream (a path probe, a token) come and go by one or two; a leak per stream is a thousand.
     if (other > earlier.other + 2) grown += "otherBuffers $other > ${earlier.other} + 2"
     return if (grown.isEmpty()) null else grown.joinToString(", ")
