@@ -1,8 +1,8 @@
 package com.ditchoom.testkit.walk
 
-import com.ditchoom.testkit.echo.EchoSession
-import com.ditchoom.testkit.echo.EchoSessionReport
-import com.ditchoom.testkit.echo.SessionEnd
+import com.ditchoom.io.testkit.echo.EchoSession
+import com.ditchoom.io.testkit.echo.EchoSessionReport
+import com.ditchoom.io.testkit.echo.SessionEnd
 import kotlin.time.Duration
 
 /** Why a connect attempt never completed its handshake. */

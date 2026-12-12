@@ -275,60 +275,6 @@ public final class com/ditchoom/transport/ChainVerdict {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/ChunkedReads : com/ditchoom/io/ScopedReads {
-	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun blockThrew ()V
-	public fun close ()V
-	public fun frameDone ()V
-	public fun frameNow-IKPSbEI (Lcom/ditchoom/buffer/codec/Decoder;J)Ljava/lang/Object;
-	public fun frameWaiting-bf4m0lg (Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun getDecoded ()Ljava/lang/Object;
-	public fun getLent-Qf91F-g ()J
-	public final fun getMostUnused-6dmygjs ()J
-	public final fun kept ()Lcom/ditchoom/transport/ChunkedReads$Kept;
-	public final fun observe (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;)V
-	public final fun owned-ogkYw7w (Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun readDone ()V
-	public final fun setMostUnused-LRkh7Os (J)V
-	public fun takeNow (I)Ljava/lang/Object;
-	public fun takeWaiting (Lcom/ditchoom/io/Deadline;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun threw (Ljava/lang/Throwable;)V
-}
-
-public abstract interface class com/ditchoom/transport/ChunkedReads$Kept {
-}
-
-public final class com/ditchoom/transport/ChunkedReads$Kept$Answer : com/ditchoom/transport/ChunkedReads$Kept {
-	public synthetic fun <init> (Ljava/lang/Object;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getRead-XNpLhso ()Ljava/lang/Object;
-}
-
-public final class com/ditchoom/transport/ChunkedReads$Kept$None : com/ditchoom/transport/ChunkedReads$Kept {
-	public static final field INSTANCE Lcom/ditchoom/transport/ChunkedReads$Kept$None;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/transport/ChunkedReadsKt {
-	public static final fun ScopedReads-7y6eFX0 (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;J)Lcom/ditchoom/transport/ChunkedReads;
-	public static synthetic fun ScopedReads-7y6eFX0$default (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JILjava/lang/Object;)Lcom/ditchoom/transport/ChunkedReads;
-}
-
-public final class com/ditchoom/transport/ChunkedSends : com/ditchoom/io/ScopedSends {
-	public fun <init> (Lcom/ditchoom/transport/io/WriteRoute;Lcom/ditchoom/transport/ChunkedReads;)V
-	public fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
-	public fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
-	public fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
-	public fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/transport/ChunkedSendsKt {
-	public static final fun ScopedSends (Lcom/ditchoom/transport/io/WriteRoute;Lcom/ditchoom/transport/ChunkedReads;)Lcom/ditchoom/transport/ChunkedSends;
-}
-
 public abstract interface class com/ditchoom/transport/ClientAuth {
 }
 
@@ -1032,7 +978,7 @@ public final class com/ditchoom/transport/MemoryLink {
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun enqueue (Ljava/lang/String;)V
 	public final fun finish ()V
-	public final fun getLinkReads ()Lcom/ditchoom/transport/ChunkedReads;
+	public final fun getLinkReads ()Lcom/ditchoom/transport/SocketReads;
 	public final fun getMaxFrameBytes-6dmygjs ()J
 	public final fun getScopedReads ()Lcom/ditchoom/io/ScopedReads;
 	public final fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
@@ -1741,6 +1687,27 @@ public abstract interface class com/ditchoom/transport/SocketNetwork {
 public abstract interface class com/ditchoom/transport/SocketObserved : com/ditchoom/sansio/Observed {
 }
 
+public final class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads {
+	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun observe (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;)V
+	public final fun threw (Ljava/lang/Throwable;)V
+}
+
+public final class com/ditchoom/transport/SocketReadsKt {
+	public static final fun ScopedReads-7y6eFX0 (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;J)Lcom/ditchoom/transport/SocketReads;
+	public static synthetic fun ScopedReads-7y6eFX0$default (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JILjava/lang/Object;)Lcom/ditchoom/transport/SocketReads;
+}
+
+public final class com/ditchoom/transport/SocketSends : com/ditchoom/io/ChunkedSends {
+	public fun <init> (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;)V
+}
+
+public final class com/ditchoom/transport/SocketSendsKt {
+	public static final fun ScopedSends (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;)Lcom/ditchoom/transport/SocketSends;
+}
+
 public final class com/ditchoom/transport/SocketTimeoutException : com/ditchoom/transport/SocketException, com/ditchoom/transport/ConnectionFailure {
 	public fun <init> (Lcom/ditchoom/transport/TimeoutContext;Lcom/ditchoom/io/LocalStall;Ljava/lang/String;ILjava/lang/Throwable;)V
 	public synthetic fun <init> (Lcom/ditchoom/transport/TimeoutContext;Lcom/ditchoom/io/LocalStall;Ljava/lang/String;ILjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -2356,28 +2323,19 @@ public final class com/ditchoom/transport/WaitKind$Companion {
 	public final fun getSendRoom-MDM-v6k ()I
 }
 
-public final class com/ditchoom/transport/io/OneWriteAtATime : com/ditchoom/transport/io/WriteRoute {
+public final class com/ditchoom/transport/io/OneWriteAtATime : com/ditchoom/io/chunk/WriteRoute {
 	public fun <init> (Lkotlin/jvm/functions/Function3;)V
 	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/transport/io/OrderedWrites : com/ditchoom/transport/io/WriteRoute {
+public final class com/ditchoom/transport/io/OrderedWrites : com/ditchoom/io/chunk/WriteRoute {
 	public fun <init> (Lkotlin/jvm/functions/Function3;)V
 	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/transport/io/WriteRoute {
-	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
-	public abstract fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/transport/io/WriteRoute$DefaultImpls {
-	public static fun now (Lcom/ditchoom/transport/io/WriteRoute;Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/transport/io/WriteRouteKt {
+public final class com/ditchoom/transport/io/OrderedWritesKt {
 	public static final fun notTaken-LRDsOJo (J)Lcom/ditchoom/transport/SocketTimeoutException;
 	public static final fun settle-HG0u8IE (Lcom/ditchoom/io/WriteResult;J)V
 }

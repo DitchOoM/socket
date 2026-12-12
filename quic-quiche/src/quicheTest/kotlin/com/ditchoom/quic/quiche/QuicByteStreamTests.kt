@@ -5,12 +5,12 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.io.testkit.isPeerFinished
+import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.read
-import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.testkit.isPeerFinished
-import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals

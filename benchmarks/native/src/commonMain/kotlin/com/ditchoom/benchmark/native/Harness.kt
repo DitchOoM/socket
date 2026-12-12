@@ -27,6 +27,9 @@ internal abstract class Bench(
 
 internal class Config(
     val certDir: String,
+    /** The far end of a wire benchmark (`--host`, `--port`): QUIC on [port], plain UDP echo on [port] + 1. Unused by loopback ones. */
+    val host: String? = null,
+    val port: Int = 0,
 )
 
 /** One timed iteration. */
@@ -46,17 +49,27 @@ internal class Allocation(
     val objectsMax: Double,
     val rounds: Int,
     val interrupted: Int,
+    /** Bytes per op, median of the rounds, where the platform counts them (the JVM does; Kotlin/Native's allocator charges pages). */
+    val bytesMedian: Double? = null,
 )
 
 /** What the collector did across the timed iterations. */
 internal class GcSummary(
     val collections: Long,
     val heapBytesAfterLast: Long,
+    /** CPU seconds (user + system) the whole process used across the timed iterations. */
+    val cpuSeconds: Double = 0.0,
 )
 
 /** The per-platform parts: the collector's account. Implemented in nativeMain. */
 internal interface Platform {
     val target: String
+
+    /** True for a debug binary, whose numbers are not comparable. */
+    val isDebug: Boolean
+
+    /** CPU seconds (user + system) the process has used so far. */
+    fun cpuSeconds(): Double
 
     /** Collections so far (the last collection's epoch), 0 when none ran. */
     fun collectionCount(): Long
@@ -83,8 +96,8 @@ internal suspend fun runBench(
     iterationMillis: Long,
     allocation: Boolean,
 ): String {
-    bench.setUp(config)
     try {
+        bench.setUp(config)
         val warm = TimeSource.Monotonic.markNow()
         var warmOps = 0L
         while (warm.elapsedNow().inWholeMilliseconds < warmupMillis || warmOps < WARM_UP_CHECK_EVERY) {
@@ -92,9 +105,10 @@ internal suspend fun runBench(
             warmOps++
         }
         val before = platform.collectionCount()
+        val cpuBefore = platform.cpuSeconds()
         val results = ArrayList<Iteration>(iterations)
         repeat(iterations) { results += iterate(bench, iterationMillis) }
-        val gc = GcSummary(platform.collectionCount() - before, platform.heapBytesAfterLastCollection())
+        val gc = GcSummary(platform.collectionCount() - before, platform.heapBytesAfterLastCollection(), platform.cpuSeconds() - cpuBefore)
         val alloc =
             if (allocation) platform.countAllocation(if (bench.kind == Bench.Kind.Latency) bench.allocationOps else ALLOCATION_BULK_OPS, 8) { bench.op() } else null
         return json(bench, platform, warmupMillis, iterationMillis, results, gc, alloc)
@@ -158,11 +172,12 @@ private fun json(
             append(",\"p99_ns\":").append(it.p99Nanos)
             append(",\"units_per_s\":").append(it.unitsPerSecond).append('}')
         }
-        append("],\"gc\":{\"collections\":").append(gc.collections).append(",\"heap_bytes_after_last\":").append(gc.heapBytesAfterLast).append('}')
+        append("],\"gc\":{\"collections\":").append(gc.collections).append(",\"heap_bytes_after_last\":").append(gc.heapBytesAfterLast).append(",\"cpu_s\":").append(gc.cpuSeconds).append('}')
         if (alloc != null) {
-            append(",\"alloc\":{\"objects_per_op_min\":").append(alloc.objectsMin)
-            append(",\"objects_per_op_median\":").append(alloc.objectsMedian)
-            append(",\"objects_per_op_max\":").append(alloc.objectsMax)
+            append(",\"alloc\":{\"objects_per_op_min\":").append(if (alloc.objectsMin.isNaN()) "null" else alloc.objectsMin.toString())
+            append(",\"objects_per_op_median\":").append(if (alloc.objectsMedian.isNaN()) "null" else alloc.objectsMedian.toString())
+            append(",\"objects_per_op_max\":").append(if (alloc.objectsMax.isNaN()) "null" else alloc.objectsMax.toString())
+            if (alloc.bytesMedian != null) append(",\"bytes_per_op_median\":").append(alloc.bytesMedian)
             append(",\"rounds\":").append(alloc.rounds).append(",\"interrupted\":").append(alloc.interrupted).append('}')
         }
         append('}')

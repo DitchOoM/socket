@@ -8,6 +8,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.read
 import com.ditchoom.io.send
+import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
@@ -32,9 +34,7 @@ import com.ditchoom.quic.send
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
-import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.testkit.isPeerFinished
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames

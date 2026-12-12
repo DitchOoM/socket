@@ -1,11 +1,11 @@
 package com.ditchoom.testkit.migration
 
-import com.ditchoom.testkit.echo.EchoLivenessTotals
-import com.ditchoom.testkit.echo.EchoLivenessVerdict
-import com.ditchoom.testkit.echo.EchoSession
-import com.ditchoom.testkit.echo.EchoStep
-import com.ditchoom.testkit.echo.SessionEnd
-import com.ditchoom.testkit.echo.StreamReply
+import com.ditchoom.io.testkit.echo.EchoLivenessTotals
+import com.ditchoom.io.testkit.echo.EchoLivenessVerdict
+import com.ditchoom.io.testkit.echo.EchoSession
+import com.ditchoom.io.testkit.echo.EchoStep
+import com.ditchoom.io.testkit.echo.SessionEnd
+import com.ditchoom.io.testkit.echo.StreamReply
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

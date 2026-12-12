@@ -1,11 +1,11 @@
 package com.ditchoom.testkit.osnet
 
+import com.ditchoom.io.testkit.echo.DeviceSignals
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.MonitorMechanism
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
-import com.ditchoom.testkit.echo.DeviceSignals
 import com.ditchoom.transport.network.toTraced
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
@@ -39,7 +39,7 @@ import kotlin.time.Duration
  * readable as "nothing changed" or "nothing was looked at" rather than guessed at.
  *
  * Each change of the device's network state is also told to [signals], which is what holds every
- * lane's [EchoPace.Adaptive][com.ditchoom.testkit.echo.EchoPace.Adaptive] at the fast rate.
+ * lane's [EchoPace.Adaptive][com.ditchoom.io.testkit.echo.EchoPace.Adaptive] at the fast rate.
  *
  * Lock-free: the observation collector, the heartbeat and a platform callback all sample
  * concurrently, and the compare-and-set below is what makes exactly one of them the writer of any

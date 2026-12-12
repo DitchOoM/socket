@@ -54,9 +54,10 @@ and `loop` re-ran to byte-identical results: same files, same insertions and del
 - Red at the base and unchanged by the move: `compileDebugAndroidTestKotlinAndroid` of tcp and quic-quiche and
   `:benchmark-android-app:compileDebugKotlin` (ByteCount call sites the sweep left in androidInstrumentedTest and the app).
 
-What stays in `transport`, and why: `ChunkedReads`, `ChunkedSends`, `MemoryLink`, `ByteStreamSugar`, `ReadBufferSource`, `io/WriteRoute`
-and `asFailure` name `SocketException`, `TransportConfig` or the observer, and `io` may not name `transport`. Cutting those
-couplings is design work, not a move; they are the follow-up of F1 (the doc's 2.5 list assumed they could move).
+What stays in `transport`, and why: `MemoryLink`, `ByteStreamSugar`, `ReadBufferSource`, `SocketReads`/`SocketSends` and `asFailure`
+name `SocketException`, `TransportConfig` or the observer, and `io` may not name `transport`. `ChunkedReads`, `ChunkedSends`,
+`ThrownFailures` and `WriteRoute` were cut free of those by hooks (`failureOf`, `counted`) and moved by `chunked-io.py` (F3b), so the
+files and the memory streams run the same engines as the sockets.
 `DescriptorLimit`'s platform actuals moved with `DescriptorExhaustion` (the posix one through `src/posixNativeImpl` of `io`).
 
 ## The older steps

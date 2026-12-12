@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.HalfCloseable
+import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.ScopedRead
@@ -17,9 +19,7 @@ import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
-import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.testkit.isPeerFinished
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit

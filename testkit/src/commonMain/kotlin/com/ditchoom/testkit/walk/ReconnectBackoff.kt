@@ -1,7 +1,7 @@
 package com.ditchoom.testkit.walk
 
-import com.ditchoom.testkit.echo.DeviceSignals
-import com.ditchoom.testkit.echo.NetworkChanges
+import com.ditchoom.io.testkit.echo.DeviceSignals
+import com.ditchoom.io.testkit.echo.NetworkChanges
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first

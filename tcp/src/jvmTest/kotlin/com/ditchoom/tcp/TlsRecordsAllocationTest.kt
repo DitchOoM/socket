@@ -110,6 +110,8 @@ class TlsRecordsAllocationTest {
         private val delegate = BufferFactory.managed()
         private val one = delegate.allocate(QuietEngine.PACKET.bytes)
 
+        override val allocatesNativeMemory: Boolean get() = delegate.allocatesNativeMemory
+
         override fun allocate(
             size: ByteCount,
             byteOrder: ByteOrder,

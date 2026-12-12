@@ -13,6 +13,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.receive
 import com.ditchoom.io.send
+import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicReceiveStream
@@ -23,7 +24,6 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.send
-import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.bytesOf

@@ -45,6 +45,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+/** `--udp-batching Newest|PublicCallsOnly|WithoutSegments|OneDatagramPerCall`: the setting both ends of a diagnosis run with; read when [QuicLoopback.OPTIONS] is first used. */
+internal var udpBatchingOverride: com.ditchoom.quic.tuning.UdpBatching = com.ditchoom.quic.tuning.UdpBatching.Newest
+
 /** A stream whose first byte is this is echoed; any other stream is drained and answered with FIN alone. */
 internal const val ECHO_MARKER: Byte = 'E'.code.toByte()
 
@@ -107,6 +110,7 @@ internal class QuicLoopback(
                 .withPeerVerification(PeerVerification.Skipped)
                 .withIdleTimeout(IdleTimeout.After(10.minutes))
                 .withMigration(MigrationPolicy.Forbidden)
+                .withUdpBatching(udpBatchingOverride)
                 .withFlowControl(
                     FlowControl(
                         initialMaxData = (64L * 1024 * 1024).bytes,
@@ -151,7 +155,7 @@ internal suspend fun QuicReceiveStream.readToEnd(): Int {
 }
 
 /** A stream whose first byte is [ECHO_MARKER] is echoed chunk by chunk, any other is drained, and either is finished once the client's FIN arrives. */
-private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
+internal suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
     val policy = Deadline.Within(10.minutes)
     when (incoming) {
         is QuicReceiveStream -> incoming.readEach { it.skip() }

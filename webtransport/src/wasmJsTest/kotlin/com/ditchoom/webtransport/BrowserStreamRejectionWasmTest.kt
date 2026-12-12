@@ -4,10 +4,10 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.testkit.isPeerFinished
+import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
-import com.ditchoom.testkit.isPeerFinished
-import com.ditchoom.testkit.isPeerReset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withContext

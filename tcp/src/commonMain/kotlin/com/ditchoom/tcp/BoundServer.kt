@@ -6,12 +6,12 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.Accepted
-import com.ditchoom.transport.ChunkedReads
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionDsl
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
@@ -63,7 +63,7 @@ internal class SocketServer(
                         throw e
                     } catch (e: Throwable) {
                         // The handler's own throw ends its connection, never the server: its observer sees End.Threw.
-                        socket.scopedReads.let { if (it is ChunkedReads) it.threw(e) }
+                        socket.scopedReads.let { if (it is SocketReads) it.threw(e) }
                     } finally {
                         // A close finishes under a cancel on every platform (CloseUnderCancellationTests).
                         socket.close()
@@ -80,7 +80,7 @@ internal class SocketServer(
         val at = LinkNames.next("tcp")
         val remotePort = socket.remotePort()
         watch.tell { Accepted(remotePort, at) }
-        socket.scopedReads.let { if (it is ChunkedReads) it.observe(watch, at) }
+        socket.scopedReads.let { if (it is SocketReads) it.observe(watch, at) }
     }
 
     override fun toString(): String = "BoundServer($server)"

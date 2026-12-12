@@ -283,5 +283,10 @@ internal class CarriageIo(
     }
 }
 
-/** Per socket and pass, so a flood starves no deadline: half a default receive queue, which holds two passes' reads. */
-internal const val MAX_PER_PASS = 512
+/**
+ * Per socket and pass, so a flood starves no deadline and, as much, so the ACKs for what a pass read go out at least every
+ * this many datagrams: a sender is ACK-clocked, and a pass that reads a burst as it arrives (a macOS loop against a
+ * 2.5 GbE Linux sender) held its one ACK until the burst ended. Two batches: measured 50 MiB/s at 512 and 190 MiB/s at 64
+ * or 128 for that pair, the same on loopback and on Linux; docs/perf-log.md.
+ */
+internal const val MAX_PER_PASS = 128

@@ -1,0 +1,412 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, macosArm64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosDeviceArm64, watchosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:file>
+final enum class com.ditchoom.file/Create : kotlin/Enum<com.ditchoom.file/Create> { // com.ditchoom.file/Create|null[0]
+    enum entry Existing // com.ditchoom.file/Create.Existing|null[0]
+    enum entry IfMissing // com.ditchoom.file/Create.IfMissing|null[0]
+    enum entry New // com.ditchoom.file/Create.New|null[0]
+
+    final val entries // com.ditchoom.file/Create.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.file/Create> // com.ditchoom.file/Create.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.file/Create // com.ditchoom.file/Create.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.file/Create> // com.ditchoom.file/Create.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.file/Durability : kotlin/Enum<com.ditchoom.file/Durability> { // com.ditchoom.file/Durability|null[0]
+    enum entry Flushed // com.ditchoom.file/Durability.Flushed|null[0]
+    enum entry None // com.ditchoom.file/Durability.None|null[0]
+    enum entry Ordered // com.ditchoom.file/Durability.Ordered|null[0]
+
+    final val entries // com.ditchoom.file/Durability.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.file/Durability> // com.ditchoom.file/Durability.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.file/Durability // com.ditchoom.file/Durability.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.file/Durability> // com.ditchoom.file/Durability.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.file/FileKind : kotlin/Enum<com.ditchoom.file/FileKind> { // com.ditchoom.file/FileKind|null[0]
+    enum entry Directory // com.ditchoom.file/FileKind.Directory|null[0]
+    enum entry File // com.ditchoom.file/FileKind.File|null[0]
+    enum entry Other // com.ditchoom.file/FileKind.Other|null[0]
+
+    final val entries // com.ditchoom.file/FileKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.file/FileKind> // com.ditchoom.file/FileKind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.file/FileKind // com.ditchoom.file/FileKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.file/FileKind> // com.ditchoom.file/FileKind.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.file/Missing : kotlin/Enum<com.ditchoom.file/Missing> { // com.ditchoom.file/Missing|null[0]
+    enum entry Fail // com.ditchoom.file/Missing.Fail|null[0]
+    enum entry Ignore // com.ditchoom.file/Missing.Ignore|null[0]
+
+    final val entries // com.ditchoom.file/Missing.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.file/Missing> // com.ditchoom.file/Missing.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.file/Missing // com.ditchoom.file/Missing.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.file/Missing> // com.ditchoom.file/Missing.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.file/PathProblem : kotlin/Enum<com.ditchoom.file/PathProblem> { // com.ditchoom.file/PathProblem|null[0]
+    enum entry ContainsNul // com.ditchoom.file/PathProblem.ContainsNul|null[0]
+    enum entry Empty // com.ditchoom.file/PathProblem.Empty|null[0]
+    enum entry EscapesDirectory // com.ditchoom.file/PathProblem.EscapesDirectory|null[0]
+    enum entry NotUnicode // com.ditchoom.file/PathProblem.NotUnicode|null[0]
+
+    final val entries // com.ditchoom.file/PathProblem.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.file/PathProblem> // com.ditchoom.file/PathProblem.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.file/PathProblem // com.ditchoom.file/PathProblem.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.file/PathProblem> // com.ditchoom.file/PathProblem.values|values#static(){}[0]
+}
+
+abstract interface com.ditchoom.file/AppendFile : com.ditchoom.file/OpenFile { // com.ditchoom.file/AppendFile|null[0]
+    abstract suspend fun append(com.ditchoom.buffer/ReadBuffer, com.ditchoom.file/Durability = ...): com.ditchoom.outcome/Outcome<com.ditchoom.file/FilePosition> // com.ditchoom.file/AppendFile.append|append(com.ditchoom.buffer.ReadBuffer;com.ditchoom.file.Durability){}[0]
+    abstract suspend fun sync(com.ditchoom.file/Durability): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.file/AppendFile.sync|sync(com.ditchoom.file.Durability){}[0]
+}
+
+abstract interface com.ditchoom.file/FileSystem { // com.ditchoom.file/FileSystem|null[0]
+    abstract suspend fun createDirectories(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.file/FileSystem.createDirectories|createDirectories(com.ditchoom.file.FilePath){}[0]
+    abstract suspend fun delete(com.ditchoom.file/FilePath, com.ditchoom.file/Missing = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.file/FileSystem.delete|delete(com.ditchoom.file.FilePath;com.ditchoom.file.Missing){}[0]
+    abstract suspend fun listEach(com.ditchoom.file/FilePath, kotlin/Function2<com.ditchoom.file/FilePath, com.ditchoom.file/FileKind, kotlin/Unit>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.file/FileSystem.listEach|listEach(com.ditchoom.file.FilePath;kotlin.Function2<com.ditchoom.file.FilePath,com.ditchoom.file.FileKind,kotlin.Unit>){}[0]
+    abstract suspend fun metadata(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/FileMetadata> // com.ditchoom.file/FileSystem.metadata|metadata(com.ditchoom.file.FilePath){}[0]
+    abstract suspend fun move(com.ditchoom.file/FilePath, com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.file/FileSystem.move|move(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
+    abstract suspend fun openAppend(com.ditchoom.file/FilePath, com.ditchoom.file/Create = ...): com.ditchoom.outcome/Outcome<com.ditchoom.file/AppendFile> // com.ditchoom.file/FileSystem.openAppend|openAppend(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
+    abstract suspend fun openRead(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/ReadFile> // com.ditchoom.file/FileSystem.openRead|openRead(com.ditchoom.file.FilePath){}[0]
+    abstract suspend fun openWrite(com.ditchoom.file/FilePath, com.ditchoom.file/Create = ...): com.ditchoom.outcome/Outcome<com.ditchoom.file/WriteFile> // com.ditchoom.file/FileSystem.openWrite|openWrite(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
+    open suspend fun <#A1: kotlin/Any?> replace(com.ditchoom.file/FilePath, com.ditchoom.file/Durability, kotlin.coroutines/SuspendFunction1<com.ditchoom.file/WriteFile, com.ditchoom.outcome/Outcome<#A1>>): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.file/FileSystem.replace|replace(com.ditchoom.file.FilePath;com.ditchoom.file.Durability;kotlin.coroutines.SuspendFunction1<com.ditchoom.file.WriteFile,com.ditchoom.outcome.Outcome<0:0>>){0§<kotlin.Any?>}[0]
+}
+
+abstract interface com.ditchoom.file/OpenFile { // com.ditchoom.file/OpenFile|null[0]
+    abstract val path // com.ditchoom.file/OpenFile.path|{}path[0]
+        abstract fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/OpenFile.path.<get-path>|<get-path>(){}[0]
+
+    abstract suspend fun close() // com.ditchoom.file/OpenFile.close|close(){}[0]
+}
+
+abstract interface com.ditchoom.file/ReadFile : com.ditchoom.file/OpenFile { // com.ditchoom.file/ReadFile|null[0]
+    abstract suspend fun read(com.ditchoom.file/FilePosition, com.ditchoom.buffer/WriteBuffer): com.ditchoom.outcome/Outcome<com.ditchoom.file/ReadAt> // com.ditchoom.file/ReadFile.read|read(com.ditchoom.file.FilePosition;com.ditchoom.buffer.WriteBuffer){}[0]
+    abstract suspend fun size(): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ByteCount> // com.ditchoom.file/ReadFile.size|size(){}[0]
+}
+
+abstract interface com.ditchoom.file/WriteFile : com.ditchoom.file/ReadFile { // com.ditchoom.file/WriteFile|null[0]
+    abstract suspend fun sync(com.ditchoom.file/Durability): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.file/WriteFile.sync|sync(com.ditchoom.file.Durability){}[0]
+    abstract suspend fun truncate(com.ditchoom.buffer/ByteCount): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.file/WriteFile.truncate|truncate(com.ditchoom.buffer.ByteCount){}[0]
+    abstract suspend fun write(com.ditchoom.file/FilePosition, com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ByteCount> // com.ditchoom.file/WriteFile.write|write(com.ditchoom.file.FilePosition;com.ditchoom.buffer.ReadBuffer){}[0]
+    open suspend fun write(com.ditchoom.file/FilePosition, kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ByteCount> // com.ditchoom.file/WriteFile.write|write(com.ditchoom.file.FilePosition;kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
+}
+
+sealed interface com.ditchoom.file/FileFailure { // com.ditchoom.file/FileFailure|null[0]
+    final class AccessDenied : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.AccessDenied|null[0]
+        constructor <init>(com.ditchoom.file/FilePath) // com.ditchoom.file/FileFailure.AccessDenied.<init>|<init>(com.ditchoom.file.FilePath){}[0]
+
+        final val path // com.ditchoom.file/FileFailure.AccessDenied.path|{}path[0]
+            final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.AccessDenied.path.<get-path>|<get-path>(){}[0]
+
+        final fun component1(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.AccessDenied.component1|component1(){}[0]
+        final fun copy(com.ditchoom.file/FilePath = ...): com.ditchoom.file/FileFailure.AccessDenied // com.ditchoom.file/FileFailure.AccessDenied.copy|copy(com.ditchoom.file.FilePath){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.AccessDenied.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.AccessDenied.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.AccessDenied.toString|toString(){}[0]
+    }
+
+    final class AlreadyExists : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.AlreadyExists|null[0]
+        constructor <init>(com.ditchoom.file/FilePath) // com.ditchoom.file/FileFailure.AlreadyExists.<init>|<init>(com.ditchoom.file.FilePath){}[0]
+
+        final val path // com.ditchoom.file/FileFailure.AlreadyExists.path|{}path[0]
+            final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.AlreadyExists.path.<get-path>|<get-path>(){}[0]
+
+        final fun component1(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.AlreadyExists.component1|component1(){}[0]
+        final fun copy(com.ditchoom.file/FilePath = ...): com.ditchoom.file/FileFailure.AlreadyExists // com.ditchoom.file/FileFailure.AlreadyExists.copy|copy(com.ditchoom.file.FilePath){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.AlreadyExists.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.AlreadyExists.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.AlreadyExists.toString|toString(){}[0]
+    }
+
+    final class CrossDevice : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.CrossDevice|null[0]
+        constructor <init>(com.ditchoom.file/FilePath, com.ditchoom.file/FilePath) // com.ditchoom.file/FileFailure.CrossDevice.<init>|<init>(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
+
+        final val from // com.ditchoom.file/FileFailure.CrossDevice.from|{}from[0]
+            final fun <get-from>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.CrossDevice.from.<get-from>|<get-from>(){}[0]
+        final val to // com.ditchoom.file/FileFailure.CrossDevice.to|{}to[0]
+            final fun <get-to>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.CrossDevice.to.<get-to>|<get-to>(){}[0]
+
+        final fun component1(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.CrossDevice.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.CrossDevice.component2|component2(){}[0]
+        final fun copy(com.ditchoom.file/FilePath = ..., com.ditchoom.file/FilePath = ...): com.ditchoom.file/FileFailure.CrossDevice // com.ditchoom.file/FileFailure.CrossDevice.copy|copy(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.CrossDevice.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.CrossDevice.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.CrossDevice.toString|toString(){}[0]
+    }
+
+    final class InvalidPath : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.InvalidPath|null[0]
+        constructor <init>(com.ditchoom.file/PathProblem) // com.ditchoom.file/FileFailure.InvalidPath.<init>|<init>(com.ditchoom.file.PathProblem){}[0]
+
+        final val why // com.ditchoom.file/FileFailure.InvalidPath.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.file/PathProblem // com.ditchoom.file/FileFailure.InvalidPath.why.<get-why>|<get-why>(){}[0]
+
+        final fun component1(): com.ditchoom.file/PathProblem // com.ditchoom.file/FileFailure.InvalidPath.component1|component1(){}[0]
+        final fun copy(com.ditchoom.file/PathProblem = ...): com.ditchoom.file/FileFailure.InvalidPath // com.ditchoom.file/FileFailure.InvalidPath.copy|copy(com.ditchoom.file.PathProblem){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.InvalidPath.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.InvalidPath.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.InvalidPath.toString|toString(){}[0]
+    }
+
+    final class NoSpace : com.ditchoom.file/FileFailure, com.ditchoom.file/FileUnavailable { // com.ditchoom.file/FileFailure.NoSpace|null[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.file/FileFailure.NoSpace.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
+
+        final val written // com.ditchoom.file/FileFailure.NoSpace.written|{}written[0]
+            final fun <get-written>(): com.ditchoom.buffer/ByteCount // com.ditchoom.file/FileFailure.NoSpace.written.<get-written>|<get-written>(){}[0]
+
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.file/FileFailure.NoSpace.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.file/FileFailure.NoSpace // com.ditchoom.file/FileFailure.NoSpace.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.NoSpace.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.NoSpace.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NoSpace.toString|toString(){}[0]
+    }
+
+    final class NotEmpty : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.NotEmpty|null[0]
+        constructor <init>(com.ditchoom.file/FilePath) // com.ditchoom.file/FileFailure.NotEmpty.<init>|<init>(com.ditchoom.file.FilePath){}[0]
+
+        final val path // com.ditchoom.file/FileFailure.NotEmpty.path|{}path[0]
+            final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.NotEmpty.path.<get-path>|<get-path>(){}[0]
+
+        final fun component1(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.NotEmpty.component1|component1(){}[0]
+        final fun copy(com.ditchoom.file/FilePath = ...): com.ditchoom.file/FileFailure.NotEmpty // com.ditchoom.file/FileFailure.NotEmpty.copy|copy(com.ditchoom.file.FilePath){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.NotEmpty.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.NotEmpty.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NotEmpty.toString|toString(){}[0]
+    }
+
+    final class NotFound : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.NotFound|null[0]
+        constructor <init>(com.ditchoom.file/FilePath) // com.ditchoom.file/FileFailure.NotFound.<init>|<init>(com.ditchoom.file.FilePath){}[0]
+
+        final val path // com.ditchoom.file/FileFailure.NotFound.path|{}path[0]
+            final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.NotFound.path.<get-path>|<get-path>(){}[0]
+
+        final fun component1(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.NotFound.component1|component1(){}[0]
+        final fun copy(com.ditchoom.file/FilePath = ...): com.ditchoom.file/FileFailure.NotFound // com.ditchoom.file/FileFailure.NotFound.copy|copy(com.ditchoom.file.FilePath){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.NotFound.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.NotFound.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.NotFound.toString|toString(){}[0]
+    }
+
+    final class Os : com.ditchoom.file/FileFailure, com.ditchoom.file/FileUnavailable { // com.ditchoom.file/FileFailure.Os|null[0]
+        constructor <init>(com.ditchoom.io/OsCode) // com.ditchoom.file/FileFailure.Os.<init>|<init>(com.ditchoom.io.OsCode){}[0]
+
+        final val code // com.ditchoom.file/FileFailure.Os.code|{}code[0]
+            final fun <get-code>(): com.ditchoom.io/OsCode // com.ditchoom.file/FileFailure.Os.code.<get-code>|<get-code>(){}[0]
+
+        final fun component1(): com.ditchoom.io/OsCode // com.ditchoom.file/FileFailure.Os.component1|component1(){}[0]
+        final fun copy(com.ditchoom.io/OsCode = ...): com.ditchoom.file/FileFailure.Os // com.ditchoom.file/FileFailure.Os.copy|copy(com.ditchoom.io.OsCode){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.Os.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.Os.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.Os.toString|toString(){}[0]
+    }
+
+    final class OutOfDescriptors : com.ditchoom.file/FileFailure, com.ditchoom.file/FileUnavailable { // com.ditchoom.file/FileFailure.OutOfDescriptors|null[0]
+        constructor <init>(com.ditchoom.io/DescriptorExhaustion) // com.ditchoom.file/FileFailure.OutOfDescriptors.<init>|<init>(com.ditchoom.io.DescriptorExhaustion){}[0]
+
+        final val why // com.ditchoom.file/FileFailure.OutOfDescriptors.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.file/FileFailure.OutOfDescriptors.why.<get-why>|<get-why>(){}[0]
+
+        final fun component1(): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.file/FileFailure.OutOfDescriptors.component1|component1(){}[0]
+        final fun copy(com.ditchoom.io/DescriptorExhaustion = ...): com.ditchoom.file/FileFailure.OutOfDescriptors // com.ditchoom.file/FileFailure.OutOfDescriptors.copy|copy(com.ditchoom.io.DescriptorExhaustion){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.OutOfDescriptors.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.OutOfDescriptors.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.OutOfDescriptors.toString|toString(){}[0]
+    }
+
+    final class Unsupported : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.Unsupported|null[0]
+        constructor <init>(com.ditchoom.file/FileFeature) // com.ditchoom.file/FileFailure.Unsupported.<init>|<init>(com.ditchoom.file.FileFeature){}[0]
+
+        final val what // com.ditchoom.file/FileFailure.Unsupported.what|{}what[0]
+            final fun <get-what>(): com.ditchoom.file/FileFeature // com.ditchoom.file/FileFailure.Unsupported.what.<get-what>|<get-what>(){}[0]
+
+        final fun component1(): com.ditchoom.file/FileFeature // com.ditchoom.file/FileFailure.Unsupported.component1|component1(){}[0]
+        final fun copy(com.ditchoom.file/FileFeature = ...): com.ditchoom.file/FileFailure.Unsupported // com.ditchoom.file/FileFailure.Unsupported.copy|copy(com.ditchoom.file.FileFeature){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.Unsupported.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.Unsupported.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.Unsupported.toString|toString(){}[0]
+    }
+
+    final class WrongKind : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.WrongKind|null[0]
+        constructor <init>(com.ditchoom.file/FilePath, com.ditchoom.file/FileKind) // com.ditchoom.file/FileFailure.WrongKind.<init>|<init>(com.ditchoom.file.FilePath;com.ditchoom.file.FileKind){}[0]
+
+        final val found // com.ditchoom.file/FileFailure.WrongKind.found|{}found[0]
+            final fun <get-found>(): com.ditchoom.file/FileKind // com.ditchoom.file/FileFailure.WrongKind.found.<get-found>|<get-found>(){}[0]
+        final val path // com.ditchoom.file/FileFailure.WrongKind.path|{}path[0]
+            final fun <get-path>(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.WrongKind.path.<get-path>|<get-path>(){}[0]
+
+        final fun component1(): com.ditchoom.file/FilePath // com.ditchoom.file/FileFailure.WrongKind.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.file/FileKind // com.ditchoom.file/FileFailure.WrongKind.component2|component2(){}[0]
+        final fun copy(com.ditchoom.file/FilePath = ..., com.ditchoom.file/FileKind = ...): com.ditchoom.file/FileFailure.WrongKind // com.ditchoom.file/FileFailure.WrongKind.copy|copy(com.ditchoom.file.FilePath;com.ditchoom.file.FileKind){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.WrongKind.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.WrongKind.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.WrongKind.toString|toString(){}[0]
+    }
+
+    final object Busy : com.ditchoom.file/FileFailure, com.ditchoom.file/FileUnavailable { // com.ditchoom.file/FileFailure.Busy|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.Busy.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.Busy.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.Busy.toString|toString(){}[0]
+    }
+
+    final object Closed : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.Closed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.Closed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.Closed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.Closed.toString|toString(){}[0]
+    }
+
+    final object ReadOnlyVolume : com.ditchoom.file/FileFailure, com.ditchoom.file/FileRejected { // com.ditchoom.file/FileFailure.ReadOnlyVolume|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFailure.ReadOnlyVolume.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFailure.ReadOnlyVolume.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.file/FileFailure.ReadOnlyVolume.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.file/FileRejected : com.ditchoom.outcome/Rejected // com.ditchoom.file/FileRejected|null[0]
+
+sealed interface com.ditchoom.file/FileUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.file/FileUnavailable|null[0]
+
+final class com.ditchoom.file/FileMetadata { // com.ditchoom.file/FileMetadata|null[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.file/FileKind, kotlin.time/Instant) // com.ditchoom.file/FileMetadata.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.file.FileKind;kotlin.time.Instant){}[0]
+
+    final val kind // com.ditchoom.file/FileMetadata.kind|{}kind[0]
+        final fun <get-kind>(): com.ditchoom.file/FileKind // com.ditchoom.file/FileMetadata.kind.<get-kind>|<get-kind>(){}[0]
+    final val modified // com.ditchoom.file/FileMetadata.modified|{}modified[0]
+        final fun <get-modified>(): kotlin.time/Instant // com.ditchoom.file/FileMetadata.modified.<get-modified>|<get-modified>(){}[0]
+    final val size // com.ditchoom.file/FileMetadata.size|{}size[0]
+        final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.file/FileMetadata.size.<get-size>|<get-size>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.file/FileMetadata.toString|toString(){}[0]
+}
+
+final class com.ditchoom.file/FileReader : com.ditchoom.io/ByteIn { // com.ditchoom.file/FileReader|null[0]
+    final val position // com.ditchoom.file/FileReader.position|{}position[0]
+        final fun <get-position>(): com.ditchoom.file/FilePosition // com.ditchoom.file/FileReader.position.<get-position>|<get-position>(){}[0]
+    final val readPolicy // com.ditchoom.file/FileReader.readPolicy|{}readPolicy[0]
+        final fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.file/FileReader.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
+    final val scopedReads // com.ditchoom.file/FileReader.scopedReads|{}scopedReads[0]
+        final fun <get-scopedReads>(): com.ditchoom.io/ScopedReads // com.ditchoom.file/FileReader.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
+}
+
+final class com.ditchoom.file/FileWriter : com.ditchoom.io/ByteOut { // com.ditchoom.file/FileWriter|null[0]
+    final val scopedSends // com.ditchoom.file/FileWriter.scopedSends|{}scopedSends[0]
+        final fun <get-scopedSends>(): com.ditchoom.io/ScopedSends // com.ditchoom.file/FileWriter.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
+    final val writePolicy // com.ditchoom.file/FileWriter.writePolicy|{}writePolicy[0]
+        final fun <get-writePolicy>(): com.ditchoom.io/Deadline // com.ditchoom.file/FileWriter.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
+
+    final var position // com.ditchoom.file/FileWriter.position|{}position[0]
+        final fun <get-position>(): com.ditchoom.file/FilePosition // com.ditchoom.file/FileWriter.position.<get-position>|<get-position>(){}[0]
+}
+
+final value class com.ditchoom.file/FileFeature { // com.ditchoom.file/FileFeature|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.file/FileFeature.<init>|<init>(kotlin.Int){}[0]
+
+    final val id // com.ditchoom.file/FileFeature.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // com.ditchoom.file/FileFeature.id.<get-id>|<get-id>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FileFeature.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.file/FileFeature.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.file/FileFeature.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.file/FileFeature.Companion|null[0]
+        final val Directories // com.ditchoom.file/FileFeature.Companion.Directories|{}Directories[0]
+            final fun <get-Directories>(): com.ditchoom.file/FileFeature // com.ditchoom.file/FileFeature.Companion.Directories.<get-Directories>|<get-Directories>(){}[0]
+        final val FileSystem // com.ditchoom.file/FileFeature.Companion.FileSystem|{}FileSystem[0]
+            final fun <get-FileSystem>(): com.ditchoom.file/FileFeature // com.ditchoom.file/FileFeature.Companion.FileSystem.<get-FileSystem>|<get-FileSystem>(){}[0]
+    }
+}
+
+final value class com.ditchoom.file/FilePath { // com.ditchoom.file/FilePath|null[0]
+    final val isAbsolute // com.ditchoom.file/FilePath.isAbsolute|{}isAbsolute[0]
+        final fun <get-isAbsolute>(): kotlin/Boolean // com.ditchoom.file/FilePath.isAbsolute.<get-isAbsolute>|<get-isAbsolute>(){}[0]
+    final val name // com.ditchoom.file/FilePath.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.ditchoom.file/FilePath.name.<get-name>|<get-name>(){}[0]
+    final val parent // com.ditchoom.file/FilePath.parent|{}parent[0]
+        final fun <get-parent>(): com.ditchoom.file/FilePath? // com.ditchoom.file/FilePath.parent.<get-parent>|<get-parent>(){}[0]
+    final val segments // com.ditchoom.file/FilePath.segments|{}segments[0]
+        final fun <get-segments>(): kotlin.collections/List<kotlin/String> // com.ditchoom.file/FilePath.segments.<get-segments>|<get-segments>(){}[0]
+    final val text // com.ditchoom.file/FilePath.text|{}text[0]
+        final fun <get-text>(): kotlin/String // com.ditchoom.file/FilePath.text.<get-text>|<get-text>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FilePath.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.file/FilePath.hashCode|hashCode(){}[0]
+    final fun resolve(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.file/FilePath> // com.ditchoom.file/FilePath.resolve|resolve(kotlin.String){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.file/FilePath.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.file/FilePath.Companion|null[0]
+        final const val SEPARATOR // com.ditchoom.file/FilePath.Companion.SEPARATOR|{}SEPARATOR[0]
+            final fun <get-SEPARATOR>(): kotlin/String // com.ditchoom.file/FilePath.Companion.SEPARATOR.<get-SEPARATOR>|<get-SEPARATOR>(){}[0]
+
+        final val Root // com.ditchoom.file/FilePath.Companion.Root|{}Root[0]
+            final fun <get-Root>(): com.ditchoom.file/FilePath // com.ditchoom.file/FilePath.Companion.Root.<get-Root>|<get-Root>(){}[0]
+
+        final fun of(kotlin/String): com.ditchoom.outcome/Outcome<com.ditchoom.file/FilePath> // com.ditchoom.file/FilePath.Companion.of|of(kotlin.String){}[0]
+    }
+}
+
+final value class com.ditchoom.file/FilePosition : kotlin/Comparable<com.ditchoom.file/FilePosition> { // com.ditchoom.file/FilePosition|null[0]
+    final val fromStart // com.ditchoom.file/FilePosition.fromStart|{}fromStart[0]
+        final fun <get-fromStart>(): kotlin/Long // com.ditchoom.file/FilePosition.fromStart.<get-fromStart>|<get-fromStart>(){}[0]
+
+    final fun backBy(com.ditchoom.buffer/ByteCount): com.ditchoom.file/FilePosition // com.ditchoom.file/FilePosition.backBy|backBy(com.ditchoom.buffer.ByteCount){}[0]
+    final fun compareTo(com.ditchoom.file/FilePosition): kotlin/Int // com.ditchoom.file/FilePosition.compareTo|compareTo(com.ditchoom.file.FilePosition){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/FilePosition.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.file/FilePosition.hashCode|hashCode(){}[0]
+    final fun minus(com.ditchoom.file/FilePosition): com.ditchoom.buffer/ByteCount // com.ditchoom.file/FilePosition.minus|minus(com.ditchoom.file.FilePosition){}[0]
+    final fun plus(com.ditchoom.buffer/ByteCount): com.ditchoom.file/FilePosition // com.ditchoom.file/FilePosition.plus|plus(com.ditchoom.buffer.ByteCount){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.file/FilePosition.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.file/FilePosition.Companion|null[0]
+        final val Start // com.ditchoom.file/FilePosition.Companion.Start|{}Start[0]
+            final fun <get-Start>(): com.ditchoom.file/FilePosition // com.ditchoom.file/FilePosition.Companion.Start.<get-Start>|<get-Start>(){}[0]
+
+        final fun endOf(com.ditchoom.buffer/ByteCount): com.ditchoom.file/FilePosition // com.ditchoom.file/FilePosition.Companion.endOf|endOf(com.ditchoom.buffer.ByteCount){}[0]
+        final fun ofOrNull(kotlin/Long): com.ditchoom.file/FilePosition? // com.ditchoom.file/FilePosition.Companion.ofOrNull|ofOrNull(kotlin.Long){}[0]
+    }
+}
+
+final value class com.ditchoom.file/ReadAt { // com.ditchoom.file/ReadAt|null[0]
+    final val count // com.ditchoom.file/ReadAt.count|{}count[0]
+        final fun <get-count>(): kotlin/Int // com.ditchoom.file/ReadAt.count.<get-count>|<get-count>(){}[0]
+    final val isEnd // com.ditchoom.file/ReadAt.isEnd|{}isEnd[0]
+        final fun <get-isEnd>(): kotlin/Boolean // com.ditchoom.file/ReadAt.isEnd.<get-isEnd>|<get-isEnd>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.file/ReadAt.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.file/ReadAt.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.file/ReadAt.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.file/ReadAt.Companion|null[0]
+        final val End // com.ditchoom.file/ReadAt.Companion.End|{}End[0]
+            final fun <get-End>(): com.ditchoom.file/ReadAt // com.ditchoom.file/ReadAt.Companion.End.<get-End>|<get-End>(){}[0]
+
+        final fun got(kotlin/Int): com.ditchoom.file/ReadAt // com.ditchoom.file/ReadAt.Companion.got|got(kotlin.Int){}[0]
+    }
+}
+
+final object com.ditchoom.file/FileLoss { // com.ditchoom.file/FileLoss|null[0]
+    final val ReadFailed // com.ditchoom.file/FileLoss.ReadFailed|{}ReadFailed[0]
+        final fun <get-ReadFailed>(): com.ditchoom.outcome/LossKind // com.ditchoom.file/FileLoss.ReadFailed.<get-ReadFailed>|<get-ReadFailed>(){}[0]
+    final val WriteFailed // com.ditchoom.file/FileLoss.WriteFailed|{}WriteFailed[0]
+        final fun <get-WriteFailed>(): com.ditchoom.outcome/LossKind // com.ditchoom.file/FileLoss.WriteFailed.<get-WriteFailed>|<get-WriteFailed>(){}[0]
+}
+
+final fun (com.ditchoom.file/AppendFile).com.ditchoom.file/appender(): com.ditchoom.file/FileWriter // com.ditchoom.file/appender|appender@com.ditchoom.file.AppendFile(){}[0]
+final fun (com.ditchoom.file/AppendFile).com.ditchoom.file/link(com.ditchoom.file/Durability = ..., kotlin/Boolean = ...): com.ditchoom.io/ByteLink // com.ditchoom.file/link|link@com.ditchoom.file.AppendFile(com.ditchoom.file.Durability;kotlin.Boolean){}[0]
+final fun (com.ditchoom.file/ReadFile).com.ditchoom.file/link(com.ditchoom.file/FilePosition = ..., com.ditchoom.buffer/ByteCount = ..., kotlin/Boolean = ...): com.ditchoom.io/ByteLink // com.ditchoom.file/link|link@com.ditchoom.file.ReadFile(com.ditchoom.file.FilePosition;com.ditchoom.buffer.ByteCount;kotlin.Boolean){}[0]
+final fun (com.ditchoom.file/ReadFile).com.ditchoom.file/reader(com.ditchoom.file/FilePosition = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.file/FileReader // com.ditchoom.file/reader|reader@com.ditchoom.file.ReadFile(com.ditchoom.file.FilePosition;com.ditchoom.buffer.ByteCount){}[0]
+final fun (com.ditchoom.file/WriteFile).com.ditchoom.file/link(com.ditchoom.file/FilePosition = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.file/FilePosition, com.ditchoom.file/Durability = ..., kotlin/Boolean = ...): com.ditchoom.io/ByteLink // com.ditchoom.file/link|link@com.ditchoom.file.WriteFile(com.ditchoom.file.FilePosition;com.ditchoom.buffer.ByteCount;com.ditchoom.file.FilePosition;com.ditchoom.file.Durability;kotlin.Boolean){}[0]
+final fun (com.ditchoom.file/WriteFile).com.ditchoom.file/writer(com.ditchoom.file/FilePosition = ...): com.ditchoom.file/FileWriter // com.ditchoom.file/writer|writer@com.ditchoom.file.WriteFile(com.ditchoom.file.FilePosition){}[0]
+final fun <#A: kotlin/Any?> (com.ditchoom.outcome/Outcome<com.ditchoom.outcome/Outcome<#A>>).com.ditchoom.file/flatten(): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.file/flatten|flatten@com.ditchoom.outcome.Outcome<com.ditchoom.outcome.Outcome<0:0>>(){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.file/ReadFile).com.ditchoom.file/read(com.ditchoom.file/FilePosition, com.ditchoom.buffer/ByteCount, kotlin/Function1<com.ditchoom.io/Lent, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.file/read|read@com.ditchoom.file.ReadFile(com.ditchoom.file.FilePosition;com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.io.Lent,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.file/FileSystem).com.ditchoom.file/append(com.ditchoom.file/FilePath, com.ditchoom.file/Create = ..., kotlin/Function1<com.ditchoom.file/AppendFile, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.file/append|append@com.ditchoom.file.FileSystem(com.ditchoom.file.FilePath;com.ditchoom.file.Create;kotlin.Function1<com.ditchoom.file.AppendFile,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.file/FileSystem).com.ditchoom.file/read(com.ditchoom.file/FilePath, kotlin/Function1<com.ditchoom.file/ReadFile, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.file/read|read@com.ditchoom.file.FileSystem(com.ditchoom.file.FilePath;kotlin.Function1<com.ditchoom.file.ReadFile,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.file/FileSystem).com.ditchoom.file/write(com.ditchoom.file/FilePath, com.ditchoom.file/Create = ..., kotlin/Function1<com.ditchoom.file/WriteFile, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.file/write|write@com.ditchoom.file.FileSystem(com.ditchoom.file.FilePath;com.ditchoom.file.Create;kotlin.Function1<com.ditchoom.file.WriteFile,0:0>){0§<kotlin.Any?>}[0]

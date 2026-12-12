@@ -15,12 +15,12 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.receive
 import com.ditchoom.io.receiveEach
 import com.ditchoom.io.send
+import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.testkit.bufferOrNull
-import com.ditchoom.testkit.isPeerFinished
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
