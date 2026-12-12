@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -296,7 +296,7 @@ class HandedWorkTakebackVirtualTests {
     }
 
     private fun oneByte(): PlatformBuffer =
-        BufferFactory.Default.allocate(1.bytes).apply {
+        BufferFactory.network().allocate(1.bytes).apply {
             writeByte(1)
             resetForRead()
         }
@@ -314,7 +314,7 @@ class HandedWorkTakebackVirtualTests {
             scope.launch {
                 repeat(count) {
                     stream.writeFully(
-                        BufferFactory.Default.allocate(1.bytes).apply {
+                        BufferFactory.network().allocate(1.bytes).apply {
                             writeByte(2)
                             resetForRead()
                         },

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.writeFully
@@ -305,7 +305,7 @@ class ClosePointVirtualTests {
     private class Writer(
         private val stream: QuicByteStream,
     ) {
-        private val chunk: PlatformBuffer = BufferFactory.Default.allocate(CHUNK.bytes)
+        private val chunk: PlatformBuffer = BufferFactory.network().allocate(CHUNK.bytes)
         var accepted = 0L
         var refusedAt = -1L
         var refusedAgainAt = -1L
@@ -362,7 +362,7 @@ class ClosePointVirtualTests {
     }
 
     private fun bytes(size: Int) =
-        BufferFactory.Default.allocate(size.bytes).apply {
+        BufferFactory.network().allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -293,7 +293,7 @@ class UniStreamVirtualTests {
     private fun payload(size: Int) = ByteArray(size) { it.toByte() }
 
     private fun bytes(size: Int) =
-        BufferFactory.Default.allocate(size.bytes).apply {
+        BufferFactory.network().allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -17,6 +17,7 @@ import com.ditchoom.quic.quiche.core.testing.ByteSink
 import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.quic.readEach
 import com.ditchoom.transport.ApplicationProtocol
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -96,7 +97,7 @@ class HostileLinkVirtualTests {
     @Test
     fun aNatRebindingTheClientMidFlowKeepsTheConnectionAndTheBytes() =
         VirtualPair.with(options, oneWay = 20.milliseconds) { pair ->
-            val server = pair.accept().public()
+            val server = acceptWhileTimeRuns(pair).public()
             val client = pair.client.connection.public()
             val handling = launch { server.handleStreams { incoming -> echo(incoming as QuicStream) } }
             try {
@@ -117,12 +118,22 @@ class HostileLinkVirtualTests {
             }
         }
 
+    /**
+     * The server's accepted connection, with the pair's virtual time running while it is awaited: on a lossy link the
+     * server may not have established when the client has, and its last flight is only retransmitted as time moves.
+     */
+    private suspend fun kotlinx.coroutines.CoroutineScope.acceptWhileTimeRuns(pair: VirtualPair): CoreConnection {
+        val accepted = async { pair.accept() }
+        pair.runUntil(within = 60.seconds) { accepted.isCompleted }
+        return accepted.await()
+    }
+
     /** Echoes [size] patterned bytes through a server that echoes, and returns what came back. */
     private suspend fun kotlinx.coroutines.CoroutineScope.echoThrough(
         pair: VirtualPair,
         size: Int = BULK,
     ): ByteArray {
-        val server = pair.accept().public()
+        val server = acceptWhileTimeRuns(pair).public()
         val client = pair.client.connection.public()
         val handling = launch { server.handleStreams { incoming -> echo(incoming as QuicStream) } }
         try {
@@ -134,7 +145,7 @@ class HostileLinkVirtualTests {
                 var at = 0
                 while (at < size) {
                     val piece = minOf(CHUNK, size - at)
-                    val buffer = BufferFactory.Default.allocate(piece.bytes)
+                    val buffer = BufferFactory.network().allocate(piece.bytes)
                     for (i in 0 until piece) buffer.writeByte(sent[at + i])
                     buffer.resetForRead()
                     assertIs<StreamWrite.Written>(stream.send.seam.write(buffer, if (at + piece == size) SendEnd.Finish else SendEnd.More))
@@ -157,14 +168,14 @@ class HostileLinkVirtualTests {
         val got = ByteSink()
         stream.receive.seam.readEach { chunk -> repeat(chunk.remaining()) { got.write(chunk.readByte().toInt()) } }
         val all = got.toByteArray()
-        val buffer = BufferFactory.Default.allocate(all.size.bytes)
+        val buffer = BufferFactory.network().allocate(all.size.bytes)
         for (b in all) buffer.writeByte(b)
         buffer.resetForRead()
         stream.send.seam.write(buffer, SendEnd.Finish)
     }
 
     private fun bytes(size: Int) =
-        BufferFactory.Default.allocate(size.bytes).apply {
+        BufferFactory.network().allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

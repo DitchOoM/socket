@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -238,7 +238,7 @@ class EarlyDataReplayVirtualTests {
     }
 
     private fun text(payload: String): ReadBuffer {
-        val out = BufferFactory.Default.allocate(payload.length.bytes)
+        val out = BufferFactory.network().allocate(payload.length.bytes)
         out.writeString(payload)
         out.resetForRead()
         return out

@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
@@ -87,7 +87,7 @@ class CloseEdgeVirtualTests {
                 refusal =
                     assertFailsWith<QuicCloseException> {
                         channel.send(
-                            BufferFactory.Default
+                            BufferFactory.network()
                                 .allocate(8.bytes)
                                 .apply { writeLong(1L) }
                                 .also { it.resetForRead() },

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.network
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -190,7 +190,7 @@ class AckHoldVirtualTests {
     private fun shown(sent: List<Sent>): String = sent.joinToString { "${it.at / 1_000_000} ms ${it.bytes.size} B" }
 
     private fun payload(size: Int): PlatformBuffer =
-        BufferFactory.Default.allocate(size.bytes).apply {
+        BufferFactory.network().allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }
