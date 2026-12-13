@@ -18,7 +18,10 @@ Everything host specific comes from the environment (nothing about the rig is co
   /work/kn/test.kexe           (:quic-quiche:linkDebugTestLinuxX64, optional)
 
   netem-bulk-grid.py run --out DIR [--rtt 20,100,300,600] [--loss 0,0.5,1,2] [--jitter-row] [--sizes 1k:2,10m:5]
-                         [--servers qgo,quiche] [--clients jvm,qgo,kn] [--rate 100mbit]
+                         [--servers qgo,quiche] [--clients jvm,qgo,kn] [--rate 100mbit] [--mtu 1400]
+A client may name the jar it runs, `jvmd@old`: /work/jar/old/quic-interop.jar (no qlog diag overlay), so two builds are
+interleaved rep by rep in one run. --mtu sets both containers' eth0 MTU (a datagram over it is refused by the sender's
+kernel, as DF makes it), to show path MTU discovery settling below the interface ceiling.
   netem-bulk-grid.py table DIR/results.jsonl
 Delay is split evenly over both directions (RTT = 2 x one-way); loss applies to each direction independently.
 """
@@ -86,7 +89,12 @@ def teardown():
     sh(["docker", "network", "rm", NET])
 
 
-def netem(rtt, jitter, loss, rate):
+def netem(rtt, jitter, loss, rate, mtu=0):
+    if mtu:
+        for c in (SRV, CLI):
+            out = dx(c, "ip", "link", "set", "dev", "eth0", "mtu", str(mtu), user="0")
+            if out.returncode != 0:
+                raise SystemExit(f"ip link mtu failed on {c}: {out.stderr}")
     one = rtt / 2
     bdp = 12.5e6 * (rtt / 1000.0) if rate else 0
     limit = max(1000, int(2 * bdp / 1400)) if rate else 100000
@@ -100,6 +108,7 @@ def netem(rtt, jitter, loss, rate):
 
 
 def client_cmd(client, server, size, rundir):
+    client, _, build = client.partition("@")
     url = f"https://{SRV}:{PORTS[server]}/f{size}"
     dl = f"/work/runs/{rundir}/dl"
     env = {"TESTCASE": "transfer", "DOWNLOADS": dl, "LOGS": f"/work/runs/{rundir}", "REQUESTS": url}
@@ -108,8 +117,8 @@ def client_cmd(client, server, size, rundir):
             env["INTEROP_FLOW"] = "default"  # library-default flow control, not the interop config's 64/16 MiB
         if client == "jvmm":
             env["INTEROP_UDP_PAYLOAD"] = os.environ.get("BD_UDP_PAYLOAD", "1452")  # advertise quic-go's max_udp_payload_size
-        cp = "/work/jar/quic-interop.jar"
-        if os.path.exists(f"{WORK}/jar/diag-image.jar"):
+        cp = f"/work/jar/{build}/quic-interop.jar" if build else "/work/jar/quic-interop.jar"
+        if not build and os.path.exists(f"{WORK}/jar/diag-image.jar"):
             cp = "/work/jar/diag-image.jar:" + cp
             env["QUIC_QLOG_DIR"] = f"/work/runs/{rundir}"
         env["ROLE"] = "client"
@@ -220,7 +229,7 @@ def cmd_run(a):
     try:
         with open(f"{a.out}/results.jsonl", "a") as out:
             for (rtt, jit, loss) in cells:
-                netem(rtt, jit, loss, a.rate)
+                netem(rtt, jit, loss, a.rate, a.mtu)
                 cell = f"rtt{rtt:g}_jit{jit:g}_loss{loss:g}"
                 reps = max(n for _, n in sizes)
                 for rep in range(reps):
@@ -278,6 +287,7 @@ def main():
     r.add_argument("--servers", default="qgo,quiche")
     r.add_argument("--clients", default="jvm,qgo")
     r.add_argument("--rate", default="100mbit", help="egress rate of the server side, '' for none")
+    r.add_argument("--mtu", type=int, default=0, help="eth0 MTU of both containers, 0 leaves the network's own")
     r.add_argument("--timeout", type=int, default=150)
     r.add_argument("--seed", type=int, default=1)
     t = sp.add_parser("table")
