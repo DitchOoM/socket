@@ -1476,5 +1476,35 @@ for dir in our-client our-server; do
   expect_rc "every checked-in $dir peer carries a keyupdate expectation" $? 0
 done
 
+# A cell run in shards (test-harness/quic-interop/shards.json): `merge` puts the shards' files together, and the judge
+# reads the merged cell as it reads the same cell run in one job.
+mkdir -p "$tmp/sh/a" "$tmp/sh/b" "$tmp/sh/whole"
+runner "$tmp/sh/a/our-client__peer.json" handshake:succeeded transfer:failed
+runner "$tmp/sh/b/our-client__peer.json" zerortt:failed retry:unsupported
+runner "$tmp/sh/whole/our-client__peer.json" handshake:succeeded transfer:failed zerortt:failed retry:unsupported
+runner "$tmp/sh/a/our-client__peer.retry" transfer:succeeded
+runner "$tmp/sh/whole/our-client__peer.retry" transfer:succeeded
+printf '{"direction":"our-client","peer":"peer","tests":{"transfer":{"connections":[]}}}' >"$tmp/sh/a/our-client__peer.evidence.json"
+printf '{"direction":"our-client","peer":"peer","tests":{"zerortt":{"connections":[]}}}' >"$tmp/sh/b/our-client__peer.evidence.json"
+echo "a" >"$tmp/sh/a/our-client__peer.runner.log"
+echo "b" >"$tmp/sh/b/our-client__peer.runner.log"
+runner "$tmp/sh/a/our-client-migrating__peer.json" transfer:succeeded
+echo "MIGRATION-SUMMARY attempted=6 succeeded=6 consecutive=6 firstUnmoved=none" >"$tmp/sh/a/our-client-migrating__peer.summary"
+cp "$tmp/sh/a/our-client-migrating__peer."* "$tmp/sh/whole/"
+runner "$tmp/sh/whole/our-server__gone.json" handshake:succeeded
+runner "$tmp/sh/b/our-server__gone.json" handshake:succeeded
+python3 "$script" merge "$tmp/sh/merged" "$tmp/sh/a" "$tmp/sh/b"
+expect_rc "merge succeeds" $? 0
+want="$(python3 "$script" judge "$tmp/exp.json" "$tmp/sh/whole")"
+got="$(python3 "$script" judge "$tmp/exp.json" "$tmp/sh/merged")"
+expect_rc "shards of a cell judge as the cell in one job (exit status)" $? 0
+[ "$want" = "$got" ] && pass=$((pass + 1)) || { fail=$((fail + 1)); printf 'FAIL merged shards judge differently\n--- one job\n%s\n--- merged\n%s\n' "$want" "$got"; }
+expect "the retry of one shard turns its failure into a pass on retry" "$got" "| passed on retry | our-client | peer | transfer | retried | pass |"
+expect "evidence of both shards is kept" "$(jq -c '.tests | keys' "$tmp/sh/merged/our-client__peer.evidence.json")" '["transfer","zerortt"]'
+expect "a log two shards wrote is kept for each" "$(ls "$tmp/sh/merged" | grep -c 'our-client__peer.shard-.*runner.log')" "2"
+printf '{"direction":"our-client","peer":"peer","tests":{"transfer":{}}}' >"$tmp/sh/b/our-client__peer.evidence.json"
+python3 "$script" merge "$tmp/sh/dup" "$tmp/sh/a" "$tmp/sh/b" 2>/dev/null
+expect_rc "a test that ran in two shards is an error" $? 1
+
 echo "quic-interop-gate: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

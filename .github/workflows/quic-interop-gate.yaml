@@ -10,6 +10,10 @@ name: QUIC interop gate
 # our-server-raised-streams (multiplexing against our server advertising 128 bidirectional streams instead of
 # 100, InteropStreamLimit.Raised).
 #
+# A cell (a direction and a peer) runs as one job per shard of its tests (test-harness/quic-interop/shards.json), so the
+# longest job is its heaviest tests (handshakeloss + handshakecorruption, rebind-port + rebind-addr) and not all of them
+# in a row; the gate job puts a cell's shards together (quic-interop-gate.py merge) before it judges.
+#
 # Every cell job also writes <direction>__<peer>.evidence.json (quic-interop-evidence.py: facts from our
 # endpoint's qlog and the runner's output), which the gate checks each known failure's signature against.
 # A test that failed twice carries the retry's own record under "retry", and the gate requires each failed
@@ -84,15 +88,25 @@ jobs:
       - id: cells
         env:
           ONLY: ${{ inputs.peers }}
+          TESTS: ${{ inputs.tests }}
         run: |
           set -euo pipefail
-          cells=$(jq -c --arg only "$ONLY" '[.peers | to_entries[]
-                           | select(.key as $k | $only == "" or ($only | split(",") | index([$k])) != null)
-                           | (if (.value | index("server")) then {peer: .key, direction: "our-client"} else empty end),
-                             (if (.value | index("client")) then {peer: .key, direction: "our-server"} else empty end)]' \
-                    test-harness/quic-interop/peers.json)
+          # One entry per direction, peer and shard (test-harness/quic-interop/shards.json). A run with its own test
+          # list is one shard, as it is never judged.
+          cells=$(jq -nc --arg only "$ONLY" --arg tests "$TESTS" \
+                    --slurpfile peers test-harness/quic-interop/peers.json --slurpfile shards test-harness/quic-interop/shards.json '
+              ($peers[0].tests | split(",")) as $all
+              | ($shards[0] | del(.comment)) as $named
+              | (if $tests != "" then [{shard: "all", tests: $tests, extras: false}]
+                 else ($named | to_entries | map({shard: .key, tests: (.value | map(select(. as $t | $all | index($t))) | join(",")), extras: false}))
+                      + [{shard: "rest", tests: ($all - ($named | [.[][]]) | join(",")), extras: true}] end) as $parts
+              | [$peers[0].peers | to_entries[]
+                 | select(.key as $k | $only == "" or ($only | split(",") | index([$k])) != null)
+                 | .key as $peer | .value as $roles
+                 | ((if ($roles | index("server")) then ["our-client"] else [] end) + (if ($roles | index("client")) then ["our-server"] else [] end))[] as $direction
+                 | $parts[] | select(.tests != "") | {peer: $peer, direction: $direction} + .]' )
           echo "cells=$cells" >> "$GITHUB_OUTPUT"
-          echo "$cells" | jq -r '.[] | "\(.direction) \(.peer)"'
+          echo "$cells" | jq -r '.[] | "\(.direction) \(.peer) \(.shard): \(.tests)"'
 
   image:
     name: "endpoint image"
@@ -152,7 +166,7 @@ jobs:
           retention-days: 3
 
   cell:
-    name: "${{ matrix.direction }} · ${{ matrix.peer }}"
+    name: "${{ matrix.direction }} · ${{ matrix.peer }} · ${{ matrix.shard }}"
     needs: [plan, image, tshark]
     runs-on: ubuntu-24.04
     timeout-minutes: 150
@@ -163,6 +177,10 @@ jobs:
     env:
       PEER: ${{ matrix.peer }}
       DIRECTION: ${{ matrix.direction }}
+      SHARD: ${{ matrix.shard }}
+      SHARD_TESTS: ${{ matrix.tests }}
+      # The cells that are not a test of the list (our-client-migrating, our-server-raised-streams) run in one shard.
+      EXTRAS: ${{ matrix.extras }}
       TESTS: ${{ inputs.tests }}
       REPEAT: ${{ inputs.repeat }}
     steps:
@@ -266,7 +284,7 @@ jobs:
           exp="$GITHUB_WORKSPACE/test-harness/quic-interop/expectations.json"
           [ -f "$exp" ] || echo '{}' > "$exp"
           gate="$GITHUB_WORKSPACE/.github/scripts/quic-interop-gate.py"
-          tests=${TESTS:-$(jq -r .tests "$GITHUB_WORKSPACE/test-harness/quic-interop/peers.json")}
+          tests=$SHARD_TESTS
           # The runner's whole output is kept beside its results. A run that wrote no results is the runner
           # failing, not a test: what it was doing and what the machine looked like are recorded for it.
           runner_crash() { # <logs> <json> <exit status> <runner log>
@@ -364,7 +382,7 @@ jobs:
           fi
           evidence="$GITHUB_WORKSPACE/.github/scripts/quic-interop-evidence.py"
           python3 -I "$evidence" /tmp/interop/logs "$DIRECTION" "$PEER" "$results/${DIRECTION}__${PEER}.evidence.json" /tmp/interop/logs-retry
-          if [ "$DIRECTION" = our-server ] && [ -z "$TESTS" ]; then
+          if [ "$DIRECTION" = our-server ] && [ -z "$TESTS" ] && [ "$EXTRAS" = true ]; then
             # The runner's compose file hands the server container SERVER_PARAMS from this environment.
             export SERVER_PARAMS=streams=raised
             raised="our-server-raised-streams"
@@ -378,7 +396,7 @@ jobs:
             unset SERVER_PARAMS
             python3 -I "$evidence" /tmp/interop/logs-raised-streams "$raised" "$PEER" "$results/${raised}__${PEER}.evidence.json" /tmp/interop/logs-raised-streams-retry
           fi
-          if [ "$DIRECTION" = our-client ] && [ -z "$TESTS" ]; then
+          if [ "$DIRECTION" = our-client ] && [ -z "$TESTS" ] && [ "$EXTRAS" = true ]; then
             # The runner's compose file hands the client container CLIENT_PARAMS from this environment.
             export CLIENT_PARAMS=migrate=active
             run_pair transfer /tmp/interop/logs-migrating "$results/our-client-migrating__${PEER}.json" "${roles[@]}"
@@ -419,14 +437,14 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: interop-results-${{ matrix.direction }}-${{ matrix.peer }}
+          name: interop-results-${{ matrix.direction }}-${{ matrix.peer }}-${{ matrix.shard }}
           path: interop-results
           retention-days: 14
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: interop-logs-${{ matrix.direction }}-${{ matrix.peer }}
+          name: interop-logs-${{ matrix.direction }}-${{ matrix.peer }}-${{ matrix.shard }}
           path: /tmp/interop
           # The Run step says when an empty tree is lost evidence and when it is a cell of unsupported tests.
           if-no-files-found: ignore
@@ -439,20 +457,21 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      # Two attempts, as for the image above.
+      # Two attempts, as for the image above. Each artifact keeps its own directory: a cell's shards write
+      # the same file names, which `merge` puts together.
       - id: results
         continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           pattern: interop-results-*
-          path: interop-results
-          merge-multiple: true
+          path: interop-shards
       - if: steps.results.outcome == 'failure'
         uses: actions/download-artifact@v8
         with:
           pattern: interop-results-*
-          path: interop-results
-          merge-multiple: true
+          path: interop-shards
+      - name: Put each cell's shards together
+        run: python3 .github/scripts/quic-interop-gate.py merge interop-results interop-shards/*/
       - name: Judge every cell against the expectations
         if: ${{ inputs.peers == '' && inputs.tests == '' }}
         run: |
