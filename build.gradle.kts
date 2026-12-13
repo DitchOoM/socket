@@ -2166,7 +2166,7 @@ val checkSimNeverPublished =
         group = "verification"
         description =
             "Fails if anything published can reach :quic-quiche-sim, :quic-quiche-diag or :quic-quiche-testfixture " +
-                "outside a test configuration"
+            "outside a test configuration"
         val problems = simPublicationProblems
         doLast {
             if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n", "checkSimNeverPublished:\n"))
