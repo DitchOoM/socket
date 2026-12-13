@@ -57,8 +57,6 @@ internal class Counted(
     override fun freeNativeMemory() {
         frees.incrementAndGet()
     }
-
-    override fun unwrap(): PlatformBuffer = inner
 }
 
 /** Counts the seat's asks for read interest. */

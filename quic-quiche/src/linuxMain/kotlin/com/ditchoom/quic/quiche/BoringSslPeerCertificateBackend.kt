@@ -7,7 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.crypto.secure
+import com.ditchoom.buffer.secure
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.quic.P256KeyPair
 import com.ditchoom.quic.P256_MAX_SIGNATURE_BYTES

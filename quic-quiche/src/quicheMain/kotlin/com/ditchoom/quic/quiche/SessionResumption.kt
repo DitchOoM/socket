@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.crypto.secure
+import com.ditchoom.buffer.secure
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
