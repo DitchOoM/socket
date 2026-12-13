@@ -88,21 +88,22 @@ internal sealed interface Tamper {
 /**
  * One of the 14 h3spec cases that probe QUIC transport behaviour (RFC 9000), which no HTTP/3 code of ours answers: [id]
  * is h3spec's own text, verbatim (the leaf under its "QUIC servers" group, as `cases.txt` lists it). [required] is what
- * [rfc] makes of the case; [pinned] is what quiche 0.30 does, and the row holds the stack to it. A [pinned] that starts
- * to equal [required] fails the row as stale: the case now passes externally and leaves expected-failures.txt.
+ * [rfc] makes of the case. The row holds the stack to [pinned], which is [required] where the stack conforms (quiche as
+ * patched in `quic-quiche/build.gradle.kts`) and what quiche does otherwise: that is a deviation, and the ledger says why the
+ * stack keeps it. A deviating row whose behaviour starts to equal [required] fails as stale: the case now passes externally
+ * and leaves expected-failures.txt.
  */
 internal class H3SpecTransportRow(
     description: String,
     val rfc: String,
     val tamper: Tamper,
     val required: Observed,
-    val pinned: Observed,
+    val pinned: Observed = required,
 ) {
     val id = CaseId.H3Spec(description)
 
-    init {
-        require(required != pinned) { "${id.source}: a row that pins what the RFC requires is not a deviation" }
-    }
+    /** True when the stack does what [rfc] requires; false when [pinned] is a deviation. */
+    val conforms: Boolean get() = pinned == required
 }
 
 private fun transportParameterRow(
@@ -114,7 +115,6 @@ private fun transportParameterRow(
     rfc,
     Tamper.Parameters(edit),
     required = Observed.WireClose(TransportCode.TRANSPORT_PARAMETER_ERROR),
-    pinned = Observed.SilentClose(TransportCode.TRANSPORT_PARAMETER_ERROR),
 )
 
 /** One more stream than RFC 9000 §18.2 allows a peer to open: 2^60 + 1. */
@@ -162,8 +162,6 @@ internal val H3SPEC_TRANSPORT_ROWS: List<H3SpecTransportRow> =
                 it.with(ParameterId.MAX_IDLE_TIMEOUT, byteArrayOf(0x80.toByte(), 0x00))
             },
             required = Observed.WireClose(TransportCode.TRANSPORT_PARAMETER_ERROR),
-            // quiche reads the cut integer as a failed first packet (PROTOCOL_VIOLATION) and answers nothing.
-            pinned = Observed.SilentClose(TransportCode.PROTOCOL_VIOLATION),
         ),
         transportParameterRow(
             "MUST send TRANSPORT_PARAMETER_ERROR if max_udp_payload_size < 1200 [Transport 7.4 and 18.2]",
@@ -204,21 +202,18 @@ internal val H3SPEC_TRANSPORT_ROWS: List<H3SpecTransportRow> =
                 PacketInjector.Edit(payload = { QuicWire.padding(32) + QuicWire.streamCutShort(0, promised = 100, carried = 3) }),
             ),
             required = Observed.WireClose(TransportCode.FRAME_ENCODING_ERROR),
-            pinned = Observed.WireClose(TransportCode.PROTOCOL_VIOLATION),
         ),
         H3SpecTransportRow(
             "MUST send PROTOCOL_VIOLATION if reserved bits in Handshake are non-zero [Transport 17.2]",
             "RFC 9000 §17.2",
             Tamper.Packet(PacketInjector.Level.Handshake, PacketInjector.Edit(reservedBits = 3)),
             required = Observed.WireClose(TransportCode.PROTOCOL_VIOLATION),
-            pinned = Observed.Answered,
         ),
         H3SpecTransportRow(
             "MUST send PROTOCOL_VIOLATION if reserved bits in Short are non-zero [Transport 17.3.1]",
             "RFC 9000 §17.3.1",
             Tamper.Packet(PacketInjector.Level.OneRtt, PacketInjector.Edit(reservedBits = 3)),
             required = Observed.WireClose(TransportCode.PROTOCOL_VIOLATION),
-            pinned = Observed.Answered,
         ),
     )
 

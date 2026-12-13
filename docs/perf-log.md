@@ -37,6 +37,18 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-13: quiche checks a packet's reserved bits after the AEAD, and answers transport errors it used to swallow (a6/quiche-h3spec-deviations; base `f023b3356`)
+
+The one per-packet change is `patchQuicheReservedBitsMustBeZero`: `recv_single` keeps the first byte `decrypt_hdr` wrote back and, after `decrypt_pkt`
+has authenticated the packet, tests it against the reserved-bit mask (one byte load, an AND, a branch never taken). The other four patches run on
+an error path (a transport parameter that fails to parse, a frame that runs past its packet, a first Initial that is refused) or once a handshake.
+
+    Perf: QuicLongLivedStreamRoundTrip 64 B p50 48.8 -> 47.1 us, 1 KiB p50 49.9 -> 48.7 us, QuicStreamPerRequest p50 130.9 -> 120.4 us, QuicBulkThroughput 1057 -> 1025 MiB/s, B/op 817 -> 817, 825 -> 827, 6306 -> 6317, 11779 -> 11803; within noise
+    Rig: JMH, Apple silicon desktop Mac, JDK 25, loopback, 6 interleaved rounds, -prof gc, 1 fork, 3 x 1 s warm-up and 5 x 1 s iterations (load 1 min 5.8 to 9.5); base f023b3356, new this commit
+
+Every range overlaps (p50 64 B old 44.8-64.3, new 45.0-64.4; per request old 106.0-197.9, new 110.0-153.1; bulk old 798-1130, new 841-1156), and allocation is within 0.3%.
+Not measured: Kotlin/Native, Linux, Android (the check is the same Rust line on every target).
+
 ## 2026-12-13: a QUIC client given an IP address sends no SNI and verifies against IP SANs (a6/quic-sni; base `3866e736c`)
 
 Not an I/O-path change, so no A/B was run: the patch is in quiche's `set_host_name`, which runs once per connection while the client's

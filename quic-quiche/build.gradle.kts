@@ -673,6 +673,16 @@ fun downloadQuicheSource(
     // after patchQuichePtoProbes. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheClientHandshakeProbes(sourceDir)
 
+    // RFC 9000 conformance the h3spec rows pin (§7.4 malformed or invalid transport parameters closed with
+    // TRANSPORT_PARAMETER_ERROR and told to the peer, §12.4 a cut-short frame is FRAME_ENCODING_ERROR, §17.2/§17.3.1
+    // reserved bits). Applied last: they edit lib.rs and transport_params.rs text the patches above leave alone. Each is
+    // idempotent and fails loudly on drift. See the KDocs.
+    patchQuicheMalformedTransportParamIsInvalid(sourceDir)
+    patchQuicheTransportParamErrorIsClosed(sourceDir)
+    patchQuicheFirstCloseIsInitial(sourceDir)
+    patchQuicheTruncatedFrameIsFrameEncodingError(sourceDir)
+    patchQuicheReservedBitsMustBeZero(sourceDir)
+
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
     // than trusting whatever a restore left behind.
@@ -5280,6 +5290,282 @@ fun patchQuicheRepeatedRetirementIsIgnored(sourceDir: File) {
         """.trimMargin()
     cidRs.writeText(text.replaceFirst(anchor, replacement))
     logger.lifecycle("Patched quiche source: a repeated retirement of an id already retired is ignored")
+}
+
+/**
+ * Patch quiche so a transport parameter whose value cannot be read is a TRANSPORT_PARAMETER_ERROR (RFC 9000 §7.4, §18).
+ *
+ * **The defect.** `TransportParams::decode` reads each value with `?` on `octets`, so a value cut short (a
+ * `max_idle_timeout` that is the first two bytes of a four-byte integer, a 15-byte `stateless_reset_token`) surfaces as
+ * `BufferTooShort`, which `Error::to_wire` maps to PROTOCOL_VIOLATION (0xa). The peer is told the wrong error.
+ *
+ * **The fix.** `decode` becomes a wrapper over the original body (renamed `decode_params`) that reports every failure of
+ * it as `InvalidTransportParam`. Every failure of the body is a malformed or forbidden parameter, so none is hidden. Runs
+ * once a handshake, not a packet.
+ *
+ * Regression guard, outliving this patch: the h3spec transport row "a parameter value is malformed" in
+ * `H3SpecTransportRows` (`:quic-quiche` coreTest). Idempotent and loud in both directions.
+ */
+fun patchQuicheMalformedTransportParamIsInvalid(sourceDir: File) {
+    val marker = "socket-malformed-transport-param-is-invalid"
+    val tpRs = sourceDir.resolve("quiche/src/transport_params.rs")
+    if (!tpRs.exists()) return
+    val text = tpRs.readText()
+    if (text.contains(marker)) return
+    val anchor =
+        """
+        |    pub(crate) fn decode(
+        |        buf: &[u8], is_server: bool, unknown_size: Option<usize>,
+        |    ) -> Result<TransportParams> {
+        |        let mut params = octets::Octets::with_slice(buf);
+        """.trimMargin()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: TransportParams::decode in quiche/src/transport_params.rs was not found exactly once. A quiche bump " +
+                "moved or reshaped it, possibly fixing this upstream (a cut-short parameter value closing with " +
+                "PROTOCOL_VIOLATION). If upstream fixed it: DELETE this patch and its call site, and KEEP the h3spec " +
+                "transport row. Otherwise re-fit the anchor.",
+        )
+    }
+    val replacement =
+        """
+        |    pub(crate) fn decode(
+        |        buf: &[u8], is_server: bool, unknown_size: Option<usize>,
+        |    ) -> Result<TransportParams> {
+        |        // $marker: a value that cannot be read is a malformed parameter (RFC 9000 section 7.4),
+        |        // not the BufferTooShort the reader raises, which closes with PROTOCOL_VIOLATION.
+        |        TransportParams::decode_params(buf, is_server, unknown_size)
+        |            .map_err(|_| Error::InvalidTransportParam)
+        |    }
+        |
+        |    fn decode_params(
+        |        buf: &[u8], is_server: bool, unknown_size: Option<usize>,
+        |    ) -> Result<TransportParams> {
+        |        let mut params = octets::Octets::with_slice(buf);
+        """.trimMargin()
+    tpRs.writeText(text.replaceFirst(anchor, replacement))
+    logger.lifecycle("Patched quiche source: a transport parameter value that cannot be read is TRANSPORT_PARAMETER_ERROR")
+}
+
+/**
+ * Patch quiche so a server that rejects the transport parameters in a client's first Initial says so (RFC 9000 §7.4, §10.2).
+ *
+ * **The defect.** `recv` closes the connection on a packet-processing error with `close(false, e.to_wire(), b"")`, and
+ * `close` ends the connection at once, writing nothing, when `recv_count == 0` (no packet processed yet; the rule keeps a
+ * server from answering junk). The transport parameters ride in the ClientHello, in the first Initial: the packet is
+ * decrypted and its CRYPTO frame read when the parameters are found invalid, but `recv_count` is only raised after the
+ * frames are processed, so a client that sent a forbidden or out-of-range parameter is never told why. 11 h3spec cases.
+ *
+ * **The fix.** When `recv` is about to close on `InvalidTransportParam`, the packet that carried the parameters has
+ * decrypted, so it is counted first and the close is written like any other. Only that error is affected: junk that does
+ * not decrypt never reaches it, and every other first-packet failure keeps its silence. An error path, never a per-packet cost.
+ *
+ * Regression guard, outliving this patch: the transport-parameter rows of `H3SpecTransportRows` (`:quic-quiche` coreTest).
+ * Idempotent and loud in both directions.
+ */
+fun patchQuicheTransportParamErrorIsClosed(sourceDir: File) {
+    val marker = "socket-transport-param-error-is-closed"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+    val text = libRs.readText()
+    if (text.contains(marker)) return
+    val anchor =
+        """
+        |                Err(e) => {
+        |                    // In case of error processing the incoming packet, close
+        |                    // the connection.
+        |                    self.close(false, e.to_wire(), b"").ok();
+        """.trimMargin()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: the error arm of Connection::recv in quiche/src/lib.rs was not found exactly once. A quiche bump moved " +
+                "or reshaped it, possibly fixing this upstream (a server telling a client its transport parameters are " +
+                "invalid). If upstream fixed it: DELETE this patch and its call site, and KEEP the h3spec transport rows. " +
+                "Otherwise re-fit the anchor.",
+        )
+    }
+    val replacement =
+        """
+        |                Err(e) => {
+        |                    // $marker: the packet that carried the invalid parameters decrypted, so it
+        |                    // counts, and the close is written (RFC 9000 section 7.4) instead of dropped with no packet.
+        |                    if matches!(e, Error::InvalidTransportParam) {
+        |                        self.recv_count += 1;
+        |                    }
+        |
+        |                    // In case of error processing the incoming packet, close
+        |                    // the connection.
+        |                    self.close(false, e.to_wire(), b"").ok();
+        """.trimMargin()
+    libRs.writeText(text.replaceFirst(anchor, replacement))
+    logger.lifecycle("Patched quiche source: a first Initial with invalid transport parameters is answered with a close")
+}
+
+/**
+ * Patch quiche so a frame cut short is a FRAME_ENCODING_ERROR (RFC 9000 §12.4, §19, §20.1).
+ *
+ * **The defect.** `Frame::from_bytes` reads each field with `?`, so a STREAM frame promising more data than the packet
+ * holds, a cut varint or a short ACK range surfaces as `BufferTooShort`, which `Error::to_wire` maps to
+ * PROTOCOL_VIOLATION (0xa). RFC 9000 §12.4 requires FRAME_ENCODING_ERROR (0x7) for a frame that is malformed.
+ *
+ * **The fix.** `recv_single` reports a failure of `Frame::from_bytes` that is `BufferTooShort` as `InvalidFrame`; every other
+ * error passes. The mapping runs only when a frame fails to parse, never on a parsed one.
+ *
+ * Regression guard, outliving this patch: the h3spec transport row "a frame is cut short". Idempotent and loud in both
+ * directions.
+ */
+fun patchQuicheTruncatedFrameIsFrameEncodingError(sourceDir: File) {
+    val marker = "socket-truncated-frame-is-frame-encoding-error"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+    val text = libRs.readText()
+    if (text.contains(marker)) return
+    val anchor = "            let frame = frame::Frame::from_bytes(&mut payload, hdr.ty)?;\n"
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: the `Frame::from_bytes` call in recv_single in quiche/src/lib.rs was not found exactly once. A quiche bump " +
+                "moved or reshaped it, possibly fixing this upstream (a truncated frame closing with FRAME_ENCODING_ERROR). " +
+                "If upstream fixed it: DELETE this patch and its call site, and KEEP the h3spec transport row. Otherwise re-fit the anchor.",
+        )
+    }
+    val replacement =
+        """
+        |            // $marker: a frame that runs past the packet is malformed (RFC 9000 section 12.4).
+        |            let frame = frame::Frame::from_bytes(&mut payload, hdr.ty)
+        |                .map_err(|e| match e {
+        |                    Error::BufferTooShort => Error::InvalidFrame,
+        |                    e => e,
+        |                })?;
+        |
+        """.trimMargin()
+    libRs.writeText(text.replaceFirst(anchor, replacement))
+    logger.lifecycle("Patched quiche source: a truncated frame closes with FRAME_ENCODING_ERROR")
+}
+
+/**
+ * Patch quiche so a packet whose reserved bits are not zero closes the connection with PROTOCOL_VIOLATION (RFC 9000 §17.2,
+ * §17.3.1: "after removing both packet and header protection").
+ *
+ * **The defect.** quiche never looks at the reserved bits (0x0c in a long header, 0x18 in a short one) of a packet it has
+ * unprotected, so a peer that sets them is answered as if it had not.
+ *
+ * **The fix.** `recv_single` keeps the first byte `decrypt_hdr` has written back (header protection removed) and, once
+ * `decrypt_pkt` has authenticated the packet, closes with `InvalidPacket` (PROTOCOL_VIOLATION on the wire) if a reserved bit
+ * is set. The check follows the AEAD, so a forged or corrupted packet is still dropped silently as before, never a way to
+ * close a connection. Cost: one byte load, one mask and a never-taken branch a packet (see docs/perf-log.md for the A/B).
+ *
+ * Regression guard, outliving this patch: the two reserved-bits h3spec transport rows. Idempotent and loud in both directions.
+ */
+fun patchQuicheReservedBitsMustBeZero(sourceDir: File) {
+    val marker = "socket-reserved-bits-must-be-zero"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+    val text = libRs.readText()
+    if (text.contains(marker)) return
+    val hdrAnchor =
+        """
+        |        packet::decrypt_hdr(&mut b, &mut hdr, aead).map_err(|e| {
+        |            drop_pkt_on_err(e, self.recv_count, self.is_server, &self.trace_id)
+        |        })?;
+        |
+        """.trimMargin()
+    val pktAnchor =
+        """
+        |        let mut payload = packet::decrypt_pkt(
+        |            &mut b,
+        |            pn,
+        |            pn_len,
+        |            payload_len,
+        |            aead,
+        |        )
+        |        .map_err(|e| {
+        |            drop_pkt_on_err(e, self.recv_count, self.is_server, &self.trace_id)
+        |        })?;
+        |
+        """.trimMargin()
+    if (text.split(hdrAnchor).size != 2 || text.split(pktAnchor).size != 2) {
+        throw GradleException(
+            "$marker: the `decrypt_hdr` and `decrypt_pkt` calls in recv_single in quiche/src/lib.rs were not each found " +
+                "exactly once. A quiche bump moved or reshaped them, possibly checking reserved bits upstream. If upstream " +
+                "fixed it: DELETE this patch and its call site, and KEEP the h3spec transport rows. Otherwise re-fit the anchors.",
+        )
+    }
+    val hdrReplacement =
+        hdrAnchor +
+            """
+            |        // $marker: the first byte with header protection removed.
+            |        let first_byte = b.buf()[0];
+            |
+            """.trimMargin()
+    val pktReplacement =
+        pktAnchor +
+            """
+            |        // $marker: reserved bits are zero in an authenticated packet (RFC 9000 sections 17.2, 17.3.1).
+            |        let reserved_bits = if hdr.ty == Type::Short { 0x18 } else { 0x0c };
+            |
+            |        if first_byte & reserved_bits != 0 {
+            |            return Err(Error::InvalidPacket);
+            |        }
+            |
+            """.trimMargin()
+    libRs.writeText(text.replaceFirst(hdrAnchor, hdrReplacement).replaceFirst(pktAnchor, pktReplacement))
+    logger.lifecycle("Patched quiche source: a packet with a reserved bit set closes with PROTOCOL_VIOLATION")
+}
+
+/**
+ * Patch quiche so a close sent before anything else has been sent goes out in an Initial packet.
+ *
+ * **The defect.** `write_pkt_type` writes a transport CONNECTION_CLOSE in the highest epoch the TLS state has keys for (a
+ * Handshake packet, then a 1-RTT copy, while unconfirmed). A server that refuses a ClientHello (invalid transport
+ * parameters, RFC 9000 §7.4) has derived those keys but sent nothing: the client holds the Initial keys only, so it cannot
+ * read the close (RFC 9000 §10.2.3 asks for the highest level the peer is known to hold). And the seal cannot be made at
+ * all: quiche numbers packets across every space, BoringCrypto's `seal` is primed with counter 0 and refuses a repeat, so
+ * the first packet a connection sends can only be sealed in the Initial space, whose key is primed the same way but whose
+ * packet is pn 0 by construction. A Handshake or 1-RTT first packet fails with `CryptoFail`, never leaving.
+ *
+ * **The fix.** While no packet has been sent (`next_pkt_num == 0`) and the Initial keys exist, the close is an Initial packet.
+ *
+ * Regression guard, outliving this patch: `QuicheFirstPacketRefusedTests` and the transport-parameter rows of
+ * `H3SpecTransportRows`. Applied after [patchQuicheCloseBeforeConfirmationAlsoInOneRtt], whose edits to `write_pkt_type` it
+ * sits above. Idempotent and loud in both directions.
+ */
+fun patchQuicheFirstCloseIsInitial(sourceDir: File) {
+    val marker = "socket-first-close-is-initial"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+    val text = libRs.readText()
+    if (text.contains(marker)) return
+    val anchor =
+        """
+        |        // On error send packet in the latest epoch available, but only send
+        |        // 1-RTT ones when the handshake is completed.
+        |        if self
+        |            .local_error
+        |            .as_ref()
+        |            .is_some_and(|conn_err| !conn_err.is_app)
+        |        {
+        """.trimMargin()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: the error branch of Connection::write_pkt_type in quiche/src/lib.rs was not found exactly once. A quiche " +
+                "bump moved or reshaped it, possibly fixing this upstream (a close before the first packet). If upstream fixed " +
+                "it: DELETE this patch and its call site, and KEEP the h3spec transport rows. Otherwise re-fit the anchor.",
+        )
+    }
+    val replacement =
+        anchor +
+            """
+            |            // $marker: nothing has been sent, so the peer holds Initial keys only, and a
+            |            // first packet in another space cannot be sealed (pn 0 repeats the key's priming counter).
+            |            if self.next_pkt_num == 0 &&
+            |                self.crypto_ctx[packet::Epoch::Initial].has_keys()
+            |            {
+            |                return Ok(Type::Initial);
+            |            }
+            |
+            """.trimMargin()
+    libRs.writeText(text.replaceFirst(anchor, replacement))
+    logger.lifecycle("Patched quiche source: a close before any packet was sent goes out in an Initial packet")
 }
 
 /**

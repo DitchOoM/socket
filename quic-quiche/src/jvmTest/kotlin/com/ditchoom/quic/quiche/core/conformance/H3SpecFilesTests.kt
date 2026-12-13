@@ -26,11 +26,12 @@ class H3SpecFilesTests {
         assertEquals(86, H3SPEC_CASES.size)
     }
 
-    /** The rows are the cases `expected-failures.txt` lists, no more and no fewer: the external lane's 14. */
+    /** The deviating rows are the cases `expected-failures.txt` lists, no more and no fewer: what the external lane knows it fails. */
     @Test
-    fun theRowsAreExactlyTheCasesTheExternalLaneKnowsItFails() {
+    fun theDeviatingRowsAreExactlyTheCasesTheExternalLaneKnowsItFails() {
         val listed = lines("h3spec.expectedFailures").map { it.substringBefore('\t').removePrefix("QUIC servers ") }
-        assertEquals(listed.sorted(), H3SPEC_TRANSPORT_ROWS.map { it.id.description }.sorted(), "one row for each case h3spec fails")
+        val deviating = H3SPEC_TRANSPORT_ROWS.filterNot { it.conforms }.map { it.id.description }
+        assertEquals(listed.sorted(), deviating.sorted(), "one deviating row for each case h3spec fails")
     }
 
     /** Every test the ledger names (`Class#method`) is a function of that class in the `:http3` sources: a renamed test breaks the ledger. */

@@ -115,14 +115,19 @@ internal val H3SPEC_CASES: List<CaseId.H3Spec> =
 private fun h3(description: String) = CaseId.H3Spec(description)
 
 /**
- * Where each of h3spec's 86 cases is accounted for: 14 transport rows that pin quiche's deviations, the cases an
+ * Where each of h3spec's 86 cases is accounted for: 14 transport rows (in process where the stack conforms to RFC 9000, a
+ * pinned deviation where it does not), the cases an
  * existing test of ours stands for (HTTP/3 and QPACK, all common code in `:http3`), and the cases that stay with the
  * external run for a typed reason.
  */
 internal val H3SPEC_LEDGER: Ledger =
     ledger("h3spec", H3SPEC_CASES) {
         for (row in H3SPEC_TRANSPORT_ROWS) {
-            deviates("h3spec-transport", row.id, Deviation(row.rfc, row.required.toString(), row.pinned.toString()))
+            if (row.conforms) {
+                inProcess("h3spec-transport", row.id)
+            } else {
+                deviates("h3spec-transport", row.id, Deviation(row.rfc, row.required.toString(), row.pinned.toString()))
+            }
         }
         externalOnly(
             h3("MUST send FLOW_CONTROL_ERROR if a STREAM frame with a large offset is received [Transport 4.1]"),
