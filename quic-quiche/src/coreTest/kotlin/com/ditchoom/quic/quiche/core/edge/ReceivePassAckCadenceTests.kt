@@ -38,15 +38,36 @@ class ReceivePassAckCadenceTests {
     ) : DatagramBatchIo by real {
         private val since = AtomicInt(0)
         val longest = AtomicInt(0)
+        val log = LongArray(4096)
+        val at = AtomicInt(0)
+        private val t0 = kotlin.time.TimeSource.Monotonic.markNow()
+
+        fun note(kind: Long, n: Int) {
+            val i = at.fetchAndAdd(1)
+            log[(i and 2047) * 2] = t0.elapsedNow().inWholeNanoseconds
+            log[(i and 2047) * 2 + 1] = kind * 100000 + n
+        }
+
+        fun dump(): String =
+            buildString {
+                val end = at.load()
+                for (i in maxOf(0, end - 200) until end) {
+                    val v = log[(i and 2047) * 2 + 1]
+                    append(log[(i and 2047) * 2] / 1000).append(if (v / 100000 == 1L) " R " else " S ").append(v % 100000).append(" ")
+                    append("\n")
+                }
+            }
 
         override fun receive(into: ReceiveBatch): ReceiveBatchResult {
             val got = real.receive(into)
+            note(1, into.count)
             val total = since.fetchAndAdd(into.count) + into.count
             if (total > longest.load()) longest.store(total)
             return got
         }
 
         override fun send(batch: SendBatch): SendBatchResult {
+            note(2, batch.pending)
             since.store(0)
             return real.send(batch)
         }
@@ -71,7 +92,7 @@ class ReceivePassAckCadenceTests {
                     assertTrue(longest > 0, "the server received nothing")
                     assertTrue(
                         longest <= MAX_PER_PASS,
-                        "the server took $longest datagrams between two of its sends; a pass is bounded at $MAX_PER_PASS",
+                        "the server took $longest datagrams between two of its sends; a pass is bounded at $MAX_PER_PASS\n" + servers.joinToString("\n--\n") { it.dump() },
                     )
                 } finally {
                     client.connection.close(QuicError.NoError)
