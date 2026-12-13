@@ -4,6 +4,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.quic.QuicStreamId
 import kotlinx.coroutines.CompletableDeferred
@@ -76,6 +77,22 @@ internal class WebTransportSessions(
     private val slots = AtomicReference<Map<Long, Slot>>(emptyMap())
     private val changed = AtomicReference(CompletableDeferred<Unit>())
     private val finishing = AtomicInt(0)
+
+    /**
+     * The first violation a session's peer committed that is the whole connection's error, not the session's
+     * (RFC 9114 §7.2: a frame that has no place on a stream). The connection is told ([WebTransportEndpoint.routeEscalations])
+     * and closes with its code, which ends every session on it.
+     */
+    internal val escalated = CompletableDeferred<Http3Violation>()
+    private val connectionError = AtomicReference<(suspend (Http3Violation) -> Unit)?>(null)
+
+    /** The connection takes [handler] as what closes it when a session escalates; set once, as the connection starts. */
+    internal fun onConnectionError(handler: suspend (Http3Violation) -> Unit) = connectionError.store(handler)
+
+    /** A session's peer committed [violation], the connection's error: recorded, and the connection told. */
+    internal suspend fun escalate(violation: Http3Violation) {
+        if (escalated.complete(violation)) connectionError.load()?.invoke(violation)
+    }
 
     private sealed interface Slot {
         class Live(

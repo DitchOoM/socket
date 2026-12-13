@@ -4,8 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.webtransport.RawStream
 import com.ditchoom.http.h3.webtransport.SessionAdmit
 import com.ditchoom.http.h3.webtransport.WebTransportSessionControl
@@ -195,7 +193,8 @@ internal class RunningSession(
     val stream: FakeStream,
     val table: WebTransportSessions,
     val session: WebTransportSessionCore,
-    val pool: BufferPool,
+    /** The session's buffer pool and its exact count of buffers out. */
+    val counted: CountedPool,
     /** The control the session's block was given. */
     val control: CompletableDeferred<WebTransportSessionControl>,
     /** What [WebTransportSessionCore.run] returned. */
@@ -205,8 +204,8 @@ internal class RunningSession(
 /** Admits a session on CONNECT stream 0 and runs it, its block [block] (by default, waiting for the end). */
 internal fun TestScope.runSession(
     peer: ConnectStreamPeer = ConnectStreamPeer(),
-    /** The session's buffer pool: a row that counts [outstanding] buffers needs one that never drops a returned buffer. */
-    pool: BufferPool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default),
+    /** The session's buffer pool, the library's default sizing, over a factory that counts what is out. */
+    counted: CountedPool = CountedPool(),
     block: suspend (WebTransportSessionControl) -> Unit = { it.awaitEnd() },
 ): RunningSession {
     val table = testSessions()
@@ -215,10 +214,10 @@ internal fun TestScope.runSession(
     val control = CompletableDeferred<WebTransportSessionControl>()
     val end =
         async {
-            session.run(RawStream.Both(stream.send, stream.receive), pool, TransportConfig.Default) {
+            session.run(RawStream.Both(stream.send, stream.receive), counted.pool, TransportConfig.Default) {
                 control.complete(it)
                 block(it)
             }
         }
-    return RunningSession(peer, stream, table, session, pool, control, end)
+    return RunningSession(peer, stream, table, session, counted, control, end)
 }

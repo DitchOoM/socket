@@ -109,7 +109,12 @@ private suspend fun WebTransportSessionCore.readCapsules(reader: ConnectStreamRe
             when (val read = reader.next()) {
                 ConnectRead.Drain -> drained(DrainBy.PeerSession)
                 is ConnectRead.Over -> {
-                    settle(read.end)
+                    val settled = settle(read.end)
+                    // The first end wins; a violation that did end the session and is the connection's error closes the connection.
+                    val end = read.end
+                    if (settled == Settled.Won && end is WebTransportSessionEnd.PeerViolated) {
+                        end.violation.connectionError()?.let { table.escalate(it) }
+                    }
                     return
                 }
             }

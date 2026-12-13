@@ -692,7 +692,10 @@ class Http3Connection private constructor(
         startEncoderSetup()
         when (val wt = webTransport) {
             WebTransportRouting.Off -> Unit
-            is WebTransportRouting.On -> scope.launch { wt.endpoint.routeDatagrams { abortConnection(Http3StreamException(it)) } }
+            is WebTransportRouting.On -> {
+                scope.launch { wt.endpoint.routeDatagrams { abortConnection(Http3StreamException(it)) } }
+                wt.endpoint.routeEscalations { abortConnection(Http3StreamException(it)) }
+            }
         }
     }
 

@@ -6,7 +6,6 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.closeCapsule
 import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.drainCapsule
-import com.ditchoom.http.h3.outstanding
 import com.ditchoom.http.h3.runSession
 import com.ditchoom.http.h3.utf8
 import com.ditchoom.quic.Gone
@@ -45,7 +44,7 @@ class WebTransportSessionLocalEndTests {
                 running.peer.did,
             )
             assertEquals(0, running.table.size)
-            assertEquals(0, running.pool.outstanding())
+            assertEquals(0, running.counted.outstanding())
         }
 
     @Test

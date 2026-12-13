@@ -115,11 +115,6 @@ internal val webTransportGaps: List<Gap> =
             "the draft-version negotiation across several SETTINGS_WT_ENABLED codepoints",
             GapReason.HeldBy(listOf("WebTransportPeerSupportTests")),
         ),
-        Gap(
-            "RFC 9114 §4.1.2 / draft-17 §4.3",
-            "a frame that has no place on an established session's CONNECT stream is a connection error, here a stream error with the same code (the session has no path to its connection)",
-            GapReason.HeldBy(listOf("this table: webtransport-connect-stream, frame rows")),
-        ),
     )
 
 class WebTransportConformanceTablesTest {
@@ -130,6 +125,7 @@ class WebTransportConformanceTablesTest {
                 WebTransportConnectStreamConformanceTest(),
                 WebTransportWireConformanceTest(),
                 WebTransportStreamHeaderConformanceTest(),
+                WebTransportEscalationConformanceTest(),
             )
         val ids = tables.flatMap { table -> table.cases.map { it.id } }
         assertEquals(ids.size, ids.toSet().size, "a row id is used by two tables, or twice in one")

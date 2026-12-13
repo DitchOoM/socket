@@ -2,9 +2,8 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.ConnectStreamPeer
+import com.ditchoom.http.h3.CountedPool
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Stream
@@ -16,7 +15,6 @@ import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.OpenCriticalStream
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.ThenPeer
-import com.ditchoom.http.h3.outstanding
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
@@ -58,10 +56,10 @@ class WebTransportClientRoutingTests {
     @Test
     fun aWebTransportBidiStreamStallingInsideItsSessionIdReleasesTheProcessor() =
         recordedTest {
-            val chunks = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
+            val chunks = CountedPool()
             val (rig, client) = clientRig()
             // Signal 0x41 (varint 0x40 0x41), then 0x40: the first byte of a two-byte session id, then silence.
-            val stalled = StalledStream(listOf(0x40, 0x41, 0x40), chunks = chunks)
+            val stalled = StalledStream(listOf(0x40, 0x41, 0x40), chunks = chunks.pool)
             rig.arrive(peerStream(1, stalled))
             advanceTimeBy(16.seconds)
 
@@ -75,9 +73,9 @@ class WebTransportClientRoutingTests {
     @Test
     fun aPeerResettingAWebTransportBidiStreamMidSessionIdReleasesTheProcessor() =
         recordedTest {
-            val chunks = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
+            val chunks = CountedPool()
             val (rig, client) = clientRig()
-            val reset = StalledStream(listOf(0x40, 0x41, 0x40), chunks = chunks, then = ThenPeer.Resets)
+            val reset = StalledStream(listOf(0x40, 0x41, 0x40), chunks = chunks.pool, then = ThenPeer.Resets)
             rig.arrive(peerStream(1, reset))
             runCurrent()
 

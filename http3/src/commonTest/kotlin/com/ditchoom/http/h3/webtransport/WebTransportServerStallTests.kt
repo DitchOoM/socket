@@ -1,13 +1,9 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.http.h3.CountedPool
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.StalledStream
-import com.ditchoom.http.h3.outstanding
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
@@ -50,10 +46,10 @@ class WebTransportServerStallTests {
     @Test
     fun webTransport_bidiStreamStallingInsideItsSessionId_isResetAndReleasesItsProcessor() =
         recordedTest {
-            val chunks = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
+            val chunks = CountedPool()
             val rig = serverRig()
             // Signal 0x41 (varint 0x40 0x41), then 0x40: the first byte of a two-byte session id, then silence.
-            val stalled = StalledStream(listOf(0x40, 0x41, 0x40), chunks = chunks)
+            val stalled = StalledStream(listOf(0x40, 0x41, 0x40), chunks = chunks.pool)
             rig.arrive(peerStream(0, stalled))
             advanceTimeBy(16.seconds)
 
@@ -66,10 +62,10 @@ class WebTransportServerStallTests {
     @Test
     fun webTransport_uniStreamStallingInsideItsSessionId_isResetAndReleasesItsProcessor() =
         recordedTest {
-            val chunks = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
+            val chunks = CountedPool()
             val rig = serverRig()
             // Type 0x54 (varint 0x40 0x54), then 0x40: the first byte of a two-byte session id, then silence.
-            val stalled = StalledStream(listOf(0x40, 0x54, 0x40), chunks = chunks)
+            val stalled = StalledStream(listOf(0x40, 0x54, 0x40), chunks = chunks.pool)
             rig.arrive(peerStream(2, stalled))
             advanceTimeBy(16.seconds)
 

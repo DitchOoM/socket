@@ -1,13 +1,12 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.EndpointDid
 import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3FrameType
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.bufferOf
@@ -15,7 +14,6 @@ import com.ditchoom.http.h3.capsule
 import com.ditchoom.http.h3.closeCapsule
 import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.drainCapsule
-import com.ditchoom.http.h3.outstanding
 import com.ditchoom.http.h3.runSession
 import com.ditchoom.http.h3.utf8
 import com.ditchoom.http.h3.varint
@@ -27,6 +25,7 @@ import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Split
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.script
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -42,16 +41,14 @@ internal data class ConnectVerdict(
     val wrote: List<EndpointDid>,
     /** Pool buffers still out once the session had ended (0 when it had not: a reader mid-capsule holds its bytes). */
     val leaked: Int,
+    /** The connection error the session handed to its connection, or null if the violation (if any) was the session's alone. */
+    val escalated: Http3Violation? = null,
 )
-
-/** The draft's rows carry rfc 0: it has no RFC number yet. The section names the draft. */
-internal const val WT_DRAFT = 0
-internal const val WT_DRAFT_NAME = "draft-ietf-webtrans-http3-17"
 
 internal fun wtId(
     section: String,
     rule: String,
-) = CaseId.Rfc(WT_DRAFT, "$WT_DRAFT_NAME $section", rule)
+) = CaseId.Draft("draft-ietf-webtrans-http3-17", section, rule)
 
 private fun capsuleId(
     section: String,
@@ -79,10 +76,13 @@ private fun closedByPeer(close: WebTransportClose) =
 private fun violated(
     violation: WebTransportViolation,
     code: Long = Http3ErrorCode.MESSAGE_ERROR,
+    /** The connection error the session hands its connection: set for a frame error, which is the connection's (RFC 9114 §7.1, §7.2). */
+    escalated: Http3Violation? = null,
 ) = ConnectVerdict(
     SessionState.Ended(WebTransportSessionEnd.PeerViolated(violation)),
     listOf(EndpointDid.Reset(code), EndpointDid.Stopped(code)),
     0,
+    escalated,
 )
 
 /** A varint of [value] written in exactly [width] bytes (RFC 9000 §16: an encoder need not use the shortest form). */
@@ -232,7 +232,11 @@ private fun rows(): List<Row> {
         }
         row(
             capsuleId("3.3", "the stream's FIN inside a DATA frame is a frame error"),
-            violated(WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(6.bytes)), Http3ErrorCode.FRAME_ERROR),
+            violated(
+                WebTransportViolation.Framing(Http3Violation.FrameTruncatedAtEnd(6.bytes)),
+                Http3ErrorCode.FRAME_ERROR,
+                Http3Violation.FrameTruncatedAtEnd(6.bytes),
+            ),
         ) {
             bytes(varint(Http3FrameType.DATA) + varint(10) + listOf(0x29, 0x0a, 1, 2))
             fin()
@@ -401,7 +405,11 @@ private fun rows(): List<Row> {
         for (type in listOf(0x02L, 0x06L, 0x08L, 0x09L)) {
             row(
                 wtId("§4.3", "the HTTP/2 frame type 0x${type.toString(16)} is reserved and is not skipped (RFC 9114 §7.2.8)"),
-                violated(WebTransportViolation.Framing(Http3Violation.ReservedHttp2Frame(type)), Http3ErrorCode.FRAME_UNEXPECTED),
+                violated(
+                    WebTransportViolation.Framing(Http3Violation.ReservedHttp2Frame(type)),
+                    Http3ErrorCode.FRAME_UNEXPECTED,
+                    Http3Violation.ReservedHttp2Frame(type),
+                ),
             ) {
                 bytes(frame(type, listOf(1)))
             }
@@ -419,8 +427,19 @@ private fun rows(): List<Row> {
         )
         ) {
             row(
-                wtId("§4.3", "a $name frame on an established session's CONNECT stream is H3_FRAME_UNEXPECTED, ending the session"),
-                violated(WebTransportViolation.FrameOnConnectStream(type), Http3ErrorCode.FRAME_UNEXPECTED),
+                wtId(
+                    "§4.3",
+                    "a $name frame on an established session's CONNECT stream is a connection error of H3_FRAME_UNEXPECTED, and ends the session",
+                ),
+                violated(
+                    WebTransportViolation.FrameOnConnectStream(type),
+                    Http3ErrorCode.FRAME_UNEXPECTED,
+                    if (type == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
+                        Http3Violation.WebTransportStreamSignalOutOfPlace
+                    } else {
+                        Http3Violation.UnexpectedFrame(type, Http3FrameContext.WEBTRANSPORT_CONNECT_STREAM)
+                    },
+                ),
             ) {
                 bytes(frame(type, listOf(0)))
             }
@@ -468,11 +487,7 @@ internal class WebTransportConnectStreamConformanceTest : ConformanceTable<Conne
         steps: List<Step>,
     ): ConnectVerdict {
         val scope = TestScope()
-        // a pool that keeps every returned buffer, so what `outstanding` counts is exactly what the session still holds
-        val running =
-            scope.runSession(
-                pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, maxPoolSize = 8192, factory = BufferFactory.Default),
-            )
+        val running = scope.runSession()
         scope.runCurrent()
         for (step in steps) {
             when (step) {
@@ -484,7 +499,14 @@ internal class WebTransportConnectStreamConformanceTest : ConformanceTable<Conne
             scope.runCurrent()
         }
         val state = running.session.state()
-        val verdict = ConnectVerdict(state, running.peer.did.toList(), if (state is SessionState.Ended) running.pool.outstanding() else 0)
+        val escalated = if (running.table.escalated.isCompleted) running.table.escalated.getCompleted() else null
+        val verdict =
+            ConnectVerdict(
+                state,
+                running.peer.did.toList(),
+                if (state is SessionState.Ended) running.counted.outstanding() else 0,
+                escalated,
+            )
         scope.cancel()
         return verdict
     }

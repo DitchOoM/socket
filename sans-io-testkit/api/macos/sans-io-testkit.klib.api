@@ -50,6 +50,29 @@ sealed interface com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Autobahn.toString|toString(){}[0]
     }
 
+    final class Draft : com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoom.sansio.testkit.conformance/CaseId.Draft|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/String) // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.<init>|<init>(kotlin.String;kotlin.String;kotlin.String){}[0]
+
+        final val name // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.name.<get-name>|<get-name>(){}[0]
+        final val rule // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.rule|{}rule[0]
+            final fun <get-rule>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.rule.<get-rule>|<get-rule>(){}[0]
+        final val section // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.section|{}section[0]
+            final fun <get-section>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.section.<get-section>|<get-section>(){}[0]
+        final val source // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.source|{}source[0]
+            final fun <get-source>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.source.<get-source>|<get-source>(){}[0]
+        final val suite // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.suite|{}suite[0]
+            final fun <get-suite>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.suite.<get-suite>|<get-suite>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.component2|component2(){}[0]
+        final fun component3(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ...): com.ditchoom.sansio.testkit.conformance/CaseId.Draft // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.copy|copy(kotlin.String;kotlin.String;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Draft.toString|toString(){}[0]
+    }
+
     final class H2Spec : com.ditchoom.sansio.testkit.conformance/CaseId.External { // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec|null[0]
         constructor <init>(com.ditchoom.sansio.testkit.conformance/H2SpecGroup, kotlin/String, kotlin/Int) // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.<init>|<init>(com.ditchoom.sansio.testkit.conformance.H2SpecGroup;kotlin.String;kotlin.Int){}[0]
 

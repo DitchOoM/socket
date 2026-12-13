@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.pool.PoolStats
+import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.io.ByteStream
@@ -210,13 +210,20 @@ internal class OpenCriticalStream(
 }
 
 /**
- * Buffers this pool has handed out and not yet been given back — the pool's own accounting, read from
- * outside whatever borrowed them. Every pool miss is one distinct buffer, and at any moment each of them
- * is either sitting in the pool ([PoolStats.currentPoolSize]) or out with a borrower, so `misses − pooled`
- * is the outstanding count. Holds while nothing has been dropped for a full pool (the default
- * `maxPoolSize` is 64; these tests hand out one or two).
+ * A [BufferPool] over a [TrackingBuffers] factory, with the library's own default sizing. The factory counts every buffer it
+ * allocates and every buffer that is freed (a pool frees what it has no room to keep), so a buffer is out exactly when it is
+ * neither freed nor resting in the pool: [outstanding] is exact however many buffers the pool has been asked to keep.
  */
-internal fun BufferPool.outstanding(): Int = stats().let { (it.poolMisses - it.currentPoolSize).toInt() }
+internal class CountedPool(
+    val buffers: TrackingBuffers = TrackingBuffers(),
+    val pool: BufferPool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = buffers),
+) {
+    /** Buffers this pool has handed out that no one has given back. */
+    fun outstanding(): Int = buffers.outstandingIn(pool)
+}
+
+/** Buffers of this factory that were allocated for [pool] and are neither freed nor resting in it. */
+internal fun TrackingBuffers.outstandingIn(pool: BufferPool): Int = live.size - pool.stats().currentPoolSize
 
 /**
  * Delivers [first], then stays silent for [silence] before delivering [afterSilence], then ends.

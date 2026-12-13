@@ -80,6 +80,7 @@ final enum class com.ditchoom.http.h3/Http3FrameContext : kotlin/Enum<com.ditcho
     enum entry REQUEST_BODY // com.ditchoom.http.h3/Http3FrameContext.REQUEST_BODY|null[0]
     enum entry REQUEST_HEAD // com.ditchoom.http.h3/Http3FrameContext.REQUEST_HEAD|null[0]
     enum entry RESPONSE_BODY // com.ditchoom.http.h3/Http3FrameContext.RESPONSE_BODY|null[0]
+    enum entry WEBTRANSPORT_CONNECT_STREAM // com.ditchoom.http.h3/Http3FrameContext.WEBTRANSPORT_CONNECT_STREAM|null[0]
 
     final val entries // com.ditchoom.http.h3/Http3FrameContext.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.h3/Http3FrameContext> // com.ditchoom.http.h3/Http3FrameContext.entries.<get-entries>|<get-entries>#static(){}[0]

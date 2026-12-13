@@ -582,6 +582,7 @@ public enum class Http3FrameContext(
     REQUEST_BODY("in the request body"),
     PUSH_STREAM("on a push stream"),
     MESSAGE_STREAM("on a request or response stream"),
+    WEBTRANSPORT_CONNECT_STREAM("on an established WebTransport session's CONNECT stream"),
 }
 
 /** A QPACK unidirectional instruction stream (RFC 9204 §4.2) and its critical-stream error code. */

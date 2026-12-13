@@ -191,6 +191,23 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$Autobahn : com
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/testkit/conformance/CaseId$Draft : com/ditchoom/sansio/testkit/conformance/CaseId {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Draft;
+	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$Draft;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Draft;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRule ()Ljava/lang/String;
+	public final fun getSection ()Ljava/lang/String;
+	public fun getSource ()Ljava/lang/String;
+	public fun getSuite ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/sansio/testkit/conformance/CaseId$External : com/ditchoom/sansio/testkit/conformance/CaseId {
 }
 

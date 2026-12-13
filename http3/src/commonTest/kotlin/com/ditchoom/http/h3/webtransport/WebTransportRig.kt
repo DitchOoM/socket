@@ -109,12 +109,13 @@ internal fun TestScope.serverRig(
     holds: WebTransportStreamHolds = WebTransportStreamHolds.Default,
     onRequest: suspend Http3ServerExchange.() -> Unit = { response.send(200) },
     bidi: List<QuicStream> = emptyList(),
+    limit: WebTransportSessionLimit = WebTransportSessionLimit.WithoutFlowControl,
 ): WebTransportRig {
     val peerStreams = Channel<QuicIncomingStream>(Channel.UNLIMITED)
     val outgoing = ArrayDeque<QuicSendStream>(listOf(FakeSend(3, StalledStream(emptyList()))))
     val connection = FakeQuicConnection(outgoing, peerStreams.receiveAsFlow(), ArrayDeque(bidi))
     val link = QuicLink(connection, config)
-    val sessions = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
+    val sessions = WebTransportSessions(limit, link)
     val routing = WebTransportRouting.On(WebTransportEndpoint(sessions, holds, config))
     launch { Http3ServerConnection(this, link, config, 0.bytes, onRequest, webTransport = routing).serve() }
     return WebTransportRig(connection, peerStreams, sessions, holds, link.pool)

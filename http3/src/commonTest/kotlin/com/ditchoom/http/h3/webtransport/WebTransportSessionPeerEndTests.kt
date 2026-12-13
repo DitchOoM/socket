@@ -6,7 +6,6 @@ import com.ditchoom.http.h3.capsule
 import com.ditchoom.http.h3.closeCapsule
 import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.drainCapsule
-import com.ditchoom.http.h3.outstanding
 import com.ditchoom.http.h3.runSession
 import com.ditchoom.http.h3.utf8
 import com.ditchoom.http.h3.varint
@@ -40,7 +39,7 @@ class WebTransportSessionPeerEndTests {
             assertEquals(SessionState.Ended(end), running.session.state())
             assertEquals(listOf(EndpointDid.Finished, EndpointDid.Stopped(gone)), running.peer.did)
             assertEquals(0, running.table.size)
-            assertEquals(0, running.pool.outstanding())
+            assertEquals(0, running.counted.outstanding())
         }
 
     @Test
@@ -150,6 +149,6 @@ class WebTransportSessionPeerEndTests {
             assertEquals(WebTransportDrain.Asked(DrainBy.PeerSession), running.control.await().awaitDrain())
             running.peer.fin()
             assertIs<WebTransportSessionEnd.ByPeer>(running.end.await())
-            assertEquals(0, running.pool.outstanding())
+            assertEquals(0, running.counted.outstanding())
         }
 }
