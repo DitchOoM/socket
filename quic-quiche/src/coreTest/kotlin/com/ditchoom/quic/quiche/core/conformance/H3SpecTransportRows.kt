@@ -6,34 +6,59 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
 import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.quic.quiche.QuichePairByHand.Datagram
-import com.ditchoom.quic.quiche.jvmMigrationSimEnv
-import com.ditchoom.quic.quiche.sim.inject.PacketInjector
-import com.ditchoom.quic.quiche.sim.inject.QuicWire
-import com.ditchoom.quic.quiche.sim.inject.QuicWire.ParameterId
-import com.ditchoom.quic.quiche.sim.inject.TransportParameters
-import java.io.File
-import java.nio.file.Files
+import com.ditchoom.quic.quiche.core.inject.PacketInjector
+import com.ditchoom.quic.quiche.core.inject.QuicWire
+import com.ditchoom.quic.quiche.core.inject.QuicWire.ParameterId
+import com.ditchoom.quic.quiche.core.inject.TransportParameters
+import com.ditchoom.quic.quiche.core.testing.filesByName
+import com.ditchoom.quic.quiche.core.testing.platformMigrationSimEnv
+import com.ditchoom.quic.quiche.core.testing.scratchDirectory
+import com.ditchoom.sansio.testkit.conformance.CaseId
+
+/** The RFC 9000 §20.1 transport error codes the rows name. */
+internal object TransportCode {
+    const val FRAME_ENCODING_ERROR = 0x7L
+    const val TRANSPORT_PARAMETER_ERROR = 0x8L
+    const val PROTOCOL_VIOLATION = 0xAL
+
+    fun name(code: Long): String =
+        when (code) {
+            FRAME_ENCODING_ERROR -> "FRAME_ENCODING_ERROR"
+            TRANSPORT_PARAMETER_ERROR -> "TRANSPORT_PARAMETER_ERROR"
+            PROTOCOL_VIOLATION -> "PROTOCOL_VIOLATION"
+            else -> "0x${code.toString(16)}"
+        }
+}
 
 /**
- * What a peer under test did with a packet the injector forged: the three outcomes a conformance row can pin.
- * [code] is the RFC 9000 §20.1 transport error code, as quiche's `local_error` or the peer's CONNECTION_CLOSE says it.
+ * What a peer under test did with a packet the injector forged: the outcomes a conformance row can pin. [code] is the RFC
+ * 9000 §20.1 transport error code, as quiche's `local_error` or the peer's CONNECTION_CLOSE says it. A row's verdict is
+ * one of these, so a wrong code, a close that is never sent and a close that is sent are different, readable failures.
  */
 internal sealed interface Observed {
     /** quiche closed the connection and wrote no CONNECTION_CLOSE: the peer is never told. */
     data class SilentClose(
         val code: Long,
-    ) : Observed
+    ) : Observed {
+        override fun toString() = "closes with ${TransportCode.name(code)} and sends no CONNECTION_CLOSE"
+    }
 
     /** The peer sent a transport CONNECTION_CLOSE with [code]. */
     data class WireClose(
         val code: Long,
-    ) : Observed
+    ) : Observed {
+        override fun toString() = "sends CONNECTION_CLOSE ${TransportCode.name(code)}"
+    }
 
     /** The connection stands and the peer answered: it read the forged packet, as well as any, and did not close. */
-    data object Answered : Observed
+    data object Answered : Observed {
+        override fun toString() = "accepts the packet and answers"
+    }
 
     /** The connection stands and the peer sent nothing: the forged packet was dropped unread. */
-    data object Dropped : Observed
+    data object Dropped : Observed {
+        override fun toString() = "drops the packet unread"
+    }
 }
 
 /** What an injector changes in the real client's traffic. */
@@ -61,39 +86,36 @@ internal sealed interface Tamper {
 }
 
 /**
- * One of the 14 h3spec cases that probe QUIC transport behaviour (RFC 9000), which no HTTP/3 code of ours answers: [description]
- * is h3spec's own text, verbatim, the key of `http3/h3spec/expected-failures.txt`. [required] is what the RFC makes of the
- * case; [pinned] is what quiche 0.30 does, and the row holds the stack to it. A [pinned] that starts to equal [required]
- * fails the row as stale: the case now passes externally and leaves expected-failures.txt.
+ * One of the 14 h3spec cases that probe QUIC transport behaviour (RFC 9000), which no HTTP/3 code of ours answers: [id]
+ * is h3spec's own text, verbatim (the leaf under its "QUIC servers" group, as `cases.txt` lists it). [required] is what
+ * [rfc] makes of the case; [pinned] is what quiche 0.30 does, and the row holds the stack to it. A [pinned] that starts
+ * to equal [required] fails the row as stale: the case now passes externally and leaves expected-failures.txt.
  */
 internal class H3SpecTransportRow(
-    val description: String,
+    description: String,
+    val rfc: String,
     val tamper: Tamper,
     val required: Observed,
     val pinned: Observed,
 ) {
-    /** Why this row fails, or null when the stack does what the row pins and the RFC still wants something else. */
-    fun verdict(observed: Observed): String? =
-        when {
-            observed == required -> "stale: the stack now does what the RFC requires ($required); drop the case from expected-failures.txt"
-            observed != pinned -> "the stack did $observed, where the row pins $pinned (the RFC requires $required)"
-            else -> null
-        }
+    val id = CaseId.H3Spec(description)
+
+    init {
+        require(required != pinned) { "${id.source}: a row that pins what the RFC requires is not a deviation" }
+    }
 }
 
 private fun transportParameterRow(
     description: String,
+    rfc: String,
     edit: (TransportParameters) -> TransportParameters,
 ) = H3SpecTransportRow(
     description,
+    rfc,
     Tamper.Parameters(edit),
-    required = Observed.WireClose(TRANSPORT_PARAMETER_ERROR),
-    pinned = Observed.SilentClose(TRANSPORT_PARAMETER_ERROR),
+    required = Observed.WireClose(TransportCode.TRANSPORT_PARAMETER_ERROR),
+    pinned = Observed.SilentClose(TransportCode.TRANSPORT_PARAMETER_ERROR),
 )
-
-private const val TRANSPORT_PARAMETER_ERROR = 0x8L
-private const val FRAME_ENCODING_ERROR = 0x7L
-private const val PROTOCOL_VIOLATION = 0xAL
 
 /** One more stream than RFC 9000 §18.2 allows a peer to open: 2^60 + 1. */
 private const val TOO_MANY_STREAMS = (1L shl 60) + 1
@@ -102,72 +124,100 @@ private const val TOO_MANY_STREAMS = (1L shl 60) + 1
 internal val H3SPEC_TRANSPORT_ROWS: List<H3SpecTransportRow> =
     listOf(
         transportParameterRow(
-            "QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if initial_source_connection_id is missing [Transport 7.3]",
+            "MUST send TRANSPORT_PARAMETER_ERROR if initial_source_connection_id is missing [Transport 7.3]",
+            "RFC 9000 §7.3, §18.2",
         ) {
             it.without(ParameterId.INITIAL_SOURCE_CONNECTION_ID)
         },
         transportParameterRow(
-            "QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if original_destination_connection_id is received [Transport 18.2]",
+            "MUST send TRANSPORT_PARAMETER_ERROR if original_destination_connection_id is received [Transport 18.2]",
+            "RFC 9000 §18.2",
         ) {
             it.with(ParameterId.ORIGINAL_DESTINATION_CONNECTION_ID, ByteArray(8) { 0x0d })
         },
-        transportParameterRow("QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if preferred_address is received [Transport 18.2]") {
+        transportParameterRow(
+            "MUST send TRANSPORT_PARAMETER_ERROR if preferred_address is received [Transport 18.2]",
+            "RFC 9000 §18.2",
+        ) {
             // IPv4 address and port, IPv6 address and port, a connection id of 8 bytes behind its length, and a 16-byte reset token (§18.2).
             it.with(ParameterId.PREFERRED_ADDRESS, ByteArray(4 + 2 + 16 + 2) + byteArrayOf(8) + ByteArray(8) { 0x0e } + ByteArray(16))
         },
         transportParameterRow(
-            "QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if retry_source_connection_id is received [Transport 18.2]",
+            "MUST send TRANSPORT_PARAMETER_ERROR if retry_source_connection_id is received [Transport 18.2]",
+            "RFC 9000 §18.2",
         ) {
             it.with(ParameterId.RETRY_SOURCE_CONNECTION_ID, ByteArray(8) { 0x0f })
         },
-        transportParameterRow("QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if stateless_reset_token is received [Transport 18.2]") {
+        transportParameterRow(
+            "MUST send TRANSPORT_PARAMETER_ERROR if stateless_reset_token is received [Transport 18.2]",
+            "RFC 9000 §18.2",
+        ) {
             it.with(ParameterId.STATELESS_RESET_TOKEN, ByteArray(16) { 0x11 })
         },
         H3SpecTransportRow(
-            "QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if a parameter value is malformed [Transport 18]",
+            "MUST send TRANSPORT_PARAMETER_ERROR if a parameter value is malformed [Transport 18]",
+            "RFC 9000 §18",
             Tamper.Parameters {
                 // max_idle_timeout is one variable-length integer; this value is the first two bytes of a four-byte one.
                 it.with(ParameterId.MAX_IDLE_TIMEOUT, byteArrayOf(0x80.toByte(), 0x00))
             },
-            required = Observed.WireClose(TRANSPORT_PARAMETER_ERROR),
+            required = Observed.WireClose(TransportCode.TRANSPORT_PARAMETER_ERROR),
             // quiche reads the cut integer as a failed first packet (PROTOCOL_VIOLATION) and answers nothing.
-            pinned = Observed.SilentClose(PROTOCOL_VIOLATION),
+            pinned = Observed.SilentClose(TransportCode.PROTOCOL_VIOLATION),
         ),
-        transportParameterRow("QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if max_udp_payload_size < 1200 [Transport 7.4 and 18.2]") {
+        transportParameterRow(
+            "MUST send TRANSPORT_PARAMETER_ERROR if max_udp_payload_size < 1200 [Transport 7.4 and 18.2]",
+            "RFC 9000 §7.4, §18.2",
+        ) {
             it.withInteger(ParameterId.MAX_UDP_PAYLOAD_SIZE, 1199)
         },
-        transportParameterRow("QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if ack_delay_exponent > 20 [Transport 7.4 and 18.2]") {
+        transportParameterRow(
+            "MUST send TRANSPORT_PARAMETER_ERROR if ack_delay_exponent > 20 [Transport 7.4 and 18.2]",
+            "RFC 9000 §7.4, §18.2",
+        ) {
             it.withInteger(ParameterId.ACK_DELAY_EXPONENT, 21)
         },
-        transportParameterRow("QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if max_ack_delay >= 2^14 [Transport 7.4 and 18.2]") {
+        transportParameterRow(
+            "MUST send TRANSPORT_PARAMETER_ERROR if max_ack_delay >= 2^14 [Transport 7.4 and 18.2]",
+            "RFC 9000 §7.4, §18.2",
+        ) {
             it.withInteger(ParameterId.MAX_ACK_DELAY, 1L shl 14)
         },
-        transportParameterRow("QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if initial_max_streams_bidi > 2^60 [Transport 18.2]") {
+        transportParameterRow(
+            "MUST send TRANSPORT_PARAMETER_ERROR if initial_max_streams_bidi > 2^60 [Transport 18.2]",
+            "RFC 9000 §18.2",
+        ) {
             it.withInteger(ParameterId.INITIAL_MAX_STREAMS_BIDI, TOO_MANY_STREAMS)
         },
-        transportParameterRow("QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if initial_max_streams_uni > 2^60 [Transport 18.2]") {
+        transportParameterRow(
+            "MUST send TRANSPORT_PARAMETER_ERROR if initial_max_streams_uni > 2^60 [Transport 18.2]",
+            "RFC 9000 §18.2",
+        ) {
             it.withInteger(ParameterId.INITIAL_MAX_STREAMS_UNI, TOO_MANY_STREAMS)
         },
         H3SpecTransportRow(
-            "QUIC servers MUST send FRAME_ENCODING_ERROR if a frame is cut short [Transport 12.4]",
+            "MUST send FRAME_ENCODING_ERROR if a frame is cut short [Transport 12.4]",
+            "RFC 9000 §12.4, §19.8",
             Tamper.Packet(
                 PacketInjector.Level.OneRtt,
                 // A STREAM frame promising 100 bytes of data in a packet that holds 3 of them.
                 PacketInjector.Edit(payload = { QuicWire.padding(32) + QuicWire.streamCutShort(0, promised = 100, carried = 3) }),
             ),
-            required = Observed.WireClose(FRAME_ENCODING_ERROR),
-            pinned = Observed.WireClose(PROTOCOL_VIOLATION),
+            required = Observed.WireClose(TransportCode.FRAME_ENCODING_ERROR),
+            pinned = Observed.WireClose(TransportCode.PROTOCOL_VIOLATION),
         ),
         H3SpecTransportRow(
-            "QUIC servers MUST send PROTOCOL_VIOLATION if reserved bits in Handshake are non-zero [Transport 17.2]",
+            "MUST send PROTOCOL_VIOLATION if reserved bits in Handshake are non-zero [Transport 17.2]",
+            "RFC 9000 §17.2",
             Tamper.Packet(PacketInjector.Level.Handshake, PacketInjector.Edit(reservedBits = 3)),
-            required = Observed.WireClose(PROTOCOL_VIOLATION),
+            required = Observed.WireClose(TransportCode.PROTOCOL_VIOLATION),
             pinned = Observed.Answered,
         ),
         H3SpecTransportRow(
-            "QUIC servers MUST send PROTOCOL_VIOLATION if reserved bits in Short are non-zero [Transport 17.3.1]",
+            "MUST send PROTOCOL_VIOLATION if reserved bits in Short are non-zero [Transport 17.3.1]",
+            "RFC 9000 §17.3.1",
             Tamper.Packet(PacketInjector.Level.OneRtt, PacketInjector.Edit(reservedBits = 3)),
-            required = Observed.WireClose(PROTOCOL_VIOLATION),
+            required = Observed.WireClose(TransportCode.PROTOCOL_VIOLATION),
             pinned = Observed.Answered,
         ),
     )
@@ -177,18 +227,17 @@ internal val H3SPEC_TRANSPORT_ROWS: List<H3SpecTransportRow> =
  * level the row names, and what the server did with it read from quiche's own `local_error` and from what the server sent.
  */
 internal object H3SpecTransportRowRunner {
-    private val env = jvmMigrationSimEnv()
-    private val api get() = env.api
-
     suspend fun observe(tamper: Tamper): Observed {
-        val dir = Files.createTempDirectory("h3spec-transport-row").toFile()
-        val keyLog = File(dir, "client.keys")
+        val env = platformMigrationSimEnv()
+        val api = env.api
+        val dir = scratchDirectory("h3spec-transport-row")
+        val keyLogName = "client.keys"
         val pair = QuichePairByHand.open(env, configureClient = { api.configLogKeys(it) })
         try {
-            check(api.connSetKeylogPath(pair.client, keyLog.path)) { "keylog path refused" }
+            check(api.connSetKeylogPath(pair.client, "$dir/$keyLogName")) { "keylog path refused" }
             val hello = pair.sends(pair.client)
             val injector =
-                PacketInjector(hello.map { it.bytes }, QUIC_ISSUED_CONN_ID_LEN) { if (keyLog.isFile) keyLog.readText() else "" }
+                PacketInjector(hello.map { it.bytes }, QUIC_ISSUED_CONN_ID_LEN) { filesByName(dir)[keyLogName].orEmpty() }
             val toServer: List<Datagram> =
                 when (tamper) {
                     is Tamper.Parameters -> {
@@ -238,7 +287,6 @@ internal object H3SpecTransportRowRunner {
             }
         } finally {
             pair.close()
-            dir.deleteRecursively()
         }
     }
 

@@ -4,10 +4,13 @@ package com.ditchoom.quic.quiche.core.testing
 
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.CinteropQuicheApi
+import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.NativeTestFiles
 import com.ditchoom.quic.quiche.QuicheApi
+import com.ditchoom.quic.quiche.SimDraws
 import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.udp.SocketAddressCodec
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.TransferMode
@@ -18,6 +21,21 @@ import kotlin.native.concurrent.Worker
 internal fun platformQuicheApi(): QuicheApi = CinteropQuicheApi
 
 internal fun platformTlsConfig(): QuicTlsConfig = nativeCoreTls()
+
+/** This target's C `sockaddr` layout, which Apple and Linux differ in. */
+internal expect fun nativeSockAddrCodec(): SocketAddressCodec
+
+/** What a hand-driven client/server pair takes from the platform: the linked binding, the test certificate, this OS's `sockaddr` layout. */
+internal fun platformMigrationSimEnv(): MigrationSimEnv {
+    val tls = nativeCoreTls()
+    return MigrationSimEnv(
+        api = CinteropQuicheApi,
+        certChainPath = tls.certChainPath,
+        privKeyPath = tls.privKeyPath,
+        codec = nativeSockAddrCodec(),
+        draws = SimDraws.Unseedable,
+    )
+}
 
 /** The certificates this platform can mint: Apple and Linux have different backends. */
 internal expect fun platformPeerCertificates(): PeerCertificateSupport

@@ -1,15 +1,12 @@
-@file:Suppress("NoByteArrayInProd") // a test-only simulation module: packets, keys and key logs are byte-array APIs
+package com.ditchoom.quic.quiche.core.inject
 
-package com.ditchoom.quic.quiche.sim.inject
-
-import com.ditchoom.quic.quiche.sim.inject.QuicPacketOpener.CloseFrame
-import com.ditchoom.quic.quiche.sim.inject.QuicPacketOpener.Located
-import com.ditchoom.quic.quiche.sim.inject.QuicPacketOpener.LongType
-import com.ditchoom.quic.quiche.sim.inject.QuicPacketOpener.PacketKeys
-import javax.crypto.AEADBadTagException
+import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener.CloseFrame
+import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener.Located
+import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener.LongType
+import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener.PacketKeys
 
 /**
- * The simulation library's packet injector: it rewrites a REAL quiche endpoint's datagrams in flight into the malformed
+ * The packet injector: it rewrites a REAL quiche endpoint's datagrams in flight into the malformed
  * packets a conformance suite sends (RFC 9000 §7.4, §12.4, §17.2, §17.3.1, §18), sealed with the endpoint's own keys, so
  * the peer under test reads them as an endpoint that meant them. It also reads what the peer answers.
  *
@@ -43,14 +40,14 @@ class PacketInjector(
 
     /** The ClientHello the client's first flight carries, its CRYPTO frames reassembled across the flight's Initial packets. */
     val clientHello: ByteArray by lazy {
-        val chunks = sortedMapOf<Long, ByteArray>()
+        val chunks = mutableMapOf<Long, ByteArray>()
         for ((datagram, packet) in firstPackets) {
             require(packet.type == LongType.Initial) { "the client's first flight holds a ${packet.type} packet, not an Initial" }
             chunks.putAll(QuicPacketOpener.cryptoChunks(QuicPacketOpener.open(datagram, packet, initialKeys.first, -1).payload))
         }
         var next = 0L
         var hello = ByteArray(0)
-        for ((offset, data) in chunks) {
+        for ((offset, data) in chunks.toList().sortedBy { it.first }) {
             check(offset == next) { "the ClientHello's crypto stream has a gap or an overlap at $offset (expected $next)" }
             hello += data
             next += data.size
@@ -216,7 +213,7 @@ class PacketInjector(
     ): QuicPacketOpener.Opened? =
         try {
             QuicPacketOpener.open(datagram, packet, keys, -1)
-        } catch (_: AEADBadTagException) {
+        } catch (_: PacketNotOpened) {
             null
         }
 

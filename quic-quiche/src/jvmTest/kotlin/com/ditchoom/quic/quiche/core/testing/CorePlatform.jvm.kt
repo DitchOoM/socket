@@ -2,18 +2,35 @@ package com.ditchoom.quic.quiche.core.testing
 
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.JcaPeerCertificateBackend
+import com.ditchoom.quic.quiche.MigrationSimEnv
 import com.ditchoom.quic.quiche.QuicheApi
+import com.ditchoom.quic.quiche.SimDraws
+import com.ditchoom.quic.quiche.core.edge.TestCertificate
 import com.ditchoom.quic.quiche.core.edge.coreTlsConfig
 import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.Pinning
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.udp.SocketAddressCodec
+import com.ditchoom.udp.hostOsSockAddrLayout
 
 // The platform calls the shared core suites (src/coreTest) make, on the JVM and on Android.
 
 internal fun platformQuicheApi(): QuicheApi = loadQuicheApi()
 
 internal fun platformTlsConfig(): QuicTlsConfig = coreTlsConfig()
+
+/** What a hand-driven client/server pair takes from the platform: the shipped binding, the simulation fixtures' certificate, this OS's `sockaddr` layout. */
+internal fun platformMigrationSimEnv(): MigrationSimEnv {
+    val tls = coreTlsConfig(TestCertificate.Rsa2048)
+    return MigrationSimEnv(
+        api = loadQuicheApi(),
+        certChainPath = tls.certChainPath,
+        privKeyPath = tls.privKeyPath,
+        codec = SocketAddressCodec(hostOsSockAddrLayout()),
+        draws = SimDraws.Unseedable,
+    )
+}
 
 /** The certificates this platform can mint. */
 internal fun platformPeerCertificates(): PeerCertificateSupport = PeerCertificateSupport.Available(JcaPeerCertificateBackend)

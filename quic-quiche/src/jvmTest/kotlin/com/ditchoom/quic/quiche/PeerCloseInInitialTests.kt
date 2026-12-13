@@ -4,8 +4,8 @@ import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicCloseFrameType
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuichePairByHand.Datagram
-import com.ditchoom.quic.quiche.sim.inject.QuicPacketOpener
-import com.ditchoom.quic.quiche.sim.inject.QuicPacketOpener.Located
+import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener
+import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener.Located
 import com.ditchoom.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

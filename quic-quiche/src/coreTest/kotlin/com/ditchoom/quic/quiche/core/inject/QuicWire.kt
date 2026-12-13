@@ -1,6 +1,4 @@
-@file:Suppress("NoByteArrayInProd") // a test-only simulation module: the wire formats it forges are byte-array APIs
-
-package com.ditchoom.quic.quiche.sim.inject
+package com.ditchoom.quic.quiche.core.inject
 
 /** QUIC variable-length integers (RFC 9000 §16) and the frames a forged packet carries. */
 object QuicWire {

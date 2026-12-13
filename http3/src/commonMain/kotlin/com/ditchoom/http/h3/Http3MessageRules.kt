@@ -52,12 +52,19 @@ internal sealed interface BodyBound {
  */
 internal object Http3MessageRules {
     private val REQUEST_PSEUDO = listOf(":method", ":scheme", ":authority", ":path", ":protocol")
+    private val REQUEST_MANDATORY = listOf(":method", ":scheme", ":path")
+    private val CONNECT_MANDATORY = listOf(":method", ":authority")
 
     /** A request's, or a PUSH_PROMISE's, field section: the request pseudo-headers, then lower-case regular fields. */
     fun request(fields: List<QpackHeaderField>): BodyBound {
         var method: String? = null
         val scanned = scan(fields, REQUEST_PSEUDO) { if (it.name == ":method") method = it.value }
         val connect = method == "CONNECT" && fields.none { it.name == ":protocol" }
+        // §4.3.1: exactly one :method, :scheme and :path, except a CONNECT, which names its target in :authority alone.
+        // (Duplicates are refused by the scan; here only the absent ones.)
+        for (mandatory in if (connect) CONNECT_MANDATORY else REQUEST_MANDATORY) {
+            if (fields.none { it.name == mandatory }) throw Http3StreamException(Http3Fault.MissingPseudoHeader(mandatory))
+        }
         if (connect) {
             // A CONNECT that is not Extended CONNECT names its target alone (§4.4).
             for (field in fields) {
