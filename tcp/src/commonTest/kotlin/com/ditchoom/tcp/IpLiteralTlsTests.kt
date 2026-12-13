@@ -1,0 +1,166 @@
+@file:OptIn(InternalSocketApi::class)
+
+package com.ditchoom.tcp
+
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.transport.CertificateCheck
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.HostnameCheck
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TlsVersion
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.readCopyOrNull
+import com.ditchoom.transport.tlsServerName
+import com.ditchoom.transport.writeString
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A TLS client dialling an IP literal: it sends no SNI (RFC 6066 section 3 allows a DNS name only, and a JSSE server answers
+ * an IP there with a fatal alert), connects with the certificate check off, and with it on matches the IP against the
+ * certificate's IP SANs.
+ */
+class IpLiteralTlsTests {
+    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+
+    @Test
+    fun theOneSniRuleSendsNoNameForAnIpLiteral() {
+        assertNull(tlsServerName("127.0.0.1"))
+        assertNull(tlsServerName("::1"))
+        assertNull(tlsServerName("fe80::1"))
+        assertNull(tlsServerName("[::1]"))
+        assertEquals("localhost", tlsServerName("localhost"))
+        assertEquals("example.com", tlsServerName("example.com"))
+        assertEquals("a1.b2", tlsServerName("a1.b2"))
+    }
+
+    @Test
+    fun aClientHelloToAnIpLiteralCarriesNoServerName() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcp() || isRunningInSimulator()) return@runTestNoTimeSkipping
+            val names = serverNameOfClientHelloTo("127.0.0.1") ?: return@runTestNoTimeSkipping
+            assertEquals(ServerNameSeen.Absent, names)
+        }
+
+    @Test
+    fun aClientHelloToADnsNameCarriesItAsTheServerName() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcp() || isRunningInSimulator()) return@runTestNoTimeSkipping
+            val names = serverNameOfClientHelloTo("localhost") ?: return@runTestNoTimeSkipping
+            assertEquals(ServerNameSeen.Named("localhost"), names)
+        }
+
+    @Test
+    fun anIpLiteralConnectsWithTheCertificateCheckOff() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcp() || isRunningInSimulator()) return@runTestNoTimeSkipping
+            val server = startSessionTlsServer(TlsVersion.Tls13)
+            try {
+                val config = TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Insecure)
+                ClientSocket
+                    .connect("127.0.0.1", server.port, config) {
+                        writeString("hi")
+                    }.orReturn { error("no connection: $it") }
+            } finally {
+                server.close()
+            }
+        }
+
+    @Test
+    fun anIpLiteralTheCertificateNamesIsAcceptedWhenTheNameIsChecked() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            // The simulator accepts any chain it cannot evaluate (NWHelpers.def).
+            if (!tcp() || isRunningInSimulator()) return@runTestNoTimeSkipping
+            val server = startTrustedNameServer(TlsVersion.Tls13)
+            try {
+                trustingTheTestCertificate { trusted ->
+                    val check = CertificateCheck.Required(HostnameCheck.Required)
+                    val config = anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check))
+                    assertEquals(HandshakeSeen.Full, trusted.client(config).handshakeAs("127.0.0.1", server.port))
+                }
+            } finally {
+                server.close()
+            }
+        }
+
+    /** What the first TLS record a client sent to [host] said of the name; null where no server can run here. */
+    private suspend fun serverNameOfClientHelloTo(host: String): ServerNameSeen? {
+        val server = ServerSocket.bindLoopback(0).orReturn { return null }
+        try {
+            val hello = CompletableDeferred<List<Byte>>()
+            return coroutineScope {
+                val serving =
+                    launch(Dispatchers.Default) {
+                        server.serve {
+                            val first = readCopyOrNull(Deadline.Within(10.seconds))
+                            val bytes = ArrayList<Byte>()
+                            if (first != null) {
+                                while (first.hasRemaining()) bytes.add(first.readByte())
+                                first.freeIfNeeded()
+                            }
+                            hello.complete(bytes)
+                        }
+                    }
+                try {
+                    val config =
+                        TransportConfig.Default
+                            .withConnectTimeout(10.seconds)
+                            .withTls(TlsConfig.Insecure)
+                            .withNameResolution(anyNameIsLoopback(TlsConfig.Insecure).nameResolution)
+                    // The server never answers, so the handshake fails; what it received is the point.
+                    ClientSocket.connect(host, server.port, config) { }
+                    parseServerName(withTimeout(10.seconds) { hello.await() }.toByteArray())
+                } finally {
+                    serving.cancelAndJoin()
+                }
+            }
+        } finally {
+            server.close()
+        }
+    }
+
+    private fun parseServerName(record: ByteArray): ServerNameSeen {
+        fun u8(i: Int) = record[i].toInt() and 0xFF
+
+        fun u16(i: Int) = (u8(i) shl 8) or u8(i + 1)
+        if (record.size < 44 || u8(0) != 0x16 || u8(5) != 0x01) fail("not a ClientHello: ${record.size} bytes")
+        var i = 5 + 4 + 2 + 32
+        i += 1 + u8(i)
+        i += 2 + u16(i)
+        i += 1 + u8(i)
+        val end = i + 2 + u16(i)
+        i += 2
+        while (i + 4 <= end) {
+            val type = u16(i)
+            val len = u16(i + 2)
+            if (type == 0) {
+                // server_name_list: length(2), name_type(1), host_name length(2), host_name
+                val nameLen = u16(i + 4 + 3)
+                return ServerNameSeen.Named(record.decodeToString(i + 4 + 5, i + 4 + 5 + nameLen))
+            }
+            i += 4 + len
+        }
+        return ServerNameSeen.Absent
+    }
+
+    private sealed interface ServerNameSeen {
+        data object Absent : ServerNameSeen
+
+        data class Named(
+            val name: String,
+        ) : ServerNameSeen
+    }
+}
