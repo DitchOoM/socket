@@ -103,9 +103,11 @@ def client_cmd(client, server, size, rundir):
     url = f"https://{SRV}:{PORTS[server]}/f{size}"
     dl = f"/work/runs/{rundir}/dl"
     env = {"TESTCASE": "transfer", "DOWNLOADS": dl, "LOGS": f"/work/runs/{rundir}", "REQUESTS": url}
-    if client in ("jvm", "jvmd"):
-        if client == "jvmd":
+    if client in ("jvm", "jvmd", "jvmm"):
+        if client in ("jvmd", "jvmm"):
             env["INTEROP_FLOW"] = "default"  # library-default flow control, not the interop config's 64/16 MiB
+        if client == "jvmm":
+            env["INTEROP_UDP_PAYLOAD"] = os.environ.get("BD_UDP_PAYLOAD", "1452")  # advertise quic-go's max_udp_payload_size
         cp = "/work/jar/quic-interop.jar"
         if os.path.exists(f"{WORK}/jar/diag-image.jar"):
             cp = "/work/jar/diag-image.jar:" + cp
@@ -190,6 +192,14 @@ def one_run(cell, rep, client, server, size, tag, timeout):
     cl_q = glob.glob(f"{rd}/*.sqlog") + glob.glob(f"{rd}/**/*.qlog", recursive=True) + glob.glob(f"{rd}/*.qlog")
     if cl_q and size != "1k":
         q["client"] = summarize_qlog(max(cl_q, key=os.path.getsize))
+    keep = os.environ.get("BD_KEEP_QLOG")  # a directory: every run's raw qlogs, gzipped, for a slow run's post-mortem
+    if keep and size != "1k":
+        import gzip
+        os.makedirs(keep, exist_ok=True)
+        for role, files in (("server", srv_q[:1]), ("client", cl_q[:1])):
+            for f in files:
+                with open(f, "rb") as src, gzip.open(f"{keep}/{cell}_{client}_{server}_{size}_r{rep}_{role}.qlog.gz", "wb") as dst:
+                    shutil.copyfileobj(src, dst)
     shutil.rmtree(rd, ignore_errors=True)
     return dict(cell=cell, rep=rep, client=client, server=server, size=size, rc=r.returncode, ok=ok, secs=round(el, 3),
                 load=load, qlog=q, tail=(r.stdout + r.stderr)[-300:] if not ok else "")
@@ -220,7 +230,7 @@ def cmd_run(a):
                         combos = [(c, s) for c in clients for s in servers]
                         rng.shuffle(combos)
                         for c, s in combos:
-                            res = one_run(cell, rep, c, s, size, f"{c}-{s}-{size}", a.timeout)
+                            res = one_run(cell, rep, c, s, size, f"{c}-{s}-{size}", a.timeout * (3 if size == "50m" else 1))
                             res.update(rtt=rtt, jitter=jit, loss=loss)
                             out.write(json.dumps(res) + "\n")
                             out.flush()
