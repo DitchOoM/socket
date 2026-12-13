@@ -40,6 +40,7 @@ class ReceivePassAckCadenceTests {
         val longest = AtomicInt(0)
         val log = LongArray(4096)
         val at = AtomicInt(0)
+        val hold = IntArray(2048)
         var snapshot: String? = null
         private val t0 = kotlin.time.TimeSource.Monotonic.markNow()
 
@@ -47,6 +48,7 @@ class ReceivePassAckCadenceTests {
             val i = at.fetchAndAdd(1)
             log[(i and 2047) * 2] = t0.elapsedNow().inWholeNanoseconds
             log[(i and 2047) * 2 + 1] = kind * 100000 + n
+            hold[(i and 2047)] = com.ditchoom.quic.quiche.core.conn.DebugPaced.holding.load() * 10000 + com.ditchoom.quic.quiche.core.conn.DebugPaced.due.load()
         }
 
         fun dump(): String =
@@ -54,7 +56,7 @@ class ReceivePassAckCadenceTests {
                 val end = at.load()
                 for (i in maxOf(0, end - 40) until end) {
                     val v = log[(i and 2047) * 2 + 1]
-                    append(log[(i and 2047) * 2] / 1000).append(if (v / 100000 == 1L) " R " else " S ").append(v % 100000).append(" ")
+                    append(log[(i and 2047) * 2] / 1000).append(if (v / 100000 == 1L) " R " else " S ").append(v % 100000).append(" hold=").append(hold[i and 2047]).append(" ")
                     append("\n")
                 }
             }
