@@ -6,6 +6,7 @@ import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
 import com.ditchoom.quic.quiche.NssKeyLog
 import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.quic.quiche.QuichePairByHand.Datagram
+import com.ditchoom.quic.quiche.core.inject.PacketNotOpened
 import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener
 import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener.Located
 import com.ditchoom.quic.quiche.hexToBytes
@@ -13,7 +14,6 @@ import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.testkit.flight.recordedTest
 import java.io.File
 import java.nio.file.Files
-import javax.crypto.AEADBadTagException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -78,7 +78,7 @@ class OneRttAckConfirmsTests {
                 try {
                     QuicPacketOpener.open(bytes, packet, QuicPacketOpener.keys(suite, clientHandshakeSecret), -1)
                     true
-                } catch (_: AEADBadTagException) {
+                } catch (_: PacketNotOpened) {
                     false
                 }
             }
