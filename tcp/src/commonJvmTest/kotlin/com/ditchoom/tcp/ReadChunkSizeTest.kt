@@ -24,7 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * What one read holds is [IoTuning.readBufferSize], never the socket's SO_RCVBUF: a connection
+ * What one read holds is [IoTuning.readBufferSize] (twice that at most, once reads fill it), never the socket's SO_RCVBUF: a connection
  * with a read outstanding pins that buffer, and on Android (direct buffers in the Java heap, SO_RCVBUF 2 MB on a Pixel)
  * 128 SO_RCVBUF-sized ones ran the heap out. SO_RCVBUF is set to 4 MiB here, so a read sized by it cannot pass.
  */
@@ -108,7 +108,10 @@ class ReadChunkSizeTest {
                 server.close()
             }
         }
-        assertEquals(setOf(chunk), recorder.sizes.toSet(), "every read's buffer, bytes")
+        // The room starts at the chunk and grows to at most twice it when reads fill it (AdaptiveReadSize): never SO_RCVBUF's 4 MiB.
+        val sizes = recorder.sizes.toSet()
+        assertEquals(true, chunk in sizes, "the first read's buffer is the chunk: $sizes")
+        assertEquals(true, sizes.all { it == chunk || it == chunk * 2 }, "every read's buffer, bytes: $sizes")
     }
 
     private class SizeRecorder(

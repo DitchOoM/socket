@@ -45,6 +45,9 @@ import kotlin.test.assertTrue
  * [ObservedScopedIoAllocationTest] with an observer on the link.
  */
 open class ScopedIoAllocationTest {
+    /** The bytes a round still has to read: a field, since a captured local would be a 16 B reference cell per round. */
+    private var left = 0
+
     /** Whether the link counts its bytes for an observer, as a connect with one does. */
     protected open val observed: Boolean = false
 
@@ -53,27 +56,29 @@ open class ScopedIoAllocationTest {
 
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
-    private fun withLink(test: suspend (ClientSocket, SocketChannel) -> Unit) =
-        runBlocking {
-            ServerSocketChannel.open().use { server ->
-                server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
-                val channel = SocketChannel.open(server.localAddress)
-                received = channel
-                // Not the default factory itself, whose shared pool's buffers would take a whole round in one read.
-                val config =
-                    TransportConfig.Default
-                        .withBufferFactory(
-                            OwnFactory,
-                        ).withIo(IoTuning.Default.withReadBufferSize(MESSAGE.bytes))
-                val link = SeatServerToClientSocket(channel, config)
-                if (observed) (link.scopedReads as SocketReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
-                try {
-                    server.accept().use { peer -> test(link, peer) }
-                } finally {
-                    link.close()
-                }
+    private fun withLink(
+        adaptive: Boolean = false,
+        test: suspend (ClientSocket, SocketChannel) -> Unit,
+    ) = runBlocking {
+        ServerSocketChannel.open().use { server ->
+            server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
+            val channel = SocketChannel.open(server.localAddress)
+            received = channel
+            // Not the default factory itself, whose shared pool's buffers would take a whole round in one read.
+            val config =
+                TransportConfig.Default
+                    .withBufferFactory(
+                        OwnFactory,
+                    ).withIo(IoTuning.Default.withReadBufferSize(MESSAGE.bytes))
+            val link = SeatServerToClientSocket(channel, config, adaptiveReads = adaptive)
+            if (observed) (link.scopedReads as SocketReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
+            try {
+                server.accept().use { peer -> test(link, peer) }
+            } finally {
+                link.close()
             }
         }
+    }
 
     private object OwnFactory : BufferFactory by BufferFactory.Default
 
@@ -110,6 +115,28 @@ open class ScopedIoAllocationTest {
                         link
                             .read {
                                 check(remaining == MESSAGE)
+                                skip()
+                            }.fold({ }, { error("$it") })
+                    }
+                }
+            nothing("read", rounds)
+        }
+
+    /**
+     * The same gate with the room adapting: reads that fill the room double it, so a read takes more than one message.
+     * Counted in bytes, not reads; the least of the rounds is still nothing (the room's sizes are pooled after warm-up).
+     */
+    @Test
+    fun aReadWhoseRoomGrowsAllocatesNothing() =
+        withLink(adaptive = true) { link, peer ->
+            val fill = ByteBuffer.allocateDirect(OPS * MESSAGE)
+            val rounds =
+                leastPerRound({ peer.fill(fill) }) {
+                    left = OPS * MESSAGE
+                    while (left > 0) {
+                        link
+                            .read {
+                                left -= remaining
                                 skip()
                             }.fold({ }, { error("$it") })
                     }

@@ -378,8 +378,10 @@ class IoTuning private constructor(
     /** SO_SNDBUF: the kernel's send buffer for the socket. */
     val sendBuffer: KernelBuffer,
     /**
-     * Read buffer size in bytes, 64 KiB by default: the most one read takes, and what a connection waiting on a read
-     * holds (io_uring holds it while it waits; the JVM's owned loop only while bytes are being read). Never
+     * Read buffer size in bytes, 64 KiB by default: what one read takes while reads fit it, and what a connection waiting
+     * on a read holds (io_uring holds it while it waits; the JVM's owned loop only while bytes are being read). A read
+     * that fills it doubles the next one, up to twice this, and four small reads in a row halve it back ([AdaptiveReadSize]),
+     * so the bytes of a 65 600 B message are one read, not 65 536 B and a tail. Never
      * SO_RCVBUF, which is the kernel's window and reached 2 MB a socket on Android. Measured 12-07: 16 KiB cut bulk
      * reads from 1438 to 405 MiB/s (4x the completions per byte), so it is not the default.
      */

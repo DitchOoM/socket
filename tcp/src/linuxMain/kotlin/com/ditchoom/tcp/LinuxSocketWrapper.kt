@@ -18,6 +18,7 @@ import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.linux.*
+import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ReadBufferSource
@@ -63,6 +64,9 @@ open class LinuxSocketWrapper : ClientSocket {
 
     /** Bytes of a recv that completed for a reader cancelled before it resumed; the next read returns them. */
     private val salvage = RecvSalvage()
+
+    /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
+    private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
 
     private val descriptor = SocketDescriptor(teardown = { salvage.discard() })
 
@@ -111,7 +115,7 @@ open class LinuxSocketWrapper : ClientSocket {
         (salvage.take() as? Salvaged.Held)?.let { return it.buffer }
         // Allocate buffer with native memory for zero-copy io_uring read
         // One read's size is IoTuning.readBufferSize, never SO_RCVBUF: a waiting read holds it.
-        val readSize = config.io.readBufferSize
+        val readSize = readSizing.size
         val bufferSize = readSize.toIntClamped()
         val buffer = readBufferSource.acquire(readSize)
 
@@ -128,6 +132,7 @@ open class LinuxSocketWrapper : ClientSocket {
 
             return when {
                 bytesRead > 0 -> {
+                    readSizing.observe(bytesRead)
                     buffer.position(bytesRead)
                     buffer.resetForRead()
                     buffer

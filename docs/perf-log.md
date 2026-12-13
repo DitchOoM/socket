@@ -1695,3 +1695,60 @@ Allocation (gc.alloc.rate.norm, B/op): TCP 64 B 2918 to 2934 (+0.6%), TCP 1 KiB 
 **Reading:** no change on any row, as expected for a change off the per-datagram path. On the Linux box each handshake costs the client's ephemeral bind (about 10.7 ms there, the known WSL2 bind cost), so its handshake rows cannot see the server. The JVM handshake rows on the Mac (about 1.5 ms a handshake) are the server-sensitive ones, and they are flat.
 
 **Not measured:** JMH, which has no handshake or accept benchmark (`benchmarks/jvm` has none; the knbench JVM harness above is the nearest). Also macOS K/N, Android, and the re-admission path itself, which runs only after a handshake idles out.
+
+## 2026-12-13: alpha05 -> alpha06 JVM regressions, first pass (not fixed; two explanations rejected)
+
+**TCP gathered 64 B + 64 KiB (+24% p50 on a quiet rig, 46.0 [45.8..50.6] us old against 57.1 [55.7..65.3] us new; 1 KiB is better, 33.8 against 31.0).** Rejected: (1) "a short write resumes on the loop" (0 short writes measured, `Short.java` probe and the write tally); (2) "the echo's 64 KiB read chunk splits a 65 600 B gather into 65 536 + 64 and the client waits for the tail": the raw-JDK probe (blocking echo, 64 KiB and 128 KiB chunks, 5 000 round trips x 9) shows the serial path also takes about 2 server reads for 65 600 B, and gather is not slower than serial there; alpha05's default read chunk was also 64 KiB (`IoTuning.readBufferSize = 64 * 1024`), so no default changed. (3) "the gather itself" [CORRECTED 2026-12-13, see "adaptive read size" below: the gather is not the cause, but "the base transport" was the read chunk: a 65 600 B arrival is read as 65 536 B plus a 64 B tail, one more serial hop; serial pays it too, only less visibly]: the same new jar with `mode=serial` (header then body as two writes) against `mode=gather` on the Studio (6 rounds, load 9-20): 64 KiB p50 93.9 [65.2..120.6] serial against 85.9 [71.8..116.4] gather, 1 KiB 76.1 against 48.0, B/op 4 590 against 3 343 and 4 658 against 2 389. So the slowdown versus alpha05 is in the base transport for large messages, not in `writeGathered`. A 128 KiB read chunk on both ends improved the 64 KiB row about 20% (p50 67.8 -> 54.2 us, noise by the range rule) and 131 136 B by 44%, which says fewer read wakeups per message help, not that the default is wrong. JFR (profile settings, 15 s) shows almost no CPU samples in the loop: the op is waiting, a hop or wake, not copying.
+
+**QUIC stream per request (+19.7% p50 at load 5: 88.2 [87.4..90.4] against 105.6 [104.4..180.7] us in the alpha05/06 head-to-head).** Re-measured on the Studio at load 13-20 with other agents' JMH runs in between: 209.9 [117.8..300.5] old against 209.2 [125.7..387.1] new, paired B/A 0.894, new worse in 3 of 9 rounds. The difference does not survive load: it needs a quiet rig, so a bisect needs one too.
+
+Method note: the Studio's 1-minute load stayed 9-120 (other agents), which turned 7-9 round sweeps into 117-3956 us ranges; the 64 KiB sweeps above are therefore not proofs. Added to `TcpGatheredRoundTrip`: `readChunkKib` and `mode` parameters (defaults keep the old behaviour).
+
+## 2026-12-13: adaptive read size (`AdaptiveReadSize`); the 64 KiB gathered row, and perf-log item (3) above, explained
+
+**Cause of the 64 B header + 64 KiB body gathered round trip being 56 us against 41 us.** A 65 600 B arrival is read in 64 KiB chunks: 65 536 B, then a 64 B tail, which is one more hop (wake, read, hand-off) on both the echo's end and the client's. The 128 KiB chunk experiment above showed it; this change makes it the default behaviour without a larger idle footprint. Item (3) above ("the slowdown is in the base transport, not in `writeGathered`") was right that the gather is not the cause and wrong about where the cost was: it is the read tail.
+
+**Policy** (`AdaptiveReadSize`, `src/commonMain`, a pure state machine of a size and a count; table-driven `AdaptiveReadSizeTest`): the room of the next read starts at the configured `IoTuning.readBufferSize` (64 KiB, the floor), doubles when a read fills it (ceiling 2x = 128 KiB), halves when four reads in a row are under half of it, never below the floor. Floor = configured, so a connection that never reads more than 64 KiB holds exactly what it did. Ceiling 128 KiB, measured below. Used by the JVM/Android seat (plain: `PlainChunks`; TLS keeps the configured room, see the TLS paragraph below), the Linux io_uring reads (`LinuxClientSocket`, `LinuxSocketWrapper`) and Apple's `nw_connection_receive` maximum length (a hard-coded 65536 before; now the room). Left out: Node (`net.Socket` data events are sized by libuv, there is no read size to choose); there is no NIO2 engine in this tree (the owned loop is the only JVM/Android TCP transport).
+
+**Rejected.** (a) Netty's decay of two reads: an arrival in fragments (a 64 B header read, a 65 600 B body in two or three segments) has reads under half the room, the room fell back to the floor between messages and split every one: 65 600 B serial 56.6 us (no gain over before) against 45.8 us with four (laptop, 5 rounds); a decay of eight is the same as four (45.4) and lingers longer, so four. (b) A ceiling of 256 KiB: 262 144 B serial 81.0 against 85.5 (128 KiB), gather 85.8 against 87.3, nothing else moves (7 rounds); not taken, a bulk connection that grew holds twice the memory for 2-5% on a 256 KiB message (the owner picks; the constant is `ceiling = floor * 2`). (c) Shrinking below the configured size: on the JVM an idle connection holds no read buffer and the pool's floor is the configured size, so there is nothing to give back; on io_uring the idle footprint stays what it was by design.
+
+**A/B, laptop (quiet, load 2-4), JMH `TcpGatheredRoundTrip` / `TcpRoundTrip` / `TcpBurst`, p50 us (throughput rows: ops/s), median of rounds [min..max], interleaved, rotated order.** Old = the integration head, new = this change with a decay of two (7 rounds), the decay-of-four jar is the shipped one (5 rounds, last two columns).
+
+| row | old | new (decay 2, 128 KiB) | new, 256 KiB | old | shipped (decay 4) |
+|---|---|---|---|---|---|
+| 64 B + 16 KiB gather | 32.3 | 32.3 | 32.3 | | |
+| 64 B + 16 KiB serial | 34.4 | 34.4 | 34.3 | | |
+| 64 B + 64 KiB gather | 56.0 [55.2..56.8] | 41.0 [40.7..43.8] | 41.1 | 56.1 | 40.8 [40.7..41.4] |
+| 64 B + 64 KiB serial | 46.2 | 45.1 | 44.9 | 46.2 | 44.8 |
+| 64 B + 65 600 B gather | 55.8 | 41.2 | 41.0 | 56.1 | 41.2 |
+| 64 B + 65 600 B serial | 56.9 | 56.8 (not helped) | 56.6 | 56.9 | 45.8 |
+| 64 B + 256 KiB gather | 89.6 | 87.3 | 85.8 | 89.2 | 86.3 |
+| 64 B + 256 KiB serial | 88.4 | 85.5 | 81.0 | 87.9 | 79.4 |
+| TLS 64 B + 64 KiB gather | 119.6 [109.7..152.6] | 119.6 | 120.4 | 112.3 | 130.9 (noise, ranges overlap) |
+| TLS 64 B + 64 KiB serial | 121.5 | 124.8 | 112.9 | 138.2 | 111.5 (noise) |
+| TLS 64 B + 256 KiB gather / serial | 253.2 / 254.7 | 258.3 / 257.8 | 259.1 / 258.8 | | |
+| TcpRoundTrip 64 B | 58.8 | 58.9 | 58.4 | 58.3 | 58.8 |
+| TcpRoundTrip 1 KiB | 59.3 | 59.3 | 59.1 | | |
+| TcpBurst 16 B msgs/s | 900 169 | 899 655 | 903 516 | | |
+| TcpBurst 64 KiB msgs/s (bulk, one way) | | | | 127 069 | 127 932 |
+| 1 MiB gathered round trip (bulk) | | | | 239.6 | 218.1 |
+
+Gathered 64 KiB: 56.0 to 41.0 us (-27%), the owner's 42.0 with a 128 KiB chunk on both ends; 1 MiB round trip -9%; the small rows and TLS (noise of 109-152 us on the Mac's TLS path) do not move. The 4 MiB gathered row is not a benchmark: the client writes all of it before it reads and both ends block on a full socket buffer (30 s write timeout on the old jar, intermittently on the new).
+
+**Native Linux (alien WSL2, knbench, `--cpuset 4-11`, 7 interleaved rounds, load 1-6):** tcpRoundTrip64 p50 155.8 old, 154.9 new (-0.5%); tcpGathered1024 153.2 / 153.0; tcpGathered65536 277.0 / 273.8 (-1.2%), objects/op 147.8 to 134.4 (-9.1%, improvement); tcpBurst16 +9.4% msgs/s, neutral by the run-to-run spread. Neutral on latency, as expected: the rig's loopback does not split a 64 KiB arrival.
+
+**Retained memory per idle connection** (`:tcp:retainedMemoryTest`, slope 1000 to 10000 connections), old / new: tcp-client-idle heap 2 846 / 2 893 B, direct 0 / 0; tcp-server-no-read 3 026 / 3 076 B, direct 0 / 0; tcp-server-parked-read 3 719 / 3 775 B, direct 0 / 0; tls-client-idle heap 8 116 / 8 176 B, direct 65 536 / 65 536; tls-server-parked-read heap 9 944 / 9 997 B, direct 131 072 / 131 072; (the NMT and RSS columns move by tens of KiB run to run in both). An idle connection holds no more: the policy's state is two fields. The growth is transient, in the shared read pool, and only on a connection whose reads fill the room.
+
+**TLS on the JVM, settled 12-13 (laptop, JDK 25, `TcpGatheredRoundTrip -p tls=true`, old jar against the adaptive jar, interleaved with the order rotated each round, 15 rounds x 5 x 1 s after 3 x 1 s warm-up; laptop load1 median 3.8, max 11.8 while it ran).** us/op, median [min..max] over the 15 rounds, old | adaptive for every TLS read:
+
+| row | old | adaptive (every read) |
+|---|---|---|
+| 1 KiB gather | 36.9 [36.5..42.5] | 37.0 [36.6..49.2] |
+| 16 KiB gather / serial | 55.2 / 55.3 | 55.3 / 55.4 |
+| 64 KiB gather / serial | 420 [292..648] / 456 [292..601] | 425 [314..584] / 421 [340..474] |
+| 65 600 B gather / serial | 389 [315..481] / 383 [300..613] | 394 [334..519] / 382 [276..526] |
+| 256 KiB gather / serial | 527 [253..948] / 489 [251..797] | 647 [255..999] / 598 [258..1029] |
+
+Up to 64 KiB (and 65 600 B) it is neutral: medians within 1% except 64 KiB serial, 7.7% better, inside the spread. The 256 KiB rows are bimodal (about 250 us or 500 us and up) and the adaptive jar was 22-23% slower on both modes, ranges overlapping. A second 15-round run with three sides (old | adaptive for every read | adaptive for plain reads only, TLS at the configured room): 256 KiB gather 464 [253..828] | 676 [256..1233] | 510 [252..936]; 256 KiB serial 503 [253..1042] | 542 [254..994] | 582 [268..1241]; 65 600 B gather 384 | 397 | 362; serial 417 | 378 | 378 (median load1 3.5, max 8.7). What it supports: TLS gains nothing from the larger room (SSLEngine unwraps one record, at most 16 KiB, per call, and the chunk is copied into the ciphertext buffer either way: the 65 600 B row, the one the policy exists for, is flat), and the one row that moved moved against it, on a noisy row. So TLS reads stay at the configured room (`SeatClientSocket.tlsChunks`); plain reads adapt. The fixed-room TLS side is within the spread of old on every row (the 256 KiB serial median, 582 against 503, is inside ranges of 268..1241 and 253..1042; this row cannot resolve 15%). Raw data: `rchunk/out/tls1`, `rchunk/out/tls2`.
+
+**Allocation gates unchanged.** `ScopedIoAllocationTest` and its observed variant count what a read of a known message size allocates (zero); they build the link with fixed reads (`adaptiveReads = false`, an internal constructor parameter) because they assume one read per message; `aReadWhoseRoomGrowsAllocatesNothing` is the same gate with the room adapting (zero as well). `ReadChunkSizeTest` asserted every read's buffer is exactly the chunk; it now asserts the first is the chunk and none is anything but the chunk or twice it (its point, never SO_RCVBUF's 4 MiB, stands). `LinuxDirectTcpTests.aReaderCancelledAtItsYield...` sent 100 KiB in 1 KiB reads to force 64 reads between yields; with the room growing to 2 KiB it sends 256 KiB.

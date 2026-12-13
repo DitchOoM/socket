@@ -5,6 +5,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
@@ -23,6 +24,7 @@ import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
 import com.ditchoom.tcp.writeGroupWithin
+import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ScopedReads
@@ -49,6 +51,8 @@ import kotlin.time.Duration
 @OptIn(InternalSocketApi::class)
 internal abstract class SeatClientSocket(
     config: TransportConfig,
+    /** False reads in the configured room always (for a test that counts what one read of a known size allocates). */
+    private val adaptiveReads: Boolean = true,
 ) : ByteBufferClientSocket<SocketChannel>(config) {
     /** The seat, made once the channel exists: by the connect that won, or at accept. */
     protected lateinit var seat: TcpSeat
@@ -66,11 +70,16 @@ internal abstract class SeatClientSocket(
      * so a TLS seat takes raw buffers, with no pool handle: a take and its give-back allocate nothing. A scoped read's
      * plaintext is a raw chunk of the same pool, lent and given back the same way. A plain seat's buffers are as its
      * reads need them ([PlainChunks]).
+     *
+     * TLS reads stay at the configured room: SSLEngine consumes one record (at most 16 KiB) a call, so a larger room buys
+     * no fewer reads, and measured 12-13 a 256 KiB TLS message was 22% slower with the doubled room.
      */
-    protected fun tlsChunks(): ChunkSource = RawChunks(seatReads(), readChunk)
+    protected fun tlsChunks(): ChunkSource = RawChunks(seatReads(), AdaptiveReadSize(readChunk.bytes, readChunk.bytes))
 
     /** Where a plain seat's reads take a buffer (see [tlsChunks]). */
-    protected fun plainChunks(): ChunkSource = PlainChunks(seatReads(), readChunk)
+    protected fun plainChunks(): ChunkSource = PlainChunks(seatReads(), readSizing())
+
+    private fun readSizing() = if (adaptiveReads) AdaptiveReadSize(readChunk.bytes) else AdaptiveReadSize(readChunk.bytes, readChunk.bytes)
 
     private fun seatReads() = if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
 

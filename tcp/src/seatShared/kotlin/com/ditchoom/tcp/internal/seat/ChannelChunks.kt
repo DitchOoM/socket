@@ -21,6 +21,7 @@ internal class ChannelChunks(
             }
         if (n > 0) {
             buffer.resetForRead()
+            buffers.got(n)
             return buffer
         }
         buffers.giveBack(buffer)

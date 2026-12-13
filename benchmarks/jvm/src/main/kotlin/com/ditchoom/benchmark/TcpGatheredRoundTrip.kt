@@ -4,6 +4,7 @@ package com.ditchoom.benchmark
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -18,6 +19,11 @@ import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TlsIdentity
+import com.ditchoom.transport.TlsServerConfig
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.ServerSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +41,7 @@ import org.openjdk.jmh.annotations.Scope
 import org.openjdk.jmh.annotations.Setup
 import org.openjdk.jmh.annotations.State
 import org.openjdk.jmh.annotations.TearDown
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
@@ -50,6 +57,18 @@ open class TcpGatheredRoundTrip {
     @Param("1024", "65536")
     var body: Int = 0
 
+    /** One read's room in KiB on both ends; 0 keeps the default (64 KiB). A body sweep across the chunk edge reads this. */
+    @Param("0")
+    var readChunkKib: Int = 0
+
+    /** `gather`: one `writeGathered`; `serial`: the header, then the body, as two writes (what a tree without the gather did). */
+    @Param("gather")
+    var mode: String = "gather"
+
+    /** `true`: both ends over TLS (the test certificate in `bench.certDir`; the client trusts any). */
+    @Param("false")
+    var tls: Boolean = false
+
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var server: BoundServer
     private lateinit var client: ClientSocket
@@ -59,9 +78,17 @@ open class TcpGatheredRoundTrip {
     @Setup(Level.Trial)
     fun setUp() {
         runBlocking {
-            server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            val plain =
+                if (readChunkKib == 0) {
+                    TransportConfig.Default
+                } else {
+                    TransportConfig.Default.withIo(IoTuning.Default.withReadBufferSize(readChunkKib.KiB))
+                }
+            val serverConfig = if (tls) plain.withServerTls(TlsServerConfig.of(identity())) else plain
+            val clientConfig = if (tls) plain.withTls(TlsConfig.Insecure) else plain
+            server = ServerSocket.bind(0, serverConfig, host = "127.0.0.1").orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { echo(this) } }
-            client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+            client = ClientSocket.connect("127.0.0.1", server.port, clientConfig).orReturn { error("no connection: $it") }
         }
         header = BufferFactory.Default.allocate(HEADER.bytes)
         repeat(HEADER) { header.writeByte('h'.code.toByte()) }
@@ -87,7 +114,12 @@ open class TcpGatheredRoundTrip {
         runBlocking {
             header.position(0)
             payload.position(0)
-            client.writeGathered(listOf(header, payload), IO_TIMEOUT)
+            if (mode == "serial") {
+                client.write(header, IO_TIMEOUT)
+                client.write(payload, IO_TIMEOUT)
+            } else {
+                client.writeGathered(listOf(header, payload), IO_TIMEOUT)
+            }
             var got = 0
             while (got < HEADER + body) {
                 got +=
@@ -113,6 +145,14 @@ open class TcpGatheredRoundTrip {
         } finally {
             peer.close()
         }
+    }
+
+    private fun identity(): TlsIdentity {
+        val dir = System.getProperty("bench.certDir") ?: error("bench.certDir is not set")
+        return TlsIdentity.Pem(
+            BufferFactory.Default.wrap(File(dir, "cert.crt").readBytes()),
+            BufferFactory.Default.wrap(File(dir, "cert.key").readBytes()),
+        )
     }
 
     private companion object {
