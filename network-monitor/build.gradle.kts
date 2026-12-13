@@ -192,6 +192,8 @@ kotlin {
             // StateFlow is on the public NetworkMonitor surface → api.
             api(libs.kotlinx.coroutines.core)
         }
+        // The buildOffTheCallersThread contract, shared with :quic (neither may depend on the other).
+        commonTest.get().kotlin.srcDir("../test-shared/blocking-work/kotlin")
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.core)
