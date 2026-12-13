@@ -150,6 +150,29 @@ sealed interface com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.toString|toString(){}[0]
     }
 
+    final class Qif : com.ditchoom.sansio.testkit.conformance/CaseId.External { // com.ditchoom.sansio.testkit.conformance/CaseId.Qif|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/String) // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.<init>|<init>(kotlin.String;kotlin.String;kotlin.String){}[0]
+
+        final val draft // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.draft|{}draft[0]
+            final fun <get-draft>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.draft.<get-draft>|<get-draft>(){}[0]
+        final val encoder // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.encoder|{}encoder[0]
+            final fun <get-encoder>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.encoder.<get-encoder>|<get-encoder>(){}[0]
+        final val file // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.file|{}file[0]
+            final fun <get-file>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.file.<get-file>|<get-file>(){}[0]
+        final val source // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.source|{}source[0]
+            final fun <get-source>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.source.<get-source>|<get-source>(){}[0]
+        final val suite // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.suite|{}suite[0]
+            final fun <get-suite>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.suite.<get-suite>|<get-suite>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.component2|component2(){}[0]
+        final fun component3(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ...): com.ditchoom.sansio.testkit.conformance/CaseId.Qif // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.copy|copy(kotlin.String;kotlin.String;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Qif.toString|toString(){}[0]
+    }
+
     final class Rfc : com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoom.sansio.testkit.conformance/CaseId.Rfc|null[0]
         constructor <init>(kotlin/Int, kotlin/String, kotlin/String) // com.ditchoom.sansio.testkit.conformance/CaseId.Rfc.<init>|<init>(kotlin.Int;kotlin.String;kotlin.String){}[0]
 

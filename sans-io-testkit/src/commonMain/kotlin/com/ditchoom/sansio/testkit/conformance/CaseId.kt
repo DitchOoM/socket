@@ -73,6 +73,20 @@ public sealed interface CaseId {
         override val source: String get() = "CaseId.HpackStory(${quoted(encoder)}, $story)"
     }
 
+    /**
+     * One encoded file of the QPACK offline-interop corpus (github.com/qpackers/qifs, `encoded/`): the [draft] directory
+     * (`qpack-06`, the corpus's name for the current wire format), the [encoder] directory (`ls-qpack`, `nghttp3`; `errors`
+     * for the malformed inputs) and the [file] name (`netbsd.out.4096.100.1`: header lists, table size, blocked streams, ack mode).
+     */
+    public data class Qif(
+        public val draft: String,
+        public val encoder: String,
+        public val file: String,
+    ) : External {
+        override val suite: String get() = "qifs"
+        override val source: String get() = "CaseId.Qif(${quoted(draft)}, ${quoted(encoder)}, ${quoted(file)})"
+    }
+
     /** A QUIC interop-runner test case (its name in `expectations.json`, e.g. `handshakeloss`) and a scenario number within it. */
     public data class Interop(
         public val test: String,

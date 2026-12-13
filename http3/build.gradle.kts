@@ -1,4 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.net.URI
+import java.security.MessageDigest
 import java.util.concurrent.Callable
 
 plugins {
@@ -156,6 +158,8 @@ kotlin {
                 // `api`s :http3, so depending on IT would be a cycle; :testkit is the
                 // shared ancestor both can see.
                 implementation(project(":testkit"))
+                // The conformance table kit (ConformanceTable, Ledger) the QPACK RFC 9204 table is written on.
+                implementation(project(":sans-io-testkit"))
                 // The engine the loopback suites pass, with the cinterop klib the native test binaries link.
                 implementation(project(":quic-quiche"))
             }
@@ -603,6 +607,58 @@ tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
         isFailOnNoMatchingTests = false
     }
     finalizedBy(http3AllocationTest)
+}
+
+// The QPACK offline-interop corpus (github.com/qpackers/qifs, MIT) at the commit the generated QpackQifVectors.kt was cut from,
+// for QpackQifCorpusTest: every encoded file of every encoder decoded on the JVM (the common table carries a subset as data).
+// Fetched into the build directory, checked against the pinned SHA-256, and only what the test reads is extracted.
+val qifsCommit = "da52cd936b3e34dac7ac12aa8066fc57676af106"
+val qifsSha256 = "2c0c04bab6ff5b8c93a6a7ce1a4fdda5f6ef158b2e1ad112e7dbca26125f3f47"
+val qifsDir = layout.buildDirectory.dir("qifs")
+val fetchQifs by tasks.registering {
+    description = "Fetches the pinned qpackers/qifs corpus into the build directory (QpackQifCorpusTest)"
+    val marker = qifsDir.map { it.file("qifs-$qifsCommit/.fetched") }
+    outputs.file(marker)
+    doLast {
+        val dir = qifsDir.get().asFile.also { it.mkdirs() }
+        val tarball = File(dir, "qifs-$qifsCommit.tar.gz")
+        if (!tarball.exists()) {
+            URI("https://github.com/qpackers/qifs/archive/$qifsCommit.tar.gz").toURL().openStream().use { input ->
+                tarball.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        tarball.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            var read: Int
+            while (input.read(buffer).also { read = it } != -1) digest.update(buffer, 0, read)
+        }
+        val actual = digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+        if (actual != qifsSha256) {
+            tarball.delete()
+            throw GradleException("qifs SHA256 mismatch: expected $qifsSha256, got $actual")
+        }
+        val root = "qifs-$qifsCommit"
+        val extracted =
+            ProcessBuilder("tar", "xzf", tarball.name, "$root/qifs", "$root/encoded/qpack-05", "$root/encoded/errors", "$root/LICENSE.md")
+                .directory(dir)
+                .inheritIO()
+                .start()
+                .waitFor()
+        if (extracted != 0) throw GradleException("tar failed extracting the qifs corpus: $extracted")
+        marker.get().asFile.writeText(qifsSha256)
+    }
+}
+tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
+    dependsOn(fetchQifs)
+    systemProperty(
+        "qifs.dir",
+        qifsDir
+            .get()
+            .asFile
+            .resolve("qifs-$qifsCommit")
+            .absolutePath,
+    )
 }
 
 // The guarded WebTransport stream read and datagram lend again with C2 off, as :quic's and :file's jvmAllocationC1Test: a 0 B pass that
