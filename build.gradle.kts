@@ -1785,6 +1785,7 @@ allprojects {
                     implementation(kotlin("test-junit"))
                 }
             }
+
             // commonJvmTest (the JVM-and-Android share of a module's tests) is what androidUnitTest already builds on; a
             // module that has one reaches the device through the same edge, whichever of the two sets is declared first.
             fun reachCommonJvmTest() {
