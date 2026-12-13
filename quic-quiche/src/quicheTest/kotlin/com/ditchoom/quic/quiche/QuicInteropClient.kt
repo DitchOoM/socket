@@ -235,7 +235,9 @@ internal suspend fun runInteropClient(host: InteropHost): Int {
     }
     val downloads = Downloads(host, host.env("DOWNLOADS").ifEmpty { "/downloads" })
     val mode = if (host.env("CLIENT_PARAMS").split(' ').contains("migrate=active")) ClientMode.ActiveMigration else ClientMode.Plain
-    val options = interopClientOptions()
+    // INTEROP_FLOW=default: the library's own flow-control defaults, as a plain `connect` gives them (netem-bulk-grid.py).
+    val options =
+        interopClientOptions().let { if (host.env("INTEROP_FLOW") == "default") it.copy(flowControl = FlowControl()) else it }
     return try {
         val peer = singleCandidate(urls.first())
         when (test) {
