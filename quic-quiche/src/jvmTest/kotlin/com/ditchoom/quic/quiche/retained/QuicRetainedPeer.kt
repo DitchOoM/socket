@@ -7,11 +7,14 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.connectQuic
+import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
+import com.ditchoom.quic.quiche.core.edge.connectOnTheCore
 import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.quic.read
@@ -94,9 +97,38 @@ internal val retainedClientOptions =
 internal suspend fun connectEchoed(
     port: Int,
     echoed: Boolean = true,
+): QuicConnection = connectEchoedWith(port, com.ditchoom.transport.TransportConfig.Default, {}, echoed)
+
+internal suspend fun connectEchoedWith(
+    port: Int,
+    transport: com.ditchoom.transport.TransportConfig,
+    phase: (String) -> Unit,
+    echoed: Boolean = true,
+    factory: com.ditchoom.buffer.BufferFactory? = null,
 ): QuicConnection {
-    val connection = connectQuic("127.0.0.1", port, retainedClientOptions, timeout = 60.seconds).getOrElse { error("no connection: $it") }
+    val connection: QuicConnection =
+        if (factory == null) {
+            connectQuic("127.0.0.1", port, retainedClientOptions, transport, timeout = 60.seconds).getOrElse { error("no connection: $it") }
+        } else {
+            com.ditchoom.quic.quiche.core.edge
+                .connectOnTheCore(
+                    com.ditchoom.quic.QuicPeer
+                        .Named("127.0.0.1", port),
+                    retainedClientOptions,
+                    transport,
+                    com.ditchoom.quic.quiche.core.edge.ConnectDeadline
+                        .after(60.seconds),
+                    factory,
+                ).getOrElse { error("no connection: $it") }
+        }
     if (!echoed) return connection
+    phase("stream")
+    echoStream(connection)
+    return connection
+}
+
+/** Opens a stream on [connection], sends one byte and finishes it, reads the echo and the end. */
+internal suspend fun echoStream(connection: QuicConnection) {
     val (send, receive) = connection.openStream().getOrElse { error("no stream: $it") }
     val one = connection.bufferFactory.allocate(1.bytes)
     try {
@@ -114,5 +146,4 @@ internal suspend fun connectEchoed(
     }
     check(got == 1) { "no echo" }
     while (receive.seam.read(policy) { }.fold({ true }, { false })) Unit
-    return connection
 }

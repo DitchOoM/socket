@@ -122,6 +122,9 @@ internal abstract class SendChunks {
     /** The bytes queued and not yet taken by quiche. */
     fun queued(): Int = (tail - head).toInt()
 
+    /** The chunks queued so far, freed or not. */
+    fun slotsQueued(): Long = slotTail
+
     /** The chunks the queue has room for. */
     fun slotsFree(): Int = SEND_SLOTS - (slotTail - slotHead).toInt()
 

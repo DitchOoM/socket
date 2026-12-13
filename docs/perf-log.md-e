@@ -1,0 +1,1444 @@
+# Performance log
+
+What was tried for speed and memory, what it measured, and what became of it, newest first. Rejected ideas stay, so nobody repeats them.
+
+**How to add to it.** A commit that changes speed or memory carries its numbers in its message, and one entry here:
+
+    Perf: <case> <old> -> <new> (<change>), <case> ...; <clear | within noise>
+    Rig: <machine class, JDK, loopback or network, rounds>; base <sha>, new <sha>
+
+A change is *clear* when the old and new rounds' ranges don't overlap; otherwise it is *noise*. Negative results are entries too.
+Say what was not measured. No host names, addresses or serial numbers.
+
+**Native benchmark (Kotlin/Native).** `benchmarks/native` (`:benchmark-native`) is a release executable, `knbench.kexe`, per native target
+(macosArm64, linuxX64), with the shapes of `benchmarks/jvm` written once in common code: QUIC long-lived stream round trip (64 B, 1 KiB),
+stream per request, bulk (16 MiB a stream) and TCP round trip (64 B) and burst (16 writers x 64 messages of 16 B). It is a plain executable,
+not kotlinx-benchmark: that has no percentile mode and no suspending lifecycle, and the numbers here are p50/p99 of single suspending ops.
+A process runs one benchmark: 3 s warm-up, then 5 iterations of 1 s; each op is timed on its own (mean, p50, p99), the throughput ones report
+units a second; then an allocation pass counts the objects allocated per op by every thread of the process, from the collector's own account of
+two collections with the collector held off between them (exact, the way quic's allocation gates count; K/N has no byte counter, whole pages
+only), and the number of collections during the timed iterations. Output is one `KNB-JSON {...}` line. The whole loop runs in one `runBlocking`
+(the JVM benchmarks use one `runBlocking` an op), the server on `Dispatchers.Default`. Debug binaries are refused: only release links.
+
+    # build one commit's binary with the harness dropped in and left uncommitted on that commit (a worktree of <ref> under <out>)
+    scripts/native-bench/build.sh macosArm64 <ref> <label> <out dir>
+    KNB_LINUX_HOST=<ssh alias> scripts/native-bench/build.sh linuxX64 <ref> <label> <out dir>   # through scripts/alien-run.sh
+    # interleaved rounds: one process a benchmark a side, the sides alternating who goes first every round, load recorded
+    scripts/native-bench/ab.sh --a <old.kexe> --b <new.kexe> --out <dir> --rounds 8 [--host <ssh alias> --cpuset 4-11] [--bench quicBulk,...]
+
+`ab.sh` writes `<dir>/runs.jsonl` (raw) and `<dir>/summary.md` (`summary.py`): per benchmark and metric each side's median over the rounds
+and its min-max, and the verdict by the range rule below. Run it with nothing else of yours building (Gradle on the same host moves the
+numbers); other agents' load is recorded, not waited out. A hand run: `knbench.kexe --list`, `--bench <names|all> --cert-dir quic/testcerts`.
+Verdict rule: a REGRESSION only when the new side's median lies outside the old side's min-max in the worse direction (an improvement the
+mirror); object counts under 1% apart are neutral, collection counts are information. Do not trust a K/N number from a debug binary or from one
+round (the timings here are `TimeSource.Monotonic` around each op).
+
+Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
+processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
+
+## 2026-12-12: a gathered write is one operation on every TCP engine (S1; base `7cd88382c`)
+
+**Question:** `writeGathered(header, body)` was the default `ByteSink` one: one awaited `writeFully` per buffer, so two OS calls (two `write`, two `nw_connection_send`, two Node writes). `PackingWriter.writeGroup` now offers the buffers to the write queue in one compare-and-set and the sink leaves them as one gather (`writev` / `sendmsg` / one `nw_connection_send` / one corked flush). Does it cost anything?
+
+**OS operations for a 64 B header + 1 KiB body** (`GatherOsCallTests`, the write path's own counters, `WriteCounting`): one gather = 1 operation naming 2 buffers; the same two buffers as two writes = 2 operations, on JVM (owned loop), macOS and iOS simulator (Network.framework), Node and Linux (io_uring).
+
+**Allocation, the thing to watch.** The old serial path allocated nothing on a free link (`writeNow`). The group path did one object per buffer plus a continuation. `PackingWriter.writeGroupNow` is the same free-link path for a group: the members are the writer's own reused ones (the last is its `NowWrite`, the rest are reused `GroupLead`s), so it is allocation-free once the writer has seen a group that long (`TransportPoolAllocationTest.aGroupWrittenOnAFreeLinkAllocatesNothing`, 0 B a round, also with C2 off). On a real seat the JDK's own gathering `write(ByteBuffer[], ...)` allocates 80 B a call (its `IOVecWrapper` shadows; the same on a bare `SocketChannel`), so `SeatAllocationTest.aGroupWrittenInlineOnASeatAllocatesNothing` gates the seat's cost equal to a bare channel's, not 0. No gate was raised. Found on the way: a group's second and later buffers were counted as other writers by the seat's contention gauge, which on a dear link (slow sends) moved the whole link to "wait a turn"; `PackingWriter.callersIn` counts callers, not buffers.
+
+Rig: Apple silicon Mac, JDK 25, loopback, load average 6 to 12 (other agents), JMH `TcpGatheredRoundTrip` (64 B header + body, echoed back and read in full), one fork, 3 x 1 s warm-up, 6 to 8 x 1 s iterations, rounds interleaved old/new (8 rounds at 1 KiB, 10 at 64 KiB). Native: `scripts/native-bench/ab.sh`, 6 interleaved rounds, K/N release executables, macOS on the same Mac (load 6 to 12), Linux x86-64 box under WSL2 pinned to cores 4-11 (load 1 to 3.4). A = `7cd88382c` + the bench commit, B = the same plus this change.
+
+| Case | A median (min-max) | B median (min-max) | B vs A |
+|---|---|---|---|
+| JVM JMH, body 1 KiB, p50 us | 46.0 (41.8-71.6) | 36.0 (34.5-39.4) | -22%, clear |
+| JVM JMH, body 1 KiB, mean us | 53.8 (46.6-79.4) | 42.4 (37.1-52.2) | -21%, clear |
+| JVM JMH, body 1 KiB, p99 us | 114.2 (101.4-202.0) | 104.6 (91.1-137.7) | -8%, noise |
+| JVM JMH, body 64 KiB, p50 us | 55.8 (50.5-101.2) | 65.7 (65.3-68.4) | +18%, **worse** |
+| JVM JMH, body 64 KiB, mean us | 65.7 (53.2-105.9) | 69.0 (65.4-80.0) | +5%, noise |
+| JVM JMH, body 64 KiB, p99 us | 128.9 (110.3-226.3) | 130.9 (86.5-194.0) | noise |
+| macOS native, 1 KiB, objects/op | 137.6 (130.5-139.8) | 73.0 (73.0-73.0) | -47%, clear |
+| macOS native, 1 KiB, p50 us | 74.3 (63.1-116.4) | 60.1 (55.6-74.7) | -19%, clear |
+| macOS native, 64 KiB, objects/op | 152.1 (148-154.9) | 171.7 (171.5-173.4) | +13%, **worse** |
+| macOS native, 64 KiB, p50 us | 108.6 (90.7-140.9) | 114.1 (97.1-144) | +5%, noise |
+| Linux native, 1 KiB, mean us | 304.5 (261.9-310.5) | 169.3 (159.7-184.3) | -44%, clear |
+| Linux native, 1 KiB, objects/op | 210.4 (210.2-210.7) | 112.2 (112.2-112.3) | -47%, clear |
+| Linux native, 64 KiB, mean us | 308.4 (295.2-332) | 290.1 (283.5-302.6) | -6%, clear |
+| Linux native, 64 KiB, objects/op | 253.6 (246.7-260.5) | 149.1 (147.7-151) | -41%, clear |
+| tcpRoundTrip64 (no gather), macOS / Linux, objects/op | 69.0 / 100.2 | 69.0 / 100.2 | unchanged |
+
+**The 64 KiB regressions are one cliff, not a trend.** A 64 KiB body plus the 64 B header is 65 600 bytes, one past 65 536. On the JVM, body sizes of 49 152 and 65 472 (total 65 536) are better with the change (p50 42.8 against 47.7 us, 49.6 against 51.8 us), 131 072 is equal (77.4 against 76.3 us): at 65 600 the gather is the one that does not fit the send buffer at once and resumes on the loop, where the old serial writes happened to fit. On Apple the same bytes cross `EarlySendSink.MAX_EARLY_BYTES` (64 KiB), so that gather completes when Network.framework answers (a suspension and its objects, +20 an op) where each old write was early. Not changed: both are the designs those paths already have for a write that does not fit.
+
+Not measured: Windows, Android devices (the Android quick lane ran quic only), TLS (a TLS socket keeps the serial default), a server under many connections.
+
+## 2026-12-12: native Linux runs one io_uring ring for TCP and UDP (F2; base `bd3dc2521`)
+
+**Question:** the engine was compiled into `:tcp` and `:udp` separately, so a process using both owned two rings, two poller threads and two socket counts. It now lives once in `:io-loop` (one `IoUringManager`, one ring, one poller thread, one socket count). Does anything cost more?
+
+**Cause of the first A/B's regression (+4 objects per TCP round trip, +22 on the mixed run).** The first build of the move measured `tcpRoundTrip64` at 123.9 objects/op against 119.9. Found by counting allocator calls per calling function under gdb (a breakpoint on `kotlin::alloc::CustomAllocator::Allocate`, frame 1 aggregated), base against new: `IoUringManager.drainSubmissionChannel` allocated twice as often, and nothing else moved. The engine hands each submission to the poller as a `(CPointer<io_uring_sqe>, Long) -> Unit`; a function type boxes both arguments on every call, and in the old layout (engine and callers in one module) the whole-program optimiser removed those two boxes, but across the klib boundary it cannot. `SubmissionRequest.prepareOp` is now a `fun interface SqePreparer` (`IoUringManager.kt`, `SqePreparer`; used at `drainSubmissionChannel`'s `request.prepareOp.prepare(sqe, userData)`), which takes both unboxed. Ruled out first, each by its own build: the `submitOnRing` wrapper (failure mapped inside the existing `try` instead: same 123.9), the new counters, the `platform.posix` import switch (syscalls per round trip equal under `strace -c`: `io_uring_enter`, `sendto`, `recvfrom`, `futex` per op within noise).
+
+**Also fixed on the way.** The poller scanned its pending operations with `for ((k, v) in map)`, which allocates an entry object per pending operation twice per loop turn (the top allocator in both builds, 134 k calls in the gdb run). On one shared ring a parked UDP receive stays pending through every turn of the TCP traffic, so the mixed run paid more for it (+13 on the IPv4 mixed row before this). Both scans now iterate `values` (`PendingOperation` carries its `userData`). The eventfd wake-up and drain no longer open a `memScoped` (the wake-up allocated on the submitting thread whenever the loop slept).
+
+Rig: x86-64 box under WSL2 (127.0.0.1 is a Hyper-V NIC, so `::1` rows are listed too), K/N release executables, pinned to cores 4-11, `scripts/native-bench/ab.sh`, 5 interleaved rounds, 3 s warm-up and 5 x 1 s iterations, load average 1.6 to 10 (another job ran during round 1). A = base `bd3dc2521` with the bench harness, B = the same plus this change.
+
+| Benchmark | A median (min-max) | B median (min-max) | B vs A |
+|---|---|---|---|
+| tcpRoundTrip64 objects/op | 120.1 (119.9-120.2) | 100.3 (100.2-100.3) | -16.5% |
+| udpEcho64 objects/op | 117.4 (117.4-117.4) | 101.4 (101.4-101.4) | -13.6% |
+| udpEcho64V6 objects/op | 123.4 (123.3-123.4) | 111.4 (111.4-111.4) | -9.7% |
+| tcpUdpMixed64 objects/op | 281.4 (279.6-285.2) | 243.2 (241.2-247.2) | -13.6% |
+| tcpUdpMixed64V6 objects/op | 277.8 (276.9-279.0) | 243.0 (241.5-245.1) | -12.5% |
+| tcpBurst16 objects/op | 16430 (16260-16830) | 16070 (15860-16500) | -2.2% |
+| tcpRoundTrip64 mean us | 169.1 (162.8-202.4) | 171.1 (159.8-206.0) | +1.2%, inside spread |
+| udpEcho64 mean us | 164.4 (148.1-231.6) | 163.2 (146.9-207.3) | -0.7% |
+| udpEcho64V6 mean us | 63.87 (60.07-79.26) | 60.68 (60.51-65.42) | -5.0% |
+| tcpUdpMixed64 mean us | 195.0 (191.8-277.6) | 193.9 (183.0-262.3) | -0.6% |
+| tcpUdpMixed64V6 mean us | 115.0 (114.4-116.1) | 98.77 (94.18-103.2) | -14.1%, clear |
+| tcpBurst16 msgs/s | 211.9k (201.4k-228.2k) | 224.3k (192.5k-231.6k) | +5.8%, inside spread |
+
+**Reading:** objects/op is below base on every row, not merely equal: the unboxed submission and the entry-free scans save more than the module split cost. The earlier udpEcho64V6 "2 slow rounds" did not recur (five rounds: 60.1-79.3 us on A, 60.5-65.4 us on B; both sides have one slow round, so it is the rig). The `::1` mixed row is faster because one ring serves both transports with one wake-up thread, where two rings meant two. Per-op `CompletableDeferred` and `SubmissionRequest` allocation is unchanged (F9 removes it).
+Not measured: linuxArm64, Pi, TLS, a real NIC.
+
+## 2026-12-11: what an idle connection retains (data collection; nothing changed, base `273b7fd73`)
+
+**Question:** per connection that has connected, echoed one small message and gone idle, how many bytes does the library hold, and does an idle connection own a read buffer (decides capacity by up to 10x)?
+
+**Method:** `:tcp:retainedMemoryTest` and `:quic-quiche:retainedMemoryTest` (own tasks, out of `jvmTest`). One side in the measured JVM, the other in a JVM of its own, so only the measured side's connections count. Live heap (after collections until it stops shrinking) and the direct-buffer pool are read at 1,000 and at 10,000 idle connections; bytes per connection is the slope between them, so loops, pools and class loading are no part of it (the first 1,000 from baseline agree within 3%). Resident set and descriptors are read the same way. `-Pretained.report=<dir>` adds the class-histogram diff and the NMT summary. Mac Studio (Apple silicon), JDK 25, loopback, two runs. Heap and direct are gated; the resident set is reported only (it moves 20% between runs).
+
+| Case (bytes per idle connection) | heap | direct | resident set | fds |
+|---|---|---|---|---|
+| TCP client, no read pending | 2,790 - 2,923 | 0 | 1 - 3 KB | 1 |
+| TCP client, read parked | 3,748 - 3,846 | 0 | 7 - 15 KB (noisy) | 1 |
+| TCP server (accepted), no read | 3,039 - 3,082 | 0 | 2 - 4 KB | 1 |
+| TCP server (accepted), handler parked in a read | 3,723 - 3,791 | 0 | 1.5 - 3.3 KB | 1 |
+| TLS client, no read pending | 8,057 - 8,214 | 65,536 | ~91 - 107 KB | 1 |
+| TLS client, read parked | 9,517 - 9,663 | 131,072 | ~101 - 179 KB | 1 |
+| QUIC client, handshake only | 102,564 - 103,985 | 10,240 | 170 - 250 KB | 1 |
+| QUIC client, one finished stream | 99,279 - 105,417 | 90,112 | 209 - 233 KB | 1 |
+| QUIC server, handshake only | 35,518 | 6,144 | 25 - 97 KB | 0 |
+| QUIC server, one finished stream | 36,846 | 86,016 | 80 - 113 KB | 0 |
+
+The library has no TLS server (`SeatServerToClientSocket` speaks no TLS), so TLS is measured on the client against a JSSE server. The same TCP/TLS cases on Linux x86-64 (WSL2, JDK 25; ephemeral-port range there allows only ~4,000 loopback connections, so the slope is 500 -> 3,000): heap 2,893 / 3,834 / 2,956 / 3,729 / 8,312 / 9,585 B, direct 0 / 0 / 0 / 0 / 65,536 / 131,072 B, fds 1: the same as macOS. Kernel memory per connection is not in these numbers (it is not in the process): `/proc/meminfo` Slab moved by 0.4 - 1.3 KB a loopback pair on that host, which is below its noise (one TLS case read negative); `/proc/net/sockstat` mem is 0 idle. A real figure needs `/proc/slabinfo` (root), not taken.
+
+**Reading (what dominates, with the lines):**
+- A plain TCP connection owns no read buffer. `SeatClientSocket.kt` (`seatReads`, `sharedSeatReads`): a seat takes a pooled buffer only when the channel has bytes and gives it back at once, so read memory follows connections reading, not connections open (measured: 0 direct). Its 2.8 - 3.8 KB is ~30 small objects: `TcpSeat`, six `TcpSeat$SeatTask`s (144 B), eight `AtomicReference`s (128 B), `SocketChannelImpl` (112 B), `SeatReader`, `ChunkedReads`, `NowWrite`; a parked read adds a `DispatchedContinuation` and a `ChunkedReads$takeWaiting` (~0.9 KB).
+- A TLS connection owns a 64 KiB direct ciphertext buffer for life: `TlsRecords.kt:60` (`ciphertext = allocateBuffer(readRoom())`, `readRoom()` = max(packet size, `ciphertextBytes` 64 KiB), line 301; `readAhead`, line 155, replaces it with another of that size). A TLS read that waits takes another 64 KiB pooled chunk BEFORE it waits (`TlsRecords.kt:185`, `plaintexts.takeRaw(applicationBufferSize)` ahead of `readInto`, which is what `SeatClientSocket`'s plain path avoids): 128 KiB for a connection with a read parked. Heap is 8 - 9.6 KB: `SSLSessionImpl`, the engine's keys and ciphers, `byte[]`/`int[]` (~2 KB of cipher state), three `MutexImpl`s.
+- QUIC client heap is 64 KiB of one `long[]`: `FlightRing(size.records)` with `CLIENT_FLIGHT = FlightSize(records = 2048)` (`ClientSocketOpen.kt:130`, `Flight.kt:62`), plus the 10 KiB `OpTrail(256)` (`Flight.kt:61`); the server's ring is 256 records (`ServerConfig.kt:69`), so ~18 KiB of its 36 KiB is the flight recorder. The remaining ~30 KiB (both sides) is per-connection objects (`Route`, atomics, channels, `DispatchedContinuation`s).
+- QUIC direct: a connection holds 6 - 10 KB with no stream; one finished stream leaves +80 KB direct for the connection's life (`StreamInbox.kt:57`, `LENT_ROOM` 65,536, and `StreamOutbox.kt:48`, `OUTBOX_COPY_CHUNK` 16,384). Streams opened and finished are not given back until the connection closes (measured at 1,000 and 10,000, constant). Not examined: whether many streams on one connection each leave that residue.
+- Resident set is above heap + direct: QUIC client ~100 KB of quiche connection state and a UDP socket of its own (1 fd); the QUIC server is one UDP socket for every connection (0 fds).
+
+**Capacity, 4 cores and 7.7 GB (arithmetic on the numbers above; not run on such a box):** with ~5.5 GB usable by the process and the kernel's own ~3 - 4 KB per TCP socket on top (not measured), plain TCP idle is bounded by descriptors and kernel memory, not by the library: ~3 KB heap a connection is ~1.5 M; say several hundred thousand. TLS client idle at ~75 KB (heap + 64 KiB direct) is ~70,000, and with a read parked at ~140 KB ~38,000; if the ciphertext buffer and the waiting read's chunk were borrowed as the plain path's are, TLS would cost ~9 KB and the same box would hold ~10x more. QUIC server at ~120 KB (heap + direct + resident) with a finished stream is ~45,000, ~75,000 without the stream residue; a QUIC client at ~300 KB is ~18,000.
+
+**Gates (new):** `RetainedMemoryTest` (tcp) and `QuicRetainedMemoryTest` per case, at the measured value + ~20% heap, + 4 KiB direct, plus exactly one descriptor a connection (client side; none for the QUIC server). Not measured: Android, Kotlin/Native (macOS, Linux) and Apple Network.framework (the process footprint there needs `footprint`/task_info and a native counter harness; the JVM harness does not run on them), the kernel cost, 50,000 connections (macOS's 16 K ephemeral ports), TLS 1.2, connections with many streams or with data in flight.
+
+## 2026-12-11: a sender's finish wait parks as its own OutboxSender.Waiting, its deadline armed on the loop (no withTimeoutOrNull)
+
+Perf: QUIC public stream-per-request, caller bytes per stream (JVM, JDK 25, exact thread allocation counters): echo with suspend reads
+2672.0 -> 2080.0 (the gate's public row 2679.9 -> 2087.9), keeping reads 2713.1 -> 2103.8, loop 15.9 -> 0 and 13.1 -> 0; one-stream
+echoes (368.7, 280.3, 504.3, download read 272.0) unchanged, so the saving is the finite-deadline `finish()` alone, about 592 B a stream.
+Pins lowered by the same headroom ratio (about 4%): 2790 -> 2170, 2820 -> 2190, none raised. The Android gate has no stream-per-request
+row (one-stream echo, datagram, value send, frame echo only), so it was not run. JMH, median of 5 interleaved rounds (min-max), FFM:
+long-lived round trip 64 B p50 43.26 -> 43.39 us (43.07-44.29 / 43.07-45.12), 1 KiB 44.16 -> 44.16 us (44.10-44.67 / 43.78-45.70),
+stream per request p50 106.62 -> 105.73 us (106.24-109.06 / 105.47-105.98), bulk 1327.6 -> 1366.1 MiB/s (1303.3-1395.6 / 1321.6-1430.8);
+every pair's ranges overlap, so no regression and no measured gain in time.
+Design: the wait publishes a `Waiting` (plain continuation, bound, epoch, one watch handle on the caller's job); the stream's feed is
+`Bounded` and, on a run the wait hands the loop, arms the connection's `OpDeadlines` slot for it and lets it go when the gate holds another wait.
+One of the loop's answer, the deadline and the cancellation moves the `Waiting` off the gate; a late one finds another epoch or none.
+Rig: Apple silicon desktop Mac shared with other agents (load 5-10), JDK 25 (JMH launcher 21), loopback; JMH 1 fork, 3 warm-up + 5 x 1 s,
+5 rounds, order alternated (base first on odd rounds); base b2b5cac66, new 2c7869abc. Not measured: Linux, K/N, Android.
+Not done: `SenderGate.standInLine` (a call queued behind another sender with a finite deadline) still uses withTimeoutOrNull.
+
+## 2026-12-11: Kotlin/Native, first numbers: Kotlin 2.5 and the public read rewrite (new `benchmarks/native`)
+
+Perf (Kotlin 2.4.21 `82a45d641` -> 2.5.0 `c38a03b73`; medians of 8 interleaved rounds, min-max in brackets; macosArm64 on an M5 Pro laptop, load 1.6 to 8):
+QUIC long-lived 64 B p50 65.0 -> 65.8 us (64.0-68.1 / 65.3-69.6), 1 KiB p50 67.2 -> 68.0 (65.7-73.8 / 67.2-74.8), stream per request p50 144.1 -> 144.6
+(143.0-152.7 / 143.8-154.3), bulk 1246 -> 1252 MiB/s (1238-1274 / 1230-1267), TCP 64 B round trip p50 58.0 -> 58.2 (57.9-58.3 / 57.9-58.5), TCP burst
+559k -> 557k msgs/s; objects allocated an op (exact) 46.2 -> 44.3 (64 B), 47.7 -> 45.7 (1 KiB), 300.3 -> 294.3 (stream per request), bulk 19,170 -> 18,440
+(16 MiB), TCP 184 -> 184, burst 16,590 -> 16,680. Latency, throughput: within noise (one cell, TCP round trip mean 58.42 -> 58.77 us, +0.6%, is outside A's
+range 58.25-58.65 because the ranges are 0.4 us wide; its p50 and p99 are inside). Allocation, QUIC: clear, 2% to 4% fewer objects. The same pair on the
+Mac Studio under load 5 to 17 (other agents building): every latency and throughput cell inside the spread, which was 2x to 6x wider (QUIC 64 B p50 73.2 -> 74.9 us
+(69.6-85.9 / 71.0-132.7)); same object counts. linuxX64 (x86_64 under WSL2, JDK-less K/N binary pinned to 8 cores, load 0.6 to 4.6): the first 8 rounds flagged
+QUIC 64 B p50 190.3 -> 202.4 us (157.2-198.0 / 156.3-245.8, +6.4%), 1 KiB -1.6%; 12 more rounds of just those two cells: 189.7 -> 190.4 us (155.7-213.2 /
+159.5-207.0, +0.4%), 1 KiB 197.0 -> 199.6 (172.7-213.2 / 159.0-216.4): not a regression, the first pass was spread. Linux objects an op 36.1 -> 34.1 (64 B),
+37.4 -> 35.4 (1 KiB), 278.8 -> 272.9 (stream per request); bulk 227.8 -> 227.4 MiB/s, TCP round trip p50 157.7 -> 153.4 us, burst 206k -> 206k msgs/s.
+Verdict: Kotlin 2.5 is neutral on speed on macosArm64 and linuxX64, and allocates 2% to 5% fewer objects in QUIC.
+
+Perf (public read rewrite, `c82760dc7` -> `b2b5cac66`, same method): macosArm64 laptop: QUIC long-lived 1 KiB p50 68.3 -> 65.7 us (67.5-69.0 / 65.1-66.9, -3.8%, clear),
+mean 68.8 -> 66.8 (-3.0%, clear), 64 B p50 65.2 -> 64.7 (64.5-65.9 / 64.0-65.7, neutral), stream per request p50 144.9 -> 144.4, bulk 1240 -> 1257 MiB/s (1194-1260 / 1240-1267),
+TCP unchanged (58.1 -> 58.2 us p50, burst 558k -> 559k msgs/s); objects an op 44.2 -> 40.2 (64 B, -9.1%), 45.7 -> 41.6 (1 KiB, -9.1%), 294.3 -> 290.3 (stream per request,
+-1.4%), bulk -4.5%, all clear. Mac Studio under load 7.6 to 17: latency inside a 2x spread (64 B p50 109.5 -> 98.3 us), same counts. linuxX64: objects 34.1 -> 30.1 (-11.8%),
+35.3 -> 31.4 (-11.1%), 272.9 -> 268.9; latency neutral (64 B p50 196.6 -> 193.7 us, 1 KiB 198.6 -> 203.7, stream per request 280.9 -> 290.9 (263.0-298.8 / 251.3-308.0)), bulk
+235.0 -> 230.2 MiB/s (209.4-239.4 / 225.8-238.7). Verdict: the rewrite removes 9% to 12% of the objects of a long-lived round trip on Kotlin/Native; the 1 KiB latency gain
+shows on the quiet laptop only.
+Rig: macosArm64 on an Apple M5 Pro laptop on AC (the verdict), the same binaries on a Mac Studio with other agents building (the loaded comparison); linuxX64 under WSL2 on
+x86_64, 24 cores with the process pinned to 8; K/N release executables of `benchmarks/native` (3 s warm-up, 5 x 1 s iterations a process, one process a benchmark a side a round,
+8 rounds, order alternated every round), one connection loopback; harness dropped into each commit's worktree and uncommitted there. Load before every run is in the raw data.
+Not measured: linuxArm64, iOS, Android-Native; allocation counts objects, not bytes (K/N has no byte counter); TLS, HTTP/3.
+
+## 2026-12-11: a public read parks as its own ReadHold.Waiting (no cancellable continuation, frame or ref cell)
+
+Perf: QUIC public echo on one stream 472.4 -> 368.7 B a call by the caller (suspend reads; scoped read one-stream echo 280.3), download
+read 376 -> 272 B, two keeping reads 760 -> 504 B, stream-per-request echo 2840 -> 2680 B, loop 0 B unchanged; clear (allocation is
+exact). ART, public send + scoped read echo: 400.0 -> 280.1 B a call. JMH, median of 6 interleaved rounds (min-max), FFM: long-lived
+stream round trip 64 B 43.98 -> 43.93 us (43.70-44.77 / 43.78-45.38), 1 KiB 45.27 -> 44.89 us (45.09-45.71 / 44.53-45.18), stream per
+request 107.89 -> 107.96 us (107.75-109.04 / 107.63-108.59), bulk 1325.8 -> 1329.8 ops/s (1321.4-1342.8 / 1315.6-1354.5); within noise
+(every pair's ranges overlap).
+Rig: Apple silicon desktop Mac, JDK 25, in-process loopback; allocation = PublicPathAllocationTests (min of one round), ART = Pixel 10a,
+no method tracing; JMH 1 fork, 3 warm-up + 5 x 1 s iterations a round, 6 rounds, order alternated; base c82760dc7, new 066565702 (+ ART pin).
+Not done, measured as the next target: a new stream's `finish()` waits through `withTimeoutOrNull` in `OutboxSender.awaitFor`, about 700 B of
+the 2,680 B per stream; removing it needs a loop-armed deadline (a new bounded op), so it needs its own A/B. Not measured: Linux, K/N.
+
+## 2026-12-09: TransportConfig.withNetwork (FakeNetwork), connect + 64 B echo + close
+
+Perf: TCP connect + 64 B echo + close, wall 138.8 -> 137.1 us (A/A 137.8), cpu 213.9 -> 217.1 us (A/A 209.1), per connection; within noise
+(the new arm's range 134.7-266.1 us wall lies inside the A/A arms' 134.0-176.0 and the base's, whose slow rounds were load bursts).
+Rig: Apple silicon desktop Mac, loopback, JDK 25, 3 arms (base shape, new, base again as A/A) interleaved, order rotated each round,
+8 rounds x 1500 connections after 300 warm-up, 6 s between arms so ports leave TIME_WAIT; base 4f2c393f2 shape, new a6/assemble.
+The base arm is the old dial() written out (ClientSocket.allocate(config) + open + close) in the same JVM; the new arm is
+ClientSocket.connect, which adds one `when` on the config's private reach in front of allocate and the observer's Watch.Off `when`.
+Not measured: Linux, Android, a connect through a FakeNetwork (a test-only path). Raw rounds: socket-bench/out/fake-network-connect-ab-2026-12-09/.
+
+## 2026-12-09: the Observer (connect phases, ends with totals, path and step events), off and on
+
+Perf: TCP bulk 8124 -> 8227 MiB/s (observed 7525), 0.27 -> 0.26 cpu-ms/MiB (observed 0.29), 441.8 -> 441.0 B/read (observed
+442.2); TCP 64 B round trip p50 28.5 -> 28.5 us (observed 28.4), p99 79 -> 72 us (observed 64), 24.5 -> 23.3 cpu-us/trip
+(observed 23.5), 2544 -> 2544 B/trip (observed 2544); QUIC bulk 7708 -> 7618 Mbit/s (observed 7833), 1 RR p50 113 -> 117.5 us
+(observed 113.5), handshakes 490.6 -> 486.5/s (observed 482.9), process CPU 7.58 -> 7.64 s (observed 7.40); within noise
+(every range overlaps the A/A arm's).
+Rig: Apple silicon desktop Mac, loopback, JDK 25, 4 arms (base, base again as A/A, new unobserved, new with an observer that keeps
+nothing) interleaved, order reversed on even rounds; TCP 5 rounds x 3 repeats, QUIC 10 rounds; base 018238780, new a6/observer.
+Medians; full ranges in socket-bench/out/observer-2026-12-09/REPORT.md.
+
+Allocation gates (min of 8 rounds), C2 and C1 (`TieredStopAtLevel=1`): TCP scoped echo and bulk, observed and not, 0 B a read
+and a send; QUIC public path echo 472.4 B a call by the caller and 0.0 on the loop, download 376.0 and 0.0, the same observed and
+not. A QUIC connection's offer: 701 -> 712 B (the seat's state carries its StepWatch), once a connection.
+
+**Rejected:** counting an owned `read()`'s bytes in `LinkReads.owned` (`read().also { count }`, and a virtual
+`tally.owned(read())`): +128 B a round trip (2544 -> 2672 B/trip) under C2, observed or not, because the transport's
+`read` stops being a tail call and gains a continuation (`SeatClientSocket$read$1` in a JFR allocation profile). The count
+now sits inside each transport's `translateRead { linkReads.counted(readRaw()) }`, which already resumes there: 2544 B/trip.
+
+Not measured: Android, Native, Node, TLS, HTTP; a busy observer (the ring drops and reports, but its cost under load is not timed).
+
+## 2026-12-09: the connect block and serve close in a plain `finally` (2.1 KB less a connect)
+
+Every platform's close already finishes under a cancel (`CloseUnderCancellationTests`, common: a caller cancelled before the
+close, a cancel during it, the block's caller cancelled inside the block; the JVM close shields its own suspension, the
+Linux, Apple and Node closes do not suspend; NIO2 is gone since e64e7e5b7), so `connect { }` and `serve { }` drop their
+`withContext(NonCancellable) { close() }`. `ConnectShapeAllocationTest` counts every thread's bytes for a TCP connect, one
+4-byte round trip and the close, block form against the long-lived form closed by hand; the server's `serve` runs in the
+same process, so the long-lived form gains too.
+
+    Perf: bytes per connect, block 43,616 -> 41,510 / 41,522 (-2.1 KB), long-lived 42,012 -> 41,350 / 41,285 (-0.7 KB,
+          serve's close); block over long-lived +1,604 -> +160 / +237; clear (ranges far apart)
+    Rig: Mac JVM 25, loopback, client and server in one process, 200 warm-up pairs, min of 8 rounds of 50 connects, one
+         round before and two after; base 7a0a136ff, new (this commit)
+
+The gate's allowance goes from 2 KiB to 384 B. Not measured: K/N, JS, Android, the C1-only JIT.
+
+## 2026-12-09: the connect block's NonCancellable close costs 1.3 KB a connect (kept, gated; superseded above)
+
+## 2026-12-09: a TLS connection reads up to 64 KiB of ciphertext at a time (Android h1 over TLS -22% CPU)
+
+`TlsRecords` read the socket into a buffer of one record (16709 B), so every 16 KiB of plaintext cost a socket read, an
+unwrap pass and a hand-off. It now has room for the transport's read size (`IoTuning.readBufferSize`, 64 KiB): one read
+takes about four records, and the pass opens all of them into the 64 KiB pooled plaintext chunk.
+
+    Perf: realme RMX3933, ms CPU/MiB and MiB/s: h1 over TLS 9.53 -> 7.44 (-22%), 116 -> 145; h2 over TLS 14.27 -> 13.47
+          (-6%), 65 -> 68.5; voluntary context switches/MiB h1 54.7 -> 33.1; heap alloc h1 88.3 -> 50.9 KB/MiB; clear
+          (A/A 9.48 and 14.13, no range overlaps). A 32 KiB arm: h1 9.54, h2 13.79, no better than 16 KiB for h1.
+          Mac JVM: h1 1.134 -> 0.696 ms/MiB (bimodal on this rig, A/A 0.854, within noise), h2 1.48 -> 1.258 (A/A 1.565).
+    Rig: realme 5 interleaved rounds + A/A (one round's h2 cell lost to a harness UiAutomation clash: n=4 there), Mac
+         Studio JDK 25 5 rounds + A/A; base = step 2, new = this commit
+    Memory: +47.7 KiB held per TLS connection (65536 - 16709 B of ciphertext buffer, direct under the default factory),
+          for the connection's life. The plaintext chunk is lent per read from the shared pool, not held per connection.
+          Process PSS at the end of the run went down on the phone (h1 73.4 -> 61.6 MB), from fewer in-flight buffers.
+
+All three changes together, Pixel 10a (Android 16, Caddy on the phone, 5 interleaved rounds + A/A; base c07560bf5, new
+this commit): h1 over TLS 7.69 -> 5.00 ms CPU/MiB (-35%), 133 -> 175 MiB/s; h2 over TLS 44.79 -> 22.03 (-51%), 29 -> 36
+MiB/s; heap alloc h1 1388 -> 58.4 KB/MiB, h2 2745 -> 128.4; clear (A/A 7.58, 45.24).
+
+## 2026-12-09: a transport's pump runs one coroutine at a time on the shared pool (Android h2 over TLS -18% CPU)
+
+`ClientSocket.transport`'s pump (lane, reader, writer) was three coroutines on `Dispatchers.Default`: each hand-off woke
+another pool thread. `SocketTransport` now runs it on `limitedParallelism(1)` of the pool when it was started on
+`Default` or `IO`, as `:http`'s `pumpOf()` pins its h1 pumps; a dispatcher of the caller's own (a test's, a pinned thread)
+is left alone.
+
+    Perf: realme RMX3933, h2 over TLS 16.90 -> 13.91 ms CPU/MiB (-18%), 66 -> 67 MiB/s; voluntary context switches/MiB
+          222 -> 25; active threads 9 -> 5; clear (A/A 16.87). h1 over TLS (already pinned by :http) 9.40 -> 9.48, A/A
+          9.46: within noise. Mac JVM h2 14.09 -> 1.661 ms/MiB, 385 -> 577 MiB/s (A/A 12.7); h1 1.339 -> 1.292, within noise.
+    Rig: realme 5 interleaved rounds + A/A, Mac Studio JDK 25 5 rounds + A/A; base = step 1, new = this commit
+
+## 2026-12-09: TLS reads lend a pooled plaintext chunk, and the pump reads through the scoped read (Android h2 over TLS -32% CPU)
+
+`TlsRecords.unwrap` allocated a fresh 16 KiB plaintext buffer per read (2.8 MB a MiB on Android, a fifth of its TLS CPU,
+socket-bench/out/android-tls-download-2026-12-09). A scoped read now gets a raw chunk of the seat's read pool, lent for its
+block and given back (`ChunkReads.giveBack`), as the seat's own read buffers already were; `ByteStreamLink` (every
+`ClientSocket.transport` pump) reads through the scoped `read { }`, so what the pump's chunk has no room for stays in the
+socket's held bytes for the next read instead of a `pending` buffer of its own. The NIO2 transport (Windows) still reads
+through the owned read.
+
+    Perf: realme RMX3933 (Android 16, platform Conscrypt, Caddy on the phone, R8, speed), ms CPU/MiB and MiB/s:
+          h2 over TLS 24.86 -> 16.97 (-32%), 50 -> 66; h1 over TLS (consumer Http) 12.19 -> 9.39 (-23%), 96 -> 118;
+          voluntary context switches/MiB h2 356 -> 213; clear (A/A 24.91 and 12.43, no range overlaps).
+          Mac JVM (JSSE, Caddy on loopback): h1 1.378 -> 1.332 ms/MiB, 1023 -> 1042 MiB/s, heap 278.5 -> 248.7 KB/MiB;
+          h2 15.1 -> 17.6 ms/MiB, A/A 18.2: within noise (the Mac's h2 numbers swing 13-27 with Default-pool hand-offs).
+    Rig: realme 5 interleaved rounds (3 s warm, 10 s measured, 12 s cool-down), Mac Studio JDK 25 5 rounds (4 s warm, 8 s
+         measured), each arm its own process, A/A arm in both; base c07560bf5, new 33b5545d6
+
+Secure arm (owner question: what would a `secure()` wipe on return cost): the same build with `fill(0)` over the whole chunk
+on every give-back, the wipe `SecureBuffer` does on free. realme h1 9.39 -> 10.12 ms/MiB (+8%), 118 -> 110 MiB/s; h2 16.97
+-> 17.04 (noise). Mac h1 1.33 -> 1.82 ms/MiB (+37%), 1042 -> 753 MiB/s. Not adopted: the pool never frees its chunks, so
+`secure()` would wipe nothing here unless the give-back wiped; the scoped block, not a wipe, is what stops a use after return.
+Phone heap allocation (ART bytes allocated, the step-2 round's old and new arms): h1 1398 -> 88.7 KB/MiB, h2 2793 -> 129
+KB/MiB (-94%, -95%). The deprecated owned read takes a pooled buffer with a handle, as a plain owned read does, instead of
+a fresh 16 KiB one; its caller frees it back to the pool. Not measured: Pixel (one run at the end, last entry), Apple, Linux.
+
+## 2026-12-09: a suspending send or receive costs 72 B a call over the continuation, from its Outcome return (no library code to change)
+
+A chat shape (one producer sends a 64 B message over a `SendStream`, one consumer receives over a `ReceiveStream`, both really
+suspend until the link completes them) allocated about 420 B a message on a phone with the interfaces as they are and about 195 B
+with a `CallResult` return. `ChatShapeAllocationTest` rebuilds it on the JVM, one thread, the link stepped by hand, min of 8 rounds,
+the same under C2 and `-XX:TieredStopAtLevel=1`; JFR allocation samples attribute every byte. Only `BodyStream` implements the
+interfaces in this repository, and it already waits without allocating; every byte below is in what an implementer writes or in the
+interface's return shape.
+
+    Perf: B/call, send / receive / both a message, Outcome streams over suspendCancellableCoroutine 120 / 120-152 / 272;
+          the same returning CallResult 48 / 48-80 / 96-128; Outcome over one held continuation 72 / 72-104 / 144-176;
+          CallResult send over one held continuation 0; Outcome with the link resuming one shared box 104 / 136 / 240.
+    Rig: Apple silicon Mac, JDK 25 Zulu, one thread, 50,000 messages a round, 8 rounds; base 77cb3f339
+
+| Object | Bytes | Allocated at | Whose |
+|---|---|---|---|
+| `CancellableContinuationImpl` | 48 | `suspendCancellableCoroutine` in `send` / `receive` | implementer; a held `Continuation` (as `BodyStream` and quic's `Hand`) has none |
+| `OutcomeSend$send$1` (the suspend function's frame) | 56 | entry of `send` / `receive` | the Outcome return: a value class cannot be a tail call, so each call needs its frame; a class (`CallResult`) is a tail call, 0 B |
+| `Outcome.box-impl` | 16 | the link's `resumeWith(Result.success(outcome))` | the accepted box; resuming with one pre-boxed shared `Outcome.Ok` removes it (104 against 120) |
+| suspend lambda `{ }` of `receive(block)` | 32 | the caller, every call (C1; C2 only when `receive` is not inlined) | the interface's `suspend (T) -> R` parameter |
+
+Nothing in the library's code produces these, so nothing was removed and there is no old-vs-new timing to take; the test pins today's
+numbers so a change in the compiler or the interface shows. Owner question, with data: returning a class instead of the `Outcome`
+value class from `SendStream.send`, `ReceiveStream.receive` and `finish` is the one change that takes a held-continuation send to
+0 B (72 B a call, 144 B a message, saved) and a cancellable one to 48 B; it is an API change. Without it, a resuming link that
+hands one shared boxed `Outcome.Ok` saves 16 B a call. Rejected: a cast after an `Any?`-typed intrinsic and a `suspend` helper
+that tail-calls (both keep the frame, the cast is itself the work after the suspension). Not measured: ART's numbers (the phone
+showed about 112 B a call), JNI/FFM, a real network link.
+
+## 2026-12-09: the connect block's NonCancellable close costs 1.3 KB a connect (kept, gated)
+
+`ClientSocket.connect(host, port) { … }` closes in `finally` under `withContext(NonCancellable)`, so a cancel that lands during the
+close cannot leave it half done. `ConnectShapeAllocationTest` counts every thread's bytes for a TCP connect, one 4-byte round trip and
+the close, block form against the long-lived form closed by hand, rounds interleaved.
+
+    Perf: bytes per connect, block 43,433 vs long-lived 41,938 (+1,495); with the close called bare 41,770 vs 41,516 (+254);
+          NonCancellable = ~1.24 KB of the difference, clear (8 rounds each, ranges do not overlap)
+    Rig: Mac JVM 25, loopback, client and server in one process, 200 warm-up pairs, min of 8 rounds of 50 connects; base 1038be501
+
+Kept: the JVM close already shields itself, but Linux, Apple and the NIO2 path do not, so dropping the wrapper would let a cancel cut
+a close short there. The gate holds the block form to 2 KiB a connect over the long-lived one. Not measured: K/N, JS, Android.
+
+## 2026-12-09 (rejected): reading again after a short UDP read, to send fewer ACKs on a download
+
+Since `GotLast` (1351cab02) a pass ends after a short read, so datagrams that arrive while a batch is handed to quiche wait for a second
+pass, and a connection acknowledges once per pass: a downloading client sends more ACK-only datagrams than alpha05 (through a user-space
+relay, 1 ms each way: 74 per MiB at alpha05, 90 at b7481ed44). Two fixes were measured and neither is taken, because each makes the
+round trip slower and the extra ACKs cost nothing measurable.
+
+    Perf: full revert of GotLast: download client datagrams/MiB loopback 42.6 -> 21.7 (-49%), relay 85.4 -> 76.1 (-11%); 64 B round
+          trip p50 loopback 61.7 -> 64.0 us (+3.7%, A/A -0.2%), clear and slower; other cells within noise
+    Perf: read again only after a read of 2+ datagrams: download datagrams/MiB loopback 42.9 -> 24.9 (-42%), relay 83.8 -> 82.1 (-2%,
+          A/A 83.7): no gain where it matters; round trip +1.8% (noise)
+    Perf: cost of the extra ACKs at head: client/server CPU per MiB within 3-5% (noise), throughput unchanged (relay-bound)
+    Rig: Apple silicon desktop, JDK 25 FFM, loopback and a 1 ms relay, 5-10 rounds interleaved with A/A; base b7481ed44 / 99847ac8f
+
+Not measured: Linux, Android, a real link. Getting both needs the ACK to be merged across back-to-back passes, which is the ACK-hold
+question (AckRule.AcrossTurns), not a read-path change. Branches a6/ack-count and a6/ack-count-middle hold both.
+
+## 2026-12-09: each stream's handler starts on its connection's loop and moves to the workers when it runs long or crowds the loop
+
+`HandlerChoice.Auto` is the new default. A stream's handler starts on the connection's loop. It moves to the endpoint's workers after
+two steps of 2 ms or more with no calm window between them. It also moves when its steps take 1/32 of a 10 ms window on a loop more
+than 60% busy whose handler steps take 25%. Finally, it moves while the loop is 90% busy two windows running. It comes back after
+4 calm windows in a row, then 8, 16 and so on up to 4096. A move waits until none of the stream's steps is queued, and it costs one
+handoff. The old default was `Workers`; `ConnectionLoop` was opt-in.
+
+Base is `Workers` (the old default) and `Loop` (the old opt-in); new is `Auto`. Each cell shows the median of 3 rounds, with the
+range in brackets.
+
+| Cell | Linux x86 desktop, 4+4 pinned cores, ::1: workers / loop / **auto** | Apple silicon desktop: workers / loop / **auto** |
+|---|---|---|
+| rr1 p50 µs | 88.4 / 60.0 / **59.8** (-32%, clear) | 87.8 / 57.0 / **55.8** (-36%, noise: spread 47-115) |
+| m64 ops/s | 232k / 295k / **231k** (noise) | 82k / 83k / **84k** (noise) |
+| m1000 ops/s | 375k / 358k / **370k** (noise) | 81k / 83k / **80k** (noise) |
+| bulk64 MiB/s, server CPU µs/op | 742, 144 / 670, 149 / **725, 203** (throughput noise; **CPU +41%, clear**) | 1032, 137 / 1024, 129 / **1004, 155** (throughput noise; **CPU +14%, clear**) |
+| c100 ops/s (one server loop) | 156k / 115k / **162k** (+4% on workers, +41% on loop, clear) | 43k / 45k / **42k** (noise) |
+| fair ops/s, p50 µs | 348k, 1354 / 316k, 1658 / **348k, 1365** (noise) | 84k, 4460 / 81k, 7091 / **79k, 7389** (noise; p50 spread 3.9-7.4 ms on workers) |
+| dl 64 KiB MiB/s | 500 / 717 / **490** (noise; the loop's +43% is not taken) | 650 / 620 / **551** (noise: 538-713) |
+| fairspin (16 streams spinning 20 µs, 100 quiet), quiet p50 µs | 148 / 460 / **119** (-20%, clear) | 1612 / 1850 / **1642** (noise) |
+
+With auto placement on one server loop, c100 and fair get back all of the loop's deficit. c100 went from 115k on the loop to 162k
+(workers: 156k), and fair from 316k to 348k (workers: 348k). Sharding is not needed to recover those -30%.
+
+**Second round (6228146e6, 7ccd8642f).** The first version's open costs were all found and removed:
+
+- **bulk64's server CPU (+41% / +14%) was the JIT.** Per-thread CPU over 3 runs on the Linux desktop shows the split:
+
+  | Server threads, ticks | Workers | Auto |
+  |---|---|---|
+  | Connection loops and handlers | 214 / 198 (A/A) | 206 |
+  | C2 compiler | 216 / 189 | 267 |
+
+  There was no deoptimization loop: the deopt counts were equal (59-89 per run), and the C2 compile count on the Mac was too (353
+  against 355). Auto runs both the loop path and the workers path inside the cell's 0.37 s on a fresh JVM. After four warm
+  passes (bulk64w) the server CPU is within A/A.
+- **A connection split across both sides cost more than either side alone.** Stream by stream, a saturated loop sent some of a
+  connection's streams away while the rest stayed, and each came back on its own count of calm windows. On the Linux desktop the
+  1000-stream cell made 1141 moves and 1000 returns per run.
+
+  | Phone, 1000 streams | msg/s | CPU µs/op |
+  |---|---|---|
+  | Split by auto | 23.9k | 127 |
+  | All on the workers | 27.2k | 111 |
+  | All on the loop | 28.5k | 95 |
+
+  A saturated loop now moves all of a connection's streams at once, and they come back together (`ConnSteer`, one word per
+  connection).
+- **The seat's word moved between threads twice a step.** The loop added each dispatch to it and a worker subtracted each step's
+  end. Dispatches now add to the word, and step ends store into a count of their own. On the Linux desktop m1000's server CPU
+  went from 3.97 to 3.78 µs/op (A/A 3.77 / 3.78). Placing a stream costs 240 B instead of 200.
+
+Final, workers / workers (A/A) / **auto**, medians of 4 rounds (Linux desktop) and 3 rounds (Apple silicon desktop):
+
+| Cell | Linux desktop, ::1 | Apple silicon desktop |
+|---|---|---|
+| rr1 p50 µs | 87.8 / 88.1 / **62.8** (-29%, clear) | 56.8 / 58.5 / **45.5** (-20%, clear) |
+| rr1 server CPU µs/op | 56.4 / 60.3 / **36.9** (-35%, clear) | 42.2 / 44.1 / **32.2** (-24%, clear) |
+| m64, m1000, fair, dl, bulk64w ops/s and CPU | within A/A | within A/A |
+| bulk64 MiB/s, server CPU µs/op | 706, 164 / 741, 165 / **725, 179** (ranges overlap) | 1080, 145 / 1067, 141 / **1067, 155** (ranges overlap) |
+| c100 ops/s (one server loop) | 162k / 161k / **163k** (loop: 115k) | 51.7k / 52.9k / **48.5k** (ranges overlap; 42-55k across runs) |
+| fairspin quiet p50 µs | 149 / - / **123** (-18%, clear) | 1631 / - / **1636** |
+
+Phone (realme, server and client in one process, 5 reps; base / **auto**):
+
+| Cell | Base | Auto |
+|---|---|---|
+| rr1 p50 | 847 µs | **451 µs (-47%, clear)** |
+| rr1 CPU | 1055 µs/op | **663 µs/op (-37%, clear)** |
+| bulk64 | 147.3 MiB/s | **147.0 MiB/s** |
+| m1000 msg/s | 27.2k | **26.4k (-3%)** |
+| m1000 CPU | 109 µs/op | **114 µs/op (+5%)** |
+
+The m1000 ranges overlap, but this phone's A/A on 12-08 was within 1%, so a small cost is likely there. The phone's loop alone
+does that cell better than its workers (28.5k against 26.6k on 12-08), but the Linux desktop's workers beat its loop (374k against
+350k), and a saturated loop moves the connection to the workers on both.
+
+m64 and dl stay at the workers' numbers and do not get the loop's gains (Linux desktop +30% and +9%). In those cells the loop is
+saturated and its handler share is high (m64 moved at 663‰), as it is in the cells the workers win (c100 at 355‰, fair at 551‰,
+m1000 at 512‰). Neither busy share nor handler share separates them, so no rule from the loop's windows could take those gains
+without losing c100.
+
+**Rejected:** saturation moves a stream only when handler steps took 25% of the loop's last window. One alternating 2-round A/B on
+the Linux desktop found no clear change:
+
+| Cell | Committed rule | Rejected variant |
+|---|---|---|
+| m64 | 270k | 247k |
+| fair | 355k | 345k |
+| dl | 477 | 528 |
+| bulk64 server CPU µs/op | 170 | 182 |
+| c100 | 165k | 164k |
+
+Every pair of ranges overlaps. The loop's handler share is low in every cell (0-160‰), so that bound does not separate the cells
+the loop wins (m64, dl) from the one it loses (c100). Also rejected earlier in this work: a bytes rule, because bulk ran better on
+the loop on Linux; and one long step as a reason to move, because a collection pause alone moved a stream.
+
+Not measured: a real Wi-Fi link.
+
+Rig: Linux x86 desktop (server and client pinned to 4 cores each) over ::1, and an Apple silicon desktop over loopback; JDK 25, 3-5
+interleaved rounds with an A/A arm, bench-guard and bench-window; Android phone (realme), in-process, release build compiled for
+speed; base ed8e2ccae, new 28e052ae7, then 7ccd8642f.
+
+## 2026-12-08: QPACK's encoder evicts only what the peer has acknowledged (RFC 9204 2.1.1)
+
+An insertion, a Duplicate or a lower capacity that would evict an entry not yet acknowledged is not made: the field is a literal, and a
+later section inserts once the peer has acknowledged. Before, a peer slow to acknowledge was sent insertions that evicted entries it
+had not been told of, and sections that could not use what they were meant to.
+
+| Encoder stream + sections, MB (200 seeds x 300 header sets) | Before | After |
+|---|---|---|
+| table 256, acknowledged every 1 / 8 / 64 sections | 10.5 / 10.3 / 10.4 | **8.9 / 6.6 / 6.1** (-15% / -36% / -41%) |
+| table 1024, every 8 / 64 | 9.0 / 8.6 | **8.1 / 6.2** (-10% / -28%) |
+| table 4096, every 64 | 6.0 | **5.5** (-9%) |
+| the other 12 of 18 (blocked streams allowed; or acknowledged as often as the table turns over) | same | same, byte for byte |
+
+Where it falls back to a literal: never in the benchmark's dynamic rows (each section is acknowledged before the next, the table has
+room), so those bytes are as before. In the old coder's traffic (400 seeds x 60 steps, tables of 0 to 4096 octets) 6816 insertions
+became literals, 5 Duplicates were not made and 605 capacities were not lowered. Those rows' time, in-process JMH, 3 rounds: encode with
+the dynamic table request 310-346 -> 332-338 ns, response 331-354 -> 339-351, non-ASCII 163-170 -> 163-168 (noise).
+
+Rig: Linux x86-64 workstation (WSL2), JDK 25, in-process, 3 rounds, old built twice as its own control; base df881f8bc. The table of bytes
+is from one run of a seeded generator, not a timing. Not measured: Apple, Android, JS.
+
+## 2026-12-08: QPACK's decoder fails a reference at or beyond the section's Required Insert Count (RFC 9204 2.2.3)
+
+One comparison per dynamic line. Decode rows, ns, in-process JMH, 3 rounds, C2: dynamic table request 248-260 -> 253-256, response
+251-260 -> 255-260, non-ASCII 87-91 -> 86-87; static only 1294-1326 -> 1295-1335, 1030-1069 -> 1056-1059, 429-473 -> 433-437. C1 within
+1-2%. All noise; bytes allocated unchanged.
+
+Rig: Linux x86-64 workstation (WSL2), JDK 25, 3 rounds, old built twice as its own control; base df881f8bc.
+
+## 2026-12-08: QPACK's encoder counts its blocked streams instead of walking every stream
+
+Deciding whether a section may block walked every stream with a section out. Now a count is kept.
+
+| One section on each of N streams that have a section out, ns (bytes) | Before | After |
+|---|---|---|
+| C2, N = 16 | 252-260 (597) | **212-216** (592) clear |
+| C2, N = 256 | 1082-1197 (707) | **203-211** (684) clear |
+| C2, N = 4096 | 15413-18253 (660) | **207-214** (684) clear |
+| C1, N = 16 / 256 / 4096 | 871-907 / 4930-5230 / 82099-85381 | **572-582 / 563-570 / 581-590** clear |
+| encode with the dynamic table, C2: request / response / non-ASCII | 310-346 / 331-354 / 163-170 (1140 / 1116 / 628 B) | 339-347 / 336-359 / 167-170 (**1052 / 1028 / 540 B**), noise in time |
+| insert, evict, decode, acknowledge, C2 | 318-337 (972 B) | 318-329 (**884 B**), noise |
+| static only encode, decode, the codec | | within noise; C2 static encode request +1% and response +2% (the build without this change: -1% / +1%) |
+
+The saving in bytes is a stream's state kept for the next stream instead of made again (an `ArrayDeque` and its array).
+Not settled: whether the C2 static encode +2% is real. It runs none of the changed code (no blocked streams are allowed on it), the
+build before this change is level with the old one, and the old build against itself varies by up to 2% (13% on one row); a longer run
+needed alien's bench lane, which another job held.
+
+Rig: Linux x86-64 workstation (WSL2), JDK 25, in-process, 3 rounds x 2 modes (C1 and C2), old built twice as its own control; base
+df881f8bc. Raw: socket-bench/out/qpack-rfc-2026-12-08.
+
+## 2026-12-08: `QuicConnection.dispatcher`: a connection's code on the thread that serves it
+
+Opt-in: a block in `withContext(connection.dispatcher)` (client), or a server's handlers (`ServerConfig.handlers`, internal
+for now), runs on the connection's own loop thread. A write made there is queued and leaves once, at the end of the loop
+pass that ran it; at most 256 handler steps of one connection run per pass. The default (handlers on workers) is unchanged.
+
+| alien, Linux x86_64, `::1`, 6 rounds | before (df881f8bc) | after, default | after, client + server on the loop |
+|---|---|---|---|
+| 1 stream, round trip p50 / p99 | 87.2 / 260 us | 88.2 / 259 us (noise) | **36.1 / 159 us** clear |
+| 1 stream, CPU per round trip | 115 us | 114 us | **52.9 us** clear |
+| 1000 streams, msg/s (CPU per msg) | 370k (8.3 us) | 368k (8.2 us) noise | 376k (**5.3 us**), msg/s noise, CPU clear |
+| 1000 streams, datagrams per send call, client / server | 43 / 15 | 46 / 16 | 51 / 52 |
+| 64 streams, msg/s (CPU per msg) | 229k (12.1 us) | 230k (12.0 us) noise | **215k** (-6%, clear) (**5.8 us**) |
+| bulk, 64 streams, MiB/s (CPU per 64 KiB) | 638 (414 us) | 608 (424 us) noise | 656 (**350 us**) |
+| 100 connections, 1 stream each, msg/s | 158k | 158k noise | **111k (-30%, clear)**: one server loop thread runs every handler |
+
+Server alone on its loop: 1 stream p50 61.8 us; 64 streams **297k msg/s (+30%)**; 1000 streams 347k (-6%); 100 connections 110k.
+Client alone: p50 73.2 us; 64 streams 240k (+5%); 1000 streams 333k (-10%).
+
+Before the end-of-pass flush (the prototype), a loop-thread write sent its own datagram: 1000 streams 198k msg/s at 1.0 datagram
+per send call; with it, 376k at 51.
+
+The bound, both ends on the loop (5 rounds), against the default's 370k msg/s; "fair" is one connection echoing on 1000 streams
+while 100 others each echo 64 bytes every 20 ms, and the quiet ones' round trips:
+
+| steps per pass | 1000 streams msg/s | fair: busy msg/s | fair: quiet p50 / p99 |
+|---|---|---|---|
+| default (workers) | 369k-370k | 346k-350k | 1.38-1.39 / 4.8-5.1 ms |
+| 16 | 309k | 261k | 0.29 / 1.8 ms |
+| 64 | 347k | 315k | 0.56 / 2.3 ms |
+| **256 (chosen)** | **373k** | **339k** | **1.64 / 5.7 ms** |
+| 1024 | 393k | 355k | 3.37 / 9.1 ms |
+| unbounded | 388k | 353k | 3.36 / 10.4 ms |
+
+256 is the one bound that keeps both at the default's level; 1024 is 6% faster at 1000 streams but nearly doubles the quiet
+connections' p99. The bound does not explain the 64-stream loss: 217k at 256, 1024 and unbounded alike.
+
+This Mac (127.0.0.1, 6 rounds; a shared machine, so wide ranges), both ends on the loop against before: 1 stream p50 40.7 against
+58.9 us, CPU per round trip 48 against 78 us; 1000 streams 116k against 82k msg/s (ranges overlap) at 15.9 against 35.3 us of CPU
+per message, clear; 64 streams 100k against 85k (overlap), 19 against 34 us, clear; bulk 964 against 992 MiB/s (noise), 304 against
+420 us per 64 KiB, clear. The default arm matched before in every case.
+
+An Android phone (realme, both ends in one release-build process, JNI, 5 rounds of 2), both on the loop against before: 1 stream
+p50 468 against 957 us, p99 557 against 1542 us; 1000 streams 29.1k against 26.6k msg/s, 64 streams 27.3k against 16.8k, CPU per
+message -41% and -60%, all clear. **Bulk on 64 streams loses 31%** (102 against 148 MiB/s, clear; client alone on the loop 111): the
+64 KiB writes are then copied on the loop thread. The default arm matched before in every case.
+
+Rig: alien bench lane (client and server on 4 cores each), JVM FFM, JDK 25, one connection unless stated, separate processes,
+arms interleaved, base run twice per round as its own control (medians within 0.5%); base df881f8bc, new: the head of the branch that adds it. Not
+measured here: Windows; JNI backend (tested, not timed).
+
+## 2026-12-08: QPACK's encoder and decoder without coroutines
+
+The table's work no longer suspends per field; a section's insert is told to the peer after the section is made. With it: a match in the
+table is found without measuring its text again, an eviction check boxes nothing when no section is out, and a section's dynamic fields
+are the table's own objects. Strings share http-core's Huffman code.
+
+| A section, ns (bytes allocated) | Before | After |
+|---|---|---|
+| encode, dynamic table: request | 453-539 (1628) | **297-403 (1140)** clear |
+| encode, dynamic table: response | 446-537 (1476) | **289-384 (1148)** clear |
+| encode, dynamic table: non-ASCII | 204-225 (868) | **158-170 (628)** clear |
+| encode, static only: request / response / non-ASCII | 1295-1358 / 1079-1294 / 762-870 | 1283-1338 / 1043-1129 (noise) / **720-739** clear |
+| decode, static only: request | 2404-2500 (836) | **1129-1201** clear (1308: more) |
+| decode, static only: response | 1749-1838 (716) | **955-971** clear (1116: more) |
+| decode, dynamic table: request / response / non-ASCII | 288-319 / 297-330 / 96-115 (260-368) | 283-289 / 299-312 / 93-100, noise (180) |
+| insert, evict, decode, acknowledge | 406-594 (1396) | 372-416 (1156), noise here; clear in an earlier set of rounds |
+| 1000 HTTP/3 requests at once, us of wall / CPU each | 22.8-31.6 / 204-247 | 22.0-24.1 / 209-245, noise |
+
+C1 only: encode with the dynamic table -48% to -59%, static-only decode -19% to -22%, insert and evict -19%, all clear; nothing slower.
+Static-only decode allocates more under C2 (as much as before under C1): the shared Huffman decode is a call, so the scratch buffer's
+handle is no longer optimised away.
+
+Rejected: building a non-ASCII string's octets as a string to Huffman-code them: encode 2.1x slower (302 -> 643 ns), and ASCII 1.2x.
+
+Rig: in-process, 3 rounds of one fork each, the old build twice a round as its own control (its two spread by up to 12%), medians of 4
+iterations; base 1816d5e7c. Not measured: x86, Android, native.
+
+## 2026-12-08: a client's unanswered handshake sends two probes from its first timeout
+
+Until the server answers its handshake, a client sends two probes on the first probe timeout (PTO), not one. The first packet, the wait
+and its doubling are unchanged. The owner took the cost below for the connects it saves.
+
+Simulated as in the entry below: 32,000 downloads of 1 KB, each on a new connection.
+
+| Loss | Failed | p50 / p95 / p99, ms | Packets |
+|---|---|---|---|
+| 0% | 0 -> 0 | 60/60/60 -> same | 352k -> same |
+| 5% | 0 -> 0 | 60/1060/3058 -> **60/1060/2062** | 381k -> 386k |
+| 10% | 1 -> 0 | 60/1329/3147 -> **60/1066/3058** | 413k -> 423k |
+| 30% | **122 -> 87** | 404/6649/15050 -> 415/**3960/9158** | 576k -> 595k |
+
+**The cost, in a full queue**, 140 paired seeds, mean change and its 95% range. "Three" is the rejected variant below:
+
+| Flows | Bystander's loss | Three | Goodput | Queue drops |
+|---|---|---|---|---|
+| 30, 1 KB, 2 Mbit/s | **4.63% -> 5.32%** (+14.9% +-1.6) | 5.30% | **-6.4% +-1.6** | 14.6% -> 16.7% |
+| 12, 1 KB, 2 Mbit/s | **1.46% -> 1.63%** (+11.8% +-3.8) | 1.65% | -2.3% +-2.0 | 4.2% -> 4.7% |
+| 30, 20 KB, 5 Mbit/s | **5.83% -> 6.52%** (+11.8% +-1.2) | 6.49% | -0.6% +-0.1 | 34.3% -> 36.6% |
+
+Completed downloads in a full queue: no change past noise.
+
+Rejected: two Handshake probes and a third datagram of 1-RTT data: 62 failures at 30% loss, not 87, but it sent three datagrams on 12,104
+of 39,387 timeouts. RFC 9002 §6.2.4 allows two. The old code sent three on 6,077 of 45,170, from a second PTO on; now none does.
+
+Base 026fee320. Simulator: real quiche connections on a virtual clock; not a real network.
+
+## 2026-12-08: what QUIC re-sends on a probe timeout (PTO)
+
+On a PTO quiche re-sent its one or two oldest unacknowledged packets, so two lost session tickets could keep a response out of every
+probe. Stream data now goes first, longest-waiting first, in two probes; a path with no RTT sample takes its first PTO from the
+handshake's own time.
+
+Simulated, 15 ms each way, losses in bursts of up to 3, BBRv2, 32,000 downloads of 1 KB, each on a new connection (50 streams: 50,000
+downloads, 50 streams to a connection). Retransmitted bytes include the second copies.
+
+| Loss | Failed | p50 / p95 / p99, ms | Packets | Retransmitted |
+|---|---|---|---|---|
+| 5% | 0 -> 0 | 60/1060/3058 -> same | 385k -> 381k | 5.5 -> 4.7 MB |
+| 10% | 1 -> 1 | 60/1371/3161 -> 60/1329/3147 | 421k -> 413k | 11.9 -> 10.0 MB |
+| 30% | 135 -> 122 | 469/7054/15046 -> 404/6649/15050 | 608k -> 576k | 50.7 -> 43.7 MB |
+| 10%, 50 streams | 0 -> 0 | 49/288/542 -> **49/169/369** | 143k -> 152k | 11.3 -> 13.2 MB |
+| 30%, 50 streams | **2503 -> 1139** | 86/2297/7152 -> 99/1454/4294 | 233k -> 254k | 44.9 -> 48.7 MB |
+
+The failures left on short downloads are the handshake: a client whose first packets are all lost. 135 -> 122 is within noise.
+
+**A full queue**, 140 paired seeds, mean change and its 95% range. A bystander sends a steady stream through the same queue:
+
+| Flows | Bystander's loss | Goodput | Queue drops | Retransmitted |
+|---|---|---|---|---|
+| 30, 1 KB, 2 Mbit/s | 4.68% -> 4.63% (-0.9% +-1.5) | +4.0% +-2.3 | 14.1% -> 14.6% | +1.3% +-1.6 |
+| 12, 1 KB, 2 Mbit/s | 1.42% -> 1.44% (+1.0% +-4.6) | +0.2% +-2.6 | 4.0% -> 4.2% | **+8.7% +-4.3** |
+| 30, 20 KB, 5 Mbit/s | 5.84% -> 5.88% (+0.8% +-1.3) | about the same | 34.1% -> 34.3% | +1.0% +-0.9 |
+
+The extra drops are our own second copies. Completed 1 KB downloads: 1185 -> 1163 and 1256 -> 1240, the first just past noise.
+
+**No loss**, all noise, 3 rounds (bulk 9), with the old library against itself as control: round trip p50 55.8 -> 55.3 us, 1000 streams
+86.5k -> 85.6k/s, bulk 1,644 -> 1,652 MiB/s. Allocation the same.
+
+Rejected:
+
+- Two probes from a client's first handshake PTO too: 30% loss failures 135 -> 68-90, but bystander loss 4.5% -> 5.3% in a full queue.
+  Taken later: the entry above.
+- Two copies of a session ticket: no gain, slightly more drops.
+- One probe on the first PTO: bystander loss falls to 4.3%, but p50 at 30% loss rises to 495 ms, and a lost tail waits for a second PTO.
+- Holding a client's handshake PTO to one Handshake packet when 1-RTT data goes beside it: 162 failures at 30%, against 135.
+  Taken later, with the two probes.
+
+Simulator: real quiche connections on a virtual clock; not a real network.
+
+## 2026-12-08: a TLS reconnect on native Linux, Node.js and Apple resumes its session
+
+By the test server's own word, Linux and Node.js never resumed, and parsed the system's roots on every connect. Connections that trust
+the same now share the parsed roots and the sessions: two per host and port, 64 in all. Apple asked for no tickets; now it does.
+
+| A reconnect, p50 / CPU per connect | Before | After |
+|---|---|---|
+| Linux, TLS 1.3 (4 rounds) | 2.10-2.20 ms / 2.01-2.10 ms | **0.38-0.40 ms / 0.43-0.45 ms** (-82% / -78%, clear) |
+| Linux, TLS 1.2, `tcpNoDelay` (3 rounds) | 2.17-2.23 ms / 2.05-2.11 ms | **0.32-0.33 ms / 0.43-0.45 ms** (-85% / -79%, clear) |
+| Linux, TLS 1.2, Nagle on (4 rounds) | 2.18-2.24 ms / 2.05-2.17 ms | **1.34-1.40 ms / 1.84-1.99 ms** (-38% / -8%, clear) |
+| Node.js, TLS 1.3 (6 rounds) | 6.74-7.21 ms / 6.86-7.16 ms | **0.69-1.23 ms / 0.89-1.24 ms** (about -85%, clear) |
+| Apple, TLS 1.2, the connects that resume (every second) | 1.80 ms [1.49-2.04] | **0.76 ms [0.62-0.87]** (-58%, clear) |
+
+Nagle holds a resumed TLS 1.2 connection's first write, because the client's handshake message is the last one and is not yet
+acknowledged: `TransportConfig.LOW_LATENCY` avoids it. First connects, noise: Linux 4.28 -> 4.37 ms (80 each, quartiles
+4.16-4.66 and 4.26-4.58), CPU 3.40 -> 3.34 ms; Node.js 18.9-21.9 and 20.3-21.6 ms; Apple within 0.2 ms either way.
+
+A session takes 17.6 KB of memory on Linux (two-certificate chain), so at most 1.1 MB for one set of checks.
+
+Negative result: Apple TLS 1.3 does not resume. Network.framework resumes a 1.3 session only with early data on, and that switch is
+private API; fast open does not set it.
+
+Rig: Linux arm64 container of 4 CPUs on the Mac, 113 roots; Node 24 and Apple on the Mac. OpenSSL server for Linux and Node.js, Node.js
+server for Apple. Apple is a probe with the library's settings, and its CPU was not measured. The Linux binaries are debug builds.
+
+## 2026-12-08: QUIC's JVM natives in an artifact per host
+
+Jar sizes, not speed. A JVM app's download for QUIC was `socket-quic-jvm` with all five hosts' natives, 12.73 MB on this tree (alpha05's `socket-quic-quiche-jvm` alone: 11,841,332 B). Now `socket-quic-jvm` is 5,266,689 B, plus the hosts the app runs on:
+
+| `socket-quic-natives-` | bytes | app's total, against 12.73 MB |
+|---|---|---|
+| `macos-arm64` | 1,195,298 | 6.46 MB (-49%) |
+| `macos-x64` | 1,272,240 | 6.54 MB (-49%) |
+| `linux-arm64` | 1,348,026 | 6.61 MB (-48%) |
+| `linux-x64` | 1,418,340 | 6.69 MB (-47%) |
+| `windows-x64` | 2,238,529 | 7.51 MB (-41%) |
+| `all` (261 B itself) | 7,472,433 | 12.74 MB |
+
+macos-arm64 built from this tree; the other hosts' libraries are alpha05's.
+
+## 2026-12-08: a TLS reconnect on Android and the JVM resumes its session
+
+Every TCP TLS connect made its own `SSLContext`, and JSSE and Conscrypt keep a client's sessions in the context, so no connect ever
+resumed. Connections that trust the same now share one. By the server's own log, reconnects resumed went from 0 of 10 to 10 of 10 over
+HTTP/1.1 and HTTP/2; HTTP/3, which has its own ticket store, resumed 10 of 10 before and after.
+
+| A connect and its first 1 KiB, p50 / CPU per connect | Before | After |
+|---|---|---|
+| HTTP/2, reconnect (5 rounds) | 12.1 ms [11.2-13.2] / 10.2 ms [9.3-11.6] | **10.0 ms [9.0-10.9] / 8.0 ms [7.1-8.5]** (-17% / -21%, clear) |
+| HTTP/1.1, reconnect (2 rounds) | 10.9 ms [10.7-11.0] / 8.6 ms [8.4-8.8] | **8.6 ms [8.3-8.9] / 7.1 ms [7.0-7.2]** (-21% / -18%, clear) |
+| HTTP/2, first connect (5 rounds) | 12.0 ms / 9.6 ms | 12.1 ms / 9.7 ms (noise) |
+| HTTP/3, reconnect (2 rounds) | 13.9 ms / 12.8 ms | 13.7 ms / 12.8 ms (noise) |
+
+Beside them, reconnecting over HTTP/2: OkHttp 10.5 ms / 8.4 ms, Cronet 11.3 ms / 5.2 ms. HTTP/3 gains nothing from resuming here: full
+handshakes to the same port are 13.3-14.6 ms. A resumed TLS 1.3 handshake without 0-RTT takes as many round trips as a full one, so it
+saves the certificate's work only.
+
+Rig: realme RMX3933, Android 16, release build, Caddy on the same phone, 20 connects a run, first connects and reconnects in processes of
+their own, rounds interleaved; base 949c4a3bd, new = base plus the change. Not measured: the JVM's speed, and a network.
+
+## 2026-12-08: a stream per request, the read that kept nothing no longer wakes the loop
+
+Base v5.0.0-alpha05 and 066b676bc, new = 066b676bc plus the fix. A Linux machine, JDK 25 (FFM both ends), loopback, client and peer in separate processes, 2 to 3 interleaved rounds of 4 windows; the build before the unified QUIC verbs (9f216cb3b) measured beside them.
+
+The cause: the unified read asks for its bytes "kept", and when the stream's data and FIN arrive together the read is lent them as the stream's last. A kept read's return handed the loop the buffer to settle, so the loop thread was woken (eventfd write and read) once a request, on the client and on the peer. The fix settles it from the thread the read was made on when that thread may enter the connection (a main thread still hands it to the loop). A first try that skipped the settle was rejected: it left the 64 KiB buffer and the stream-table entry until another read, a close or the connection's end. System calls on the client per request: writes and reads 1.0 -> 2.0 (alpha05 1.0), futex 14.6 -> 17.8.
+
+| Stream per request, 64 B echoed to FIN | alpha05 | 066b676bc | fixed |
+|---|---|---|---|
+| p50 | 194 us | 222 us (+14%, clear) | 179 us (-8% against alpha05, clear) |
+| rate | 4899 /s | 4290 /s | 5220 /s |
+| CPU client / peer | 112 / 92 us | 135 / 114 us | 121 / 98 us |
+| allocation client / peer | 3259 / 2998 B | 3552 / 3192 B | 3595 / 3192 B |
+
+1000 streams, the 64 B round trip on one stream, bulk 1 and bulk 64 against 066b676bc: same (noise).
+
+Left over: CPU is still about +7% and allocation +10% against alpha05 for a stream per request, spread over the per-stream scope of the new reads and sends (the read scope, its lease, the sender's frames); not chased here. Not measured: JNI, other hosts, JDK 17/21.
+
+Also seen, not fixed: the lease table gives each new link the next of 16 stripes, and a stripe with no free slot doubles the table, so a process that opens 16 links holds about 500k slots (about 28 MB allocated in the profile).
+
+## 2026-12-08: a stream's send queue keeps its counters in fields, not in an `AtomicLongArray`
+
+Base 1351cab02. On Android's runtime every element access of `java.util.concurrent.atomic.AtomicLongArray` goes through a VarHandle
+call (`artInvokePolymorphic`) that allocates: 5.6% of a Pixel's samples in a 64 B round trip came from `SendChunks`' words. Now the gate
+is one `AtomicLong` and the five counters, one writer each, are `@Volatile` fields.
+
+| Case, realme | Before | After |
+|---|---|---|
+| bulk 1 | 101.7 MiB/s, 22.5 ms/MiB | **125.4 MiB/s (+23%, clear), 20.0 ms/MiB (-11%, clear)** |
+| new stream per request, p50 / CPU | 2277 us / 2683 us | **2172 us (-4.6%) / 2576 us (-4%, clear)** |
+| 1 stream, p50 / CPU | 899 us / 1059 us | 860 us / 997 us (noise) |
+| 1000 streams | 26.4k msg/s | same |
+| Pi 5 (HotSpot), every case | | within noise (1 stream p50 89.7 -> 88.4 us, bulk 1 301 -> 364 MiB/s with overlapping ranges) |
+
+Rig: realme RMX3933, Android 16, release build, JNI, both ends in one process, 2 passes of 5 rounds interleaved with the arm before;
+Pi 5, JDK 25, FFM, loopback, two processes, 3 rounds interleaved. The object holds 40 bytes of fields and one 16-byte `AtomicLong` in
+place of a 64-byte array. The send queue's Lincheck models pass.
+
+Other `AtomicLongArray` / `AtomicIntArray` users that run on ART and were not changed, because no profile points at them: `OpTrail`
+(about six stores a stage, every operation), `DatagramRing` (datagrams only), `ReceiveChunkPool` (TCP), `sans-io` `InFlight` and
+`OrderedRing`. Profile before touching them.
+
+## 2026-12-08: a read that comes back short is not followed by a read that finds nothing (`GotLast`)
+
+Base 9ec4e9b83. A UDP read that returns fewer datagrams than it had room for found the socket empty (`recvmmsg` stops at EAGAIN; level
+triggered epoll and kqueue report anything that came after), so the loop does not read again before it sleeps.
+
+| Case | Before | After |
+|---|---|---|
+| Pi 5, 1 stream, `recvmmsg` a round trip (client / server) | 3.98 / 3.47, half of them empty | 1.99 / 1.83, none empty |
+| Pi 5, 1 stream, p50 / CPU both ends | 89.7 us / 160 us | 86.7 us / 151 us (noise) |
+| Pi 5, new stream, 1000 streams, bulk 1 | | all within noise |
+| realme, 1 stream p50 / CPU | 899 us / 1036 us | 899 us / 1059 us (noise) |
+| realme, new stream per request p50 / CPU | 2335 us / 2775 us | 2277 us / 2683 us (-3%, noise) |
+| realme, bulk 1 | 97.8 MiB/s | 101.7 MiB/s (noise) |
+
+Rig: Pi 5, JDK 25, FFM, loopback, two processes, 3 rounds interleaved with two other arms; realme RMX3933, Android 16, JNI, both
+ends in one process, 2 passes of 5 rounds interleaved. Half the `recvmmsg` calls go, as designed; the saving (about 7 us each on the
+realme, 3% of a round trip) is below what either rig can resolve. Kept: fewer system calls, no cost found.
+
+## 2026-12-08: holding the ACK for the handler's reply (AckRule.AcrossTurns as the default), 64 B request and response
+
+Base 9ec4e9b83 (phone: f2023d8f7 plus the measurement harness). Prototype: `AcrossTurns` as the default rule of clients and servers. Rejected.
+
+**Where the four datagrams come from.** The default rule, `UntilPassEnds`, holds an ACK only until the loop pass ends. A handler
+runs on its own thread, so its reply lands after the pass and the held ACK leaves alone, then the data follows: 2 datagrams each way.
+`AcrossTurns` (`AckHold`, already in the tree) holds the ACK for the reply, within max_ack_delay, and halves them.
+
+| Case | Datagrams a round trip (client / server) | p50 | CPU, both ends |
+|---|---|---|---|
+| Pi 5, 1 stream | 2.0 / 2.0 -> 1.0 / 1.0 | 86.2 -> 101.8 us (**+18%, clear**) | 152 -> 160 us (noise) |
+| Pi 5, new stream per request | 4.0 / 4.0 -> 2.0 / 3.0 | 241 -> 260 us (+8%, clear) | 432 -> 394 us (-9%, noise) |
+| Pi 5, 1000 streams, bulk 1 | same | same | same |
+| realme, 1 stream | not counted | 831-926 -> 1124-1161 us (**+30%, clear**) | 902-1013 -> 1070-1128 us (+11%, clear) |
+| realme, 1000 streams | not counted | 25.6-27.1k -> 24.3-25.2k msg/s (-5%, clear) | 112-119 -> 119-122 us |
+| realme, new stream per request, bulk 1 | not counted | same | same |
+
+Rig: Pi 5 (4 cores), JDK 25, FFM backend, loopback, two processes, 2 rounds x 5 counted samples, interleaved; realme RMX3933 (6 x A55
++ 2 x A75), Android 16, release build, JNI backend, both ends in one process, 5 rounds.
+
+**Why it loses.** The wins are fewer datagrams, but the loop then parks in `epoll_wait` until the reply and the reply must wake it: `strace -c` on
+the Pi shows eventfd writes a round trip going from 0.36 to 1.0 on each side. With the ACK written alone, the loop is busy for 10-57 us
+(a `sendmmsg`) while the handler thread replies, so the reply finds it awake; the ACK-only datagram costs CPU and hides a wake. The
+work-count gates (`CoreWorkCountAllocationTests`) also fail: rearms-taken 4.0 an op against a gate of 2.2, one timer re-arm for each hold.
+Not measured: a real network with a round trip of milliseconds, where the wake is cheap against the delay; loss recovery with holds.
+Kept for a later try: hold only while the reply is due within a few microseconds (a spin of the loop is not affordable).
+
+## 2026-12-08: the final alpha06 against alpha05, JVM TCP, TLS, HTTP/1.1 and HTTP/3
+
+Base v5.0.0-alpha05, new 066b676bc. A Linux machine, JDK 25, loopback, client and peer in separate processes, 8 rounds (16 for the TCP/TLS round trip and the HTTP/1.1 TLS bulk), interleaved, the same build run twice as a control.
+
+| Case | Speed | CPU | Allocation |
+|---|---|---|---|
+| TCP round trip 64 B, plain | p50 -0.4% (noise) | -0.5% (noise) | 1312 -> 1400 B (+6.7%, clear) |
+| TCP round trip 64 B, TLS | p50 +0.6% (noise) | +2.3% (noise) | -1.0% (clear) |
+| TCP 64 connections, plain | -2.9% (noise) | +2.9% (noise) | +6.7% (clear) |
+| TCP bulk down, plain / TLS | +2.1% / +0.3% (noise) | noise | -0.3% (noise) / -0.9% (clear) |
+| TCP bulk up, plain / TLS | +2.0% / +0.7% (noise) | +3.8% / +3.6% (noise) | +14.3% / +3.2% (clear) |
+| HTTP/1.1 TLS, 1 KiB, 1 and 64 callers | same (noise) | +0.9% / +2.2% (noise) | same |
+| HTTP/1.1 TLS bulk 32 MiB | -2.6% (noise) | +2.8% (noise) | same |
+| HTTP/3 single / 64 streams / bulk | same (noise) | +0.9% / +1.7% / -0.3% (noise) | +3.9% / +4.2% / +4.5% (clear) |
+
+Nothing in this table is slower (raw QUIC streams were measured later: a new stream per request is 18% slower, p50 191 -> 225 us, CPU +24%, cause being traced). The two leanings seen on the older build (HTTP/1.1 TLS bulk -6% rate, TLS round trip +7% p50) are gone. Allocation of the deprecated read() path is higher; the new read{} allocates 45% less per plain round trip (722 B) and 99% less on bulk up. Not measured: macOS, Android, native Linux, connect-heavy cases; the last 32 B a round trip came with the native Linux fixes (e3960fda1).
+
+## 2026-12-08: an encoder's skipped bytes are zeroed on TCP/TLS (security fix)
+
+Base 4784b3259. Nanoseconds to encode one message into a pooled buffer, no network.
+
+| Version | 16 B | 100 B | 1 KB | 64 KB | Outcome |
+|---|---|---|---|---|---|
+| Base | 10.2 | 13.9 | 74.6 | 4,060 | |
+| Wipe the buffer before every encode | 970 | 490 | 553 | 11,700 | Rejected: too slow |
+| Zero a gap only as it opens (771524840) | 10.8-12.5 | 15.8 | 79.0 | 4,152 | Merged |
+
+The two changes were measured in separate runs, whose bases agree to within about 5%.
+Many threads encoding 100 B nonstop: at 8 threads, 2,300-2,500 ns before and 2,750-2,900 after. The shared pool is nearly all of
+that (one thread: 13 ns). Not measured over real TCP connections.
+
+## 2026-12-08: memory of QUIC streams, second try, the send limits (84492d642)
+
+Base 4784b3259, 4 rounds. 64 KiB of unsent data per connection, growing to 1 MiB; buffers returned after 20 ms of quiet.
+
+| Case | Speed | Sender CPU | Allocation |
+|---|---|---|---|
+| Bulk 1 | same | +3% (noise) | -3.5% (clear) |
+| Bulk 4 | -3% (noise) | +3% (noise) | -8.5% (clear) |
+| Bulk 64 | **-12% (clear)** | **+27% (clear)** | **+61% (clear)** |
+| 1000 streams | **-11% (clear)** | **+6% (clear)** | +6% (noise) |
+| 1 stream round trip | p50 +0.8% (noise) | +4.5% (clear) | same |
+
+Rejected: busy streams pay for what only idle or stuck ones save.
+
+## 2026-12-08: memory of QUIC streams, first try (99159d6f3)
+
+An idle stream gives its buffers back at once (ad0e03500), and a connection holds at most 1 MiB of unsent data (99159d6f3).
+
+Memory, 1000 idle streams, KiB a stream, base bb5be5a6c, 3 runs, after a forced GC:
+
+| | Buffers | Heap |
+|---|---|---|
+| Server | 80.0 -> 4.1 | 2.7 -> 1.9 |
+| Client | 80.0 -> 1.0 | 1.9 -> 1.1 |
+
+Speed, over Thunderbolt between two Macs with 9000-byte packets, 4 rounds:
+
+- 1000 streams: about -10% speed and +18% server CPU (clear), from giving buffers back.
+- Bulk 64: +28% sender CPU and 14.0k -> 44.0k bytes allocated per MiB (clear), from the 1 MiB limit.
+- Bulk 1 and the 1-stream round trip: same.
+
+Rejected as it is: the memory is worth having, the slowdown is not.
+
+**Why, from traces (loopback):**
+
+- 1000 streams: buffers are taken and returned per message; the pool keeps 256 spare, up to 908 are out at once, so it allocates and
+  zeroes new 64 KiB buffers (about 11% of Java samples).
+- Bulk 64: senders slept more often than on the base (18,852 against 5,292 recorded; the traces lost part of their window, so the
+  ratio is rough).
+- Also on the base: with 1000 streams the sender's workers wake about once a message, about 26% of its connection thread's samples;
+  copying is 7-10% of samples in bulk 64.
+- Found later in the same traces: about one packet a message with 1000 streams. quiche 0.30 puts one stream's data in a packet.
+- **Trace trap:** System Trace dropped most of its window while another process made 3 million system calls. Look for time gaps before
+  working out a rate; shares of samples are still good.
+
+**Open:** over Thunderbolt one connection's bulk speed falls as streams are added, on the base too: 1,133 / 615 / 503 MiB/s at
+1 / 4 / 64. Loopback doesn't show it.
+
+## 2026-12-09: deleting the owned `ClientSocket.read()` costs the echo benchmark nothing
+
+**Question:** does the echo loop get slower when it reads in a `read { }` block and writes the lent bytes (`Lent.unguarded()`, no
+scratch copy) instead of taking an owned buffer from `read()`?
+
+**Result:** `TcpRoundTrip`, echo of 64 B and 1 KiB, JMH sample-time p50, 5 interleaved rounds of base / new / base (A/A arm).
+
+| Arm | p50, 64 B (µs), per round | spread |
+|---|---|---|
+| base, before the deletion (A) | 124, 90, 108, 90, 95 | |
+| base again (A/A) | 92, 90, 91, 91, 102 | A/A spread 90-124 |
+| new | 92, 94, 147, 100, 148 | rounds 3 and 5 are noisy: another job shared the machine |
+
+The fastest rounds are equal (A 89.7, A/A 89.9, new 91.6 µs); the new arm's two slow rounds also raised its fast metrics at once
+(a load burst, not a code path), and no A round that ran in a quiet window is faster than a new one. Within noise; no regression
+seen. A 1 KiB echo is the same (A 91, new 88-90 in the quiet rounds).
+
+**Rig:** Mac Studio, JDK 25, loopback, under bench-guard and bench-window. Base `4f2c393f2`, new `4f2c393f2` + the deletion.
+`ManyConnectionEcho` (hundreds of connections) is not run on the Studio; its read loop is the same change.
+
+## 2026-12-10: stream-owned reusable read and write ops, kept from a half's third operation
+
+**Question:** how many bytes does a stream's read and write path allocate, and does the QUIC round trip or throughput move, when a stream half keeps one reusable op and hand-off slot for its later operations instead of making them per call?
+
+**Design:** a half's first two operations each run on an op made for them alone (as cheap as before); the third makes the op the half keeps, and later ones run on it while it is idle. The first attempt kept the op from the second operation and made the op bigger for every stream: single-use streams cost 20 to 35 B more than the base (handler reads once 1546 against pin 1530, receiver 1711.7 against 1700). Keeping from the second operation still cost a stream that runs twice the kept op and its slot (about 40 B), so the keep moved to the third.
+
+**Allocation:** `coreAllocationTest`, caller B/echo, base `7849e2286` against new (final code).
+
+| Gate | base | new | pin before -> after |
+|---|---|---|---|
+| one stream, caller total | 815.8 | 632.0 | 950 -> 736 |
+| new stream per echo, caller total | 2184.1 | 2175.9 | 2400 -> 2391 |
+| handler, reads once (pool B/stream) | 1512 to 1514 | 1507 | 1530 -> 1525 |
+| handler, closes (pool B/stream) | 1057 to 1058 | 1051 | 1080 -> 1074 |
+| receiver, new stream per echo | 1687.9 or 1712.0 | 1712.0 to 1712.3 | 1700, not lowered |
+
+The receiver row reads 1688 or 1712 on the base itself, run to run (1711.9, 1687.9, 1712.0 on `7849e2286`; alone or in the whole suite), and the new code read 1712 in eight runs. The base fails its own pin about as often as not on this Mac Studio; it is unchanged by this work.
+Rejected on the way: keeping the op from the second operation (above); keeping the bytes of a write in fields of the write op, which made the op of a FIN-only write 16 B bigger (handler closes 1074 against 1058 on the base).
+
+**Throughput and latency A/B:** `benchmarks/jvm` JMH, FFM backend, one fork, 3 warm-up and 5 measured 1 s iterations, four rounds each of base `7849e2286` and new run as base, new, base, new, base, new, base, new. A temporary `quicab` configuration of only the four QUIC benchmark classes (not committed). Mac Studio, JDK 21 launcher, loopback, machine otherwise idle but without bench-guard. p50 in microseconds per round (SampleTime), bulk in MiB/s.
+
+| Benchmark | base, per round | new, per round | medians base / new |
+|---|---|---|---|
+| long-lived stream round trip, 64 B | 43.71 44.03 43.78 44.61 | 43.65 44.22 43.78 44.93 | 43.90 / 44.00 |
+| long-lived stream round trip, 1 KiB | 44.29 44.42 44.86 45.57 | 44.74 45.50 44.48 45.31 | 44.64 / 45.02 |
+| round trip beside a blocking handler | 43.97 44.16 42.62 45.25 | 44.99 44.03 44.03 43.84 | 44.06 / 44.03 |
+| stream per request (open, write, FIN, read, close) | 106.37 106.37 106.50 106.50 | 107.65 106.62 106.88 106.50 | 106.43 / 106.75 |
+| bulk throughput, MiB/s | 1334.6 1321.6 1307.8 1376.5 | 1328.4 1342.1 1328.0 1353.4 | 1328.1 / 1335.2 |
+
+Every new median is inside the base's range of rounds; the largest difference is the 1 KiB round trip, +0.4 us (0.9%), within the base's own 1.3 us spread. The p99 columns show the same (base 57.6 to 77.7, new 59.1 to 71.8 us). No regression; no gain either, as the round trip is dominated by the loop's wake-ups, not by the op.
+An earlier four-round run of the first (not final) code gave the same medians within 0.7% (stream per request 106.62 against 106.37).
+
+
+## 2026-12-10: echo trim A/B, 8 interleaved rounds (base `7849e2286` against `c7bf3c884`)
+
+**Question:** did the reusable stream ops slow the QUIC round trip or bulk throughput? A 3-round run taken beside other Gradle builds showed bulk 950.6 MiB/s on one new round.
+
+**Method:** `benchmarks/jvm` JMH, FFM backend, JDK 21 launcher, loopback, one fork, 5 warm-up and 10 measured 1 s iterations, 8 rounds run as new, base, new, base, ... (16 runs). A temporary `quicab` configuration of the QUIC benchmark classes (not committed). The Mac was NOT idle: other Gradle daemons and JVMs ran throughout (load average 13 to 4; total CPU 50% to 424% of one core, heaviest in rounds 1 to 4, quiet in rounds 5 to 8). Interleaving is the defence. p50 and p99 in microseconds (SampleTime), bulk in MiB/s.
+
+| Benchmark | base, per round | new, per round | medians base / new, difference |
+|---|---|---|---|
+| round trip 64 B p50 | 41.92 42.43 43.71 42.43 44.35 43.71 43.46 44.22 | 43.97 44.86 41.66 41.92 44.03 44.03 43.84 44.99 | 43.58 / 44.00, +0.42 (+1.0%) |
+| round trip 1 KiB p50 | 42.11 44.99 44.74 41.98 44.10 44.42 45.44 44.99 | 44.61 44.74 42.18 42.82 44.99 44.48 44.74 44.86 | 44.58 / 44.67, +0.10 (+0.2%) |
+| beside a blocking handler p50 | 42.11 44.35 45.82 44.22 44.54 44.99 44.61 45.25 | 42.11 44.10 42.24 41.41 44.99 44.16 45.44 44.29 | 44.58 / 44.13, -0.45 (-1.0%) |
+| round trip 64 B p99 | 89.09 97.79 60.86 96.51 58.57 58.24 73.86 58.43 | 141.82 73.47 88.58 93.70 60.09 58.11 58.72 71.55 | 67.36 / 72.51 |
+| round trip 1 KiB p99 | 93.31 60.16 64.19 99.43 60.29 59.84 61.31 60.80 | 87.81 65.41 100.35 93.94 62.78 62.91 62.27 63.62 | 61.06 / 64.51 |
+| beside a blocking handler p99 | 96.64 148.48 177.92 69.63 62.27 68.86 60.86 64.37 | 93.82 63.36 95.95 93.57 64.13 61.12 63.36 63.30 | 69.25 / 63.74 |
+| bulk MiB/s | 1152.8 1355.7 1255.9 1145.3 1353.4 1330.9 1342.8 1349.8 | 885.3 1231.7 1146.6 1084.7 993.0 1357.2 1356.9 1354.1 | 1336.9 / 1189.1, -147.7 |
+
+**Reading:** the p50 differences (+0.4, +0.1, -0.45 us) sit inside both sides' spread (about 3.5 us); the p99s are noise from the loaded rounds (both sides 58 to 100+ us, new better in one, worse in two). Bulk is the only column with a gap, and it is load noise, not a trend: base also dropped to 1145 to 1256 in loaded rounds, the new side's low rounds are 1 to 5 (loaded; round 5 at 993 ran on a quieter machine and is the one unexplained low), and in the quiet rounds 6 to 8 new reads 1357.2 1356.9 1354.1 against base 1330.9 1342.8 1349.8. The two ranges overlap, and the top of each (1355.7, 1357.2) is the same. No regression beyond spread; no gain either.
+
+**Bulk, closed (10 interleaved rounds, quiet machine, `QuicBulkThroughput` only, order alternated per round, 1 fork, 5 warm-up + 10 measured, total CPU 62 to 120% of one core):** MiB/s, rounds 1 to 10.
+- base: 1353.8 1375.7 1381.8 1357.7 1348.8 1383.2 1337.0 1329.5 1347.7 1341.5, median 1351.3, range 1329.5 to 1383.2.
+- new: 1328.6 1368.8 1322.8 1343.4 1345.7 1363.9 1344.4 1355.7 1326.0 1354.8, median 1345.1, range 1322.8 to 1368.8.
+
+The median difference is -6.2 MiB/s (-0.5%), inside both sides' spread (about 54 and 46 MiB/s). The 885 to 1250 rounds above were load noise from the 8-round run; none recurred.
+
+
+## 2026-12-11: stream steer own-share fix A/B, 6 interleaved rounds (base `b2b5cac66` against `efd777041`)
+
+**Question:** does counting the step reported as a loop window closes in the stream's own share (`StreamSteer`, hog rule) change the QUIC round trip? The change is two integer operations per step, on the first step after a window closes only.
+
+**Method:** `benchmarks/jvm` JMH jars (`mainBenchmarkJar`) of base and new, run directly on the JDK 21 launcher, FFM backend, loopback, one fork, 5 warm-up and 10 measured 1 s iterations, 6 rounds run as new, base, base, new, ... alternating (12 runs). Another JMH instance held the machine's JMH lock (`-Djmh.ignoreLock=true`), and load average was 3 to 11 across rounds. p50 and p99 in microseconds (SampleTime).
+
+| Benchmark | base, per round | new, per round | medians base / new |
+|---|---|---|---|
+| long-lived stream round trip 64 B p50 | 42.62 43.07 41.41 41.47 41.92 42.75 | 41.79 42.24 42.50 41.98 41.66 42.62 | 42.27 / 42.11 |
+| stream per request p50 | 103.04 102.91 102.78 102.53 104.83 104.83 | 102.66 103.42 102.78 103.04 102.53 102.02 | 102.98 / 102.72 |
+| long-lived 64 B p99 | 192 214 93 89 200 214 | 87 135 93 93 88 215 | 196 / 93 (load noise) |
+| stream per request p99 | 312 178 172 167 427 425 | 367 181 168 175 167 166 | 245 / 172 (load noise) |
+
+**Reading:** p50s are equal inside the spread (-0.16 and -0.26 us); p99s vary by load more than by side.
+
+
+## 2026-12-11: native TCP, no `withTimeout` per call and an Apple write that ends at `nw_connection_send` (base `7d6911c7a`)
+
+**Question:** the native profile (Kotlin/Native, release link) put `withinDeadline` at 120 of the 184 objects of a `tcpRoundTrip64` and 13.7% of its CPU samples (a timeout coroutine, `JobSupport.Finishing`, a `Worker` job and a wake of the Worker thread, four times a round trip), and the Apple write at 17.5 us of the 59 us. What do the three changes cost or save: (1) reads and writes that arm no per-call `withTimeout`, (2) an Apple write that completes when `nw_connection_send` took its copy, (3) `===` for enum entries on the QUIC loop's passes?
+
+**What changed:**
+1. Apple reads wait through `CompletableDeferred.awaitWithin`: nothing armed when the receive is already complete, else one wait object, one `DeadlineQueue` node on one process-wide timer thread (macOS and iOS; tvOS and watchOS keep a `delay` per wait, `:transport-loop` has no target for them) and the two handles the continuation and the deferred keep. A bound later than the one the timer thread sleeps for wakes nothing. Writes (Apple and Linux, common `PackingWriter.writeWithin`) try `writeNow` first: a link that takes the bytes at once answers with no suspension and no deadline armed; only a write that must wait runs under `withinDeadline`. Node and the JVM seat are unchanged (Node's `withTimeout` is `setTimeout`; the JVM seat has its own loop deadlines).
+2. `EarlySendSink` completes a gather's writers when the platform has the copy. A send that fails later closes the writer: the next write fails with it and the next read throws it. Bound: 4 early sends of at most 64 KiB (256 KiB of copies); the next gather is late and waits for the platform's completion. `close()` returns at once and the sends in flight drain in the background: the socket is closed to callers, the writer takes nothing more, a final context follows the queued sends on plain TCP, and the connection is cancelled when every send is answered, when a bounded write policy's deadline passes (an unbounded policy: until sent or NW fails it), or when the connection fails. Cancelling an NW connection drops the sends it has not written to the socket (23 lost echoes in the full macOS suite before the drain existed).
+3. `==` to `===` on ten enum comparisons in `Turn.serve`, `Endpoint.serve`, `Loop.passInside`.
+
+**Method:** `benchmarks/native` (`scripts/native-bench`), release executables of base `7d6911c7a` and head, one process per benchmark per side per round, order alternating each round, 3 s warm-up and 5 x 1 s iterations. macOS: the laptop (Apple M-series, load 2 to 5 from other sessions, so the rounds are interleaved), 8 rounds. Linux: the x86-64 WSL2 box, pinned to cores 4 to 11, 8 rounds (objects/op from the second run, 6 rounds, of the final head). Objects/op from the harness' allocation counter (8 measured rounds of one run, then medians over rounds). JVM: `benchmarks/jvm` JMH jars of base and head, JDK 21 launcher, FFM backend, 5 warm-up and 10 measured 1 s iterations, one fork, 6 rounds alternating base/head on the Mac Studio (load 3 to 9 from other sessions).
+
+| Benchmark (macOS, laptop) | base, per round | head, per round | medians base / head |
+|---|---|---|---|
+| tcpRoundTrip64 p50 us | 58.79 58.38 58.50 58.58 58.42 59.58 59.08 59.46 | 52.75 48.33 47.67 47.96 48.58 48.38 48.38 48.75 | 58.69 / 48.38 (-17.6%) |
+| tcpRoundTrip64 p99 us (medians) | | | 71.9 / 61.5 (-14.5%) |
+| tcpBurst16 msgs/s | 546289 550772 557818 555570 551447 514044 538951 535080 | 724209 720480 704108 706171 744941 744528 753890 701964 | 548.5k / 722.3k (+31.7%) |
+| quicLongLived64 p50 us | 70.96 65.63 64.79 65.29 71.13 66.58 66.38 66.13 | 69.38 66.29 64.63 66.63 68.46 67.13 67.17 68.13 | 66.25 / 67.15 (+1.4%, inside the spread) |
+
+A first 8-round run of the same pair, taken before the writes were routed through `writeWithin` (identical on the Apple path), read tcpRoundTrip64 p50 58.75 / 47.15 us, tcpBurst16 +31.9%, quicLongLived64 +0.2%. The final head, 2 more rounds: p50 58.2 58.4 / 51.7 47.1 us, burst 553k 555k / 738k 736k.
+
+| Objects per op | base | head |
+|---|---|---|
+| macOS tcpRoundTrip64 | 184.0 | 69.0 |
+| macOS tcpBurst16 (1024 messages) | 16725 | 15193 |
+| Linux tcpRoundTrip64 | 190.7 | 120.1 |
+| Linux tcpBurst16 (1024 messages) | 16790 | 16400 (inside the spread) |
+
+Linux latency (WSL2, io_uring, 150 us a round trip): tcpRoundTrip64 p50 155.7 / 150.7 us (-3.2%, neutral), tcpBurst16 209.6k / 207.6k msgs/s (neutral); quicLongLived64 p50 183 / 203 us in one 8-round run and 198.5 / 184 us in another (WSL2 spread, 165 to 213 us), neutral. The Linux objects saved are the two writes' deadlines (its reads never used `withinDeadline`); no Linux profile was taken of where its 150 us goes.
+
+| JVM JMH (JDK 21, FFM), p50 us per round | base | head | medians |
+|---|---|---|---|
+| TcpRoundTrip 64 B | 31.81 32.06 32.48 32.10 32.06 32.16 | 31.78 31.81 32.64 32.22 31.65 32.16 | 32.08 / 31.98 |
+| QuicLongLivedStreamRoundTrip 64 B | 43.65 43.78 43.65 45.18 41.86 41.86 | 43.97 43.84 43.65 43.65 42.94 46.85 | 43.65 / 43.74 |
+
+**Reading:** the round trip drops 10 us on macOS (-17.6%; the profile's what-if with the four deadlines removed was 46.6 us, with only the write change 51 us, so the two do overlap, as predicted); objects 184 to 69. The burst gains 31.7% because the write no longer waits for NW's completion hand-off. QUIC and the JVM are unchanged inside the spread. The Linux gain is allocation only (-37% objects per round trip); its latency did not move beyond the spread.
+
+**Left as it was:** Node's reads and writes and the JVM NIO2 selector path keep `withinDeadline` (cheap there); a macOS write that must wait (a late gather or a link another write holds) and a Linux write that must wait still run under `withinDeadline`; the Linux reads use io_uring's own timeout.
+
+## 2026-12-11: `ClientSocket.abort()` costs a read and a write nothing (base `f34c044f3`, head `4314b03f4`)
+
+**Question:** `abort()` (a reset that drops what is unsent, ends a close's background drain and fails what is parked) is new on every TCP socket; the owner's bar is zero cost on the read and write paths.
+
+**What changed:** nothing on a read or a write: `abort()` only works when called. JVM/Android queue one command (`Job.Abort`) for the seat's loop (`SO_LINGER` 0, then close), Apple force-cancels the connection alone (the graceful cancel `close` asks for first would end with a FIN) and pre-sets the send sink's failure so a send parked in NW fails as closed, Linux sets `SO_LINGER {1, 0}` and closes through the ring as `close` does, Node uses `resetAndDestroy`. The Apple close change of the same day (`close()` returns at once; the sends in flight drain in the background and the connection is cancelled when they are answered, when a bounded write policy's deadline passes, or when the connection fails) is in both heads.
+
+**Method:** the same as the entry above, macOS on the laptop with its other load running (1-min load 2.7 to 4.5), 6 interleaved rounds, then JVM JMH on JDK 21 (FFM), 5 interleaved rounds, 5 warm-up and 10 measured iterations of 1 s.
+
+| Benchmark | before, per round | after, per round | medians before / after |
+|---|---|---|---|
+| macOS tcpRoundTrip64 p50 us | 51.04 48.29 48.63 49.04 48.63 48.75 | 50.63 48.25 48.38 48.50 48.58 48.08 | 48.69 / 48.44 (-0.5%) |
+| macOS tcpRoundTrip64 p99 us (medians) | | | 79.4 / 66.8 (inside the spread, 64 to 84) |
+| macOS tcpBurst16 msgs/s | 575.8k 543.7k 638.0k 547.6k 700.0k 680.3k | 682.4k 624.4k 619.9k 660.2k 634.6k 629.6k | 606.9k / 632.1k (+4.2%, inside the spread) |
+| JMH TcpRoundTrip 64 B p50 us | 31.81 32.29 40.45 31.87 31.74 | 30.11 32.03 41.09 31.74 31.74 | 31.87 / 31.74 |
+| JMH QuicLongLivedStreamRoundTrip 64 B p50 us | 43.33 43.14 44.74 43.33 43.52 | 43.58 43.65 48.32 43.58 43.20 | 43.33 / 43.58 (+0.6%, inside the spread) |
+
+**Reading:** inside the spread on every row, as designed (the third JMH round is a slow host round on both sides). Rejected: an `aborted` flag read by the read and write paths (a branch for a rare call), so the already-closed state each path checks is the only thing `abort()` flips.
+
+## 2026-12-12: byte ranges through buffer's `write(source, offset, length)` / `set(...)`, no per-byte copies (base `66b3e6c1b`)
+
+**Question:** the two `writeUnmoved` copies (Bytes, Http3FrameEncoder), `RangeWriter` and its three implementers, and the per-byte staging and copy loops (h2 DATA body and header blocks, h1 field values, TCP staging fallbacks, DER, address tokens) became buffer's `WriteBuffer.write(source, sourceOffset, length)` and `set(index, source, sourceOffset, length)`. Does the QUIC send path, which every stream write goes through, move?
+
+**Method:** `benchmarks/jvm` JMH jars (`mainBenchmarkJar`) of base and new, run directly on the JDK 21 launcher, FFM backend, loopback, one fork, 3 warm-up and 5 measured 1 s iterations, `-prof gc`, 6 rounds alternating old/new and new/old (12 runs), plus 3 earlier rounds of the same pair. Mac Studio with load average 12 to 23 from other sessions: the numbers are noise-dominated, so the reading rests on the allocation counter and the spread, not on the medians. p50 in microseconds (SampleTime), bulk in MiB/s (mean).
+
+| Benchmark | base, per round | new, per round | medians base / new |
+|---|---|---|---|
+| long-lived stream round trip 64 B p50 | 55.9 48.1 76.2 94.1 43.9 50.2 | 39.0 40.6 74.0 82.2 45.8 80.0 | 53.1 / 59.9 (min 43.9 / 39.0) |
+| long-lived stream round trip 1024 B p50 | 43.5 87.4 86.7 85.2 58.4 48.8 | 40.8 41.0 105.2 103.9 61.7 74.5 | 71.8 / 68.1 |
+| bulk MiB/s | 632 828 706 629 788 867 | 969 859 809 738 808 529 | 747 / 809 |
+| B/op, 64 B round trip (min / median) | 818 / 824 | 810 / 828 | equal |
+| B/op, bulk (min / median) | 11489 / 11690 | 11586 / 11837 | equal inside the spread |
+
+**Reading:** every metric's two sides overlap across the spread; allocation per operation is unchanged (the 64 B round trip allocates 818 to 828 B on both sides). No regression is measurable and none is claimed to be an improvement. There is no HTTP/2 or HTTP/3 body benchmark in `benchmarks/jvm`; the `http3AllocationTest` and `jvmAllocationC1Test` gates cover the frame encoder and h2 DATA paths, unraised. The TCP staging fallbacks (Linux `LinuxClientSocket`, `IoUringGatherSink`, JVM `ByteBufferClientSocket.writeAny`) serve only buffers with neither an address nor an array, which no benchmark writes; they went from one `putByte` per byte to one `set`.
+## 2026-12-12: qnet in its own native library (base `66b3e6c1b`, head = this commit)
+
+**Question:** moving qnet (the poller and UDP calls) out of `libquiche_jni` into `libditchoom_qnet` changes what a process loads (FFM: one library, no longer the shim plus quiche; JNI: two libraries). Does the QUIC round trip move?
+
+**What changed:** nothing on a call path: the same C, the same `static final` FFM handles and the same `native` methods, bound to a different file. FFM no longer loads the quiche JNI shim to reach qnet.
+
+**Method:** `benchmarks/jvm` JMH jars of base and head, JDK 21, FFM, loopback, one fork, 5 x 1 s warm-up, 10 x 1 s measured, `QuicLongLivedStreamRoundTrip` size 64, 12 rounds alternating head/base. The laptop was loaded by other sessions (load 20 to 40), so the spread is wide.
+
+| JMH QuicLongLivedStreamRoundTrip 64 B p50 us, rounds 1-12 | base | head | medians |
+|---|---|---|---|
+| | 156.9 81.0 120.4 229.4 262.7 172.8 52.9 69.0 80.9 48.7 52.1 224.8 | 122.9 63.9 145.7 433.7 247.3 139.3 108.3 101.8 84.1 73.7 45.2 98.2 | 100.7 / 105.0 (min 48.7 / 45.2), inside the spread |
+
+**Reading:** neutral inside a spread of 45 to 433 us; no per-call change is possible by construction. Not measured: process start-up (a dlopen of a 54 KB library instead of a 95 KB one).
+## 2026-12-12: one QUIC varint and one sockaddr layout (base `66b3e6c1b`, head `e23b5c8c4`)
+
+**Question:** the QUIC varint (7 hand copies) and the C sockaddr byte layout (8 places, 4 encoders) each moved to one implementation (`QuicVarInt` in `:quic`, `SockAddrWire` in `:udp`). Both are on hot paths: the HTTP/3 frame head and capsule parse read varints per frame, and every datagram's address is read by `sockAddrFamily/Port/V4/V6` (FFM, cinterop) and written for sends (Linux `writeSockaddr`, pktinfo). The bar is no slower and no more objects per op.
+
+**What changed:** the readers are `inline` over a byte-source lambda (`QuicVarInt.peek`, `SockAddrWire.port/v4/v6Hi/v6Lo/familyOf`), so a `MemorySegment`, a K/N `CPointer`, a buffer or a stream processor use the same code with no object per call; call sites pass lambda literals (a lambda held in a `val` would allocate). Writers take an inline `put`.
+
+**Method:** JMH on JDK 21 (FFM), the CI profile (1 fork, 3 warm-up, 5 measured iterations of 1 s, `-prof gc`), 3 interleaved rounds base then head from the benchmark jar of each tree. The host was busy with other agents' work throughout (1-min load 17 to 22, against about 3 on a quiet run), so the QUIC round trips carry no signal: 64 B p50 ran 54 to 291 us on base alone (43 us quiet). They are recorded because the bar asks for them; the allocation column is the reliable one.
+
+| Benchmark | base, per round | head, per round |
+|---|---|---|
+| JMH VarInt.encodeDecode ns/op (4 encodes + 4 decodes) | 10.26 9.71 9.63 | 8.35 7.61 9.40 |
+| JMH VarInt.encodeDecode B/op | 0 0 0 | 0 0 0 |
+| JMH QuicLongLivedStreamRoundTrip 64 B p50 us (loaded host) | 54.0 291.3 62.1 | 108.9 80.3 160.0 |
+| JMH QuicLongLivedStreamRoundTrip 64 B B/op | 834 1020 837 | 840 849 925 |
+| JMH QuicLongLivedStreamRoundTrip 1024 B B/op | 903 871 833 | 870 871 906 |
+| JMH QuicBulkThroughput MiB/s (loaded host) | 901 693 609 | 870 804 521 |
+| JMH QuicBulkThroughput B/op | 11558 12162 12052 | 11946 11763 12341 |
+
+**Reading:** the varint micro is no slower (the head is lower or equal in every round) and allocates 0 B. Allocation per op of the QUIC benchmarks is inside its own round-to-round spread on both sides (64 B: 834 to 1020 base against 840 to 925 head). Latency and bulk throughput are not readable on this host; the A/B is to be repeated on a quiet host before it counts as a throughput claim. No HTTP/3 request JMH benchmark exists in the repo (`CodecBenchmarks` has QPACK and the varint only), so the frame-head parse is covered by the varint micro and the 2068-test http3 suite, not by a request A/B. Rejected: a value class for a validated varint (it would box through the generic `VariableLengthCodec<Long>` and every inline reader, and a `Long` in `0..2^62-1` with the `NEEDS_MORE` sentinel already says valid or not whole without an object).
+## 2026-12-12: TCP server TLS (JVM/Android) against the client side and a JSSE server (base `a5d4bbe65`)
+
+**Question:** what does terminating TLS on a `ServerSocket` cost next to the TLS client, and does the server hold more per idle connection than the client?
+
+**What changed:** `TransportConfig.withServerTls` makes `SelectorServerSocket` hand over connections handshaken in server mode over the same `JvmTlsHandler` / `TlsRecords` / seat as a client. Nothing on the plaintext path; the client's TLS path gained one `side` parameter on `JvmTlsHandler`.
+
+**Method:** `ServerTlsPerfTest` (`SOCKET_SERVER_TLS_PERF=1 ./gradlew :tcp:jvmTest --tests '*ServerTlsPerfTest'`), JDK 25 on the Mac Studio, one process, loopback, TLS 1.3, one run, the machine shared with other agents' work: spread unknown, so these are indications. A 2x2: this library's server or a blocking JSSE `SSLServerSocket` (thread per connection) as the echo, against this library's client or a blocking JSSE `SSLSocket`. Allocation is the sum of `getThreadAllocatedBytes` over every thread in the process (both ends and the handler), per 64 B echo.
+
+| cell (server / client) | 64 B echo p50 / p99 us | alloc per echo (whole process) | handshakes/s sequential / 8 parallel | 128 MiB bulk echo |
+|---|---|---|---|---|
+| ours / ours | 137.3 / 306.0 | 11,932 B | 400 / 2,301 | 343 MiB/s |
+| ours / JSSE | 75.9 / 158.2 | 8,651 B | 839 / 4,365 | 273 MiB/s |
+| JSSE / ours | 49.0 / 118.0 | 5,559 B | 810 / 2,951 | 503 MiB/s |
+| JSSE / JSSE | 81.1 / 193.7 | 5,413 B | 784 / 3,702 | 512 MiB/s |
+
+**Reading:** with a JSSE client our server answers as fast as a JSSE server (76 vs 81 us p50, 839 vs 784 handshakes/s). Against our own client it does not: 137 us against 49 us, 400 against 810 handshakes/s, so the pair costs more than either end: the likely cause is both ends sharing the process's owned loops and `Dispatchers.IO`, not yet isolated. Bulk echo is 273 to 343 MiB/s against JSSE's 503 to 512; the test's handler copies each chunk (`readCopyOrNull`) before writing it back, which a scoped echo would not. The allocation per echo includes that handler, the client and the engines' own; ours is 3 to 6 KB above the blocking JSSE pair. The TLS read and write path itself is the client's (`TlsRecords`, gated by `TlsRecordsAllocationTest`), unchanged. Perf work is paused, so none of this was chased.
+
+**Retained per idle connection** (`:tcp:retainedMemoryTest`, 1,000 to 10,000 connections, the same method as the client rows):
+
+| case | heap B | direct B |
+|---|---|---|
+| tls-server-no-read | 8,895 | 65,536 |
+| tls-client-idle | 8,077 | 65,536 |
+| tcp-server-no-read | 2,995 | 0 |
+| tls-server-parked-read | 9,928 | 131,072 |
+
+The server holds what the client holds (the 64 KiB ciphertext buffer, and the 128 KiB with a read parked), plus about 0.8 KB of heap for the server engine's session state.
+
+## TCP server TLS on Apple (macOS arm64), ours / ours
+
+`:tcp:nativeAllocationGate` (release test binary, `AppleServerHandshakeGates`), loopback, `TlsConfig.Insecure` client, Network.framework on both ends:
+
+| metric | value |
+|---|---|
+| connect + 1 B echo + close, 200 sequential, p50 / p99 | 1,475-1,587 us / 1,912-2,059 us (622-677 handshakes/s) |
+| 1 B echo on one connection, 2,000 trips, p50 / p99 | 62 us / 151 us |
+| process objects per handshake (client + server + NW callbacks) | 470 |
+
+Against the JVM ours / ours row above (137.3 us echo p50, 400 handshakes/s sequential): the Apple echo round trip is 62 us against 137 us, and handshakes run 1.6 times as fast (Security's own TLS 1.3 and one dispatch queue hop per connection, no owned loops shared by both ends). The 1,475 us is a whole connection (TCP connect, handshake, echo, close), not the handshake alone. Not a gate; nothing pinned.
+
+
+## 2026-12-12: ChunkedReads / ChunkedSends moved from the root module into `:io` (F3b), A/B against base `c609dabd3`
+
+**Question:** do the engines cost anything now that they sit in another module (JVM: an open class with `SocketReads` / `SocketSends` subclasses; Kotlin/Native: a klib boundary the optimiser cannot see across, the lesson of the `SqePreparer` entry above)?
+
+**Method:** base `c609dabd3` against the branch before the fix (`5123a0e65`), both with `-PbufferVersion=7.0.0-a7local-tf4`. JVM: the JMH jars of each side built on the Studio and run on the MacBook (arm64, 18 cores, Zulu 25.0.5) with `-f 1 -wi 5 -i 8 -r 1s -prof gc`, six interleaved rounds with the side order alternating each round, loopback; the machine was shared with other agents' benchmarks (1-minute load 5.2 at the start of a run, mean), one JMH at a time because JMH's lock was held by another job when the run began. Kotlin/Native: `knbench` release executables, `scripts/native-bench/ab.sh`, eight interleaved rounds, macOS arm64 on that MacBook and Linux x64 on the Linux box (`--cpuset 4-11`).
+
+**JVM, before the fix (medians of six rounds, range in brackets):**
+
+| benchmark | p50 us old | p50 us new | alloc B/op old | alloc B/op new |
+|---|---|---|---|---|
+| TcpRoundTrip 64 B | 32.4 (30.9-37.7) | 32.0 (30.9-35.7) | 2,933 | 2,949 |
+| TcpGatheredRoundTrip 1 KiB | 30.8 (30.7-34.7) | 31.7 (30.7-38.1) | 2,381 | 2,397 |
+| TcpGatheredRoundTrip 64 KiB | 58.9 (56.7-61.6) | 58.7 (56.8-68.2) | 3,596 | 3,600 |
+
+Latency neutral (paired new/old p50 per round, median 0.98, 1.02, 1.00), but a steady +16 B a round trip on the two small sizes in every round (old 2,932-2,935, new 2,948-2,952).
+
+**Cause:** the state-machine continuations of the waiting paths. `ChunkedReads$takeWaiting$1` and `ChunkedSends$sendWaiting$1` (and `frameWaiting$1`) each gained one spilled reference (`L$6` / `L$3`, the bytecode shows `aload_0` stored into `L$0`): an `override suspend fun` in an `open` class spills `this` into the continuation, where the same function in the old `final` class did not. 4 B of field is 16 B after object alignment. Fixed by making every override of the two classes `final` (`SocketReads` / `SocketSends` override only the hooks `failureOf`, `closed`, `counted`). The continuation field lists are then the same as base's, field for field.
+
+**JVM, after the fix (old against the fixed branch, six interleaved rounds):**
+
+| benchmark | p50 us old | p50 us fixed | alloc B/op old | alloc B/op fixed |
+|---|---|---|---|---|
+| TcpRoundTrip 64 B | 31.1 (30.9-35.4) | 31.2 (30.9-31.7) | 2,932 | 2,933 |
+| TcpGatheredRoundTrip 1 KiB | 30.9 (30.7-31.0) | 30.8 (30.7-31.1) | 2,380 | 2,381 |
+| TcpGatheredRoundTrip 64 KiB | 57.1 (56.5-57.4) | 56.8 (55.6-59.2) | 3,622 | 3,607 |
+
+**Kotlin/Native (objects per operation, the key number; the branch before the fix, which changes nothing a klib sees):**
+
+| benchmark | macOS old | macOS new | Linux old | Linux new |
+|---|---|---|---|---|
+| tcpRoundTrip64 | 69.031 | 69.031 | 100.2 | 100.3 |
+| tcpGathered1024 | 73.031 | 73.031 | 112.3 | 112.2 |
+| udpEcho64 | 70.157 | 70.157 | 102.4 | 102.4 |
+
+Latency: macOS p50 tcpRoundTrip64 48.5 us old / 47.4 us new, tcpGathered1024 50.1 / 49.1, udpEcho64 48.4 / 47.3; Linux p50 175.8 / 166.8, 187.1 / 173.2, 160.7 / 149.7 (the Linux box ran other jobs, per-round spread 132-330 us, new is inside old's range everywhere). No boxing across the klib: `failureOf(Throwable)`, `counted(ReadBuffer)` and `ThrownFailures` take reference types and return a reference or `Unit`, so there is nothing to box.
+
+**Rejected:** moving the `catch` clauses of the waiting path out of line into a helper (`threwWhileWaiting` / `threw`): the continuation fields did not change (the spill is `this`, not the exception), so it was reverted.
+## 2026-12-12: JVM TLS record path lends its ciphertext buffers; where the "server costs 60 us more" went (base `543197e05`)
+
+**Question:** the 2x2 above read 137 us (ours server / ours client) against 49 us (JSSE server / ours client) for a 64 B echo and 400 against 810 handshakes/s. Is the server's TLS slower than JSSE's for the same `SSLEngine` work, and where do copies and allocations go?
+
+**Method:** `TlsServerBench` (tcp jvmTest `main`, `TlsServerBenchKt <server ours|jsse> <client ours|jsse> <rounds> [echo,full,resumed]`; one JVM per round; echo 64 B and 16 KiB on one connection, connect + handshake + 1 B echo + close with the client's sessions dropped (full) or kept (resumed); whole-process allocation and thread CPU per op). Base and head alternated, one process each, on the laptop (quiet: spread 3-10%), JDK 27, loopback, TLS 1.3. The Studio could not be used for latency: its load average was 70-160 from other agents and the same cell read 40 to 230 us p50 round to round.
+
+**Findings:**
+- The 137 us was the loaded host. Quiet, ours/ours is 62-70 us p50 (JSSE/JSSE 28-31, ours server with a JSSE client 53-66, JSSE server with our client 55-61): each of our ends costs about 25 us more than JSSE's, the two together 35-40, not 88.
+- A handshake's server CPU is the same as JSSE's: JFR (1 ms) on the server threads, 987 samples ours against 718 for JSSE's thread per connection over the same run, the extra being once-per-server key parsing (`TlsServerContexts.of`, 34) and the echo handler; the delegated task is one task of 520-680 us wall (X25519 + ECDSA), one hop to `Dispatchers.IO` costs 8-15 us, a handshake flight's writes 25-45 us. Seeding with DRBG against SHA1PRNG or NativePRNG: no difference (5 interleaved runs each, task 618-722 us in all). Whole-process allocation per full handshake is 524 KB against JSSE/JSSE 579 KB (the JSSE server's 64 KiB echo chunk and its thread are counted from the thread's end), so the server allocates no more than JSSE's.
+- On the echo path, 11-13% of the CPU of both ends was `SegmentFactories.initNativeMemory`: `TlsRecords.sendRecord` allocated (and zero-filled and freed) a 16.5 KiB native segment for every record, 64 B writes included.
+
+**Changed:** `sendRecord` lends the ciphertext buffer from the pool the reads use (`takeRaw`/`giveBackRaw`, nothing held between writes, no retained-memory change); the handshake reads into one buffer (freed when it ends) instead of a new `packetBufferSize` buffer per read, left to the GC, and a handshake flight (a server's ServerHello through Finished) is sealed into one buffer and written once rather than a write per record; the tasks the engine has ready run in one `Dispatchers.IO` hop.
+
+| ours server / ours client, laptop, base -> head (median, min-max, 6 interleaved rounds) | base | head |
+|---|---|---|
+| 64 B echo p50 us | 72 (69-74) | 70 (62-70) |
+| 64 B echo CPU us | 76 (74-78) | 73 (67-76) |
+| 64 B echo heap B / echo | 11,020 | 10,395 (-5.7%, clear) |
+| 16 KiB echo heap B / echo | 22,423 | 21,361 (-4.7%, clear) |
+| full handshake p50 us | 1,954 (1,900-2,068) | 1,925 (1,872-1,987) |
+| handshake heap B | 559,318 | 555,806 (-0.6%) |
+
+Ours server / JSSE client and JSSE server / ours client rows are inside the same spread (64 B echo p50 66 -> 66 and 61 -> 63; full handshake 2,036 -> 2,051 and 1,811 -> 1,921); the latency is not distinguishable from noise, the heap per echo is lower in all three (-4 to -5%). The native zero-fill and malloc per record, which `getThreadAllocatedBytes` does not count, is what JFR showed at 11-13% of CPU; a latency gain of that size was not resolved by 5-6 rounds on this laptop (spread 5-10%).
+
+**Not found / rejected:** a server-only cost in the engine work (none: CPU equal to JSSE's); a different `SecureRandom` (no effect); batching the handshake flight's writes and the delegated tasks' hops (neutral on wall time; kept because it is fewer syscalls and packets). The remaining 25 us an end is the hop from the loop thread to a `Dispatchers.Default` coroutine and back for each read and write, not TLS; moving it needs the owned-loop read path to resume the reader inline and is a separate change. The connection's own 64 KiB `ciphertext` buffer (held while idle) is not borrowed here: it is the retained-memory gates' figure and lowering it is its own change.
+
+**Gates:** `:tcp:jvmTest`, `:tcp:jvmAllocationC1Test` (the single writer's 256 B ceiling held only after the lent buffer replaced a second local that rode in the send's frame: 264 B), `:tcp:retainedMemoryTest` (no gate raised; a first version that lent the handshake's 64 KiB chunks read 163,840 B direct per parked server connection against the gate's 135,168, so the handshake buffers stay the connection's own and are freed).
+
+## 2026-12-12: one UDP engine S1, markers, Counter and the fixed pools move from `quic-quiche` to `io-loop` (base `5d8ac6b75`)
+
+**Question:** does moving `FixedPool`, `MemoryHold`, `LongObjectMap`, the primitive collections, `Counter` and the ownership markers to another module (internal to public `@InternalIoApi`) change what QUIC or TCP cost?
+
+**Method:** `knbench` release executables of the base and the move commit (`scripts/native-bench/build.sh`, `ab.sh --host alien --cpuset 4-11`), Kotlin/Native linuxX64, 6 interleaved rounds (order flips each round), 5 iterations of 1 s after 3 s warm-up, one process per benchmark per side per round. The host was shared with other work (1-min load 0.5 to 12.8 over the runs). Bar: every new median inside the old min-max. The JVM bytecode change is a package rename and a visibility change, with no new call.
+
+| benchmark | metric | old median (range) | new median (range) |
+|---|---|---|---|
+| quicBulk | MiB/s | 220.6 (187.8-229.5) | 219.7 (181.8-233.9) |
+| quicLongLived64 | p50 us | 194.5 (176.6-288.4) | 196.8 (185.7-203.0) |
+| quicLongLived1024 | p50 us | 190.7 (183.6-240.2) | 205.4 (189.3-287.1) |
+| quicStreamPerRequest64 | p50 us | 299.0 (273.2-447.5) | 302.1 (291.7-430.4) |
+| quicLongLived64 / 1024 / StreamPerRequest64 | objects/op | 30.09 / 31.36 / 200.7 | 29.79 / 31.44 / 200.6 |
+| udpEcho64 | p50 us | 153.6 (139.3-287.9) | 155.6 (139.4-700.2) |
+| tcpRoundTrip64 | p50 us | 155.0 (132.8-261.5) | 160.9 (153.5-292.0) |
+| tcpGathered65536 | p50 us | 285.6 (266.0-378.6) | 282.6 (270.8-445.3) |
+
+Every new median is inside the old range except two in the first run: `tcpGathered1024` p50 (171.5 against a range of 153.8-171.3) and p99 (414.1 against 295.1-407.6) fell just outside it, in two rounds where the host was loaded (the tool flags both). TCP does not touch the moved code, so it was re-run alone for 10 rounds: p50 177.1 (155.7-190.6) against 177.6 (157.8-190.8), p99 340.1 against 332.1, both inside. Allocation per op is unchanged on every benchmark. Not measured: handshakes per second (knbench has no handshake benchmark; S0's baseline is meant to add one).
+
+**Tests:** `:quic-quiche:jvmTest` 2065 (was 2072: the 7 `MemoryHoldTests` and `PrimitiveCollectionsTests` cases now run in `:io-loop`), `jvmSimTest` 54, `coreAllocationTest` 62, 0 failed. `lincheckTest` has 2 reds (`DatagramQueueLincheckTest`, `DatagramSharedValueLincheckTest`, "execution has hung") that fail the same way on the base commit.
+
+
+## 2026-12-12: one UDP engine S2, the datagram vocabulary and the transport/monitor inversion (base `543197e05`)
+
+**Question:** does adding `PeerKey`, `DatagramRefusal`, `DatagramLink`, `NetworkBinding`, `UdpBatching` and `SocketAddressEncoding` (moved to `:udp`), and taking `network-monitor` off the transport's dependencies (trace values root owns, converters in the new `:transport-network`), change what QUIC, UDP or TCP cost? Nothing in a send or receive path calls the new types; the one moved piece, `encodeToNative`, is the same code.
+
+**Method:** `knbench` release executables of the base and the head (`scripts/native-bench/build.sh`, `ab.sh --host alien --cpuset 4-11`), Kotlin/Native linuxX64, 6 interleaved rounds (order flips each round), 5 iterations of 1 s after 3 s warm-up, one process per benchmark per side per round; the box ran no other A/B. The handshake benchmark of `a6/udp-baseline-bench` needs a second host serving and was not run: no handshake code is touched, and long-lived round trips and stream-per-request stand in.
+
+| benchmark | metric | old median (range) | new median (range) |
+|---|---|---|---|
+| quicBulk | MiB/s | 226.2 (120.6-235.6) | 223.3 (198.3-228.0) |
+| quicLongLived64 | p50 us | 201.0 (188.7-332.3) | 217.8 (187.2-338.1) |
+| quicLongLived1024 | p50 us | 234.8 (187.8-322.5) | 225.9 (192.1-333.4) |
+| quicStreamPerRequest64 | p50 us | 298.5 (281.6-338.0) | 297.2 (289.2-402.9) |
+| quicLongLived64 / 1024 / StreamPerRequest64 | objects/op | 29.94 / 31.41 / 200.8 | 29.97 / 31.37 / 201.0 |
+| udpEcho64 | p50 us | 169.4 (131.8-290.0) | 167.7 (141.6-194.4) |
+| udpEcho64 | objects/op | 102.4 | 102.4 |
+| tcpRoundTrip64 | p50 us | 174.9 (158.7-226.4) | 194.2 (157.0-237.5) |
+| tcpGathered65536 | p50 us | 284.3 (267.7-324.8) | 288.3 (270.5-309.4) |
+
+Every new median is inside the old range, and every objects/op is within 1% except `quicBulk` and `tcpBurst16` (counts of thousands per op that vary by 20% within one side). **Result:** neutral, as expected; kept.
+
+## 2026-12-12: UDP engine baseline (S0a) on the a6 head `543197e05`: wire and loopback, JVM and Kotlin/Native
+
+**Question:** what do QUIC and plain UDP cost today, per platform, so each stage of the one-UDP-engine design (S1..S8) can be held to "every new median inside the old range"?
+
+**Harness (bench-only commit, branch a6/udp-baseline-bench):** `benchmarks/native` (knbench) now also builds a JVM target (`:benchmark-native:jvmBenchDist`, same common code as the Kotlin/Native executable) and has `--serve` (a QUIC echo/sink server, a plain-UDP echo on port+1 and a TCP sink on port+2) and wire benchmarks `wire*` that run against a `--serve` process on another machine. `scripts/udp-baseline/run.py` drives interleaved rounds over ssh; `summary.py` makes the table. Reproduce: `scripts/udp-baseline/run.py --config <private rigs.json> --out <dir> --rounds 5`.
+
+**Method:** 5 rounds, rows rotated every round, one fresh server per row per round, one client process per benchmark (fresh heap), 2 s warm-up then 5 iterations of 1 s (bulk 2 s). Each cell is the median over rounds of the iteration medians, with [min..max] over rounds. Allocation per op is counted on the QUIC RTT and plain-UDP benchmarks (JVM: bytes, exact, live threads; Kotlin/Native: objects, the allocator charges pages so bytes are not honest). Wire rows use IPv6 on the 2.5 GbE switch (the Linux box's Tailscale drops LAN IPv4, which was not changed); the Linux box is WSL2, client and server pinned to 8 of its 24 cores; the Thunderbolt rows go over the bridge between the two Macs (route checked). Rig load is in the last column (1-minute load, client / server at the start of each run; the Studio, the TB5 server, carried other agents' builds at load 10-40).
+
+**Row names:** `lan-<client>-to-<server>` is over the switch, `tb5-...` over the Thunderbolt bridge, `loop-<impl>-<rig>` an in-process loopback pair. Clients/servers: `jvmmac` = JVM (FFM) on macOS, `nwmac` = Kotlin/Native macOS (Apple NW client path), `jvmlinux` = JVM FFM on the Linux box, `knlinux` = Kotlin/Native Linux (epoll). Benchmarks: `wireQuicBulk` 16 MiB streams (p50/p99 are per 16 MiB op); `wireQuicRtt64` 64 B echo on one stream; `wireQuicHandshake1/8` connect+close sequentially / 8 at once (units = handshakes); `wireQuicPeers256` 256 connections each with a stream, one op = all 256 round trips at once (p50/p99 are the whole op); `wireTcpBulk` 16 MiB over TCP; `wireUdpEcho64` one 64 B datagram at a time; `wireUdpWindow64` 32 in flight (packets a second both ways). Client CPU is the client process's CPU per unit; the server column is the server's CPU for its whole run divided by the client's timed units, an upper bound good only for comparing across stages.
+
+| row | benchmark | rounds | units/s (unit) | p50 us | p99 us | client CPU us/unit | server CPU us/unit (its whole run: an upper bound, compare across stages only) | alloc/op | load (client / server) |
+|---|---|---|---|---|---|---|---|---|---|
+| lan-jvmlinux-to-jvmmac | wireQuicBulk | 5 | 63.3 [53.3..121.6] MiB/s | 255,782.4 [120,747.7..292,216.0] | 350,488.9 [164,338.4..378,870.7] | 2,065.97 [1,852.13..2,246.62] | 17,784.09 [8,932.93..20,902.78] | - | 1.12/5.67 .. 2.07/4.79 |
+| lan-jvmlinux-to-jvmmac | wireQuicHandshake1 | 5 | 46.1 [42.7..46.9] handshakes/s | 21,369.9 [21,233.3..21,658.5] | 24,455.9 [24,312.3..43,004.0] | 7,106.38 [6,890.76..7,847.53] | 8,127.66 [6,610.17..10,096.62] | - | 1.37/5.05 .. 2.16/4.37 |
+| lan-jvmlinux-to-jvmmac | wireQuicHandshake8 | 5 | 75.0 [73.3..77.6] handshakes/s | 106,386.8 [105,168.0..108,563.1] | 119,007.3 [109,482.9..138,662.7] | 5,142.05 [4,875.00..5,305.56] | 4,325.00 [4,289.77..6,277.78] | - | 1.31/5.16 .. 1.98/4.01 |
+| lan-jvmlinux-to-jvmmac | wireQuicPeers256 | 5 | 10,272.8 [9,967.6..10,454.7] rtts/s | 24,333.7 [23,914.9..24,924.2] | 37,100.6 [31,458.4..40,139.1] | 100.02 [99.36..106.81] | 138.51 [135.20..144.63] | - | 1.11/4.60 .. 1.99/4.01 |
+| lan-jvmlinux-to-jvmmac | wireQuicRtt64 | 5 | 3,407.9 [3,156.0..4,330.7] ops/s | 271.5 [215.1..319.1] | 491.8 [405.1..547.7] | 71.39 [61.82..81.68] | 200.17 [127.06..233.06] | 441 B | 1.02/6.01 .. 2.04/4.53 |
+| lan-jvmlinux-to-jvmmac | wireTcpBulk | 5 | 273.0 [272.2..274.0] MiB/s | 58,584.1 [58,372.9..58,746.4] | 58,977.6 [58,794.8..59,192.4] | 395.83 [340.28..423.61] | 1,819.44 [1,770.83..1,875.00] | - | 1.32/2.17 .. 1.68/2.72 |
+| lan-jvmlinux-to-jvmmac | wireUdpEcho64 | 5 | 3,313.6 [2,836.5..3,909.2] ops/s | 299.3 [242.6..341.3] | 467.4 [435.5..604.6] | 97.61 [75.77..119.51] | 179.60 [139.96..242.52] | 1,824 B | 1.09/4.95 .. 2.59/4.07 |
+| lan-jvmlinux-to-jvmmac | wireUdpWindow64 | 5 | 19,909.9 [16,054.7..20,033.7] pkts/s | 1,591.6 [1,549.5..1,907.4] | 2,640.7 [2,201.1..2,981.7] | 45.05 [40.45..58.26] | 40.74 [32.45..57.46] | 35,107 B | 1.07/4.53 .. 2.46/3.98 |
+| lan-jvmmac-to-jvmlinux | wireQuicBulk | 5 | 264.3 [255.1..266.0] MiB/s | 60,376.5 [60,060.0..62,195.1] | 63,429.9 [61,209.6..67,269.9] | 2,254.78 [2,131.04..2,401.47] | 3,698.22 [3,676.47..4,629.63] | - | 2.07/0.74 .. 5.17/1.69 |
+| lan-jvmmac-to-jvmlinux | wireQuicHandshake1 | 5 | 641.4 [612.0..740.1] handshakes/s | 1,498.2 [1,296.0..1,576.5] | 2,570.8 [2,337.4..2,659.6] | 1,357.41 [1,142.26..1,472.36] | 1,573.32 [1,435.54..1,595.41] | - | 2.94/0.56 .. 5.52/1.61 |
+| lan-jvmmac-to-jvmlinux | wireQuicHandshake8 | 5 | 1,530.9 [1,502.6..1,573.2] handshakes/s | 5,068.7 [4,970.3..5,286.5] | 6,761.8 [6,471.9..7,781.1] | 783.85 [743.38..843.35] | 931.84 [919.12..1,033.06] | - | 3.19/0.70 .. 5.88/1.51 |
+| lan-jvmmac-to-jvmlinux | wireQuicPeers256 | 5 | 68,768.4 [64,361.2..78,444.1] rtts/s | 3,191.5 [3,067.6..3,868.5] | 5,239.9 [4,639.8..29,419.3] | 48.68 [44.12..54.07] | 34.81 [33.78..38.42] | - | 3.01/0.64 .. 7.74/1.43 |
+| lan-jvmmac-to-jvmlinux | wireQuicRtt64 | 5 | 4,118.5 [2,724.6..4,230.9] ops/s | 235.7 [226.0..359.9] | 418.7 [367.2..577.8] | 49.23 [40.29..86.98] | 149.39 [92.67..221.27] | 417 B | 2.74/0.72 .. 4.61/1.81 |
+| lan-jvmmac-to-jvmlinux | wireTcpBulk | 5 | 274.3 [268.3..274.5] MiB/s | 58,321.7 [58,274.4..59,435.2] | 58,470.5 [58,426.1..61,714.5] | 816.23 [365.14..907.79] | 2,906.98 [2,205.88..3,472.22] | - | 2.11/1.73 .. 2.14/2.10 |
+| lan-jvmmac-to-jvmlinux | wireUdpEcho64 | 5 | 3,370.4 [2,690.0..3,862.4] ops/s | 290.6 [249.0..348.8] | 507.6 [416.7..705.6] | 66.21 [58.08..109.98] | 293.82 [212.13..304.27] | 1,824 B | 3.57/1.10 .. 8.95/1.48 |
+| lan-jvmmac-to-jvmlinux | wireUdpWindow64 | 5 | 20,999.0 [19,050.3..21,810.2] pkts/s | 1,493.8 [1,409.6..1,620.3] | 2,362.1 [1,837.9..2,749.8] | 19.98 [16.95..24.85] | 37.16 [33.25..54.55] | 35,688 B | 3.74/1.00 .. 8.22/1.15 |
+| lan-jvmmac-to-knlinux | wireQuicBulk | 5 | 245.6 [235.0..254.5] MiB/s | 62,769.3 [60,007.8..66,788.2] | 86,321.4 [67,699.2..249,683.8] | 2,316.06 [2,109.77..2,566.47] | 3,515.62 [3,424.66..4,351.27] | - | 3.00/1.16 .. 5.19/1.63 |
+| lan-jvmmac-to-knlinux | wireQuicHandshake1 | 5 | 615.1 [522.8..703.9] handshakes/s | 1,471.4 [1,391.7..1,790.8] | 3,062.2 [2,378.3..4,828.1] | 1,584.71 [1,203.52..1,896.91] | 1,133.14 [936.33..1,495.33] | - | 3.23/1.06 .. 4.39/1.40 |
+| lan-jvmmac-to-knlinux | wireQuicHandshake8 | 5 | 1,460.1 [1,077.3..1,506.5] handshakes/s | 5,406.1 [5,130.8..7,074.2] | 7,533.6 [6,926.1..11,969.7] | 832.13 [757.89..901.43] | 935.83 [809.06..1,304.02] | - | 3.60/0.98 .. 4.28/1.67 |
+| lan-jvmmac-to-knlinux | wireQuicPeers256 | 5 | 53,406.2 [42,373.7..59,119.0] rtts/s | 4,393.3 [3,674.2..5,871.5] | 10,682.7 [5,909.7..30,807.1] | 49.91 [46.18..54.71] | 47.95 [42.67..61.40] | - | 4.35/0.91 .. 4.69/2.74 |
+| lan-jvmmac-to-knlinux | wireQuicRtt64 | 5 | 3,084.8 [2,729.3..3,808.5] ops/s | 313.4 [248.7..357.2] | 589.5 [360.4..625.1] | 55.75 [53.60..70.41] | 195.53 [105.12..285.49] | 417 B | 3.69/1.18 .. 5.16/1.48 |
+| lan-jvmmac-to-knlinux | wireTcpBulk | 5 | 274.7 [268.4..275.1] MiB/s | 58,142.2 [58,111.3..59,647.5] | 58,855.1 [58,252.0..60,769.3] | 482.96 [450.32..991.62] | 2,777.78 [1,470.59..2,873.56] | - | 1.93/1.60 .. 2.85/1.72 |
+| lan-jvmmac-to-knlinux | wireUdpEcho64 | 5 | 3,856.3 [3,188.9..4,234.5] ops/s | 247.4 [226.4..300.4] | 413.4 [348.6..609.5] | 64.43 [57.54..70.64] | 104.07 [94.37..261.45] | 1,824 B | 4.73/1.00 .. 5.19/2.39 |
+| lan-jvmmac-to-knlinux | wireUdpWindow64 | 5 | 41,372.5 [38,236.6..61,247.2] pkts/s | 749.0 [508.7..810.2] | 1,207.6 [757.8..1,543.9] | 20.23 [12.78..22.14] | 10.19 [8.97..14.50] | 35,433 B | 6.07/1.14 .. 4.77/2.26 |
+| lan-knlinux-to-jvmmac | wireQuicBulk | 5 | 70.7 [51.7..166.1] MiB/s | 224,293.8 [86,754.4..334,805.6] | 262,073.0 [162,083.1..363,512.6] | 1,835.49 [1,684.38..1,949.29] | 15,892.86 [9,102.94..20,608.55] | - | 1.21/6.07 .. 2.39/3.46 |
+| lan-knlinux-to-jvmmac | wireQuicHandshake1 | 5 | 93.8 [74.5..94.7] handshakes/s | 10,621.9 [10,544.0..10,764.8] | 12,979.7 [12,456.1..147,180.2] | 1,211.29 [1,140.75..1,273.43] | 7,305.26 [5,557.89..7,728.24] | - | 1.30/4.71 .. 2.17/5.47 |
+| lan-knlinux-to-jvmmac | wireQuicHandshake8 | 5 | 93.7 [93.3..94.6] handshakes/s | 85,431.3 [84,303.5..85,882.3] | 87,549.5 [86,996.4..93,219.2] | 1,209.25 [1,181.47..1,278.83] | 4,937.50 [3,679.25..5,166.67] | - | 1.41/4.22 .. 1.91/4.85 |
+| lan-knlinux-to-jvmmac | wireQuicPeers256 | 5 | 7,907.1 [4,835.5..8,364.2] rtts/s | 29,911.1 [28,853.6..52,977.5] | 43,826.9 [41,345.6..60,751.2] | 148.14 [135.23..160.81] | 168.44 [141.28..259.81] | - | 1.42/3.73 .. 1.76/4.26 |
+| lan-knlinux-to-jvmmac | wireQuicRtt64 | 5 | 2,948.2 [2,631.1..3,062.0] ops/s | 337.1 [314.5..376.0] | 534.7 [492.7..592.7] | 80.54 [78.94..106.59] | 252.60 [224.87..345.83] | 18 obj | 1.16/5.38 .. 2.21/3.62 |
+| lan-knlinux-to-jvmmac | wireTcpBulk | 5 | 273.4 [273.2..273.7] MiB/s | 58,537.4 [58,411.2..58,595.4] | 58,795.6 [58,787.8..58,867.3] | 340.82 [303.47..379.57] | 1,826.39 [1,756.94..1,923.61] | - | 1.26/2.66 .. 2.39/4.44 |
+| lan-knlinux-to-jvmmac | wireUdpEcho64 | 5 | 3,860.4 [3,182.1..4,111.4] ops/s | 252.0 [232.2..311.4] | 400.5 [344.8..451.5] | 48.35 [47.59..66.24] | 152.68 [137.20..243.12] | 86 obj | 1.58/3.77 .. 1.44/3.68 |
+| lan-knlinux-to-jvmmac | wireUdpWindow64 | 5 | 20,169.3 [19,093.6..45,413.1] pkts/s | 1,573.3 [608.3..1,663.6] | 1,935.6 [1,177.0..2,116.5] | 25.25 [14.80..27.69] | 49.47 [27.60..59.94] | 2,123 obj | 1.49/3.26 .. 1.43/3.07 |
+| lan-nwmac-to-jvmlinux | wireQuicBulk | 5 | 251.8 [233.5..264.5] MiB/s | 63,639.7 [59,954.7..67,961.6] | 68,430.3 [68,247.0..80,588.0] | 5,811.82 [4,784.66..6,129.46] | 4,192.07 [3,225.81..5,822.98] | - | 2.41/2.97 .. 7.34/1.27 |
+| lan-nwmac-to-jvmlinux | wireQuicHandshake1 | 5 | 389.9 [246.0..531.6] handshakes/s | 2,320.3 [1,609.3..3,505.8] | 5,758.4 [5,268.1..10,223.8] | 2,508.50 [1,868.60..3,596.79] | 2,390.06 [2,080.08..4,901.96] | - | 2.79/2.22 .. 6.36/1.62 |
+| lan-nwmac-to-jvmlinux | wireQuicHandshake8 | 5 | 811.0 [681.6..813.6] handshakes/s | 8,999.8 [8,876.3..11,532.1] | 21,593.0 [20,057.9..28,579.0] | 1,988.73 [1,912.07..2,245.47] | 1,230.31 [982.32..1,988.64] | - | 2.68/2.02 .. 5.77/1.52 |
+| lan-nwmac-to-jvmlinux | wireQuicPeers256 | 5 | 54,325.6 [44,176.5..58,391.8] rtts/s | 4,423.6 [3,920.5..5,481.1] | 31,215.0 [7,365.1..33,140.4] | 61.16 [59.38..74.54] | 43.24 [32.73..54.13] | - | 2.54/1.94 .. 5.35/1.64 |
+| lan-nwmac-to-jvmlinux | wireQuicRtt64 | 5 | 3,389.8 [3,063.8..3,678.4] ops/s | 281.9 [258.8..306.5] | 484.8 [412.9..635.0] | 140.83 [109.34..163.66] | 115.98 [53.78..131.01] | 28 obj | 2.82/2.67 .. 7.34/1.62 |
+| lan-nwmac-to-jvmlinux | wireTcpBulk | 5 | 274.6 [274.4..274.7] MiB/s | 58,257.7 [58,234.3..58,280.5] | 58,345.7 [58,287.8..58,613.8] | 1,183.88 [1,155.90..1,316.59] | 3,472.22 [2,777.78..3,472.22] | - | 2.01/1.61 .. 2.28/1.92 |
+| lan-nwmac-to-jvmlinux | wireUdpEcho64 | 5 | 3,257.3 [2,697.2..3,733.6] ops/s | 302.2 [254.0..356.0] | 516.6 [440.9..628.2] | 99.11 [67.49..143.29] | 300.84 [214.92..435.82] | 54 obj | 3.50/1.64 .. 5.72/1.86 |
+| lan-nwmac-to-jvmlinux | wireUdpWindow64 | 5 | 21,167.1 [14,582.9..24,662.1] pkts/s | 1,474.2 [1,155.8..2,148.4] | 2,219.5 [2,133.5..4,494.4] | 47.21 [42.43..55.75] | 56.04 [41.76..82.89] | 1,705 obj | 3.09/1.28 .. 5.13/1.74 |
+| loop-jvm-linuxwsl | quicBulk | 5 | 225.0 [198.9..236.1] MiB/s | 70,897.7 [67,351.1..80,253.8] | 74,427.8 [71,233.6..88,296.4] | 4,451.01 [4,150.00..5,700.76] | - | - | 8.62/8.62 .. 8.22/8.22 |
+| loop-jvm-linuxwsl | quicLongLived64 | 5 | 5,285.7 [2,897.7..5,893.5] ops/s | 178.1 [154.0..320.8] | 417.3 [336.4..703.0] | 99.64 [85.09..212.84] | - | - | 7.67/7.67 .. 8.84/8.84 |
+| loop-jvm-linuxwsl | udpEcho64V6 | 5 | 6,748.3 [3,887.8..9,036.7] ops/s | 145.1 [114.1..237.4] | 308.0 [290.8..655.6] | 178.24 [151.95..246.79] | - | 2,647 B | 7.18/7.18 .. 9.18/9.18 |
+| loop-jvm-linuxvps | quicBulk | 5 | 447.4 [429.0..535.2] MiB/s | 34,837.0 [28,149.1..37,582.5] | 46,133.7 [43,902.2..53,855.9] | 4,677.01 [4,125.74..5,009.19] | - | - | 0.13/0.13 .. 0.06/0.06 |
+| loop-jvm-linuxvps | quicLongLived64 | 5 | 8,469.0 [4,061.9..8,786.5] ops/s | 109.7 [106.5..227.4] | 240.4 [215.4..905.0] | 173.05 [166.71..324.35] | - | - | 0.44/0.44 .. 0.51/0.51 |
+| loop-jvm-linuxvps | udpEcho64V6 | 5 | 11,091.5 [8,580.5..11,411.5] ops/s | 81.9 [81.1..92.4] | 189.2 [162.2..653.8] | 108.32 [106.43..130.09] | - | 2,688 B | 0.24/0.24 .. 1.94/1.94 |
+| loop-jvm-maclaptop | quicBulk | 5 | 1,450.1 [1,218.5..1,536.4] MiB/s | 11,004.7 [10,482.2..13,205.0] | 12,480.9 [11,147.4..17,361.2] | 1,491.18 [1,369.91..1,632.63] | - | - | 6.70/6.70 .. 3.90/3.90 |
+| loop-jvm-maclaptop | quicLongLived64 | 5 | 22,720.3 [19,088.6..25,244.1] ops/s | 43.2 [38.9..44.4] | 54.9 [51.4..127.1] | 50.44 [43.72..54.73] | - | - | 7.13/7.13 .. 4.23/4.23 |
+| loop-jvm-maclaptop | udpEcho64V6 | 5 | 20,476.4 [16,267.9..25,450.7] ops/s | 46.7 [37.8..54.7] | 95.7 [50.9..140.2] | 58.88 [50.30..74.46] | - | 2,697 B | 7.54/7.54 .. 4.28/4.28 |
+| loop-kn-linuxwsl | quicBulk | 5 | 222.0 [217.9..235.9] MiB/s | 69,826.9 [68,047.7..73,494.6] | 75,697.5 [70,247.0..84,344.9] | 5,723.28 [5,097.86..6,043.33] | - | - | 8.29/8.29 .. 9.18/9.18 |
+| loop-kn-linuxwsl | quicLongLived64 | 5 | 3,824.6 [3,756.0..4,663.0] ops/s | 222.2 [201.7..248.6] | 518.1 [422.4..606.5] | 142.16 [112.04..179.17] | - | - | 8.47/8.47 .. 9.25/9.25 |
+| loop-kn-linuxwsl | udpEcho64V6 | 5 | 11,943.8 [6,644.9..16,333.0] ops/s | 71.9 [51.7..133.7] | 218.3 [206.4..431.0] | 63.74 [42.51..97.01] | - | 112 obj | 8.99/8.99 .. 9.05/9.05 |
+| loop-kn-linuxvps | quicBulk | 5 | 409.7 [342.0..476.2] MiB/s | 39,225.9 [32,990.5..45,768.2] | 49,090.5 [45,648.6..60,509.6] | 4,959.14 [4,467.44..5,290.51] | - | - | 0.39/0.39 .. 1.53/1.53 |
+| loop-kn-linuxvps | quicLongLived64 | 5 | 5,976.6 [5,657.6..6,245.8] ops/s | 158.1 [150.9..168.5] | 280.5 [268.1..421.7] | 229.59 [212.80..237.91] | - | - | 0.68/0.68 .. 3.12/3.12 |
+| loop-kn-linuxvps | udpEcho64V6 | 5 | 9,972.5 [9,130.2..10,072.8] ops/s | 95.3 [85.8..97.1] | 186.8 [172.1..687.9] | 104.43 [90.16..106.67] | - | 112 obj | 0.59/0.59 .. 2.71/2.71 |
+| loop-kn-maclaptop | quicBulk | 5 | 1,216.6 [1,088.5..1,347.2] MiB/s | 12,992.8 [11,801.4..14,134.1] | 15,387.8 [12,873.3..19,629.1] | 2,615.88 [2,325.30..2,791.90] | - | - | 7.32/7.32 .. 4.46/4.46 |
+| loop-kn-maclaptop | quicLongLived64 | 5 | 14,280.4 [13,272.0..14,895.4] ops/s | 69.0 [65.5..73.6] | 85.8 [82.8..109.2] | 108.68 [101.16..113.15] | - | - | 7.30/7.30 .. 4.42/4.42 |
+| loop-kn-maclaptop | udpEcho64V6 | 5 | 20,413.6 [19,204.7..22,007.5] ops/s | 48.8 [45.4..50.5] | 57.6 [51.9..80.2] | 62.71 [55.74..69.49] | - | 80 obj | 6.72/6.72 .. 5.01/5.01 |
+| tb5-jvmmac-to-jvmmac | wireQuicBulk | 5 | 901.5 [562.9..1,004.1] MiB/s | 17,642.3 [15,142.2..26,490.1] | 22,066.0 [20,727.8..54,837.8] | 780.92 [656.40..938.21] | 1,529.78 [1,381.63..2,273.07] | - | 3.23/68.61 .. 2.83/7.31 |
+| tb5-jvmmac-to-jvmmac | wireQuicHandshake1 | 5 | 825.7 [619.1..866.8] handshakes/s | 1,161.5 [1,098.2..1,567.5] | 1,955.7 [1,775.7..2,759.2] | 1,191.62 [1,054.15..1,383.73] | 1,429.68 [1,334.48..2,102.48] | - | 2.72/59.84 .. 2.46/7.46 |
+| tb5-jvmmac-to-jvmmac | wireQuicHandshake8 | 5 | 1,457.6 [1,134.5..1,563.5] handshakes/s | 5,453.7 [5,088.7..7,083.2] | 8,191.8 [6,600.9..9,677.2] | 863.24 [759.49..956.23] | 974.65 [838.53..1,365.91] | - | 2.61/57.97 .. 2.61/7.15 |
+| tb5-jvmmac-to-jvmmac | wireQuicPeers256 | 5 | 12,395.1 [7,859.1..14,556.5] rtts/s | 20,041.0 [17,383.6..32,211.0] | 27,560.4 [21,675.2..37,256.0] | 65.53 [61.50..89.15] | 115.15 [99.63..174.43] | - | 2.56/56.61 .. 2.44/7.46 |
+| tb5-jvmmac-to-jvmmac | wireQuicRtt64 | 5 | 7,207.7 [5,644.6..8,091.2] ops/s | 139.3 [118.4..155.2] | 209.2 [199.7..385.5] | 33.27 [30.44..39.69] | 107.46 [83.44..183.44] | 417 B | 3.03/63.34 .. 2.55/7.34 |
+| tb5-jvmmac-to-jvmmac | wireTcpBulk | 5 | 6,646.9 [6,484.5..7,586.6] MiB/s | 2,335.1 [2,031.3..2,389.8] | 4,846.3 [4,430.6..4,903.9] | 107.31 [99.93..115.29] | 208.94 [190.83..226.20] | - | 3.34/7.85 .. 4.13/10.86 |
+| tb5-jvmmac-to-jvmmac | wireUdpEcho64 | 5 | 7,844.8 [5,881.6..10,029.5] ops/s | 128.1 [93.9..160.9] | 172.8 [151.5..281.7] | 37.65 [32.87..38.61] | 88.43 [71.26..184.77] | 1,824 B | 2.78/53.45 .. 2.33/7.42 |
+| tb5-jvmmac-to-jvmmac | wireUdpWindow64 | 5 | 47,193.3 [32,466.4..58,056.1] pkts/s | 637.7 [515.0..974.7] | 1,056.9 [807.8..1,310.4] | 21.56 [20.03..28.92] | 28.92 [23.54..40.12] | 47,972 B | 2.51/49.77 .. 2.12/7.29 |
+| tb5-jvmmac-to-nwmac | wireQuicBulk | 5 | 842.4 [550.3..1,063.5] MiB/s | 18,749.5 [15,028.0..28,397.4] | 24,299.7 [16,756.8..39,386.9] | 746.91 [644.83..1,017.20] | 1,575.98 [1,171.76..2,098.47] | - | 3.74/31.83 .. 2.35/7.16 |
+| tb5-jvmmac-to-nwmac | wireQuicHandshake1 | 5 | 748.8 [563.6..859.0] handshakes/s | 1,237.6 [1,058.8..1,484.6] | 2,023.2 [1,980.9..4,453.7] | 1,183.58 [1,083.49..1,461.43] | 1,373.03 [919.29..1,576.39] | - | 4.39/27.46 .. 3.02/8.25 |
+| tb5-jvmmac-to-nwmac | wireQuicHandshake8 | 5 | 1,341.5 [1,211.4..1,546.6] handshakes/s | 5,732.8 [5,108.1..6,467.2] | 8,334.1 [6,785.0..9,264.6] | 821.50 [785.22..909.01] | 937.15 [821.43..1,095.58] | - | 4.60/28.07 .. 2.95/13.48 |
+| tb5-jvmmac-to-nwmac | wireQuicPeers256 | 5 | 11,904.9 [8,920.2..14,246.4] rtts/s | 21,153.0 [17,821.2..28,717.3] | 26,359.5 [21,569.5..32,498.4] | 65.02 [62.60..82.64] | 116.69 [102.45..155.13] | - | 4.98/26.62 .. 3.03/22.01 |
+| tb5-jvmmac-to-nwmac | wireQuicRtt64 | 5 | 8,057.2 [5,732.8..9,225.4] ops/s | 113.6 [105.3..153.6] | 232.3 [139.9..369.8] | 31.20 [28.37..33.81] | 113.86 [74.76..188.47] | 417 B | 4.58/30.32 .. 3.10/7.30 |
+| tb5-jvmmac-to-nwmac | wireTcpBulk | 5 | 2,834.3 [2,516.5..3,050.8] MiB/s | 5,570.0 [5,192.3..6,369.3] | 6,961.2 [6,415.5..7,220.7] | 179.56 [172.59..204.69] | 725.00 [674.57..821.45] | - | 5.03/5.58 .. 2.26/12.33 |
+| tb5-jvmmac-to-nwmac | wireUdpEcho64 | 5 | 8,920.7 [5,846.7..10,221.9] ops/s | 108.2 [92.5..162.3] | 170.3 [158.1..304.5] | 35.62 [31.39..45.40] | 79.90 [54.67..176.88] | 1,824 B | 6.22/25.23 .. 5.90/21.11 |
+| tb5-jvmmac-to-nwmac | wireUdpWindow64 | 5 | 28,452.5 [18,462.8..32,429.6] pkts/s | 1,085.2 [918.8..1,688.7] | 1,881.5 [1,768.5..2,564.9] | 29.35 [28.06..33.96] | 47.89 [41.92..71.99] | 55,036 B | 7.37/31.12 .. 5.46/19.30 |
+| tb5-nwmac-to-jvmmac | wireQuicBulk | 5 | 900.2 [420.0..1,059.7] MiB/s | 17,581.0 [14,516.3..37,270.4] | 27,220.7 [19,726.8..69,999.2] | 1,455.85 [1,206.05..2,636.86] | 1,580.00 [1,299.62..3,078.01] | - | 2.50/46.44 .. 2.02/7.74 |
+| tb5-nwmac-to-jvmmac | wireQuicHandshake1 | 5 | 453.9 [388.4..556.8] handshakes/s | 1,899.3 [1,561.9..2,271.5] | 4,957.5 [3,991.8..5,664.0] | 2,326.58 [1,822.21..2,710.55] | 1,841.43 [1,762.70..2,774.92] | - | 2.34/43.21 .. 2.61/8.73 |
+| tb5-nwmac-to-jvmmac | wireQuicHandshake8 | 5 | 758.0 [637.4..785.5] handshakes/s | 10,256.2 [9,761.8..12,322.5] | 15,777.1 [15,180.8..18,999.5] | 2,056.95 [2,012.66..2,772.77] | 1,170.59 [1,090.26..1,325.67] | - | 2.29/39.49 .. 2.56/8.75 |
+| tb5-nwmac-to-jvmmac | wireQuicPeers256 | 5 | 17,175.0 [12,250.0..18,153.0] rtts/s | 14,662.1 [13,902.9..20,350.8] | 18,660.5 [16,960.4..27,595.9] | 124.00 [110.72..164.66] | 90.35 [83.30..117.68] | - | 4.73/8.23 .. 2.31/8.18 |
+| tb5-nwmac-to-jvmmac | wireQuicRtt64 | 5 | 5,236.6 [2,453.8..7,852.5] ops/s | 171.2 [121.4..387.9] | 357.7 [218.9..679.5] | 95.73 [71.63..246.30] | 161.79 [74.65..360.11] | 28 obj | 2.49/45.96 .. 2.63/8.11 |
+| tb5-nwmac-to-jvmmac | wireTcpBulk | 5 | 4,044.7 [3,804.6..4,994.4] MiB/s | 3,943.3 [3,160.3..4,147.8] | 4,466.1 [3,817.4..5,128.0] | 345.77 [275.77..355.13] | 303.90 [278.22..358.56] | - | 4.56/8.64 .. 3.94/11.67 |
+| tb5-nwmac-to-jvmmac | wireUdpEcho64 | 5 | 9,383.1 [6,384.7..9,709.2] ops/s | 103.6 [99.1..147.3] | 163.9 [155.0..263.4] | 50.12 [44.86..51.90] | 80.53 [71.94..164.38] | 54 obj | 3.15/37.03 .. 2.61/8.01 |
+| tb5-nwmac-to-jvmmac | wireUdpWindow64 | 5 | 22,862.7 [17,752.6..25,669.3] pkts/s | 1,401.5 [1,228.3..1,567.7] | 1,509.3 [1,453.5..3,358.6] | 53.82 [47.02..61.49] | 38.33 [32.45..44.53] | 1,705 obj | 3.69/34.13 .. 2.51/7.62 |
+
+**Reading it:**
+- The switch caps LAN bulk near 2.35 Gbit/s (~280 MiB/s): `lan-jvmmac-to-jvmlinux` QUIC bulk (264 MiB/s) is link-bound, so gate that row on CPU per MiB. The Thunderbolt rows are where the stack's own ceiling shows: QUIC bulk 840-900 MiB/s there, TCP bulk in its own rows.
+- The Linux box as the CLIENT to a Mac server is slow on both JVM and Kotlin/Native (bulk 63-71 MiB/s against 245-264 the other way, sequential handshakes 46-94 against 615-641 a second) while its plain-UDP echo and 32-in-flight numbers match the others. Same on two implementations, so it is below the library (the WSL2 sender path or the Mac as receiver); not investigated. Treat those rows as a baseline of the path, not of the engine.
+- TCP bulk fills the switch from every client (273-275 MiB/s), including the Linux box to a Mac, so the slow Linux-client QUIC rows are UDP/QUIC-path specific. On the Thunderbolt bridge TCP bulk runs 2.8-6.6 GiB/s against QUIC's 0.85-0.9 GiB/s: that gap is the stack's own ceiling to watch (the JVM client to the K/N server is the slowest TCP pair, 2.8 GiB/s).
+- The K/N Linux server answers the 32-in-flight UDP window at 41 k packets/s against 21 k for the JVM server on the same box.
+- Apple NW as the QUIC client takes a lot more CPU per unit than the JVM client on every cell (RTT 96-141 us/op against 31-49) and handshakes 1.6-2 times slower (390-454 against 641-826 a second).
+- The 256-peer cell opened with a raised descriptor limit: with macOS's default 256 the library refuses the 256th peer (`DescriptorsExhausted(Process, Soft 256)`, an uncaught exception in the Kotlin/Native client), which is the designed behaviour but a trap for a benchmark; `run.py` raises the soft limit.
+
+**Not in this baseline (and why):** the Raspberry Pi 5 rows (no linux-arm64 libquiche/qnet cross-build, and the harness has no linuxArm64 target yet), the Pixel and Realme (an instrumented harness is needed, not built), the iPhone (needs a signed wrapper; ios-probe is not wired to knbench), the Windows JVM (the Linux box's Windows side), the internet path to the VPS (its UDP and ICMP do not answer from home: a provider firewall, not changed), the Android emulator (not cheap). The VPS has loopback rows only (native Linux kernel, 3 cores, nice 10). Apple on an iPhone, Pi and phones are the next additions to the same harness.
+
+<<<<<<< HEAD
+## 2026-12-12: a finished QUIC stream retains nothing (base `543197e05`, JVM 25 on macOS, `a6/quic-finished-stream-memory`)
+
+**Question:** the 12-11 retained-memory entry found +80 KB direct a connection after one finished stream (`StreamInbox.kt:57`, `StreamOutbox.kt:48` were the guesses). What holds it, and what does a finished stream cost after the fix?
+
+**Root causes (found with an allocation-site trace of one connection with one stream, then the retained slope):**
+- `IdleRead` kept one 64 KiB read buffer *per connection* for the connection's life ("the one read buffer a connection keeps"), taken by the first stream's read and given back at its end. Fix: the buffers are the process's, four slots (`IdleReadBank`), taken and parked with no allocation; a buffer past the four is freed. A connection built on a factory of its own (tests' counting factories) keeps its own single buffer as before, so a buffer never crosses factories.
+- A stream's first copy chunk was 16 KiB. The network pool hands a connection's small buffers a larger idle buffer it holds (one connection's 2 KiB request got the finished stream's 16 KiB chunk), so each finished stream left (16 KiB - 2 KiB) = 14,336 B a connection. Fix: the first chunk is 2 KiB, each next 2x the one before, up to 16 KiB (`copyChunkAfter`, derived from the count of chunks queued, so `StreamOutbox` gets no field: a field cost +4 B/op on `ReceiverAllocationTests`' gate of 1,596).
+- Not a holder (tried, no effect, reverted): clearing `SendChunks.slots` when the chunks go back to the pool.
+- Many streams on one connection never accumulated: 1,000 -> 5,000 finished streams on one connection leave 6 - 18 B heap and 0 B direct a stream both before and after. The residue was per connection (the first stream), not per stream.
+
+**Retained, `:quic-quiche:retainedMemoryTest`, slope 1,000 -> 10,000 connections, bytes per idle connection:**
+
+| Case | direct before | direct after | heap before | heap after |
+|---|---|---|---|---|
+| client, one finished stream | 90,112 | 10,240 | 99,279 - 105,417 | 105,322 |
+| client, no stream | 10,240 | 10,240 | 102,564 - 103,985 | 104,053 |
+| server, one finished stream | 86,016 | 6,144 | 36,846 | 36,508 |
+| server, no stream | 6,144 | 6,144 | 35,518 | 35,554 |
+| 1 connection, finished streams (per stream, 1k -> 5k) | 0 | 0 | 6 - 9 | 6 - 18 |
+
+A finished stream now costs what a connection with no stream costs. Gates tightened: client direct 94,208 -> 14,336, server direct 90,112 -> 10,240; new gates 128 B heap / 2,048 B direct a finished stream on one connection (`quicManyFinishedStreamsOnOneConnection`). No gate raised. What is left per connection is not stream state: the client's 64 KiB `FlightRing` (`ClientSocketOpen.kt:130`, 2,048 records) and the server's 256-record one, ~30 KiB of connection objects, 10 KiB / 6 KiB of loop-owned direct buffers. A lazily grown flight ring is the next ~64 KiB on a client.
+
+**A/B, JMH on the JMH jar of each side (JDK 25, FFM backend, loopback, Mac loaded by other agents so interleaved), 10 rounds A B / B A alternating, `-f 1 -wi 3 -i 5`, medians (range):**
+
+| Benchmark | base | head |
+|---|---|---|
+| QuicLongLivedStreamRoundTrip 64 B, p50 us | 45.6 (43.4 - 64.9) | 45.8 (43.9 - 111.9) |
+| QuicStreamPerRequest, p50 us | 111.5 (105.1 - 164.1) | 107.5 (104.8 - 279.6) |
+| QuicBulkThroughput, ops/s | 1,117 (461 - 1,293) | 1,151 (900 - 1,351) |
+
+The medians are the same within the spread; the ranges' tails are the loaded machine, on both sides. Not measured: Android (ART), Kotlin/Native (macOS, Linux) retained memory (no native counter harness exists; the changed code is common and a K/N buffer is freed on the spot, so the same two holders apply, but the figure is not taken), the alien Linux A/B.
+Tests changed with the design: `StreamOutboxEncodeContract` runs its outboxes with a 16 KiB first chunk and on an unpooled factory (a pool-lent larger chunk broke its offsets), `OpenLeakCounts`/`OpenLeakRig` count a 2 KiB chunk and allow a handed read of the same size.
+
+## 2026-12-12: the idle read bank at 64 and 256 live connections (base `543197e05` vs head, JVM 25 FFM on the Mac Studio, `a6/quic-finished-stream-memory`)
+
+**Question:** the entry above measured one connection. With four bank slots and many connections opening streams at once, does a read that finds the bank empty (a 64 KiB direct allocation, and a free when the bank is full again) cost anything?
+
+**Harness:** `:benchmark-jvm:multiConnectionLoad` (one in-process server, M client connections each on an application thread; 2 s warm-up, 4 s measured), now printing heap bytes a request, direct pool MiB, and, on a measurement build only (a throwaway counter in `IdleRead.take`, not committed), the idle read buffers allocated a request. 5 rounds, base and head alternating, the machine shared with other agents (36 cores, load 7 - 10), so medians with ranges. `loadArgs="64,256 2 4 rt,spr"` (rt = 64-byte round trips on one long-lived stream, spr = a new stream per request).
+
+**Four slots, the first design (stream per request, medians):**
+
+| M | side | op/s | p50 us | p99 us | cpu cores | read buffers made a request | direct bytes a request |
+|---|---|---|---|---|---|---|---|
+| 64 | base | 23,545 | 2,694 | 4,346 | 3.19 | 0 | 0 |
+| 64 | 4 slots | 25,928 | 2,311 | 4,237 | 3.25 | 1.344 | 88,093 |
+| 256 | base | 22,508 | 11,695 | 17,290 | 3.48 | 0 | 0 |
+| 256 | 4 slots | 21,815 | 12,074 | 16,660 | 3.60 | 1.699 | 111,364 |
+
+Throughput, p50 and p99 are the same within the spread (5 rounds, ranges overlap), but the head allocated and freed 88 - 111 KB of direct memory a request (about 2.2 GB/s at 25,000 requests a second) where the base allocated none: a connection of the base kept its 64 KiB for its life, which is the retained memory this branch removes. A cost that latency does not show here is still one on a phone's battery and on a loaded box, so the bank was sized, not left.
+
+**Sizes tried (stream per request; read buffers made a request, M = 64 / 256):**
+
+| slots | M=64 | M=256 | verdict |
+|---|---|---|---|
+| 4 | 1.344 | 1.699 | rejected: 88 - 111 KB of direct allocation a request |
+| 16 | 0.698 | 1.353 | rejected |
+| 64 | 0.027 | 0.652 | rejected: still 43 KB a request at 256 connections |
+| 256 | 0.000 | 0.009 | kept |
+
+The round trip phase (one long-lived stream, a buffer never returned) allocated 0 at every size, as it does on the base. Latency and throughput at every size were within the spread of the base (RT 64: 39.5k - 44.7k op/s against 43.5k; SPR 256 p50 12.0 - 12.5 ms against 11.7 ms).
+Not tried: a bank per loop (a read's buffer is taken on the caller's thread, not the loop's, so there is no loop to key it by); freeing buffers parked longer than a time (a timer for 16 MiB at most). A bank of 256 keeps at most 256 x 64 KiB = 16 MiB, and only after the process once had that many reads in flight at once (a buffer is parked only after a read held it), so what rests is never more than what was in use. `claim` starts at the slot of the latest park, so one buffer going round costs one look, not a scan of 256.
+
+**Final head (256 slots, `claim` from the latest park), 5 rounds alternating with the base, `loadArgs="1,16,64,256 2 4 rt,spr"`, medians:**
+
+| phase | M | base op/s | head op/s | base p50 / p99 us | head p50 / p99 us | read buffers made a request (head) |
+|---|---|---|---|---|---|---|
+| RT | 1 | 19,733 | 21,349 | 45 / 138 | 44 / 102 | 0 |
+| RT | 16 | 36,189 | 35,492 | 442 / 892 | 448 / 874 | 0 |
+| RT | 64 | 42,814 | 39,573 | 1,536 / 3,191 | 1,581 / 3,365 | 0 |
+| RT | 256 | 43,076 | 42,054 | 5,722 / 9,337 | 5,896 / 9,547 | 0 |
+| SPR | 1 | 8,926 | 8,758 | 106 / 227 | 105 / 242 | 0 |
+| SPR | 16 | 19,112 | 19,289 | 848 / 1,173 | 841 / 1,178 | 0 |
+| SPR | 64 | 22,338 | 22,186 | 2,846 / 4,302 | 2,866 / 4,254 | 0 |
+| SPR | 256 | 23,665 | 23,842 | 11,103 / 15,762 | 10,792 / 15,996 | 0.012 |
+
+Heap bytes a request are the base's (585 vs 585 - 590 RT, 6,090 vs 6,093 SPR). The one RT 64 median that differs by 7 % (42.8k vs 39.6k) has ranges of 35.0 - 45.5k and 35.8 - 44.1k: the machine. No gate changed.
+
+**Tests this adds:** `IdleReadBankLincheckTest` (model checks take/park/free/drain from three threads: no buffer held twice, none lost, none freed twice, a too-small kept buffer freed and not reused; mutating `claim`'s swap to an unconditional exchange turns it red: "a buffer was not freed exactly once: [2]"), `IdleReadBankInterleavingTest` (thread A loads the kept buffer and stops before its swap, B takes it: A must get nothing; the same test run over a swap that does not compare hands the buffer to both, and a buffer parked again before A's swap is taken once), `IdleReadRetentionTests` (5,000 reads ended at once leave exactly the bank's slots live, in buffers counted, so it runs on every target).
+
+**Kotlin/Native A/B, linuxX64 on alien (`ab.sh`, `--cpuset 4-11`, 6 interleaved rounds, one process per benchmark per side, base = `dbfcfee5b` the integration head, head = this branch with the 256-slot bank), medians (range):**
+
+| benchmark | base | head | verdict |
+|---|---|---|---|
+| quicLongLived64 p50 / p99 us | 244.8 (200 - 308) / 472.5 (427 - 1,407) | 224.1 (201 - 275) / 448.5 (311 - 495) | neutral |
+| quicLongLived1024 p50 / p99 us | 246.7 (190 - 287) / 495.7 | 231.0 (208 - 318) / 472.8 | neutral |
+| quicStreamPerRequest64 p50 / p99 us | 318.9 (294 - 384) / 618.2 | 317.7 (237 - 425) / 569.2 | neutral |
+| quicBulk MiB/s | 223.5 (215 - 233) | 227.1 (202 - 232) | neutral |
+| objects/op (LL64, LL1024, SPR64) | 30.02, 31.43, 201.5 | 30.06, 31.40, 201.5 | same |
+
+**Retained memory off the JVM:** no native allocator counter a test can read exists on Kotlin/Native (the platform libraries expose neither `mallinfo` nor `malloc_zone_statistics`) nor on ART, and a figure in RSS is not a count of buffers. What the change does there is common code, so `IdleReadRetentionTests` (5,000 reads ended at once leave exactly the bank's slots live; one buffer going round makes one) counts buffers the bank holds, and runs on macosArm64 and linuxX64 (K/N) and on the JVM. It passes on macosArm64 (local) and linuxX64 (alien, with the quic-quiche jvmTest, coreAllocationTest, lincheckTest, 43 min, all green on the commit before the format-only and docs commits), and on the Pixel 10a (Android 17, ART: the same four tests and the chunk schedule). An RSS slope over 1k - 5k idle connections on K/N or ART was not built: it would measure the allocator's page retention, which the finished-stream holders do not change (the JVM `retainedMemoryTest` slope is the figure).
+=======
+
+## Linux client to a macOS server: two causes (2026-12-12)
+
+The S0 baseline had a Linux (WSL2) client 4x slower than the same pair the other way round: bulk 63-71 against 245-264 MiB/s, sequential handshakes 46-94 against 615-641 a second. Two unrelated causes, neither a loss or timeout (client stats: lost 0, PTO 0).
+
+- Handshakes: a WSL2 (mirrored networking) artefact. `bind()` of an ephemeral UDP port takes 10.8 ms there (1-2 us on native Linux: Hetzner, a Raspberry Pi 5), and a connect binds once (Kotlin/Native 10.7 ms a handshake) or twice (JVM 21 ms). Nothing in the library: a plain `socket.bind((addr, 0))` loop shows it, and a Linux client on the same LAN that is not WSL2 (Pi 5 JVM) handshakes at the same rate in both directions. A fixed port binds in 0.76 ms. Not fixable here; read WSL2 handshake rows as bind-bound.
+- Bulk: ours. A receive pass read up to 512 datagrams before it sent, so a loop that read a burst as it arrived (a macOS loop, a 2.5 GbE Linux sender) sent one ACK per 224-304 datagrams, 2-5 ms after the burst: a cwnd-limited sender sat at 50 MiB/s. The Linux server acked every 20-100 us. `MAX_PER_PASS` is now 128 (two batches).
+
+| row (5 interleaved rounds, median [min..max]) | 512 | 128 |
+|---|---|---|
+| Linux KN client -> Mac JVM server, wireQuicBulk MiB/s | 56 [44..63] | 183 [179..189] |
+| Mac JVM client -> Linux JVM server, wireQuicBulk MiB/s | 263 [246..266] | 264 [251..268] |
+| same, wireQuicRtt64 ops/s (to Mac server / to Linux server) | 3125 [2038..3592] / 3980 [3678..4735] | 2986 [1687..3299] / 4405 [4319..4693] |
+| wireQuicPeers256 rtts/s (to Mac server / to Linux server) | 10848 [9903..12102] / 76169 | 9854 [9336..12060] / 81611 |
+| loopback quicBulk MiB/s, Mac JVM | 1599 [1544..1610] | 1603 [1590..1625] |
+| loopback quicBulk MiB/s, Linux JVM (WSL2) | 227 [224..237] | 227 [223..242] |
+
+wireQuicHandshake8 to a Linux server was unstable in both variants while other jobs ran on the Linux box (1 to 1400 a second, either side of the change), so it is not compared.
+>>>>>>> bec3352f3e535dda780aa643fe09a97a67a920ae

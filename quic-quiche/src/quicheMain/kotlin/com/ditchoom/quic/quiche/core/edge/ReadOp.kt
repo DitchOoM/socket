@@ -54,6 +54,9 @@ internal class ReadOp(
     Bounded {
     private var asked = streamReads.chunk
     private var spare: Spare = Spare.None
+
+    /** Whether [spare] came from the process's network factory, so a buffer given back goes where it belongs. */
+    private var shared = false
     private var lease: Lease = Lease.None
     private var bound: Duration = Duration.ZERO
     private var id = OpId(0)
@@ -75,6 +78,7 @@ internal class ReadOp(
     ): ReadOp {
         this.bound = bound
         asked = streamReads.chunk
+        shared = idle.isShared(factory)
         spare = idle.take(asked.bytes, factory)
         id = conn.ops.id()
         arm()
@@ -286,7 +290,7 @@ internal class ReadOp(
     private fun release() {
         when (val held = spare) {
             is Spare.None -> Unit
-            is ReadAnswer.Data -> idle.keep(held)
+            is ReadAnswer.Data -> idle.keep(held, shared)
         }
         spare = Spare.None
     }

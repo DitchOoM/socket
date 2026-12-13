@@ -1331,6 +1331,97 @@ Every new median is inside the old range, and every objects/op is within 1% exce
 
 **Not in this baseline (and why):** the Raspberry Pi 5 rows (no linux-arm64 libquiche/qnet cross-build, and the harness has no linuxArm64 target yet), the Pixel and Realme (an instrumented harness is needed, not built), the iPhone (needs a signed wrapper; ios-probe is not wired to knbench), the Windows JVM (the Linux box's Windows side), the internet path to the VPS (its UDP and ICMP do not answer from home: a provider firewall, not changed), the Android emulator (not cheap). The VPS has loopback rows only (native Linux kernel, 3 cores, nice 10). Apple on an iPhone, Pi and phones are the next additions to the same harness.
 
+## 2026-12-12: a finished QUIC stream retains nothing (base `543197e05`, JVM 25 on macOS, `a6/quic-finished-stream-memory`)
+
+**Question:** the 12-11 retained-memory entry found +80 KB direct a connection after one finished stream (`StreamInbox.kt:57`, `StreamOutbox.kt:48` were the guesses). What holds it, and what does a finished stream cost after the fix?
+
+**Root causes (found with an allocation-site trace of one connection with one stream, then the retained slope):**
+- `IdleRead` kept one 64 KiB read buffer *per connection* for the connection's life ("the one read buffer a connection keeps"), taken by the first stream's read and given back at its end. Fix: the buffers are the process's, four slots (`IdleReadBank`), taken and parked with no allocation; a buffer past the four is freed. A connection built on a factory of its own (tests' counting factories) keeps its own single buffer as before, so a buffer never crosses factories.
+- A stream's first copy chunk was 16 KiB. The network pool hands a connection's small buffers a larger idle buffer it holds (one connection's 2 KiB request got the finished stream's 16 KiB chunk), so each finished stream left (16 KiB - 2 KiB) = 14,336 B a connection. Fix: the first chunk is 2 KiB, each next 2x the one before, up to 16 KiB (`copyChunkAfter`, derived from the count of chunks queued, so `StreamOutbox` gets no field: a field cost +4 B/op on `ReceiverAllocationTests`' gate of 1,596).
+- Not a holder (tried, no effect, reverted): clearing `SendChunks.slots` when the chunks go back to the pool.
+- Many streams on one connection never accumulated: 1,000 -> 5,000 finished streams on one connection leave 6 - 18 B heap and 0 B direct a stream both before and after. The residue was per connection (the first stream), not per stream.
+
+**Retained, `:quic-quiche:retainedMemoryTest`, slope 1,000 -> 10,000 connections, bytes per idle connection:**
+
+| Case | direct before | direct after | heap before | heap after |
+|---|---|---|---|---|
+| client, one finished stream | 90,112 | 10,240 | 99,279 - 105,417 | 105,322 |
+| client, no stream | 10,240 | 10,240 | 102,564 - 103,985 | 104,053 |
+| server, one finished stream | 86,016 | 6,144 | 36,846 | 36,508 |
+| server, no stream | 6,144 | 6,144 | 35,518 | 35,554 |
+| 1 connection, finished streams (per stream, 1k -> 5k) | 0 | 0 | 6 - 9 | 6 - 18 |
+
+A finished stream now costs what a connection with no stream costs. Gates tightened: client direct 94,208 -> 14,336, server direct 90,112 -> 10,240; new gates 128 B heap / 2,048 B direct a finished stream on one connection (`quicManyFinishedStreamsOnOneConnection`). No gate raised. What is left per connection is not stream state: the client's 64 KiB `FlightRing` (`ClientSocketOpen.kt:130`, 2,048 records) and the server's 256-record one, ~30 KiB of connection objects, 10 KiB / 6 KiB of loop-owned direct buffers. A lazily grown flight ring is the next ~64 KiB on a client.
+
+**A/B, JMH on the JMH jar of each side (JDK 25, FFM backend, loopback, Mac loaded by other agents so interleaved), 10 rounds A B / B A alternating, `-f 1 -wi 3 -i 5`, medians (range):**
+
+| Benchmark | base | head |
+|---|---|---|
+| QuicLongLivedStreamRoundTrip 64 B, p50 us | 45.6 (43.4 - 64.9) | 45.8 (43.9 - 111.9) |
+| QuicStreamPerRequest, p50 us | 111.5 (105.1 - 164.1) | 107.5 (104.8 - 279.6) |
+| QuicBulkThroughput, ops/s | 1,117 (461 - 1,293) | 1,151 (900 - 1,351) |
+
+The medians are the same within the spread; the ranges' tails are the loaded machine, on both sides. Not measured: Android (ART), Kotlin/Native (macOS, Linux) retained memory (no native counter harness exists; the changed code is common and a K/N buffer is freed on the spot, so the same two holders apply, but the figure is not taken), the alien Linux A/B.
+Tests changed with the design: `StreamOutboxEncodeContract` runs its outboxes with a 16 KiB first chunk and on an unpooled factory (a pool-lent larger chunk broke its offsets), `OpenLeakCounts`/`OpenLeakRig` count a 2 KiB chunk and allow a handed read of the same size.
+
+## 2026-12-12: the idle read bank at 64 and 256 live connections (base `543197e05` vs head, JVM 25 FFM on the Mac Studio, `a6/quic-finished-stream-memory`)
+
+**Question:** the entry above measured one connection. With four bank slots and many connections opening streams at once, does a read that finds the bank empty (a 64 KiB direct allocation, and a free when the bank is full again) cost anything?
+
+**Harness:** `:benchmark-jvm:multiConnectionLoad` (one in-process server, M client connections each on an application thread; 2 s warm-up, 4 s measured), now printing heap bytes a request, direct pool MiB, and, on a measurement build only (a throwaway counter in `IdleRead.take`, not committed), the idle read buffers allocated a request. 5 rounds, base and head alternating, the machine shared with other agents (36 cores, load 7 - 10), so medians with ranges. `loadArgs="64,256 2 4 rt,spr"` (rt = 64-byte round trips on one long-lived stream, spr = a new stream per request).
+
+**Four slots, the first design (stream per request, medians):**
+
+| M | side | op/s | p50 us | p99 us | cpu cores | read buffers made a request | direct bytes a request |
+|---|---|---|---|---|---|---|---|
+| 64 | base | 23,545 | 2,694 | 4,346 | 3.19 | 0 | 0 |
+| 64 | 4 slots | 25,928 | 2,311 | 4,237 | 3.25 | 1.344 | 88,093 |
+| 256 | base | 22,508 | 11,695 | 17,290 | 3.48 | 0 | 0 |
+| 256 | 4 slots | 21,815 | 12,074 | 16,660 | 3.60 | 1.699 | 111,364 |
+
+Throughput, p50 and p99 are the same within the spread (5 rounds, ranges overlap), but the head allocated and freed 88 - 111 KB of direct memory a request (about 2.2 GB/s at 25,000 requests a second) where the base allocated none: a connection of the base kept its 64 KiB for its life, which is the retained memory this branch removes. A cost that latency does not show here is still one on a phone's battery and on a loaded box, so the bank was sized, not left.
+
+**Sizes tried (stream per request; read buffers made a request, M = 64 / 256):**
+
+| slots | M=64 | M=256 | verdict |
+|---|---|---|---|
+| 4 | 1.344 | 1.699 | rejected: 88 - 111 KB of direct allocation a request |
+| 16 | 0.698 | 1.353 | rejected |
+| 64 | 0.027 | 0.652 | rejected: still 43 KB a request at 256 connections |
+| 256 | 0.000 | 0.009 | kept |
+
+The round trip phase (one long-lived stream, a buffer never returned) allocated 0 at every size, as it does on the base. Latency and throughput at every size were within the spread of the base (RT 64: 39.5k - 44.7k op/s against 43.5k; SPR 256 p50 12.0 - 12.5 ms against 11.7 ms).
+Not tried: a bank per loop (a read's buffer is taken on the caller's thread, not the loop's, so there is no loop to key it by); freeing buffers parked longer than a time (a timer for 16 MiB at most). A bank of 256 keeps at most 256 x 64 KiB = 16 MiB, and only after the process once had that many reads in flight at once (a buffer is parked only after a read held it), so what rests is never more than what was in use. `claim` starts at the slot of the latest park, so one buffer going round costs one look, not a scan of 256.
+
+**Final head (256 slots, `claim` from the latest park), 5 rounds alternating with the base, `loadArgs="1,16,64,256 2 4 rt,spr"`, medians:**
+
+| phase | M | base op/s | head op/s | base p50 / p99 us | head p50 / p99 us | read buffers made a request (head) |
+|---|---|---|---|---|---|---|
+| RT | 1 | 19,733 | 21,349 | 45 / 138 | 44 / 102 | 0 |
+| RT | 16 | 36,189 | 35,492 | 442 / 892 | 448 / 874 | 0 |
+| RT | 64 | 42,814 | 39,573 | 1,536 / 3,191 | 1,581 / 3,365 | 0 |
+| RT | 256 | 43,076 | 42,054 | 5,722 / 9,337 | 5,896 / 9,547 | 0 |
+| SPR | 1 | 8,926 | 8,758 | 106 / 227 | 105 / 242 | 0 |
+| SPR | 16 | 19,112 | 19,289 | 848 / 1,173 | 841 / 1,178 | 0 |
+| SPR | 64 | 22,338 | 22,186 | 2,846 / 4,302 | 2,866 / 4,254 | 0 |
+| SPR | 256 | 23,665 | 23,842 | 11,103 / 15,762 | 10,792 / 15,996 | 0.012 |
+
+Heap bytes a request are the base's (585 vs 585 - 590 RT, 6,090 vs 6,093 SPR). The one RT 64 median that differs by 7 % (42.8k vs 39.6k) has ranges of 35.0 - 45.5k and 35.8 - 44.1k: the machine. No gate changed.
+
+**Tests this adds:** `IdleReadBankLincheckTest` (model checks take/park/free/drain from three threads: no buffer held twice, none lost, none freed twice, a too-small kept buffer freed and not reused; mutating `claim`'s swap to an unconditional exchange turns it red: "a buffer was not freed exactly once: [2]"), `IdleReadBankInterleavingTest` (thread A loads the kept buffer and stops before its swap, B takes it: A must get nothing; the same test run over a swap that does not compare hands the buffer to both, and a buffer parked again before A's swap is taken once), `IdleReadRetentionTests` (5,000 reads ended at once leave exactly the bank's slots live, in buffers counted, so it runs on every target).
+
+**Kotlin/Native A/B, linuxX64 on alien (`ab.sh`, `--cpuset 4-11`, 6 interleaved rounds, one process per benchmark per side, base = `dbfcfee5b` the integration head, head = this branch with the 256-slot bank), medians (range):**
+
+| benchmark | base | head | verdict |
+|---|---|---|---|
+| quicLongLived64 p50 / p99 us | 244.8 (200 - 308) / 472.5 (427 - 1,407) | 224.1 (201 - 275) / 448.5 (311 - 495) | neutral |
+| quicLongLived1024 p50 / p99 us | 246.7 (190 - 287) / 495.7 | 231.0 (208 - 318) / 472.8 | neutral |
+| quicStreamPerRequest64 p50 / p99 us | 318.9 (294 - 384) / 618.2 | 317.7 (237 - 425) / 569.2 | neutral |
+| quicBulk MiB/s | 223.5 (215 - 233) | 227.1 (202 - 232) | neutral |
+| objects/op (LL64, LL1024, SPR64) | 30.02, 31.43, 201.5 | 30.06, 31.40, 201.5 | same |
+
+**Retained memory off the JVM:** no native allocator counter a test can read exists on Kotlin/Native (the platform libraries expose neither `mallinfo` nor `malloc_zone_statistics`) nor on ART, and a figure in RSS is not a count of buffers. What the change does there is common code, so `IdleReadRetentionTests` (5,000 reads ended at once leave exactly the bank's slots live; one buffer going round makes one) counts buffers the bank holds, and runs on macosArm64 and linuxX64 (K/N) and on the JVM. It passes on macosArm64 (local) and linuxX64 (alien, with the quic-quiche jvmTest, coreAllocationTest, lincheckTest, 43 min, all green on the commit before the format-only and docs commits), and on the Pixel 10a (Android 17, ART: the same four tests and the chunk schedule). An RSS slope over 1k - 5k idle connections on K/N or ART was not built: it would measure the allocator's page retention, which the finished-stream holders do not change (the JVM `retainedMemoryTest` slope is the figure).
+
 
 ## Linux client to a macOS server: two causes (2026-12-12)
 
