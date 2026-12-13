@@ -177,6 +177,9 @@ internal class JvmTlsHandler(
         val made = engine.session.creationTime
         return when {
             made > began -> TlsResumption.Full
+            // Conscrypt keeps the creation time in whole seconds: a session made in the second this handshake began in reads as
+            // made before it, and a resumed one cannot be told from a new one.
+            made % 1_000L == 0L && began - made < 1_000L -> TlsResumption.Unreported
             made == began -> TlsResumption.Unreported
             version == TlsVersion.Tls13 -> TlsResumption.Ticket
             else -> TlsResumption.Resumed
@@ -401,7 +404,8 @@ private sealed interface EngineAlpn {
 
         override fun picked(engine: SSLEngine): String? =
             try {
-                getProtocol.invoke(engine) as String?
+                // null from Android's engine too (the JDK answers ""): the offer went out and the server picked none.
+                getProtocol.invoke(engine) as String? ?: ""
             } catch (e: InvocationTargetException) {
                 throw e.targetException
             }

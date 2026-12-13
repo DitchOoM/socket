@@ -16,6 +16,7 @@ internal suspend fun trusting(
     pem: String,
     block: suspend () -> Unit,
 ) {
+    if (skippedOnArt(TestCertificateTrust::class, "ART ignores javax.net.ssl.trustStore and TlsConfig has no trust anchors")) return
     val file = File.createTempFile("test-trust", ".p12")
     val keys = listOf("javax.net.ssl.trustStore" to file.path, "javax.net.ssl.trustStorePassword" to "changeit")
     val before = keys.map { (key, _) -> key to System.getProperty(key) }
@@ -30,3 +31,6 @@ internal suspend fun trusting(
         file.delete()
     }
 }
+
+/** The site named in the skip of [trusting]. */
+private object TestCertificateTrust

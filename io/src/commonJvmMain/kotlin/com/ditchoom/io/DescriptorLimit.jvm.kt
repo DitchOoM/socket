@@ -10,24 +10,34 @@ import java.io.File
 @InternalIoApi
 actual fun readDescriptorLimit(): DescriptorLimit =
     try {
-        managementLimit() ?: procLimit() ?: DescriptorLimit.Unreadable
+        managementLimit() ?: withSmallDiskReadPermitted { procLimit() } ?: DescriptorLimit.Unreadable
     } catch (_: Exception) {
         DescriptorLimit.Unreadable
     } catch (_: LinkageError) {
         DescriptorLimit.Unreadable
     }
 
-private fun managementLimit(): DescriptorLimit? {
-    val bean =
-        Class
-            .forName("java.lang.management.ManagementFactory")
-            .getMethod("getOperatingSystemMXBean")
-            .invoke(null) ?: return null
-    val unix = runCatching { Class.forName("com.sun.management.UnixOperatingSystemMXBean") }.getOrNull() ?: return null
-    if (!unix.isInstance(bean)) return null
-    val max = unix.getMethod("getMaxFileDescriptorCount").invoke(bean) as Long
-    return if (max > 0) DescriptorLimit.Soft(max) else null
-}
+/**
+ * Null when the JDK has no such bean: Android has no `java.lang.management`, so the lookup fails with a
+ * [ClassNotFoundException] that must reach [procLimit], not [DescriptorLimit.Unreadable].
+ */
+private fun managementLimit(): DescriptorLimit? =
+    try {
+        val bean =
+            Class
+                .forName("java.lang.management.ManagementFactory")
+                .getMethod("getOperatingSystemMXBean")
+                .invoke(null)
+        val unix = Class.forName("com.sun.management.UnixOperatingSystemMXBean")
+        if (bean == null || !unix.isInstance(bean)) {
+            null
+        } else {
+            val max = unix.getMethod("getMaxFileDescriptorCount").invoke(bean) as Long
+            if (max > 0) DescriptorLimit.Soft(max) else null
+        }
+    } catch (_: ReflectiveOperationException) {
+        null
+    }
 
 private fun procLimit(): DescriptorLimit? {
     val line =
@@ -42,6 +52,9 @@ private fun procLimit(): DescriptorLimit? {
     return DescriptorLimit.Soft(soft)
 }
 
+/** Runs [block], a read of one small kernel file, where a StrictMode that forbids disk reads on this thread would not count it. */
+internal expect inline fun <T> withSmallDiskReadPermitted(block: () -> T): T
+
 /** The JDK raises the soft limit to the hard one at start (`-XX:+MaxFDLimit`, on by default), so there is nothing to raise. */
 @InternalIoApi
 actual fun raiseDescriptorLimit(): DescriptorRaise = DescriptorRaise.NotOurs
@@ -51,7 +64,9 @@ actual fun raiseDescriptorLimit(): DescriptorRaise = DescriptorRaise.NotOurs
 actual fun readDescriptorCeiling(): DescriptorCeiling =
     try {
         val line =
-            File("/proc/self/limits").takeIf { it.canRead() }?.readLines()?.firstOrNull { it.startsWith("Max open files") }
+            withSmallDiskReadPermitted {
+                File("/proc/self/limits").takeIf { it.canRead() }?.readLines()?.firstOrNull { it.startsWith("Max open files") }
+            }
         val column =
             line
                 ?.removePrefix("Max open files")

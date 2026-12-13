@@ -140,11 +140,8 @@ kotlin {
         }
         commonTest {
             // The HTTP/3 loopback suite + its in-process server and hand-rolled frame codec live in a
-            // standalone srcDir (not plain src/commonTest) so the on-device androidInstrumentedTest set —
-            // which does NOT dependsOn commonTest — can compile the SAME abstract suite without dragging in
-            // the rest of commonTest (the fuzzers, codec unit tests, gated interop). Mirrors the
-            // browserInterop pattern in :webtransport. The other commonTest files that use
-            // HandwrittenHttp3FrameCodec still see it here (same compilation).
+            // standalone srcDir (not plain src/commonTest), the pattern :webtransport's browserInterop uses.
+            // The on-device androidInstrumentedTest shares commonTest's tree, so it compiles the same files.
             kotlin.srcDir("src/loopbackShared/kotlin")
             kotlin.srcDir("src/handwrittenCodec/kotlin")
             // The fake streams the send rig needs, shared the same way.
@@ -186,25 +183,14 @@ kotlin {
         // Android instrumented (on-device) HTTP/3 loopback conformance — the 27-test parity gap vs
         // JVM/Linux/Apple. Android runs the same quiche backing as the JVM; the quiche JNI `.so` merges
         // into the test APK transitively from :quic-quiche's androidMain/jniLibs. The shared suite compiles in through the srcDir; coroutines-test + the
-        // AndroidJUnit runner are explicit because androidInstrumentedTest does NOT dependsOn commonTest.
+        // AndroidJUnit runner come with the shared convention (root build.gradle.kts): androidInstrumentedTest shares
+        // commonTest's source-set tree, so the loopback suite, the handwritten codec and the fakes compile in with it.
         val androidInstrumentedTest by getting {
-            kotlin.srcDir("src/loopbackShared/kotlin")
-            kotlin.srcDir("src/handwrittenCodec/kotlin")
-            kotlin.srcDir("src/seamFakes/kotlin")
             // The allocation gates on ART, counted by ART's allocation counter; run alone (see testInstrumentationRunnerArguments).
             kotlin.srcDir("src/allocationGateTest/kotlin")
             kotlin.srcDir("src/http3SendRig/kotlin")
             kotlin.srcDir("../quic-quiche/src/allocationCountTest/kotlin")
             kotlin.srcDir("../quic-quiche/src/allocationCountArtTest/kotlin")
-            dependencies {
-                implementation(kotlin("test"))
-                implementation(libs.kotlinx.coroutines.core)
-                implementation(libs.kotlinx.coroutines.test)
-                implementation(project(":testkit"))
-                implementation(project(":quic-quiche"))
-                implementation("androidx.test:runner:1.7.0")
-                implementation("androidx.test.ext:junit:1.3.0")
-            }
         }
     }
 }
