@@ -40,6 +40,7 @@ class ReceivePassAckCadenceTests {
         val longest = AtomicInt(0)
         val log = LongArray(4096)
         val at = AtomicInt(0)
+        var snapshot: String? = null
         private val t0 = kotlin.time.TimeSource.Monotonic.markNow()
 
         fun note(kind: Long, n: Int) {
@@ -51,7 +52,7 @@ class ReceivePassAckCadenceTests {
         fun dump(): String =
             buildString {
                 val end = at.load()
-                for (i in maxOf(0, end - 200) until end) {
+                for (i in maxOf(0, end - 40) until end) {
                     val v = log[(i and 2047) * 2 + 1]
                     append(log[(i and 2047) * 2] / 1000).append(if (v / 100000 == 1L) " R " else " S ").append(v % 100000).append(" ")
                     append("\n")
@@ -63,6 +64,7 @@ class ReceivePassAckCadenceTests {
             note(1, into.count)
             val total = since.fetchAndAdd(into.count) + into.count
             if (total > longest.load()) longest.store(total)
+            if (total > MAX_PER_PASS && snapshot == null) snapshot = dump()
             return got
         }
 
@@ -97,7 +99,7 @@ class ReceivePassAckCadenceTests {
                     assertTrue(longest > 0, "the server received nothing")
                     assertTrue(
                         longest <= MAX_PER_PASS,
-                        "the server took $longest datagrams between two of its sends; a pass is bounded at $MAX_PER_PASS\n" + servers.joinToString("\n--\n") { it.dump() },
+                        "the server took $longest datagrams between two of its sends; a pass is bounded at $MAX_PER_PASS\n" + servers.joinToString("\n--\n") { it.snapshot ?: "none" },
                     )
                 } finally {
                     client.connection.close(QuicError.NoError)
