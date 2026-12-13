@@ -134,6 +134,12 @@ public sealed class H1Violation(
         /** A request whose final transfer coding is not chunked (§6.3 rule 4). */
         public object ChunkedNotFinal : Framing(Status.BadRequest, "RFC 9112 section 6.3", "ChunkedNotFinal")
 
+        /**
+         * A CONNECT request that carries Content-Length or Transfer-Encoding (RFC 9110 §9.3.6: it has no content). Refused
+         * whatever the value, so no tunnelling front-end can disagree about where the request ends.
+         */
+        public object ContentOnConnect : Framing(Status.BadRequest, "RFC 9110 section 9.3.6", "ContentOnConnect")
+
         /** A transfer coding other than chunked, which this library does not decode (§6.1: 501). */
         public object UnsupportedTransferCoding : Framing(Status.NotImplemented, "RFC 9112 section 6.1", "UnsupportedTransferCoding")
     }
@@ -240,6 +246,7 @@ internal val violations: Array<H1Violation> =
         H1Violation.Chunk.MissingChunkDataEnd,
         H1Violation.Response.UnexpectedResponse,
         H1Violation.Response.UnrequestedSwitch,
+        H1Violation.Framing.ContentOnConnect,
     )
 
 internal object V {
@@ -271,6 +278,7 @@ internal object V {
     const val CHUNK_DATA_END = 25
     const val UNEXPECTED_RESPONSE = 26
     const val UNREQUESTED_SWITCH = 27
+    const val CONTENT_ON_CONNECT = 28
 
     // Bound overruns, past the violations.
     const val OVER_HEAD_BYTES = 100

@@ -129,8 +129,8 @@ internal enum class Why(
         "a head is judged when it ends; the peer finishing first ends the connection with nothing handed up, llhttp errors at the first bad byte",
     ),
     AnyTokenIsAMethod("RFC 9110 section 9.1: a method is any token, so ANNOUNCE with HTTP/1.0 is a request; llhttp reserves it for RTSP"),
-    ConnectContentIsRead(
-        "RFC 9110 section 9.3.6 gives a CONNECT request's content no meaning; its Content-Length still frames it, and we read it",
+    ConnectCarriesNoContent(
+        "RFC 9110 section 9.3.6: a CONNECT request has no content, so one with Content-Length or Transfer-Encoding is refused with 400; llhttp stops at the head",
     ),
     AsteriskIsForOptions("RFC 9112 section 3.2.4: the asterisk-form target is for OPTIONS only"),
     UpgradeToH2ByPriIsNotOffered(
@@ -187,7 +187,7 @@ private val differences: Map<CaseId, Differs> =
         )
         put(
             at("request/method", 4),
-            Differs(Why.ConnectContentIsRead) { t -> WireTrace(t.messages.map { it.copy(body = "blarfcicle") }, t.end) },
+            refusedAfter(0, Why.ConnectCarriesNoContent),
         )
         put(at("request/method", 5), refusedAfter(0, Why.AsteriskIsForOptions))
         put(at("request/method", 15), refusedAfter(0, Why.UpgradeToH2ByPriIsNotOffered))

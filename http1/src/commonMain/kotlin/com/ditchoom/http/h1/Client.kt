@@ -462,6 +462,8 @@ public class H1Client(
         }
         val framing: Int
         var added = H1Writer.NO_LINE
+        // RFC 9110 §9.3.6: a CONNECT request has no content, so none is sent and no length or coding is declared.
+        if (head.method == Method.Connect && (body !== RequestContent.None || lengths > 0 || codings > 0)) throw ContentFramingMismatch()
         if (body === RequestContent.None) {
             if (codings > 0 || length > 0) throw ContentFramingMismatch()
             framing = OUT_NONE

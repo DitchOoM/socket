@@ -206,6 +206,18 @@ class ClientTest {
                 events,
             )
         }
+
+        // RFC 9110 section 9.3.6: a CONNECT request has no content, so no body and no length or coding is declared.
+        fun connect(vararg extra: Pair<String, String>) = requestHead(Method.Connect, "h:443", "Host" to "h:443", *extra)
+        assertFailsWith<ContentFramingMismatch> {
+            client.upgrade(connect(), ScriptedContent(listOf("a")), events, RecordingMachine(log))
+        }
+        assertFailsWith<ContentFramingMismatch> {
+            client.upgrade(connect("Content-Length" to "0"), RequestContent.None, events, RecordingMachine(log))
+        }
+        assertFailsWith<ContentFramingMismatch> {
+            client.upgrade(connect("Transfer-Encoding" to "chunked"), RequestContent.None, events, RecordingMachine(log))
+        }
         assertFailsWith<UpgradeMismatch> {
             client.send(requestHead(Method.Get, "/", "Host" to "h", "Upgrade" to "websocket"), RequestContent.None, events)
         }
