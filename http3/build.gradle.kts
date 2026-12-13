@@ -175,6 +175,8 @@ kotlin {
             srcDir("../quic-quiche/src/allocationCountNativeTest/kotlin")
         }
         jvmTest.dependencies {
+            // VirtualPair: HTTP/3 over real quiche on a virtual clock (the QUIC core's own L2 substrate).
+            implementation(project(":quic-quiche-testfixture"))
             implementation(project(":udp"))
             // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
             implementation(libs.kotlinx.coroutines.debug)
@@ -206,6 +208,20 @@ kotlin {
         }
     }
 }
+
+// VirtualPair and the core it drives are `internal` to :quic-quiche; the HTTP/3 JVM tests see them as friends (a friend path,
+// through the task's property so the absolute paths are not a build-cache input).
+evaluationDependsOn(":quic-quiche-testfixture")
+kotlin.targets
+    .getByName("jvm")
+    .compilations
+    .getByName("test")
+    .compileTaskProvider
+    .configure {
+        (this as org.jetbrains.kotlin.gradle.tasks.KotlinCompile).friendPaths.from(
+            project(":quic-quiche-testfixture").extra["friendClasses"],
+        )
+    }
 
 android {
     compileSdk = 37

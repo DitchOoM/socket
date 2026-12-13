@@ -2,7 +2,10 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.testing.OrderedQueue
-import kotlin.random.Random
+import com.ditchoom.testkit.fault.FaultSchedule
+import com.ditchoom.testkit.fault.FaultScheduleBuilder
+import com.ditchoom.testkit.fault.ImpairmentEngine
+import com.ditchoom.testkit.fault.UnitDecision
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.ZERO
 
@@ -11,89 +14,99 @@ import kotlin.time.Duration.Companion.ZERO
  * every test target compiles and runs the same. It decides only what the network does to a datagram that an end's io
  * handed it; the io fakes ([VirtualPair]'s sockets, a test's own) keep what a socket does.
  *
- * What a link does, each way on its own ([impairment] of the end the datagrams travel toward):
- * - **delay and jitter**: a datagram arrives [Impairment.oneWay] plus a draw from `0..jitter` after it was sent, so
- *   jitter alone reorders;
- * - **loss**: a rate in parts per thousand, in bursts of [Impairment.lossBurst], and exact ones: the next [dropNext], the
- *   n-th datagram sent ([dropNth]), everything in flight ([loseInFlight]);
- * - **reordering**: a rate in parts per thousand of datagrams held back [Impairment.reorderBy], so later ones pass them;
- * - **duplication**: a rate in parts per thousand delivered twice, the second [Impairment.duplicateGap] after the first;
- * - **MTU**: the largest datagram it carries ([mtu]); a larger one is lost, as DF makes it, and a test may change it
- *   mid-flow;
+ * What a link does to a datagram is the testkit's one fault vocabulary, [FaultSchedule], interpreted by an
+ * [ImpairmentEngine] for each direction on its own (the datagrams travelling toward an end): delay and jitter, loss (also in
+ * bursts), duplication, reordering, corruption, a blackhole. Units are numbered from 0 in send order per direction, from the
+ * schedule's installation; every draw comes from the schedule's seed, so a seed and a script replay to the same fates. What
+ * the vocabulary does not hold, being state of the link and not a fault, stays here:
+ * - **propagation**: [oneWay] each way, which a test may change mid-flow;
+ * - **MTU**: the largest datagram it carries ([mtu]); a larger one is lost, as DF makes it, and a test may change it mid-flow;
+ * - **now**: [dropNext] loses the next datagrams an end sends, [loseInFlight] everything in flight;
  * - **rebinding**: a NAT that gives an end's datagrams another source from now on ([rebind]);
- * - **holding**: what an end sends is kept at the link until [release] (arrives together) or [deliverHeldNow].
+ * - **holding**: what an end sends is kept at the link until [release] (arrives together) or [takeHeld].
  *
- * Every draw comes from one seeded [Random], so a seed and a script replay to the same fates; tests never read the
- * connection ids or tokens, which the production entropy owns. The link counts what it did ([counts]).
+ * Tests never read the connection ids or tokens, which the production entropy owns. The link counts what it did ([counts]).
  */
 internal class FakeDatagramLink(
     /** Virtual nanoseconds now: the clock the link's arrivals are stamped on. */
     private val now: () -> Long,
-    seed: Long = 1L,
+    private val seed: Long = 1L,
 ) {
-    private val random = Random(seed)
+    private val engines =
+        mutableMapOf(
+            End.Client to ImpairmentEngine(FaultSchedule.CLEAN),
+            End.Server to ImpairmentEngine(FaultSchedule.CLEAN),
+        )
 
-    /** What the link does to the datagrams travelling toward one end. */
-    class Impairment {
-        /** The delay every datagram takes: the link's propagation. */
-        var oneWay: Duration = ZERO
+    /** The schedule of what travels toward each end; a direction with none is clean. */
+    private val schedules = mutableMapOf(End.Client to FaultSchedule.CLEAN, End.Server to FaultSchedule.CLEAN)
 
-        /** Up to this much more, drawn per datagram: any jitter can reorder. */
-        var jitter: Duration = ZERO
+    /** What the engine decided for the datagram [admit] last carried toward each end, which [carry] enacts. */
+    private val decided = mutableMapOf<End, UnitDecision?>(End.Client to null, End.Server to null)
 
-        /** Parts per thousand lost, each loss taking [lossBurst] datagrams in a row. */
-        var lossPerMille: Int = 0
-        var lossBurst: Int = 1
+    /** The schedule now in force toward [end]. */
+    fun schedule(toward: End): FaultSchedule = schedules.getValue(toward)
 
-        /** Parts per thousand held back [reorderBy], so the datagrams after them arrive first. */
-        var reorderPerMille: Int = 0
-        var reorderBy: Duration = ZERO
-
-        /** Parts per thousand delivered twice, the copy [duplicateGap] after the datagram. */
-        var duplicatePerMille: Int = 0
-        var duplicateGap: Duration = ZERO
-
-        /** The next this many datagrams sent toward this end are lost, whatever the rates. */
-        var dropNext: Int = 0
-        internal var burstLeft: Int = 0
-        internal var sent: Long = 0
+    /**
+     * What travels toward [toward] meets [schedule] from now on: its units are numbered from 0 again, from the next datagram
+     * sent.
+     */
+    fun impair(
+        toward: End,
+        schedule: FaultSchedule,
+    ) {
+        schedules[toward] = schedule
+        engines[toward] = ImpairmentEngine(schedule)
     }
 
-    private val impairments = mapOf(End.Client to Impairment(), End.Server to Impairment())
+    /**
+     * What travels toward [toward] meets what [build] says, drawn from the link's seed (the other direction's draws from
+     * the seed plus one, so two ends never see the same draws).
+     */
+    fun impair(
+        toward: End,
+        build: FaultScheduleBuilder.() -> Unit,
+    ) = impair(toward, FaultSchedule(seed = if (toward == End.Server) seed else seed + 1, build))
 
-    /** The impairment of what travels toward [end]. */
-    fun impairment(toward: End): Impairment = impairments.getValue(toward)
+    /** [impair] for each end, with what [build] says. */
+    fun both(build: FaultScheduleBuilder.() -> Unit) {
+        impair(End.Server, build)
+        impair(End.Client, build)
+    }
 
-    /** Sets [change] on what travels toward each end. */
-    fun both(change: Impairment.() -> Unit) {
-        for (impairment in impairments.values) impairment.change()
+    /** The delay of what travels toward [end]: the link's propagation, which a test may change and datagrams sent after take. */
+    private val propagation = mutableMapOf(End.Client to ZERO, End.Server to ZERO)
+
+    /** The propagation toward [toward]. */
+    fun oneWay(toward: End): Duration = propagation.getValue(toward)
+
+    /** Sets the propagation toward [toward]. */
+    fun oneWay(
+        toward: End,
+        delay: Duration,
+    ) {
+        propagation[toward] = delay
     }
 
     /** The delay both ways: a test may change it, and datagrams sent after take the new one. */
     var oneWay: Duration
-        get() = impairments.getValue(End.Server).oneWay
-        set(value) = both { oneWay = value }
+        get() = propagation.getValue(End.Server)
+        set(value) {
+            propagation[End.Server] = value
+            propagation[End.Client] = value
+        }
 
     /** The largest datagram the link carries, its MTU less the headers; a larger one is sent and lost, as DF makes it. */
     var mtu: Int = Int.MAX_VALUE
 
-    /** The 1-based numbers, counted per direction from the link's start, of datagrams sent that are lost. */
-    private val dropNth = mapOf(End.Client to HashSet<Long>(), End.Server to HashSet())
-
-    /** The datagram sent toward [toward] as the [nth] since the link began is lost. */
-    fun dropNth(
-        toward: End,
-        nth: Long,
-    ) {
-        dropNth.getValue(toward).add(nth)
-    }
+    private val dropNextLeft = mutableMapOf(End.Client to 0, End.Server to 0)
 
     /** The next [count] datagrams sent by [from] are lost. */
     fun dropNext(
         from: End,
         count: Int,
     ) {
-        impairment(other(from)).dropNext = count
+        dropNextLeft[other(from)] = count
     }
 
     private val rebinds = HashMap<End, PathKey>()
@@ -134,7 +147,13 @@ internal class FakeDatagramLink(
             internal set
         var duplicated = 0L
             internal set
+
+        /** Datagrams that arrive before one the link carried earlier toward the same end. */
         var reordered = 0L
+            internal set
+
+        /** Datagrams the schedule corrupted, each copy once. */
+        var corrupted = 0L
             internal set
     }
 
@@ -146,36 +165,26 @@ internal class FakeDatagramLink(
     private val holding = HashSet<End>()
 
     /**
-     * Whether the link carries a [size]-byte datagram [from] sent: the MTU, then the scripted and drawn losses, which each
-     * count it. A datagram not admitted is lost.
+     * Whether the link carries a [size]-byte datagram [from] sent: the MTU, the next-to-lose count, then the schedule's
+     * decision, which counts it as a unit even when the MTU lost it, so units are numbered in send order. A datagram not
+     * admitted is lost.
      */
     fun admit(
         from: End,
         size: Int,
     ): Boolean {
-        val toward = impairment(other(from))
+        val toward = other(from)
         counts.sent++
-        toward.sent++
+        val decision = engines.getValue(toward).decide()
+        decided[toward] = decision
         if (size > mtu) {
             counts.lostToMtu++
             counts.lost++
             return false
         }
-        val scripted = toward.dropNext > 0 || toward.sent in dropNth.getValue(other(from))
-        if (toward.dropNext > 0) toward.dropNext--
-        val drawn =
-            when {
-                toward.burstLeft > 0 -> {
-                    toward.burstLeft--
-                    true
-                }
-                toward.lossPerMille > 0 && random.nextInt(PER_MILLE) < toward.lossPerMille -> {
-                    toward.burstLeft = toward.lossBurst - 1
-                    true
-                }
-                else -> false
-            }
-        if (scripted || drawn) {
+        val scripted = dropNextLeft.getValue(toward) > 0
+        if (scripted) dropNextLeft[toward] = dropNextLeft.getValue(toward) - 1
+        if (scripted || decision is UnitDecision.Dropped) {
             counts.lost++
             return false
         }
@@ -183,8 +192,9 @@ internal class FakeDatagramLink(
     }
 
     /**
-     * Puts a datagram [from] sent, which [admit] carried, on the link toward the other end: delayed, jittered, perhaps held
-     * back or twice. A held end keeps it until [release].
+     * Puts a datagram [from] sent, which [admit] carried, on the link toward the other end, as the schedule decided:
+     * delayed after the propagation, perhaps twice, perhaps with a byte changed (each copy its own). A held end keeps it
+     * until [release].
      */
     fun carry(
         from: End,
@@ -193,27 +203,35 @@ internal class FakeDatagramLink(
         source: PathKey,
     ) {
         val to = other(from)
-        val toward = impairment(to)
+        val delivered = decided.getValue(to) as UnitDecision.Delivered
+        decided[to] = null
         val seen = rebinds[from] ?: source
-        var delay = toward.oneWay.inWholeNanoseconds
-        if (toward.jitter > ZERO) delay += random.nextLong(toward.jitter.inWholeNanoseconds + 1)
-        if (toward.reorderPerMille > 0 && random.nextInt(PER_MILLE) < toward.reorderPerMille) {
-            delay += toward.reorderBy.inWholeNanoseconds
-            counts.reordered++
-        }
-        val copies =
-            if (toward.duplicatePerMille > 0 && random.nextInt(PER_MILLE) < toward.duplicatePerMille) {
-                counts.duplicated++
-                2
-            } else {
-                1
-            }
-        for (copy in 0 until copies) {
-            val extra = if (copy == 0) 0L else toward.duplicateGap.inWholeNanoseconds
-            val datagram = Wired(now() + delay + extra, order++, to, bytes, port, seen)
+        if (delivered.copies.size > 1) counts.duplicated++
+        for (copy in delivered.copies) {
+            val arrives = now() + propagation.getValue(to).inWholeNanoseconds + copy.afterDelay.inWholeNanoseconds
+            if (arrives < latest.getValue(to)) counts.reordered++ else latest[to] = arrives
+            val carried =
+                if (copy.edits.none { it.offset < bytes.size }) {
+                    bytes
+                } else {
+                    counts.corrupted++
+                    bytes.copyOf().also { edited ->
+                        for (edit in copy.edits) {
+                            if (edit.offset <
+                                edited.size
+                            ) {
+                                edited[edit.offset] = (edited[edit.offset].toInt() xor edit.flipMask).toByte()
+                            }
+                        }
+                    }
+                }
+            val datagram = Wired(arrives, order++, to, carried, port, seen)
             if (from in holding) held.getValue(from).add(datagram) else inFlight.add(datagram)
         }
     }
+
+    /** The latest arrival carried toward each end: a datagram arriving before it was reordered. */
+    private val latest = mutableMapOf(End.Client to Long.MIN_VALUE, End.Server to Long.MIN_VALUE)
 
     /** When the first datagram in flight arrives, or [Long.MAX_VALUE] when none is. */
     fun nextArrival(): Long = if (inFlight.isEmpty()) Long.MAX_VALUE else inFlight.peek().arrives
@@ -244,7 +262,7 @@ internal class FakeDatagramLink(
     /** What [from] sent while held leaves now, in order, and arrives together: one receive batch at the other end. */
     fun release(from: End) {
         holding -= from
-        val arrives = now() + impairment(other(from)).oneWay.inWholeNanoseconds
+        val arrives = now() + propagation.getValue(other(from)).inWholeNanoseconds
         for (datagram in held.getValue(
             from,
         )) {
@@ -266,8 +284,4 @@ internal class FakeDatagramLink(
     fun inFlightToward(to: End): Int = inFlight.count { it.to == to }
 
     private fun other(end: End): End = if (end == End.Client) End.Server else End.Client
-
-    private companion object {
-        const val PER_MILLE = 1000
-    }
 }

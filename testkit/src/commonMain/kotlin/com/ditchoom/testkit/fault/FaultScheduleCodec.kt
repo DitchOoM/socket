@@ -103,6 +103,7 @@ object FaultScheduleCodec {
             is UnitSelector.Range -> "range ${selector.fromInclusive} ${selector.untilExclusive}"
             is UnitSelector.From -> "from ${selector.fromInclusive}"
             is UnitSelector.Probabilistic -> "prob ${selector.probability}"
+            is UnitSelector.Burst -> "burst ${selector.probability} ${selector.length}"
         }
 
     private fun encodeFault(fault: Fault): String =
@@ -136,6 +137,7 @@ object FaultScheduleCodec {
             "range" -> UnitSelector.Range(c.nextInt("range.from"), c.nextInt("range.until"))
             "from" -> UnitSelector.From(c.nextInt("from.nth"))
             "prob" -> UnitSelector.Probabilistic(c.nextDouble("prob.probability"))
+            "burst" -> UnitSelector.Burst(c.nextDouble("burst.probability"), c.nextInt("burst.length"))
             else -> throw IllegalArgumentException("unknown selector '$keyword' on: '${c.line}'")
         }
 

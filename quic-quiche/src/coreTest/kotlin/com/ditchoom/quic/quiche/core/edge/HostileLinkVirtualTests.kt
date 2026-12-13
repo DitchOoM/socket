@@ -52,13 +52,10 @@ class HostileLinkVirtualTests {
                 linkSeed = seed,
                 network = {
                     both {
-                        jitter = 15.milliseconds
-                        lossPerMille = 30
-                        lossBurst = 2
-                        reorderPerMille = 100
-                        reorderBy = 40.milliseconds
-                        duplicatePerMille = 50
-                        duplicateGap = 3.milliseconds
+                        delay(0.milliseconds, jitter = 15.milliseconds)
+                        dropBurst(0.03, 2)
+                        delay(probability = 0.1, by = 40.milliseconds)
+                        duplicate(probability = 0.05, spacing = 3.milliseconds)
                     }
                 },
             ) { pair ->
@@ -74,6 +71,31 @@ class HostileLinkVirtualTests {
         }
     }
 
+    /**
+     * The link corrupts a byte in one datagram of every seven, each way, from the tenth: quiche's packet protection rejects
+     * each (a flipped ciphertext byte fails authentication), loss recovery sends the packet again, and no changed byte ever
+     * reaches the application.
+     */
+    @Test
+    fun aCorruptedDatagramIsRejectedByQuicheAndRetransmittedNeverDelivered() {
+        for (seed in SEEDS) {
+            VirtualPair.with(
+                options,
+                oneWay = 20.milliseconds,
+                linkSeed = seed,
+                network = { both { corruptEvery(n = 7, offset = CORRUPT_AT, flipMask = 0x01, from = 10) } },
+            ) { pair ->
+                val echoed = echoThrough(pair, size = SMALL * 8)
+                assertEquals(pattern(SMALL * 8).toList(), echoed.toList(), "seed $seed: in order and unchanged")
+                assertTrue(pair.link.counts.corrupted > 0, "seed $seed: the link corrupted datagrams")
+                assertTrue(
+                    pair.clientFirstPath().lost > 0,
+                    "seed $seed: the client's quiche rejected corrupted datagrams and recovered them as lost packets",
+                )
+            }
+        }
+    }
+
     @Test
     fun theSameSeedDrawsTheSameNetworkAndSoTheSameRun() {
         fun run(seed: Long): List<Long> {
@@ -84,9 +106,9 @@ class HostileLinkVirtualTests {
                 linkSeed = seed,
                 network = {
                     both {
-                        jitter = 10.milliseconds
-                        lossPerMille = 40
-                        duplicatePerMille = 40
+                        delay(0.milliseconds, jitter = 10.milliseconds)
+                        drop(probability = 0.04)
+                        duplicate(probability = 0.04)
                     }
                 },
             ) { pair ->
@@ -95,7 +117,9 @@ class HostileLinkVirtualTests {
             }
             return counts
         }
-        assertEquals(run(11L), run(11L), "a seed and a script replay to the same fates")
+        val first = run(11L)
+        assertTrue(first[1] > 0 || first[2] > 0, "the run saw losses or duplicates, so equal fates mean something: $first")
+        assertEquals(first, run(11L), "a seed and a script replay to the same fates")
     }
 
     @Test
@@ -193,5 +217,8 @@ class HostileLinkVirtualTests {
         const val SMALL = 4 * 1024
         const val CHUNK = 16 * 1024
         const val REBOUND_BY = 1000
+
+        /** Past a short header (one byte, a connection id, a packet number), inside the protected payload. */
+        const val CORRUPT_AT = 26
     }
 }

@@ -2128,7 +2128,7 @@ plugins.withType<org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnPlugin> {
 // plugin, or when a module with a publication reaches it through project dependencies on any configuration that is
 // not a test configuration, directly or through other modules. It is part of `check`, and every task that publishes
 // to a Maven repository or to Maven Local runs it first.
-val simModulePaths = listOf(":quic-quiche-sim", ":quic-quiche-diag")
+val simModulePaths = listOf(":quic-quiche-sim", ":quic-quiche-diag", ":quic-quiche-testfixture")
 val testConfigurationName = Regex("^test|Test")
 val simPublicationProblems = mutableListOf<String>()
 gradle.projectsEvaluated {
@@ -2164,7 +2164,9 @@ gradle.projectsEvaluated {
 val checkSimNeverPublished =
     tasks.register("checkSimNeverPublished") {
         group = "verification"
-        description = "Fails if anything published can reach :quic-quiche-sim or :quic-quiche-diag outside a test configuration"
+        description =
+            "Fails if anything published can reach :quic-quiche-sim, :quic-quiche-diag or :quic-quiche-testfixture " +
+            "outside a test configuration"
         val problems = simPublicationProblems
         doLast {
             if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n", "checkSimNeverPublished:\n"))
