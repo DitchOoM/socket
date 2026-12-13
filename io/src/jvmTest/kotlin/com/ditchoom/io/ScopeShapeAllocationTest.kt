@@ -1,0 +1,148 @@
+@file:OptIn(InternalIoApi::class, kotlin.contracts.ExperimentalContracts::class)
+
+package com.ditchoom.io
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.io.chunk.Leases
+import com.ditchoom.outcome.Outcome
+import kotlinx.coroutines.runBlocking
+import java.lang.management.ManagementFactory
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration
+
+/**
+ * The receiver-scope verbs cost what the parameter form cost: nothing. A read whose block is a `Lent.() -> R` receiver
+ * lambda over bytes that are there, and the guarded lend a datagram receive makes around each datagram (a lease taken,
+ * the bytes read through it, the lease ended), allocate 0 B per call on the calling thread. `jvmAllocationC1Test` runs
+ * the same with C2 off, where nothing is scalar-replaced and an escaping receiver or a boxed lease would show.
+ */
+class ScopeShapeAllocationTest {
+    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+
+    private inline fun leastBytes(round: () -> Unit): List<Long> {
+        repeat(WARM_UP) { round() }
+        val id = Thread.currentThread().threadId()
+        return List(ROUNDS) {
+            val before = threads.getThreadAllocatedBytes(id)
+            round()
+            threads.getThreadAllocatedBytes(id) - before
+        }
+    }
+
+    /** Bytes that are always there: the one buffer, rewound each time. */
+    private class Endless(
+        private val bytes: ReadBuffer,
+    ) : ChunkReads {
+        override fun now(): Any {
+            bytes.position(0)
+            return bytes
+        }
+
+        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> = error("the bytes are always there")
+
+        override fun giveBack(bytes: ReadBuffer) = Unit
+    }
+
+    private class Link(
+        reads: ChunkReads,
+    ) : ByteIn {
+        override val readPolicy: Deadline = Deadline.UntilClosed
+
+        override val scopedReads: ScopedReads = ChunkedReads(reads)
+    }
+
+    @Test
+    fun aReadWhoseBlockIsAReceiverAllocatesNothing() =
+        runBlocking {
+            val buffer = BufferFactory.Default.allocate(MESSAGE.bytes)
+            repeat(MESSAGE) { buffer.writeByte(1) }
+            buffer.resetForRead()
+            val link = Link(Endless(buffer))
+            var sum = 0L
+            val rounds =
+                leastBytes {
+                    repeat(OPS) {
+                        link.read { sum += remaining + readByte() }.fold({ }, { error("$it") })
+                    }
+                }
+            assertEquals(0L, rounds.min(), "bytes per round of $OPS receiver reads: $rounds (sum $sum)")
+        }
+
+    /** A datagram receive's guard, as `QuicDatagrams.receiveEach` makes it: one lease per datagram, ended after the block. */
+    private inline fun guarded(
+        datagram: ReadBuffer,
+        stripe: Int,
+        block: Lent.() -> Unit,
+    ) {
+        contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+        val lease = Leases.lend(datagram, stripe)
+        try {
+            Lent(lease).block()
+        } finally {
+            Leases.end(lease)
+        }
+    }
+
+    @Test
+    fun aGuardedLentDatagramAllocatesNothingAndItsCostIsReported() {
+        val datagram = BufferFactory.Default.allocate(MESSAGE.bytes)
+        repeat(MESSAGE) { datagram.writeByte(2) }
+        val stripe = Leases.stripe()
+        var sum = 0L
+        val rounds =
+            leastBytes {
+                repeat(OPS) {
+                    datagram.position(0)
+                    guarded(datagram, stripe) { sum += remaining + readByte() }
+                }
+            }
+        assertEquals(0L, rounds.min(), "bytes per round of $OPS guarded datagrams: $rounds (sum $sum)")
+        // The unguarded form of the same loop, for the report: what the guard adds is the difference.
+        val plain =
+            leastBytes {
+                repeat(OPS) {
+                    datagram.position(0)
+                    sum += datagram.remaining() + datagram.readByte()
+                }
+            }
+        println("guarded datagram: ${rounds.min() / OPS} B/op; unguarded: ${plain.min() / OPS} B/op ($JIT)")
+        val ns =
+            nanosPerOp {
+                datagram.position(0)
+                guarded(datagram, stripe) { sum += remaining + readByte() }
+            }
+        val plainNs =
+            nanosPerOp {
+                datagram.position(0)
+                sum += datagram.remaining() + datagram.readByte()
+            }
+        println("guarded datagram: $ns ns/op; unguarded: $plainNs ns/op ($JIT, sum $sum)")
+    }
+
+    private inline fun nanosPerOp(op: () -> Unit): Double {
+        repeat(WARM_UP * OPS) { op() }
+        var best = Double.MAX_VALUE
+        repeat(ROUNDS) {
+            val start = System.nanoTime()
+            repeat(TIMED_OPS) { op() }
+            best = minOf(best, (System.nanoTime() - start).toDouble() / TIMED_OPS)
+        }
+        return best
+    }
+
+    private companion object {
+        const val MESSAGE = 64
+        const val OPS = 1_000
+        const val TIMED_OPS = 2_000_000
+        const val WARM_UP = 3_000
+        const val ROUNDS = 8
+        val JIT: String = if (System.getProperty("java.vm.info").orEmpty().contains("compiled")) "tiered" else "?"
+    }
+}

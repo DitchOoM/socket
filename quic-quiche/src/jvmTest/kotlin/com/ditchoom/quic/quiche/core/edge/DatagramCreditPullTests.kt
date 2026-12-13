@@ -112,7 +112,7 @@ class DatagramCreditPullTests {
             )
             readAll(pair, receiver)
             val datagrams = receiver.public().datagrams
-            val parked = async(start = CoroutineStart.UNDISPATCHED) { datagrams.receive { batch -> firstBytes(batch) } }
+            val parked = async(start = CoroutineStart.UNDISPATCHED) { datagrams.receiveBatch { batch -> firstBytes(batch) } }
             pair.runFor(pair.oneWay)
             send(pair, 1..SMALL_FLOOD)
             assertEquals((SMALL_FLOOD - 3..SMALL_FLOOD).toList(), assertIs<DatagramReceive.Batch<List<Int>>>(parked.await()).value)
@@ -145,7 +145,7 @@ class DatagramCreditPullTests {
         VirtualPair.with(options(QUEUE)) { pair ->
             val receiver = pair.accept()
             val datagrams = receiver.public().datagrams
-            val got = async(start = CoroutineStart.UNDISPATCHED) { datagrams.receive { batch -> firstBytes(batch) } }
+            val got = async(start = CoroutineStart.UNDISPATCHED) { datagrams.receiveBatch { batch -> firstBytes(batch) } }
             pair.runFor(pair.oneWay * 4)
             assertFalse(got.isCompleted, "nothing was sent: the reader stays parked")
             queue(pair, 1..1)
@@ -171,7 +171,7 @@ class DatagramCreditPullTests {
         receiver: CoreConnection,
     ) {
         val datagrams = receiver.public().datagrams
-        val first = async(start = CoroutineStart.UNDISPATCHED) { datagrams.receive { batch -> batch.size } }
+        val first = async(start = CoroutineStart.UNDISPATCHED) { datagrams.receiveBatch { batch -> batch.size } }
         send(pair, 0..0)
         pair.runUntil { first.isCompleted }
         assertEquals(1, assertIs<DatagramReceive.Batch<Int>>(first.await()).value, "the first batch")
@@ -185,7 +185,7 @@ class DatagramCreditPullTests {
         val datagrams = receiver.public().datagrams
         val read = ArrayList<Int>()
         while (true) {
-            val got = async(start = CoroutineStart.UNDISPATCHED) { datagrams.receive { batch -> firstBytes(batch) } }
+            val got = async(start = CoroutineStart.UNDISPATCHED) { datagrams.receiveBatch { batch -> firstBytes(batch) } }
             pair.runFor(pair.oneWay * 2)
             if (!got.isCompleted) {
                 got.cancel()

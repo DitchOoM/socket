@@ -22,6 +22,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.network
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.send
 import com.ditchoom.transport.InternalSocketApi

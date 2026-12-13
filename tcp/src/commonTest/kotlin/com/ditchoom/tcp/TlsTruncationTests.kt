@@ -14,6 +14,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
@@ -26,7 +27,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * A real TLS server's reply and close_notify, cut by a FIN at every byte ([TlsCutProxy]). Only the whole of it reads as a

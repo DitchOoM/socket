@@ -69,7 +69,7 @@ abstract class QuicDatagramTestSuite {
                         launch {
                             listener.serve {
                                 val connection = this
-                                connection.datagrams.receiveEach { payload -> connection.datagrams.send(payload) }
+                                connection.datagrams.receiveEach { connection.datagrams.send(this) }
                             }
                         }
                     var roundTripped = ""
@@ -100,9 +100,7 @@ abstract class QuicDatagramTestSuite {
                                 try {
                                     withTimeoutOrNull(4.seconds.scaled) {
                                         val received =
-                                            connection.datagrams.receive { batch ->
-                                                batch[0].readString(batch[0].remaining())
-                                            }
+                                            connection.datagrams.receive { at(0) { readString(remaining) } }
                                         echoed.complete(assertIs<DatagramReceive.Batch<String>>(received).value)
                                     }
                                 } finally {
@@ -134,7 +132,7 @@ abstract class QuicDatagramTestSuite {
                         launch {
                             listener.serve {
                                 val connection = this
-                                connection.datagrams.receiveEach { payload -> connection.datagrams.send(payload) }
+                                connection.datagrams.receiveEach { connection.datagrams.send(this) }
                             }
                         }
                     try {
@@ -151,7 +149,7 @@ abstract class QuicDatagramTestSuite {
                             } finally {
                                 heap.freeIfNeeded()
                             }
-                            val echoed = connection.datagrams.receive { batch -> batch[0].readString(batch[0].remaining()) }
+                            val echoed = connection.datagrams.receive { at(0) { readString(remaining) } }
                             assertEquals("heap", assertIs<DatagramReceive.Batch<String>>(echoed).value, "the heap payload arrived intact")
                         }
                     } finally {

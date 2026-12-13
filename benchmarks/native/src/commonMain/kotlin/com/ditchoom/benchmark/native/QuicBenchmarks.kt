@@ -1,11 +1,19 @@
+@file:OptIn(InternalQuicApi::class, com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.benchmark.native
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.quic.DatagramReceive
+import com.ditchoom.quic.DatagramSend
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
+import com.ditchoom.quic.receive
+import kotlinx.coroutines.withTimeoutOrNull
 import com.ditchoom.quic.send
 
 /** benchmarks/jvm's QuicLongLivedStreamRoundTrip: one open bidirectional stream, [size] bytes written and read back. */
@@ -108,5 +116,67 @@ internal class QuicBulk : Bench("quicBulk", Bench.Kind.Throughput, unitsPerOp = 
     private companion object {
         const val CHUNK = 64 * 1024
         const val BULK_MIB = 16
+    }
+}
+
+/**
+ * One datagram round trip over the loopback, the client's reply read as the public API lends it: `receive { at(0) { } }`, a lease
+ * taken and ended around the datagram. The server echoes each datagram in place (`receiveEach { send(this) }`). The objects a
+ * round trip allocates beside [QuicDatagramRaw]'s are what the guard costs on this platform.
+ */
+internal class QuicDatagramGuarded(
+    private val size: Int,
+) : Bench("quicDatagramGuarded$size", Bench.Kind.Latency) {
+    private lateinit var loopback: QuicLoopback
+    private lateinit var client: QuicConnection
+    private lateinit var payload: PlatformBuffer
+
+    override suspend fun setUp(config: Config) {
+        loopback = QuicLoopback(config.certDir, withDatagrams = true)
+        client = loopback.client()
+        payload = client.bufferFactory.allocate(size.bytes)
+        repeat(size) { payload.writeByte('d'.code.toByte()) }
+        payload.resetForRead()
+    }
+
+    override suspend fun tearDown() {
+        payload.freeIfNeeded()
+        loopback.close()
+    }
+
+    override suspend fun op() {
+        payload.position(0)
+        check(client.datagrams.send(payload) == DatagramSend.Sent) { "the datagram was not sent" }
+        val got = withTimeoutOrNull(IO_TIMEOUT) { client.datagrams.receive { at(0) { remaining } } } ?: error("the echo did not arrive")
+        check(got is DatagramReceive.Batch && got.value == size) { "the echo was $got" }
+    }
+}
+
+/** [QuicDatagramGuarded] with the raw, unguarded batch the engine hands the guarded one: the same round trip with no lease. */
+internal class QuicDatagramRaw(
+    private val size: Int,
+) : Bench("quicDatagramRaw$size", Bench.Kind.Latency) {
+    private lateinit var loopback: QuicLoopback
+    private lateinit var client: QuicConnection
+    private lateinit var payload: PlatformBuffer
+
+    override suspend fun setUp(config: Config) {
+        loopback = QuicLoopback(config.certDir, withDatagrams = true)
+        client = loopback.client()
+        payload = client.bufferFactory.allocate(size.bytes)
+        repeat(size) { payload.writeByte('d'.code.toByte()) }
+        payload.resetForRead()
+    }
+
+    override suspend fun tearDown() {
+        payload.freeIfNeeded()
+        loopback.close()
+    }
+
+    override suspend fun op() {
+        payload.position(0)
+        check(client.datagrams.send(payload) == DatagramSend.Sent) { "the datagram was not sent" }
+        val got = withTimeoutOrNull(IO_TIMEOUT) { client.datagrams.receiveBatch { batch -> batch[0].remaining() } } ?: error("the echo did not arrive")
+        check(got is DatagramReceive.Batch && got.value == size) { "the echo was $got" }
     }
 }

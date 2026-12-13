@@ -1,0 +1,84 @@
+@file:OptIn(InternalIoApi::class, ExperimentalIoApi::class)
+
+package com.ditchoom.file
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Outcome
+import kotlinx.coroutines.runBlocking
+import java.lang.management.ManagementFactory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/**
+ * `ReadScope.read(at, length) { }` lends from a chunk it reuses: after the first call, 0 B a call on the calling thread. The
+ * scope here is a bare engine that fills the buffer without suspending, so the number is the verb's own. `jvmAllocationC1Test`
+ * runs it again with C2 off, where nothing is scalar-replaced.
+ */
+class ReadScopeAllocationTest {
+    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+
+    private class Filled : ReadScope {
+        override val path: FilePath = FilePath.of("/x").fold({ it }, { error("$it") })
+
+        // One answer, made once: boxing a ReadAt into an Outcome is the engine's cost to avoid, not this verb's.
+        private val answer: Outcome<ReadAt> = Outcome.ok(ReadAt.got(MESSAGE))
+
+        override suspend fun size(): Outcome<ByteCount> = Outcome.ok(MESSAGE.bytes)
+
+        override suspend fun read(
+            at: FilePosition,
+            into: WriteBuffer,
+        ): Outcome<ReadAt> {
+            repeat(MESSAGE) { into.writeByte(3) }
+            return answer
+        }
+
+        override suspend fun close() = Unit
+    }
+
+    @Test
+    fun aPositionedReadAllocatesNothingOnceTheFirstHasRun() =
+        runBlocking {
+            val scope = Filled()
+            var sum = 0L
+            repeat(WARM_UP) { scope.read(FilePosition.Start, MESSAGE.bytes) { sum += remaining + readByte() } }
+            val id = Thread.currentThread().threadId()
+            val rounds =
+                List(ROUNDS) {
+                    val before = threads.getThreadAllocatedBytes(id)
+                    repeat(OPS) { scope.read(FilePosition.Start, MESSAGE.bytes) { sum += remaining + readByte() } }
+                    threads.getThreadAllocatedBytes(id) - before
+                }
+            // The shape this replaced, for the report: a chunk allocated and freed on every call.
+            val allocating =
+                List(ROUNDS) {
+                    val before = threads.getThreadAllocatedBytes(id)
+                    repeat(OPS) {
+                        val chunk = BufferFactory.Default.allocate(MESSAGE.bytes)
+                        scope.read(FilePosition.Start, chunk)
+                        chunk.resetForRead()
+                        sum += chunk.remaining()
+                        chunk.freeIfNeeded()
+                    }
+                    threads.getThreadAllocatedBytes(id) - before
+                }
+            println(
+                "file ReadScope.read: ${rounds.min() / OPS} B/op; the per-call chunk it replaced: ${allocating.min() / OPS} B/op (sum $sum)",
+            )
+            assertEquals(0L, rounds.min(), "bytes per round of $OPS positioned reads: $rounds")
+        }
+
+    private companion object {
+        const val MESSAGE = 64
+        const val OPS = 1_000
+        const val WARM_UP = 5_000
+        const val ROUNDS = 8
+    }
+}

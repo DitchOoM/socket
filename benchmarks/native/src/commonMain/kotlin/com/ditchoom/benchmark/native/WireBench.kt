@@ -13,6 +13,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.quic.openStream
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect

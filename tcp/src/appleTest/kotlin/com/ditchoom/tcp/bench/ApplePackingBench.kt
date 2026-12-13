@@ -10,6 +10,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -34,7 +35,6 @@ import kotlin.concurrent.Volatile
 import kotlin.test.Test
 import kotlin.time.Duration
 import kotlin.time.TimeSource
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The Apple leg of `TcpPackingBench` (jvmTest): many small writes in flight on one Network.framework connection.

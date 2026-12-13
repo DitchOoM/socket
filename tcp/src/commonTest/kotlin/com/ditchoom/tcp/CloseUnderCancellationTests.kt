@@ -6,6 +6,7 @@ import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -21,7 +22,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * A close finishes its own work whoever cancels around it, on every platform with TCP: the socket is released and the

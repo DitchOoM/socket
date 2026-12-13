@@ -9,6 +9,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.isNodeJs
@@ -21,7 +22,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * `socket.write(view)` queues the view; Node does not copy it. A `write` cancelled from outside

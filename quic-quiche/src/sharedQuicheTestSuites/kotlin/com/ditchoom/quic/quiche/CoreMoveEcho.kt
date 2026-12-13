@@ -11,6 +11,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.core.edge.CoreClient
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.read
@@ -40,7 +41,7 @@ internal suspend fun echoAcrossAMove(
     val client = connectCoreClient(host, port, "localhost", options, CONNECT)
     return client.connection.public().asBlock { connection ->
         connection
-            .openStream { 
+            .openStream {
                 val before = echoOnce(connection, send, receive, "before")
                 val outcome = moveOnce(client, bind(client))
                 MoveEcho(before, outcome, echoOnce(connection, send, receive, "after"))

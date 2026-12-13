@@ -16,6 +16,7 @@ import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +39,6 @@ import org.openjdk.jmh.annotations.TearDown
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Many small writes from concurrent callers on one connection, until the peer has read every byte: where packing

@@ -24,6 +24,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.harness.QuicHarnessConfig
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
@@ -171,7 +172,7 @@ class QuicHarnessIntegrationTests {
                 withHarness { connection ->
                     val written =
                         connection
-                            .openStream { 
+                            .openStream {
                                 send.seam.write(text(connection, "PING\n"), policy = Deadline.Within(opTimeout))
                             }.getOrElse { throw AssertionError("no stream: $it") }
                     assertEquals<StreamWrite>(StreamWrite.Written, written)
@@ -193,7 +194,7 @@ class QuicHarnessIntegrationTests {
                     val payload = "PING\n"
                     val echoed =
                         connection
-                            .openStream { 
+                            .openStream {
                                 assertEquals<StreamWrite>(StreamWrite.Written, send.seam.write(text(connection, payload), SendEnd.Finish))
                                 readAll(receive)
                             }.getOrElse { throw AssertionError("no stream: $it") }
@@ -261,7 +262,7 @@ class QuicHarnessIntegrationTests {
                     assertEquals<DatagramSend>(DatagramSend.Sent, connection.datagrams.send(text(connection, payload)))
                     val received =
                         withTimeoutOrNull(opTimeout) {
-                            connection.datagrams.receive { batch -> batch[0].readString(batch[0].remaining()) }
+                            connection.datagrams.receive { at(0) { readString(remaining) } }
                         } ?: throw AssertionError("datagram echo timed out")
                     when (received) {
                         is DatagramReceive.Batch -> assertEquals(payload, received.value)

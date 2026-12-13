@@ -27,6 +27,8 @@ import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.network
+import com.ditchoom.quic.openSendStream
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
@@ -68,7 +70,7 @@ class CorePublicSurfaceTests {
                 assertEquals(ApplicationProtocol("test"), client.handshake.applicationProtocol)
                 val reply =
                     client
-                        .openStream { 
+                        .openStream {
                             assertIs<StreamWrite.Written>(send.seam.write(bytes(payload()), SendEnd.Finish))
                             assertIs<StreamWrite.Written>(send.seam.writeEnd(), "finishing twice answers the same")
                             collect(receive, ScopedRead.End.PeerFinished)
@@ -159,9 +161,9 @@ class CorePublicSurfaceTests {
                 assertEquals(QuicAppErrorCode(HANDLER_CODE), assertIs<ScopedRead.End.PeerReset>(why).code)
                 val reply =
                     client
-                        .openStream { 
-                            send.seam.write(bytes(payload()), SendEnd.Finish)
-                            collect(receive, ScopedRead.End.PeerFinished)
+                        .openStream {
+                            this.send.seam.write(bytes(payload()), SendEnd.Finish)
+                            collect(this.receive, ScopedRead.End.PeerFinished)
                         }.orFail()
                 assertContentEquals(payload(), reply, "the next stream is served")
                 client.close(QuicCloseChoice.Immediate())

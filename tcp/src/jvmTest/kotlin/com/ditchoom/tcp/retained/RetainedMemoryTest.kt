@@ -8,6 +8,7 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.testServerIdentity
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsServerConfig
@@ -29,7 +30,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * What the library RETAINS for a connection that has connected, echoed one byte and gone idle: the live heap and direct

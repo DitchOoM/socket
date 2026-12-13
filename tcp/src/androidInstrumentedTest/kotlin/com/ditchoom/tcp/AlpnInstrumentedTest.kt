@@ -10,6 +10,7 @@ import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
@@ -21,7 +22,6 @@ import org.junit.AssumptionViolatedException
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Client ALPN on the device's own TLS stack: API 29+ through `SSLParameters`, API 28 through the platform

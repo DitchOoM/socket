@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.ResolvedAddress
@@ -40,7 +41,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * [QuicOptions.serverCertVerifiers], against a real server on every quiche backend:

@@ -23,6 +23,7 @@ import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.AttemptResult
 import com.ditchoom.transport.ConnectPhase
 import com.ditchoom.transport.Ended
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PhaseEnded
 import com.ditchoom.transport.PhaseKind
 import com.ditchoom.transport.PhaseStarted
@@ -41,7 +42,6 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.transport.InternalSocketApi
 
 /** What a QUIC connect, its end and a listener's handler tell the observer of their config, in order. */
 class QuicObserverEventsTests {
@@ -96,8 +96,15 @@ class QuicObserverEventsTests {
             QuicListener
                 .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK, TransportConfig.Default.withObserver(seen.observer)) {
                     val serving = launch { serve { throw bug } }
-                    val thrownOn = QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }
-                    withTimeout(WAIT) { thrownOn.awaitEnd() }
+                    QuicConnection
+                        .connect(
+                            Quiche,
+                            LOOPBACK,
+                            port,
+                            ALPN,
+                            options,
+                        ) { withTimeout(WAIT) { awaitEnd() } }
+                        .orReturn { fail("not connected: $it") }
                     val accepted = seen.expect<Accepted>()
                     val ended = seen.expect<Ended>()
                     assertSame(bug, assertIs<End.Threw>(ended.end).cause)

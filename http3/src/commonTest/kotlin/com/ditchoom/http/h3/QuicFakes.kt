@@ -16,6 +16,7 @@ import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.receive
 import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
@@ -520,7 +521,7 @@ internal class FakeQuicConnection(
             StreamOpen.opened(bidi.removeFirst())
         }
 
-    override suspend fun <R> openStream(block: @IoDsl suspend QuicStream.() -> R): StreamOpen<R> =
+    override suspend fun <R> openStreamBlock(block: @IoDsl suspend QuicStream.() -> R): StreamOpen<R> =
         throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
     override suspend fun openSendStream(): StreamOpen<QuicSendStream> =
@@ -529,7 +530,7 @@ internal class FakeQuicConnection(
             is Opens.Ended -> StreamOpen.notOpened(StreamOpen.NotOpened.ConnectionEnded(opens.end))
         }
 
-    override suspend fun <R> openSendStream(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R> =
+    override suspend fun <R> openSendStreamBlock(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R> =
         throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
     override suspend fun handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd {
@@ -579,7 +580,7 @@ internal object NoDatagrams : QuicDatagrams {
         encoder: Encoder<T>,
     ): DatagramSend = Gone.NotNegotiated
 
-    override suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R> =
+    override suspend fun <R> receiveBatch(block: (QuicDatagramBatch) -> R): DatagramReceive<R> =
         DatagramReceive.NotReceived.Unavailable.NotNegotiated
 }
 

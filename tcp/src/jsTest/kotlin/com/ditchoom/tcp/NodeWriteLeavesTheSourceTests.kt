@@ -10,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.isNodeJs
 import kotlinx.coroutines.CompletableDeferred
@@ -17,7 +18,6 @@ import org.khronos.webgl.Uint8Array
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * A write of a buffer that is not a `JsBuffer` stages its bytes read by index: the source's position is written once, past

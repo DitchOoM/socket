@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, kotlin.contracts.ExperimentalContracts::class)
 
 package com.ditchoom.file
 
@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.KiB
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -13,13 +14,19 @@ import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 import kotlin.time.Duration
 
 /** How much of a file one read of a [FileReader] asks for. */
@@ -35,9 +42,9 @@ private val ReadChunk: ByteCount = 64.KiB
 class FileReader internal constructor(
     file: ReadScope,
     from: FilePosition,
-    length: ByteCount,
+    extent: Extent,
 ) : ByteIn {
-    private val chunks = FileChunks(file, from, length)
+    private val chunks = FileChunks(file, from, extent)
 
     override val readPolicy: Deadline = Deadline.UntilClosed
 
@@ -48,22 +55,25 @@ class FileReader internal constructor(
     val position: FilePosition get() = chunks.at
 }
 
-/** The stream of [file] from [from], at most [length] bytes of it. */
+/**
+ * The stream of the file from [from], as far as [extent]. It is good for the scope's block: after it the stream ends as
+ * [End.WeClosed], as a socket's does after its own close.
+ */
 @ExperimentalIoApi
 fun ReadScope.reader(
     from: FilePosition = FilePosition.Start,
-    length: ByteCount = ByteCount.MAX,
-): FileReader = FileReader(this, from, length)
+    extent: Extent = Extent.ToEnd,
+): FileReader = FileReader(this, from, extent)
 
 /** The chunks of a file range, one read each. */
 internal class FileChunks(
     private val file: ReadScope,
     start: FilePosition,
-    length: ByteCount,
+    extent: Extent,
 ) : ChunkReads {
     var at: FilePosition = start
         private set
-    private var left: Long = length.inWholeBytes
+    private var left: Long = if (extent is Extent.Bytes) extent.count.inWholeBytes else Long.MAX_VALUE
 
     override suspend fun next(deadline: Duration): Outcome<ReadBuffer> {
         if (left <= 0) return Outcome.failed(End.PeerFinished)
@@ -72,7 +82,7 @@ internal class FileChunks(
         val got =
             read.fold({ it }, {
                 chunk.freeIfNeeded()
-                return Outcome.failed(it)
+                return Outcome.failed(if (it === FileFailure.Closed) End.WeClosed(EndCode.None) else it)
             })
         if (got.isEnd) {
             chunk.freeIfNeeded()
@@ -89,25 +99,57 @@ internal class FileChunks(
 /**
  * Reads up to [length] bytes at [at] and lends them to [block] in place, as `read` lends a stream's: valid while [block]
  * runs. At or past the end there is nothing to lend, and the answer is [End.PeerFinished]. [length] must fit an Int.
+ *
+ * The bytes are read into a chunk that is reused from one call to the next, so a read of up to 64 KiB allocates
+ * nothing once the first has run; a longer one gets a chunk of its own, freed when [block] ends.
  */
 @ExperimentalIoApi
-suspend fun <R> ReadScope.read(
+suspend inline fun <R> ReadScope.read(
     at: FilePosition,
     length: ByteCount,
-    block: (Lent) -> R,
+    block: Lent.() -> R,
 ): Outcome<R> {
-    val chunk = BufferFactory.Default.allocate(length.toIntOrThrow().bytes)
+    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+    val want = length.toIntOrThrow()
+    val chunk = ScratchChunks.take(want)
     try {
         val got = read(at, chunk).fold({ it }, { return Outcome.failed(it) })
         if (got.isEnd) return Outcome.failed(End.PeerFinished)
         chunk.resetForRead()
         val lease = Leases.lend(chunk, Leases.stripe())
         try {
-            return Outcome.ok(block(Lent(lease)))
+            return Outcome.ok(Lent(lease).block())
         } finally {
             Leases.end(lease)
         }
     } finally {
-        chunk.freeIfNeeded()
+        ScratchChunks.giveBack(chunk)
+    }
+}
+
+/**
+ * The one chunk a positioned read lends from, kept between reads. A read takes it (leaving the slot empty), so two reads at
+ * once never share one: the second allocates its own, and whichever is given back last is the one kept.
+ */
+private const val SCRATCH_BYTES = 64 * 1024
+
+@PublishedApi
+@OptIn(ExperimentalAtomicApi::class)
+internal object ScratchChunks {
+    private val slot = AtomicReference<PlatformBuffer?>(null)
+
+    /** A chunk with room for [length] bytes, empty and ready to be written. */
+    fun take(length: Int): PlatformBuffer {
+        val reusable = length <= SCRATCH_BYTES
+        val chunk =
+            (if (reusable) slot.exchange(null) else null) ?: BufferFactory.Default.allocate((if (reusable) SCRATCH_BYTES else length).bytes)
+        chunk.resetForWrite()
+        chunk.setLimit(length)
+        return chunk
+    }
+
+    /** Keeps [chunk] for the next read if it is the reusable size and none is kept; frees it otherwise. */
+    fun giveBack(chunk: PlatformBuffer) {
+        if (chunk.capacity != SCRATCH_BYTES || !slot.compareAndSet(null, chunk)) chunk.freeIfNeeded()
     }
 }

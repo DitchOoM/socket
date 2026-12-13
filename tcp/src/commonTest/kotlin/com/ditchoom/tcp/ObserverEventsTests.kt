@@ -23,6 +23,7 @@ import com.ditchoom.transport.ConnectStep
 import com.ditchoom.transport.ConnectSummary
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.Ended
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.LinkTotals
 import com.ditchoom.transport.NameResolution
@@ -45,7 +46,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * What a TCP connect, its end and a server's handler tell the observer of their config, in order, on every platform: a
@@ -141,7 +141,8 @@ class ObserverEventsTests {
                         "observed.test",
                         closedPort,
                         named.withObserver(seen.observer),
-                    ).fold({ fail("connected") }, { it })
+                    ) { }
+                    .fold({ fail("connected") }, { it })
             val (steps, summary) = seen.connectEvents()
             val failed = assertIs<ConnectFailed>(summary)
             assertEquals(why, failed.failure)

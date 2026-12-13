@@ -14,6 +14,7 @@ import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.fold
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import kotlin.test.Test
@@ -21,7 +22,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.fail
-import com.ditchoom.transport.InternalSocketApi
 
 /** JS has no QUIC: every entry point is refused with [QuicRefusal.Platform.NoQuic], typed, before anything opens. */
 class JsQuicRefusalTests {
@@ -31,7 +31,7 @@ class JsQuicRefusalTests {
     @Test
     fun aConnectIsRefusedAsAValue() =
         recordedTest {
-            val why = QuicConnection.connect(Quiche, local, Alpn("test")).fold({ fail("connected on JS") }, { it })
+            val why = QuicConnection.connect(Quiche, local, Alpn("test")) { }.fold({ fail("connected on JS") }, { it })
             assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(why).refusal)
         }
 

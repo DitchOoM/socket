@@ -8,6 +8,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -132,7 +133,7 @@ private fun runLoad(
             LatencyOp(
                 op = {
                     scope
-                        .openStream { 
+                        .openStream {
                             req.position(0)
                             send.writeAndFinishBounded(req)
                             receive.readToEnd()
@@ -227,7 +228,7 @@ private fun bulkPhase(
                     repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
                     while (!phase.done()) {
                         scope
-                            .openStream { 
+                            .openStream {
                                 repeat(BULK_BYTES / CHUNK) {
                                     chunk.position(0)
                                     chunk.setLimit(CHUNK)

@@ -14,6 +14,7 @@ import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ClientTrust
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PeerCertificateRejection
@@ -41,7 +42,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.transport.InternalSocketApi
 
 /** The Linux TLS server and client certificates (BoringSSL), against this library's own client: what the common tests cannot reach. */
 class LinuxServerTlsTests {

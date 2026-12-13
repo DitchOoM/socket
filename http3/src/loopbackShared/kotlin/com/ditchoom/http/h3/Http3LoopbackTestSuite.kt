@@ -28,6 +28,7 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.tuning.FlowControl
@@ -1158,7 +1159,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     val connection = this
                                     val echoed =
                                         connection
-                                            .openStream { 
+                                            .openStream {
                                                 val ping = textBuffer("ping")
                                                 try {
                                                     assertEquals(StreamWrite.Written, send.seam.write(ping, SendEnd.Finish))

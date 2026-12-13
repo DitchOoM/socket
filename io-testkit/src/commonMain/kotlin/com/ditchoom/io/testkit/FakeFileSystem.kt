@@ -1,3 +1,5 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.BufferFactory
@@ -12,6 +14,7 @@ import com.ditchoom.buffer.writeString
 import com.ditchoom.file.AppendScope
 import com.ditchoom.file.Create
 import com.ditchoom.file.Durability
+import com.ditchoom.file.FileEngine
 import com.ditchoom.file.FileFailure
 import com.ditchoom.file.FileKind
 import com.ditchoom.file.FileMetadata
@@ -28,6 +31,8 @@ import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.Extent
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.delay
@@ -66,11 +71,11 @@ class FakeSync(
 }
 
 /**
- * A [FileSystem] in memory, with no disk and no thread, that follows the contract (the same [com.ditchoom.file.FileFailure]
+ * A [FileEngine] in memory, whose [system] is the [FileSystem], with no disk and no thread, which follows the contract (the same [com.ditchoom.file.FileFailure]
  * for the same mistake, a write past the end zero-filling its gap, a rename replacing its target) and that a test makes
  * fail on purpose:
  *
- * - [capacity]: the volume holds that many bytes in all; a write that does not fit stores the bytes that do, and answers
+ * - [capacity]: the volume holds that many bytes in all ([Extent.Bytes]; [Extent.ToEnd] is no limit); a write that does not fit stores the bytes that do, and answers
  *   [FileFailure.NoSpace] with how many (ENOSPC at byte N).
  * - [descriptorLimit]: at most that many handles open at once; one more is [FileFailure.OutOfDescriptors] (EMFILE).
  * - [shortReads]: a read returns at most that many bytes, however much room it has.
@@ -84,7 +89,10 @@ class FakeSync(
 @ExperimentalIoApi
 class FakeFileSystem(
     private val now: () -> Instant = { Clock.System.now() },
-) : FileSystem {
+) : FileEngine {
+    /** The [FileSystem] over this volume: what a program is handed, and what a test calls `read`, `write`, `append` and `replace` on. */
+    val system: FileSystem = FileSystem(this)
+
     private sealed class Node(
         var modified: Instant,
     ) {
@@ -115,7 +123,7 @@ class FakeFileSystem(
     private var syncLog = ArrayList<FakeSync>()
 
     /** The most bytes the volume holds across every file. */
-    var capacity: ByteCount = ByteCount.MAX
+    var capacity: Extent = Extent.ToEnd
 
     /** The most handles open at once. */
     var descriptorLimit: Int = Int.MAX_VALUE
@@ -212,9 +220,11 @@ class FakeFileSystem(
         return out
     }
 
+    @InternalIoApi
     override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
         step(FileCall.OpenRead) { open(path, FileCall.OpenRead) { file -> ReadHandle(path, file) } }
 
+    @InternalIoApi
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
@@ -224,6 +234,7 @@ class FakeFileSystem(
             open(path, FileCall.OpenWrite, create) { file -> WriteHandle(path, file) }
         }
 
+    @InternalIoApi
     override suspend fun openAppend(
         path: FilePath,
         create: Create,
@@ -392,7 +403,8 @@ class FakeFileSystem(
     ): Outcome<ByteCount> {
         val want = from.remaining()
         val grows = maxOf(0L, at + want - file.size)
-        val room = (capacity.inWholeBytes - used()).coerceAtLeast(0L)
+        val limit = capacity
+        val room = if (limit is Extent.Bytes) (limit.count.inWholeBytes - used()).coerceAtLeast(0L) else Long.MAX_VALUE
         val fits = if (grows <= room) want else (want - (grows - room)).toInt().coerceAtLeast(0)
         if (fits > 0) {
             val end = (at + fits).toInt()

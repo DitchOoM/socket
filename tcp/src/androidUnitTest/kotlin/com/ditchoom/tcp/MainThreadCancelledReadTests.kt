@@ -9,6 +9,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.send
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
@@ -31,7 +32,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The deprecated read on the Android main thread, which reads off it, cancelled after its bytes were read and before it

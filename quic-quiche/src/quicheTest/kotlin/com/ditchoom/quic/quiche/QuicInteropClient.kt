@@ -25,6 +25,7 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.core.edge.OnSetupLane
 import com.ditchoom.quic.quiche.core.edge.closeAndJoin
 import com.ditchoom.quic.read
@@ -502,8 +503,8 @@ private suspend fun QuicConnection.download(
     downloads: Downloads,
     received: ReceivedBytes,
 ) {
-    openStream { (send, receive) ->
-        val request = requestOf(url, bufferFactory)
+    openStream {
+        val request = requestOf(url, this@download.bufferFactory)
         val written =
             try {
                 send.seam.write(request, SendEnd.Finish, Deadline.UntilClosed)

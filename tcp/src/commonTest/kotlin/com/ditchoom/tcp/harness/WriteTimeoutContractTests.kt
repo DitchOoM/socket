@@ -14,6 +14,7 @@ import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.nonDrainingPeerIsReliable
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
@@ -24,7 +25,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The `write(deadline)` contract conformance matrix from `RFC_WRITE_TIMEOUT_CONTRACT.md`.

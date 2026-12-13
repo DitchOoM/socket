@@ -11,6 +11,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -30,7 +31,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Many small writes on one TCP connection while earlier ones are in flight: does the write path coalesce them?

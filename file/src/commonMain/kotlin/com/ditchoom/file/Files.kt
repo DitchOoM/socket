@@ -4,24 +4,23 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import kotlin.jvm.JvmInline
 
-/** What every open file has: the path it was opened at, and a close. */
-@ExperimentalIoApi
-interface OpenFile {
-    val path: FilePath
-
-    /** Releases the file. Idempotent. Calls on the handle after it answer [FileFailure.Closed]. */
-    suspend fun close()
-}
-
 /**
- * A file opened to read. Reads name their position, so there is no shared cursor and one handle is safe from many
- * coroutines at once. For a stream from a position, with every [com.ditchoom.io.ByteIn] verb, use [reader].
+ * The scope of `fs.read(path) { }`: the file opened to read, for as long as the block runs. Reads name their position, so
+ * there is no shared cursor and one scope is safe from many coroutines at once. For a stream from a position, with every
+ * [com.ditchoom.io.ByteIn] verb, use [reader]. After the block the scope is inert: every call answers [FileFailure.Closed].
  */
 @ExperimentalIoApi
-interface ReadScope : OpenFile {
+@IoDsl
+@SubclassOptInRequired(InternalIoApi::class)
+interface ReadScope {
+    /** The path the file was opened at. */
+    val path: FilePath
+
     /** The file's size now. */
     suspend fun size(): Outcome<ByteCount>
 
@@ -33,13 +32,19 @@ interface ReadScope : OpenFile {
         at: FilePosition,
         into: WriteBuffer,
     ): Outcome<ReadAt>
+
+    /** Releases the file once the block is over. Idempotent; the scope answers [FileFailure.Closed] after. */
+    @InternalIoApi
+    suspend fun close()
 }
 
 /**
- * A file opened to read and to write at any position. A write past the end extends the file; the gap reads as zeros.
- * Positioned writes from many coroutines are safe as long as they do not overlap.
+ * The scope of `fs.write(path) { }` and `fs.replace(path, durability) { }`: the file opened to read and to write at any
+ * position. A write past the end extends the file; the gap reads as zeros. Positioned writes from many coroutines are safe as
+ * long as they do not overlap.
  */
 @ExperimentalIoApi
+@SubclassOptInRequired(InternalIoApi::class)
 interface WriteScope : ReadScope {
     /**
      * Writes every remaining byte of [from] at [at], moving its position past them, and answers how many. A write that cannot
@@ -68,11 +73,16 @@ interface WriteScope : ReadScope {
 }
 
 /**
- * A file opened to add to its end. Each [append] lands whole, after every append before it, wherever other writers have
- * been: what a log, a journal or a message store needs, and all it can do.
+ * The scope of `fs.append(path) { }`: the file opened to add to its end. Each [append] lands whole, after every append before
+ * it, wherever other writers have been: what a log, a journal or a message store needs, and all it can do.
  */
 @ExperimentalIoApi
-interface AppendScope : OpenFile {
+@IoDsl
+@SubclassOptInRequired(InternalIoApi::class)
+interface AppendScope {
+    /** The path the file was opened at. */
+    val path: FilePath
+
     /**
      * Adds every remaining byte of [from] at the end, moving its position past them, made [durability] durable before it
      * answers. Answers where it landed.
@@ -84,6 +94,10 @@ interface AppendScope : OpenFile {
 
     /** Makes what was appended [durability] durable before it answers; [Durability.None] answers at once. */
     suspend fun sync(durability: Durability): Outcome<Unit>
+
+    /** Releases the file once the block is over. Idempotent; the scope answers [FileFailure.Closed] after. */
+    @InternalIoApi
+    suspend fun close()
 }
 
 /**

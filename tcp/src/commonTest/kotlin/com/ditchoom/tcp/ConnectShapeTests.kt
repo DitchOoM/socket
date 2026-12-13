@@ -2,13 +2,14 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.IoDsl
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.io.IoDsl
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NotBound
@@ -36,7 +37,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * `ClientSocket.connect` and `ServerSocket.bind` in both forms, on every platform with TCP: the block closes what it was

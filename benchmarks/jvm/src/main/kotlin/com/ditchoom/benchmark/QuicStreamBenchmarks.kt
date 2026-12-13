@@ -13,6 +13,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.send
 import kotlinx.coroutines.runBlocking
 import org.openjdk.jmh.annotations.Benchmark
@@ -108,7 +109,7 @@ open class QuicStreamPerRequest {
     fun requestResponse(): Int =
         runBlocking {
             loopback.client
-                .openStream { 
+                .openStream {
                     request.position(0)
                     send.writeAndFinishBounded(request)
                     receive.readToEnd()
@@ -153,7 +154,7 @@ open class QuicBulkThroughput {
     fun mibPerSecond(): Int =
         runBlocking {
             loopback.client
-                .openStream { 
+                .openStream {
                     repeat(BULK_MIB * (1024 * 1024 / CHUNK)) {
                         chunk.position(0)
                         chunk.setLimit(CHUNK)

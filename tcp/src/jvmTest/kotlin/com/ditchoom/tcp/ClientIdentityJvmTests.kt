@@ -8,6 +8,7 @@ import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerCertificates
 import com.ditchoom.transport.Tls
@@ -26,7 +27,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Mutual TLS from this library's own client ([TlsConfig.withClientIdentity]) against this library's own server with
@@ -103,7 +103,8 @@ class ClientIdentityJvmTests {
                             "127.0.0.1",
                             port,
                             config(TlsConfig.Insecure.withClientIdentity(bad)),
-                        ).fold({ null }, { it })
+                        ) { }
+                        .fold({ null }, { it })
                 val reason = assertIs<Unreachable>(failure).why
                 assertIs<ConnectionFailureReason.TlsIdentityUnusable>(reason)
             }

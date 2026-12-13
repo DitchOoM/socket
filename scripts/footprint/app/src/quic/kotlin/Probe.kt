@@ -1,5 +1,6 @@
 package fp.app
 
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.*
 import com.ditchoom.quic.quiche.*

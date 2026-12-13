@@ -56,8 +56,7 @@ private fun ByteIn.defaultDeadline(): Duration =
     }
 
 /** The next chunk, copied (the caller frees it), or null once the link has ended or [policy] ran out. */
-suspend fun ByteIn.readCopyOrNull(policy: Deadline = Deadline.UntilClosed): PlatformBuffer? =
-    read(policy) { copy() }.fold({ it }, { null })
+suspend fun ByteIn.readCopyOrNull(policy: Deadline = Deadline.UntilClosed): PlatformBuffer? = read(policy) { copy() }.fold({ it }, { null })
 
 /** Reads and drops what the block was lent, answering how many bytes that was; bytes a block leaves are the next read's. */
 fun Lent.consume(): Int = remaining.also { skip() }

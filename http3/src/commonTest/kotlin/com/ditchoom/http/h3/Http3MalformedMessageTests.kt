@@ -9,6 +9,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.Http3Response
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerRequest
+import com.ditchoom.io.read
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.coroutineScope
@@ -466,7 +467,9 @@ class Http3MalformedMessageTests {
                 try {
                     val response = connection.request(Http3Request(method = row.method, authority = "h.test", path = "/"))
                     try {
-                        Outcome.Complete(readContent(read, { response.readFullBody() }, { response.nextBodyChunk() }))
+                        Outcome.Complete(
+                            readContent(read, { response.readFullBody() }, { response.body.read { copy() }.fold({ it }, { null }) }),
+                        )
                     } finally {
                         response.close()
                     }
@@ -584,7 +587,9 @@ class Http3MalformedMessageTests {
             Http3ServerConnection(this, link, config, 0.bytes, onRequest = {
                 outcome =
                     try {
-                        Outcome.Complete(readContent(read, { request.readFullBody() }, { request.nextBodyChunk() }))
+                        Outcome.Complete(
+                            readContent(read, { request.readFullBody() }, { request.body.read { copy() }.fold({ it }, { null }) }),
+                        )
                     } catch (e: Http3StreamException) {
                         Outcome.Failed(e)
                     }

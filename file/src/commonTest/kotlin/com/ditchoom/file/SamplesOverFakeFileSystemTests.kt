@@ -8,6 +8,7 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.copy
@@ -20,6 +21,7 @@ import com.ditchoom.io.testkit.MemoryByteLink
 import com.ditchoom.io.testkit.MemoryByteOut
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
@@ -136,7 +138,7 @@ class SamplesOverFakeFileSystemTests {
             val ended =
                 fs
                     .read(path("/store/segment-0")) {
-                        drive(this.link(), session(fromFile).driven, MonotonicClock, Limits.Default, 4.KiB)
+                        Outcome.ok(drive(link(), session(fromFile).driven, MonotonicClock, Limits.Default, 4.KiB))
                     }.fold({ it }, { error("$it") })
 
             val fromSocket = ArrayList<String>()
@@ -165,12 +167,14 @@ class SamplesOverFakeFileSystemTests {
             val frames = ArrayList<String>()
             fs
                 .read(path("/store/log")) {
-                    drive(
-                        this.link(from = FilePosition.Start + first.size.bytes),
-                        session(frames).driven,
-                        MonotonicClock,
-                        Limits.Default,
-                        4.KiB,
+                    Outcome.ok(
+                        drive(
+                            link(from = FilePosition.Start + first.size.bytes),
+                            session(frames).driven,
+                            MonotonicClock,
+                            Limits.Default,
+                            4.KiB,
+                        ),
                     )
                 }.fold({ }, { error("$it") })
             assertEquals(listOf("three"), frames)
@@ -190,8 +194,7 @@ class SamplesOverFakeFileSystemTests {
                     .read(path("/cache/entry")) {
                         // The headers: found in the lent chunk, never copied out of it.
                         val headLength =
-                            this
-                                .reader()
+                            reader()
                                 .read(atLeast = 4) {
                                     var end = -1
                                     for (i in 0..remaining - 4) {
@@ -208,7 +211,7 @@ class SamplesOverFakeFileSystemTests {
                                     text.length
                                 }.fold({ it }, { error("$it") })
                         // The body: from where the headers end, straight to the response.
-                        copy(reader(from = FilePosition.Start + headLength.bytes), response).fold({ it }, { error("$it") })
+                        copy(reader(from = FilePosition.Start + headLength.bytes), response)
                     }.fold({ it }, { error("$it") })
             assertEquals(11.bytes, parsed)
             assertEquals("hello world", response.text)
@@ -227,8 +230,7 @@ class SamplesOverFakeFileSystemTests {
                 fs
                     .write(path("/downloads/upload.bin"), Create.New) {
                         copy(socket, writer())
-                    }
-                    .fold({ it }, { error("$it") })
+                    }.fold({ it }, { error("$it") })
             assertEquals((0 until 50).sumOf { "chunk-$it;".length }.bytes, stored)
             assertEquals((0 until 50).joinToString("") { "chunk-$it;" }, fake.text("/downloads/upload.bin"))
         }
@@ -252,8 +254,7 @@ class SamplesOverFakeFileSystemTests {
                 .write(
                     path("/in/body"),
                     Create.New,
-                ) { copy(upload, writer(), limit = 12.bytes) }
-                
+                ) { copy(upload, writer(), Extent.Bytes(12.bytes)) }
                 .fold({ }, { error("$it") })
             assertEquals("0123456789ab", fake.text("/in/body"))
         }
@@ -264,23 +265,25 @@ class SamplesOverFakeFileSystemTests {
             val fake = FakeFileSystem()
             val fs = fake.system
             fs.createDirectories(path("/mqtt")).fold({ }, { error("$it") })
-            val log = fs.openAppend(path("/mqtt/qos1")).fold({ it }, { error("$it") })
-            val appender = log.appender()
-            for (publish in listOf("PUBLISH 1", "PUBLISH 2", "PUBLISH 3")) {
-                val frame = BufferFactory.Default.allocate((4 + publish.length).bytes)
-                frame.writeInt(publish.length)
-                frame.writeString(publish)
-                frame.resetForRead()
-                appender.send(frame).fold({ }, { error("$it") })
-                log.sync(Durability.Ordered).fold({ }, { error("$it") })
-            }
-            log.close()
+            fs
+                .append(path("/mqtt/qos1")) {
+                    val appender = appender()
+                    for (publish in listOf("PUBLISH 1", "PUBLISH 2", "PUBLISH 3")) {
+                        val frame = BufferFactory.Default.allocate((4 + publish.length).bytes)
+                        frame.writeInt(publish.length)
+                        frame.writeString(publish)
+                        frame.resetForRead()
+                        appender.send(frame).fold({ }, { error("$it") })
+                        sync(Durability.Ordered).fold({ }, { error("$it") })
+                    }
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
             assertEquals(List(3) { Durability.Ordered }, fake.syncs.map { it.durability })
 
             val replayed = ArrayList<String>()
             fs
                 .read(path("/mqtt/qos1")) {
-                    drive(this.link(), session(replayed).driven, MonotonicClock, Limits.Default, 4.KiB)
+                    Outcome.ok(drive(link(), session(replayed).driven, MonotonicClock, Limits.Default, 4.KiB))
                 }.fold({ }, { error("$it") })
             assertEquals(listOf("PUBLISH 1", "PUBLISH 2", "PUBLISH 3"), replayed)
         }

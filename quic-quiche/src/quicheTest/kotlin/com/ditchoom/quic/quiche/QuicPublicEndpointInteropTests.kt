@@ -13,6 +13,7 @@ import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.fold
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.core.edge.incomingStreamsOf
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ApplicationProtocol

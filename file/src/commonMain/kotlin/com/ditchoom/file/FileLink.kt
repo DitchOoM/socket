@@ -8,6 +8,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
@@ -18,16 +19,15 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
 
 /**
- * A link that reads [from] on and does not write: for replaying what a file holds. [closesFile] says whether closing the
- * link closes the file (a link made over a handle the caller keeps leaves it open). The link's reads end after [length] bytes.
+ * A link that reads [from] on and does not write: for replaying what a file holds. The link's reads end after [extent]. It is
+ * good for the scope's block: after the block its reads end as [End.WeClosed], as a socket's do after its own close.
  */
 @InternalIoApi
 @ExperimentalIoApi
 fun ReadScope.link(
     from: FilePosition = FilePosition.Start,
-    length: ByteCount = ByteCount.MAX,
-    closesFile: Boolean = false,
-): ByteLink = FileLink(this, from, length, null, closing(closesFile))
+    extent: Extent = Extent.ToEnd,
+): ByteLink = FileLink(this, from, extent, null)
 
 /**
  * A link that reads from [from] and writes from [writeAt], each on its own cursor, so a machine can replay a file and add to
@@ -37,10 +37,9 @@ fun ReadScope.link(
 @ExperimentalIoApi
 fun WriteScope.link(
     from: FilePosition = FilePosition.Start,
-    length: ByteCount = ByteCount.MAX,
+    extent: Extent = Extent.ToEnd,
     writeAt: FilePosition,
     durability: Durability = Durability.None,
-    closesFile: Boolean = false,
 ): ByteLink {
     val file = this
     var at = writeAt
@@ -56,16 +55,13 @@ fun WriteScope.link(
 
             override suspend fun settle(): Outcome<Unit> = file.sync(durability)
         }
-    return FileLink(this, from, length, sink, closing(closesFile))
+    return FileLink(this, from, extent, sink)
 }
 
 /** A link that only appends: its read is the end at once. The link's finish makes what it appended [durability] durable. */
 @InternalIoApi
 @ExperimentalIoApi
-fun AppendScope.link(
-    durability: Durability = Durability.None,
-    closesFile: Boolean = false,
-): ByteLink {
+fun AppendScope.link(durability: Durability = Durability.None): ByteLink {
     val file = this
     val sink =
         object : Sink {
@@ -73,7 +69,7 @@ fun AppendScope.link(
 
             override suspend fun settle(): Outcome<Unit> = file.sync(durability)
         }
-    return FileLink(null, FilePosition.Start, ByteCount.ZERO, sink, closing(closesFile))
+    return FileLink(null, FilePosition.Start, Extent.Bytes(ByteCount.ZERO), sink)
 }
 
 /** Where a link's bytes go. */
@@ -83,8 +79,6 @@ private interface Sink {
     /** The link's send direction ends: what was put is made as durable as the link was asked to. */
     suspend fun settle(): Outcome<Unit>
 }
-
-private fun OpenFile.closing(closes: Boolean): suspend () -> Unit = if (closes) ({ close() }) else ({ })
 
 /**
  * A [ByteLink] over a file, so `drive` runs any sans-io machine over it: a protocol's stored frames replayed through the
@@ -100,11 +94,10 @@ private fun OpenFile.closing(closes: Boolean): suspend () -> Unit = if (closes) 
 private class FileLink(
     private val source: ReadScope?,
     private var readAt: FilePosition,
-    length: ByteCount,
+    extent: Extent,
     private val sink: Sink?,
-    private val closeFile: suspend () -> Unit,
 ) : ByteLink {
-    private var readLeft: Long = length.inWholeBytes
+    private var readLeft: Long = if (extent is Extent.Bytes) extent.count.inWholeBytes else Long.MAX_VALUE
 
     override val info: LinkInfo get() = LinkInfo.ByteStream
 
@@ -132,7 +125,7 @@ private class FileLink(
                     to.bytes(got.count)
                 }
             },
-            { to.ended(End.Lost(FileLoss.ReadFailed)) },
+            { to.ended(if (it === FileFailure.Closed) End.WeClosed(EndCode.None) else End.Lost(FileLoss.ReadFailed)) },
         )
     }
 
@@ -143,7 +136,8 @@ private class FileLink(
         val out = sink ?: return to.ended(End.WeClosed(EndCode.None))
         for (segment in segments) {
             if (!segment.hasRemaining()) continue
-            if (out.put(segment).fold({ false }, { true })) return to.ended(End.Lost(FileLoss.WriteFailed))
+            val put = out.put(segment).fold({ null }, { it })
+            if (put != null) return to.ended(if (put === FileFailure.Closed) End.WeClosed(EndCode.None) else End.Lost(FileLoss.WriteFailed))
         }
         to.written()
     }
@@ -157,8 +151,8 @@ private class FileLink(
     /** A file cannot be told to stop. */
     override fun stop(code: EndCode) = Unit
 
-    /** Closes without making anything durable. */
-    override suspend fun abort(code: EndCode) = closeFile()
+    /** The scope owns the file, so closing the link closes nothing. */
+    override suspend fun abort(code: EndCode) = Unit
 
-    override suspend fun close() = closeFile()
+    override suspend fun close() = Unit
 }

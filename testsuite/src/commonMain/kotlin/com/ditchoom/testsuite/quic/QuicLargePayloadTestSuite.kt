@@ -22,6 +22,7 @@ import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.describe
+import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send

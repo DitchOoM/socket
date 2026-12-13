@@ -8,6 +8,7 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
@@ -18,7 +19,6 @@ import java.lang.management.ManagementFactory
 import java.security.Provider
 import java.security.Security
 import kotlin.time.Duration
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * A bulk download over TLS: CPU per MiB and throughput of the client's read path.

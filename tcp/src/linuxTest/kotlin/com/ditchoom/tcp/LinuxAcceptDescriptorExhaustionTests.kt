@@ -10,6 +10,7 @@ import com.ditchoom.testkit.atDescriptorLimit
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +18,6 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * An accept refused for want of a descriptor ends the server's flow with that named, instead of answering "no

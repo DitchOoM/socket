@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.core.testing.ProcessCpuSampler
 import com.ditchoom.quic.quiche.core.testing.StallProbe
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
+import com.ditchoom.quic.receiveEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CompletableDeferred
@@ -41,7 +42,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.receiveEach
 
 /**
  * The public datagram receive under a one-way flood of 1000-byte datagrams over loopback, read at full speed by
@@ -234,7 +234,7 @@ class DatagramBatchReceiveCountsTests {
                 var why: DatagramReceive.NotReceived = DatagramReceive.NotReceived.ReceiverBusy
                 var reading = true
                 while (reading) {
-                    when (val received = datagrams.receive(take)) {
+                    when (val received = datagrams.receiveBatch(take)) {
                         is DatagramReceive.Batch -> Unit
                         is DatagramReceive.NotReceived -> {
                             why = received

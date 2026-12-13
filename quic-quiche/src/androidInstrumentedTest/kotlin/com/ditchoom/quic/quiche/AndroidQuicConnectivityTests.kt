@@ -15,6 +15,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
@@ -100,7 +101,7 @@ class AndroidQuicConnectivityTests {
             val connect =
                 connectQuicOnCore(peer(), testQuicOptions, TransportConfig.Default, 10.seconds) { connection ->
                     connection
-                        .openStream { 
+                        .openStream {
                             val out = connection.bufferFactory.allocate(5.bytes)
                             try {
                                 out.writeString("hello")

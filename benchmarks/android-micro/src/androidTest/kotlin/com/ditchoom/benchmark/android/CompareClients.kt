@@ -29,6 +29,7 @@ import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.QuicOptions
@@ -186,7 +187,11 @@ internal class OursH3Client(
         check(response.status == 200) { "status ${response.status}" }
         var total = 0L
         try {
-            while (true) total += (response.nextBodyChunk() ?: return total).remaining()
+            response.body.readEach {
+                total += remaining
+                skip()
+            }
+            return total
         } finally {
             response.close()
         }

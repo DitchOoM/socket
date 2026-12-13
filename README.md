@@ -139,10 +139,9 @@ See the [Trace Capture & Retrace][trace-docs] guide for per-connection server si
 ```kotlin
 // HTTP/3 client request/response
 withHttp3Connection(Quiche, "example.com", 443) {
-    val response = request(Http3Request(method = "GET", authority = "example.com", path = "/"))
-    val body = response.readFullBody()
-    body.freeIfNeeded() // you own the body buffer
-    response.close()
+    request(Http3Request(method = "GET", authority = "example.com", path = "/")) {
+        body.readEach { readInto(out) } // `this` is the response; it is released when the block ends
+    }
 }
 
 // WebTransport session with its own multiplexed streams + datagrams
@@ -169,11 +168,8 @@ val response =
     }.orReturn { why -> return log("no connection: $why") }    // Unreachable, Untrusted, NoCommonProtocol
 ```
 
-The long-lived form answers the socket itself, the caller's to close:
-
-```kotlin
-val socket = ClientSocket.connect("localhost", 9000).orReturn { return it }
-```
+A socket exists only inside its block, as a file does inside `fs.read { }`: the block runs with the socket as its receiver and the socket
+is closed when the block returns, throws or is cancelled. There is no handle to keep.
 
 ## Failures are values
 
@@ -250,10 +246,6 @@ ServerSocket.bind(7000) {                       // this: BoundServer; unbound wh
         writeString(readString())               // echo
     }                                           // a handler that throws ends only its own connection
 }.orReturn { why -> return log("not bound: $why") }   // NotBound(port, why)
-
-// Long-lived: port 0 takes an ephemeral port.
-val server = ServerSocket.bind(0).orReturn { return it }
-val client = ClientSocket.connect("localhost", server.port).orReturn { return it }
 ```
 
 ## Part of the DitchOoM Stack

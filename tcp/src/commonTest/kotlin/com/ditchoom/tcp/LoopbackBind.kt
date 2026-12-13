@@ -1,8 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.io.IoDsl
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.flow.Flow

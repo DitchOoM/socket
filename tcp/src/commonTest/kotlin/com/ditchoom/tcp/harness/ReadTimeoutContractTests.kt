@@ -11,6 +11,7 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -22,7 +23,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The `read(deadline)` contract conformance matrix from `RFC_READ_TIMEOUT_CONTRACT.md` §6.

@@ -3,10 +3,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Where
-import com.ditchoom.io.IoDsl
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DescriptorBudget

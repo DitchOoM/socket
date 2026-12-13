@@ -35,6 +35,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.send
 import com.ditchoom.tcp.allocate
@@ -122,7 +123,7 @@ class MainActivity : Activity() {
                                             roundTrip(stream, small)
                                             roundTrip(stream, large)
                                             connection
-                                                .openStream { 
+                                                .openStream {
                                                     small.position(0)
                                                     send.send(small, SendEnd.Finish, Deadline.Within(TIMEOUT))
                                                     receive.drain(Int.MAX_VALUE)

@@ -5,10 +5,16 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.IoDsl
+import com.ditchoom.io.Lent
+import com.ditchoom.io.chunk.Leases
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.io.IoDsl
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -53,20 +59,24 @@ interface QuicConnection {
     suspend fun openStream(): StreamOpen<QuicStream>
 
     /**
-     * Opens a bidirectional stream and runs [block] on it, placed by the library; answers [block]'s value, or why no
+     * Opens a bidirectional stream and runs [block] on it (the stream is its receiver, with every [com.ditchoom.io.ByteIn] and
+     * [com.ditchoom.io.ByteOut] verb), placed by the library; answers [block]'s value, or why no
      * stream was opened, in which case [block] did not run. When [block] returns, a sending direction still open is
      * finished and a receiving direction not read to its end is stopped; when it throws, both are reset with
      * [QuicAbortCodes.handlerFailed] and the exception reaches the caller.
      *
-     * [block] runs where [handleStreams]' handlers do, under the same rule for blocking work.
+     * [block] runs where [handleStreams]' handlers do, under the same rule for blocking work. The verb is the extension [openStream]
+     * (`connection.openStream { }`), which tells the compiler [block] runs at most once, before it returns.
      */
-    suspend fun <R> openStream(block: suspend (QuicStream) -> R): StreamOpen<R>
+    @InternalQuicApi
+    suspend fun <R> openStreamBlock(block: @IoDsl suspend QuicStream.() -> R): StreamOpen<R>
 
     /** Opens a stream this side only sends on. Waits and answers as [openStream] does. */
     suspend fun openSendStream(): StreamOpen<QuicSendStream>
 
-    /** Opens a stream this side only sends on and runs [block] on it, as [openStream] does for both directions. */
-    suspend fun <R> openSendStream(block: suspend (QuicSendStream) -> R): StreamOpen<R>
+    /** The member behind the [openSendStream] extension: runs [block] on a stream this side only sends on. */
+    @InternalQuicApi
+    suspend fun <R> openSendStreamBlock(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R>
 
     /**
      * Runs [handler] once for every stream the peer opens, placed by the library, and returns how the connection ended
@@ -87,7 +97,7 @@ interface QuicConnection {
      *
      * @throws QuicStreamsAlreadyHandledException when another call is handling this connection's streams.
      */
-    suspend fun handleStreams(handler: suspend (QuicIncomingStream) -> Unit): QuicConnectionEnd
+    suspend fun handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd
 
     /**
      * Closes the connection as [choice] says and returns how the close went, once the connection has ended and quiche
@@ -115,6 +125,37 @@ interface QuicConnection {
         }
 
     companion object
+}
+
+/**
+ * Opens a bidirectional stream and runs [block] on it: the stream is the receiver, with every [com.ditchoom.io.ByteIn] and
+ * [com.ditchoom.io.ByteOut] verb. [block] runs at most once and has returned when this does, which the compiler knows, so a
+ * `val` the block assigns can be read after. See [QuicConnection.openStreamBlock] for how the stream is completed.
+ * It is placed by the library and runs where [QuicConnection.handleStreams]' handlers do, so it is not inline.
+ */
+@OptIn(ExperimentalContracts::class, InternalQuicApi::class)
+suspend fun <R> QuicConnection.openStream(block: @IoDsl suspend QuicStream.() -> R): StreamOpen<R> {
+    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+    return openStreamBlock(block)
+}
+
+/** Opens a stream this side only sends on and runs [block] on it, as [openStream] does for both directions. */
+@OptIn(ExperimentalContracts::class, InternalQuicApi::class)
+suspend fun <R> QuicConnection.openSendStream(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R> {
+    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+    return openSendStreamBlock(block)
+}
+
+/**
+ * Suspends until a datagram arrived, then runs [block] once with every datagram the connection holds, each lent guarded:
+ * `receive { forEach { handle(readInt()) } }`. The batch and each datagram's bytes are valid only inside [block]; a use after
+ * throws [com.ditchoom.io.LentAfterScope]. One receive runs at a time: another while it runs answers
+ * [DatagramReceive.NotReceived.ReceiverBusy]. A receive cancelled before the batch is taken takes nothing.
+ */
+@OptIn(ExperimentalContracts::class, InternalQuicApi::class)
+suspend inline fun <R> QuicDatagrams.receive(crossinline block: LentBatch.() -> R): DatagramReceive<R> {
+    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+    return receiveBatch { raw -> LentBatch(raw).block() }
 }
 
 /** What [QuicConnection.changeStandbyLink] answered. */
@@ -155,33 +196,65 @@ interface QuicDatagramSender {
 }
 
 /**
- * A connection's RFC 9221 datagrams: [send] as [QuicDatagramSender] says, and [receive] in batches. A datagram is never
+ * A connection's RFC 9221 datagrams: [send] as [QuicDatagramSender] says, and [receive] in batches of guarded [Lent] datagrams. A datagram is never
  * retransmitted, and one that arrives while the receive queue is full is dropped and counted.
  */
 interface QuicDatagrams : QuicDatagramSender {
     /**
-     * Suspends until a datagram arrived, then runs [block] once with every datagram the connection holds, read in place
-     * in its receive queue, and answers what it made of them. One receive runs at a time: another while it runs answers
-     * [DatagramReceive.NotReceived.ReceiverBusy]. The batch is valid only inside [block]. A receive cancelled before
-     * the batch is taken takes nothing. The datagrams received before the connection ended are still received after
+     * The member behind the [receive] extension: suspends until a datagram arrived, then runs [block] once with every
+     * datagram the connection holds, read in place in its receive queue, and answers what it made of them. One receive runs
+     * at a time: another while it runs answers [DatagramReceive.NotReceived.ReceiverBusy]. The raw batch is valid only inside
+     * [block] and nothing guards a use of it after; the public [receive] lends each datagram guarded. A receive cancelled
+     * before the batch is taken takes nothing. The datagrams received before the connection ended are still received after
      * it, oldest first, then the end; those no receive took are freed when the connection is closed.
      */
-    suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R>
+    @InternalQuicApi
+    suspend fun <R> receiveBatch(block: (QuicDatagramBatch) -> R): DatagramReceive<R>
 
     /**
-     * Receives batch after batch, [each] datagram in turn on the thread the receive resumed on, until no datagram will
-     * arrive, and answers why; it holds the receiver throughout. The buffer [each] sees is valid only during that call.
+     * Receives batch after batch, [each] datagram's buffer in turn on the thread the receive resumed on, until no datagram
+     * will arrive, and answers why; it holds the receiver throughout. The buffer [each] sees is valid only during that call
+     * and nothing guards a use of it after: the public verb is [receiveEach], which lends each datagram guarded.
      */
-    suspend fun receiveEach(each: (ReadBuffer) -> Unit): DatagramReceive.NotReceived {
+    @InternalQuicApi
+    suspend fun receiveBuffers(each: (ReadBuffer) -> Unit): DatagramReceive.NotReceived {
         val take: (QuicDatagramBatch) -> Unit = { batch -> batch.forEach(each) }
         while (true) {
-            when (val received = receive(take)) {
+            when (val received = receiveBatch(take)) {
                 is DatagramReceive.Batch -> Unit
                 is DatagramReceive.NotReceived -> return received
             }
         }
     }
 }
+
+/**
+ * Receives datagram after datagram until none will arrive, and answers why: [each] runs on each, in order, with the datagram's
+ * bytes as its receiver (`receiveEach { handle(readInt()) }`), on the thread the receive resumed on. The bytes are lent, as a
+ * stream read's are: valid only while [each] runs, and a use after it, a later datagram's included, throws
+ * [com.ditchoom.io.LentAfterScope]. [com.ditchoom.io.Lent.copy] what must outlive it. One receive runs at a time, as for
+ * [QuicDatagrams.receive].
+ *
+ * ```
+ * connection.datagrams.receiveEach { connection.datagrams.send(unguarded()) }   // an echo
+ * ```
+ */
+@OptIn(InternalIoApi::class, InternalQuicApi::class)
+suspend inline fun QuicDatagrams.receiveEach(crossinline each: Lent.() -> Unit): DatagramReceive.NotReceived {
+    val stripe = Leases.stripe()
+    return receiveBuffers { datagram ->
+        val lease = Leases.lend(datagram, stripe)
+        try {
+            Lent(lease).each()
+        } finally {
+            Leases.end(lease)
+        }
+    }
+}
+
+/** Queues the lent bytes of a datagram receive as one datagram, in place: an echo is `receiveEach { datagrams.send(this) }`. */
+@OptIn(InternalIoApi::class)
+fun QuicDatagramSender.send(lent: Lent): DatagramSend = send(lent.unguarded())
 
 /**
  * [QuicDatagrams.receiveEach], each datagram decoded with [decoder] in place and its value handed to [each]; a value that
@@ -191,7 +264,7 @@ interface QuicDatagrams : QuicDatagramSender {
 suspend inline fun <T> QuicDatagrams.receiveEach(
     decoder: Decoder<T>,
     crossinline each: (T) -> Unit,
-): DatagramReceive.NotReceived = receiveEach { datagram -> each(decoder.decode(datagram, DecodeContext.Empty)) }
+): DatagramReceive.NotReceived = receiveBuffers { datagram -> each(decoder.decode(datagram, DecodeContext.Empty)) }
 
 /** What a connection's completed handshake settled. */
 class QuicHandshakeFacts(

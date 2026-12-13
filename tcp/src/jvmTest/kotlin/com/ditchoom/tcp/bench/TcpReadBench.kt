@@ -13,6 +13,7 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -26,7 +27,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.time.Duration
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The read path's cost per read: a bulk download and a 64-byte round trip over loopback, over the owned loops.

@@ -116,7 +116,7 @@ class CoreEarlyEdgeTests {
         recordedBlocking {
             earlyDatagramWaitsForTheHandshake { hold ->
                 val received =
-                    coreDatagrams.receive { batch ->
+                    coreDatagrams.receiveBatch { batch ->
                         val payload = StringBuilder()
                         batch.forEach { payload.append(it.readString(it.remaining())) }
                         SeenDatagram(payload.toString(), hold.holding, state.value)

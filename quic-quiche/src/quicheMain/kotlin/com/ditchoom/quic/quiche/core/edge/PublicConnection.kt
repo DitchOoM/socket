@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.IoDsl
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicCloseChoice
@@ -160,7 +162,8 @@ internal class CoreQuicConnection(
 
     override suspend fun openStream(): StreamOpen<QuicStream> = bidirectional().also { it.fold(plain::opened) { } }
 
-    override suspend fun <R> openStream(block: @IoDsl suspend QuicStream.() -> R): StreamOpen<R> =
+    @InternalQuicApi
+    override suspend fun <R> openStreamBlock(block: @IoDsl suspend QuicStream.() -> R): StreamOpen<R> =
         placed {
             bidirectional().fold(
                 { stream ->
@@ -172,7 +175,8 @@ internal class CoreQuicConnection(
 
     override suspend fun openSendStream(): StreamOpen<QuicSendStream> = sendOnly().also { it.fold(plain::opened) { } }
 
-    override suspend fun <R> openSendStream(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R> =
+    @InternalQuicApi
+    override suspend fun <R> openSendStreamBlock(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R> =
         placed {
             sendOnly().fold(
                 { stream ->

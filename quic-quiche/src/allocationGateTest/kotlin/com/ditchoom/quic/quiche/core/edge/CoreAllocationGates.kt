@@ -244,8 +244,8 @@ class CoreAllocationGates {
     }
 
     private suspend fun echoFrames(connection: CoreConnection) {
-        connection.public().handleStreams { incoming ->
-            val (send, receive) = incoming as QuicStream
+        connection.public().handleStreams {
+            val (send, receive) = this as QuicStream
             while (true) {
                 val tick = receive.receive(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
                 send.send(tick, TickCodec)
@@ -340,7 +340,7 @@ private suspend fun publicRoundTrip(
     send.send(payload).orReturn { fail("not sent: $it") }
     var received = 0
     while (received < payload.limit()) {
-        received += receive.read { bytes -> bytes.remaining.also { bytes.skip() } }.getOrElse { fail("the echo ended early: $it") }
+        received += receive.read { remaining.also { skip() } }.getOrElse { fail("the echo ended early: $it") }
     }
 }
 

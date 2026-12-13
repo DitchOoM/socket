@@ -17,6 +17,7 @@ import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ClientTrust
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.MinimumTlsVersion
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NotBound
@@ -43,7 +44,6 @@ import kotlin.test.assertFails
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /** Node's TLS server: client certificates, PKCS#12 identities, the minimum version, ALPN refusal, and what an unusable identity says. */
 class NodeServerTlsTests {

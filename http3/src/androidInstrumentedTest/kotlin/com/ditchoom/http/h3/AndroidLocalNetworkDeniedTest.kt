@@ -14,6 +14,7 @@ import com.ditchoom.quic.connect
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
@@ -28,7 +29,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTimedValue
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * This module's test app targets the compile SDK and does not declare `ACCESS_LOCAL_NETWORK`, so on

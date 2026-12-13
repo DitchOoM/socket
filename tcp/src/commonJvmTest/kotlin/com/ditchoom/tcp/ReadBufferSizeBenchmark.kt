@@ -12,6 +12,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -24,7 +25,6 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Exploratory benchmark: does the receive-buffer size (userspace read buffer, set via

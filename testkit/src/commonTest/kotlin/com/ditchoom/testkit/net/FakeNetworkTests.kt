@@ -19,6 +19,7 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
@@ -36,7 +37,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /** An app's server: keeps every line a client says. Its own code, run against the fake network unchanged. */
 private class ChatServer(
@@ -169,34 +169,40 @@ class FakeNetworkTests {
             net.host("chat.test") { launch { ChatServer(config).serve(7000) } }
             net.host("quiet.test") { }
 
-            fun why(outcome: Outcome<ClientSocket>) = outcome.fold({ error("connected") }, { it })
+            fun why(outcome: Outcome<Unit>) = outcome.fold({ error("connected") }, { it })
 
             net.refuse("chat.test", 7000)
-            assertEquals(ConnectionFailureReason.Refused, assertIs<Unreachable>(why(ClientSocket.connect("chat.test", 7000, config))).why)
+            assertEquals(
+                ConnectionFailureReason.Refused,
+                assertIs<Unreachable>(why(ClientSocket.connect("chat.test", 7000, config) { })).why,
+            )
             net.restore("chat.test")
 
-            assertEquals(ConnectionFailureReason.Refused, assertIs<Unreachable>(why(ClientSocket.connect("quiet.test", 1, config))).why)
+            assertEquals(ConnectionFailureReason.Refused, assertIs<Unreachable>(why(ClientSocket.connect("quiet.test", 1, config) { })).why)
 
             net.unknown("typo.test")
             assertEquals(
                 ConnectionFailureReason.UnknownHost,
-                assertIs<Unreachable>(why(ClientSocket.connect("typo.test", 7000, config))).why,
+                assertIs<Unreachable>(why(ClientSocket.connect("typo.test", 7000, config) { })).why,
             )
 
             net.untrusted("chat.test")
-            assertIs<Untrusted>(why(ClientSocket.connect("chat.test", 7000, config)))
+            assertIs<Untrusted>(why(ClientSocket.connect("chat.test", 7000, config) { }))
             net.restore("chat.test")
 
             val before = testScheduler.currentTime
             net.noAnswer("chat.test")
-            assertEquals(ConnectionFailureReason.Timeout, assertIs<Unreachable>(why(ClientSocket.connect("chat.test", 7000, config))).why)
+            assertEquals(
+                ConnectionFailureReason.Timeout,
+                assertIs<Unreachable>(why(ClientSocket.connect("chat.test", 7000, config) { })).why,
+            )
             assertEquals(5_000, testScheduler.currentTime - before)
             net.restore("chat.test")
 
             net.offline()
             assertEquals(
                 ConnectionFailureReason.NetworkUnreachable,
-                assertIs<Unreachable>(why(ClientSocket.connect("chat.test", 7000, config))).why,
+                assertIs<Unreachable>(why(ClientSocket.connect("chat.test", 7000, config) { })).why,
             )
         }
 

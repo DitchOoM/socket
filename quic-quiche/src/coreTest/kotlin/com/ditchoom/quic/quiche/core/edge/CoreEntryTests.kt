@@ -40,6 +40,8 @@ import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.network
+import com.ditchoom.quic.openSendStream
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -83,7 +85,7 @@ class CoreEntryTests {
                 assertEquals(ApplicationProtocol("test"), client.handshake.applicationProtocol)
                 val reply =
                     client
-                        .openStream { 
+                        .openStream {
                             assertIs<StreamWrite.Written>(send.seam.write(bytes(payload()), SendEnd.Finish))
                             collect(receive)
                         }.orFail()
@@ -416,7 +418,7 @@ class CoreEntryTests {
                             ).getOrElse { throw AssertionError("$address did not reach the dual-stack listener: $it") }
                         val reply =
                             client
-                                .openStream { 
+                                .openStream {
                                     send.seam.write(bytes(payload()), SendEnd.Finish)
                                     collect(receive)
                                 }.orFail()

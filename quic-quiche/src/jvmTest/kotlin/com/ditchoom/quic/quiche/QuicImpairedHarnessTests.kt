@@ -13,6 +13,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -87,7 +88,7 @@ class QuicImpairedHarnessTests {
         payload: String,
     ): String =
         connection
-            .openStream { 
+            .openStream {
                 val out = connection.bufferFactory.allocate(payload.length.bytes)
                 val written =
                     try {

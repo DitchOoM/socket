@@ -35,7 +35,7 @@ class CopyTests {
             val to = MemoryByteOut()
             from.sends("0123456789")
             from.finish()
-            assertEquals(4.bytes, copy(from, to, limit = 4.bytes).fold({ it }, { error("$it") }))
+            assertEquals(4.bytes, copy(from, to, Extent.Bytes(4.bytes)).fold({ it }, { error("$it") }))
             assertEquals("0123", to.text)
             assertEquals(6.bytes, copy(from, to).fold({ it }, { error("$it") }))
             assertEquals("0123456789", to.text)

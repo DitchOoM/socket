@@ -2,7 +2,8 @@
     com.ditchoom.http.ExperimentalHttpApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.http.client.HttpBindingApi::class,
-    InternalSocketApi::class,)
+    InternalSocketApi::class,
+)
 @file:Suppress("DEPRECATION") // TransportConfig.tls: SocketTransport's only way to dial TLS in this release
 
 package com.ditchoom.benchmark.android
@@ -21,6 +22,7 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
@@ -29,7 +31,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The platform's trust decides the chain (network security config included), and a chain it refuses is a
@@ -55,10 +56,10 @@ class NscChainRejection {
         assumeTrue("no host/trustedPort argument", target != null)
         runBlocking {
             ClientSocket
-                .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1))
+                .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)) { }
                 .orReturn {
                     error("no connection: $it")
-                }.close()
+                }
         }
     }
 
@@ -69,11 +70,8 @@ class NscChainRejection {
         val refused =
             runBlocking {
                 ClientSocket
-                    .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1))
-                    .fold({ socket ->
-                        socket.close()
-                        null
-                    }, { it })
+                    .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)) { }
+                    .fold({ null }, { it })
             }
         assertTrue("connected to an untrusted server", refused is Untrusted)
         assertTrue(

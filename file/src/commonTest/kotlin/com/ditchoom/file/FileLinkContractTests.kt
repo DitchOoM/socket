@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.ByteLink
+import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.ByteLinkContract
 import com.ditchoom.io.testkit.ByteLinkRig
@@ -20,19 +21,17 @@ import com.ditchoom.io.testkit.FakeFileSystem
 class FileLinkContractTests : ByteLinkContract() {
     override suspend fun rig(inbound: List<String>): ByteLinkRig {
         val fake = FakeFileSystem()
-        val fs = fake.system
         val path = FilePath.of("/log").fold({ it }, { error("$it") })
         val content = inbound.joinToString("")
-        val file = fs.openWrite(path).fold({ it }, { error("$it") })
+        val file = fake.openWrite(path).fold({ it }, { error("$it") })
         file.write(FilePosition.Start, content.toReadBuffer()).fold({ }, { error("$it") })
         val written = FilePosition.endOf(content.encodeToByteArray().size.bytes)
         return object : ByteLinkRig {
             override val link: ByteLink =
                 file.link(
                     from = FilePosition.Start,
-                    length = (written - FilePosition.Start),
+                    extent = Extent.Bytes(written - FilePosition.Start),
                     writeAt = written,
-                    closesFile = true,
                 )
 
             override suspend fun peerReceived(): String {

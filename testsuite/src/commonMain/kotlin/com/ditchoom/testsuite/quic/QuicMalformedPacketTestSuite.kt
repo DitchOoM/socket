@@ -5,6 +5,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.openStream
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -62,7 +63,7 @@ abstract class QuicMalformedPacketTestSuite {
                         ) { connection, confirmLive ->
                             val alive =
                                 connection
-                                    .openStream { 
+                                    .openStream {
                                         send.writeText("alive")
                                         receive.readText(BOUNDED_READ).fold({ it }, { "no_data:$it" })
                                     }.orFail()
@@ -93,7 +94,7 @@ abstract class QuicMalformedPacketTestSuite {
                             label = "liveConnectionSurvivesMalformedDatagrams",
                         ) { connection ->
                             connection
-                                .openStream { 
+                                .openStream {
                                     assertIs<StreamWrite.Written>(send.writeText("before"))
                                     assertEquals(
                                         "before",

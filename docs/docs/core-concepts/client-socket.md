@@ -11,12 +11,10 @@ The `ClientSocket` interface is the primary API for connecting to remote servers
 
 `ClientSocket.connect(host, port, config)` answers an `Outcome`: the socket, or why there is none (`Unreachable`,
 `Untrusted`, `NoCommonProtocol`). The block form runs with the socket as its receiver and closes it when the block
-returns, throws or is cancelled; the long-lived form answers the socket, yours to close.
+returns, throws or is cancelled. A socket exists only inside its block: there is no long-lived handle.
 
 ```kotlin
 val config = TransportConfig.Default.withConnectTimeout(15.seconds)
-val socket = ClientSocket.connect("example.com", 80, config).orReturn { return it }
-
 val text = ClientSocket.connect("example.com", 80, config) { readString() }.orReturn { return it }
 ```
 
@@ -127,13 +125,13 @@ The `writeGathered()` method writes multiple buffers in a single operation. On p
 `ClientSocket` exposes a `bufferFactory` property that controls how internal read buffers are allocated. The default is `BufferFactory.deterministic()`, which provides native memory with explicit cleanup -- required for I/O paths that need `nativeAddress` (TLS handler, NIO channels, io_uring).
 
 ```kotlin
-val socket = ClientSocket.connect("example.com", 80).orReturn { return it }
+ClientSocket.connect("example.com", 80) {
+    // Check the default factory (deterministic for I/O paths)
+    println(bufferFactory) // BufferFactory.deterministic()
 
-// Check the default factory (deterministic for I/O paths)
-println(socket.bufferFactory) // BufferFactory.deterministic()
-
-// Override with a custom factory before first read
-socket.bufferFactory = BufferFactory.Default
+    // Override with a custom factory before first read
+    bufferFactory = BufferFactory.Default
+}
 ```
 
 You can also set the factory via `ConnectionOptions`:

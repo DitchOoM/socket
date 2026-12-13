@@ -14,6 +14,7 @@ import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.TlsConfig
@@ -30,7 +31,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * A TLS server on a TCP listener, against this library's own TLS client, on every platform that can terminate TLS; the rest

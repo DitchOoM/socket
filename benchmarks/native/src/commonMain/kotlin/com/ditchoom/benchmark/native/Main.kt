@@ -4,6 +4,8 @@ internal val ALL: List<() -> Bench> =
     listOf(
         { QuicLongLived(64) },
         { QuicLongLived(1024) },
+        { QuicDatagramGuarded(64) },
+        { QuicDatagramRaw(64) },
         { QuicStreamPerRequest() },
         { QuicBulk() },
         { TcpRoundTrip(64) },

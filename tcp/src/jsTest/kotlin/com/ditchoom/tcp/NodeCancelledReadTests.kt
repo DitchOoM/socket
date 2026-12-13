@@ -5,6 +5,7 @@ package com.ditchoom.tcp
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.isNodeJs
 import kotlinx.coroutines.CompletableDeferred
@@ -12,7 +13,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.transport.InternalSocketApi
 
 /** A read cancelled between its bytes' arrival and its resumption leaves them to the next read. */
 class NodeCancelledReadTests {

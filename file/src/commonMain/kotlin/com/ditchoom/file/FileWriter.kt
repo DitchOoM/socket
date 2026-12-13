@@ -9,6 +9,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 
 /**
@@ -33,7 +35,7 @@ class FileWriter internal constructor(
             put(position, bytes).fold({
                 position = it
                 Outcome.Ok
-            }, { Outcome.failed(it) })
+            }, { Outcome.failed(if (it === FileFailure.Closed) End.WeClosed(EndCode.None) else it) })
         }
 }
 

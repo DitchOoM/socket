@@ -9,6 +9,7 @@ import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.tcp.harness.WriteOutcome
 import com.ditchoom.tcp.harness.writeOutcome
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
@@ -18,7 +19,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Node's write-timeout contract (RFC_WRITE_TIMEOUT_CONTRACT.md) against a **raw** `net` server whose accepted sockets
