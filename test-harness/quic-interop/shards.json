@@ -1,0 +1,5 @@
+{
+  "comment": "A cell (a direction and a peer) runs as one job per shard, each with its own share of peers.json's tests, so no job runs longer than its heaviest tests: run 48681827051 measured our-client xquic at 16.5 minutes in one job, of which handshakeloss + handshakecorruption were 5, rebind-port + rebind-addr 4.6 and the other 18 tests 6.5. Tests named here run in their own shard; every other test of peers.json runs in the shard 'rest', which also runs the cells that are not a test of the list (our-client-migrating, our-server-raised-streams). quic-interop-gate.py merge puts a cell's shards back into one cell before the judge reads them.",
+  "loss": ["handshakeloss", "handshakecorruption"],
+  "rebind": ["rebind-port", "rebind-addr"]
+}

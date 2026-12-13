@@ -21,16 +21,17 @@ echo "== endpoint jar and image"
 docker build -q -t ditchoom-gate-interop:local test-harness/quic-interop
 
 echo "== runner image"
-runner_sha=$(jq -r .runner test-harness/quic-interop/peer-images.json)
+runner_sha=$(jq -r .runnerTree test-harness/quic-interop/peer-images.json)
 ctx=$base/interop-runner-ctx
 rm -rf "$ctx"; mkdir -p "$ctx"
 cp .github/scripts/patch-pyshark-reap.py "$ctx/"
+cp -R test-harness/quic-interop/runner "$ctx/runner"
 cp .github/scripts/fetch-ppa-tshark.sh "$ctx/"
 if [ -d "$base/tshark-last-good" ]; then LAST_GOOD="$base/tshark-last-good" .github/scripts/fetch-ppa-tshark.sh "$ctx/tshark-debs"
 else .github/scripts/fetch-ppa-tshark.sh "$ctx/tshark-debs"; fi
 rm -rf "$base/tshark-last-good"; cp -R "$ctx/tshark-debs" "$base/tshark-last-good"
 cp "$base/in/lg-remote/interop-runner.Dockerfile" "$ctx/Dockerfile"
 tag=ditchoom-gate-runner:$(cat "$ctx/tshark-debs/VERSION" | tr -c 'A-Za-z0-9.\n' '-')-${runner_sha:0:10}
-docker image inspect "$tag" >/dev/null 2>&1 || docker build -q --build-arg "RUNNER_SHA=$runner_sha" -t "$tag" "$ctx"
+docker image inspect "$tag" >/dev/null 2>&1 || docker build -q -t "$tag" "$ctx"
 
 docker tag "$tag" ditchoom-gate-runner:current
