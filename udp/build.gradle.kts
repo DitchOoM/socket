@@ -117,6 +117,10 @@ kotlin {
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpConformanceTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.UdpSendBufferKindsTests")
                 filter.excludeTestsMatching("com.ditchoom.udp.ReceiveCancellationTests")
+                // The send-visibility, pooled-send and native-memory suites send over a real socket too.
+                filter.excludeTestsMatching("com.ditchoom.udp.SendVisibilityTests")
+                filter.excludeTestsMatching("com.ditchoom.udp.PooledSendLifetimeTests")
+                filter.excludeTestsMatching("com.ditchoom.udp.NativeMemoryRequirementTests")
             }
         }
         browser {

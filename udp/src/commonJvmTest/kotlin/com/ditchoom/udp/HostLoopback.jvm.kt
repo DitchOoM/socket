@@ -15,7 +15,7 @@ import java.net.InetAddress
  * `sendBufferSize`/`receiveBufferSize` are raised to fit, matching what the JDK does internally for the
  * NIO backend — see [HostLoopback] on why an unconfigured probe would under-report on Darwin.
  */
-internal val hostLoopback =
+internal actual val hostLoopback =
     HostLoopback { size ->
         withContext(Dispatchers.IO) { rawLoopbackCarries(size) }
     }
