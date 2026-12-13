@@ -37,6 +37,14 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-13: a QUIC client given an IP address sends no SNI and verifies against IP SANs (a6/quic-sni; base `3866e736c`)
+
+Not an I/O-path change, so no A/B was run: the patch is in quiche's `set_host_name`, which runs once per connection while the client's
+TLS state is built (a parse of the host string, then `X509_VERIFY_PARAM_set1_ip` in place of the SNI extension and `set1_host`). No packet,
+loop, socket or stream code is touched. Behaviour: an IPv4, IPv6 or bracketed IPv6 host is no `server_name` on the wire (RFC 6066 section 3)
+and is matched against the certificate's IP addresses; any other name takes upstream's path unchanged.
+    Perf: none claimed; not measured (handshake configuration only, once per connection)
+
 ## 2026-12-13: the H2 client answers frames on a closed stream (STREAM_CLOSED), without cost on the frame path
 
 The client now remembers the last 32 streams the server finished or reset and answers a late DATA or HEADERS with RST_STREAM(STREAM_CLOSED)

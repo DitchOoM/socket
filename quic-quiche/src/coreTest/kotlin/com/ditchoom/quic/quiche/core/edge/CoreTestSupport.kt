@@ -95,6 +95,7 @@ internal const val LOOP_THREAD = "quic-core-client"
 internal suspend fun connectCore(
     port: Int,
     host: String = "127.0.0.1",
+    serverName: String = "localhost",
     loops: Loops = Loops.Shared,
     factory: BufferFactory = BufferFactory.network(),
     api: com.ditchoom.quic.quiche.QuicheApi = platformQuicheApi(),
@@ -110,7 +111,7 @@ internal suspend fun connectCore(
         mismatch = MismatchResponse.Fail,
         host = host,
         port = port,
-        serverName = "localhost",
+        serverName = serverName,
         // A test's own store stays; the process's default would offer another test's ticket on a reused port.
         options = if (options.sessionStore === QuicSessionStore.Default) options.copy(sessionStore = QuicSessionStore.NotKept) else options,
         factory = factory,
