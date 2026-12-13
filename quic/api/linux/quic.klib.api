@@ -225,8 +225,8 @@ abstract interface com.ditchoom.quic/QuicConnection { // com.ditchoom.quic/QuicC
         abstract fun <get-identity>(): com.ditchoom.quic/QuicConnectionIdentity // com.ditchoom.quic/QuicConnection.identity.<get-identity>|<get-identity>(){}[0]
 
     abstract fun life(): com.ditchoom.quic/QuicConnectionLife // com.ditchoom.quic/QuicConnection.life|life(){}[0]
-    abstract suspend fun <#A1: kotlin/Any?> openSendStream(kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicSendStream, #A1>): com.ditchoom.quic/StreamOpen<#A1> // com.ditchoom.quic/QuicConnection.openSendStream|openSendStream(kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicSendStream,0:0>){0§<kotlin.Any?>}[0]
-    abstract suspend fun <#A1: kotlin/Any?> openStream(kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicStream, #A1>): com.ditchoom.quic/StreamOpen<#A1> // com.ditchoom.quic/QuicConnection.openStream|openStream(kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicStream,0:0>){0§<kotlin.Any?>}[0]
+    abstract suspend fun <#A1: kotlin/Any?> openSendStreamBlock(kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicSendStream, #A1>): com.ditchoom.quic/StreamOpen<#A1> // com.ditchoom.quic/QuicConnection.openSendStreamBlock|openSendStreamBlock(kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicSendStream,0:0>){0§<kotlin.Any?>}[0]
+    abstract suspend fun <#A1: kotlin/Any?> openStreamBlock(kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicStream, #A1>): com.ditchoom.quic/StreamOpen<#A1> // com.ditchoom.quic/QuicConnection.openStreamBlock|openStreamBlock(kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicStream,0:0>){0§<kotlin.Any?>}[0]
     abstract suspend fun awaitEnd(): com.ditchoom.quic/QuicConnectionEnd // com.ditchoom.quic/QuicConnection.awaitEnd|awaitEnd(){}[0]
     abstract suspend fun close(com.ditchoom.quic/QuicCloseChoice = ...): com.ditchoom.quic/QuicCloseOutcome // com.ditchoom.quic/QuicConnection.close|close(com.ditchoom.quic.QuicCloseChoice){}[0]
     abstract suspend fun handleStreams(kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicIncomingStream, kotlin/Unit>): com.ditchoom.quic/QuicConnectionEnd // com.ditchoom.quic/QuicConnection.handleStreams|handleStreams(kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicIncomingStream,kotlin.Unit>){}[0]
@@ -251,8 +251,8 @@ abstract interface com.ditchoom.quic/QuicDatagramSender { // com.ditchoom.quic/Q
 }
 
 abstract interface com.ditchoom.quic/QuicDatagrams : com.ditchoom.quic/QuicDatagramSender { // com.ditchoom.quic/QuicDatagrams|null[0]
-    abstract suspend fun <#A1: kotlin/Any?> receive(kotlin/Function1<com.ditchoom.quic/QuicDatagramBatch, #A1>): com.ditchoom.quic/DatagramReceive<#A1> // com.ditchoom.quic/QuicDatagrams.receive|receive(kotlin.Function1<com.ditchoom.quic.QuicDatagramBatch,0:0>){0§<kotlin.Any?>}[0]
-    open suspend fun receiveEach(kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>): com.ditchoom.quic/DatagramReceive.NotReceived // com.ditchoom.quic/QuicDatagrams.receiveEach|receiveEach(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
+    abstract suspend fun <#A1: kotlin/Any?> receiveBatch(kotlin/Function1<com.ditchoom.quic/QuicDatagramBatch, #A1>): com.ditchoom.quic/DatagramReceive<#A1> // com.ditchoom.quic/QuicDatagrams.receiveBatch|receiveBatch(kotlin.Function1<com.ditchoom.quic.QuicDatagramBatch,0:0>){0§<kotlin.Any?>}[0]
+    open suspend fun receiveBuffers(kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>): com.ditchoom.quic/DatagramReceive.NotReceived // com.ditchoom.quic/QuicDatagrams.receiveBuffers|receiveBuffers(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
 }
 
 abstract interface com.ditchoom.quic/QuicEngine { // com.ditchoom.quic/QuicEngine|null[0]
@@ -337,14 +337,27 @@ abstract interface com.ditchoom.quic/QuicSendStream : com.ditchoom.io/ByteOut { 
     abstract suspend fun finish(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.quic/QuicSendStream.finish|finish(){}[0]
 }
 
-abstract interface com.ditchoom.quic/QuicStream : com.ditchoom.quic/QuicIncomingStream { // com.ditchoom.quic/QuicStream|null[0]
+abstract interface com.ditchoom.quic/QuicStream : com.ditchoom.io/ByteIn, com.ditchoom.io/ByteOut, com.ditchoom.quic/QuicIncomingStream { // com.ditchoom.quic/QuicStream|null[0]
     abstract val receive // com.ditchoom.quic/QuicStream.receive|{}receive[0]
         abstract fun <get-receive>(): com.ditchoom.quic/QuicReceiveStream // com.ditchoom.quic/QuicStream.receive.<get-receive>|<get-receive>(){}[0]
     abstract val send // com.ditchoom.quic/QuicStream.send|{}send[0]
         abstract fun <get-send>(): com.ditchoom.quic/QuicSendStream // com.ditchoom.quic/QuicStream.send.<get-send>|<get-send>(){}[0]
+    open val maxFrameBytes // com.ditchoom.quic/QuicStream.maxFrameBytes|{}maxFrameBytes[0]
+        open fun <get-maxFrameBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicStream.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
+    open val readPolicy // com.ditchoom.quic/QuicStream.readPolicy|{}readPolicy[0]
+        open fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.quic/QuicStream.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
+    open val scopedReads // com.ditchoom.quic/QuicStream.scopedReads|{}scopedReads[0]
+        open fun <get-scopedReads>(): com.ditchoom.io/ScopedReads // com.ditchoom.quic/QuicStream.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
+    open val scopedSends // com.ditchoom.quic/QuicStream.scopedSends|{}scopedSends[0]
+        open fun <get-scopedSends>(): com.ditchoom.io/ScopedSends // com.ditchoom.quic/QuicStream.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
+    open val writePolicy // com.ditchoom.quic/QuicStream.writePolicy|{}writePolicy[0]
+        open fun <get-writePolicy>(): com.ditchoom.io/Deadline // com.ditchoom.quic/QuicStream.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 
     open fun component1(): com.ditchoom.quic/QuicSendStream // com.ditchoom.quic/QuicStream.component1|component1(){}[0]
     open fun component2(): com.ditchoom.quic/QuicReceiveStream // com.ditchoom.quic/QuicStream.component2|component2(){}[0]
+    open fun reset(com.ditchoom.quic/QuicAppErrorCode) // com.ditchoom.quic/QuicStream.reset|reset(com.ditchoom.quic.QuicAppErrorCode){}[0]
+    open fun stop(com.ditchoom.quic/QuicAppErrorCode) // com.ditchoom.quic/QuicStream.stop|stop(com.ditchoom.quic.QuicAppErrorCode){}[0]
+    open suspend fun finish(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.quic/QuicStream.finish|finish(){}[0]
 }
 
 abstract interface com.ditchoom.quic/QuicStreamReceiver { // com.ditchoom.quic/QuicStreamReceiver|null[0]
@@ -4938,6 +4951,21 @@ final value class <#A: out kotlin/Any?> com.ditchoom.quic/StreamOpen { // com.di
     }
 }
 
+final value class com.ditchoom.quic/LentBatch { // com.ditchoom.quic/LentBatch|null[0]
+    constructor <init>(com.ditchoom.quic/QuicDatagramBatch) // com.ditchoom.quic/LentBatch.<init>|<init>(com.ditchoom.quic.QuicDatagramBatch){}[0]
+
+    final val raw // com.ditchoom.quic/LentBatch.raw|{}raw[0]
+        final fun <get-raw>(): com.ditchoom.quic/QuicDatagramBatch // com.ditchoom.quic/LentBatch.raw.<get-raw>|<get-raw>(){}[0]
+    final val size // com.ditchoom.quic/LentBatch.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // com.ditchoom.quic/LentBatch.size.<get-size>|<get-size>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/LentBatch.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/LentBatch.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.quic/LentBatch.toString|toString(){}[0]
+    final inline fun <#A1: kotlin/Any?> at(kotlin/Int, kotlin/Function1<com.ditchoom.io/Lent, #A1>): #A1 // com.ditchoom.quic/LentBatch.at|at(kotlin.Int;kotlin.Function1<com.ditchoom.io.Lent,0:0>){0§<kotlin.Any?>}[0]
+    final inline fun forEach(kotlin/Function1<com.ditchoom.io/Lent, kotlin/Unit>) // com.ditchoom.quic/LentBatch.forEach|forEach(kotlin.Function1<com.ditchoom.io.Lent,kotlin.Unit>){}[0]
+}
+
 final value class com.ditchoom.quic/PathChange { // com.ditchoom.quic/PathChange|null[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PathChange.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/PathChange.hashCode|hashCode(){}[0]
@@ -5128,6 +5156,7 @@ final fun (com.ditchoom.buffer/BufferFactory.Companion).com.ditchoom.quic/networ
 final fun (com.ditchoom.quic/QuicConnection).com.ditchoom.quic/streamTransport(): com.ditchoom.sansio/Transport // com.ditchoom.quic/streamTransport|streamTransport@com.ditchoom.quic.QuicConnection(){}[0]
 final fun (com.ditchoom.quic/QuicConnectionEnd).com.ditchoom.quic/asEnd(): com.ditchoom.outcome/End // com.ditchoom.quic/asEnd|asEnd@com.ditchoom.quic.QuicConnectionEnd(){}[0]
 final fun (com.ditchoom.quic/QuicConnectionEnd).com.ditchoom.quic/describe(): kotlin/String // com.ditchoom.quic/describe|describe@com.ditchoom.quic.QuicConnectionEnd(){}[0]
+final fun (com.ditchoom.quic/QuicDatagramSender).com.ditchoom.quic/send(com.ditchoom.io/Lent): com.ditchoom.quic/DatagramSend // com.ditchoom.quic/send|send@com.ditchoom.quic.QuicDatagramSender(com.ditchoom.io.Lent){}[0]
 final fun (com.ditchoom.quic/QuicOptions).com.ditchoom.quic/offering(com.ditchoom.quic/Alpn): com.ditchoom.quic/QuicOptions // com.ditchoom.quic/offering|offering@com.ditchoom.quic.QuicOptions(com.ditchoom.quic.Alpn){}[0]
 final fun (com.ditchoom.quic/QuicSendStream).com.ditchoom.quic/trySend(com.ditchoom.buffer/ReadBuffer, com.ditchoom.quic/SendEnd = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.quic/trySend|trySend@com.ditchoom.quic.QuicSendStream(com.ditchoom.buffer.ReadBuffer;com.ditchoom.quic.SendEnd){}[0]
 final fun (com.ditchoom.quic/ScopedRead.End).com.ditchoom.quic/asEnd(): com.ditchoom.outcome/End // com.ditchoom.quic/asEnd|asEnd@com.ditchoom.quic.ScopedRead.End(){}[0]
@@ -5148,14 +5177,18 @@ final inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.quic/QuicServe
 final suspend fun (com.ditchoom.quic/QuicConnection.Companion).com.ditchoom.quic/connect(com.ditchoom.quic/QuicEngine, com.ditchoom.quic/QuicPeer, com.ditchoom.quic/Alpn, com.ditchoom.quic/QuicOptions = ..., com.ditchoom.transport/TransportConfig = ...): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicConnection> // com.ditchoom.quic/connect|connect@com.ditchoom.quic.QuicConnection.Companion(com.ditchoom.quic.QuicEngine;com.ditchoom.quic.QuicPeer;com.ditchoom.quic.Alpn;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig){}[0]
 final suspend fun (com.ditchoom.quic/QuicConnection.Companion).com.ditchoom.quic/connect(com.ditchoom.quic/QuicEngine, kotlin/String, kotlin/Int, com.ditchoom.quic/Alpn, com.ditchoom.quic/QuicOptions = ..., com.ditchoom.transport/TransportConfig = ...): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicConnection> // com.ditchoom.quic/connect|connect@com.ditchoom.quic.QuicConnection.Companion(com.ditchoom.quic.QuicEngine;kotlin.String;kotlin.Int;com.ditchoom.quic.Alpn;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig){}[0]
 final suspend fun (com.ditchoom.quic/QuicListener.Companion).com.ditchoom.quic/bind(com.ditchoom.quic/QuicEngine, kotlin/Int, com.ditchoom.quic/Alpn, com.ditchoom.quic/QuicTlsConfig, com.ditchoom.quic/QuicOptions = ..., kotlin/String = ..., com.ditchoom.transport/TransportConfig = ...): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicListener> // com.ditchoom.quic/bind|bind@com.ditchoom.quic.QuicListener.Companion(com.ditchoom.quic.QuicEngine;kotlin.Int;com.ditchoom.quic.Alpn;com.ditchoom.quic.QuicTlsConfig;com.ditchoom.quic.QuicOptions;kotlin.String;com.ditchoom.transport.TransportConfig){}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicConnection).com.ditchoom.quic/openSendStream(kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicSendStream, #A>): com.ditchoom.quic/StreamOpen<#A> // com.ditchoom.quic/openSendStream|openSendStream@com.ditchoom.quic.QuicConnection(kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicSendStream,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicConnection).com.ditchoom.quic/openStream(kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicStream, #A>): com.ditchoom.quic/StreamOpen<#A> // com.ditchoom.quic/openStream|openStream@com.ditchoom.quic.QuicConnection(kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicStream,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicConnection.Companion).com.ditchoom.quic/connect(com.ditchoom.quic/QuicEngine, com.ditchoom.quic/QuicPeer, com.ditchoom.quic/Alpn, com.ditchoom.quic/QuicOptions = ..., com.ditchoom.transport/TransportConfig = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicConnection, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.quic/connect|connect@com.ditchoom.quic.QuicConnection.Companion(com.ditchoom.quic.QuicEngine;com.ditchoom.quic.QuicPeer;com.ditchoom.quic.Alpn;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicConnection,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicConnection.Companion).com.ditchoom.quic/connect(com.ditchoom.quic/QuicEngine, kotlin/String, kotlin/Int, com.ditchoom.quic/Alpn, com.ditchoom.quic/QuicOptions = ..., com.ditchoom.transport/TransportConfig = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicConnection, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.quic/connect|connect@com.ditchoom.quic.QuicConnection.Companion(com.ditchoom.quic.QuicEngine;kotlin.String;kotlin.Int;com.ditchoom.quic.Alpn;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicConnection,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicListener.Companion).com.ditchoom.quic/bind(com.ditchoom.quic/QuicEngine, kotlin/Int, com.ditchoom.quic/Alpn, com.ditchoom.quic/QuicTlsConfig, com.ditchoom.quic/QuicOptions = ..., kotlin/String = ..., com.ditchoom.transport/TransportConfig = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicListener, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.quic/bind|bind@com.ditchoom.quic.QuicListener.Companion(com.ditchoom.quic.QuicEngine;kotlin.Int;com.ditchoom.quic.Alpn;com.ditchoom.quic.QuicTlsConfig;com.ditchoom.quic.QuicOptions;kotlin.String;com.ditchoom.transport.TransportConfig;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicListener,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicPeer).com.ditchoom.quic/raceCandidates(com.ditchoom.transport/TransportConfig, kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicCandidate, #A>): com.ditchoom.quic/QuicRacedConnect<#A> // com.ditchoom.quic/raceCandidates|raceCandidates@com.ditchoom.quic.QuicPeer(com.ditchoom.transport.TransportConfig;kotlin.coroutines.SuspendFunction1<0:0,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicCandidate,0:0>){0§<kotlin.Any?>}[0]
+final suspend inline fun (com.ditchoom.quic/QuicDatagrams).com.ditchoom.quic/receiveEach(crossinline kotlin/Function1<com.ditchoom.io/Lent, kotlin/Unit>): com.ditchoom.quic/DatagramReceive.NotReceived // com.ditchoom.quic/receiveEach|receiveEach@com.ditchoom.quic.QuicDatagrams(kotlin.Function1<com.ditchoom.io.Lent,kotlin.Unit>){}[0]
 final suspend inline fun (com.ditchoom.quic/QuicReadSeam).com.ditchoom.quic/readEach(kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>): com.ditchoom.quic/ScopedRead.NoData // com.ditchoom.quic/readEach|readEach@com.ditchoom.quic.QuicReadSeam(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
 final suspend inline fun (com.ditchoom.quic/QuicSendStream).com.ditchoom.quic/send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.quic/SendEnd, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.quic/send|send@com.ditchoom.quic.QuicSendStream(com.ditchoom.buffer.ReadBuffer;com.ditchoom.quic.SendEnd;com.ditchoom.io.Deadline){}[0]
 final suspend inline fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.quic/QuicReadSeam).com.ditchoom.quic/receive(#B, com.ditchoom.buffer/ByteCount, com.ditchoom.io/Deadline = ...): com.ditchoom.quic/ScopedRead<#A> // com.ditchoom.quic/receive|receive@com.ditchoom.quic.QuicReadSeam(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.io.Deadline){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
 final suspend inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.quic/QuicReadSeam).com.ditchoom.quic/receive(com.ditchoom.buffer.codec/Decoder<#A>, com.ditchoom.buffer.codec/FrameDetector, com.ditchoom.buffer/ByteCount, com.ditchoom.io/Deadline = ..., kotlin/Function1<#A, #B>): com.ditchoom.quic/ScopedRead<#B> // com.ditchoom.quic/receive|receive@com.ditchoom.quic.QuicReadSeam(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;com.ditchoom.buffer.ByteCount;com.ditchoom.io.Deadline;kotlin.Function1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicDatagrams).com.ditchoom.quic/receive(crossinline kotlin/Function1<com.ditchoom.quic/LentBatch, #A>): com.ditchoom.quic/DatagramReceive<#A> // com.ditchoom.quic/receive|receive@com.ditchoom.quic.QuicDatagrams(kotlin.Function1<com.ditchoom.quic.LentBatch,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicDatagrams).com.ditchoom.quic/receiveEach(com.ditchoom.buffer.codec/Decoder<#A>, crossinline kotlin/Function1<#A, kotlin/Unit>): com.ditchoom.quic/DatagramReceive.NotReceived // com.ditchoom.quic/receiveEach|receiveEach@com.ditchoom.quic.QuicDatagrams(com.ditchoom.buffer.codec.Decoder<0:0>;kotlin.Function1<0:0,kotlin.Unit>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicReadSeam).com.ditchoom.quic/read(com.ditchoom.io/Deadline = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A>): com.ditchoom.quic/ScopedRead<#A> // com.ditchoom.quic/read|read@com.ditchoom.quic.QuicReadSeam(com.ditchoom.io.Deadline;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicReadSeam).com.ditchoom.quic/readKeeping(com.ditchoom.io/Deadline = ..., com.ditchoom.quic/ReadAtLeast = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A>): com.ditchoom.quic/ScopedRead<#A> // com.ditchoom.quic/readKeeping|readKeeping@com.ditchoom.quic.QuicReadSeam(com.ditchoom.io.Deadline;com.ditchoom.quic.ReadAtLeast;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]

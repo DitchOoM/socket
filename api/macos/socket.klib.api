@@ -6,10 +6,6 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:socket>
-open annotation class com.ditchoom.transport/ConnectionDsl : kotlin/Annotation { // com.ditchoom.transport/ConnectionDsl|null[0]
-    constructor <init>() // com.ditchoom.transport/ConnectionDsl.<init>|<init>(){}[0]
-}
-
 open annotation class com.ditchoom.transport/ExperimentalDatagramApi : kotlin/Annotation { // com.ditchoom.transport/ExperimentalDatagramApi|null[0]
     constructor <init>() // com.ditchoom.transport/ExperimentalDatagramApi.<init>|<init>(){}[0]
 }

@@ -17,7 +17,7 @@ public abstract interface class com/ditchoom/io/testkit/ByteLinkRig {
 	public abstract fun peerReceived (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/FileSystem {
+public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/FileEngine {
 	public fun <init> ()V
 	public fun <init> (Lkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -28,13 +28,14 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public static synthetic fun failNext$default (Lcom/ditchoom/io/testkit/FakeFileSystem;Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileRejected;IILjava/lang/Object;)V
 	public static synthetic fun failNext$default (Lcom/ditchoom/io/testkit/FakeFileSystem;Lcom/ditchoom/io/testkit/FileCall;Lcom/ditchoom/file/FileUnavailable;IILjava/lang/Object;)V
 	public final fun files ()Ljava/util/List;
-	public final fun getCapacity-6dmygjs ()J
+	public final fun getCapacity ()Lcom/ditchoom/io/Extent;
 	public final fun getDescriptorLimit ()I
 	public final fun getOpenHandles ()I
 	public final fun getReadOnly ()Z
 	public final fun getShortReads ()I
 	public final fun getSlow-UwyO8pc ()J
 	public final fun getSyncs ()Ljava/util/List;
+	public final fun getSystem ()Lcom/ditchoom/file/FileSystem;
 	public fun listEach-OE-M3js (Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun metadata-LgQ-22I (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun move-GPEkSv0 (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -43,8 +44,7 @@ public final class com/ditchoom/io/testkit/FakeFileSystem : com/ditchoom/file/Fi
 	public fun openWrite-OE-M3js (Ljava/lang/String;Lcom/ditchoom/file/Create;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun put (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun put (Ljava/lang/String;Ljava/lang/String;)V
-	public fun replace-Pgn_Rgc (Ljava/lang/String;Lcom/ditchoom/file/Durability;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun setCapacity-LRkh7Os (J)V
+	public final fun setCapacity (Lcom/ditchoom/io/Extent;)V
 	public final fun setDescriptorLimit (I)V
 	public final fun setReadOnly (Z)V
 	public final fun setShortReads (I)V
@@ -82,9 +82,9 @@ public final class com/ditchoom/io/testkit/FileCall : java/lang/Enum {
 public abstract class com/ditchoom/io/testkit/FileContract {
 	public fun <init> ()V
 	public final fun aBlockFormClosesTheHandleWhenTheBlockThrows ()V
-	public final fun aClosedHandleAnswersClosedAndClosingTwiceIsHarmless ()V
 	public final fun aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory ()V
 	public final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes ()V
+	public final fun aScopeKeptPastItsBlockAnswersClosed ()V
 	public final fun aWriteBeyondTheEndZeroFillsTheGap ()V
 	public final fun appendsLandAtTheEndInOrderAndSayWhere ()V
 	public final fun copyMovesAFileThroughByteVerbsAndStopsAtTheLimit ()V
