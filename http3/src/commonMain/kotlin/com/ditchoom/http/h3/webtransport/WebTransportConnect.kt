@@ -31,8 +31,18 @@ sealed interface WebTransportDatagramDelivery {
      * throws [com.ditchoom.io.LentAfterScope]. The session's datagrams are then [SessionDatagrams.Direct], which only send.
      */
     data class Direct(
-        val receiver: Lent.() -> Unit,
+        val receiver: WebTransportDatagramReceiver,
     ) : WebTransportDatagramDelivery
+}
+
+/**
+ * What a [WebTransportDatagramDelivery.Direct] session's datagrams are lent to: `Direct { handle(readInt()) }`. The bytes are the
+ * lambda's receiver. A function type here would box the [Lent] on each call where there is no escape analysis (C1, Android's
+ * interpreter, Kotlin/Native); a member does not, so a datagram costs no allocation anywhere.
+ */
+fun interface WebTransportDatagramReceiver {
+    /** [this] datagram, lent until this returns; it must not suspend, block or keep the bytes. */
+    fun Lent.onDatagram()
 }
 
 /** A session's id: the id of the stream its CONNECT went on. */

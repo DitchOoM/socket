@@ -358,7 +358,7 @@ sealed class SessionDatagrams(
     data class Direct internal constructor(
         private val sessionCore: WebTransportSessionCore,
         private val quicLink: QuicLink,
-        private val receiver: Lent.() -> Unit,
+        private val receiver: WebTransportDatagramReceiver,
     ) : SessionDatagrams(sessionCore, quicLink) {
         override fun deliver(lent: ReadBuffer): Delivery {
             when (core.state()) {
@@ -384,7 +384,7 @@ sealed class SessionDatagrams(
         private fun lend(bytes: ReadBuffer) {
             val lease = Leases.lend(bytes, Leases.stripe())
             try {
-                Lent(lease).receiver()
+                with(receiver) { Lent(lease).onDatagram() }
             } finally {
                 Leases.end(lease)
             }

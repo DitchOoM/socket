@@ -4,7 +4,6 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.Lent
 import com.ditchoom.http.h3.DatagramQueueBound
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.quic.DatagramReceive
@@ -58,7 +57,7 @@ internal class WebTransportDatagramDemux(
     /** [core]'s datagrams, each lent to [receiver] on the demux coroutine: it must not suspend, block, or keep the bytes. */
     fun registerDirect(
         core: WebTransportSessionCore,
-        receiver: Lent.() -> Unit,
+        receiver: WebTransportDatagramReceiver,
     ): SessionDatagrams.Direct = add(SessionDatagrams.Direct(core, link, receiver), core)
 
     private fun <S : SessionDatagrams> add(

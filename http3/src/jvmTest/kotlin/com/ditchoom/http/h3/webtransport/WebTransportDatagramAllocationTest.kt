@@ -10,7 +10,6 @@ import com.ditchoom.http.h3.DatagramQueueBound
 import com.ditchoom.http.h3.DatagramQueueBoundOf
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.QuicLink
-import com.ditchoom.io.Lent
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramReceive
@@ -100,7 +99,6 @@ class WebTransportDatagramAllocationTest {
         val bound = (DatagramQueueBound.of(PER_ROUND) as DatagramQueueBoundOf.Made).bound
         val queued = demux.registerQueued(core, bound)
         var seen = 0L
-        val block: Lent.() -> Unit = { seen += remaining }
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().threadId()
 
@@ -109,7 +107,7 @@ class WebTransportDatagramAllocationTest {
                 suspend fun round() {
                     demux.run()
                     repeat(PER_ROUND) {
-                        queued.receive(block).fold({ }, { fail("not received: $it") })
+                        queued.receive { seen += remaining }.fold({ }, { fail("not received: $it") })
                     }
                 }
                 repeat(WARM_UP) { round() }

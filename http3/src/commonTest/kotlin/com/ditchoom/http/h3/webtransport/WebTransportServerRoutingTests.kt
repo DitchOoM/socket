@@ -184,7 +184,7 @@ class WebTransportServerRoutingTests {
             val got = CompletableDeferred<List<Int>>()
             backgroundScope.launch {
                 control.handleStreams {
-                    (this as WebTransportReceiveStream).read {
+                    (it as WebTransportReceiveStream).read {
                         got.complete(taken(this))
                     }
                 }
