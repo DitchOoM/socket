@@ -230,14 +230,27 @@ class PublicPathAllocationTests {
                 readOrFail(receive, take)
                 reads++
             }
-            val from = Counters(Thread.currentThread().id)
-            val warmReads = reads
-            while (take.bytes < TOTAL) {
-                readOrFail(receive, take)
-                reads++
+            // Rounds, the smallest gated: a connection's flight rings grow by doubling to their capacity (once, ~70 KB on the
+            // loop) as records arrive, which a slow caller's few reads can land in the window, as a JIT request's strings can
+            // (jit-compile-request-charges-alloc-gates). A per-read allocation is in every round, the growth in the first.
+            val rounds = ArrayList<Row>()
+            var measuredReads = 0L
+            val round = (TOTAL - WARM_BYTES) / DOWNLOAD_ROUNDS
+            repeat(DOWNLOAD_ROUNDS) { n ->
+                val from = Counters(Thread.currentThread().id)
+                val roundReads = reads
+                while (take.bytes < WARM_BYTES + round * (n + 1)) {
+                    readOrFail(receive, take)
+                    reads++
+                }
+                measuredReads += reads - roundReads
+                rounds += from.per(reads - roundReads)
             }
-            val row = from.per(reads - warmReads)
-            report("16 MiB one way, per suspend read (${reads - warmReads} reads)$observed", row)
+            val row = Row(rounds.minOf { it.caller }, rounds.minOf { it.loop })
+            report(
+                "16 MiB one way, per suspend read ($measuredReads reads, rounds' loop ${rounds.joinToString { "%.1f".format(it.loop) }})$observed",
+                row,
+            )
             row.gate(DOWNLOAD_CALLER_GATE, DOWNLOAD_LOOP_GATE)
         }
 
@@ -659,6 +672,7 @@ class PublicPathAllocationTests {
         const val KEEPING_NEW_CALLER_GATE = 2_190.0
         const val DOWNLOAD_CALLER_GATE = 290.0
         const val DOWNLOAD_LOOP_GATE = 8.0
+        const val DOWNLOAD_ROUNDS = 7
 
         fun payloadOf(size: Int) =
             BufferFactory.network().allocate(size.bytes).apply {
