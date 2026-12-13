@@ -62,7 +62,11 @@ class TlsConfig private constructor(
         "TlsConfig(certificateCheck=$certificateCheck, applicationProtocols=$applicationProtocols, clientIdentity=${clientIdentity ?: "none"})"
 
     companion object {
-        /** Chain and name checked; no application protocol offered. */
+        /**
+         * Chain and name checked; no application protocol offered. The roots are the platform's. On Linux native, that is
+         * the file `SSL_CERT_FILE` names when it is readable (and `SSL_CERT_DIR` for the hashed directory), read once when
+         * the process makes its first connection, otherwise the distribution's CA bundle.
+         */
         val Default: TlsConfig = TlsConfig(CertificateCheck.Required(), emptyList(), null)
 
         /** Nothing checked; no application protocol offered. For development/testing only. */

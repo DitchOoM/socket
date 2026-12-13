@@ -52,6 +52,9 @@ import kotlin.time.Duration.Companion.seconds
  *     -k /Library/Keychains/System.keychain test-harness/tls/certs/ca.crt
  * ```
  *
+ * Linux K/N needs none of this: the test task puts the system roots plus the harness root in `SSL_CERT_FILE`, which the
+ * Linux client honours.
+ *
  * CI wires this automatically; see `.github/workflows/review.yaml`'s
  * "Trust harness CA" steps. The four *rejection* scenarios below have always
  * used `TlsConfig.Default` and don't depend on what's trusted.
