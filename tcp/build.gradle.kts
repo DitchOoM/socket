@@ -691,12 +691,10 @@ afterEvaluate {
 }
 tasks.named("check") { dependsOn("jvmAllocationC1Test") }
 
-// Test helpers that commonTest AND androidInstrumentedTest both need. The Android plugin builds the
-// instrumented test outside the commonTest tree, so it cannot see commonTest's sources; a shared srcDir
-// keeps one internal copy, unpublished.
+// Test helpers that commonTest and androidInstrumentedTest both need: the instrumented tests share commonTest's
+// source-set tree (root build.gradle.kts), so one srcDir on commonTest reaches both. Kept one internal copy, unpublished.
 val acceptedSocketScopeDir = layout.projectDirectory.dir("src/acceptedSocketScope/kotlin")
 kotlin.sourceSets.named("commonTest") { kotlin.srcDir(acceptedSocketScopeDir) }
-kotlin.sourceSets.named("androidInstrumentedTest") { kotlin.srcDir(acceptedSocketScopeDir) }
 
 // Test helpers shared with :socket's byte-verb tests (read-helpers, scripted links, a frame machine).
 kotlin.sourceSets.named("commonTest") { kotlin.srcDir(rootProject.layout.projectDirectory.dir("src/commonTestSupport/kotlin")) }

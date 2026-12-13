@@ -146,6 +146,13 @@ kotlin {
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
+        // Tests of the JVM-and-Android share: what jvmTest and androidUnitTest run, and the device (ART) through the root
+        // build's common wiring.
+        val commonJvmTest by creating {
+            dependsOn(commonTest.get())
+        }
+        jvmTest.get().dependsOn(commonJvmTest)
+        getByName("androidUnitTest").dependsOn(commonJvmTest)
     }
 }
 

@@ -82,6 +82,7 @@ class ServerTlsTests {
     @Test
     fun aClientThatEndsItsDirectionIsReadToItsEndAndStillReadsTheAnswer() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (skippedOnArt(ServerTlsTests::class, ART_NO_HALF_CLOSE)) return@runTestNoTimeSkipping
             if (tlsWriteShutdown == WriteShutdown.Unsupported) {
                 // The client under test cannot end its direction under TLS here (Network.framework has no TLS half-close).
                 recordSkip(
@@ -118,6 +119,7 @@ class ServerTlsTests {
     @Test
     fun twoMebibytesEachWayArriveIntact() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (skippedOnArt(ServerTlsTests::class, ART_NO_HALF_CLOSE)) return@runTestNoTimeSkipping
             val size = 2 * 1024 * 1024
             withTlsServer(ServerTlsTests::class) { port ->
                 ClientSocket

@@ -19,7 +19,6 @@ import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import kotlinx.coroutines.runBlocking
-import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -60,7 +59,7 @@ class ReadBufferPoolingTest {
 
     @Test
     fun receiveBuffersAreRecycledNotAllocatedPerRead() {
-        val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val server = ServerSocket(0, 50, loopbackV4())
         val port = server.localPort
         thread(isDaemon = true, name = "tcp-echo") {
             try {
@@ -148,7 +147,7 @@ class ReadBufferPoolingTest {
         val overrideSize = 500_000
         val expectedRounded = 512 * 1024 // BufferSizeClass.roundUp(500_000) = next power of two
 
-        val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val server = ServerSocket(0, 50, loopbackV4())
         val port = server.localPort
         thread(isDaemon = true, name = "tcp-echo-override") {
             try {

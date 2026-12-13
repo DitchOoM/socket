@@ -35,7 +35,7 @@ class TlsReconnectTests {
     fun reconnectingResumesOnTls12() = reconnectingResumes(TlsVersion.Tls12)
 
     private fun reconnectingResumes(version: TlsVersion) =
-        sessionTest(version) { server ->
+        sessionTest(version, tellsSessionsApart = true) { server ->
             val seen = List(3) { handshakeWith(server.port, TlsConfig.Insecure).first }
             when (reconnectsOver(version)) {
                 Reconnects.Resumed -> assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Resumed, HandshakeSeen.Resumed), seen)
@@ -57,7 +57,7 @@ class TlsReconnectTests {
 
     /** [Tls.Negotiated.resumption] never contradicts the server: a full handshake is [TlsResumption.Full], a resumed one is not. */
     private fun theClientSaysWhatTheServerSaw(version: TlsVersion) =
-        sessionTest(version) { server ->
+        sessionTest(version, tellsSessionsApart = true) { server ->
             repeat(3) {
                 val (seen, resumption) = resumptionWith(server.port)
                 val agrees =
@@ -75,7 +75,7 @@ class TlsReconnectTests {
     /** The protocols offered are no part of a session (RFC 8446 section 4.2.10 ties them to 0-RTT only). */
     @Test
     fun aResumedConnectionNegotiatesItsOwnProtocol() =
-        sessionTest(resumed, listOf("h2", "http/1.1")) { server ->
+        sessionTest(resumed, listOf("h2", "http/1.1"), tellsSessionsApart = true) { server ->
             val seen =
                 listOf(ApplicationProtocol.Http2, ApplicationProtocol.Http1).map {
                     handshakeWith(server.port, TlsConfig.Insecure.withApplicationProtocols(listOf(it)))
@@ -96,7 +96,7 @@ class TlsReconnectTests {
     fun aSessionIsNotOfferedToAnotherPortOnTls12() = aSessionIsNotOfferedToAnotherPort(TlsVersion.Tls12)
 
     private fun aSessionIsNotOfferedToAnotherPort(version: TlsVersion) =
-        sessionTest(version) { server ->
+        sessionTest(version, tellsSessionsApart = true) { server ->
             handshakeWith(server.port, TlsConfig.Insecure)
             assertEquals(HandshakeSeen.Full, handshakeWith(server.otherPort, TlsConfig.Insecure).first)
         }
@@ -118,9 +118,14 @@ class TlsReconnectTests {
     private fun sessionTest(
         version: TlsVersion,
         alpn: List<String> = emptyList(),
+        tellsSessionsApart: Boolean = false,
         block: suspend (SessionTlsServer) -> Unit,
     ) = runTestNoTimeSkipping(timeout = 60.seconds) {
         if (isRunningInSimulator()) return@runTestNoTimeSkipping
+        // The server tells a full handshake from a resumed one by the session's creation time, which ART keeps in whole seconds.
+        if (tellsSessionsApart && skippedOnArt(TlsReconnectTests::class, "ART's SSLSession.creationTime has one-second granularity")) {
+            return@runTestNoTimeSkipping
+        }
         val server = startSessionTlsServer(version, alpn)
         try {
             block(server)

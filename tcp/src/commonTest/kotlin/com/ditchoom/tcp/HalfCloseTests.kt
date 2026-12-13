@@ -88,6 +88,7 @@ class HalfCloseTests {
     fun aTlsClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (isRunningInSimulator()) return@runTestNoTimeSkipping
+            if (skippedOnArt(HalfCloseTests::class, ART_NO_HALF_CLOSE)) return@runTestNoTimeSkipping
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 ClientSocket
