@@ -10,6 +10,7 @@ import com.ditchoom.http.h3.DatagramQueueBound
 import com.ditchoom.http.h3.DatagramQueueBoundOf
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.io.Lent
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramReceive
@@ -64,7 +65,7 @@ class WebTransportDatagramAllocationTest {
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         var seen = 0L
-        demux.registerDirect(core) { seen += it.remaining() }
+        demux.registerDirect(core) { seen += remaining }
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().threadId()
 
@@ -99,7 +100,7 @@ class WebTransportDatagramAllocationTest {
         val bound = (DatagramQueueBound.of(PER_ROUND) as DatagramQueueBoundOf.Made).bound
         val queued = demux.registerQueued(core, bound)
         var seen = 0L
-        val block: (ReadBuffer) -> Unit = { seen += it.remaining() }
+        val block: Lent.() -> Unit = { seen += remaining }
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().threadId()
 

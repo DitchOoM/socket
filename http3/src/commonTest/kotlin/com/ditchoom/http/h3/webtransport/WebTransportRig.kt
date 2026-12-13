@@ -3,6 +3,7 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.Lent
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
@@ -76,6 +77,9 @@ internal fun bidiHeader(session: Long): List<Int> = varint(WebTransportWire.WT_B
 
 /** What a lent buffer held, taken. */
 internal fun taken(buffer: ReadBuffer): List<Int> = List(buffer.remaining()) { buffer.readByte().toInt() and 0xFF }
+
+/** The lent bytes of a read, taken in the block that lends them. */
+internal fun taken(lent: Lent): List<Int> = List(lent.remaining) { lent.readByte().toInt() and 0xFF }
 
 /** One HTTP/3 connection with WebTransport streams routed to [sessions]; [arrive] hands it a peer stream. */
 internal class WebTransportRig(

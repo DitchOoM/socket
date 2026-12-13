@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.ConnectStreamPeer
@@ -23,6 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Layer 1: a CONNECT a server resets with `H3_REQUEST_REJECTED` (RFC 9114 §8.1: not processed, safe to send again) is sent

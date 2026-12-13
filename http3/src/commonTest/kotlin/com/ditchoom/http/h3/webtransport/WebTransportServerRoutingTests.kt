@@ -1,3 +1,5 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.BufferFactory
@@ -25,6 +27,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.io.InternalIoApi
 
 /**
  * Layer 1, the server's rows of the routing table (design §3.3; draft-ietf-webtrans-http3-17 §4, §4.6, §6): where a
@@ -39,7 +42,7 @@ class WebTransportServerRoutingTests {
         recordedTest {
             val rig = serverRig()
             val got = CompletableDeferred<List<Int>>()
-            val session = open(rig.admitted(0), Handles { (it as WebTransportReceiveStream).read { bytes -> got.complete(taken(bytes)) } })
+            val session = open(rig.admitted(0), Handles { (it as WebTransportReceiveStream).read { got.complete(taken(this)) } })
             val peer = ConnectStreamPeer().apply { send(uniHeader(0) + listOf(1, 2, 3)) }
             rig.arrive(peerStream(2, peer))
 
@@ -58,7 +61,7 @@ class WebTransportServerRoutingTests {
                     rig.admitted(0),
                     Handles { stream ->
                         val (send, receive) = stream as WebTransportStream
-                        receive.read { bytes -> echoed.complete(send.write(bytes, SendEnd.Finish)) }
+                        receive.read { echoed.complete(send.write(unguarded(), SendEnd.Finish)) }
                     },
                 )
             val peer = ConnectStreamPeer().apply { send(bidiHeader(0) + listOf(7, 8)) }
@@ -99,7 +102,7 @@ class WebTransportServerRoutingTests {
             assertEquals(emptyList(), peer.did, "a held stream is not refused")
 
             val got = CompletableDeferred<List<Int>>()
-            val session = open(rig.admitted(4), Handles { (it as WebTransportReceiveStream).read { bytes -> got.complete(taken(bytes)) } })
+            val session = open(rig.admitted(4), Handles { (it as WebTransportReceiveStream).read { got.complete(taken(this)) } })
 
             assertEquals(listOf(9), got.await())
             assertEquals(0, rig.holds.count)
@@ -181,8 +184,8 @@ class WebTransportServerRoutingTests {
             val got = CompletableDeferred<List<Int>>()
             backgroundScope.launch {
                 control.handleStreams {
-                    (it as WebTransportReceiveStream).read { bytes ->
-                        got.complete(taken(bytes))
+                    (this as WebTransportReceiveStream).read {
+                        got.complete(taken(this))
                     }
                 }
             }

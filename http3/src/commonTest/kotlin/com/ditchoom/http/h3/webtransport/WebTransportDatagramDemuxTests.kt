@@ -1,8 +1,11 @@
+@file:OptIn(InternalIoApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.Lent
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.DatagramQueueBound
@@ -25,6 +28,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import com.ditchoom.io.InternalIoApi
 
 /** Layer 1: the connection's datagram demux routes by Quarter Stream ID on the fakes (RFC 9297 §2.1, draft-17 §4.5). */
 class WebTransportDatagramDemuxTests {
@@ -39,6 +43,8 @@ class WebTransportDatagramDemuxTests {
     }
 
     private fun payload(buffer: ReadBuffer): List<Byte> = List(buffer.remaining()) { buffer.readByte() }
+
+    private fun payload(lent: Lent): List<Byte> = List(lent.remaining) { lent.readByte() }
 
     private fun session(id: Long): WebTransportSessionCore =
         (table.admit(QuicStreamId(id)) as SessionAdmit.Admitted).session.also {
@@ -61,7 +67,7 @@ class WebTransportDatagramDemuxTests {
             val rig = rig()
             val queued = rig.demux.registerQueued(session(0))
             val lent = mutableListOf<List<Byte>>()
-            rig.demux.registerDirect(session(4)) { lent.add(payload(it)) }
+            rig.demux.registerDirect(session(4)) { lent.add(payload(this)) }
             rig.datagrams.arrive(datagram(0, 10, 11)) // quarter 0 = session 0
             rig.datagrams.arrive(datagram(1, 20)) // quarter 1 = session 4
             rig.datagrams.arrive(datagram(0, 12))
@@ -71,8 +77,8 @@ class WebTransportDatagramDemuxTests {
 
             assertEquals(DatagramReceive.NotReceived.Unavailable.ConnectionEnded(ended), assertIs<DatagramDemuxEnd.Stopped>(end).why)
             assertEquals(listOf(listOf<Byte>(20)), lent)
-            val first = queued.receive { payload(it) }.receivedValue()
-            val second = queued.receive { payload(it) }.receivedValue()
+            val first = queued.receive { payload(this) }.receivedValue()
+            val second = queued.receive { payload(this) }.receivedValue()
             assertEquals(listOf<Byte>(10, 11), first)
             assertEquals(listOf<Byte>(12), second)
             assertEquals(0, rig.demux.unrouted)
@@ -86,7 +92,7 @@ class WebTransportDatagramDemuxTests {
             val core2 = session(4)
             val queued = rig.demux.registerQueued(core)
             var shown: ReadBuffer? = null
-            rig.demux.registerDirect(core2) { shown = it }
+            rig.demux.registerDirect(core2) { shown = unguarded() }
             val toDirect = datagram(1, 9)
             val toQueue = datagram(0, 9)
             rig.datagrams.arrive(toDirect)
@@ -95,7 +101,7 @@ class WebTransportDatagramDemuxTests {
             rig.demux.run()
 
             assertSame(toDirect, shown, "no copy before the lent receiver")
-            queued.receive { assertTrue(it !== toQueue, "the ring holds a copy, the lent bytes are gone after the call") }
+            queued.receive { assertTrue(unguarded() !== toQueue, "the ring holds a copy, the lent bytes are gone after the call") }
         }
 
     @Test
@@ -114,7 +120,7 @@ class WebTransportDatagramDemuxTests {
             assertIs<DatagramDemuxEnd.Stopped>(rig.demux.run())
 
             assertEquals(2, rig.demux.unrouted)
-            assertEquals(listOf<Byte>(2), live.receive { payload(it) }.receivedValue())
+            assertEquals(listOf<Byte>(2), live.receive { payload(this) }.receivedValue())
         }
 
     @Test
@@ -128,7 +134,7 @@ class WebTransportDatagramDemuxTests {
             rig.demux.run()
 
             assertEquals(1, queued.dropped)
-            val kept = (1..2).map { queued.receive { payload(it) }.receivedValue() }
+            val kept = (1..2).map { queued.receive { payload(this) }.receivedValue() }
             assertEquals(listOf(listOf<Byte>(2), listOf<Byte>(3)), kept)
         }
 
@@ -148,7 +154,7 @@ class WebTransportDatagramDemuxTests {
 
             assertEquals(0, lent)
             assertEquals(1, rig.demux.unrouted)
-            assertEquals(listOf<Byte>(5), queued.receive { payload(it) }.receivedValue())
+            assertEquals(listOf<Byte>(5), queued.receive { payload(this) }.receivedValue())
         }
 
     @Test
@@ -157,7 +163,7 @@ class WebTransportDatagramDemuxTests {
             val rig = rig()
             val core = session(0)
             val queued = rig.demux.registerQueued(core)
-            val reading = async { queued.receive { payload(it) } }
+            val reading = async { queued.receive { payload(this) } }
             advanceUntilIdle()
             val end = WebTransportSessionEnd.ByPeer(WebTransportClose.Clean)
             core.settle(end)
@@ -169,9 +175,9 @@ class WebTransportDatagramDemuxTests {
         recordedTest {
             val rig = rig()
             val queued = rig.demux.registerQueued(session(0))
-            val reading = async { queued.receive { payload(it) } }
+            val reading = async { queued.receive { payload(this) } }
             advanceUntilIdle()
-            assertSame(WebTransportDatagramReceive.ReceiverBusy, queued.receive { payload(it) }.notReceived(), "one reader at a time")
+            assertSame(WebTransportDatagramReceive.ReceiverBusy, queued.receive { payload(this) }.notReceived(), "one reader at a time")
             rig.datagrams.arrive(datagram(0, 4, 5))
             rig.datagrams.endWith(ended)
             rig.demux.run()
@@ -189,7 +195,7 @@ class WebTransportDatagramDemuxTests {
             rig.demux.run()
             val thrown = runCatching { queued.receive { throw IllegalStateException("the block's own") } }
             assertIs<IllegalStateException>(thrown.exceptionOrNull())
-            assertEquals(listOf<Byte>(2), queued.receive { payload(it) }.receivedValue())
+            assertEquals(listOf<Byte>(2), queued.receive { payload(this) }.receivedValue())
         }
 
     @Test
@@ -227,7 +233,7 @@ class WebTransportDatagramDemuxTests {
 
             val end = assertIs<SessionState.Ended>(failing.state()).end
             assertEquals(WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.HandlerFailed(boom)), end)
-            assertEquals(listOf<Byte>(2), other.receive { payload(it) }.receivedValue())
+            assertEquals(listOf<Byte>(2), other.receive { payload(this) }.receivedValue())
         }
 
     @Test

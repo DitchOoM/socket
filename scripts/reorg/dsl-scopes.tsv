@@ -46,6 +46,17 @@ dsl.7	lambda	.	openStream,openSendStream,handleStreams	stream@dsl-scopes-stream-
 dsl.9	subre	quic-quiche/src/coreTest	coreDatagrams\.receiveEach	coreDatagrams.receiveBuffers
 dsl.9	lambda	.	receiveEach	lent+datagrams#noargs
 dsl.9	addimport	.	datagrams\.receiveEach\s*\{	com.ditchoom.quic.receiveEach
+# dsl.13: WebTransport (http3 + the facade's tests): the session is the receiver of connectWebTransport/accept blocks, a stream the receiver of
+# openStream/openSendStream/handleStreams blocks, and a session's stream reads and datagram receives lend a guarded Lent
+dsl.13	lambda	http3/src	connectWebTransport,openStream,openSendStream,handleStreams	stream!link,control
+dsl.13	lambda	webtransport/src	connectWebTransport,openStream,openSendStream,handleStreams	stream!link,control
+dsl.13	lambda	http3/src	accept	stream+offer
+dsl.13	lambda	webtransport/src	accept	stream+offer
+dsl.13	lambda	http3/src/loopbackShared	read,readEach	lent!seam
+dsl.13	lambda	http3/src/commonTest/kotlin/com/ditchoom/http/h3/webtransport	read,readEach	lent!seam
+dsl.13	lambda	http3/src/jvmTest/kotlin/com/ditchoom/http/h3/webtransport	read,readEach	lent!seam
+dsl.13	lambda	http3/src	receive,receiveEach	lent+queued,datagrams,received,wtDatagrams
+dsl.13	lambda	webtransport/src	receive,receiveEach	lent+queued,datagrams,received
 # migration rows (docs/migration/5.0-reorg.tsv), written by `migrate`
 dsl.5	doc	com.ditchoom.file.ReadFile	type	com.ditchoom.file.ReadScope
 dsl.5	doc	com.ditchoom.file.WriteFile	type	com.ditchoom.file.WriteScope
