@@ -1,18 +1,9 @@
-@file:OptIn(ExperimentalEncodingApi::class)
-
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.deterministic
-import com.ditchoom.quic.forEach
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -28,33 +19,21 @@ import kotlin.time.Duration.Companion.seconds
  * both (`generateLocalhostCert`).
  */
 class AppleSecTrustHostTests {
-    private fun certificate(stem: String): List<ReadBuffer> {
-        val pem = AppleTestCerts.readText(AppleTestCerts.requireGenerated("$stem.crt"))
-        return pem
-            .split("-----BEGIN CERTIFICATE-----")
-            .drop(1)
-            .map { block ->
-                val der = Base64.Mime.decode(block.substringBefore("-----END CERTIFICATE-----").filterNot { it.isWhitespace() })
-                BufferFactory.deterministic().allocate(der.size.bytes).apply {
-                    der.forEach { writeByte(it) }
-                    resetForRead()
-                }
-            }
-    }
-
     private fun verdictOf(
         stem: String,
         host: String,
         trusted: Boolean,
     ) = recordedTest(timeout = 90.seconds) {
         AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleSecTrustHostTests::class) {
-            withContext(Dispatchers.Default) {
-                val chain = certificate(stem)
-                val answer = withTimeout(60.seconds) { evaluateWithSecTrust(host, chain, anchors = chain) }
-                if (trusted) {
-                    assertEquals(SystemTrustVerdict.Trusted, answer, "$stem certificate for host $host")
-                } else {
-                    assertIs<SystemTrustVerdict.Untrusted>(answer, "$stem certificate for host $host")
+            AppleSecTrustProbe.runningOnlyWhenSecTrustWorks(AppleSecTrustHostTests::class) {
+                withContext(Dispatchers.Default) {
+                    val chain = pemChainOf("$stem.crt")
+                    val answer = withTimeout(60.seconds) { evaluateWithSecTrust(host, chain, anchors = chain) }
+                    if (trusted) {
+                        assertEquals(SystemTrustVerdict.Trusted, answer, "$stem certificate for host $host")
+                    } else {
+                        assertIs<SystemTrustVerdict.Untrusted>(answer, "$stem certificate for host $host")
+                    }
                 }
             }
         }

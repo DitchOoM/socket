@@ -2,11 +2,6 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.deterministic
-import com.ditchoom.quic.forEach
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +11,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
-import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.random.Random
 import kotlin.test.Test
@@ -33,21 +27,8 @@ import kotlin.time.TimeSource
  * [SystemTrustVerdict.Untrusted] is the expected answer wherever the evaluation completes.
  */
 class AppleSystemChainTrustTests {
-    private fun chain(): List<ReadBuffer> {
-        val pem = AppleTestCerts.readText(AppleTestCerts.requireGenerated("cert.crt"))
-        return pem
-            .split("-----BEGIN CERTIFICATE-----")
-            .drop(1)
-            .map { block ->
-                val der = Base64.Mime.decode(block.substringBefore("-----END CERTIFICATE-----").filterNot { it.isWhitespace() })
-                BufferFactory.deterministic().allocate(der.size.bytes).apply {
-                    der.forEach { writeByte(it) }
-                    resetForRead()
-                }
-            }
-    }
-
-    private suspend fun evaluate() = (appleSystemChainTrust as PlatformChainTrust.AfterHandshake).evaluate("localhost", chain())
+    private suspend fun evaluate() =
+        (appleSystemChainTrust as PlatformChainTrust.AfterHandshake).evaluate("localhost", pemChainOf("cert.crt"))
 
     /**
      * The first evaluation in a fresh simulator waits on the host's trust daemon, and run 48051550910 saw none come
@@ -60,29 +41,32 @@ class AppleSystemChainTrustTests {
     fun anEvaluationLeftToFinishAnswersUntrusted() =
         recordedTest(timeout = 180.seconds) {
             AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleSystemChainTrustTests::class) {
-                withContext(Dispatchers.Default) {
-                    val began = TimeSource.Monotonic.markNow()
-                    val first = async { evaluate() }
-                    try {
-                        var verdict: SystemTrustVerdict? = withTimeoutOrNull(SLOW) { first.await() }
-                        if (verdict == null) {
-                            println("no answer after ${began.elapsedNow()}; a second evaluation starts beside it")
-                            val second = async { withTimeoutOrNull(SECOND) { evaluate() } }
-                            verdict = withTimeoutOrNull(LATE) { first.await() }
-                            val secondAnswered = second.await() != null
-                            val where =
-                                when {
-                                    verdict != null -> "first answered after ${began.elapsedNow()} (second: $secondAnswered): a slow system"
-                                    secondAnswered -> "only the second answered within $SECOND: the first's callback was lost"
-                                    else -> "none answered (first waited ${began.elapsedNow()}): the system, not our callback"
-                                }
-                            println(where)
-                            assertIs<SystemTrustVerdict.Untrusted>(verdict, where)
-                        } else {
-                            assertIs<SystemTrustVerdict.Untrusted>(verdict, "a self-signed chain is refused by the system store")
+                AppleSecTrustProbe.runningOnlyWhenSecTrustWorks(AppleSystemChainTrustTests::class) {
+                    withContext(Dispatchers.Default) {
+                        val began = TimeSource.Monotonic.markNow()
+                        val first = async { evaluate() }
+                        try {
+                            var verdict: SystemTrustVerdict? = withTimeoutOrNull(SLOW) { first.await() }
+                            if (verdict == null) {
+                                println("no answer after ${began.elapsedNow()}; a second evaluation starts beside it")
+                                val second = async { withTimeoutOrNull(SECOND) { evaluate() } }
+                                verdict = withTimeoutOrNull(LATE) { first.await() }
+                                val secondAnswered = second.await() != null
+                                val where =
+                                    when {
+                                        verdict != null ->
+                                            "first answered after ${began.elapsedNow()} (second: $secondAnswered): a slow system"
+                                        secondAnswered -> "only the second answered within $SECOND: the first's callback was lost"
+                                        else -> "none answered (first waited ${began.elapsedNow()}): the system, not our callback"
+                                    }
+                                println(where)
+                                assertIs<SystemTrustVerdict.Untrusted>(verdict, where)
+                            } else {
+                                assertIs<SystemTrustVerdict.Untrusted>(verdict, "a self-signed chain is refused by the system store")
+                            }
+                        } finally {
+                            first.cancel()
                         }
-                    } finally {
-                        first.cancel()
                     }
                 }
             }
@@ -92,20 +76,22 @@ class AppleSystemChainTrustTests {
     fun anEvaluationCancelledAtAnyInstantReturnsAndLeavesTheNextOneWorking() =
         recordedTest(timeout = 120.seconds) {
             AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleSystemChainTrustTests::class) {
-                withContext(Dispatchers.Default) {
-                    val random = Random(11)
-                    var hung = 0
-                    repeat(60) {
-                        val scope = CoroutineScope(Dispatchers.Default + Job())
-                        val work = scope.async { evaluate() }
-                        repeat(random.nextInt(0, 20)) { yield() }
-                        if (random.nextBoolean()) delay(random.nextLong(0, 3))
-                        work.cancel()
-                        if (withTimeoutOrNull(5.seconds) { work.join() } == null) hung++
+                AppleSecTrustProbe.runningOnlyWhenSecTrustWorks(AppleSystemChainTrustTests::class) {
+                    withContext(Dispatchers.Default) {
+                        val random = Random(11)
+                        var hung = 0
+                        repeat(60) {
+                            val scope = CoroutineScope(Dispatchers.Default + Job())
+                            val work = scope.async { evaluate() }
+                            repeat(random.nextInt(0, 20)) { yield() }
+                            if (random.nextBoolean()) delay(random.nextLong(0, 3))
+                            work.cancel()
+                            if (withTimeoutOrNull(5.seconds) { work.join() } == null) hung++
+                        }
+                        assertEquals(0, hung, "cancelled evaluations that did not return within 5 s, of 60")
+                        // Callbacks from the abandoned evaluations arrive meanwhile; a fresh one is unaffected.
+                        assertTrue(withTimeoutOrNull(30.seconds) { evaluate() } is SystemTrustVerdict.Untrusted)
                     }
-                    assertEquals(0, hung, "cancelled evaluations that did not return within 5 s, of 60")
-                    // Callbacks from the abandoned evaluations arrive meanwhile; a fresh one is unaffected.
-                    assertTrue(withTimeoutOrNull(30.seconds) { evaluate() } is SystemTrustVerdict.Untrusted)
                 }
             }
         }
