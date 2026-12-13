@@ -57,16 +57,16 @@ class SeatReaderUnreadModel {
     fun eachChunkGoesBackOnceAndNoneIsLost() {
         check(failures.isEmpty()) { "a read failed with something other than the close: $failures" }
         val given = chunks.given.toList()
-        val twice = given.filter { it.frees.get() > 1 }.map { it.first }
+        val twice = given.filter { it.freeCount > 1 }.map { it.first }
         check(twice.isEmpty()) { "chunk(s) $twice given back twice" }
         val ids = consumed.toList()
         check(ids == ids.indices.toList()) { "consumed $ids: a chunk was skipped, repeated or reordered" }
         val notConsumed = given.filter { it.first !in ids }
         if (closed) {
-            val kept = given.filter { it.frees.get() == 0 }.map { it.first }
+            val kept = given.filter { it.freeCount == 0 }.map { it.first }
             check(kept.isEmpty()) { "chunk(s) $kept never given back after the close: lost" }
         } else {
-            val freed = notConsumed.filter { it.frees.get() > 0 }.map { it.first }
+            val freed = notConsumed.filter { it.freeCount > 0 }.map { it.first }
             check(freed.isEmpty()) { "chunk(s) $freed left unread were given back with nobody closing: lost" }
         }
     }
