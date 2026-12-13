@@ -26,6 +26,8 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.testkit.EventLog
+import com.ditchoom.sansio.testkit.MachineHarness
+import kotlin.test.assertEquals
 
 /** The ASCII bytes of [text] as a buffer, position 0. */
 fun wire(text: String): ReadBuffer {
@@ -134,4 +136,65 @@ class RecordingMachine(
         log.piece(ReadBuffer.EMPTY_BUFFER, Mark.EndOfMessage)
         log.event("above ended $end")
     }
+}
+
+/** One exchange: the request, its content pieces, the response bytes as they arrive, and the settings. */
+class ClientCase(
+    val name: String,
+    val request: RequestHead,
+    val response: String,
+    val content: List<String> = emptyList(),
+    val settings: H1Settings = H1Settings.Default,
+    val upgrade: Boolean = false,
+)
+
+/**
+ * Runs [case] with its response cut at [cuts] (piece ends, ascending; the last is the size), then the peer finishing.
+ * Answers everything observable: the bytes written, every event, the exchange's end and the connection's verdict.
+ */
+fun runCase(
+    case: ClientCase,
+    cuts: IntArray,
+): String {
+    val (written, transcript) = runCaseParts(case, cuts)
+    return "written: $written\n$transcript"
+}
+
+/** [runCase] as its two parts: the bytes written, and the transcript of every event and the ends. */
+fun runCaseParts(
+    case: ClientCase,
+    cuts: IntArray,
+): Pair<String, String> {
+    val log = EventLog()
+    val client = H1Client(case.settings)
+    val content = if (case.content.isEmpty()) RequestContent.None else ScriptedContent(case.content)
+    val events = LoggedResponse(log)
+    if (case.upgrade) client.upgrade(case.request, content, events, RecordingMachine(log)) else client.send(case.request, content, events)
+    val h = MachineHarness(LoggedClient(client, log))
+    h.room(Int.MAX_VALUE)
+    val bytes = wire(case.response)
+    var from = 0
+    for (to in cuts) {
+        if (h.isEnded || h.hasRefused) break
+        val piece = bytes.slice()
+        piece.setLimit(to)
+        piece.position(from)
+        h.feed(piece)
+        from = to
+    }
+    val written = h.written()
+    if (!h.isEnded) h.flush()
+    if (!h.isEnded && !h.hasRefused) h.finish()
+    if (!h.isEnded) h.end(End.PeerFinished)
+    h.assertNothingKept()
+    return written to log.transcript()
+}
+
+/** [case] fed whole, cut at every offset, and one byte at a time must give one and the same outcome. */
+fun assertSameAtEverySplit(case: ClientCase): String {
+    val size = case.response.length
+    val whole = runCase(case, intArrayOf(size))
+    for (k in 1 until size) assertEquals(whole, runCase(case, intArrayOf(k, size)), "${case.name}: split at $k of $size")
+    assertEquals(whole, runCase(case, IntArray(size) { it + 1 }), "${case.name}: byte by byte")
+    return whole
 }

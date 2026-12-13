@@ -50,6 +50,18 @@ public sealed interface CaseId {
     }
 
     /**
+     * A case of llhttp's own test corpus (github.com/nodejs/llhttp, `test/request` and `test/response`): the markdown [file]
+     * (`request/sample`) and the case's 1-based [number] within it.
+     */
+    public data class Llhttp(
+        public val file: String,
+        public val number: Int,
+    ) : External {
+        override val suite: String get() = "llhttp"
+        override val source: String get() = "CaseId.Llhttp(${quoted(file)}, $number)"
+    }
+
+    /**
      * One story of a vendored HPACK encoder corpus (github.com/http2jp/hpack-test-case): the encoder's directory name and
      * the story's number (`story_NN.json`). A story is a sequence of header blocks decoded on one context.
      */
