@@ -205,12 +205,13 @@ internal class RunningSession(
 /** Admits a session on CONNECT stream 0 and runs it, its block [block] (by default, waiting for the end). */
 internal fun TestScope.runSession(
     peer: ConnectStreamPeer = ConnectStreamPeer(),
+    /** The session's buffer pool: a row that counts [outstanding] buffers needs one that never drops a returned buffer. */
+    pool: BufferPool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default),
     block: suspend (WebTransportSessionControl) -> Unit = { it.awaitEnd() },
 ): RunningSession {
     val table = testSessions()
     val session = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
     val stream = FakeStream(0, peer)
-    val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
     val control = CompletableDeferred<WebTransportSessionControl>()
     val end =
         async {

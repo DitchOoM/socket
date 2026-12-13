@@ -70,6 +70,12 @@ internal object WebTransportWire {
     /** `WT_MAX_DATA` (draft-17 §5.6.4). */
     const val WT_MAX_DATA: Long = 0x190B4D3D
 
+    /** `WT_MAX_STREAM_DATA` (draft-ietf-webtrans-http2 §6.6): prohibited over HTTP/3, receiving it is a session error (draft-17 §5.4). */
+    const val WT_MAX_STREAM_DATA: Long = 0x190B4D3E
+
+    /** `WT_STREAM_DATA_BLOCKED` (draft-ietf-webtrans-http2 §6.9): prohibited over HTTP/3, receiving it is a session error (draft-17 §5.4). */
+    const val WT_STREAM_DATA_BLOCKED: Long = 0x190B4D42
+
     /** `WT_DATA_BLOCKED` (draft-17 §5.6.5). */
     const val WT_DATA_BLOCKED: Long = 0x190B4D41
 
@@ -129,6 +135,9 @@ internal object WebTransportWire {
                 WebTransportStreamCode.Application(WebTransportAppErrorCode(toWebTransportErrorCode(wire).toUInt()))
             else -> WebTransportStreamCode.Other(wire)
         }
+
+    /** True when [type] is a capsule WebTransport over HTTP/3 prohibits: receiving one is a session error (draft-17 §5.4). */
+    fun isProhibitedCapsule(type: Long): Boolean = type == WT_MAX_STREAM_DATA || type == WT_STREAM_DATA_BLOCKED
 
     /** True when [type] is one of the six session flow-control capsules, which this release skips by length. */
     fun isFlowControlCapsule(type: Long): Boolean =

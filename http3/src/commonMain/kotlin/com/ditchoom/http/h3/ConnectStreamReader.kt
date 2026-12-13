@@ -176,6 +176,15 @@ internal class ConnectStreamReader(
                     if (length == QuicVarInt.NEEDS_MORE) return Parsed.NeedMore
                     val header = typeBytes + QuicVarInt.lengthFromFirstByte(capsules.peekByte(typeBytes).toInt())
                     if (type == WebTransportWire.WT_CLOSE_SESSION) return closeCapsule(length, header)
+                    if (WebTransportWire.isProhibitedCapsule(
+                            type,
+                        )
+                    ) {
+                        return Parsed.Read(violated(WebTransportViolation.ProhibitedCapsule(type)))
+                    }
+                    if (type == WebTransportWire.WT_DRAIN_SESSION && length != 0L) {
+                        return Parsed.Read(violated(WebTransportViolation.DrainNotEmpty(length.bytes)))
+                    }
                     capsules.skip(header)
                     val then = if (type == WebTransportWire.WT_DRAIN_SESSION) AfterSkip.Drain else AfterSkip.Nothing
                     capsule = Capsuling.Skip(length, header.toLong(), then)

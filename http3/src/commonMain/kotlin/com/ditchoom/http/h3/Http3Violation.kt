@@ -169,6 +169,15 @@ public sealed interface Http3Violation {
         override fun describe(): String = "reserved HTTP/2 setting identifier 0x${identifier.toString(16)} in SETTINGS"
     }
 
+    /** SETTINGS_H3_DATAGRAM (RFC 9297 §2.1.1) carried [value]; it is 0 or 1. */
+    public data class DatagramSettingOutOfRange(
+        val value: Long,
+    ) : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.SETTINGS_ERROR
+
+        override fun describe(): String = "SETTINGS_H3_DATAGRAM was $value; only 0 and 1 are defined"
+    }
+
     /** A setting identifier appeared more than once in the SETTINGS frame. */
     public data class DuplicateSetting(
         val identifier: Long,
