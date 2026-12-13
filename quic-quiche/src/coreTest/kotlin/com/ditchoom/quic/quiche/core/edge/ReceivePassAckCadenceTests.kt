@@ -79,6 +79,11 @@ class ReceivePassAckCadenceTests {
     }
 
     @Test
+    fun diagRepeated() {
+        repeat(30) { aBurstIsAcknowledgedWithinOnePassBound() }
+    }
+
+    @Test
     fun aBurstIsAcknowledgedWithinOnePassBound() =
         recordedBlocking {
             val servers = ArrayList<Spacing>()
