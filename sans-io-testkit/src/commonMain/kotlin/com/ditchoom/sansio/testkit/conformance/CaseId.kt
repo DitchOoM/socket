@@ -49,6 +49,18 @@ public sealed interface CaseId {
         override val source: String get() = "CaseId.H2Spec(H2SpecGroup.$group, ${quoted(section)}, $number)"
     }
 
+    /**
+     * A case of llhttp's own test corpus (github.com/nodejs/llhttp, `test/request` and `test/response`): the markdown [file]
+     * (`request/sample`) and the case's 1-based [number] within it.
+     */
+    public data class Llhttp(
+        public val file: String,
+        public val number: Int,
+    ) : External {
+        override val suite: String get() = "llhttp"
+        override val source: String get() = "CaseId.Llhttp(${quoted(file)}, $number)"
+    }
+
     /** A QUIC interop-runner test case (its name in `expectations.json`, e.g. `handshakeloss`) and a scenario number within it. */
     public data class Interop(
         public val test: String,

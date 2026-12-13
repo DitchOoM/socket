@@ -110,6 +110,26 @@ sealed interface com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Interop.toString|toString(){}[0]
     }
 
+    final class Llhttp : com.ditchoom.sansio.testkit.conformance/CaseId.External { // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp|null[0]
+        constructor <init>(kotlin/String, kotlin/Int) // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.<init>|<init>(kotlin.String;kotlin.Int){}[0]
+
+        final val file // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.file|{}file[0]
+            final fun <get-file>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.file.<get-file>|<get-file>(){}[0]
+        final val number // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.number|{}number[0]
+            final fun <get-number>(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.number.<get-number>|<get-number>(){}[0]
+        final val source // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.source|{}source[0]
+            final fun <get-source>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.source.<get-source>|<get-source>(){}[0]
+        final val suite // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.suite|{}suite[0]
+            final fun <get-suite>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.suite.<get-suite>|<get-suite>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/Int = ...): com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.copy|copy(kotlin.String;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Llhttp.toString|toString(){}[0]
+    }
+
     final class Rfc : com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoom.sansio.testkit.conformance/CaseId.Rfc|null[0]
         constructor <init>(kotlin/Int, kotlin/String, kotlin/String) // com.ditchoom.sansio.testkit.conformance/CaseId.Rfc.<init>|<init>(kotlin.Int;kotlin.String;kotlin.String){}[0]
 

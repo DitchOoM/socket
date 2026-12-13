@@ -3,17 +3,28 @@ package com.ditchoom.http.h1
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpLimit
+import com.ditchoom.sansio.testkit.conformance.Case
+import com.ditchoom.sansio.testkit.conformance.CaseId
+import com.ditchoom.sansio.testkit.conformance.ConformanceTable
+import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.script
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+/** How the server ended a refused request: the status it answered and the rule (or bound) the connection ended with, and how many requests it handed up first. */
+internal data class ServerRefusal(
+    val status: String,
+    val verdict: String,
+    val seen: Int,
+)
+
 /**
- * Request smuggling and desync vectors against the server connection, as one table: each row is refused with the
- * status RFC 9112 / RFC 9110 names for it, `connection: close`, our finish, and the typed verdict, the same at every
- * split of the bytes; no request after the refused bytes reaches the handler. The parser-level rules behind them are
- * [SmugglingTest]'s.
+ * Request smuggling and desync vectors against the server connection, as one table: each row is refused with the status RFC 9112
+ * / RFC 9110 names for it, `connection: close`, our finish, and the typed verdict, the same at every split of the bytes; no
+ * request after the refused bytes reaches the handler, and no refused request is answered. The parser-level rules behind them are
+ * [SmugglingTable]'s.
  */
-class ServerSmugglingTest {
+internal class ServerSmugglingTable : ConformanceTable<ServerRefusal>("h1-server-smuggling") {
     private class Row(
         val name: String,
         val bytes: String,
@@ -169,27 +180,44 @@ class ServerSmugglingTest {
             Row("good then bare LF", get + "GET /x HTTP/1.1\nHost: h\r\n\r\n", bad, "BareLf", seen = 1),
         )
 
-    @Test
-    fun everyRowIsRefusedWithItsStatusAndClosedTheSameAtEverySplit() {
-        val summary = StringBuilder()
-        for (row in rows) {
-            val out = assertServerSameAtEverySplit(row.name, row.bytes, row.settings, row.answer)
-            val written = out.substringAfter("written: ").substringBefore("\nlog: ")
-            val refusal = "HTTP/1.1 ${row.status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n|Finished|"
-            assertTrue(written.endsWith(refusal), "${row.name}: refused with ${row.status} and closed\n$out")
-            assertEquals(
-                row.seen,
-                Regex("request \\d+ ").findAll(out.substringAfter("\nlog: ")).count(),
-                "${row.name}: requests handed up\n$out",
+    private val byId: Map<CaseId, Row> = rows.associateBy { CaseId.Rfc(9112, "server-smuggling", it.name) }
+
+    override val cases: List<Case<ServerRefusal>> =
+        rows.map {
+            Case(
+                CaseId.Rfc(9112, "server-smuggling", it.name),
+                script { peer(wire(it.bytes)) },
+                ServerRefusal(it.status, it.verdict, it.seen),
             )
-            val answered = Regex("HTTP/1.1 200 OK").findAll(written).count()
-            assertTrue(answered <= row.seen, "${row.name}: no answer for a refused request\n$out")
-            val verdict = out.substringAfterLast("end(").substringBefore(");")
-            assertTrue(verdict.contains(row.verdict), "${row.name}: verdict $verdict")
-            summary.append("${row.name} -> ${row.status}\n")
         }
-        assertEquals(rows.size, summary.lines().count { it.isNotEmpty() })
+
+    override fun observe(
+        case: Case<ServerRefusal>,
+        steps: List<Step>,
+    ): ServerRefusal {
+        val row = byId.getValue(case.id)
+        val text = textOf(steps)
+        val out = runServerCase(text, cutsOf(steps), row.settings, row.answer)
+        val written = out.substringAfter("written: ").substringBefore("\nlog: ")
+        val refusal = "HTTP/1.1 ${row.status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n|Finished|"
+        val status =
+            if (written.endsWith(refusal)) {
+                row.status
+            } else {
+                "no refusal with ${row.status} at the end of: $written"
+            }
+        val seen = Regex("request \\d+ ").findAll(out.substringAfter("\nlog: ")).count()
+        val answered = Regex("HTTP/1.1 200 OK").findAll(written).count()
+        check(answered <= row.seen) { "${row.name}: a refused request was answered\n$out" }
+        val end = out.substringAfterLast("end(").substringBefore(");")
+        return ServerRefusal(status, if (end.contains(row.verdict)) row.verdict else end, seen)
     }
+}
+
+/** The one refusal that needs its own reading: inside a request's content, after its head was handed up and not answered. */
+class ServerSmugglingTest {
+    private val head = "POST / HTTP/1.1\r\nHost: h\r\n"
+    private val unanswered: (H1Server, ReceivedRequest, H1Exchange) -> Unit = { _, _, _ -> }
 
     @Test
     fun aRefusalInsideARequestsContentAnswersThatRequestWhenItWasNotAnswered() {
