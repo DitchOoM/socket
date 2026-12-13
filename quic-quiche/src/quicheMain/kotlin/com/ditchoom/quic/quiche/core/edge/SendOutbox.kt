@@ -120,6 +120,15 @@ internal interface OutboxHost {
     /** The pool a queue's memory comes from. */
     val bufferFactory: BufferFactory
 
+    /** Where the queue's chunks come from: [bufferFactory], or a factory of its own that is told they are send chunks ([PurposeFactory]). */
+    val chunkFactory: BufferFactory get() = bufferFactory
+
+    /**
+     * The size of a stream's first copy chunk. Not a field of the outbox: one more costs the stream 4 bytes. A test that places
+     * values at every offset of a whole chunk answers [OUTBOX_COPY_CHUNK].
+     */
+    val firstCopyChunk: Int get() = OUTBOX_FIRST_COPY_CHUNK
+
     /** How the connection stands: open, or ended and how. */
     fun end(): EdgeEnd
 
@@ -184,4 +193,14 @@ internal inline fun AtomicReference<OutboxState>.settle(to: () -> OutboxState): 
             is OutboxState.FinTaken, is OutboxState.ResetHere, is OutboxState.Over -> return StateMove.Stayed
         }
     }
+}
+
+/**
+ * A factory that counts what its buffers are for, which sizes cannot tell: a read at the first read size is as large as a
+ * stream's first send chunk. A connection takes its send chunks from [chunks], every other buffer from the factory itself.
+ * Only a test's counting factory is one.
+ */
+internal interface PurposeFactory : BufferFactory {
+    /** The view that makes send chunks. */
+    val chunks: BufferFactory
 }

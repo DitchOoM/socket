@@ -133,7 +133,7 @@ internal class EdgeState(
     /** Inside only: the reads that handed their caller bytes it has not taken yet. */
     val handed = HandedReads()
 
-    /** The connection's idle read buffer; freed once the connection ends. */
+    /** The way to the process's idle read buffers; a connection that ended frees what it hands back. */
     val reads = IdleRead()
 
     /** The read buffers that kept bytes when the connection ended. */
