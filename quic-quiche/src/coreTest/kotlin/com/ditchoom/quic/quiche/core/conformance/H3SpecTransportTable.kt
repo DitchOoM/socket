@@ -19,9 +19,10 @@ import kotlin.time.Duration.Companion.seconds
  * client's packets rewritten by the packet injector into the malformed ones h3spec sends (RFC 9000 §7.4, §12.4, §17.2,
  * §17.3.1, §18.2), and what the server did read back from quiche's own `local_error` and from the datagrams it sent.
  *
- * Every row pins what quiche 0.30 does today, which is not what the RFC requires (the 14 are exactly the cases `h3spec`
- * fails on our server, `expected-failures.txt`): the ledger records each as a [com.ditchoom.sansio.testkit.conformance.Deviation].
- * A row whose behaviour starts to match the RFC fails as stale. A row's script is the one thing the peer does that is data:
+ * A row holds the stack to what the RFC requires where quiche, as `quic-quiche/build.gradle.kts` patches it, conforms; a row
+ * the stack still fails pins what quiche does, and the ledger records it as a
+ * [com.ditchoom.sansio.testkit.conformance.Deviation] (those are exactly the cases `h3spec` fails on our server,
+ * `expected-failures.txt`). A deviating row whose behaviour starts to match the RFC fails as stale. A row's script is the one thing the peer does that is data:
  * a path-latency passes while its forged flight crosses; the forged packets themselves are the row's [Tamper].
  *
  * Runs on every target the engine does (JVM, Android, Apple, Linux): the injector's crypto is buffer-crypto.
@@ -38,7 +39,7 @@ internal class H3SpecTransportTable : ConformanceTable<Observed>("h3spec-transpo
     ): Observed {
         val row = rowOf(case.id)
         val observed = recordedBlocking { H3SpecTransportRowRunner.observe(row.tamper) }
-        check(observed != row.required) {
+        check(row.conforms || observed != row.required) {
             "stale: the stack now does what ${row.rfc} requires ($observed); take the case out of expected-failures.txt and the ledger's deviations"
         }
         return observed
