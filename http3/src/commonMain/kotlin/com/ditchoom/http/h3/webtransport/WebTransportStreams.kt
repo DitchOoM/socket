@@ -365,7 +365,7 @@ fun WebTransportSendStream.trySend(
  * read's block runs.
  */
 @OptIn(InternalIoApi::class)
-suspend fun WebTransportSendStream.write(
+suspend fun <S : WebTransportSendStream> S.write(
     lent: Lent,
     end: SendEnd = SendEnd.More,
     policy: Deadline = writePolicy,
