@@ -360,6 +360,12 @@ class JvmSendErrorRealSocketTests {
                         rung()
                         outcomes += "$name: accepted"
                     } catch (e: DatagramSendException) {
+                        if (onAndroidRuntime && e.error is DatagramSendError.NotPermitted) {
+                            // Android's per-network routing answers a destination with no route with EPERM (the `prohibit` rules
+                            // netd installs), which is NotPermitted by the mapping's own rule, not Unreachable. Seen on a device.
+                            outcomes += "$name: ART answered NotPermitted (EPERM) where a JDK host says no route"
+                            continue
+                        }
                         assertIs<DatagramSendError.Unreachable>(
                             e.error,
                             "$name: the host refused the route, and that must reach a consumer as Unreachable",

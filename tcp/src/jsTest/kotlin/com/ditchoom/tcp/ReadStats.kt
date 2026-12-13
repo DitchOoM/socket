@@ -36,6 +36,8 @@ actual fun isRunningInSimulator(): Boolean = false
 
 internal actual fun isWindowsJvm(): Boolean = false
 
+internal actual fun isAndroidRuntime(): Boolean = false
+
 internal actual fun harnessHost(): String = HarnessConfig.host
 
 // A Node socket pauses after each data event until a read wants more, so an accepted connection nobody reads

@@ -9655,66 +9655,7 @@ val allocationGateClass = "com.ditchoom.quic.quiche.core.edge.CoreAllocationGate
 // answer moves with every commit and every edit, but rewrites a file only when the stamp changed, so a
 // build whose stamp did not move recompiles nothing. An empty stamp means git had no answer; the
 // binary reports that as `build=unknown(NotStamped)` rather than leaving the field out.
-val coreAndroidTestDir = layout.buildDirectory.dir("generated/coreAndroidTests")
 val scopedIoModel = rootProject.layout.projectDirectory.dir("src/scopedIoModel/kotlin")
-val stageCoreAndroidTests =
-    tasks.register<Sync>("stageCoreAndroidTests") {
-        group = "verification"
-        description = "Copy the JVM-tool-free core test sources into the Android instrumented test source set"
-        // Core suites that need no JVM-only tool.
-        from("src/jvmTest/kotlin/com/ditchoom/quic/quiche/core") {
-            include(
-                "testing/FlightEvidenceRule.kt",
-                "edge/JvmCoreTestSupport.kt",
-                "edge/CoreBulkTransferTests.kt",
-                "testing/NioEcho.kt",
-                "testing/SocketView.kt",
-                "testing/NativeStackRequired.kt",
-                "testing/LoopScheduling.kt",
-                "testing/Ipv4LoopbackRoute.kt",
-                "udp/NativeIoTests.kt",
-                "ready/NativePollerTests.kt",
-                "edge/CoreEdgeTests.kt",
-                "edge/CallerInPlaceTests.kt",
-                "edge/CoreErrorTierTests.kt",
-                "edge/CorePacingClockTests.kt",
-                "edge/CoreNetworkFeedTests.kt",
-                "loop/EndpointRehomeTests.kt",
-                "loop/SharedClientLoopTests.kt",
-                "loop/NioLoopEchoTests.kt",
-                "loop/LoopDeadlineWakeTests.kt",
-                "loop/LoopClockReadsTests.kt",
-                "time/QuicheTimeTests.kt",
-                "conn/CoreClientAgainstServerTests.kt",
-                "udp/SocketBuffersEchoTests.kt",
-                "udp/SocketReportReading.kt",
-                "demux/ServerTestSupport.kt",
-                "demux/CoreServerEchoTests.kt",
-                "demux/CoreServerMemoryTests.kt",
-                "demux/CoreServerStatelessTests.kt",
-                "demux/CoreServerCloseTests.kt",
-                "demux/ServerShutdownTests.kt",
-                "demux/CoreServerAdmissionTests.kt",
-                "demux/RoutedEvidence.kt",
-                "demux/CoreServerStartupHerdTests.kt",
-            )
-            into("com/ditchoom/quic/quiche/core")
-        }
-        from("src/quicheTest/kotlin/com/ditchoom/quic/quiche/core") {
-            include("testing/Fakes.kt", "stream/ReadChunkTests.kt", "sched/TestContained.kt")
-            into("com/ditchoom/quic/quiche/core")
-        }
-        // The suites every platform runs, with the JVM's platform calls, which Android's are.
-        from("src/coreTest/kotlin/com/ditchoom/quic/quiche/core") { into("com/ditchoom/quic/quiche/core") }
-        // The replay client and server the virtual pair is built on, and the conditions they are given.
-        from("src/coreTest/kotlin/com/ditchoom/quic/quiche/replay") { into("com/ditchoom/quic/quiche/replay") }
-        from(scopedIoModel)
-        from("src/jvmTest/kotlin/com/ditchoom/quic/quiche/core") {
-            include("testing/CorePlatform.jvm.kt")
-            into("com/ditchoom/quic/quiche/core")
-        }
-        into(coreAndroidTestDir.map { it.dir("kotlin") })
-    }
 val buildStampDir = layout.buildDirectory.dir("generated/buildStamp")
 val generateBuildStamp =
     tasks.register("generateBuildStamp") {
@@ -11089,13 +11030,19 @@ kotlin {
             kotlin.srcDir("src/sharedJvmTestProtocol/kotlin")
         }
         jvmTest.get().dependsOn(commonJvmTest)
-        // The core's suites that run on the JVM, on Android and on every Kotlin/Native target alike (src/coreTest). They
-        // open loopback sockets and load quiche, so they are not in quicheTest, which Android's unit tests compile. Each
-        // platform's test source set supplies the few platform calls they make (CorePlatform: quiche's binding, the
-        // server certificate, thread names, a thread of their own); Android's instrumented tests get them staged.
-        jvmTest.get().kotlin.srcDir("src/coreTest/kotlin")
-        // The byte verbs' random model, which the root's tests run on TCP's reads.
-        jvmTest.get().kotlin.srcDir(scopedIoModel)
+        // The core's suites that run on the JVM, on Android and on every Kotlin/Native target alike (src/coreTest), and the
+        // run-to-completion suites that need nothing but kotlin.test and the JDK (src/coreDeviceTest). They open loopback
+        // sockets and load quiche, so they are not in commonJvmTest, which Android's unit tests (on the host JVM, no native
+        // library) compile. The JVM's tests and the device's (ART, through the root build's shared test tree) both depend on
+        // this set: one source, no copy. Each platform's test source set supplies the few platform calls they make
+        // (CorePlatform: quiche's binding, the server certificate, thread names, a thread of their own).
+        val coreDeviceTest by creating {
+            dependsOn(commonJvmTest)
+            kotlin.srcDir("src/coreTest/kotlin")
+            // The byte verbs' random model, which the root's tests run on TCP's reads.
+            kotlin.srcDir(scopedIoModel)
+        }
+        jvmTest.get().dependsOn(coreDeviceTest)
         jvmTest.dependencies {
             // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
             implementation(libs.kotlinx.coroutines.debug)
@@ -11115,26 +11062,13 @@ kotlin {
             }
         }
         val androidInstrumentedTest by getting {
-            kotlin.srcDir("src/sharedJvmTestProtocol/kotlin")
+            // The device runs commonTest, quicheTest, commonJvmTest and coreDeviceTest as they are (the shared test tree of the
+            // root build, and the two edges below): sharedJvmTestProtocol, the cross-backend suites of sharedQuicheTestSuites
+            // (the #388 neighbour-field ABI guard and the #390 driver/stream/datagram suites among them, with the JNI binding
+            // that no other lane exercises) and the core suites need no copy. Android is the JNI backend, and they run on it.
+            dependsOn(coreDeviceTest)
             // PROBE_BUILD_STAMP, for DeviceHandoffProbe's START line.
             kotlin.srcDir(generateBuildStamp.map { buildStampDir.get().dir("kotlin") })
-            // Android is the JNI backend, and the #388 peer-transport-params binding is JNI-only code
-            // that no other lane exercises. This source set does NOT dependsOn quicheTest, so the
-            // neighbour-field ABI guard would have skipped the one backend whose binding is new;
-            // compiling the shared suite here directly is what makes it actually run on device.
-            //
-            // The same srcDir now also carries the driver/stream/datagram suites (#390). They were in
-            // quicheTest, which this source set does not see, so the backend Android ships was the one
-            // backend they never ran on — including StreamReadCancellationTests, the regression guard
-            // for #393, a defect found on an Android device. They need no native lib and no socket
-            // (StubQuicheApi + a gated UdpChannel), so nothing about them is desktop-only.
-            kotlin.srcDir("src/sharedQuicheTestSuites/kotlin")
-            // The run-to-completion core suites live in jvmTest because the JVM-only tools (BlockHound,
-            // Lincheck, allocation counters) sit beside them. The rest use nothing but kotlin.test and the
-            // JDK, so they are copied here unchanged and an ART device runs the very same source.
-            kotlin.srcDir(stageCoreAndroidTests.map { coreAndroidTestDir })
-            // The core's allocation gates on ART, counted by this source set's platformAllocationGate; run by
-            // androidAllocationGate, not by connectedAndroidTest.
             kotlin.srcDir("src/allocationGateTest/kotlin")
             kotlin.srcDir("src/allocationCountTest/kotlin")
             kotlin.srcDir("src/allocationCountArtTest/kotlin")
@@ -11145,8 +11079,7 @@ kotlin {
                 implementation("androidx.test.ext:junit:1.3.0")
                 implementation(project(":testkit")) // see quicheTest
                 implementation(project(":sans-io-testkit")) // the conformance kit, see commonTest
-                // The Android* wrappers extend the cross-backend suites of :testsuite, and this source set does
-                // not dependsOn quicheTest.
+                // Named here as well as through the shared test tree, so the device classpath does not depend on edge order.
                 implementation(project(":testsuite"))
             }
         }
