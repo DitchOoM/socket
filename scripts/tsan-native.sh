@@ -5,12 +5,12 @@
 # scenarios run with no report and exit 0. A lane that instrumented nothing fails (1). Needs clang or gcc with TSan.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
-src="$here/quic-quiche/src/qnet/test/qnet_tsan.c"
+src="$here/udp-natives/src/qnet/test/qnet_tsan.c"
 out="${1:-$(mktemp -d)}"
 mkdir -p "$out"
 cc_bin="${CC:-$(command -v clang || command -v gcc)}"
 "$cc_bin" -fsanitize=thread -O1 -g -fno-omit-frame-pointer -o "$out/qnet_tsan" "$src" -lpthread
-export TSAN_OPTIONS="${TSAN_OPTIONS:-} suppressions=$here/quic-quiche/src/qnet/test/tsan.supp halt_on_error=0 exitcode=66"
+export TSAN_OPTIONS="${TSAN_OPTIONS:-} suppressions=$here/udp-natives/src/qnet/test/tsan.supp halt_on_error=0 exitcode=66"
 
 # Linux 6.x maps memory above what the TSan runtime of gcc 13 / clang 18 accepts ("unexpected memory mapping"):
 # run it with address-space randomisation off. Needs no privilege.

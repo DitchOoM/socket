@@ -1,60 +1,76 @@
+@file:OptIn(InternalQnetApi::class)
+
 package com.ditchoom.quic.quiche
 
-/** [NetShim] over JNI (`src/qnet/qnet_jni.c` in `libditchoom_qnet`): JDK 17–21 and Android. */
+import com.ditchoom.quic.QuicRefusedException
+import com.ditchoom.udp.natives.InternalQnetApi
+import com.ditchoom.udp.natives.JniQnet
+import com.ditchoom.udp.natives.QnetLibrary
+import com.ditchoom.udp.natives.QnetLoadRefusal
+
+/**
+ * [NetShim] over JNI ([JniQnet], `qnet_jni.c` in `libditchoom_qnet`, which `:udp-natives` ships): JDK 17–21 and Android. Each call
+ * is the one call of [JniQnet] it names.
+ */
 internal object JniNetShim : NetShim {
     init {
-        QnetLibLoader.load()
+        try {
+            QnetLibrary.jni()
+        } catch (absent: QnetLoadRefusal.LibraryAbsent) {
+            // The refusal that names the quic-quiche-natives artifact to add, which brings the library of its host.
+            throw QuicRefusedException(HostNatives.ofThisJvm().missingNatives)
+        }
     }
 
     override val binding: NetBinding get() = NetBinding.Jni
 
-    override fun pollerOpen(capacity: Int): Long = nPollerOpen(capacity)
+    override fun pollerOpen(capacity: Int): Long = JniQnet.pollerOpen(capacity)
 
     override fun pollerAdd(
         poller: Long,
         fd: Int,
         token: Int,
-    ): Int = nPollerAdd(poller, fd, token)
+    ): Int = JniQnet.pollerAdd(poller, fd, token)
 
     override fun pollerModify(
         poller: Long,
         fd: Int,
         token: Int,
         writable: Int,
-    ): Int = nPollerModify(poller, fd, token, writable)
+    ): Int = JniQnet.pollerModify(poller, fd, token, writable)
 
     override fun pollerRemove(
         poller: Long,
         fd: Int,
-    ): Int = nPollerRemove(poller, fd)
+    ): Int = JniQnet.pollerRemove(poller, fd)
 
     override fun pollerWait(
         poller: Long,
         mode: Int,
         nanos: Long,
-    ): Int = nPollerWait(poller, mode, nanos)
+    ): Int = JniQnet.pollerWait(poller, mode, nanos)
 
     override fun pollerReadyAt(
         poller: Long,
         index: Int,
-    ): Int = nPollerReadyAt(poller, index)
+    ): Int = JniQnet.pollerReadyAt(poller, index)
 
-    override fun pollerWake(poller: Long): Int = nPollerWake(poller)
+    override fun pollerWake(poller: Long): Int = JniQnet.pollerWake(poller)
 
-    override fun pollerClose(poller: Long) = nPollerClose(poller)
+    override fun pollerClose(poller: Long) = JniQnet.pollerClose(poller)
 
-    override fun specLayout(): Int = nSpecLayout()
+    override fun specLayout(): Int = JniQnet.specLayout()
 
-    override fun udpOpenSocket(spec: Long): Int = nUdpOpenSocket(spec)
+    override fun udpOpenSocket(spec: Long): Int = JniQnet.udpOpenSocket(spec)
 
-    override fun udpCapabilities(fd: Int): Int = nUdpCapabilities(fd)
+    override fun udpCapabilities(fd: Int): Int = JniQnet.udpCapabilities(fd)
 
-    override fun udpSetGro(fd: Int): Int = nUdpSetGro(fd)
+    override fun udpSetGro(fd: Int): Int = JniQnet.udpSetGro(fd)
 
     override fun udpSetDontFragment(
         fd: Int,
         family: Int,
-    ): Int = nUdpSetDontFragment(fd, family)
+    ): Int = JniQnet.udpSetDontFragment(fd, family)
 
     override fun udpSend(
         fd: Int,
@@ -65,7 +81,7 @@ internal object JniNetShim : NetShim {
         records: Long,
         count: Int,
         segments: Int,
-    ): Long = nUdpSend(fd, family, mode, base, stride, records, count, segments)
+    ): Long = JniQnet.udpSend(fd, family, mode, base, stride, records, count, segments)
 
     override fun udpRecv(
         fd: Int,
@@ -73,102 +89,20 @@ internal object JniNetShim : NetShim {
         records: Long,
         count: Int,
         size: Int,
-    ): Long = nUdpRecv(fd, mode, records, count, size)
+    ): Long = JniQnet.udpRecv(fd, mode, records, count, size)
 
     override fun udpRecvCoalesced(
         fd: Int,
         records: Long,
         count: Int,
         size: Int,
-    ): Long = nUdpRecvCoalesced(fd, records, count, size)
+    ): Long = JniQnet.udpRecvCoalesced(fd, records, count, size)
 
-    override fun udpError(fd: Int): Int = nUdpError(fd)
+    override fun udpError(fd: Int): Int = JniQnet.udpError(fd)
 
-    override fun fdBudget(): Int = nFdBudget()
+    override fun fdBudget(): Int = JniQnet.fdBudget()
 
-    override fun hostHas(record: Long): Int = nHostHas(record)
+    override fun hostHas(record: Long): Int = JniQnet.hostHas(record)
 
-    override fun close(fd: Int): Int = nClose(fd)
-
-    @JvmStatic private external fun nPollerOpen(capacity: Int): Long
-
-    @JvmStatic private external fun nPollerAdd(
-        poller: Long,
-        fd: Int,
-        token: Int,
-    ): Int
-
-    @JvmStatic private external fun nPollerModify(
-        poller: Long,
-        fd: Int,
-        token: Int,
-        writable: Int,
-    ): Int
-
-    @JvmStatic private external fun nPollerRemove(
-        poller: Long,
-        fd: Int,
-    ): Int
-
-    @JvmStatic private external fun nPollerWait(
-        poller: Long,
-        mode: Int,
-        nanos: Long,
-    ): Int
-
-    @JvmStatic private external fun nPollerReadyAt(
-        poller: Long,
-        index: Int,
-    ): Int
-
-    @JvmStatic private external fun nPollerWake(poller: Long): Int
-
-    @JvmStatic private external fun nPollerClose(poller: Long)
-
-    @JvmStatic private external fun nSpecLayout(): Int
-
-    @JvmStatic private external fun nUdpOpenSocket(spec: Long): Int
-
-    @JvmStatic private external fun nUdpCapabilities(fd: Int): Int
-
-    @JvmStatic private external fun nUdpSetGro(fd: Int): Int
-
-    @JvmStatic private external fun nUdpSetDontFragment(
-        fd: Int,
-        family: Int,
-    ): Int
-
-    @JvmStatic private external fun nUdpSend(
-        fd: Int,
-        family: Int,
-        mode: Int,
-        base: Long,
-        stride: Int,
-        records: Long,
-        count: Int,
-        segments: Int,
-    ): Long
-
-    @JvmStatic private external fun nUdpRecv(
-        fd: Int,
-        mode: Int,
-        records: Long,
-        count: Int,
-        size: Int,
-    ): Long
-
-    @JvmStatic private external fun nUdpRecvCoalesced(
-        fd: Int,
-        records: Long,
-        count: Int,
-        size: Int,
-    ): Long
-
-    @JvmStatic private external fun nUdpError(fd: Int): Int
-
-    @JvmStatic private external fun nFdBudget(): Int
-
-    @JvmStatic private external fun nHostHas(record: Long): Int
-
-    @JvmStatic private external fun nClose(fd: Int): Int
+    override fun close(fd: Int): Int = JniQnet.close(fd)
 }

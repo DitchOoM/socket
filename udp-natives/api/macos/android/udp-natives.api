@@ -1,0 +1,101 @@
+public abstract interface annotation class com/ditchoom/udp/natives/InternalQnetApi : java/lang/annotation/Annotation {
+}
+
+public final class com/ditchoom/udp/natives/JniQnet {
+	public static final field INSTANCE Lcom/ditchoom/udp/natives/JniQnet;
+	public static final fun abiVersion ()I
+	public static final fun close (I)I
+	public static final fun fdBudget ()I
+	public static final fun hostHas (J)I
+	public static final fun loadReport ()Ljava/lang/String;
+	public static final fun pollerAdd (JII)I
+	public static final fun pollerClose (J)V
+	public static final fun pollerModify (JIII)I
+	public static final fun pollerOpen (I)J
+	public static final fun pollerReadyAt (JI)I
+	public static final fun pollerRemove (JI)I
+	public static final fun pollerWait (JIJ)I
+	public static final fun pollerWake (J)I
+	public static final fun specLayout ()I
+	public static final fun udpCapabilities (I)I
+	public static final fun udpError (I)I
+	public static final fun udpOpenSocket (J)I
+	public static final fun udpRecv (IIJII)J
+	public static final fun udpRecvCoalesced (IJII)J
+	public static final fun udpSend (IIIJIJII)J
+	public static final fun udpSetDontFragment (II)I
+	public static final fun udpSetGro (I)I
+}
+
+public final class com/ditchoom/udp/natives/QnetHost : java/lang/Enum {
+	public static final field Companion Lcom/ditchoom/udp/natives/QnetHost$Companion;
+	public static final field LinuxArm64 Lcom/ditchoom/udp/natives/QnetHost;
+	public static final field LinuxX64 Lcom/ditchoom/udp/natives/QnetHost;
+	public static final field MacosArm64 Lcom/ditchoom/udp/natives/QnetHost;
+	public static final field MacosX64 Lcom/ditchoom/udp/natives/QnetHost;
+	public final fun getDirectory ()Ljava/lang/String;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getResource ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/natives/QnetHost;
+	public static fun values ()[Lcom/ditchoom/udp/natives/QnetHost;
+}
+
+public final class com/ditchoom/udp/natives/QnetHost$Companion {
+	public final fun of (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/udp/natives/QnetHost;
+	public final fun ofThisJvm ()Lcom/ditchoom/udp/natives/QnetHost;
+}
+
+public final class com/ditchoom/udp/natives/QnetLibrary {
+	public static final field ABI_VERSION I
+	public static final field INSTANCE Lcom/ditchoom/udp/natives/QnetLibrary;
+	public static final field NAME Ljava/lang/String;
+	public final fun checkAbi (I)V
+	public final fun extractedPath ()Ljava/lang/String;
+	public final fun getEXPORTS ()Ljava/util/List;
+	public final fun jni ()Lcom/ditchoom/udp/natives/JniQnet;
+	public final fun jniFrom (Ljava/lang/String;)Lcom/ditchoom/udp/natives/JniQnet;
+}
+
+public abstract class com/ditchoom/udp/natives/QnetLoadRefusal : java/lang/IllegalStateException {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$AbiMismatch : com/ditchoom/udp/natives/QnetLoadRefusal {
+	public fun <init> (II)V
+	public final fun getActual ()I
+	public final fun getExpected ()I
+}
+
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$Binding : java/lang/Enum {
+	public static final field Ffm Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;
+	public static final field Jni Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;
+	public static fun values ()[Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;
+}
+
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$LibraryAbsent : com/ditchoom/udp/natives/QnetLoadRefusal {
+	public fun <init> (Lcom/ditchoom/udp/natives/QnetHost;Ljava/lang/String;)V
+	public final fun getHost ()Lcom/ditchoom/udp/natives/QnetHost;
+	public final fun getResource ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$LibraryUnloadable : com/ditchoom/udp/natives/QnetLoadRefusal {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public final fun getLibrary ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$MissingSymbol : com/ditchoom/udp/natives/QnetLoadRefusal {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;)V
+	public fun <init> (Ljava/util/List;Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;)V
+	public final fun getBinding ()Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;
+	public final fun getMissing ()Ljava/util/List;
+	public final fun getSymbol ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/natives/QnetLoadRefusal$NoQnetForHost : com/ditchoom/udp/natives/QnetLoadRefusal {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getOsArch ()Ljava/lang/String;
+	public final fun getOsName ()Ljava/lang/String;
+}
+

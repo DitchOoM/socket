@@ -348,7 +348,7 @@ jobs:
 
   # ── ThreadSanitizer: the native code we own ────────────────────────────────────────────────────
   # qnet's poller, UDP and GRO-scratch state driven from several threads the way the loops drive them
-  # (quic-quiche/src/qnet/test/qnet_tsan.c). The script fails unless its deliberate race is reported
+  # (udp-natives/src/qnet/test/qnet_tsan.c). The script fails unless its deliberate race is reported
   # first, so a lane that instruments nothing cannot pass. No quiche or JVM here: TSan cannot see the
   # JVM's synchronisation, and quiche needs a nightly Rust build with -Zbuild-std.
   tsan-native:

@@ -2,8 +2,10 @@
 # Prints one digest of everything that decides what a quiche native binary contains. Every CI cache of a
 # quiche native (Linux, Android, Apple) keys on it, so the key moves when an input moves and at no other
 # time. Two scopes:
-#   (default) every input below: libquiche, the JNI shim and libditchoom_qnet built beside it. The Android cache keys on this,
-#             because one Gradle task builds both there.
+#   (default) every input below: libquiche and the JNI shim built beside it. The Android cache keys on this,
+#             because one Gradle task builds both there. libditchoom_qnet is not among them: it is :udp-natives', with
+#             its own sources and tasks and its own artifact, so a QUIC-only change never moves it and a qnet change
+#             never rebuilds quiche.
 #   --lib     libquiche alone: the pins, the regions, the header, the plugin (and rustc with --rust), NOT
 #             the shim / qnet / cinterop sources. The Linux, Apple and simulation caches key on this and
 #             never carry a shim across runs: every restore of them runs quiche-cache-scrub-shims.sh, so
@@ -18,8 +20,7 @@
 #     hit always carries a marker that matches.
 #   * EVERY file under the native source directories (--lib: only libs/quiche/include), found by glob, sorted by path, path included in the
 #     hash: quic-quiche/src/jni (the quiche JNI shim's C sources),
-#     quic-quiche/src/qnet (libditchoom_qnet: the network I/O library's C sources and headers),
-#     quic-quiche/src/nativeInterop (cinterop .def files incl. QNet.def, and headers),
+#     quic-quiche/src/nativeInterop (cinterop .def files incl. QNet.def, and headers; the QNet klib compiles udp-natives/src/qnet, which is not hashed here),
 #     quic-quiche/src/qnetMain (the qnet Kotlin/Native binding),
 #     quic-quiche/libs/quiche/include (the quiche C header the shims compile against) and
 #     quic-quiche-sim/src/jni (the simulation library's entropy pin). A new
@@ -50,7 +51,7 @@ done
 
 build=quic-quiche/build.gradle.kts
 case "$scope" in
-  all) NATIVE_DIRS=(quic-quiche/src/jni quic-quiche/src/qnet quic-quiche/src/nativeInterop quic-quiche/src/qnetMain quic-quiche/libs/quiche/include quic-quiche-sim/src/jni) ;;
+  all) NATIVE_DIRS=(quic-quiche/src/jni quic-quiche/src/nativeInterop quic-quiche/src/qnetMain quic-quiche/libs/quiche/include quic-quiche-sim/src/jni) ;;
   lib) NATIVE_DIRS=(quic-quiche/libs/quiche/include) ;;
 esac
 for f in gradle/libs.versions.toml "$build" settings.gradle.kts; do

@@ -30,8 +30,10 @@ def macho(cpu):
 
 pe = b"MZ" + bytes(58) + struct.pack("<I", 64) + b"PE\0\0" + struct.pack("<HHIIIHH", 0x8664, 0, 0, 0, 0, 240, 0x2022)
 pe += struct.pack("<H", 0x20B) + bytes(238)
-so = ["libquiche.so", "libquiche_jni.so", "libditchoom_qnet.so"]
-dylib = ["libquiche.dylib", "libquiche_jni.dylib", "libditchoom_qnet.dylib"]
+so = ["libquiche.so", "libquiche_jni.so"]
+dylib = ["libquiche.dylib", "libquiche_jni.dylib"]
+qnet = {"linux-x64": "libditchoom_qnet.so", "linux-arm64": "libditchoom_qnet.so",
+        "macos-x64": "libditchoom_qnet.dylib", "macos-arm64": "libditchoom_qnet.dylib"}
 platforms = {
     "linux-x64": (elf(62), so),
     "linux-arm64": (elf(183), so),
@@ -51,9 +53,18 @@ for platform, (binary, names) in platforms.items():
     with zipfile.ZipFile(path("quic-quiche-natives-" + platform, "jar"), "w") as jar:
         for name in names:
             jar.writestr("META-INF/native/%s/%s" % (platform, name), binary)
+    with open(path("quic-quiche-natives-" + platform, "pom"), "w") as pom:
+        if platform in qnet:
+            pom.write("<artifactId>udp-natives-%s</artifactId>\n" % platform)
+    if platform in qnet:
+        with zipfile.ZipFile(path("udp-natives-" + platform, "jar"), "w") as jar:
+            jar.writestr("META-INF/native/%s/%s" % (platform, qnet[platform]), binary)
 with open(path("quic-quiche-natives-all", "pom"), "w") as pom:
     for platform in platforms:
         pom.write("<artifactId>quic-quiche-natives-%s</artifactId>\n" % platform)
+with open(path("udp-natives-all", "pom"), "w") as pom:
+    for platform in qnet:
+        pom.write("<artifactId>udp-natives-%s</artifactId>\n" % platform)
 with zipfile.ZipFile(path("quic-jvm", "jar"), "w") as jar:
     jar.writestr("com/ditchoom/quic/quiche/QuicheApi.class", b"x")
 PY
@@ -78,8 +89,16 @@ zip -q -d "$(jar quic-quiche-natives-macos-x64)" META-INF/native/macos-x64/libqu
 fails_with "an artifact without its JNI shim" "missing META-INF/native/macos-x64/libquiche_jni.dylib"
 
 repository "$work/repo"
-zip -q -d "$(jar quic-quiche-natives-linux-x64)" META-INF/native/linux-x64/libditchoom_qnet.so
+zip -q -d "$(jar udp-natives-linux-x64)" META-INF/native/linux-x64/libditchoom_qnet.so
 fails_with "an artifact without libditchoom_qnet" "missing META-INF/native/linux-x64/libditchoom_qnet.so"
+
+repository "$work/repo"
+rm -r "$group/udp-natives-macos-arm64"
+fails_with "a platform whose qnet artifact was not published" "missing udp-natives-macos-arm64"
+
+repository "$work/repo"
+: > "$group/quic-quiche-natives-linux-arm64/1.0.0/quic-quiche-natives-linux-arm64-1.0.0.pom"
+fails_with "a quiche artifact that does not bring its qnet artifact" "quic-quiche-natives-linux-arm64 does not bring udp-natives-linux-arm64"
 
 repository "$work/repo"
 mkdir -p "$work/META-INF/native/macos-x64"

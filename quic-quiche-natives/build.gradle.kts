@@ -11,7 +11,8 @@ plugins {
 // The quiche libraries com.ditchoom:quic loads on a JVM, one artifact per host, so an app ships the hosts it runs
 // on. Each jar holds META-INF/native/<host>/, where HostNatives (quic) looks; `quic-quiche-natives-all` depends on
 // every one. Nothing here compiles: the libraries are the ones :quic-quiche, or CI's native jobs, put in
-// quic-quiche/libs/quiche/<host>/lib. A host's artifact publishes only from a machine that has its libraries: in CI the
+// quic-quiche/libs/quiche/<host>/lib. libditchoom_qnet is :udp-natives' (udp-natives-<host>, which each host artifact
+// brings). A host's artifact publishes only from a machine that has its libraries: in CI the
 // macOS ones from the Apple publish job, the rest from the Linux one; validate-artifacts.yaml fails a release that lacks
 // one (.github/scripts/verify-quiche-jvm-natives.sh).
 
@@ -88,6 +89,8 @@ subprojects {
 
 for (host in hosts) {
     project(":quic-quiche-natives:$host") {
+        // The datagram engine's library of the host, which QUIC runs on: its own artifact, beside quiche's. Windows has none.
+        if (host != "windows-x64") dependencies.add("runtimeOnly", project(":udp-natives:$host"))
         val libDir = quic.projectDir.resolve("libs/quiche/$host/lib")
         val libraries = property("natives").toString().split(',').map(libDir::resolve)
         tasks.named<Jar>("jar") {
@@ -96,7 +99,7 @@ for (host in hosts) {
             if (host == thisHost) dependsOn(quic.tasks.named("prepareQuicheNativeLib"))
             mustRunAfter(
                 quic.tasks.matching {
-                    it.name.startsWith("buildQuiche") || it.name.startsWith("buildJvmJniShim") || it.name.startsWith("buildQnet")
+                    it.name.startsWith("buildQuiche") || it.name.startsWith("buildJvmJniShim")
                 },
             )
         }

@@ -175,11 +175,15 @@ jobs:
         run: echo "ORG_GRADLE_PROJECT_quicheAndroidNativesPrebuilt=true" >> "$GITHUB_ENV"
 
       # buildAndroidJniX86_64 emits the dedup'd pair into src/androidMain/jniLibs/x86_64/: a thin
-      # libquiche_jni.so (DT_NEEDED=libquiche.so) and libditchoom_qnet.so beside a self-contained libquiche.so, exactly what
-      # the emulator loads. Via Gradle, so this cannot drift from build.gradle.kts.
+      # libquiche_jni.so (DT_NEEDED=libquiche.so) beside a self-contained libquiche.so, exactly what the emulator loads. Via Gradle, so this cannot drift from build.gradle.kts.
       - name: Build Android QUIC native libs (x86_64, via Gradle)
         if: steps.android_natives.outputs.cache-hit != 'true'
         run: .github/scripts/gradle-retry.sh :quic-quiche:buildAndroidJniX86_64 --no-configuration-cache
+
+      # libditchoom_qnet is :udp-natives' own: no cargo build, a few seconds of NDK clang, so it is built every run and
+      # never cached (quicheAndroidNativesPrebuilt, which a quiche cache hit sets, does not apply to it).
+      - name: Build Android qnet native lib (x86_64, via Gradle)
+        run: .github/scripts/gradle-retry.sh :udp-natives:buildAndroidQnetX86_64 --no-configuration-cache
 
       - name: Generate harness TLS certs
         run: bash test-harness/tls/gen-certs.sh
@@ -196,7 +200,7 @@ jobs:
           set -euo pipefail
           for f in quic-quiche/src/androidMain/jniLibs/x86_64/libquiche.so \
                    quic-quiche/src/androidMain/jniLibs/x86_64/libquiche_jni.so \
-                   quic-quiche/src/androidMain/jniLibs/x86_64/libditchoom_qnet.so \
+                   udp-natives/src/androidMain/jniLibs/x86_64/libditchoom_qnet.so \
                    test-harness/quic-echo/quic-echo.jar \
                    test-harness/quic-echo/testcerts/cert.crt \
                    test-harness/quic-echo/testcerts/cert.key; do
@@ -222,6 +226,7 @@ jobs:
           name: android-lane-inputs
           path: |
             quic-quiche/src/androidMain/jniLibs/x86_64/
+            udp-natives/src/androidMain/jniLibs/x86_64/
             quic-quiche/libs/quiche/linux-x64/
             test-harness/quic-echo/quic-echo.jar
             test-harness/quic-echo/testcerts/

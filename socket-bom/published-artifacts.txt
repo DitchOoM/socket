@@ -30,4 +30,10 @@ trace
 transport
 transport-network
 udp
+udp-natives
+udp-natives-all
+udp-natives-linux-arm64
+udp-natives-linux-x64
+udp-natives-macos-arm64
+udp-natives-macos-x64
 webtransport
