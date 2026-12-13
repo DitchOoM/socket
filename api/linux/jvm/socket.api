@@ -2099,6 +2099,10 @@ public final class com/ditchoom/transport/TlsServerConfig$Companion {
 	public final fun of (Lcom/ditchoom/transport/TlsIdentity;)Lcom/ditchoom/transport/TlsServerConfig;
 }
 
+public final class com/ditchoom/transport/TlsServerNameKt {
+	public static final fun tlsServerName (Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/TlsVersion : java/lang/Enum {
 	public static final field Companion Lcom/ditchoom/transport/TlsVersion$Companion;
 	public static final field Tls10 Lcom/ditchoom/transport/TlsVersion;
