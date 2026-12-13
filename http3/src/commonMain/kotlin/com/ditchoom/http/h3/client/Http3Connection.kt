@@ -139,7 +139,7 @@ internal fun Http3Settings.webTransport(
 /**
  * Validate a peer SETTINGS frame's [entries] (RFC 9114 §7.2.4.1) and wrap them in an [Http3Settings].
  *
- * Two violations are a connection error of type H3_SETTINGS_ERROR: a **duplicate** setting identifier
+ * Three violations are a connection error of type H3_SETTINGS_ERROR: an `H3_DATAGRAM` above 1 (RFC 9297 §2.1.1), a **duplicate** setting identifier
  * ("The same setting identifier MUST NOT occur more than once") and a **reserved HTTP/2** identifier
  * ([Http3SettingId.RESERVED_HTTP2_IDS]). GREASE identifiers (`0x1f * N + 0x21`) and any other unknown
  * identifier are legal and ignored — [Http3Settings] simply doesn't surface them. Throws
@@ -153,6 +153,10 @@ internal fun validatePeerSettings(entries: List<Http3Setting>): Http3Settings {
         }
         if (!seen.add(entry.identifier)) {
             throw Http3StreamException(Http3Violation.DuplicateSetting(entry.identifier))
+        }
+        // RFC 9297 §2.1.1: SETTINGS_H3_DATAGRAM is 0 or 1; any other value terminates the connection.
+        if (entry.identifier == Http3SettingId.H3_DATAGRAM && entry.value > 1L) {
+            throw Http3StreamException(Http3Violation.DatagramSettingOutOfRange(entry.value))
         }
     }
     return Http3Settings(entries)
@@ -688,7 +692,10 @@ class Http3Connection private constructor(
         startEncoderSetup()
         when (val wt = webTransport) {
             WebTransportRouting.Off -> Unit
-            is WebTransportRouting.On -> scope.launch { wt.endpoint.routeDatagrams { abortConnection(Http3StreamException(it)) } }
+            is WebTransportRouting.On -> {
+                scope.launch { wt.endpoint.routeDatagrams { abortConnection(Http3StreamException(it)) } }
+                wt.endpoint.routeEscalations { abortConnection(Http3StreamException(it)) }
+            }
         }
     }
 

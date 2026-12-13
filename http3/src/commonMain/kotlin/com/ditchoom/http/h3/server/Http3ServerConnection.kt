@@ -195,8 +195,10 @@ class Http3ServerConnection internal constructor(
         }
         when (val wt = webTransport) {
             WebTransportRouting.Off -> Unit
-            is WebTransportRouting.On ->
+            is WebTransportRouting.On -> {
                 scope.launch { wt.endpoint.routeDatagrams { abortConnection(Http3StreamException(it)) } }
+                wt.endpoint.routeEscalations { abortConnection(Http3StreamException(it)) }
+            }
         }
         return link.handleStreams { stream -> serveStream(stream) }
     }

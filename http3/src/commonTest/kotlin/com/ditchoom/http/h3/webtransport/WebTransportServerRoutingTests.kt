@@ -2,16 +2,13 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.ConnectStreamPeer
+import com.ditchoom.http.h3.CountedPool
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.EndpointDid
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.StalledStream
-import com.ditchoom.http.h3.outstanding
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.SendEnd
@@ -114,9 +111,9 @@ class WebTransportServerRoutingTests {
     @Test
     fun aStreamHeldPastTheReadDeadlineIsRejectedAsBufferedWithNothingOutstanding() =
         recordedTest {
-            val chunks = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
+            val chunks = CountedPool()
             val rig = serverRig()
-            val peer = StalledStream(uniHeader(4) + listOf(1, 2), chunks = chunks)
+            val peer = StalledStream(uniHeader(4) + listOf(1, 2), chunks = chunks.pool)
             assertEquals(1, chunks.outstanding(), "sanity: the peer's chunk is the one buffer out")
             rig.arrive(peerStream(2, peer))
             advanceTimeBy(14.seconds)

@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
 import com.ditchoom.http.h3.CriticalStreamType
@@ -37,8 +38,9 @@ import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.SilentThenSpeakingStream
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.StreamEnding
+import com.ditchoom.http.h3.TrackingBuffers
 import com.ditchoom.http.h3.bootstrapClient
-import com.ditchoom.http.h3.outstanding
+import com.ditchoom.http.h3.outstandingIn
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.server.Http3ServerPush
 import com.ditchoom.http.h3.webtransport.read
@@ -1058,15 +1060,17 @@ class Http3ConnectionTests {
                     ),
                     StreamEnding.ConnectionGone(),
                 )
+            val buffers = TrackingBuffers(BufferFactory.managed())
             val connection =
                 FakeQuicConnection(
                     ClientStreams().outgoing(),
                     incoming = listOf(peerStream(11, pushed), peerControlStream(clientSettings())),
+                    bufferFactory = buffers,
                 )
             val config = TransportConfig.Default
             val link = QuicLink(connection, config)
             coroutineScope { Http3Connection.bootstrap(this, link, config, maxPushId = 8).peerSettings() }
-            assertEquals(0, link.pool.outstanding(), "buffers still out once the connection ended with an untaken push")
+            assertEquals(0, buffers.outstandingIn(link.pool), "buffers still out once the connection ended with an untaken push")
         }
 
     /**

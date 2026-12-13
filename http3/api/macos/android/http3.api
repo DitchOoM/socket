@@ -482,6 +482,7 @@ public final class com/ditchoom/http/h3/Http3FrameContext : java/lang/Enum {
 	public static final field REQUEST_BODY Lcom/ditchoom/http/h3/Http3FrameContext;
 	public static final field REQUEST_HEAD Lcom/ditchoom/http/h3/Http3FrameContext;
 	public static final field RESPONSE_BODY Lcom/ditchoom/http/h3/Http3FrameContext;
+	public static final field WEBTRANSPORT_CONNECT_STREAM Lcom/ditchoom/http/h3/Http3FrameContext;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun getLabel ()Ljava/lang/String;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h3/Http3FrameContext;
@@ -872,6 +873,19 @@ public final class com/ditchoom/http/h3/Http3Violation$DatagramQuarterIdTooLarge
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrorCode ()J
 	public final fun getQuarter ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/Http3Violation$DatagramSettingOutOfRange : com/ditchoom/http/h3/Http3Violation {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/http/h3/Http3Violation$DatagramSettingOutOfRange;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/Http3Violation$DatagramSettingOutOfRange;JILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Violation$DatagramSettingOutOfRange;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getErrorCode ()J
+	public final fun getValue ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3499,6 +3513,17 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$Close
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$DrainNotEmpty : com/ditchoom/http/h3/webtransport/WebTransportViolation {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$DrainNotEmpty;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$DrainNotEmpty;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$DrainNotEmpty;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$FrameOnConnectStream : com/ditchoom/http/h3/webtransport/WebTransportViolation {
 	public fun <init> (J)V
 	public final fun component1 ()J
@@ -3517,6 +3542,17 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$Frami
 	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$Framing;Lcom/ditchoom/http/h3/Http3Violation;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$Framing;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getViolation ()Lcom/ditchoom/http/h3/Http3Violation;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$ProhibitedCapsule : com/ditchoom/http/h3/webtransport/WebTransportViolation {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ProhibitedCapsule;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ProhibitedCapsule;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ProhibitedCapsule;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getType ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

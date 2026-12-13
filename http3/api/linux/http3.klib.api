@@ -80,6 +80,7 @@ final enum class com.ditchoom.http.h3/Http3FrameContext : kotlin/Enum<com.ditcho
     enum entry REQUEST_BODY // com.ditchoom.http.h3/Http3FrameContext.REQUEST_BODY|null[0]
     enum entry REQUEST_HEAD // com.ditchoom.http.h3/Http3FrameContext.REQUEST_HEAD|null[0]
     enum entry RESPONSE_BODY // com.ditchoom.http.h3/Http3FrameContext.RESPONSE_BODY|null[0]
+    enum entry WEBTRANSPORT_CONNECT_STREAM // com.ditchoom.http.h3/Http3FrameContext.WEBTRANSPORT_CONNECT_STREAM|null[0]
 
     final val entries // com.ditchoom.http.h3/Http3FrameContext.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.h3/Http3FrameContext> // com.ditchoom.http.h3/Http3FrameContext.entries.<get-entries>|<get-entries>#static(){}[0]
@@ -1278,6 +1279,19 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportViolation { // co
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportViolation.CloseTooShort.toString|toString(){}[0]
     }
 
+    final class DrainNotEmpty : com.ditchoom.http.h3.webtransport/WebTransportViolation { // com.ditchoom.http.h3.webtransport/WebTransportViolation.DrainNotEmpty|null[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount) // com.ditchoom.http.h3.webtransport/WebTransportViolation.DrainNotEmpty.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
+
+        final val bytes // com.ditchoom.http.h3.webtransport/WebTransportViolation.DrainNotEmpty.bytes|{}bytes[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportViolation.DrainNotEmpty.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.http.h3.webtransport/WebTransportViolation.DrainNotEmpty.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.http.h3.webtransport/WebTransportViolation.DrainNotEmpty // com.ditchoom.http.h3.webtransport/WebTransportViolation.DrainNotEmpty.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportViolation.DrainNotEmpty.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportViolation.DrainNotEmpty.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportViolation.DrainNotEmpty.toString|toString(){}[0]
+    }
+
     final class FrameOnConnectStream : com.ditchoom.http.h3.webtransport/WebTransportViolation { // com.ditchoom.http.h3.webtransport/WebTransportViolation.FrameOnConnectStream|null[0]
         constructor <init>(kotlin/Long) // com.ditchoom.http.h3.webtransport/WebTransportViolation.FrameOnConnectStream.<init>|<init>(kotlin.Long){}[0]
 
@@ -1302,6 +1316,19 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportViolation { // co
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportViolation.Framing.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportViolation.Framing.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportViolation.Framing.toString|toString(){}[0]
+    }
+
+    final class ProhibitedCapsule : com.ditchoom.http.h3.webtransport/WebTransportViolation { // com.ditchoom.http.h3.webtransport/WebTransportViolation.ProhibitedCapsule|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.http.h3.webtransport/WebTransportViolation.ProhibitedCapsule.<init>|<init>(kotlin.Long){}[0]
+
+        final val type // com.ditchoom.http.h3.webtransport/WebTransportViolation.ProhibitedCapsule.type|{}type[0]
+            final fun <get-type>(): kotlin/Long // com.ditchoom.http.h3.webtransport/WebTransportViolation.ProhibitedCapsule.type.<get-type>|<get-type>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.http.h3.webtransport/WebTransportViolation.ProhibitedCapsule.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.http.h3.webtransport/WebTransportViolation.ProhibitedCapsule // com.ditchoom.http.h3.webtransport/WebTransportViolation.ProhibitedCapsule.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportViolation.ProhibitedCapsule.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportViolation.ProhibitedCapsule.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportViolation.ProhibitedCapsule.toString|toString(){}[0]
     }
 
     final class ReasonTooLong : com.ditchoom.http.h3.webtransport/WebTransportViolation { // com.ditchoom.http.h3.webtransport/WebTransportViolation.ReasonTooLong|null[0]
@@ -1696,6 +1723,22 @@ sealed interface com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/H
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Violation.DatagramQuarterIdTooLarge.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.DatagramQuarterIdTooLarge.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Violation.DatagramQuarterIdTooLarge.toString|toString(){}[0]
+    }
+
+    final class DatagramSettingOutOfRange : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange.<init>|<init>(kotlin.Long){}[0]
+
+        final val errorCode // com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val value // com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange.value|{}value[0]
+            final fun <get-value>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange.value.<get-value>|<get-value>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange // com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange.copy|copy(kotlin.Long){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Violation.DatagramSettingOutOfRange.toString|toString(){}[0]
     }
 
     final class DuplicateCriticalStream : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Violation.DuplicateCriticalStream|null[0]

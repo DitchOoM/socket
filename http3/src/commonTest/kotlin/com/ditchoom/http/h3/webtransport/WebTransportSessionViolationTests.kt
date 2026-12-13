@@ -9,7 +9,6 @@ import com.ditchoom.http.h3.capsule
 import com.ditchoom.http.h3.closeCapsule
 import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.drainCapsule
-import com.ditchoom.http.h3.outstanding
 import com.ditchoom.http.h3.runSession
 import com.ditchoom.http.h3.utf8
 import com.ditchoom.http.h3.varint
@@ -26,7 +25,7 @@ class WebTransportSessionViolationTests {
         assertEquals(WebTransportSessionEnd.PeerViolated(violation), end.await())
         assertEquals(listOf(EndpointDid.Reset(code), EndpointDid.Stopped(code)), peer.did)
         assertEquals(0, table.size)
-        assertEquals(0, pool.outstanding())
+        assertEquals(0, counted.outstanding())
     }
 
     @Test

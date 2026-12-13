@@ -48,6 +48,9 @@ internal class WebTransportEndpoint(
         }
     }
 
+    /** A session's peer committing a connection error (an unexpected frame on a CONNECT stream) is handed to [violated], once. */
+    fun routeEscalations(violated: suspend (Http3Violation) -> Unit) = sessions.onConnectionError(violated)
+
     /** Whether the peer's transport parameters carry what WebTransport needs of them, or the connection's end. */
     fun peerTransport(): PeerTransportSeen =
         when (val room = link.peerDatagramRoom()) {

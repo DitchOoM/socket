@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.utf8Size
 import com.ditchoom.http.h3.Framing
 import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
@@ -130,6 +131,16 @@ sealed interface WebTransportViolation {
         val bytes: ByteCount,
     ) : WebTransportViolation
 
+    /** A WT_DRAIN_SESSION capsule whose value was [bytes] long: it carries none (RFC 9297 §3.3 asks a capsule for exactly its fields). */
+    data class DrainNotEmpty(
+        val bytes: ByteCount,
+    ) : WebTransportViolation
+
+    /** A capsule of [type] that WebTransport over HTTP/3 prohibits (WT_MAX_STREAM_DATA and WT_STREAM_DATA_BLOCKED, draft-17 §5.4). */
+    data class ProhibitedCapsule(
+        val type: Long,
+    ) : WebTransportViolation
+
     /** Stream data after WT_CLOSE_SESSION. */
     data object BytesAfterClose : WebTransportViolation
 
@@ -149,6 +160,27 @@ sealed interface WebTransportViolation {
     ) : WebTransportViolation
 }
 
+/**
+ * The connection error this violation is, if it is one (RFC 9114 §7.1, §7.2: a frame that is unexpected or malformed
+ * is a connection error, not the stream's), or null when only the CONNECT stream is reset. The same split a request
+ * stream's frame errors make.
+ */
+internal fun WebTransportViolation.connectionError(): Http3Violation? =
+    when (this) {
+        is WebTransportViolation.FrameOnConnectStream ->
+            if (wireType == WebTransportWire.WT_BIDI_STREAM_SIGNAL) {
+                Http3Violation.WebTransportStreamSignalOutOfPlace
+            } else {
+                Http3Violation.UnexpectedFrame(wireType, Http3FrameContext.WEBTRANSPORT_CONNECT_STREAM)
+            }
+        is WebTransportViolation.Framing ->
+            violation.takeIf { it.errorCode == Http3ErrorCode.FRAME_UNEXPECTED || it.errorCode == Http3ErrorCode.FRAME_ERROR }
+        is WebTransportViolation.CloseTooShort, WebTransportViolation.ReasonNotUtf8, is WebTransportViolation.ReasonTooLong,
+        WebTransportViolation.BytesAfterClose, is WebTransportViolation.CapsuleTruncated,
+        is WebTransportViolation.DrainNotEmpty, is WebTransportViolation.ProhibitedCapsule,
+        -> null
+    }
+
 /** The HTTP/3 code the CONNECT stream is reset with for this violation. */
 internal fun WebTransportViolation.resetCode(): Long =
     when (this) {
@@ -156,6 +188,7 @@ internal fun WebTransportViolation.resetCode(): Long =
         is WebTransportViolation.Framing -> violation.errorCode
         is WebTransportViolation.CloseTooShort, WebTransportViolation.ReasonNotUtf8, is WebTransportViolation.ReasonTooLong,
         WebTransportViolation.BytesAfterClose, is WebTransportViolation.CapsuleTruncated,
+        is WebTransportViolation.DrainNotEmpty, is WebTransportViolation.ProhibitedCapsule,
         -> Http3ErrorCode.MESSAGE_ERROR
     }
 

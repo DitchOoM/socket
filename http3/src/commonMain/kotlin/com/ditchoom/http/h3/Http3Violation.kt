@@ -169,6 +169,15 @@ public sealed interface Http3Violation {
         override fun describe(): String = "reserved HTTP/2 setting identifier 0x${identifier.toString(16)} in SETTINGS"
     }
 
+    /** SETTINGS_H3_DATAGRAM (RFC 9297 §2.1.1) carried [value]; it is 0 or 1. */
+    public data class DatagramSettingOutOfRange(
+        val value: Long,
+    ) : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.SETTINGS_ERROR
+
+        override fun describe(): String = "SETTINGS_H3_DATAGRAM was $value; only 0 and 1 are defined"
+    }
+
     /** A setting identifier appeared more than once in the SETTINGS frame. */
     public data class DuplicateSetting(
         val identifier: Long,
@@ -573,6 +582,7 @@ public enum class Http3FrameContext(
     REQUEST_BODY("in the request body"),
     PUSH_STREAM("on a push stream"),
     MESSAGE_STREAM("on a request or response stream"),
+    WEBTRANSPORT_CONNECT_STREAM("on an established WebTransport session's CONNECT stream"),
 }
 
 /** A QPACK unidirectional instruction stream (RFC 9204 §4.2) and its critical-stream error code. */
