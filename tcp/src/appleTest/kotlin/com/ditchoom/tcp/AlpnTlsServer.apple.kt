@@ -33,7 +33,7 @@ internal actual suspend fun startAlpnTlsServer(
         val file = fopen(script, "w") ?: error("cannot write $script")
         fputs(nodeServer(alpn, ends), file)
         fclose(file)
-        val child = popen("node '$script' 2>&1", "r") ?: error("popen(node) failed")
+        val child = popen("'${NodeExecutable.required()}' '$script' 2>&1", "r") ?: error("popen(node) failed")
         val line =
             memScoped {
                 val chars = allocArray<ByteVar>(LINE)

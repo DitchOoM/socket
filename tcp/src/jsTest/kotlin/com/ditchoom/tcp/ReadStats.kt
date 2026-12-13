@@ -34,6 +34,8 @@ actual fun currentTimeMillis(): Long = Date.now().toLong()
 
 actual fun isRunningInSimulator(): Boolean = false
 
+internal actual fun hostLacks(need: HostNeed): String? = null
+
 internal actual fun isWindowsJvm(): Boolean = false
 
 internal actual fun isAndroidRuntime(): Boolean = false

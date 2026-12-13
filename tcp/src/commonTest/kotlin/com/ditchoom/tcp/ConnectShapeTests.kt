@@ -195,7 +195,7 @@ class ConnectShapeTests {
     @Test
     fun anUntrustedCertificateIsUntrusted() =
         runTestNoTimeSkipping {
-            if (!tcp() || isRunningInSimulator()) return@runTestNoTimeSkipping
+            if (!tcp() || cannotCheckTlsChainHere(ConnectShapeTests::class)) return@runTestNoTimeSkipping
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 val config = TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Default)
@@ -208,7 +208,7 @@ class ConnectShapeTests {
     @Test
     fun aTlsConnectAnswersOnlyNegotiatedSockets() =
         runTestNoTimeSkipping {
-            if (!tcp() || isRunningInSimulator()) return@runTestNoTimeSkipping
+            if (!tcp() || cannotStartNodeTlsServerHere(ConnectShapeTests::class)) return@runTestNoTimeSkipping
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 val config = TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Insecure)

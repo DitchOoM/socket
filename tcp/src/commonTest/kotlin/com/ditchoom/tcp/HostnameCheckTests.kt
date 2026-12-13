@@ -83,8 +83,8 @@ class HostnameCheckTests {
         version: TlsVersion = TlsVersion.Tls13,
         block: suspend (SessionTlsServer) -> Unit,
     ) = runTestNoTimeSkipping(timeout = 60.seconds) {
-        // The simulator accepts any chain it cannot evaluate (NWHelpers.def).
-        if (isRunningInSimulator()) return@runTestNoTimeSkipping
+        // A simulator with no trust daemon accepts any chain it cannot evaluate (NWHelpers.def), so a refusal means nothing there.
+        if (cannotCheckTlsChainHere(HostnameCheckTests::class)) return@runTestNoTimeSkipping
         val server = startTrustedNameServer(version)
         try {
             block(server)
