@@ -36,6 +36,22 @@ round (the timings here are `TimeSource.Monotonic` around each op).
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-13: the QUIC loop's sleep moves behind the loop contract (a6/loop-contract; base `14f121220`)
+
+**Question:** does driving QUIC's `Loop` through `LoopPass` + `PollingDriver` (one interface call a pass, a second only when it sleeps) cost anything? It should not: the seam is per pass, never per packet.
+
+    Perf: quicLongLived64 p50 204.6 -> 202.0 us, quicBulk 230.2 -> 229.4 MiB/s, quicStreamPerRequest64 p50 274.7 -> 279.0 us, objects/op 29.96 -> 29.98 and 199.6 -> 199.5; within noise
+    Rig: linuxX64 knbench release, x86-64 desktop, cpuset 4-11, loopback, 6 interleaved rounds (load 1 min max 11.0); base 14f121220, new 0a165e298
+
+tcpRoundTrip64 (control, io_uring, code unchanged): p50 152.1 -> 158.1 us, inside the base range 145.8-194.4; objects/op 100.2 both.
+
+    Perf: QuicLongLivedStreamRoundTrip 64 B p50 68.7 -> 55.4 us, QuicBulkThroughput 905 -> 990 MiB/s, B/op 840 -> 830 and 11.65k -> 11.68k; within noise
+    Rig: JMH, Apple silicon desktop Mac, JDK 25, loopback, 7 interleaved rounds (load 1 min max 25.4, other agents' JMH alternating); base 14f121220, new 0a165e298
+
+Every range overlaps (p50 old 43.7-86.1, new 44.8-86.5; bulk old 663-1007, new 530-1148). The Netty benchmarks in the same runs (code identical on both sides) moved as much (p50 83.7 -> 57.5 us), so the Mac's spread here is load, not the change.
+
+Not measured: Apple native (knbench macosArm64), Android.
+
 ## 2026-12-12: qlog out of the shipped natives, fat LTO and panic=abort (a6/quiche-size; base `157ad3492`)
 
 **Question:** what do the shipped quiche natives cost in bytes, and does the smaller build move the transport? Changes: cargo `lto=fat` and `panic=abort` for every quiche build (Windows MinGW included), and the `qlog` cargo feature only in the diagnostic flavour `libquiche_diag`. No `opt-level=s`, no size-optimised BoringSSL.

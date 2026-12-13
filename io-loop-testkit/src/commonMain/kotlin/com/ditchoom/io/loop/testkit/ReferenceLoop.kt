@@ -1,0 +1,133 @@
+package com.ditchoom.io.loop.testkit
+
+import com.ditchoom.io.loop.AfterPass
+import com.ditchoom.io.loop.InboxItem
+import com.ditchoom.io.loop.LoopPass
+import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.io.loop.LoopTime
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.NextDue
+import com.ditchoom.io.loop.PassDrivers
+import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollingDriver
+import com.ditchoom.io.loop.PortWork
+import com.ditchoom.io.loop.ReadyTokens
+import com.ditchoom.io.loop.SkippedSleep
+import kotlinx.coroutines.Runnable
+import kotlin.concurrent.atomics.AtomicInt
+
+/**
+ * The least loop the parts make: a [LoopPort] for work and deadlines, a [Poller] to block in, and passes that run what
+ * is due and what was handed over, on a thread the [drivers]' driver runs. It is the suite's fake loop, the model a new
+ * driver or poller is first plugged into, and the shape of a [LoopPass]:
+ *
+ * ```
+ * class BusyPollDrivers : PassDrivers { override fun driver(...) = BusyPollDriver(...) }
+ * class BusyPollLoopContractTests : LoopContract() {
+ *     override fun poller(): Poller = SpinPoller()
+ *     override fun loop(poller: Poller): LoopUnderTest = ReferenceLoop(poller, BusyPollDrivers()).started()
+ * }
+ * ```
+ */
+class ReferenceLoop(
+    private val poller: Poller,
+    drivers: PassDrivers = PollingDriver,
+    private val time: LoopTime = KitClock,
+) : LoopPass,
+    LoopUnderTest {
+    private val port = LoopPort(poller, {}, Kind)
+    private val ready = ReadyTokens(READY_TOKENS)
+    private val driver = drivers.driver(poller, port, time, ready)
+    private var run = Run.Running
+    private val stopped = AtomicInt(RUNNING)
+
+    private enum class Run { Running, Stopping }
+
+    /** Starts the loop's thread. */
+    fun started(): ReferenceLoop = also { startThread("reference-loop") { driver.drive(this) } }
+
+    override fun pass(now: Nanos): NextDue {
+        port.fireDue(now)
+        port.runWork()
+        port.endPass()
+        return port.nextDue(now)
+    }
+
+    override fun passed(
+        began: Nanos,
+        ended: Nanos,
+    ): AfterPass =
+        when (run) {
+            Run.Running -> AfterPass.Wait
+            Run.Stopping -> {
+                end()
+                AfterPass.End
+            }
+        }
+
+    override fun skipped(): SkippedSleep = SkippedSleep.Pass
+
+    /** A pass of this loop runs only the suite's work: what that throws is the suite's failure, said where it ran. */
+    override fun failed(failure: Throwable) {
+        println("reference loop stopped by its work: $failure")
+        end()
+    }
+
+    private fun end() {
+        port.stop(Stopped)
+        poller.close()
+        stopped.store(STOPPED)
+    }
+
+    override fun work(
+        onLoop: () -> Unit,
+        gone: () -> Unit,
+    ): HandedWork {
+        val task = Task(onLoop, gone)
+        return HandedWork { port.submit(task) }
+    }
+
+    override fun now(): Nanos = time.now()
+
+    override fun arm(
+        due: Nanos,
+        action: () -> Unit,
+    ): Armed {
+        val node = port.arm(due, Runnable { action() })
+        return Armed { node.disarm() }
+    }
+
+    override fun stop() {
+        if (stopped.load() == STOPPED) return
+        port.submit(Task({ run = Run.Stopping }, {}))
+        waitUntil("the reference loop stopped") { stopped.load() == STOPPED }
+    }
+
+    private class Task(
+        val onLoop: () -> Unit,
+        val gone: () -> Unit,
+    ) : InboxItem<Task>() {
+        override fun self(): Task = this
+    }
+
+    /** Why a reference loop stopped: it was asked to. */
+    private object Stopped
+
+    private object Kind : PortWork<Task, Stopped> {
+        override fun run(
+            work: Task,
+            port: LoopPort<Task, Stopped>,
+        ) = work.onLoop()
+
+        override fun gone(
+            work: Task,
+            end: Stopped,
+        ) = work.gone()
+    }
+
+    private companion object {
+        const val READY_TOKENS = 64
+        const val RUNNING = 0
+        const val STOPPED = 1
+    }
+}
