@@ -3633,6 +3633,22 @@ final object com.ditchoom.http.h3/Http3Fault { // com.ditchoom.http.h3/Http3Faul
         final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.MaxPushIdDecreased.toString|toString(){}[0]
     }
 
+    final class MissingPseudoHeader : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.<init>|<init>(kotlin.String){}[0]
+
+        final val errorCode // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val name // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.name.<get-name>|<get-name>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.copy|copy(kotlin.String){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.MissingPseudoHeader.toString|toString(){}[0]
+    }
+
     final class PseudoHeaderAfterRegularField : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.PseudoHeaderAfterRegularField|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.http.h3/Http3Fault.PseudoHeaderAfterRegularField.<init>|<init>(kotlin.String){}[0]
 

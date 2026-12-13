@@ -2,7 +2,6 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
-import com.ditchoom.sansio.testkit.conformance.ExternalReason
 import com.ditchoom.sansio.testkit.conformance.H2SpecGroup
 import com.ditchoom.sansio.testkit.conformance.Ledger
 import com.ditchoom.sansio.testkit.conformance.LedgerBuilder
@@ -78,7 +77,7 @@ private val sharedRules: Map<CaseId.H2Spec, String> =
  * are owed rows.
  */
 internal class H2SpecServerLedgerTest : LedgerSuite() {
-    override val tables: List<ConformanceTable<*>> = listOf(ConformanceTest())
+    override val tables: List<ConformanceTable<*>> = listOf(ConformanceTest(), RequestFlowTable())
 
     private val h = H2SpecGroup.Http2
     private val g = H2SpecGroup.Generic
@@ -99,7 +98,7 @@ internal class H2SpecServerLedgerTest : LedgerSuite() {
             rule(h, "4.3", 3, "6.10 HEADERS of another stream inside a header block")
             rule(h, "5.1.1", 1, "5.1.1 HEADERS on an even (server) stream")
             na(h, "5.1.1", 2)
-            owed(h, "5.1.2", 1)
+            request(h, "5.1.2", 1)
             to(h, "5.1", 1..4) { hs(c, "5.1", it) }
             to(h, "5.1", 5..7) { hs(c, "5.1", it + 3) }
             to(h, "5.1", 8..10) { hs(c, "5.1", it - 3) }
@@ -127,7 +126,7 @@ internal class H2SpecServerLedgerTest : LedgerSuite() {
             rule(h, "6.5.2", 3, "6.5.2 MAX_FRAME_SIZE below 2^14")
             rule(h, "6.5.2", 4, "6.5.2 MAX_FRAME_SIZE above 2^24-1")
             rule(h, "6.5.2", 5, "6.5.2 an unknown setting is ignored")
-            owed(h, "6.5.3", 1)
+            request(h, "6.5.3", 1)
             to(h, "6.5.3", 2..2) { hs(c, "6.5.3", 1) }
             rule(h, "6.5", 1, "6.5 SETTINGS ACK with a payload")
             rule(h, "6.5", 2, "6.5 SETTINGS on a stream")
@@ -136,10 +135,10 @@ internal class H2SpecServerLedgerTest : LedgerSuite() {
             rule(h, "6.7", 3, "6.7 PING on a stream")
             rule(h, "6.7", 4, "6.7 PING of the wrong size")
             rule(h, "6.8", 1, "6.8 GOAWAY on a stream")
-            owed(h, "6.9.1", 1)
+            request(h, "6.9.1", 1)
             to(h, "6.9.1", 2..3) { hs(c, "6.9.1", it - 1) }
-            owed(h, "6.9.2", 1)
-            owed(h, "6.9.2", 2)
+            request(h, "6.9.2", 1)
+            request(h, "6.9.2", 2)
             rule(h, "6.9.2", 3, "6.5.2 INITIAL_WINDOW_SIZE above 2^31-1")
             rule(h, "6.9", 1, "6.9 WINDOW_UPDATE of 0 on the connection")
             rule(h, "6.9", 2, "6.9 WINDOW_UPDATE of 0 on a stream")
@@ -188,12 +187,12 @@ private fun LedgerBuilder.na(
     for (n in numbers) notApplicable(hs(group, section, n), NaReason.RoleNotPlayed)
 }
 
-private fun LedgerBuilder.owed(
+private fun LedgerBuilder.request(
     group: H2SpecGroup,
     section: String,
     number: Int,
 ) {
-    externalOnly(hs(group, section, number), ExternalReason.RowOwed)
+    inProcess("h2-request", hs(group, section, number))
 }
 
 private fun LedgerBuilder.rule(

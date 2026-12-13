@@ -9122,6 +9122,10 @@ afterEvaluate {
         // Put staged natives on the test runtime classpath so NativeLibLoader
         // can extract them as classloader resources.
         classpath += files(stagedNativeResourcesDir)
+        // The h3spec files H3SpecFilesTests holds the Kotlin case list, ledger and rows to: the pinned case list, the cases our server is known to fail, and the http3 tests the ledger names.
+        systemProperty("h3spec.expectedFailures", rootProject.file("http3/h3spec/expected-failures.txt").absolutePath)
+        systemProperty("h3spec.cases", rootProject.file("http3/h3spec/cases.txt").absolutePath)
+        systemProperty("h3spec.http3Tests", rootProject.file("http3/src/commonTest/kotlin").absolutePath)
 
         // --- Heap-corruption / UAF guard ---------------------------------------
         // `-PquicMallocCheck` runs the forked test workers under glibc's malloc
@@ -10973,6 +10977,8 @@ kotlin {
             // The test/field-walk harness (fault vocabulary, skip reporting, trace fixtures, recordedTest). Test scope
             // only: production consumers never get it.
             implementation(project(":testkit"))
+            // The conformance kit (ConformanceTable, Case, Ledger) the h3spec transport rows are written on.
+            implementation(project(":sans-io-testkit"))
             implementation(libs.kotlinx.coroutines.test)
         }
         val quicheTest by creating {
@@ -11138,6 +11144,7 @@ kotlin {
                 implementation("androidx.test:runner:1.7.0")
                 implementation("androidx.test.ext:junit:1.3.0")
                 implementation(project(":testkit")) // see quicheTest
+                implementation(project(":sans-io-testkit")) // the conformance kit, see commonTest
                 // The Android* wrappers extend the cross-backend suites of :testsuite, and this source set does
                 // not dependsOn quicheTest.
                 implementation(project(":testsuite"))

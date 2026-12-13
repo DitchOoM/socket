@@ -11,12 +11,12 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.network
-import com.ditchoom.quic.quiche.QuicPacketOpener
 import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.demux.ResetKey
 import com.ditchoom.quic.quiche.core.demux.ResetTokens
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.hexToBytes
 import com.ditchoom.quic.session.QuicResumption

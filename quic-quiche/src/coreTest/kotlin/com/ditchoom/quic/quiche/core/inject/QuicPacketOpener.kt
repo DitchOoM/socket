@@ -1,34 +1,54 @@
-package com.ditchoom.quic.quiche
+package com.ditchoom.quic.quiche.core.inject
 
-import com.ditchoom.quic.fold
-import javax.crypto.Cipher
-import javax.crypto.Mac
-import javax.crypto.spec.ChaCha20ParameterSpec
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.IvParameterSpec
-import javax.crypto.spec.SecretKeySpec
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.crypto.Aad
+import com.ditchoom.buffer.crypto.Aead
+import com.ditchoom.buffer.crypto.AesEcb
+import com.ditchoom.buffer.crypto.AesEcbKey
+import com.ditchoom.buffer.crypto.AesGcmKey
+import com.ditchoom.buffer.crypto.CryptoCapabilities
+import com.ditchoom.buffer.crypto.Hkdf
+import com.ditchoom.buffer.crypto.Info
+import com.ditchoom.buffer.crypto.Salt
+import com.ditchoom.buffer.crypto.VerificationFailed
+import com.ditchoom.buffer.crypto.aesEcb
+import com.ditchoom.buffer.crypto.aesGcm
+
+/** No key of the suite opened the packet: its AEAD tag did not verify (RFC 9001 §5.3). */
+class PacketNotOpened : Exception("the packet's AEAD tag did not verify under these keys")
 
 /**
- * RFC 9001 packet protection, written against the RFC with javax.crypto and nothing of quiche's: enough
- * to open the QUIC v1 packets a replay trace recorded, given the secrets an NSS key log holds, and to seal
- * the packets a test writes as a peer. It is the offline reader a walk's `traces/` + key logs are for, kept
- * to what a test needs.
+ * RFC 9001 packet protection, written against the RFC with `buffer-crypto` (AEAD, AES-ECB header protection, HKDF) and
+ * nothing of quiche's, in common code: enough to open the QUIC v1 packets a replay trace recorded, given the secrets an
+ * NSS key log holds, and to seal the packets a test writes as a peer. Runs wherever the engine does: JVM, Android, Apple,
+ * Linux.
+ *
+ * Only the AES-128-GCM suite (TLS_AES_128_GCM_SHA256, which quiche negotiates unless asked otherwise) is written.
+ *
+ * TODO(buffer-crypto): ChaCha20-Poly1305 (0x1303) needs ChaCha header protection (RFC 9001 §5.4.4), which is the raw
+ * ChaCha20 keystream block at a caller-chosen counter taken from the sample; `ChaChaPolyKey` offers only the AEAD, so
+ * `ChaCha20Block(key, counter, nonce)` is the missing primitive. AES-256-GCM-SHA384 (0x1302) wants only the wiring
+ * (`HkdfSha384`), left until a row needs it. Until then a server that negotiates either suite fails loudly in [Suite.of].
  */
-internal object QuicPacketOpener {
-    /** The TLS 1.3 cipher suites QUIC v1 uses (RFC 9001 §5.3). */
+object QuicPacketOpener {
+    /** The TLS 1.3 cipher suites QUIC v1 uses (RFC 9001 §5.3) that [QuicPacketOpener] can protect packets for. */
     enum class Suite(
         val id: Int,
         val keyLength: Int,
-        val hmac: String,
     ) {
-        Aes128GcmSha256(0x1301, 16, "HmacSHA256"),
-        Aes256GcmSha384(0x1302, 32, "HmacSHA384"),
-        ChaCha20Poly1305Sha256(0x1303, 32, "HmacSHA256"),
+        Aes128GcmSha256(0x1301, 16),
         ;
 
         companion object {
             fun of(id: Int): Suite =
-                entries.firstOrNull { it.id == id } ?: throw AssertionError("not a QUIC v1 cipher suite: 0x${id.toString(16)}")
+                entries.firstOrNull { it.id == id }
+                    ?: throw AssertionError(
+                        "cipher suite 0x${id.toString(16)} is not one the injector protects packets for " +
+                            "(AES-128-GCM only; ChaCha header protection needs a raw ChaCha20 block from buffer-crypto)",
+                    )
         }
     }
 
@@ -46,17 +66,17 @@ internal object QuicPacketOpener {
     ): PacketKeys =
         PacketKeys(
             suite,
-            expandLabel(suite, secret, "quic key", suite.keyLength),
-            expandLabel(suite, secret, "quic iv", 12),
-            expandLabel(suite, secret, "quic hp", suite.keyLength),
+            expandLabel(secret, "quic key", suite.keyLength),
+            expandLabel(secret, "quic iv", 12),
+            expandLabel(secret, "quic hp", suite.keyLength),
         )
 
     /** Client and server Initial keys, from the client's original Destination Connection ID (RFC 9001 §5.2). */
     fun initialKeys(dcid: ByteArray): Pair<PacketKeys, PacketKeys> {
         val suite = Suite.Aes128GcmSha256
-        val initialSecret = hmac(suite, INITIAL_SALT_V1, dcid)
-        return keys(suite, expandLabel(suite, initialSecret, "client in", 32)) to
-            keys(suite, expandLabel(suite, initialSecret, "server in", 32))
+        val initialSecret = extract(INITIAL_SALT_V1, dcid)
+        return keys(suite, expandLabel(initialSecret, "client in", HASH_LENGTH)) to
+            keys(suite, expandLabel(initialSecret, "server in", HASH_LENGTH))
     }
 
     /** Where one QUIC packet sits in a datagram. */
@@ -129,7 +149,7 @@ internal object QuicPacketOpener {
     /**
      * Remove header protection and open the AEAD (RFC 9001 §5.3–5.4). [largestSeen] is the largest packet
      * number already opened in this space and direction, for packet number recovery (RFC 9000 §A.3).
-     * Throws [javax.crypto.AEADBadTagException] when [keys] are not the ones that sealed the packet.
+     * Throws [PacketNotOpened] when [keys] are not the ones that sealed the packet.
      */
     fun open(
         datagram: ByteArray,
@@ -159,7 +179,7 @@ internal object QuicPacketOpener {
             nonce[nonce.size - 1 - i] = (nonce[nonce.size - 1 - i].toInt() xor (packetNumber ushr (8 * i)).toInt()).toByte()
         }
         val sealed = datagram.copyOfRange(pnOffset + pnLength, packet.end)
-        return Opened(packetNumber, aead(keys, Cipher.DECRYPT_MODE, nonce, aad, sealed))
+        return Opened(packetNumber, open(keys, nonce, aad, sealed))
     }
 
     /** A sealed Initial packet from [scid] to [dcid], with no token, carrying [payload] as packet number [packetNumber] (RFC 9000 §17.2.2). */
@@ -169,10 +189,11 @@ internal object QuicPacketOpener {
         packetNumber: Long,
         payload: ByteArray,
         keys: PacketKeys,
+        reservedBits: Int = 0,
     ): ByteArray {
         val length = SEALED_PN_LENGTH + payload.size + AEAD_TAG_LENGTH
         val header =
-            byteArrayOf((0xC0 or (SEALED_PN_LENGTH - 1)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
+            byteArrayOf((0xC0 or (reservedBits shl 2) or (SEALED_PN_LENGTH - 1)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
                 byteArrayOf(scid.size.toByte()) + scid + byteArrayOf(0, (0x40 or (length shr 8)).toByte(), length.toByte())
         return seal(header, packetNumber, payload, keys, 0x0f)
     }
@@ -184,10 +205,11 @@ internal object QuicPacketOpener {
         packetNumber: Long,
         payload: ByteArray,
         keys: PacketKeys,
+        reservedBits: Int = 0,
     ): ByteArray {
         val length = SEALED_PN_LENGTH + payload.size + AEAD_TAG_LENGTH
         val header =
-            byteArrayOf((0xE0 or (SEALED_PN_LENGTH - 1)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
+            byteArrayOf((0xE0 or (reservedBits shl 2) or (SEALED_PN_LENGTH - 1)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
                 byteArrayOf(scid.size.toByte()) + scid + byteArrayOf((0x40 or (length shr 8)).toByte(), length.toByte())
         return seal(header, packetNumber, payload, keys, 0x0f)
     }
@@ -198,7 +220,9 @@ internal object QuicPacketOpener {
         packetNumber: Long,
         payload: ByteArray,
         keys: PacketKeys,
-    ): ByteArray = seal(byteArrayOf((0x40 or (SEALED_PN_LENGTH - 1)).toByte()) + dcid, packetNumber, payload, keys, 0x1f)
+        reservedBits: Int = 0,
+    ): ByteArray =
+        seal(byteArrayOf((0x40 or (reservedBits shl 3) or (SEALED_PN_LENGTH - 1)).toByte()) + dcid, packetNumber, payload, keys, 0x1f)
 
     /** [header] then a [SEALED_PN_LENGTH]-byte packet number, the AEAD over [payload], and header protection (RFC 9001 §5.3–5.4). */
     private fun seal(
@@ -214,7 +238,7 @@ internal object QuicPacketOpener {
         for (i in 0 until 8) {
             nonce[nonce.size - 1 - i] = (nonce[nonce.size - 1 - i].toInt() xor (packetNumber ushr (8 * i)).toInt()).toByte()
         }
-        val packet = aad + aead(keys, Cipher.ENCRYPT_MODE, nonce, aad, payload)
+        val packet = aad + seal(keys, nonce, aad, payload)
         val mask = headerProtectionMask(keys, packet.copyOfRange(pnOffset + 4, pnOffset + 20))
         packet[0] = (packet[0].toInt() xor (mask[0].toInt() and firstByteMask)).toByte()
         for (i in 0 until SEALED_PN_LENGTH) packet[pnOffset + i] = (packet[pnOffset + i].toInt() xor mask[1 + i].toInt()).toByte()
@@ -226,7 +250,7 @@ internal object QuicPacketOpener {
 
     /** The CRYPTO frames at the front of an Initial or Handshake payload, by their offset in the crypto stream. */
     fun cryptoChunks(payload: ByteArray): Map<Long, ByteArray> {
-        val chunks = sortedMapOf<Long, ByteArray>()
+        val chunks = mutableMapOf<Long, ByteArray>()
         var p = 0
         while (p < payload.size) {
             when (val type = payload[p].toInt() and 0xff) {
@@ -244,7 +268,7 @@ internal object QuicPacketOpener {
                 else -> break
             }
         }
-        return chunks
+        return chunks.toList().sortedBy { it.first }.toMap()
     }
 
     /**
@@ -279,8 +303,22 @@ internal object QuicPacketOpener {
      * The stateless reset tokens of the NEW_CONNECTION_ID frames (RFC 9000 §19.15) in a 1-RTT [payload]. Walks every
      * frame RFC 9000 §19 and RFC 9221 define, and fails on any other, so a token is never missed for a frame skipped.
      */
-    fun newConnectionIdTokens(payload: ByteArray): List<ByteArray> {
+    fun newConnectionIdTokens(payload: ByteArray): List<ByteArray> = scanFrames(payload).first
+
+    /** A CONNECTION_CLOSE frame (RFC 9000 §19.19): [application] for type 0x1d, the code, the frame type it blames (0 for an application close) and its reason. */
+    data class CloseFrame(
+        val application: Boolean,
+        val code: Long,
+        val frameType: Long,
+        val reason: String,
+    )
+
+    /** The CONNECTION_CLOSE frames in a payload; walks every frame as [newConnectionIdTokens] does, and fails on any other. */
+    fun closeFrames(payload: ByteArray): List<CloseFrame> = scanFrames(payload).second
+
+    private fun scanFrames(payload: ByteArray): Pair<List<ByteArray>, List<CloseFrame>> {
         val tokens = mutableListOf<ByteArray>()
+        val closes = mutableListOf<CloseFrame>()
         var p = 0
 
         fun skipVarints(count: Int) = repeat(count) { p += varint(payload, p).second }
@@ -319,20 +357,26 @@ internal object QuicPacketOpener {
                     p += RESET_TOKEN_LENGTH
                 }
                 0x1a, 0x1b -> p += 8 // PATH_CHALLENGE, PATH_RESPONSE
-                0x1c -> { // CONNECTION_CLOSE (transport): code, frame type, reason
-                    skipVarints(2)
-                    skipLengthPrefixed()
-                }
-                0x1d -> { // CONNECTION_CLOSE (application): code, reason
-                    skipVarints(1)
-                    skipLengthPrefixed()
+                0x1c, 0x1d -> { // CONNECTION_CLOSE: code, then (transport only) the frame type, then the reason
+                    val (code, a) = varint(payload, p)
+                    p += a
+                    var blamed = 0L
+                    if (type == 0x1c) {
+                        val (frame, b) = varint(payload, p)
+                        p += b
+                        blamed = frame
+                    }
+                    val (length, c) = varint(payload, p)
+                    p += c
+                    closes += CloseFrame(type == 0x1d, code, blamed, payload.decodeToString(p, p + length.toInt()))
+                    p += length.toInt()
                 }
                 0x30 -> p = payload.size // DATAGRAM to the end
                 0x31 -> skipLengthPrefixed() // DATAGRAM with a length
                 else -> throw AssertionError("frame type 0x${type.toString(16)} at $p: not one this reader walks")
             }
         }
-        return tokens
+        return tokens to closes
     }
 
     /** Past the ACK frame of [type] at [at]: largest, delay, range count, first range, the ranges, and ECN counts for 0x03. */
@@ -369,46 +413,43 @@ internal object QuicPacketOpener {
     private fun headerProtectionMask(
         keys: PacketKeys,
         sample: ByteArray,
-    ): ByteArray =
-        when (keys.suite) {
-            Suite.Aes128GcmSha256, Suite.Aes256GcmSha384 ->
-                Cipher.getInstance("AES/ECB/NoPadding").run {
-                    init(Cipher.ENCRYPT_MODE, SecretKeySpec(keys.hp, "AES"))
-                    doFinal(sample)
-                }
-            Suite.ChaCha20Poly1305Sha256 -> {
-                val counter =
-                    (sample[0].toInt() and 0xff) or ((sample[1].toInt() and 0xff) shl 8) or
-                        ((sample[2].toInt() and 0xff) shl 16) or ((sample[3].toInt() and 0xff) shl 24)
-                Cipher.getInstance("ChaCha20").run {
-                    init(Cipher.ENCRYPT_MODE, SecretKeySpec(keys.hp, "ChaCha20"), ChaCha20ParameterSpec(sample.copyOfRange(4, 16), counter))
-                    doFinal(ByteArray(5))
-                }
-            }
-        }
+    ): ByteArray {
+        val ecb = (CryptoCapabilities.aesEcb as? AesEcb.Blocking)?.ops ?: error("this platform has no AES-ECB in buffer-crypto")
+        return AesEcbKey.of(buffer(keys.hp)).use { key -> ecb.encryptBlock(key, buffer(sample)).readAll() }
+    }
 
-    /** The packet AEAD in [mode] (`Cipher.ENCRYPT_MODE` or `Cipher.DECRYPT_MODE`) over [input]. */
-    private fun aead(
+    private fun aesGcm() =
+        (CryptoCapabilities.aesGcm as? Aead.Blocking)?.ops ?: error("this platform has no blocking AES-GCM in buffer-crypto")
+
+    /** The packet AEAD sealing [input]: ciphertext then the 16-byte tag. */
+    private fun seal(
         keys: PacketKeys,
-        mode: Int,
         nonce: ByteArray,
         aad: ByteArray,
         input: ByteArray,
-    ): ByteArray {
-        val cipher =
-            when (keys.suite) {
-                Suite.Aes128GcmSha256, Suite.Aes256GcmSha384 ->
-                    Cipher.getInstance("AES/GCM/NoPadding").apply {
-                        init(mode, SecretKeySpec(keys.key, "AES"), GCMParameterSpec(128, nonce))
-                    }
-                Suite.ChaCha20Poly1305Sha256 ->
-                    Cipher.getInstance("ChaCha20-Poly1305").apply {
-                        init(mode, SecretKeySpec(keys.key, "ChaCha20"), IvParameterSpec(nonce))
-                    }
+    ): ByteArray =
+        AesGcmKey.of(buffer(keys.key)).use { key ->
+            aesGcm().sealWithNonceBlocking(key, buffer(nonce), buffer(input), Aad.Of(buffer(aad))).readAll()
+        }
+
+    /** The packet AEAD opening [input] (ciphertext then tag); [PacketNotOpened] when the tag does not verify. */
+    private fun open(
+        keys: PacketKeys,
+        nonce: ByteArray,
+        aad: ByteArray,
+        input: ByteArray,
+    ): ByteArray =
+        try {
+            AesGcmKey.of(buffer(keys.key)).use { key ->
+                aesGcm().openWithNonceBlocking(buffer(nonce), buffer(input), key, Aad.Of(buffer(aad))).readAll()
             }
-        cipher.updateAAD(aad)
-        return cipher.doFinal(input)
-    }
+        } catch (_: VerificationFailed) {
+            throw PacketNotOpened()
+        }
+
+    private fun buffer(bytes: ByteArray): ReadBuffer = BufferFactory.Default.wrap(bytes)
+
+    private fun ReadBuffer.readAll(): ByteArray = readByteArray(remaining())
 
     private fun decodePacketNumber(
         largest: Long,
@@ -426,34 +467,30 @@ internal object QuicPacketOpener {
         }
     }
 
-    /** HKDF-Expand-Label with an empty context (RFC 8446 §7.1). */
+    /** HKDF-Expand-Label with an empty context (RFC 8446 §7.1), over HKDF-SHA256. */
     private fun expandLabel(
-        suite: Suite,
         secret: ByteArray,
         label: String,
         length: Int,
     ): ByteArray {
         val fullLabel = "tls13 $label".encodeToByteArray()
         val info = byteArrayOf((length shr 8).toByte(), length.toByte(), fullLabel.size.toByte()) + fullLabel + byteArrayOf(0)
-        var block = ByteArray(0)
-        var out = ByteArray(0)
-        var counter = 1
-        while (out.size < length) {
-            block = hmac(suite, secret, block + info + byteArrayOf(counter++.toByte()))
-            out += block
-        }
-        return out.copyOf(length)
+        val out = BufferFactory.Default.allocate(length.bytes)
+        Hkdf.expandInto(buffer(secret), Info.Of(buffer(info)), length, out)
+        out.resetForRead()
+        return out.readAll()
     }
 
-    private fun hmac(
-        suite: Suite,
-        key: ByteArray,
-        data: ByteArray,
-    ): ByteArray =
-        Mac.getInstance(suite.hmac).run {
-            init(SecretKeySpec(key, suite.hmac))
-            doFinal(data)
-        }
+    /** HKDF-Extract (RFC 5869 §2.2) over SHA-256: the pseudo-random key of [salt] and [ikm]. */
+    private fun extract(
+        salt: ByteArray,
+        ikm: ByteArray,
+    ): ByteArray {
+        val out = BufferFactory.Default.allocate(HASH_LENGTH.bytes)
+        Hkdf.extractInto(Salt.Of(buffer(salt)), buffer(ikm), out)
+        out.resetForRead()
+        return out.readAll()
+    }
 
     /** A QUIC variable-length integer at [at] (RFC 9000 §16): its value and encoded length. */
     private fun varint(
@@ -472,12 +509,10 @@ internal object QuicPacketOpener {
     private const val ENCRYPTED_EXTENSIONS = 8
     private const val QUIC_TRANSPORT_PARAMETERS = 0x39
     private const val STATELESS_RESET_TOKEN_PARAMETER = 0x02L
+    private const val HASH_LENGTH = 32
     private const val SEALED_PN_LENGTH = 4
     private const val AEAD_TAG_LENGTH = 16
 
-    private val INITIAL_SALT_V1 = "38762cf7f55934b34d179ae6a4c80cadccbb7f0a".hexToBytes()
+    private val INITIAL_SALT_V1 =
+        ByteArray(20) { "38762cf7f55934b34d179ae6a4c80cadccbb7f0a".substring(2 * it, 2 * it + 2).toInt(16).toByte() }
 }
-
-internal fun String.hexToBytes(): ByteArray = ByteArray(length / 2) { substring(2 * it, 2 * it + 2).toInt(16).toByte() }
-
-internal fun ByteArray.toHexString(): String = joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }

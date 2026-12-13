@@ -97,6 +97,31 @@ class Http3MalformedMessageTests {
                 ),
                 violation = Http3Fault.DuplicatePseudoHeader::class,
             ),
+            Row(
+                "no :method",
+                headers(":scheme" to "https", ":authority" to "h.test", ":path" to "/"),
+                violation = Http3Fault.MissingPseudoHeader::class,
+            ),
+            Row(
+                "no :scheme",
+                headers(":method" to "GET", ":authority" to "h.test", ":path" to "/"),
+                violation = Http3Fault.MissingPseudoHeader::class,
+            ),
+            Row(
+                "no :path",
+                headers(":method" to "GET", ":scheme" to "https", ":authority" to "h.test"),
+                violation = Http3Fault.MissingPseudoHeader::class,
+            ),
+            Row(
+                "no mandatory pseudo-header at all",
+                headers("x-a" to "1"),
+                violation = Http3Fault.MissingPseudoHeader::class,
+            ),
+            Row(
+                "a CONNECT without :authority",
+                headers(":method" to "CONNECT"),
+                violation = Http3Fault.MissingPseudoHeader::class,
+            ),
             Row("unknown pseudo-header", headers(":nope" to "1", *requestHead), violation = Http3Fault.UnexpectedPseudoHeader::class),
             Row(
                 "a response pseudo-header in a request",

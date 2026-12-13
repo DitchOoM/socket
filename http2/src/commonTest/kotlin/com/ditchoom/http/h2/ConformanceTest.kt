@@ -414,7 +414,7 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
                     end.code.wire == reset
                 ) {
                     Stream(end.code, end)
-                } else if (reset == H2Code.StreamClosed.wire.toInt() && end !is H2Violation) {
+                } else if (reset == H2Code.StreamClosed.wire && end !is H2Violation) {
                     // The exchange had ended (the peer reset or finished it): the reset answers the late frame, §5.1.
                     Stream(H2Code.StreamClosed, H2Violation.Frame.StreamClosed)
                 } else {

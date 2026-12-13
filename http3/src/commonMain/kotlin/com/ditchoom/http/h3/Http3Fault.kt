@@ -61,6 +61,15 @@ public object Http3Fault {
         override fun describe(): String = "connection-specific field \"$name\" in an HTTP/3 message"
     }
 
+    /** The request lacks the pseudo-header [name] that §4.3.1 makes mandatory (`:method`, `:scheme` and `:path`; a CONNECT's `:method` and `:authority`). */
+    public data class MissingPseudoHeader(
+        val name: String,
+    ) : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe(): String = "mandatory pseudo-header $name is absent"
+    }
+
     /** The pseudo-header [name] appeared more than once (§4.3). */
     public data class DuplicatePseudoHeader(
         val name: String,

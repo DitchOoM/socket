@@ -558,6 +558,46 @@ class Http3ServerConnectionTests {
         }
 
     @Test
+    fun control_headersFrameOnControlStream_isFrameUnexpected(): TestResult =
+        // HEADERS (type 0x01) is a request-stream frame; on the control stream ⇒ H3_FRAME_UNEXPECTED (§7.2.2).
+        runServer(listOf(clientControl(frameBytes(clientSettings()) + frameBytes(requestHeadersFrame())))) { scope ->
+            assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, scope.awaitCloseCode())
+        }
+
+    @Test
+    fun control_settingsFrameStoppingMidParameter_isFrameError(): TestResult =
+        // SETTINGS (0x04) of 2 bytes: an identifier (0x01), then a value whose 2-byte varint (0x40) is cut by the frame's end ⇒
+        // H3_FRAME_ERROR (§7.1: a frame that does not contain whole fields).
+        runServer(listOf(clientControl(listOf(0x04, 0x02, 0x01, 0x40)))) { scope ->
+            assertEquals(Http3ErrorCode.FRAME_ERROR, scope.awaitCloseCode())
+        }
+
+    @Test
+    fun control_greaseSettingThenAReservedHttp2Identifier_isSettingsError(): TestResult =
+        // A reader that stops at the first identifier it does not know never reaches the reserved HTTP/2 one behind it:
+        // GREASE (0x21), then 0x02, in one SETTINGS frame ⇒ H3_SETTINGS_ERROR (§7.2.4.1).
+        runServer(
+            listOf(clientControl(frameBytes(settings(Http3Setting(0x21L, 1L), Http3Setting(0x02L, 1L))))),
+        ) { scope ->
+            assertEquals(Http3ErrorCode.SETTINGS_ERROR, scope.awaitCloseCode())
+        }
+
+    @Test
+    fun control_unknownFrameOf40000Bytes_isSkippedWhole_andTheNextFrameIsRead(): TestResult =
+        // An unknown frame type (0x21) of 40000 bytes (varint 0x80009C40) is ignored however long (§7.2.8). The proof it was
+        // read to its end and not abandoned: a second SETTINGS behind it is read and refused as H3_FRAME_UNEXPECTED.
+        runServer(
+            listOf(
+                clientControl(
+                    frameBytes(clientSettings()) + listOf(0x21, 0x80, 0x00, 0x9C, 0x40) + List(40_000) { 0xAA } +
+                        frameBytes(clientSettings()),
+                ),
+            ),
+        ) { scope ->
+            assertEquals(Http3ErrorCode.FRAME_UNEXPECTED, scope.awaitCloseCode())
+        }
+
+    @Test
     fun control_maxPushIdAfterSettings_isAccepted(): TestResult =
         // MAX_PUSH_ID is client→server (§7.2.7) and legal on the control stream — assert no abort. (This
         // is a no-abort acceptance guard only; the credit-sizing effect, clientMaxPushId, is private and
