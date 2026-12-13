@@ -100,6 +100,9 @@ internal class ConnBuild(
     /** Where the connection copies the negotiated ALPN; the edge reads it at establishment. */
     val alpn: PlatformBuffer get() = memory.alpn.owner
 
+    /** Whether the connection's handshake completed, for the demux once it ended. */
+    val handshake = HandshakeMark()
+
     /** Names the connection's TLS key log before quiche reads its first datagram. */
     fun nameTrafficSecretsLog(
         capture: TraceCapture,
@@ -126,7 +129,7 @@ internal class ConnBuild(
             socket = parts.socket,
             clock = parts.clock,
             time = parts.time,
-            sink = HandshakeSink(sink, inProgress),
+            sink = HandshakeSink(sink, inProgress, handshake),
             loopEntrant = parts.loopEntrant,
             counts = ConnCounts(),
         )
@@ -184,6 +187,8 @@ internal class ServerPeer(
     local: ConnLocal,
     opened: Opened,
     claim: MemoryHold<*>.Claim,
+    /** Whether the connection's handshake completed. */
+    val handshake: HandshakeMark,
 ) {
     var scidRoute: RouteLink<ServerPeer> = RouteLink.End
         private set

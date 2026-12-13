@@ -1579,3 +1579,26 @@ Allocation (gc.alloc.rate.norm, B/op): TCP 64 B 2918 to 2934 (+0.6%), TCP 1 KiB 
 **Reading:** the native-Linux TCP and UDP paths are clearly faster (the gathered write as one operation, the owned io_uring ring, the read lease; see the S1/F2 entries above), QUIC round trips are faster on the JVM (-26%) and neutral on K/N, allocation per op falls on every QUIC row. Three JVM rows are slower and not explained by this run: stream per request (+20%, the same shape as the 12-08 entry, cause not found there either; K/N shows the opposite sign), the 64 KiB gathered write (+31%, no entry covers it) and QUIC bulk (-4%).
 
 **Not measured:** the Thunderbolt 5 and Linux-to-Mac wire rows (no alpha05 wire harness exists; the wire benchmarks are written against the alpha06 API), macOS K/N, Android, TLS (no TLS benchmark in either tree), idle-connection memory for alpha05, the Android arm64 library of alpha06.
+
+## 2026-12-13: a server takes a timed-out handshake's client again (base `50084dfdc`, new `01198fee7`)
+
+**Change:** `Demux` / `Admission` / `EndedIds`: an ended connection records how it ended. If quiche timed it out before its handshake completed, the client's next Initial to its first id starts it again under the same server id. Nothing changes per datagram. The new branch runs only on an Initial for an id with no route, and when a connection is unrouted (one atomic store when a handshake completes, one read at unroute).
+
+**Rig:** Kotlin/Native linuxX64 release `knbench` on the Linux box, pinned `--cpuset 4-11`, load (1 min) 0.3-2.8, 7 interleaved rounds (`scripts/native-bench/ab.sh`). JVM `knbench` (`jvmBenchDist`, JDK 25 FFM) on the Mac Studio, shared with other agents' work (load 8-21), 7 interleaved rounds. Handshake rows: `wireQuicHandshake1/8` against each side's own `--serve` on 127.0.0.1, a fresh server per side per round, order alternating. On Linux the server is pinned to 12-15 and the client to 4-11. median [min..max].
+
+| row | rig | OLD | NEW | delta | verdict |
+|---|---|---|---|---|---|
+| quicLongLived64 p50 us | K/N linuxX64 | 253.1 [167.2..269.8] | 250.4 [206.5..285.1] | -1.1% | noise |
+| quicLongLived64 objects/op | K/N linuxX64 | 29.91 | 29.95 | +0.1% | noise |
+| quicStreamPerRequest64 p50 us | K/N linuxX64 | 333.9 [294.8..355.8] | 335.2 [303.0..399.0] | +0.4% | noise |
+| quicStreamPerRequest64 objects/op | K/N linuxX64 | 200.0 | 200.1 | +0.0% | noise |
+| wireQuicHandshake1 handshakes/s | K/N linuxX64 | 93.34 [92.51..93.44] | 93.26 [92.93..94.04] | -0.1% | noise (bind-bound, see below) |
+| wireQuicHandshake8 handshakes/s | K/N linuxX64 | 92.76 [92.37..93.24] | 92.83 [92.59..93.34] | +0.1% | noise (bind-bound) |
+| quicLongLived64 p50 us | JVM macOS | 66.12 [46.38..115.0] | 66.21 [44.62..101.8] | +0.1% | noise |
+| quicStreamPerRequest64 p50 us | JVM macOS | 153.3 [115.5..209.4] | 129.9 [103.1..203.5] | -15.3% | noise (ranges overlap, shared machine) |
+| wireQuicHandshake1 handshakes/s | JVM macOS | 655.1 [588.3..777.3] | 645.9 [561.4..710.4] | -1.4% | noise |
+| wireQuicHandshake8 handshakes/s | JVM macOS | 1500 [1190..1573] | 1560 [1211..1603] | +4.0% | noise |
+
+**Reading:** no change on any row, as expected for a change off the per-datagram path. On the Linux box each handshake costs the client's ephemeral bind (about 10.7 ms there, the known WSL2 bind cost), so its handshake rows cannot see the server. The JVM handshake rows on the Mac (about 1.5 ms a handshake) are the server-sensitive ones, and they are flat.
+
+**Not measured:** JMH, which has no handshake or accept benchmark (`benchmarks/jvm` has none; the knbench JVM harness above is the nearest). Also macOS K/N, Android, and the re-admission path itself, which runs only after a handshake idles out.

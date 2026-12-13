@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.initial
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.peer
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -116,6 +117,62 @@ class AdmissionTests {
         rig.pass(2)
         assertEquals(1L, rig.counts.accepted, "the stale Initial started nothing")
         assertEquals(0, rig.demux.connections)
+    }
+
+    /**
+     * A connection quiche timed out before its handshake completed leaves a client that never heard the server and is still
+     * trying: its next Initial starts the connection again, under the id the server picked the first time, and once.
+     */
+    @Test
+    fun anInitialOfAConnectionWhoseHandshakeTimedOutStartsItAgainUnderTheSameId() {
+        val api = handshaking()
+        val rig = ServerRig(api)
+        val dcid = Random(8).nextBytes(8)
+        rig.io.arrive(initial(dcid), peer(0))
+        rig.pass(0)
+        timeOut(rig, api, dcid)
+
+        rig.io.arrive(initial(dcid), peer(0))
+        rig.io.arrive(initial(dcid), peer(0))
+        rig.pass(3)
+        assertEquals(2L, rig.counts.accepted, "the client's Initial started its connection again, and its copy reached it")
+        assertEquals(1, rig.demux.connections)
+        val (first, again) = rig.accepted
+        assertEquals(first.scid0 to first.scid1, again.scid0 to again.scid1, "the connection started again under its own id")
+    }
+
+    /** One whose handshake completed before quiche timed it out was answered: its client's late Initial is stale. */
+    @Test
+    fun anInitialOfAConnectionThatTimedOutAfterItsHandshakeStartsNothing() {
+        val api = StubQuicheApi()
+        val rig = ServerRig(api)
+        val dcid = Random(9).nextBytes(8)
+        rig.io.arrive(initial(dcid), peer(0))
+        rig.pass(0)
+        timeOut(rig, api, dcid)
+
+        rig.io.arrive(initial(dcid), peer(0))
+        rig.pass(3)
+        assertEquals(1L, rig.counts.accepted, "the stale Initial started nothing")
+        assertEquals(0, rig.demux.connections)
+    }
+
+    /** quiche's idle timer closed the rig's one connection, whose first destination id is [dcid]; it leaves its routes when next served. */
+    private fun timeOut(
+        rig: ServerRig,
+        api: StubQuicheApi,
+        dcid: ByteArray,
+    ) {
+        assertEquals(1L, rig.counts.accepted)
+        api.timedOut = true
+        api.closed = true
+        rig.io.arrive(initial(dcid), peer(0))
+        rig.pass(1)
+        rig.pass(2)
+        assertEquals(0, rig.demux.connections, "the timed-out connection is gone")
+        // The next connection's quiche is a fresh one.
+        api.timedOut = false
+        api.closed = false
     }
 
     @Test

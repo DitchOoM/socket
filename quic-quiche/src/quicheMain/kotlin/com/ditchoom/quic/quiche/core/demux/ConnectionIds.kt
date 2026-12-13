@@ -103,8 +103,9 @@ internal class ChainLink<T> {
 /** One connection id of a connection, and the next id whose hash is the same. */
 internal class Route<T>(
     val hash: Long,
-    private val c0: Long,
-    private val c1: Long,
+    /** The id's first sixteen bytes, as [CidRead] holds them. */
+    val c0: Long,
+    val c1: Long,
     private val c2: Long,
     private val length: Int,
     val owner: T,

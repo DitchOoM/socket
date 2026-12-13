@@ -127,9 +127,17 @@ private sealed interface FlightRecorderRing {
                 { task -> Thread(task, "jfr-ring-start").apply { isDaemon = true }.start() },
             )
 
+        /**
+         * Writes the ring to [file]. In the SIGTERM shutdown hook the JVM's own JFR hook may have stopped the recording
+         * first ("No chunks"): that is said in one line, and the hook goes on, rather than an uncaught exception on it.
+         */
         override fun dump() {
-            recording.get().dump(file.toPath())
-            System.err.println("flight recording written to $file")
+            try {
+                recording.get().dump(file.toPath())
+                System.err.println("flight recording written to $file")
+            } catch (unwritten: java.io.IOException) {
+                System.err.println("flight recording not written to $file: ${unwritten.cause?.cause?.message ?: unwritten.message}")
+            }
         }
     }
 
