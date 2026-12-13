@@ -1,8 +1,10 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -243,9 +245,13 @@ class DatagramQueueLincheckTest {
             byteOrder: ByteOrder,
         ): PlatformBuffer = Counted(BufferFactory.network().allocate(size, byteOrder)).also { made.add(it) }
 
+        @OptIn(InternalBufferApi::class)
         class Counted(
             private val inner: PlatformBuffer,
-        ) : PlatformBuffer by inner {
+        ) : PlatformBuffer by inner,
+            BufferWrapper {
+            override fun wrapped(): PlatformBuffer = inner
+
             val frees = AtomicInteger()
 
             override fun freeNativeMemory() {

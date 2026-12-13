@@ -1,7 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -25,12 +27,16 @@ import kotlin.test.assertFailsWith
  * A chunk of the encode model, over a small heap buffer: its id is its address's high bits, so the loop can name the chunk
  * it reads. A write, a seek or a limit set on it after it went back counts as a touch after free.
  */
+@OptIn(InternalBufferApi::class)
 class EncodeCell(
     val id: Long,
     capacity: Int,
     private val violations: AtomicInteger,
     private val inner: PlatformBuffer = BufferFactory.managed().allocate(capacity.bytes),
-) : PlatformBuffer by inner {
+) : PlatformBuffer by inner,
+    BufferWrapper {
+    override fun wrapped(): PlatformBuffer = inner
+
     val frees = AtomicInteger()
 
     private fun touched() {

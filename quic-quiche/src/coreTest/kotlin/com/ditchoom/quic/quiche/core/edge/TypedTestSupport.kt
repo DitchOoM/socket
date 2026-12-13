@@ -1,8 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -186,12 +188,15 @@ internal sealed interface AllocationHold {
 private val HELD_AT_MOST = 5.seconds
 
 /** A buffer that reports its first free to [onFree] and hands its memory address on, so quiche can use it in place. */
-@OptIn(ExperimentalAtomicApi::class)
+@OptIn(ExperimentalAtomicApi::class, InternalBufferApi::class)
 private class CountedBuffer(
     private val inner: PlatformBuffer,
     private val onFree: () -> Unit,
 ) : PlatformBuffer by inner,
-    NativeMemoryAccess {
+    NativeMemoryAccess,
+    BufferWrapper {
+    override fun wrapped(): PlatformBuffer = inner
+
     private val released = AtomicInt(0)
 
     override val nativeAddress: Long get() = inner.nativeMemoryAccess!!.nativeAddress

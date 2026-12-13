@@ -3,9 +3,11 @@
 package com.ditchoom.udp.sim
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.fault.FaultSchedule
@@ -470,10 +472,14 @@ private class LeakTrackingBufferFactory(
         byteOrder: ByteOrder,
     ): PlatformBuffer = delegate.wrap(array, byteOrder)
 
+    @OptIn(InternalBufferApi::class)
     private class Tracked(
         private val inner: PlatformBuffer,
         private val onFree: () -> Unit,
-    ) : PlatformBuffer by inner {
+    ) : PlatformBuffer by inner,
+        BufferWrapper {
+        override fun wrapped(): PlatformBuffer = inner
+
         private var freed = false
 
         override fun freeNativeMemory() {

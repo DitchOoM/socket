@@ -3,8 +3,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -139,10 +141,14 @@ internal class ThrowingFactory(
     ): PlatformBuffer = ThrowingBuffer(planted, BufferFactory.network().allocate(size, byteOrder))
 }
 
+@OptIn(InternalBufferApi::class)
 private class ThrowingBuffer(
     private val planted: Exception,
-    real: PlatformBuffer,
-) : PlatformBuffer by real {
+    private val real: PlatformBuffer,
+) : PlatformBuffer by real,
+    BufferWrapper {
+    override fun wrapped(): PlatformBuffer = real
+
     override fun limit(): Int = throw planted
 }
 

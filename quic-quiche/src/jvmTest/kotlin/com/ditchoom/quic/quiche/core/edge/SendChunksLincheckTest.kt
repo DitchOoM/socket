@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -19,13 +21,17 @@ import kotlin.test.assertFailsWith
  * A chunk of the model, over a small heap buffer: its id is its address's high bits, so the loop can name the chunk it
  * reads, and a limit set on it after it went back counts as a touch after free.
  */
+@OptIn(InternalBufferApi::class)
 class Piece(
     val id: Long,
     position: Int,
     limit: Int,
     private val violations: AtomicInteger,
     private val inner: PlatformBuffer = BufferFactory.managed().allocate(limit.bytes),
-) : PlatformBuffer by inner {
+) : PlatformBuffer by inner,
+    BufferWrapper {
+    override fun wrapped(): PlatformBuffer = inner
+
     val frees = AtomicInteger()
 
     init {

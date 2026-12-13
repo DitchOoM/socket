@@ -1,8 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import kotlinx.coroutines.delay
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -113,6 +115,7 @@ internal class FreeCountingFactory(
         return edge.filter { it.frees.get() == 0 }
     }
 
+    @OptIn(InternalBufferApi::class)
     class CountedBuffer(
         private val inner: PlatformBuffer,
         val site: Site,
@@ -122,7 +125,10 @@ internal class FreeCountingFactory(
         val owner: Party,
         /** The core frames of its allocation, innermost first. */
         val allocatedAt: List<String>,
-    ) : PlatformBuffer by inner {
+    ) : PlatformBuffer by inner,
+        BufferWrapper {
+        override fun wrapped(): PlatformBuffer = inner
+
         val frees = AtomicInteger()
         val firstFreedOn = AtomicReference<Thread>()
         private val firstFree = AtomicReference<FirstFree>(FirstFree.NotYet)
