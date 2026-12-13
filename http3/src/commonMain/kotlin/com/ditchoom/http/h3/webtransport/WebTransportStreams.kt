@@ -359,6 +359,18 @@ fun WebTransportSendStream.trySend(
     end: SendEnd = SendEnd.More,
 ): WebTransportSend = trySend(bytes, Bytes, end)
 
+/**
+ * [WebTransportSendStream.write] of the lent bytes of a read, in place, as an echo or a proxy does (`readEach { send.write(this) }`):
+ * every remaining byte of [lent], moved past, with no copy of this function's own. They are still lent: valid only while the
+ * read's block runs.
+ */
+@OptIn(InternalIoApi::class)
+suspend fun WebTransportSendStream.write(
+    lent: Lent,
+    end: SendEnd = SendEnd.More,
+    policy: Deadline = writePolicy,
+): WebTransportWrite = write(lent.unguarded(), end, policy)
+
 /** The receiving direction of a session's stream. A read after the session ended answers its end. */
 @IoDsl
 data class WebTransportReceiveStream internal constructor(
@@ -579,6 +591,13 @@ data class WebTransportStream internal constructor(
         end: SendEnd = SendEnd.More,
         policy: Deadline = writePolicy,
     ): WebTransportWrite = send.write(bytes, end, policy)
+
+    /** [WebTransportSendStream.write] of the lent bytes of a read in place: an echo is `readEach { write(this) }`. */
+    suspend fun write(
+        lent: Lent,
+        end: SendEnd = SendEnd.More,
+        policy: Deadline = writePolicy,
+    ): WebTransportWrite = send.write(lent, end, policy)
 
     /** [WebTransportSendStream.tryFinish] on the sending direction. */
     fun tryFinish(): WebTransportSend = send.tryFinish()

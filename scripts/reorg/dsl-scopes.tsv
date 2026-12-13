@@ -72,3 +72,12 @@ dsl.7	doc	com.ditchoom.quic.QuicConnection.openStream { (send, receive) -> }	mem
 dsl.7	doc	com.ditchoom.quic.QuicConnection.handleStreams { incoming -> }	member	handleStreams { this: QuicIncomingStream }
 dsl.9	doc	com.ditchoom.quic.QuicDatagrams.receiveEach { it: ReadBuffer }	member	com.ditchoom.quic.QuicDatagrams.receiveEach { this: Lent } (guarded, generation-stamped)
 dsl.10	doc	com.ditchoom.http.h3.client.Http3Response.nextBodyChunk	member	com.ditchoom.http.h3.client.Http3Response.body (ByteIn)
+dsl.14	doc	com.ditchoom.quic.QuicConnection.handleStreams (member)	member	com.ditchoom.quic.handleStreams (extension over the internal handleStreamsBlock, callsInPlace UNKNOWN)
+dsl.13	doc	com.ditchoom.http.h3.webtransport.WebTransportSession { session -> } (connectWebTransport, accept)	member	WebTransportSession as the block's receiver
+dsl.13	doc	com.ditchoom.http.h3.client.Http3Connection.connectWebTransport (no block)	member	internal (@InternalSocketApi): connectWebTransport { } is the one public form
+dsl.13	doc	com.ditchoom.http.h3.webtransport.WebTransportSession.openStream()/openSendStream() (no block)	member	internal (@InternalQuicApi): openStream { } / openSendStream { } are the public forms
+dsl.13	doc	com.ditchoom.http.h3.webtransport.WebTransportSession.openStream { stream -> }	member	openStream { this: WebTransportStream (send and read verbs on it) }
+dsl.13	doc	com.ditchoom.http.h3.webtransport.WebTransportSession.handleStreams { incoming -> }	member	handleStreams { this: WebTransportIncomingStream } (callsInPlace UNKNOWN)
+dsl.13	doc	com.ditchoom.http.h3.webtransport.read { (ReadBuffer) -> }	member	read { this: Lent } (guarded: a use after the block throws LentAfterScope)
+dsl.13	doc	com.ditchoom.http.h3.webtransport.SessionDatagrams.Queued.receive { (ReadBuffer) -> }	member	receive { this: Lent } (guarded), receiveEach { this: Lent }
+dsl.13	doc	com.ditchoom.http.h3.webtransport.WebTransportDatagramDelivery.Direct((ReadBuffer) -> Unit)	member	Direct { this: Lent } (a WebTransportDatagramReceiver: a function type would box the Lent where there is no escape analysis)

@@ -199,6 +199,10 @@ sealed class SessionDatagrams(
         encoder: Encoder<T>,
     ): WebTransportDatagramSend = sent(value, prefixedWith(encoder))
 
+    /** Queues the lent bytes of a datagram receive as one datagram of this session, in place: an echo is `receiveEach { send(this) }`. */
+    @OptIn(InternalIoApi::class)
+    fun send(lent: Lent): WebTransportDatagramSend = send(lent.unguarded())
+
     private fun <T> prefixedWith(encoder: Encoder<T>): SessionPrefixed<T> {
         val last = prefixedValue.load()
         // The same encoder object encodes the same type.
