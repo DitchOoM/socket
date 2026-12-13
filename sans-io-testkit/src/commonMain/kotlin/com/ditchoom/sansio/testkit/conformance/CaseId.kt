@@ -36,6 +36,19 @@ public sealed interface CaseId {
         override val source: String get() = "CaseId.H3Spec(${quoted(description)})"
     }
 
+    /**
+     * An h2spec case: its [group] (the tool's own: the server run's `generic`, `http2` and `hpack`, and the `h2spec client`
+     * run), its section, and its 1-based number within the section, exactly as the tool prints `section/number`.
+     */
+    public data class H2Spec(
+        public val group: H2SpecGroup,
+        public val section: String,
+        public val number: Int,
+    ) : External {
+        override val suite: String get() = if (group == H2SpecGroup.Client) "h2spec-client" else "h2spec"
+        override val source: String get() = "CaseId.H2Spec(H2SpecGroup.$group, ${quoted(section)}, $number)"
+    }
+
     /** A QUIC interop-runner test case (its name in `expectations.json`, e.g. `handshakeloss`) and a scenario number within it. */
     public data class Interop(
         public val test: String,
@@ -55,6 +68,9 @@ public sealed interface CaseId {
         override val source: String get() = "CaseId.Rfc($rfc, ${quoted(section)}, ${quoted(rule)})"
     }
 }
+
+/** Which h2spec run a case belongs to. */
+public enum class H2SpecGroup { Generic, Http2, Hpack, Client }
 
 private fun quoted(text: String): String {
     val out = StringBuilder("\"")

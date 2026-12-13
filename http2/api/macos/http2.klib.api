@@ -303,6 +303,8 @@ sealed class com.ditchoom.http.h2/H2Violation : com.ditchoom.outcome/End.Violate
 
         final object PushDisabled : com.ditchoom.http.h2/H2Violation.Frame // com.ditchoom.http.h2/H2Violation.Frame.PushDisabled|null[0]
 
+        final object StreamClosed : com.ditchoom.http.h2/H2Violation.Frame // com.ditchoom.http.h2/H2Violation.Frame.StreamClosed|null[0]
+
         final object WrongStreamZero : com.ditchoom.http.h2/H2Violation.Frame // com.ditchoom.http.h2/H2Violation.Frame.WrongStreamZero|null[0]
     }
 

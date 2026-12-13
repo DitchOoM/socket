@@ -411,6 +411,7 @@ public class H2Client(
     ): Int {
         if (stream == 0) return fail(H2Violation.Frame.WrongStreamZero)
         if (stream and 1 == 0 || isIdle(stream)) return fail(H2Violation.Frame.IdleStream)
+        if (isClosedByPeer(stream, find(stream))) return fail(H2Violation.Frame.StreamClosed)
         var from = start
         var to = end
         if (flags and PADDED != 0) {
@@ -520,6 +521,8 @@ public class H2Client(
         if (padded && b.remaining() < FRAME_HEADER + 1) return STEP_MORE
         if (stream == 0) return fail(H2Violation.Frame.WrongStreamZero)
         if (isIdle(stream)) return fail(H2Violation.Frame.IdleStream)
+        val slot = find(stream)
+        if (isClosedByPeer(stream, slot)) return fail(H2Violation.Frame.StreamClosed)
         var pad = 0
         if (padded) {
             if (length < 1) return fail(H2Violation.Frame.PadLengthMissing)
@@ -530,7 +533,6 @@ public class H2Client(
         if (length > connReceive) return fail(H2Violation.Flow.WindowExceeded)
         connReceive -= length
         b.position(at + FRAME_HEADER + if (padded) 1 else 0)
-        val slot = find(stream)
         var target: Slot = NoSlot
         if (slot !== NoSlot && slot.receive != Receive.Done && slot.reset == Owed.No) {
             when {
@@ -711,6 +713,7 @@ public class H2Client(
         code: H2Code,
     ) {
         if (slot.receive != Receive.Done) endExchange(slot, End.PeerReset(code))
+        notePeerClosed(slot.id)
         // A reset after a whole response (NO_ERROR: §8.1) only stops the request's content.
         slot.send = Send.Done
         slot.receive = Receive.Done
@@ -1094,6 +1097,7 @@ public class H2Client(
         trailers: Fields,
     ) {
         slot.receive = Receive.Done
+        notePeerClosed(slot.id)
         // The response is whole: what the caller still holds of it is credited to the connection as it is released.
         tellEnd(slot, End.PeerFinished, trailers)
         if (slot.send == Send.Done) release(slot)
@@ -1212,6 +1216,26 @@ public class H2Client(
     // A stream this side has not opened: an id at or above the next one (server-opened ids are even: never valid).
     private fun isIdle(stream: Int): Boolean = stream >= nextId || stream and 1 == 0
 
+    // §5.1, closed: the streams whose response the peer finished (END_STREAM) or reset, newest last, bounded. A frame other than
+    // PRIORITY, WINDOW_UPDATE or RST_STREAM on one of them is a connection error of type STREAM_CLOSED. Written once per stream
+    // that ends and read only when a frame names a stream with no live response, so the frame path pays nothing.
+    private val peerClosed = IntArray(PEER_CLOSED)
+    private var peerClosedAt = 0
+
+    private fun notePeerClosed(stream: Int) {
+        peerClosed[peerClosedAt] = stream
+        peerClosedAt = (peerClosedAt + 1) % PEER_CLOSED
+    }
+
+    private fun isClosedByPeer(
+        stream: Int,
+        slot: Slot,
+    ): Boolean {
+        if (slot !== NoSlot) return slot.receive == Receive.Done && slot.reset == Owed.No
+        for (id in peerClosed) if (id == stream) return true
+        return false
+    }
+
     // ── failing ──────────────────────────────────────────────────────────────────────────────────────────────────
 
     private fun failNow(why: H2Violation): Want {
@@ -1291,6 +1315,7 @@ public class H2Client(
         const val GOAWAY = 0x7
         const val WINDOW_UPDATE = 0x8
         const val CONTINUATION = 0x9
+        const val PEER_CLOSED = 32
 
         const val END_STREAM = 0x1
         const val ACK = 0x1

@@ -6,6 +6,8 @@ public sealed interface Disposition {
     public data class InProcess(
         public val table: String,
         public val row: CaseId,
+        /** Set when the row records that we answer differently from the RFC or the tool: a typed, visible difference. */
+        public val deviation: Deviation? = null,
     ) : Disposition
 
     /** Only the real peer or kernel can show it, for [reason]. */
@@ -17,6 +19,12 @@ public sealed interface Disposition {
     public data class NotApplicable(
         public val reason: NaReason,
     ) : Disposition
+}
+
+/** How a row's verdict differs, on purpose, from what the RFC or the external tool names. Sealed: a new kind is a design decision. */
+public sealed interface Deviation {
+    /** We fail the connection where the RFC asks for a stream error: stricter, never laxer, and the tool accepts it. */
+    public data object ConnectionErrorForStreamError : Deviation
 }
 
 /** Why a case stays external. Sealed: a new reason is a design decision, not a string. */
@@ -38,6 +46,9 @@ public sealed interface ExternalReason {
 
     /** Will be in process once the packet injector exists; until then the external run is the only proof. */
     public data object PacketInjectorPending : ExternalReason
+
+    /** The in-process row is owed and not written yet: the external run is the only proof until it is (a named debt, not a pass). */
+    public data object RowOwed : ExternalReason
 }
 
 /** Why a case does not apply. */
@@ -114,8 +125,9 @@ public class LedgerBuilder internal constructor(
         table: String,
         id: CaseId,
         row: CaseId,
+        deviation: Deviation? = null,
     ) {
-        put(id, Disposition.InProcess(table, row))
+        put(id, Disposition.InProcess(table, row, deviation))
     }
 
     public fun externalOnly(

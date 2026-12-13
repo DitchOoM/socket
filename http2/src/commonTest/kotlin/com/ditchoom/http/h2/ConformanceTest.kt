@@ -28,6 +28,19 @@ internal data class Stream(
 
 internal data object Ignored : Outcome
 
+/**
+ * The client carried on, and what it showed: the SETTINGS ACKs it wrote, the PING ACKs (payloads in hex), the head it delivered
+ * how the exchange ended (`null` while it runs), and whether the connection still answers a PING afterwards (h2spec's own liveness
+ * check; a GOAWAY from the server ends that). A row that shows none of these and is alive expects [Ignored].
+ */
+internal data class Carried(
+    val settingsAcks: Int = 0,
+    val pings: List<String> = emptyList(),
+    val head: String? = null,
+    val end: String? = null,
+    val alive: Boolean = true,
+) : Outcome
+
 /** What a run showed that no row may expect: a GOAWAY with the wrong verdict, a link that ended. */
 internal data class Odd(
     val what: String,
@@ -39,26 +52,8 @@ internal data class Odd(
  * (§5.4.2), or carry on. Each row is also checked at every split of its bytes.
  */
 internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
-    private class Row(
-        val section: String,
-        val bytes: ByteArray,
-        val outcome: Outcome,
-        val hello: ByteArray = serverHello,
-    ) {
-        /** "6.1 DATA on stream 0" is RFC 9113 section 6.1; "7541 2.3.3 index 0" is RFC 7541 section 2.3.3. */
-        val id: CaseId.Rfc =
-            section.split(" ", limit = 3).let { parts ->
-                if (parts[0] == "7541") {
-                    val rest = section.removePrefix("7541 ").split(" ", limit = 2)
-                    CaseId.Rfc(7541, rest[0], rest[1])
-                } else {
-                    CaseId.Rfc(9113, parts[0], section.removePrefix(parts[0] + " "))
-                }
-            }
-    }
-
     private val rows =
-        listOf(
+        listOf<Row>(
             // §3.4, §4: the preface and frame sizes
             Row(
                 "3.4 first frame not SETTINGS",
@@ -165,7 +160,7 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
                 settings(0x4 to (1L shl 31)),
                 Connection(H2Code.FlowControlError, H2Violation.Flow.WindowOverflow),
             ),
-            Row("6.5.2 an unknown setting is ignored", settings(0x99 to 7L), Ignored),
+            Row("6.5.2 an unknown setting is ignored", settings(0x99 to 7L), Carried(settingsAcks = 1)),
             // §6.6 PUSH_PROMISE
             Row(
                 "8.4 PUSH_PROMISE with push disabled",
@@ -374,13 +369,18 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
                 headers(1, END_STREAM, status200, bytes(0x20)),
                 Connection(H2Code.CompressionError, H2Violation.Hpack.TableSize),
             ),
-            Row("7541 4.2 table size update at the start", headers(1, END_STREAM, bytes(0x20) + status200), Ignored),
-        )
+            Row(
+                "7541 4.2 table size update at the start",
+                headers(1, END_STREAM, bytes(0x20) + status200),
+                Carried(head = "200 []", end = "PeerFinished"),
+            ),
+        ) + h2specRows + h2specTwinRows
 
     override val cases: List<Case<Outcome>> =
         rows.map { row -> Case(row.id, script { peer(buffer(row.bytes)) }, row.outcome) }
 
     private val helloOf: Map<CaseId, ByteArray> = rows.associate { it.id to it.hello }
+    private val methodOf: Map<CaseId, Method> = rows.associate { it.id to it.method }
 
     /** What the client did with the row's bytes: failed the connection, reset the stream, carried on, or something else. */
     override fun observe(
@@ -388,7 +388,7 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
         steps: List<Step>,
     ): Outcome {
         val rig = Rig(hello = helloOf.getValue(case.id))
-        val (_, events) = rig.open(request(Method.Get, "/", "host" to "h"))
+        val (_, events) = rig.open(request(methodOf.getValue(case.id), "/", "host" to "h"))
         rig.frames()
         for (step in steps) if (step is Step.Peer && !rig.h.isEnded) rig.h.feed(step.bytes)
         val frames = if (rig.h.isEnded) emptyList() else rig.frames()
@@ -403,7 +403,8 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
                         Odd(
                             "GOAWAY ${H2Code.decode(goAway)}, verdict $verdict; $frames",
                         )
-                    end !is End.Violated -> Odd("GOAWAY ${verdict.code}, the stream ended $end")
+                    // A stream the peer had already finished or reset keeps its own end: the connection fails around it.
+                    events.ended == 0 -> Odd("GOAWAY ${verdict.code}, the stream never ended")
                     else -> Connection(verdict.code, verdict)
                 }
             }
@@ -418,7 +419,27 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
                 }
             }
             rig.h.isEnded -> Odd("the link ended")
-            else -> Ignored
+            else -> carriedOn(rig, frames, events)
+        }
+    }
+
+    private fun carriedOn(
+        rig: Rig,
+        frames: List<Frame>,
+        events: Recorded,
+    ): Outcome {
+        val settingsAcks = frames.count { it.type == SETTINGS && it.flags and ACK != 0 }
+        val pings = frames.filter { it.type == PING && it.flags and ACK != 0 }.map { it.payload.toHex() }
+        val probe = ByteArray(8) { 0x70 }
+        rig.feed(frame(PING, 0, 0, probe))
+        val answered = rig.frames()
+        val alive = answered.any { it.type == PING && it.flags and ACK != 0 && it.payload.contentEquals(probe) }
+        val head = rig.log.firstOrNull { it.startsWith("s head ") }?.removePrefix("s head ")
+        val end = if (events.ended > 0) events.end::class.simpleName else null
+        return if (alive && settingsAcks == 0 && pings.isEmpty() && head == null && end == null) {
+            Ignored
+        } else {
+            Carried(settingsAcks, pings, head, end, alive)
         }
     }
 
@@ -426,11 +447,23 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
     fun everyRowIsConsistentWithItsOwnRule() {
         for (row in rows) {
             when (val o = row.outcome) {
-                is Connection -> assertEquals(o.code, o.rule.code, row.section)
-                is Stream -> assertEquals(o.code, o.rule.code, row.section)
+                is Connection -> assertEquals(o.code, o.rule.code, row.label)
+                is Stream -> assertEquals(o.code, o.rule.code, row.label)
                 else -> Unit
             }
         }
+    }
+
+    @Test
+    fun aConnectionErrorWritesItsGoAwayAndThenEndsTheLink() {
+        // h2spec client 5.4.1/1 and 5.4.1/2: an invalid PING gets a GOAWAY first, and the connection is then closed.
+        val rig = Rig()
+        rig.open(request(Method.Get, "/", "host" to "h"))
+        rig.frames()
+        rig.feed(frame(PING, 0, 3, ByteArray(8)))
+        val frames = rig.frames()
+        assertEquals(H2Code.ProtocolError.wire, rig.goAwayCode(frames))
+        assertTrue(rig.h.hasRefused, "the machine stops reading once its GOAWAY is out, which is how it closes the link")
     }
 
     @Test
@@ -516,3 +549,5 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
         assertEquals(H2Code.FlowControlError.wire, rig.resetCode(rig.frames(), 1))
     }
 }
+
+private fun ByteArray.toHex(): String = joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }

@@ -220,6 +220,9 @@ public sealed class H2Violation(
         /** A frame on a stream this side never opened (an idle stream, or one the server would have had to start) (§5.1). */
         public object IdleStream : Frame(H2Code.ProtocolError, "RFC 9113 section 5.1", "IdleStream")
 
+        /** A frame on a stream the peer had already finished (END_STREAM) or reset, other than PRIORITY, WINDOW_UPDATE or RST_STREAM (§5.1). */
+        public object StreamClosed : Frame(H2Code.StreamClosed, "RFC 9113 section 5.1", "StreamClosed")
+
         /** The server sent PUSH_PROMISE while push was disabled (§6.6, §8.4). */
         public object PushDisabled : Frame(H2Code.ProtocolError, "RFC 9113 section 6.6", "PushDisabled")
 

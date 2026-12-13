@@ -6,6 +6,19 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:sans-io-testkit>
+final enum class com.ditchoom.sansio.testkit.conformance/H2SpecGroup : kotlin/Enum<com.ditchoom.sansio.testkit.conformance/H2SpecGroup> { // com.ditchoom.sansio.testkit.conformance/H2SpecGroup|null[0]
+    enum entry Client // com.ditchoom.sansio.testkit.conformance/H2SpecGroup.Client|null[0]
+    enum entry Generic // com.ditchoom.sansio.testkit.conformance/H2SpecGroup.Generic|null[0]
+    enum entry Hpack // com.ditchoom.sansio.testkit.conformance/H2SpecGroup.Hpack|null[0]
+    enum entry Http2 // com.ditchoom.sansio.testkit.conformance/H2SpecGroup.Http2|null[0]
+
+    final val entries // com.ditchoom.sansio.testkit.conformance/H2SpecGroup.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.sansio.testkit.conformance/H2SpecGroup> // com.ditchoom.sansio.testkit.conformance/H2SpecGroup.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.sansio.testkit.conformance/H2SpecGroup // com.ditchoom.sansio.testkit.conformance/H2SpecGroup.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.sansio.testkit.conformance/H2SpecGroup> // com.ditchoom.sansio.testkit.conformance/H2SpecGroup.values|values#static(){}[0]
+}
+
 sealed interface com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoom.sansio.testkit.conformance/CaseId|null[0]
     abstract val source // com.ditchoom.sansio.testkit.conformance/CaseId.source|{}source[0]
         abstract fun <get-source>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.source.<get-source>|<get-source>(){}[0]
@@ -35,6 +48,29 @@ sealed interface com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/CaseId.Autobahn.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.Autobahn.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Autobahn.toString|toString(){}[0]
+    }
+
+    final class H2Spec : com.ditchoom.sansio.testkit.conformance/CaseId.External { // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec|null[0]
+        constructor <init>(com.ditchoom.sansio.testkit.conformance/H2SpecGroup, kotlin/String, kotlin/Int) // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.<init>|<init>(com.ditchoom.sansio.testkit.conformance.H2SpecGroup;kotlin.String;kotlin.Int){}[0]
+
+        final val group // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.group|{}group[0]
+            final fun <get-group>(): com.ditchoom.sansio.testkit.conformance/H2SpecGroup // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.group.<get-group>|<get-group>(){}[0]
+        final val number // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.number|{}number[0]
+            final fun <get-number>(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.number.<get-number>|<get-number>(){}[0]
+        final val section // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.section|{}section[0]
+            final fun <get-section>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.section.<get-section>|<get-section>(){}[0]
+        final val source // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.source|{}source[0]
+            final fun <get-source>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.source.<get-source>|<get-source>(){}[0]
+        final val suite // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.suite|{}suite[0]
+            final fun <get-suite>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.suite.<get-suite>|<get-suite>(){}[0]
+
+        final fun component1(): com.ditchoom.sansio.testkit.conformance/H2SpecGroup // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.component2|component2(){}[0]
+        final fun component3(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.component3|component3(){}[0]
+        final fun copy(com.ditchoom.sansio.testkit.conformance/H2SpecGroup = ..., kotlin/String = ..., kotlin/Int = ...): com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.copy|copy(com.ditchoom.sansio.testkit.conformance.H2SpecGroup;kotlin.String;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.H2Spec.toString|toString(){}[0]
     }
 
     final class H3Spec : com.ditchoom.sansio.testkit.conformance/CaseId.External { // com.ditchoom.sansio.testkit.conformance/CaseId.H3Spec|null[0]
@@ -98,6 +134,14 @@ sealed interface com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoo
     }
 }
 
+sealed interface com.ditchoom.sansio.testkit.conformance/Deviation { // com.ditchoom.sansio.testkit.conformance/Deviation|null[0]
+    final object ConnectionErrorForStreamError : com.ditchoom.sansio.testkit.conformance/Deviation { // com.ditchoom.sansio.testkit.conformance/Deviation.ConnectionErrorForStreamError|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/Deviation.ConnectionErrorForStreamError.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/Deviation.ConnectionErrorForStreamError.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/Deviation.ConnectionErrorForStreamError.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.sansio.testkit.conformance/Disposition { // com.ditchoom.sansio.testkit.conformance/Disposition|null[0]
     final class ExternalOnly : com.ditchoom.sansio.testkit.conformance/Disposition { // com.ditchoom.sansio.testkit.conformance/Disposition.ExternalOnly|null[0]
         constructor <init>(com.ditchoom.sansio.testkit.conformance/ExternalReason) // com.ditchoom.sansio.testkit.conformance/Disposition.ExternalOnly.<init>|<init>(com.ditchoom.sansio.testkit.conformance.ExternalReason){}[0]
@@ -113,8 +157,10 @@ sealed interface com.ditchoom.sansio.testkit.conformance/Disposition { // com.di
     }
 
     final class InProcess : com.ditchoom.sansio.testkit.conformance/Disposition { // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess|null[0]
-        constructor <init>(kotlin/String, com.ditchoom.sansio.testkit.conformance/CaseId) // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.<init>|<init>(kotlin.String;com.ditchoom.sansio.testkit.conformance.CaseId){}[0]
+        constructor <init>(kotlin/String, com.ditchoom.sansio.testkit.conformance/CaseId, com.ditchoom.sansio.testkit.conformance/Deviation? = ...) // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.<init>|<init>(kotlin.String;com.ditchoom.sansio.testkit.conformance.CaseId;com.ditchoom.sansio.testkit.conformance.Deviation?){}[0]
 
+        final val deviation // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.deviation|{}deviation[0]
+            final fun <get-deviation>(): com.ditchoom.sansio.testkit.conformance/Deviation? // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.deviation.<get-deviation>|<get-deviation>(){}[0]
         final val row // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.row|{}row[0]
             final fun <get-row>(): com.ditchoom.sansio.testkit.conformance/CaseId // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.row.<get-row>|<get-row>(){}[0]
         final val table // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.table|{}table[0]
@@ -122,7 +168,8 @@ sealed interface com.ditchoom.sansio.testkit.conformance/Disposition { // com.di
 
         final fun component1(): kotlin/String // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.component1|component1(){}[0]
         final fun component2(): com.ditchoom.sansio.testkit.conformance/CaseId // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., com.ditchoom.sansio.testkit.conformance/CaseId = ...): com.ditchoom.sansio.testkit.conformance/Disposition.InProcess // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.copy|copy(kotlin.String;com.ditchoom.sansio.testkit.conformance.CaseId){}[0]
+        final fun component3(): com.ditchoom.sansio.testkit.conformance/Deviation? // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., com.ditchoom.sansio.testkit.conformance/CaseId = ..., com.ditchoom.sansio.testkit.conformance/Deviation? = ...): com.ditchoom.sansio.testkit.conformance/Disposition.InProcess // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.copy|copy(kotlin.String;com.ditchoom.sansio.testkit.conformance.CaseId;com.ditchoom.sansio.testkit.conformance.Deviation?){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/Disposition.InProcess.toString|toString(){}[0]
@@ -171,6 +218,12 @@ sealed interface com.ditchoom.sansio.testkit.conformance/ExternalReason { // com
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/ExternalReason.RealTcpTiming.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/ExternalReason.RealTcpTiming.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/ExternalReason.RealTcpTiming.toString|toString(){}[0]
+    }
+
+    final object RowOwed : com.ditchoom.sansio.testkit.conformance/ExternalReason { // com.ditchoom.sansio.testkit.conformance/ExternalReason.RowOwed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/ExternalReason.RowOwed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/ExternalReason.RowOwed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/ExternalReason.RowOwed.toString|toString(){}[0]
     }
 
     final object TransportOwnedByQuiche : com.ditchoom.sansio.testkit.conformance/ExternalReason { // com.ditchoom.sansio.testkit.conformance/ExternalReason.TransportOwnedByQuiche|null[0]
@@ -342,7 +395,7 @@ final class com.ditchoom.sansio.testkit.conformance/Ledger { // com.ditchoom.san
 final class com.ditchoom.sansio.testkit.conformance/LedgerBuilder { // com.ditchoom.sansio.testkit.conformance/LedgerBuilder|null[0]
     final fun externalOnly(com.ditchoom.sansio.testkit.conformance/CaseId, com.ditchoom.sansio.testkit.conformance/ExternalReason) // com.ditchoom.sansio.testkit.conformance/LedgerBuilder.externalOnly|externalOnly(com.ditchoom.sansio.testkit.conformance.CaseId;com.ditchoom.sansio.testkit.conformance.ExternalReason){}[0]
     final fun inProcess(kotlin/String, com.ditchoom.sansio.testkit.conformance/CaseId) // com.ditchoom.sansio.testkit.conformance/LedgerBuilder.inProcess|inProcess(kotlin.String;com.ditchoom.sansio.testkit.conformance.CaseId){}[0]
-    final fun inProcess(kotlin/String, com.ditchoom.sansio.testkit.conformance/CaseId, com.ditchoom.sansio.testkit.conformance/CaseId) // com.ditchoom.sansio.testkit.conformance/LedgerBuilder.inProcess|inProcess(kotlin.String;com.ditchoom.sansio.testkit.conformance.CaseId;com.ditchoom.sansio.testkit.conformance.CaseId){}[0]
+    final fun inProcess(kotlin/String, com.ditchoom.sansio.testkit.conformance/CaseId, com.ditchoom.sansio.testkit.conformance/CaseId, com.ditchoom.sansio.testkit.conformance/Deviation? = ...) // com.ditchoom.sansio.testkit.conformance/LedgerBuilder.inProcess|inProcess(kotlin.String;com.ditchoom.sansio.testkit.conformance.CaseId;com.ditchoom.sansio.testkit.conformance.CaseId;com.ditchoom.sansio.testkit.conformance.Deviation?){}[0]
     final fun notApplicable(com.ditchoom.sansio.testkit.conformance/CaseId, com.ditchoom.sansio.testkit.conformance/NaReason) // com.ditchoom.sansio.testkit.conformance/LedgerBuilder.notApplicable|notApplicable(com.ditchoom.sansio.testkit.conformance.CaseId;com.ditchoom.sansio.testkit.conformance.NaReason){}[0]
 }
 

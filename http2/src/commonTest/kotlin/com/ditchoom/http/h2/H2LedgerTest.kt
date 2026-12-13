@@ -7,8 +7,8 @@ import com.ditchoom.sansio.testkit.conformance.LedgerSuite
 import com.ditchoom.sansio.testkit.conformance.ledger
 
 /**
- * The H2 ledger: every RFC 9113 and RFC 7541 rule the client's table checks, by id. H2 has no external suite in the tree,
- * so these ids are our own ([CaseId.Rfc], nothing pinned); a row removed from the table without its line here, or a line
+ * The H2 ledger: every RFC 9113 and RFC 7541 rule row of the client's table, by id. These ids are our own ([CaseId.Rfc], nothing
+ * pinned; h2spec's cases are pinned in [H2SpecServerLedgerTest]); a row removed from the table without its line here, or a line
  * here whose row is gone, fails the build.
  */
 internal class H2LedgerTest : LedgerSuite() {
@@ -82,5 +82,16 @@ internal class H2LedgerTest : LedgerSuite() {
             inProcess("h2", CaseId.Rfc(7541, "4.2", "table size above the setting"))
             inProcess("h2", CaseId.Rfc(7541, "4.2", "table size update after a field"))
             inProcess("h2", CaseId.Rfc(7541, "4.2", "table size update at the start"))
+            inProcess("h2", CaseId.Rfc(9113, "6.10", "PRIORITY inside a header block"))
+            inProcess("h2", CaseId.Rfc(9113, "6.10", "HEADERS of another stream inside a header block"))
+            inProcess("h2", CaseId.Rfc(9113, "4.3", "an unknown frame inside a header block"))
+            inProcess("h2", CaseId.Rfc(9113, "6.3", "PRIORITY depending on its own stream is ignored"))
+            inProcess("h2", CaseId.Rfc(9113, "6.2", "HEADERS with a priority depending on its own stream"))
+            inProcess("h2", CaseId.Rfc(9113, "6.5.2", "ENABLE_PUSH = 2"))
+            inProcess("h2", CaseId.Rfc(9113, "8.2.1", "an unknown pseudo-field"))
+            inProcess("h2", CaseId.Rfc(9113, "8.1.1", "content shorter than content-length over two DATA frames"))
+            inProcess("h2", CaseId.Rfc(7541, "2.3.3", "a literal with an index past both tables"))
+            inProcess("h2", CaseId.Rfc(9113, "7", "RST_STREAM with an unknown error code"))
+            inProcess("h2", CaseId.Rfc(9113, "7", "GOAWAY with an unknown error code"))
         }
 }
