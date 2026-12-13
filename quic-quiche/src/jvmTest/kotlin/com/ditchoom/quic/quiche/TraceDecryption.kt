@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.fold
+import com.ditchoom.quic.quiche.core.inject.PacketNotOpened
 import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener
-import javax.crypto.AEADBadTagException
 
 /**
  * Opens a client-vantage trace's datagrams with a key log's secrets, packet by packet. A received datagram no key opens
@@ -118,7 +118,7 @@ internal class TraceDecryption(
                         "server Handshake" -> serverHandshakeCrypto += QuicPacketOpener.cryptoChunks(opened.payload)
                         "server 1-RTT" -> issuedTokens += QuicPacketOpener.newConnectionIdTokens(opened.payload)
                     }
-                } catch (e: AEADBadTagException) {
+                } catch (e: PacketNotOpened) {
                     unopened += Unopened(key, index, datagram, packet)
                 }
             }
