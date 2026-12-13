@@ -1,7 +1,7 @@
 name: QUIC interop peer pins
 
-# Re-pins the interop gate's runner commit and peer images (test-harness/quic-interop/peer-images.json) to what the
-# quic-interop-runner names today, on a pull request of its own, so a peer's new image is judged by one gate run
+# Re-pins the interop gate's peer images (test-harness/quic-interop/peer-images.json) to what the
+# vendored quic-interop-runner names today, on a pull request of its own, so a peer's new image is judged by one gate run
 # that changes nothing else. A pull request opened with GITHUB_TOKEN starts no workflow: close and reopen it (or
 # push to it) to run the gate on the new pins.
 on:
@@ -25,8 +25,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Resolve today's runner commit and image digests
         run: |
-          git clone https://github.com/quic-interop/quic-interop-runner.git /tmp/runner
-          python3 .github/scripts/quic-interop-pins.py resolve test-harness/quic-interop/peer-images.json /tmp/runner
+          # The runner is vendored (test-harness/quic-interop/runner); only the peer images move.
+          python3 .github/scripts/quic-interop-pins.py resolve test-harness/quic-interop/peer-images.json test-harness/quic-interop/runner
       - name: Open a pull request when a pin moved
         env:
           GH_TOKEN: ${{ github.token }}

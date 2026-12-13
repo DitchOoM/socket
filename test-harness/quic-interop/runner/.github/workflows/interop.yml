@@ -1,0 +1,187 @@
+name: interop
+on:
+  workflow_call:
+    inputs:
+      protocol:
+        required: true
+        type: string
+      implementations_file:
+        required: true
+        type: string
+      upload_dir:
+        required: true
+        type: string
+      upload_results:
+        required: true
+        type: boolean
+      run_measurements:
+        required: true
+        type: boolean
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    outputs:
+      logname: ${{ steps.set-logname.outputs.logname }}
+      starttime: ${{ steps.set-starttime.outputs.starttime }}
+      protocol: ${{ inputs.protocol }}
+      implementations_file: ${{ inputs.implementations_file }}
+      upload_dir: ${{ inputs.upload_dir }}
+      run_measurements: ${{ inputs.run_measurements }}
+      servers: ${{ steps.set-servers.outputs.servers }}
+      clients: ${{ steps.set-clients.outputs.clients }}
+      images: ${{ steps.set-images.outputs.images }}
+    steps:
+      - name: Set log name
+        id: set-logname
+        run: |
+          LOGNAME=$(date -u +"%Y-%m-%dT%H:%M")
+          echo $LOGNAME
+          echo "logname=$LOGNAME" >> $GITHUB_OUTPUT
+      - name: Save start time
+        id: set-starttime
+        run: |
+          STARTTIME=$(date +%s)
+          echo $STARTTIME
+          echo "starttime=$STARTTIME" >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.12
+      - name: Determine servers
+        id: set-servers
+        run: |
+          SERVERS=$(jq -c 'with_entries(select(.value.role == "server" or .value.role == "both")) | keys_unsorted' "${{ inputs.implementations_file }}")
+          echo $SERVERS
+          echo "servers=$SERVERS" >> $GITHUB_OUTPUT
+      - name: Determine clients
+        id: set-clients
+        run: |
+          CLIENTS=$(jq -c 'with_entries(select(.value.role == "client" or .value.role == "both")) | keys_unsorted' "${{ inputs.implementations_file }}")
+          echo $CLIENTS
+          echo "clients=$CLIENTS" >> $GITHUB_OUTPUT
+      - name: Determine Docker images
+        id: set-images
+        run: |
+          IMAGES=$(jq -c 'keys_unsorted' "${{ inputs.implementations_file }}")
+          echo $IMAGES
+          echo "images=$IMAGES" >> $GITHUB_OUTPUT
+  docker-pull-tools:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [ 'quic-network-simulator', 'quic-interop-iperf-endpoint' ]
+    steps:
+    - uses: actions/checkout@v7
+    - name: Pull
+      run: |
+        URL="martenseemann/${{ matrix.image }}"
+        docker pull $URL
+        echo "URL=$URL" >> $GITHUB_ENV
+    - name: Docker inspect
+      run: docker image inspect $URL
+    - name: Save Docker image
+      run: |
+        docker save $URL | zstd -8 > ${{ matrix.image }}.tar.zst
+        du -sh ${{ matrix.image }}.tar.zst
+    - name: Upload result
+      uses: actions/upload-artifact@v7
+      with:
+        name: images-${{ matrix.image }}
+        path: ${{ matrix.image }}.tar.zst
+        if-no-files-found: error
+  docker-pull-images:
+    needs: [ config ]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: ${{ fromJson(needs.config.outputs.images) }}
+    name: Pull ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run docker pull
+        run: |
+          URL=$(jq -r '.["${{ matrix.image }}"].image' "${{ needs.config.outputs.implementations_file }}")
+          echo $URL
+          docker pull $URL
+          echo "URL=$URL" >> $GITHUB_ENV
+      - name: Docker inspect
+        run: docker image inspect $URL
+      - name: Save Docker image
+        run: |
+          docker save $URL | zstd -8 > ${{ matrix.image }}.tar.zst
+          du -sh ${{ matrix.image }}.tar.zst
+      - name: Upload result
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ needs.config.outputs.protocol }}-${{ matrix.image }}
+          path: ${{ matrix.image }}.tar.zst
+          if-no-files-found: error
+  tests:
+    uses: ./.github/workflows/interop-test.yml
+    needs: [ config, docker-pull-tools, docker-pull-images ]
+    strategy:
+      fail-fast: false
+      matrix:
+        server: ${{ fromJson(needs.config.outputs.servers) }}
+    name: "server: ${{ matrix.server }}"
+    with:
+      protocol: ${{ needs.config.outputs.protocol }}
+      server: ${{ matrix.server }}
+      clients: ${{ needs.config.outputs.clients }}
+      logname: ${{ needs.config.outputs.logname }}
+      upload_dir: ${{ needs.config.outputs.upload_dir }}
+      upload_results: ${{ inputs.upload_results }}
+      run_measurements: ${{ needs.config.outputs.run_measurements == 'true' }}
+    secrets: inherit
+  aggregate:
+    needs: [ config, tests ]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.12
+      - name: Download results
+        uses: actions/download-artifact@v8
+        with:
+          pattern: results-*
+      - name: Aggregate results
+        run: |
+          mv results-*/*.json .
+          python .github/workflows/aggregate.py \
+            --start-time ${{ needs.config.outputs.starttime }} \
+            --server ${{ join(fromJson(needs.config.outputs.servers), ',') }} \
+            --client ${{ join(fromJson(needs.config.outputs.clients), ',') }} \
+            --log-dir=${{ needs.config.outputs.logname }} \
+            --output result.json
+      - name: Print result
+        run: jq '.' result.json
+      - name: Upload result to artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: result-aggregated
+          path: result.json
+      - name: Upload logs to interop.seemann.io
+        uses: burnett01/rsync-deployments@b8733f9f81fe2d9c29b756e57cd373429be7bae2 # v9.0.4
+        if: ${{ inputs.upload_results }}
+        with:
+          switches: -avzr
+          path: result.json
+          remote_path: ${{ needs.config.outputs.upload_dir }}/${{ needs.config.outputs.logname }}/
+          remote_host: interop.seemann.io
+          remote_user: ${{ secrets.INTEROP_SEEMANN_IO_USER }}
+          remote_key: ${{ secrets.INTEROP_SEEMANN_IO_SSH_KEY }}
+      - name: Point interop.seemann.io to the latest result
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        if: ${{ inputs.upload_results }}
+        with:
+          host: interop.seemann.io
+          username: ${{ secrets.INTEROP_SEEMANN_IO_USER }}
+          key: ${{ secrets.INTEROP_SEEMANN_IO_SSH_KEY }}
+          script: |
+            cd ${{ needs.config.outputs.upload_dir }}
+            jq '. += [ "${{ needs.config.outputs.logname }}" ]' logs.json | sponge logs.json
+            rm latest || true
+            ln -s ${{ needs.config.outputs.logname }} latest
