@@ -90,7 +90,8 @@ internal val h2specRows: List<Row> =
         // 6.10: CONTINUATION
         Row(
             client("6.10", 1),
-            frame(HEADERS, END_STREAM, 1, status200) + frame(CONTINUATION, 0, 1, dummyX) + frame(CONTINUATION, END_HEADERS, 1, dummyY) + ping0,
+            frame(HEADERS, END_STREAM, 1, status200) + frame(CONTINUATION, 0, 1, dummyX) + frame(CONTINUATION, END_HEADERS, 1, dummyY) +
+                ping0,
             Carried(pings = listOf(pingAck0), head = "200 [x=1, y=2]", end = "PeerFinished"),
         ),
         Row(
@@ -150,7 +151,6 @@ internal val h2specRows: List<Row> =
         ),
     )
 
-
 private val okHead = "200 []"
 private val done = "PeerFinished"
 private val priority5 = bytes(0, 0, 0, 0, 255)
@@ -167,9 +167,21 @@ private val huffmanCustomValue: ByteArray = bytes(0x89, 0x25, 0xA8, 0x49, 0xE9, 
 internal val h2specTwinRows: List<Row> =
     listOf(
         // 4.3 / 5.5: a header block is contiguous
-        Row("6.10 PRIORITY inside a header block", frame(HEADERS, 0, 1, status200) + frame(PRIORITY, 0, 1, priority5), continuationExpected),
-        Row("6.10 HEADERS of another stream inside a header block", frame(HEADERS, 0, 1, status200) + headers(3, END_STREAM, status200), continuationExpected),
-        Row("4.3 an unknown frame inside a header block", frame(HEADERS, 0, 1, status200) + frame(0x16, 0, 1, zeros8), continuationExpected),
+        Row(
+            "6.10 PRIORITY inside a header block",
+            frame(HEADERS, 0, 1, status200) + frame(PRIORITY, 0, 1, priority5),
+            continuationExpected,
+        ),
+        Row(
+            "6.10 HEADERS of another stream inside a header block",
+            frame(HEADERS, 0, 1, status200) + headers(3, END_STREAM, status200),
+            continuationExpected,
+        ),
+        Row(
+            "4.3 an unknown frame inside a header block",
+            frame(HEADERS, 0, 1, status200) + frame(0x16, 0, 1, zeros8),
+            continuationExpected,
+        ),
         // 5.3.1: a stream that depends on itself (priority is read and ignored)
         Row("6.3 PRIORITY depending on its own stream is ignored", frame(PRIORITY, 0, 1, int32(1) + bytes(255)), Ignored),
         Row(
@@ -178,7 +190,11 @@ internal val h2specTwinRows: List<Row> =
             Carried(head = okHead, end = done),
         ),
         Row("6.5.2 ENABLE_PUSH = 2", settings(0x2 to 2L), Connection(H2Code.ProtocolError, H2Violation.Settings.SettingValue)),
-        Row("8.2.1 an unknown pseudo-field", headers(1, END_STREAM, status200, literal(":foo", "1")), Stream(H2Code.ProtocolError, H2Violation.Message.MalformedFields)),
+        Row(
+            "8.2.1 an unknown pseudo-field",
+            headers(1, END_STREAM, status200, literal(":foo", "1")),
+            Stream(H2Code.ProtocolError, H2Violation.Message.MalformedFields),
+        ),
         Row(
             "8.1.1 content shorter than content-length over two DATA frames",
             headers(1, 0, status200, literal("content-length", "5")) + data(1, "ab") + data(1, "cd", END_STREAM),
@@ -194,13 +210,21 @@ internal val h2specTwinRows: List<Row> =
         Row("7 GOAWAY with an unknown error code", frame(GOAWAY, 0, 0, int32(0) + int32(0xFF)), Carried(end = "PeerReset", alive = false)),
         // generic 2: frames on a stream the server has finished
         Row(generic("2", 1), frame(PRIORITY, 0, 5, priority5), Ignored),
-        Row(generic("2", 2), headers(1, END_STREAM, status200) + frame(WINDOW_UPDATE, 0, 1, int32(100)), Carried(head = okHead, end = done)),
+        Row(
+            generic("2", 2),
+            headers(1, END_STREAM, status200) + frame(WINDOW_UPDATE, 0, 1, int32(100)),
+            Carried(head = okHead, end = done),
+        ),
         Row(generic("2", 3), headers(1, END_STREAM, status200) + frame(PRIORITY, 0, 1, priority5), Carried(head = okHead, end = done)),
         Row(generic("2", 4), headers(1, END_STREAM, status200) + frame(RST_STREAM, 0, 1, int32(8)), Carried(head = okHead, end = done)),
         Row(generic("2", 5), headers(1, END_STREAM, status200) + frame(PRIORITY, 0, 1, priority5), Carried(head = okHead, end = done)),
         // generic 3: every frame type a valid server sends
         Row(generic("3.1", 1), headers(1, 0, status200) + data(1, "test", END_STREAM), Carried(head = okHead, end = done)),
-        Row(generic("3.1", 2), headers(1, 0, status200) + data(1, "test") + data(1, "test", END_STREAM), Carried(head = okHead, end = done)),
+        Row(
+            generic("3.1", 2),
+            headers(1, 0, status200) + data(1, "test") + data(1, "test", END_STREAM),
+            Carried(head = okHead, end = done),
+        ),
         Row(
             generic("3.1", 3),
             headers(1, 0, status200) + frame(DATA, PADDED or END_STREAM, 1, bytes(5) + ascii("test") + ByteArray(5)),
@@ -246,7 +270,12 @@ internal val h2specTwinRows: List<Row> =
             Carried(head = "200 [content-length=5]", end = done),
             method = Method.Head,
         ),
-        Row(generic("4", 3), headers(1, 0, status200) + data(1, "ok", END_STREAM), Carried(head = okHead, end = done), method = Method.Post),
+        Row(
+            generic("4", 3),
+            headers(1, 0, status200) + data(1, "ok", END_STREAM),
+            Carried(head = okHead, end = done),
+            method = Method.Post,
+        ),
         Row(
             generic("4", 4),
             headers(1, 0, status200) + data(1, "ok") + headers(1, END_STREAM, literal("x", "1")),
@@ -255,25 +284,61 @@ internal val h2specTwinRows: List<Row> =
         ),
         // generic 5: every representation of RFC 7541 §6, in a response (Huffman strings are RFC 7541 appendix C.4.3's)
         Row(generic("5", 1), headers(1, END_STREAM, status200), Carried(head = okHead, end = done)),
-        Row(generic("5", 2), headers(1, END_STREAM, status200, bytes(0x76, 3) + ascii("abc")), Carried(head = "200 [server=abc]", end = done)),
-        Row(generic("5", 3), headers(1, END_STREAM, status200, bytes(0x76) + huffmanWww), Carried(head = "200 [server=www.example.com]", end = done)),
-        Row(generic("5", 4), headers(1, END_STREAM, status200, bytes(0x40) + rawString("x-k") + rawString("v")), Carried(head = "200 [x-k=v]", end = done)),
+        Row(
+            generic("5", 2),
+            headers(1, END_STREAM, status200, bytes(0x76, 3) + ascii("abc")),
+            Carried(head = "200 [server=abc]", end = done),
+        ),
+        Row(
+            generic("5", 3),
+            headers(1, END_STREAM, status200, bytes(0x76) + huffmanWww),
+            Carried(head = "200 [server=www.example.com]", end = done),
+        ),
+        Row(
+            generic("5", 4),
+            headers(1, END_STREAM, status200, bytes(0x40) + rawString("x-k") + rawString("v")),
+            Carried(head = "200 [x-k=v]", end = done),
+        ),
         Row(
             generic("5", 5),
             headers(1, END_STREAM, status200, bytes(0x40) + huffmanCustomKey + huffmanCustomValue),
             Carried(head = "200 [custom-key=custom-value]", end = done),
         ),
-        Row(generic("5", 6), headers(1, END_STREAM, status200, bytes(0x0F, 0x27, 3) + ascii("abc")), Carried(head = "200 [server=abc]", end = done)),
-        Row(generic("5", 7), headers(1, END_STREAM, status200, bytes(0x0F, 0x27) + huffmanWww), Carried(head = "200 [server=www.example.com]", end = done)),
-        Row(generic("5", 8), headers(1, END_STREAM, status200, bytes(0x00) + rawString("x-k") + rawString("v")), Carried(head = "200 [x-k=v]", end = done)),
+        Row(
+            generic("5", 6),
+            headers(1, END_STREAM, status200, bytes(0x0F, 0x27, 3) + ascii("abc")),
+            Carried(head = "200 [server=abc]", end = done),
+        ),
+        Row(
+            generic("5", 7),
+            headers(1, END_STREAM, status200, bytes(0x0F, 0x27) + huffmanWww),
+            Carried(head = "200 [server=www.example.com]", end = done),
+        ),
+        Row(
+            generic("5", 8),
+            headers(1, END_STREAM, status200, bytes(0x00) + rawString("x-k") + rawString("v")),
+            Carried(head = "200 [x-k=v]", end = done),
+        ),
         Row(
             generic("5", 9),
             headers(1, END_STREAM, status200, bytes(0x00) + huffmanCustomKey + huffmanCustomValue),
             Carried(head = "200 [custom-key=custom-value]", end = done),
         ),
-        Row(generic("5", 10), headers(1, END_STREAM, status200, bytes(0x1F, 0x27, 3) + ascii("abc")), Carried(head = "200 [server=abc]", end = done)),
-        Row(generic("5", 11), headers(1, END_STREAM, status200, bytes(0x1F, 0x27) + huffmanWww), Carried(head = "200 [server=www.example.com]", end = done)),
-        Row(generic("5", 12), headers(1, END_STREAM, status200, bytes(0x10) + rawString("x-k") + rawString("v")), Carried(head = "200 [x-k=v]", end = done)),
+        Row(
+            generic("5", 10),
+            headers(1, END_STREAM, status200, bytes(0x1F, 0x27, 3) + ascii("abc")),
+            Carried(head = "200 [server=abc]", end = done),
+        ),
+        Row(
+            generic("5", 11),
+            headers(1, END_STREAM, status200, bytes(0x1F, 0x27) + huffmanWww),
+            Carried(head = "200 [server=www.example.com]", end = done),
+        ),
+        Row(
+            generic("5", 12),
+            headers(1, END_STREAM, status200, bytes(0x10) + rawString("x-k") + rawString("v")),
+            Carried(head = "200 [x-k=v]", end = done),
+        ),
         Row(
             generic("5", 13),
             headers(1, END_STREAM, status200, bytes(0x10) + huffmanCustomKey + huffmanCustomValue),

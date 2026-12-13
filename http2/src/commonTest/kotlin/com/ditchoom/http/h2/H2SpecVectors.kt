@@ -30,7 +30,8 @@ internal val h2specClientCases: Map<CaseId.H2Spec, String> =
         CaseId.H2Spec(H2SpecGroup.Client, "5.4.1", 2) to "Sends an invalid PING frame to receive GOAWAY frame",
         CaseId.H2Spec(H2SpecGroup.Client, "5.5", 1) to "Sends an unknown extension frame",
         CaseId.H2Spec(H2SpecGroup.Client, "6.1", 1) to "Sends a DATA frame with 0x0 stream identifier",
-        CaseId.H2Spec(H2SpecGroup.Client, "6.1", 2) to "Sends a DATA frame on the stream that is not in 'open' or 'half-closed (local)' state",
+        CaseId.H2Spec(H2SpecGroup.Client, "6.1", 2) to
+            "Sends a DATA frame on the stream that is not in 'open' or 'half-closed (local)' state",
         CaseId.H2Spec(H2SpecGroup.Client, "6.1", 3) to "Sends a DATA frame with invalid pad length",
         CaseId.H2Spec(H2SpecGroup.Client, "6.2", 1) to "Sends a HEADERS frame without the END_HEADERS flag, and a PRIORITY frame",
         CaseId.H2Spec(H2SpecGroup.Client, "6.2", 2) to "Sends a HEADERS frame with 0x0 stream identifier",
@@ -43,9 +44,11 @@ internal val h2specClientCases: Map<CaseId.H2Spec, String> =
         CaseId.H2Spec(H2SpecGroup.Client, "6.5", 1) to "Sends a SETTINGS frame with ACK flag and payload",
         CaseId.H2Spec(H2SpecGroup.Client, "6.5", 2) to "Sends a SETTINGS frame with a stream identifier other than 0x0",
         CaseId.H2Spec(H2SpecGroup.Client, "6.5", 3) to "Sends a SETTINGS frame with a length other than a multiple of 6 octets",
-        CaseId.H2Spec(H2SpecGroup.Client, "6.5.2", 1) to "SETTINGS_INITIAL_WINDOW_SIZE (0x4): Sends the value above the maximum flow control window size",
+        CaseId.H2Spec(H2SpecGroup.Client, "6.5.2", 1) to
+            "SETTINGS_INITIAL_WINDOW_SIZE (0x4): Sends the value above the maximum flow control window size",
         CaseId.H2Spec(H2SpecGroup.Client, "6.5.2", 2) to "SETTINGS_MAX_FRAME_SIZE (0x5): Sends the value below the initial value",
-        CaseId.H2Spec(H2SpecGroup.Client, "6.5.2", 3) to "SETTINGS_MAX_FRAME_SIZE (0x5): Sends the value above the maximum allowed frame size",
+        CaseId.H2Spec(H2SpecGroup.Client, "6.5.2", 3) to
+            "SETTINGS_MAX_FRAME_SIZE (0x5): Sends the value above the maximum allowed frame size",
         CaseId.H2Spec(H2SpecGroup.Client, "6.5.2", 4) to "Sends a SETTINGS frame with unknown identifier",
         CaseId.H2Spec(H2SpecGroup.Client, "6.5.3", 1) to "Sends a SETTINGS frame without ACK flag",
         CaseId.H2Spec(H2SpecGroup.Client, "6.7", 1) to "Sends a PING frame",
@@ -56,8 +59,10 @@ internal val h2specClientCases: Map<CaseId.H2Spec, String> =
         CaseId.H2Spec(H2SpecGroup.Client, "6.9", 1) to "Sends a WINDOW_UPDATE frame with a flow control window increment of 0",
         CaseId.H2Spec(H2SpecGroup.Client, "6.9", 2) to "Sends a WINDOW_UPDATE frame with a flow control window increment of 0 on a stream",
         CaseId.H2Spec(H2SpecGroup.Client, "6.9", 3) to "Sends a WINDOW_UPDATE frame with a length other than 4 octets",
-        CaseId.H2Spec(H2SpecGroup.Client, "6.9.1", 1) to "Sends multiple WINDOW_UPDATE frames increasing the flow control window to above 2^31-1",
-        CaseId.H2Spec(H2SpecGroup.Client, "6.9.1", 2) to "Sends multiple WINDOW_UPDATE frames increasing the flow control window to above 2^31-1 on a stream",
+        CaseId.H2Spec(H2SpecGroup.Client, "6.9.1", 1) to
+            "Sends multiple WINDOW_UPDATE frames increasing the flow control window to above 2^31-1",
+        CaseId.H2Spec(H2SpecGroup.Client, "6.9.1", 2) to
+            "Sends multiple WINDOW_UPDATE frames increasing the flow control window to above 2^31-1 on a stream",
         CaseId.H2Spec(H2SpecGroup.Client, "6.10", 1) to "Sends multiple CONTINUATION frames preceded by a HEADERS frame",
         CaseId.H2Spec(H2SpecGroup.Client, "6.10", 2) to "Sends a CONTINUATION frame followed by any frame other than CONTINUATION",
         CaseId.H2Spec(H2SpecGroup.Client, "6.10", 3) to "Sends a CONTINUATION frame with 0x0 stream identifier",
@@ -85,7 +90,8 @@ internal val h2specGenericCases: Map<CaseId.H2Spec, String> =
         CaseId.H2Spec(H2SpecGroup.Generic, "3.3", 2) to "Sends a PRIORITY frame with priority 256",
         CaseId.H2Spec(H2SpecGroup.Generic, "3.3", 3) to "Sends a PRIORITY frame with stream dependency",
         CaseId.H2Spec(H2SpecGroup.Generic, "3.3", 4) to "Sends a PRIORITY frame with exclusive",
-        CaseId.H2Spec(H2SpecGroup.Generic, "3.3", 5) to "Sends a PRIORITY frame for an idle stream, then send a HEADER frame for a lower stream ID",
+        CaseId.H2Spec(H2SpecGroup.Generic, "3.3", 5) to
+            "Sends a PRIORITY frame for an idle stream, then send a HEADER frame for a lower stream ID",
         CaseId.H2Spec(H2SpecGroup.Generic, "3.4", 1) to "Sends a RST_STREAM frame",
         CaseId.H2Spec(H2SpecGroup.Generic, "3.5", 1) to "Sends a SETTINGS frame",
         CaseId.H2Spec(H2SpecGroup.Generic, "3.7", 1) to "Sends a PING frame",
@@ -100,9 +106,11 @@ internal val h2specGenericCases: Map<CaseId.H2Spec, String> =
         CaseId.H2Spec(H2SpecGroup.Generic, "4", 4) to "Sends a POST request with trailers",
         CaseId.H2Spec(H2SpecGroup.Generic, "5", 1) to "Sends a indexed header field representation",
         CaseId.H2Spec(H2SpecGroup.Generic, "5", 2) to "Sends a literal header field with incremental indexing - indexed name",
-        CaseId.H2Spec(H2SpecGroup.Generic, "5", 3) to "Sends a literal header field with incremental indexing - indexed name (with Huffman coding)",
+        CaseId.H2Spec(H2SpecGroup.Generic, "5", 3) to
+            "Sends a literal header field with incremental indexing - indexed name (with Huffman coding)",
         CaseId.H2Spec(H2SpecGroup.Generic, "5", 4) to "Sends a literal header field with incremental indexing - new name",
-        CaseId.H2Spec(H2SpecGroup.Generic, "5", 5) to "Sends a literal header field with incremental indexing - new name (with Huffman coding)",
+        CaseId.H2Spec(H2SpecGroup.Generic, "5", 5) to
+            "Sends a literal header field with incremental indexing - new name (with Huffman coding)",
         CaseId.H2Spec(H2SpecGroup.Generic, "5", 6) to "Sends a literal header field without indexing - indexed name",
         CaseId.H2Spec(H2SpecGroup.Generic, "5", 7) to "Sends a literal header field without indexing - indexed name (with Huffman coding)",
         CaseId.H2Spec(H2SpecGroup.Generic, "5", 8) to "Sends a literal header field without indexing - new name",
@@ -144,7 +152,8 @@ internal val h2specHttp2Cases: Map<CaseId.H2Spec, String> =
         CaseId.H2Spec(H2SpecGroup.Http2, "5.1", 13) to "closed: Sends a CONTINUATION frame",
         CaseId.H2Spec(H2SpecGroup.Http2, "5.1.1", 1) to "Sends even-numbered stream identifier",
         CaseId.H2Spec(H2SpecGroup.Http2, "5.1.1", 2) to "Sends stream identifier that is numerically smaller than previous",
-        CaseId.H2Spec(H2SpecGroup.Http2, "5.1.2", 1) to "Sends HEADERS frames that causes their advertised concurrent stream limit to be exceeded",
+        CaseId.H2Spec(H2SpecGroup.Http2, "5.1.2", 1) to
+            "Sends HEADERS frames that causes their advertised concurrent stream limit to be exceeded",
         CaseId.H2Spec(H2SpecGroup.Http2, "5.3.1", 1) to "Sends HEADERS frame that depends on itself",
         CaseId.H2Spec(H2SpecGroup.Http2, "5.3.1", 2) to "Sends PRIORITY frame that depend on itself",
         CaseId.H2Spec(H2SpecGroup.Http2, "5.4.1", 1) to "Sends an invalid PING frame for connection close",
@@ -152,7 +161,8 @@ internal val h2specHttp2Cases: Map<CaseId.H2Spec, String> =
         CaseId.H2Spec(H2SpecGroup.Http2, "5.5", 1) to "Sends an unknown extension frame",
         CaseId.H2Spec(H2SpecGroup.Http2, "5.5", 2) to "Sends an unknown extension frame in the middle of a header block",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.1", 1) to "Sends a DATA frame with 0x0 stream identifier",
-        CaseId.H2Spec(H2SpecGroup.Http2, "6.1", 2) to "Sends a DATA frame on the stream that is not in 'open' or 'half-closed (local)' state",
+        CaseId.H2Spec(H2SpecGroup.Http2, "6.1", 2) to
+            "Sends a DATA frame on the stream that is not in 'open' or 'half-closed (local)' state",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.1", 3) to "Sends a DATA frame with invalid pad length",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.2", 1) to "Sends a HEADERS frame without the END_HEADERS flag, and a PRIORITY frame",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.2", 2) to "Sends a HEADERS frame to another stream while sending a HEADERS frame",
@@ -167,9 +177,11 @@ internal val h2specHttp2Cases: Map<CaseId.H2Spec, String> =
         CaseId.H2Spec(H2SpecGroup.Http2, "6.5", 2) to "Sends a SETTINGS frame with a stream identifier other than 0x0",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.5", 3) to "Sends a SETTINGS frame with a length other than a multiple of 6 octets",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.5.2", 1) to "SETTINGS_ENABLE_PUSH (0x2): Sends the value other than 0 or 1",
-        CaseId.H2Spec(H2SpecGroup.Http2, "6.5.2", 2) to "SETTINGS_INITIAL_WINDOW_SIZE (0x4): Sends the value above the maximum flow control window size",
+        CaseId.H2Spec(H2SpecGroup.Http2, "6.5.2", 2) to
+            "SETTINGS_INITIAL_WINDOW_SIZE (0x4): Sends the value above the maximum flow control window size",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.5.2", 3) to "SETTINGS_MAX_FRAME_SIZE (0x5): Sends the value below the initial value",
-        CaseId.H2Spec(H2SpecGroup.Http2, "6.5.2", 4) to "SETTINGS_MAX_FRAME_SIZE (0x5): Sends the value above the maximum allowed frame size",
+        CaseId.H2Spec(H2SpecGroup.Http2, "6.5.2", 4) to
+            "SETTINGS_MAX_FRAME_SIZE (0x5): Sends the value above the maximum allowed frame size",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.5.2", 5) to "Sends a SETTINGS frame with unknown identifier",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.5.3", 1) to "Sends multiple values of SETTINGS_INITIAL_WINDOW_SIZE",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.5.3", 2) to "Sends a SETTINGS frame without ACK flag",
@@ -182,11 +194,14 @@ internal val h2specHttp2Cases: Map<CaseId.H2Spec, String> =
         CaseId.H2Spec(H2SpecGroup.Http2, "6.9", 2) to "Sends a WINDOW_UPDATE frame with a flow control window increment of 0 on a stream",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.9", 3) to "Sends a WINDOW_UPDATE frame with a length other than 4 octets",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.9.1", 1) to "Sends SETTINGS frame to set the initial window size to 1 and sends HEADERS frame",
-        CaseId.H2Spec(H2SpecGroup.Http2, "6.9.1", 2) to "Sends multiple WINDOW_UPDATE frames increasing the flow control window to above 2^31-1",
-        CaseId.H2Spec(H2SpecGroup.Http2, "6.9.1", 3) to "Sends multiple WINDOW_UPDATE frames increasing the flow control window to above 2^31-1 on a stream",
+        CaseId.H2Spec(H2SpecGroup.Http2, "6.9.1", 2) to
+            "Sends multiple WINDOW_UPDATE frames increasing the flow control window to above 2^31-1",
+        CaseId.H2Spec(H2SpecGroup.Http2, "6.9.1", 3) to
+            "Sends multiple WINDOW_UPDATE frames increasing the flow control window to above 2^31-1 on a stream",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.9.2", 1) to "Changes SETTINGS_INITIAL_WINDOW_SIZE after sending HEADERS frame",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.9.2", 2) to "Sends a SETTINGS frame for window size to be negative",
-        CaseId.H2Spec(H2SpecGroup.Http2, "6.9.2", 3) to "Sends a SETTINGS_INITIAL_WINDOW_SIZE settings with an exceeded maximum window size value",
+        CaseId.H2Spec(H2SpecGroup.Http2, "6.9.2", 3) to
+            "Sends a SETTINGS_INITIAL_WINDOW_SIZE settings with an exceeded maximum window size value",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.10", 1) to "Sends multiple CONTINUATION frames preceded by a HEADERS frame",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.10", 2) to "Sends a CONTINUATION frame followed by any frame other than CONTINUATION",
         CaseId.H2Spec(H2SpecGroup.Http2, "6.10", 3) to "Sends a CONTINUATION frame with 0x0 stream identifier",
@@ -198,11 +213,17 @@ internal val h2specHttp2Cases: Map<CaseId.H2Spec, String> =
         CaseId.H2Spec(H2SpecGroup.Http2, "8.1", 1) to "Sends a second HEADERS frame without the END_STREAM flag",
         CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2", 1) to "Sends a HEADERS frame that contains the header field name in uppercase letters",
         CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.1", 1) to "Sends a HEADERS frame that contains a unknown pseudo-header field",
-        CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.1", 2) to "Sends a HEADERS frame that contains the pseudo-header field defined for response",
+        CaseId.H2Spec(
+            H2SpecGroup.Http2,
+            "8.1.2.1",
+            2,
+        ) to "Sends a HEADERS frame that contains the pseudo-header field defined for response",
         CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.1", 3) to "Sends a HEADERS frame that contains a pseudo-header field as trailers",
-        CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.1", 4) to "Sends a HEADERS frame that contains a pseudo-header field that appears in a header block after a regular header field",
+        CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.1", 4) to
+            "Sends a HEADERS frame that contains a pseudo-header field that appears in a header block after a regular header field",
         CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.2", 1) to "Sends a HEADERS frame that contains the connection-specific header field",
-        CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.2", 2) to "Sends a HEADERS frame that contains the TE header field with any value other than 'trailers'",
+        CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.2", 2) to
+            "Sends a HEADERS frame that contains the TE header field with any value other than 'trailers'",
         CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.3", 1) to "Sends a HEADERS frame with empty ':path' pseudo-header field",
         CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.3", 2) to "Sends a HEADERS frame that omits ':method' pseudo-header field",
         CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.3", 3) to "Sends a HEADERS frame that omits ':scheme' pseudo-header field",
@@ -210,8 +231,10 @@ internal val h2specHttp2Cases: Map<CaseId.H2Spec, String> =
         CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.3", 5) to "Sends a HEADERS frame with duplicated ':method' pseudo-header field",
         CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.3", 6) to "Sends a HEADERS frame with duplicated ':scheme' pseudo-header field",
         CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.3", 7) to "Sends a HEADERS frame with duplicated ':path' pseudo-header field",
-        CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.6", 1) to "Sends a HEADERS frame with the 'content-length' header field which does not equal the DATA frame payload length",
-        CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.6", 2) to "Sends a HEADERS frame with the 'content-length' header field which does not equal the sum of the multiple DATA frames payload length",
+        CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.6", 1) to
+            "Sends a HEADERS frame with the 'content-length' header field which does not equal the DATA frame payload length",
+        CaseId.H2Spec(H2SpecGroup.Http2, "8.1.2.6", 2) to
+            "Sends a HEADERS frame with the 'content-length' header field which does not equal the sum of the multiple DATA frames payload length",
         CaseId.H2Spec(H2SpecGroup.Http2, "8.2", 1) to "Sends a PUSH_PROMISE frame",
     )
 
@@ -221,11 +244,13 @@ internal val h2specHpackCases: Map<CaseId.H2Spec, String> =
         CaseId.H2Spec(H2SpecGroup.Hpack, "2.3.3", 1) to "Sends a indexed header field representation with invalid index",
         CaseId.H2Spec(H2SpecGroup.Hpack, "2.3.3", 2) to "Sends a literal header field representation with invalid index",
         CaseId.H2Spec(H2SpecGroup.Hpack, "4.2", 1) to "Sends a dynamic table size update at the end of header block",
-        CaseId.H2Spec(H2SpecGroup.Hpack, "5.2", 1) to "Sends a Huffman-encoded string literal representation with padding longer than 7 bits",
+        CaseId.H2Spec(H2SpecGroup.Hpack, "5.2", 1) to
+            "Sends a Huffman-encoded string literal representation with padding longer than 7 bits",
         CaseId.H2Spec(H2SpecGroup.Hpack, "5.2", 2) to "Sends a Huffman-encoded string literal representation padded by zero",
         CaseId.H2Spec(H2SpecGroup.Hpack, "5.2", 3) to "Sends a Huffman-encoded string literal representation containing the EOS symbol",
         CaseId.H2Spec(H2SpecGroup.Hpack, "6.1", 1) to "Sends a indexed header field representation with index 0",
-        CaseId.H2Spec(H2SpecGroup.Hpack, "6.3", 1) to "Sends a dynamic table size update larger than the value of SETTINGS_HEADER_TABLE_SIZE",
+        CaseId.H2Spec(H2SpecGroup.Hpack, "6.3", 1) to
+            "Sends a dynamic table size update larger than the value of SETTINGS_HEADER_TABLE_SIZE",
     )
 
 /** What the server run pins: generic, http2 and hpack. */
