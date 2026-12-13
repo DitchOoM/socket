@@ -5,6 +5,8 @@ package com.ditchoom.quic.quiche.core.testing
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.BoringSslPeerCertificateBackend
 import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.udp.SocketAddressCodec
+import com.ditchoom.udp.linuxSockAddrLayout
 import platform.posix.F_OK
 import platform.posix.access
 
@@ -17,3 +19,5 @@ private fun certPath(name: String): String {
 }
 
 internal actual fun platformPeerCertificates(): PeerCertificateSupport = PeerCertificateSupport.Available(BoringSslPeerCertificateBackend)
+
+internal actual fun nativeSockAddrCodec(): SocketAddressCodec = SocketAddressCodec(linuxSockAddrLayout)

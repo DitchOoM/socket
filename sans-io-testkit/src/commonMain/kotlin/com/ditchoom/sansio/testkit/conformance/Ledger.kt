@@ -8,6 +8,29 @@ public sealed interface Disposition {
         public val row: CaseId,
     ) : Disposition
 
+    /**
+     * A row of [table] runs the case and pins what our stack does today, which is not what the RFC requires: [deviation]
+     * says both. The row holds the stack to today's behaviour, so a fix (ours, or a patched dependency) flips it
+     * deliberately, and a row whose behaviour starts to match the RFC fails as stale.
+     */
+    public data class Deviates(
+        public val table: String,
+        public val row: CaseId,
+        public val deviation: Deviation,
+    ) : Disposition
+
+    /**
+     * Existing tests that are not rows of a table stand for it, each as `Class#method` (several when one case needs
+     * more than one). A name is evidence a reader follows; a build that can read sources checks it exists.
+     */
+    public data class InTests(
+        public val tests: List<String>,
+    ) : Disposition {
+        init {
+            require(tests.isNotEmpty()) { "InTests names at least one test" }
+        }
+    }
+
     /** Only the real peer or kernel can show it, for [reason]. */
     public data class ExternalOnly(
         public val reason: ExternalReason,
@@ -36,8 +59,26 @@ public sealed interface ExternalReason {
     /** Needs another implementation's actual bytes (an interop peer, a browser). */
     public data object RealPeer : ExternalReason
 
-    /** Will be in process once the packet injector exists; until then the external run is the only proof. */
-    public data object PacketInjectorPending : ExternalReason
+    /** A TLS alert BoringSSL sends or withholds, below anything of ours: only a peer that forges TLS records shows it. */
+    public data object TlsAlertOwnedByBoringSsl : ExternalReason
+
+    /** The server takes no 0-RTT by default, so the external suite's 0-RTT case is pending there, not run. */
+    public data object ZeroRttNotOffered : ExternalReason
+}
+
+/**
+ * Where our stack departs from an RFC rule: [rfc] names the rule (`"RFC 9000 §18.2"`), [required] what it demands of an
+ * endpoint and [observed] exactly what the stack does instead. Both are the text of the row's verdicts, so a reader sees
+ * the gap without running anything, and [Ledger.check] holds [observed] to the row's pinned verdict.
+ */
+public data class Deviation(
+    public val rfc: String,
+    public val required: String,
+    public val observed: String,
+) {
+    init {
+        require(required != observed) { "a deviation whose observed behaviour is the required one is not a deviation: $observed" }
+    }
 }
 
 /** Why a case does not apply. */
@@ -63,9 +104,12 @@ public class Ledger internal constructor(
     /** One line per disposition kind, for a report. */
     public fun summary(): String {
         val inProcess = entries.values.count { it is Disposition.InProcess }
+        val deviating = entries.values.count { it is Disposition.Deviates }
+        val tests = entries.values.count { it is Disposition.InTests }
         val external = entries.values.count { it is Disposition.ExternalOnly }
         val na = entries.values.count { it is Disposition.NotApplicable }
-        return "ledger $suite: ${entries.size} entries, $inProcess in process, $external external only, $na not applicable"
+        return "ledger $suite: ${entries.size} entries, $inProcess in process, $deviating pinned deviations, $tests in existing tests, " +
+            "$external external only, $na not applicable"
     }
 
     /** Throws one [AssertionError] naming every problem, or returns when the ledger is complete and true to [tables]. */
@@ -74,6 +118,18 @@ public class Ledger internal constructor(
         for (id in pinned) if (id !in entries) problems += "missing: ${id.source} is in the pinned $suite list and has no ledger entry"
         for ((id, disposition) in entries) {
             if (id is CaseId.External && id !in pinned) problems += "extra: ${id.source} is in the ledger and not in the pinned $suite list"
+            if (disposition is Disposition.Deviates) {
+                val table = tables.firstOrNull { it.name == disposition.table }
+                val row = table?.cases?.firstOrNull { it.id == disposition.row }
+                when {
+                    table == null -> problems += "${id.source}: no table named ${disposition.table}"
+                    row == null ->
+                        problems += "${id.source}: table ${disposition.table} has no row ${disposition.row.source} (removed or renamed)"
+                    row.verdict.toString() != disposition.deviation.observed ->
+                        problems +=
+                            "${id.source}: the deviation says the stack does ${disposition.deviation.observed}, the row pins ${row.verdict}"
+                }
+            }
             if (disposition is Disposition.InProcess) {
                 val table = tables.firstOrNull { it.name == disposition.table }
                 when {
@@ -116,6 +172,24 @@ public class LedgerBuilder internal constructor(
         row: CaseId,
     ) {
         put(id, Disposition.InProcess(table, row))
+    }
+
+    /** [id] is covered by the row [row] of [table], which pins today's behaviour against the RFC's: [deviation]. */
+    public fun deviates(
+        table: String,
+        id: CaseId,
+        deviation: Deviation,
+        row: CaseId = id,
+    ) {
+        put(id, Disposition.Deviates(table, row, deviation))
+    }
+
+    /** [id] is covered by existing tests that are not table rows, each named `Class#method`. */
+    public fun inTests(
+        id: CaseId,
+        vararg tests: String,
+    ) {
+        put(id, Disposition.InTests(tests.toList()))
     }
 
     public fun externalOnly(

@@ -133,6 +133,23 @@ class ConformanceKitTest {
     }
 
     @Test
+    fun aDeviationHoldsTheRowsPinnedVerdictAndNamesWhatTheRuleRequires() {
+        val row = lengthPrefixed.cases.first()
+        val pinned = row.verdict.toString()
+        val holds =
+            ledger(
+                "sample",
+                emptyList(),
+            ) { deviates("length-prefixed", row.id, Deviation("RFC 0 §0", required = "something else", observed = pinned)) }
+        holds.check(listOf(lengthPrefixed))
+        val drifted =
+            ledger("sample", emptyList()) { deviates("length-prefixed", row.id, Deviation("RFC 0 §0", required = "x", observed = "y")) }
+        assertTrue("the row pins" in assertFailsWith<AssertionError> { drifted.check(listOf(lengthPrefixed)) }.message.orEmpty())
+        assertFailsWith<IllegalArgumentException> { Deviation("RFC 0 §0", required = pinned, observed = pinned) }
+        assertTrue("1 in existing tests" in ledger("sample", emptyList()) { inTests(CaseId.Rfc(0, "s", "r"), "A#a", "B#b") }.summary())
+    }
+
+    @Test
     fun aSplitCutsEveryPeerStepAndNoByteIsLost() {
         val s = script { peer(frames(3, 1)) }
         assertEquals(8, s.longestPeerStep)

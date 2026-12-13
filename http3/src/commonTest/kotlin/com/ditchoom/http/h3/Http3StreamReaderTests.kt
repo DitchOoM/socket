@@ -132,6 +132,20 @@ class Http3StreamReaderTests {
     // --- error paths --------------------------------------------------------
 
     @Test
+    fun nextFrame_aControlFrameDeclaredPastTheReadBound_isRefusedOnItsHeaderAlone() =
+        recordedTest {
+            // A SETTINGS frame (type 0x04) declaring 20 MiB, and nothing of its payload on the wire: the reader refuses it from
+            // the header (the bound is 16 MiB - 1), never waiting for, or holding, bytes it will not take. Had it waited, the
+            // stream's end would have been reported as a truncated frame instead.
+            val declared = 20 * 1024 * 1024
+            val header =
+                listOf(0x04, 0x80 or (declared ushr 24), (declared ushr 16) and 0xFF, (declared ushr 8) and 0xFF, declared and 0xFF)
+            val r = reader(ScriptedByteStream(listOf(dataChunk(header), Outcome.failed(End.PeerFinished))))
+            val e = assertFailsWith<Http3StreamException> { r.nextFrame() }
+            assertEquals(Http3Violation.FrameOverReadBound((header.size + declared).bytes, MAX_RECEIVED_FRAME_BYTES.bytes), e.violation)
+        }
+
+    @Test
     fun nextFrame_truncatedHeaderAtEnd_throws() =
         recordedTest {
             // A lone type byte (no length varint) then FIN.
