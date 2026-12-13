@@ -6,6 +6,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.tuning.HandshakePacing
+import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,11 +41,11 @@ class ServerHandshakeIdleTests {
             start = PairStart.Started,
             serverOptions = { it.copy(idleTimeout = IdleTimeout.After(SERVER_IDLE)) },
             // Nothing the server sends reaches the client: it never learns the server's id and keeps retransmitting.
-            network = { impairment(End.Client).lossPerMille = ALL },
+            network = { impair(End.Client) { drop(probability = 1.0) } },
         ) { pair ->
             pair.runUntil(within = CLIENT_IDLE) { pair.server.counts.accepted >= 1 && pair.server.parts.connections == 0 }
             val timedOut = pair.now()
-            pair.link.impairment(End.Client).lossPerMille = 0
+            pair.link.impair(End.Client, FaultSchedule.CLEAN)
 
             pair.runUntil(within = CLIENT_IDLE) { pair.client.connection.state.value is ConnectionPhase.Established }
 
@@ -73,7 +74,6 @@ class ServerHandshakeIdleTests {
     private companion object {
         val CLIENT_IDLE = 120.seconds
         val SERVER_IDLE = 5.seconds
-        const val ALL = 1_000
         const val LONG_HEADER = 0x80
         const val DCID_LENGTH_AT = 5
         const val BYTE = 0xFF
