@@ -33,10 +33,11 @@ import kotlin.time.TimeSource
 /**
  * A factory over native memory that counts buffers by what they are for, and counts their frees, so what a connection
  * still holds while it is open can be told from what its close frees: [LentBytes.ROOM] is a stream's read buffer,
- * [OUTBOX_COPY_CHUNK] a send-queue chunk, anything else is other. A pool's own statistics cannot say this, since a buffer
- * too big to pool is never counted back in.
+ * what the send queues make through [chunks] is a send-queue chunk, whatever its size (a read of a stream's first size is as
+ * large as its first chunk, so size cannot tell them), anything else is other. A pool's own statistics cannot say this,
+ * since a buffer too big to pool is never counted back in.
  */
-internal class OpenLiveFactory : BufferFactory {
+internal class OpenLiveFactory : PurposeFactory {
     private val made = Array(KINDS) { AtomicInt(0) }
     private val freed = Array(KINDS) { AtomicInt(0) }
 
@@ -63,11 +64,25 @@ internal class OpenLiveFactory : BufferFactory {
 
     override val allocatesNativeMemory: Boolean get() = BufferFactory.network().allocatesNativeMemory
 
+    /** Every buffer the connection's send queues make, whatever its size: a read of the same size is not one. */
+    override val chunks: BufferFactory =
+        object : BufferFactory by this {
+            override fun allocate(
+                size: ByteCount,
+                byteOrder: ByteOrder,
+            ): PlatformBuffer = create(OpenBufferKind.Chunk, size, byteOrder)
+        }
+
     override fun allocate(
         size: ByteCount,
         byteOrder: ByteOrder,
+    ): PlatformBuffer = create(kindOf(size.toIntClamped()), size, byteOrder)
+
+    private fun create(
+        kind: OpenBufferKind,
+        size: ByteCount,
+        byteOrder: ByteOrder,
     ): PlatformBuffer {
-        val kind = kindOf(size.toIntClamped())
         made[kind.ordinal].fetchAndAdd(1)
         if (kind == OpenBufferKind.Other) sized(size.toIntClamped(), 1)
         return OpenKindCountedBuffer(BufferFactory.network().allocate(size, byteOrder)) {
@@ -87,7 +102,6 @@ internal class OpenLiveFactory : BufferFactory {
         fun kindOf(size: Int): OpenBufferKind =
             when (size) {
                 LentBytes.ROOM -> OpenBufferKind.Read
-                OUTBOX_COPY_CHUNK -> OpenBufferKind.Chunk
                 else -> if (DatagramClass.entries.any { it.bytes == size }) OpenBufferKind.Datagram else OpenBufferKind.Other
             }
     }

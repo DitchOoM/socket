@@ -566,9 +566,11 @@ jobs:
           # same toolchain, so a failure here was never a tolerable outcome — only a deferred one.
           echo "=== Android arm64 (gradle) ==="
           gradle_required buildAndroidJniArm64v8a :quic-quiche:buildAndroidJniArm64v8a --no-configuration-cache
+          # libditchoom_qnet is :udp-natives' (its own sources, its own jniLibs).
+          gradle_required buildAndroidQnetArm64v8a :udp-natives:buildAndroidQnetArm64v8a --no-configuration-cache
 
           echo "=== Done ==="
-          find "$QUICHE_LIBS" "$ANDROID_JNI" -name "*.so" -o -name "*.dll" -o -name "*.dylib" 2>/dev/null || true
+          find "$QUICHE_LIBS" "$ANDROID_JNI" "$WS/udp-natives/libs/qnet" "$WS/udp-natives/src/androidMain/jniLibs" -name "*.so" -o -name "*.dll" -o -name "*.dylib" 2>/dev/null || true
 
       # ⚠️ FAN-OUT PREREQUISITE — writes the `.jni-built-<ver>` markers the hand-rolled shim build
       # above never writes.
@@ -594,20 +596,21 @@ jobs:
       # the job that has it, with Gradle's error in this log, instead of leaving the marker out and
       # having every consumer relink — or fail — on its own two minutes later.
       #
-      # libditchoom_qnet (src/qnet, the network I/O library) is built here too, and only here: it is a library of
+      # libditchoom_qnet (udp-natives/src/qnet, the network I/O library) is built here too, and only here: it is a library of
       # its own that links no quiche, so the task has no cargo build under it and its marker `.qnet-built-<digest of
-      # src/qnet>` names the sources it was built from, not an mtime an artifact round trip would rewrite.
+      # udp-natives/src/qnet>` names the sources it was built from, not an mtime an artifact round trip would rewrite. It
+      # travels in an artifact of its own (qnet-linux-natives), keyed by nothing: a quiche-only change cannot move it.
       - name: Build the JNI shims and libditchoom_qnet through Gradle too (writes the .jni-built and .qnet-built markers)
         run: >-
           ./gradlew
           :quic-quiche:buildJvmJniShimLinuxX64
           :quic-quiche:buildJvmJniShimLinuxArm64
-          :quic-quiche:buildQnetLinuxX64
-          :quic-quiche:buildQnetLinuxArm64
+          :udp-natives:buildQnetLinuxX64
+          :udp-natives:buildQnetLinuxArm64
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # ⚠️ The producer checks its own output (#461). Every file every consumer relies on — per target:
-      # libquiche.a + libquiche.so + libquiche_jni.so + libditchoom_qnet.so + the `.built-<ver>-qlog-jvm-*`,
+      # libquiche.a + libquiche.so + libquiche_jni.so (+ udp-natives' libditchoom_qnet.so) + the `.built-<ver>-qlog-jvm-*`,
       # `.jni-built-<ver>` and `.qnet-built-<digest>` DOTFILE markers for linux-x64 and linux-arm64, and the arm64-v8a pair for
       # Android — must exist and be non-empty here, or this job fails with one ::error:: per missing
       # file BEFORE any upload step runs. Replaces the warn-only `Verify JNI shims exist` listing, which
@@ -627,7 +630,7 @@ jobs:
             dir="$libs/${t%%:*}/lib" nm="${t#*:}"
             python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche_jni.so" \
               --carries jni-quiche --tool "$nm"
-            python3 -I .github/scripts/check-native-exports.py --library "$dir/libditchoom_qnet.so" \
+            python3 -I .github/scripts/check-native-exports.py --library "udp-natives/libs/qnet/${t%%:*}/lib/libditchoom_qnet.so" \
               --carries jni-qnet,ffm-qnet --tool "$nm"
             python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche.so" \
               --carries ffm-quiche --tool "$nm"
@@ -671,6 +674,33 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
           key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      # The datagram engine's library of :udp-natives, for the same fan-out: its own artifact, as it has its own sources and
+      # no cargo build, so the quiche caches and the quiche natives artifact never carry it. The `.qnet-built-<digest>`
+      # marker is a dotfile, like the quiche ones. Uploaded BEFORE the quiche natives: a job that waits for that artifact
+      # (await-artifact) then finds this one too.
+      - name: Upload qnet natives for the fanned-out jobs
+        id: upload_qnet
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: qnet-linux-natives
+          # Least common ancestor is udp-natives/libs/qnet: the artifact holds <platform>/lib/...
+          path: udp-natives/libs/qnet/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload qnet natives for the fanned-out jobs (retry after transient finalize failure)
+        if: steps.upload_qnet.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: qnet-linux-natives
+          path: udp-natives/libs/qnet/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
 
       # ⚠️ include-hidden-files IS LOAD-BEARING — do not drop it.
       # The consumers skip their cargo builds via `onlyIf { !markerFile.exists() || ... }`, and every
@@ -755,6 +785,7 @@ jobs:
           name: android-native-libs
           path: |
             quic-quiche/src/androidMain/jniLibs/
+            udp-natives/src/androidMain/jniLibs/
           retention-days: 1
           if-no-files-found: ignore
 
@@ -1219,6 +1250,7 @@ jobs:
             :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:linuxX64Test :io:ktlintCheck \
             :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:linuxX64Test :io-loop:ktlintCheck \
             :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:linuxX64Test :udp:ktlintCheck \
+            :udp-natives:jvmTest :udp-natives:testDebugUnitTest :udp-natives:ktlintCheck :udp-natives:verifyRuntimeGraph \
             :outcome:jvmTest :outcome:jvmAllocationC1Test :outcome:testDebugUnitTest :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:linuxX64Test :outcome:ktlintCheck :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker \
             :sans-io:jvmTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:linuxX64Test :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
             :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:linuxX64Test :sans-io-testkit:ktlintCheck \
@@ -1434,7 +1466,7 @@ jobs:
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
             quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
-            quic-quiche/libs/quiche/linux-x64/lib/libditchoom_qnet.so
+            udp-natives/libs/qnet/linux-x64/lib/libditchoom_qnet.so
           retention-days: 7
           if-no-files-found: ignore
 
@@ -1960,7 +1992,7 @@ jobs:
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
             quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
-            quic-quiche/libs/quiche/linux-x64/lib/libditchoom_qnet.so
+            udp-natives/libs/qnet/linux-x64/lib/libditchoom_qnet.so
           retention-days: 90
           if-no-files-found: ignore
 
@@ -3180,7 +3212,7 @@ jobs:
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
             quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
-            quic-quiche/libs/quiche/linux-x64/lib/libditchoom_qnet.so
+            udp-natives/libs/qnet/linux-x64/lib/libditchoom_qnet.so
           retention-days: 7
           if-no-files-found: ignore
 
@@ -3354,7 +3386,7 @@ jobs:
             /tmp/cores/core.*
             /tmp/cores/bt/*.txt
             quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
-            quic-quiche/libs/quiche/linux-x64/lib/libditchoom_qnet.so
+            udp-natives/libs/qnet/linux-x64/lib/libditchoom_qnet.so
           retention-days: 7
           if-no-files-found: ignore
 

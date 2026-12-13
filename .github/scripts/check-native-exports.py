@@ -4,12 +4,14 @@
 The JVM binds every JNI `external fun` and every FFM downcall by symbol name, at the first call, so a library
 that compiled and loaded but lacks one entry point passes every test that does not reach it and fails the one
 that does with UnsatisfiedLinkError (Windows' quiche_jni.dll carried no qnet, and a test reached
-JniNetShim.nSpecLayout; qnet has since moved into a library of its own, libditchoom_qnet). This reads the names from the Kotlin sources and the export table from the binary:
+JniNetShim.nSpecLayout; qnet has since moved into a library of its own, libditchoom_qnet, now :udp-natives'). This reads
+the names from the Kotlin sources and the export table from the binary:
 
   jni-quiche   Java_<JniQuicheApi>_<name> for each `external fun` in JniQuicheApi.kt
-  jni-qnet     Java_<JniNetShim>_<name>   for each `external fun` in JniNetShim.kt
+  jni-qnet     JNI_OnLoad: qnet binds its natives with RegisterNatives, so no Java_* name is exported; the names it binds are
+               compared with the Kotlin class by check-jni-signatures.py --registered, and checked again by the load
   ffm-quiche   each "quiche_*" name FfmDowncalls.kt binds
-  ffm-qnet     each "qn_*" name FfmNetShim.kt binds
+  ffm-qnet     each "qn_*" name FfmQnet.kt binds
 
 Which sets a library carries is the caller's statement about that platform: Windows' DLL carries jni-quiche and
 ffm-quiche (qnet is #ifndef _WIN32, so Windows runs the JDK stack); a Linux or macOS libquiche_jni carries
@@ -31,9 +33,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 QUIC = os.path.join(ROOT, "quic-quiche/src")
 JNI_QUICHE = os.path.join(QUIC, "commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt")
-JNI_QNET = os.path.join(QUIC, "commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniNetShim.kt")
 FFM_QUICHE = os.path.join(QUIC, "jvm21Main/kotlin/com/ditchoom/quic/quiche/FfmDowncalls.kt")
-FFM_QNET = os.path.join(QUIC, "jvm21Main/kotlin/com/ditchoom/quic/quiche/FfmNetShim.kt")
+FFM_QNET = os.path.join(ROOT, "udp-natives/src/jvm21Main/kotlin/com/ditchoom/udp/natives/FfmQnet.kt")
 
 
 def signatures():
@@ -61,7 +62,7 @@ def ffm_names(path, prefix):
 
 SETS = {
     "jni-quiche": lambda: jni_names(JNI_QUICHE),
-    "jni-qnet": lambda: jni_names(JNI_QNET),
+    "jni-qnet": lambda: ["JNI_OnLoad"],
     "ffm-quiche": lambda: ffm_names(FFM_QUICHE, "quiche_"),
     "ffm-qnet": lambda: ffm_names(FFM_QNET, "qn_"),
 }

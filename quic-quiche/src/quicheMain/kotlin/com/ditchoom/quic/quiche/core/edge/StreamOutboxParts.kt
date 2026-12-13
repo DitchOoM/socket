@@ -136,8 +136,14 @@ internal fun RoomSource.listen(room: RoomListener) =
 /** The bytes one stream queues at most: past them a send is told [NotNow.WindowFull]. */
 internal const val OUTBOX_CAPACITY = 65_536
 
-/** The smallest chunk the queue takes from the pool for copied bytes or a value: later small sends join it. */
+/** The largest chunk the queue takes from the pool for copied bytes or a value by default: later small sends join it. */
 internal const val OUTBOX_COPY_CHUNK = 16_384
+
+/**
+ * The smallest: a stream's first chunk, so a stream that sends a request and finishes holds (and leaves in the pool) 2 KiB,
+ * not 16; each chunk after it is twice the one before, up to [OUTBOX_COPY_CHUNK].
+ */
+internal const val OUTBOX_FIRST_COPY_CHUNK = 2_048
 
 /** The chunks one stream queues at most. */
 internal const val SEND_SLOTS = 64
@@ -164,3 +170,9 @@ internal fun nativeOrFreed(chunk: PlatformBuffer) =
             raise(Raised.FactoryNotNative(chunk), QuicCloseCircumstance.Ended)
         },
     )
+
+/** The copy chunk after [queued] chunks: [first] for the first, twice the one before it for each after, up to [OUTBOX_COPY_CHUNK]. */
+internal fun copyChunkAfter(
+    first: Int,
+    queued: Long,
+): Int = minOf(first shl minOf(queued, 8L).toInt(), OUTBOX_COPY_CHUNK)

@@ -14,11 +14,13 @@
 # mystery into a one-line failure in the job that caused it.
 #
 # The required set (keep in step with .github/actions/linux-quiche-env's consumer-side checks):
-#   linux-x64, linux-arm64   quic-quiche/libs/quiche/<t>/lib/{libquiche.a,libquiche.so,libquiche_jni.so,libditchoom_qnet.so}
+#   linux-x64, linux-arm64   quic-quiche/libs/quiche/<t>/lib/{libquiche.a,libquiche.so,libquiche_jni.so}
 #                            + the cargo skip marker  .built-<quiche>-qlog-jvm-<patchDigest>   (dotfile!)
 #                            + the JNI-shim skip marker .jni-built-<quiche>                     (dotfile!)
-#                            + libditchoom_qnet's marker .qnet-built-<source digest>             (dotfile!)
-#   android arm64-v8a        quic-quiche/src/androidMain/jniLibs/arm64-v8a/{libquiche.so,libquiche_jni.so,libditchoom_qnet.so}
+#   qnet (:udp-natives'), in the artifact of its own (qnet-linux-natives):
+#   linux-x64, linux-arm64   udp-natives/libs/qnet/<t>/lib/libditchoom_qnet.so + its marker .qnet-built-<source digest> (dotfile!)
+#   android arm64-v8a        quic-quiche/src/androidMain/jniLibs/arm64-v8a/{libquiche.so,libquiche_jni.so}
+#                            udp-natives/src/androidMain/jniLibs/arm64-v8a/libditchoom_qnet.so
 #   windows-x64              quic-quiche/libs/quiche/windows-x64/lib/quiche_jni.dll — REQUIRED as of #515.
 #                            It was optional here because the MinGW cross-compile had never once succeeded (an
 #                            unguarded <sys/socket.h>, then a missing `qlog` cargo feature behind it), and
@@ -101,16 +103,17 @@ for t in linux-x64 linux-arm64; do
   require_file "$d/libquiche.a"
   require_file "$d/libquiche.so"
   require_file "$d/libquiche_jni.so"
-  require_file "$d/libditchoom_qnet.so"
   require_marker_glob "$d" ".built-$quiche_ver-qlog-jvm-*"
   require_file "$d/.jni-built-$quiche_ver"
-  require_marker_glob "$d" ".qnet-built-*"
+  q="udp-natives/libs/qnet/$t/lib"
+  require_file "$q/libditchoom_qnet.so"
+  require_marker_glob "$q" ".qnet-built-*"
 done
 
 d="quic-quiche/src/androidMain/jniLibs/arm64-v8a"
 require_file "$d/libquiche.so"
 require_file "$d/libquiche_jni.so"
-require_file "$d/libditchoom_qnet.so"
+require_file "udp-natives/src/androidMain/jniLibs/arm64-v8a/libditchoom_qnet.so"
 
 # The MinGW cross-build is the producer (build-linux.yaml's natives job); review.yaml's build-windows
 # is the only consumer and cannot run :quic-quiche:jvmTest without it — the JNI backend is the
@@ -129,6 +132,6 @@ done
 echo "--- what IS there (dotfiles included): ---"
 # A listing that finds nothing is still a listing; `|| true` keeps a missing tree from masking the
 # real exit status below with find's own.
-( cd "$root" && find quic-quiche/libs/quiche quic-quiche/src/androidMain/jniLibs -type f 2>/dev/null | LC_ALL=C sort ) || true
+( cd "$root" && find quic-quiche/libs/quiche quic-quiche/src/androidMain/jniLibs udp-natives/libs/qnet udp-natives/src/androidMain/jniLibs -type f 2>/dev/null | LC_ALL=C sort ) || true
 echo "--- a missing libquiche.so/.a/marker means the shared build or the JNI-shim Gradle step above FAILED — read its own ::error:: annotation, not a consumer's. ---"
 exit 1

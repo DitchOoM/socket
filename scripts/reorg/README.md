@@ -98,3 +98,12 @@ PACKAGES_TSV=scripts/reorg/engine-support-packages.tsv python3 scripts/reorg/mov
 
 `LoopOnly`, `Queue` and `Link` existed twice (internal in each module); the io-loop copies are the ones kept. The QUIC-named
 observe types (the counts, flight ring, op trails, trace sections) stay in `quic-quiche`.
+
+## One UDP engine, S3: libditchoom_qnet and its bindings move from `quic-quiche` to the new `:udp-natives`
+
+Table: `udp-natives-names.tsv` (the record of the renames; applied by hand). The C sources (`git mv quic-quiche/src/qnet
+udp-natives/src/qnet`) and the host and Android build tasks move with the library; the JNI and FFM bindings become
+`com.ditchoom.udp.natives.JniQnet` and `FfmQnet` (JNI natives bound by `RegisterNatives` in `JNI_OnLoad`, every FFM export
+looked up at load), loaded by `QnetLibrary`, which answers a typed `QnetLoadRefusal`. `quic-quiche`'s `JniNetShim` and
+`FfmNetShim` stay as the `NetShim` adapters over them. The Kotlin/Native `QNet` cinterop stays in `quic-quiche` and
+compiles `../udp-natives/src/qnet`. The host artifacts are `udp-natives-<host>`; each `quic-quiche-natives-<host>` brings its own.

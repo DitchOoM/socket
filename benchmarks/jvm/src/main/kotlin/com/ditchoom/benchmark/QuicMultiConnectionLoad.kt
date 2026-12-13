@@ -196,7 +196,7 @@ private fun latencyPhase(
     p99s.sort()
     val total = counts.sum()
     println(
-        "%-4s M=%3d  agg %9.0f op/s  per-conn p50 med %8.1f us  p99 med %8.1f us  p99 worst %8.1f us  max %9.1f us  cpu %5.2f cores  [%s]"
+        "%-4s M=%3d  agg %9.0f op/s  per-conn p50 med %8.1f us  p99 med %8.1f us  p99 worst %8.1f us  max %9.1f us  cpu %5.2f cores  %s  [%s]"
             .format(
                 label,
                 m,
@@ -206,6 +206,7 @@ private fun latencyPhase(
                 p99s.lastOrNull() ?: Double.NaN,
                 max / 1000.0,
                 phase.cores(),
+                phase.allocPerOp(total.toLong()),
                 census,
             ),
     )
@@ -266,13 +267,19 @@ private class Phase(
 
     @Volatile private var ended = false
 
+    @Volatile private var allocAtMeasure = AllocMark.ZERO
+
+    @Volatile private var allocAtEnd = AllocMark.ZERO
+
     fun start() {
         startNs = System.nanoTime()
         thread(isDaemon = true) {
             Thread.sleep(warmupS * 1000)
             cpuAtMeasure = os.processCpuTime
+            allocAtMeasure = AllocMark.now()
             Thread.sleep(measureS * 1000)
             cpuAtEnd = os.processCpuTime
+            allocAtEnd = AllocMark.now()
             ended = true
         }
     }
@@ -284,6 +291,58 @@ private class Phase(
     fun seconds(): Double = measureS.toDouble()
 
     fun cores(): Double = (cpuAtEnd - cpuAtMeasure) / 1e9 / measureS
+
+    /** What the process allocated over the measured window, per [ops] operations. */
+    fun allocPerOp(ops: Long): String {
+        val o = maxOf(ops, 1L)
+        val d = allocAtEnd - allocAtMeasure
+        val readBuffers = if (d.readBuffers < 0) "n/a" else "%.3f".format(d.readBuffers.toDouble() / o)
+        return "heap %.0f B/op, read-buffer allocations %s/op (%s B/op), direct live %.1f MiB".format(
+            d.heapBytes.toDouble() / o,
+            readBuffers,
+            if (d.readBufferBytes < 0) "n/a" else "%.0f".format(d.readBufferBytes.toDouble() / o),
+            allocAtEnd.directBytes / 1048576.0,
+        )
+    }
+}
+
+/**
+ * Allocation counters at one moment: the heap bytes every live thread allocated so far, the direct buffer pool's live bytes,
+ * and, when the library under test counts them (a measurement build; absent otherwise), the idle read buffers it allocated.
+ */
+private class AllocMark(
+    val heapBytes: Long,
+    val directBytes: Long,
+    val readBuffers: Long,
+    val readBufferBytes: Long,
+) {
+    operator fun minus(earlier: AllocMark) =
+        AllocMark(
+            heapBytes - earlier.heapBytes,
+            directBytes,
+            if (readBuffers < 0) -1 else readBuffers - earlier.readBuffers,
+            if (readBufferBytes < 0) -1 else readBufferBytes - earlier.readBufferBytes,
+        )
+
+    companion object {
+        val ZERO = AllocMark(0, 0, -1, -1)
+        private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        private val direct =
+            ManagementFactory.getPlatformMXBeans(java.lang.management.BufferPoolMXBean::class.java).first {
+                it.name ==
+                    "direct"
+            }
+        private val counts: Class<*>? =
+            runCatching { Class.forName("com.ditchoom.quic.quiche.core.edge.IdleReadCounts") }.getOrNull()
+
+        private fun counter(name: String): Long = counts?.let { c -> (c.getMethod(name).invoke(null) as Long) } ?: -1
+
+        fun now(): AllocMark {
+            val ids = threads.allThreadIds
+            val heap = threads.getThreadAllocatedBytes(ids).filter { it > 0 }.sum()
+            return AllocMark(heap, direct.memoryUsed, counter("allocs"), counter("allocBytes"))
+        }
+    }
 }
 
 /** Live threads by kind, excluding this program's own application and connection-holder threads. */
