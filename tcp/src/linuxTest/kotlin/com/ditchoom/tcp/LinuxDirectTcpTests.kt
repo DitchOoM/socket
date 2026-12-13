@@ -288,7 +288,8 @@ class LinuxDirectTcpTests {
     @Test
     fun aReaderCancelledAtItsYieldHasTakenNothingItDoesNotReturn() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val total = 100 * 1024
+            // A read's room starts at 1 KiB and grows to 2 KiB: 256 KiB is at least 128 reads, two yields' worth.
+            val total = 256 * 1024
             withPair(
                 TransportConfig.Default.withConnectTimeout(5.seconds).withIo(IoTuning.Default.withReadBufferSize(1024.bytes)),
             ) { client, peer ->

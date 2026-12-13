@@ -3,15 +3,19 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.ReadBufferSource
 import kotlin.concurrent.Volatile
 
-/** Where a seat's reads get their buffers: pooled, sized once for the connection. */
+/** Where a seat's reads get their buffers: pooled, sized by what the connection's reads have been ([AdaptiveReadSize]). */
 internal fun interface ChunkSource {
     fun take(): PlatformBuffer
 
     /** A taken buffer the seat is done with (nothing read into it, or the socket closed): back to where it came from. */
     fun giveBack(buffer: PlatformBuffer) = buffer.freeNativeMemory()
+
+    /** A read into a taken buffer got [bytes] (more than 0): what sizes the buffers taken from now on. */
+    fun got(bytes: Int) = Unit
 
     /** The reader: who the buffers taken from now on are read for. */
     fun readFor(whose: Whose) = Unit
@@ -30,16 +34,18 @@ internal enum class Whose { Callers, Librarys }
  */
 internal class PlainChunks(
     private val source: ReadBufferSource,
-    private val size: Int,
+    private val sizing: AdaptiveReadSize,
 ) : ChunkSource {
     @Volatile
     private var whose = Whose.Callers
 
     override fun take(): PlatformBuffer =
         when (whose) {
-            Whose.Callers -> source.acquire(size.bytes)
-            Whose.Librarys -> source.takeRaw(size.bytes)
+            Whose.Callers -> source.acquire(sizing.size)
+            Whose.Librarys -> source.takeRaw(sizing.size)
         }
+
+    override fun got(bytes: Int) = sizing.observe(bytes)
 
     override fun readFor(whose: Whose) {
         if (this.whose != whose) this.whose = whose
@@ -62,9 +68,11 @@ internal class PlainChunks(
 /** Read buffers with no handle, for a seat whose reads never leave the library: each goes back to [source] exactly once. */
 internal class RawChunks(
     private val source: ReadBufferSource,
-    private val size: Int,
+    private val sizing: AdaptiveReadSize,
 ) : ChunkSource {
-    override fun take(): PlatformBuffer = source.takeRaw(size.bytes)
+    override fun take(): PlatformBuffer = source.takeRaw(sizing.size)
+
+    override fun got(bytes: Int) = sizing.observe(bytes)
 
     override fun giveBack(buffer: PlatformBuffer) = source.giveBackRaw(buffer)
 }

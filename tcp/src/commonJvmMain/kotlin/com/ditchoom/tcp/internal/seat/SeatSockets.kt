@@ -77,7 +77,8 @@ internal class SeatClientToServerSocket(
 internal class SeatServerToClientSocket(
     channel: SocketChannel,
     config: TransportConfig,
-) : SeatClientSocket(config) {
+    adaptiveReads: Boolean = true,
+) : SeatClientSocket(config, adaptiveReads) {
     init {
         channel.configureBlocking(false)
         seated(TcpSeat(channel, TcpSeat.loops.next(), if (config.serverTls == null) plainChunks() else tlsChunks()))

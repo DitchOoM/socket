@@ -26,6 +26,7 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_local_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_send_tcp_final
 import com.ditchoom.tcp.nwhelpers.nw_helper_tcp_receive
+import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClientSocket
@@ -101,6 +102,9 @@ open class NWSocketWrapper(
     }
 
     private val readMutex = Mutex()
+
+    /** What the next `nw_connection_receive` may take: the configured read size while arrivals fit it, up to twice that when they fill it. */
+    private val readSizing = AdaptiveReadSize(config.io.readBufferSize)
 
     /**
      * The single outstanding native receive, if one is in flight — enforces single-flight (RFC §3.2).
@@ -203,9 +207,10 @@ open class NWSocketWrapper(
      */
     private fun startReceive(conn: nw_connection_t): CompletableDeferred<ReadBuffer> {
         val deferred = CompletableDeferred<ReadBuffer>()
-        nw_helper_tcp_receive(conn, 1u, 65536u) { data, isComplete, errorDomain, errorCode, errorDesc ->
+        nw_helper_tcp_receive(conn, 1u, readSizing.size.toIntClamped().toUInt()) { data, isComplete, errorDomain, errorCode, errorDesc ->
             when {
                 data != null && data.length.toInt() > 0 -> {
+                    readSizing.observe(data.length.toInt())
                     // Zero-copy: wrap NSData directly using NSDataBuffer. NW can hand over the last
                     // bytes together with the error that ended the connection (a RST behind data); the
                     // bytes come first, and the next receive reports the error again on its own.

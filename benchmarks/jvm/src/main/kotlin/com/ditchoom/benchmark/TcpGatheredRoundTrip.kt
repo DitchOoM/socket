@@ -20,6 +20,9 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TlsIdentity
+import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.ServerSocket
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +41,7 @@ import org.openjdk.jmh.annotations.Scope
 import org.openjdk.jmh.annotations.Setup
 import org.openjdk.jmh.annotations.State
 import org.openjdk.jmh.annotations.TearDown
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
@@ -61,6 +65,10 @@ open class TcpGatheredRoundTrip {
     @Param("gather")
     var mode: String = "gather"
 
+    /** `true`: both ends over TLS (the test certificate in `bench.certDir`; the client trusts any). */
+    @Param("false")
+    var tls: Boolean = false
+
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var server: BoundServer
     private lateinit var client: ClientSocket
@@ -70,15 +78,17 @@ open class TcpGatheredRoundTrip {
     @Setup(Level.Trial)
     fun setUp() {
         runBlocking {
-            val config =
+            val plain =
                 if (readChunkKib == 0) {
                     TransportConfig.Default
                 } else {
                     TransportConfig.Default.withIo(IoTuning.Default.withReadBufferSize(readChunkKib.KiB))
                 }
-            server = ServerSocket.bind(0, config, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            val serverConfig = if (tls) plain.withServerTls(TlsServerConfig.of(identity())) else plain
+            val clientConfig = if (tls) plain.withTls(TlsConfig.Insecure) else plain
+            server = ServerSocket.bind(0, serverConfig, host = "127.0.0.1").orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { echo(this) } }
-            client = ClientSocket.connect("127.0.0.1", server.port, config).orReturn { error("no connection: $it") }
+            client = ClientSocket.connect("127.0.0.1", server.port, clientConfig).orReturn { error("no connection: $it") }
         }
         header = BufferFactory.Default.allocate(HEADER.bytes)
         repeat(HEADER) { header.writeByte('h'.code.toByte()) }
@@ -135,6 +145,14 @@ open class TcpGatheredRoundTrip {
         } finally {
             peer.close()
         }
+    }
+
+    private fun identity(): TlsIdentity {
+        val dir = System.getProperty("bench.certDir") ?: error("bench.certDir is not set")
+        return TlsIdentity.Pem(
+            BufferFactory.Default.wrap(File(dir, "cert.crt").readBytes()),
+            BufferFactory.Default.wrap(File(dir, "cert.key").readBytes()),
+        )
     }
 
     private companion object {
