@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -82,10 +84,14 @@ class IdleReadRetentionTests {
 }
 
 /** A buffer that reports its free once. */
+@OptIn(InternalBufferApi::class)
 private class CountedFree(
     private val inner: PlatformBuffer,
     private val onFree: () -> Unit,
-) : PlatformBuffer by inner {
+) : PlatformBuffer by inner,
+    BufferWrapper {
+    override fun wrapped(): PlatformBuffer = inner
+
     private var freed = false
 
     override fun freeNativeMemory() {

@@ -1,6 +1,8 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -43,9 +45,13 @@ internal class CountingChunks : ChunkSource {
     fun freedWithBytes(): List<Int> = given.filter { it.frees.get() > 0 && it.filled }.map { it.first }
 }
 
+@OptIn(InternalBufferApi::class)
 internal class Counted(
     private val inner: PlatformBuffer,
-) : PlatformBuffer by inner {
+) : PlatformBuffer by inner,
+    BufferWrapper {
+    override fun wrapped(): PlatformBuffer = inner
+
     val frees = AtomicInteger()
 
     /** Whether the channel put a chunk in it. */

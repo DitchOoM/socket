@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -92,9 +94,13 @@ class IdleReadBankLincheckTest {
     }
 
     /** A heap buffer that counts its frees and flags a second holder or a use after its free. */
+    @OptIn(InternalBufferApi::class)
     private class Counted(
-        inner: PlatformBuffer,
-    ) : PlatformBuffer by inner {
+        private val inner: PlatformBuffer,
+    ) : PlatformBuffer by inner,
+        BufferWrapper {
+        override fun wrapped(): PlatformBuffer = inner
+
         val frees = AtomicInteger()
         val violations = AtomicInteger()
         private val holders = AtomicInteger()

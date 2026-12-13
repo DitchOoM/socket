@@ -1,7 +1,9 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
 import kotlinx.coroutines.sync.Mutex
@@ -91,11 +93,15 @@ class TrackingBufferFactory(
  * Wrapper that intercepts [freeNativeMemory] to track buffer lifecycle.
  * Delegates all other operations to the underlying [PlatformBuffer].
  */
+@OptIn(InternalBufferApi::class)
 private class TrackingPlatformBuffer(
     private val delegate: PlatformBuffer,
     private val tracked: TrackingBufferFactory.TrackedBuffer,
 ) : PlatformBuffer by delegate,
-    com.ditchoom.buffer.CloseableBuffer {
+    com.ditchoom.buffer.CloseableBuffer,
+    BufferWrapper {
+    override fun wrapped(): PlatformBuffer = delegate
+
     override val isFreed: Boolean get() = tracked.freed
 
     override fun freeNativeMemory() {

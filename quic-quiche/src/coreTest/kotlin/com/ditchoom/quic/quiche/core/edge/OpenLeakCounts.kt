@@ -3,8 +3,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -111,11 +113,15 @@ internal class OpenLiveFactory : PurposeFactory {
 internal enum class OpenBufferKind { Read, Chunk, Datagram, Other }
 
 /** A buffer that reports its first free to [onFree] and hands its memory address on, so quiche can use it in place. */
+@OptIn(InternalBufferApi::class)
 private class OpenKindCountedBuffer(
     private val inner: PlatformBuffer,
     private val onFree: () -> Unit,
 ) : PlatformBuffer by inner,
-    NativeMemoryAccess {
+    NativeMemoryAccess,
+    BufferWrapper {
+    override fun wrapped(): PlatformBuffer = inner
+
     private val released = AtomicInt(0)
 
     override val nativeAddress: Long get() = inner.nativeMemoryAccess!!.nativeAddress

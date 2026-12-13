@@ -1,10 +1,12 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.CloseableBuffer
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -63,11 +65,15 @@ internal class TrackingBuffers(
                     .joinToString("\n") { "      $it" }
         }
 
+    @OptIn(InternalBufferApi::class)
     private class Tracked(
         private val inner: PlatformBuffer,
         private val entry: Entry,
     ) : PlatformBuffer by inner,
-        CloseableBuffer {
+        CloseableBuffer,
+        BufferWrapper {
+        override fun wrapped(): PlatformBuffer = inner
+
         override val isFreed: Boolean get() = entry.freed
 
         override fun freeNativeMemory() {
