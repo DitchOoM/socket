@@ -22,6 +22,7 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.PathKey
@@ -59,7 +60,6 @@ import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * MEASUREMENT, not a gate: one rig for each socket 5.0-alpha03 performance lever, so a fix gets its before and after

@@ -20,6 +20,7 @@ import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -44,7 +45,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * A stream has one sender at a time, enforced: a sending call made while another holds the sender answers

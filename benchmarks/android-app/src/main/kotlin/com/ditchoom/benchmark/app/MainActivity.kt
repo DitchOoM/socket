@@ -35,6 +35,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.send
@@ -52,7 +53,6 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * An application's first requests, then its steady state:

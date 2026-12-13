@@ -11,6 +11,7 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.describe
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.read
 import kotlinx.coroutines.async
@@ -25,7 +26,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * Shared **concurrency + soak** test suite. Drives many concurrent streams, many concurrent connections, and a

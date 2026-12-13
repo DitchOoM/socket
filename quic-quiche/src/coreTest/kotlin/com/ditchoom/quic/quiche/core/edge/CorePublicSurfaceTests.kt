@@ -26,6 +26,7 @@ import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.openStream
@@ -50,7 +51,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * The core through its public types, over a real loopback socket on every platform: streams by direction, reads and

@@ -5,7 +5,6 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.Lent
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.DatagramQueueBound
@@ -15,6 +14,8 @@ import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.Lent
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -28,7 +29,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import com.ditchoom.io.InternalIoApi
 
 /** Layer 1: the connection's datagram demux routes by Quarter Stream ID on the fakes (RFC 9297 §2.1, draft-17 §4.5). */
 class WebTransportDatagramDemuxTests {

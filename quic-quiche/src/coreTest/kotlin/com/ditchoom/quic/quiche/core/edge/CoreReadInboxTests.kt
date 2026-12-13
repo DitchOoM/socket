@@ -18,6 +18,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -42,7 +43,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * The suspend read, layered on the receiver's lent buffer: a deadline that passes, a cancelled read, a second read while

@@ -3,7 +3,6 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.Lent
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
@@ -22,12 +21,14 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.varint
+import com.ditchoom.io.Lent
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicDatagrams
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -36,7 +37,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import com.ditchoom.quic.handleStreams
 
 // The rigs the WebTransport Layer 1 tests start from: a session table over a fake core connection, and an HTTP/3
 // connection of either role with WebTransport streams routed, whose peer streams a test hands in one at a time.

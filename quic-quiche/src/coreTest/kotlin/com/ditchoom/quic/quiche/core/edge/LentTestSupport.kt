@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
@@ -20,7 +21,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 internal const val LENT_LOOPBACK = "127.0.0.1"
 internal val LENT_WAIT = 10.seconds

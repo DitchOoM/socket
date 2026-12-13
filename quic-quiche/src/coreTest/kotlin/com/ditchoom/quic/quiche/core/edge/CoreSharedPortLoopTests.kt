@@ -7,6 +7,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
@@ -22,7 +23,6 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * A lent channel's connection shares its loop with connections on sockets the loop owns. On the native stack an owned

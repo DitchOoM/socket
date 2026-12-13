@@ -26,6 +26,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.forEach
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.HandshakeHold
 import com.ditchoom.quic.quiche.HandshakeHoldApi
@@ -69,7 +70,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * What a server's handler is given before its client's handshake completes. Each test resumes with 0-RTT while

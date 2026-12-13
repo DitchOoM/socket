@@ -22,6 +22,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -49,7 +50,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * QUIC on a port the caller shares with ICE and STUN (RFC 9443), the shape of direct peer-to-peer QUIC over ICE: the

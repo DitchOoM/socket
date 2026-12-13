@@ -17,6 +17,7 @@ import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.readEach
@@ -32,7 +33,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * Value placement in send queues, over a real loopback QUIC connection on the JVM. Skipped unless the environment

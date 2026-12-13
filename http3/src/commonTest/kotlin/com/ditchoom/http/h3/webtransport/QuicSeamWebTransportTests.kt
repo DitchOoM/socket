@@ -22,6 +22,7 @@ import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.readKeeping
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
@@ -32,7 +33,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /** The WebTransport seam: a data stream handed past HTTP/3's framing untouched, and the connection's datagrams. */
 class QuicSeamWebTransportTests {

@@ -40,6 +40,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamRoomWait
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runCurrent
@@ -49,7 +50,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * Layer 1, a session's own streams (draft-ietf-webtrans-http3-17 §4.2-§4.4, §6): that a stream's header leaves with its

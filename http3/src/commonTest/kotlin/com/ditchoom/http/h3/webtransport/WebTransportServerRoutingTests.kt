@@ -13,7 +13,9 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.outstanding
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -26,8 +28,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
-import com.ditchoom.io.InternalIoApi
 
 /**
  * Layer 1, the server's rows of the routing table (design §3.3; draft-ietf-webtrans-http3-17 §4, §4.6, §6): where a

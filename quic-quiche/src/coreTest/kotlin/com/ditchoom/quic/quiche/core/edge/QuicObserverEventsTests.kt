@@ -13,6 +13,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.sansio.Observed
@@ -42,7 +43,6 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.quic.handleStreams
 
 /** What a QUIC connect, its end and a listener's handler tell the observer of their config, in order. */
 class QuicObserverEventsTests {

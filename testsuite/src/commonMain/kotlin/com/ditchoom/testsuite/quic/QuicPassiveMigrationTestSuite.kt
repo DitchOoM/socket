@@ -6,13 +6,13 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * Shared **passive** connection-migration test suite (RFC 9000 §9.3 NAT rebinding). Each platform extends this with a

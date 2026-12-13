@@ -7,6 +7,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -24,7 +25,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import com.ditchoom.quic.handleStreams
 
 /**
  * The public `writeAndFinish` hands quiche its FIN with its last bytes, on the real loop: the loop drains the send

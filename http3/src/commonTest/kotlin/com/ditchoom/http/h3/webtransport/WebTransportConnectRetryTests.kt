@@ -17,6 +17,7 @@ import com.ditchoom.http.h3.peerStream
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
@@ -25,7 +26,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Layer 1: a CONNECT a server resets with `H3_REQUEST_REJECTED` (RFC 9114 §8.1: not processed, safe to send again) is sent

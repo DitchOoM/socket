@@ -1,2 +1,47 @@
-# files whose read/readEach lambdas take a ReadBuffer or are the models of the verbs: dsl.2 leaves them alone (found by the compile)
+# What dsl.2 (lent bytes as a block receiver) leaves alone, and why. Each file below was tried without being listed: the rewrite compiled
+# nowhere in it. The WebTransport files that were listed (the loopback suite, the routing tests, the facade and its test) are converted and
+# are no longer here. Sorted by why:
+#
+# 1. The models of the verbs: the code that implements/pins ByteIn.read over the scoped-read seam (its blocks see the seam's ReadBuffer).
 src/scopedIoModel/
+quic/src/commonTest/kotlin/com/ditchoom/quic/ScopedReadTests.kt
+#
+# 2. :quic-quiche's own tests and gates of the CORE (internal, `@InternalQuicApi`/module-internal) stream: `stream.read(deadline) { ReadBuffer }`
+#    answers a `ScopedReadResult`, the core's path under the public one. The ReadBuffer is the point of these tests (core read-in-place,
+#    kept bytes, writeFully(buffer), close-point and replay accounting, allocation gates of the core path), and the core has no Lent. The public
+#    path they sit under is covered by the files that were converted (CoreStream tests in :quic and :http3).
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/conn/CoreClientServerTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreEchoServer.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CloseLingerVirtualTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/ClosePointVirtualTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreClosePointTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreCloseTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreDatagramProbeVirtualTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreEarlyDataServerTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreEndedAtConnectVirtualTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreFailureTierTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreJumboProbeVirtualTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreListenerEarlyOfferTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreTestSupport.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreUnreadAtCloseTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/EarlyDataReplayVirtualTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/FinWithDataVirtualTests.kt
+quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/ReplyAtCloseVirtualTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/conn/CoreClientAgainstServerTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CallerCopyAllocationTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CallerInPlaceTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreClientMemoryTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreEdgeTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreNettyServerMoveTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreResumptionVirtualTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreServerCheckVirtualTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreStreamReadMemorySoakTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/EarlyDataAlpnAndLimitVirtualTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/FinCutShortVirtualTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/HandlerAllocationTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/PlacementAllocationTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/StreamHandlersTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/TerminalStreamTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/loop/SharedClientLoopTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/CoreRecordingReplayTests.kt
+quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/conditions/ConditionReplay.kt

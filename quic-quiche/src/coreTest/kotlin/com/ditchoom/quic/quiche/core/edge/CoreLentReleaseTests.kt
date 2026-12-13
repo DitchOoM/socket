@@ -12,6 +12,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketDrops
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -28,7 +29,6 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertIs
-import com.ditchoom.quic.handleStreams
 
 /**
  * A connection's or a listener's close returns with its lent channel free again: a connect or serve right after it,

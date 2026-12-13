@@ -53,6 +53,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
@@ -72,7 +73,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * WebTransport over HTTP/3 on a real QUIC connection: a [com.ditchoom.http.h3.client.withHttp3Connection] client opening

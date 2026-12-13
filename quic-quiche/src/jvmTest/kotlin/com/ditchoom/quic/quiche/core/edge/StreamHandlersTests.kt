@@ -8,6 +8,7 @@ import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -43,7 +44,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /** Stream handlers on a server's pool, end to end over loopback, under both send rules. */
 class StreamHandlersTests {

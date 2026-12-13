@@ -13,12 +13,12 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
-import com.ditchoom.quic.handleStreams
 
 /**
  * A minimal in-process HTTP/3 **server** responder, hand-rolled from the same RFC 9114 codecs the

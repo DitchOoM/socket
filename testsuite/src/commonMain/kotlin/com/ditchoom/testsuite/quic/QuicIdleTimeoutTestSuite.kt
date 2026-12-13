@@ -18,6 +18,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
@@ -46,7 +47,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.quic.handleStreams
 
 /**
  * Shared **idle-timeout / keepalive** test suite. Verifies the two halves of QUIC idle behaviour:

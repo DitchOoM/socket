@@ -31,6 +31,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.QuicheBinding
 import com.ditchoom.quic.quiche.loadedQuicheBinding
@@ -47,7 +48,6 @@ import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /** A stream whose first byte is this is echoed; any other stream is drained and answered with FIN alone. */
 internal const val ECHO_MARKER: Byte = 'E'.code.toByte()

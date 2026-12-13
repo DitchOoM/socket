@@ -9,6 +9,7 @@ import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -22,7 +23,6 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * What the server does with a stream it is handed: a public stream (both directions, or the receiving one alone), or the

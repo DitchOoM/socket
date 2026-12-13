@@ -21,6 +21,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.StreamOpen
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.life.CloseChoice
@@ -40,7 +41,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
-import com.ditchoom.quic.handleStreams
 
 /**
  * This connection as the public [QuicConnection], once its handshake completed; a connection that ended since is handed

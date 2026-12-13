@@ -19,6 +19,7 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.read
 import com.ditchoom.quic.tuning.FlowControl
@@ -35,7 +36,6 @@ import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * MEASUREMENT, not a gate: bulk between two processes, on two machines, with the sending end's datagrams batched

@@ -15,6 +15,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -47,7 +48,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /**
  * What a client's 0-RTT block writes travels in its first flight as 0-RTT, all of it the congestion window lets go: the

@@ -22,6 +22,7 @@ import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.describe
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
@@ -41,7 +42,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.quic.handleStreams
 
 /**
  * Shared **large-payload / flow-control** integration suite. Transfers MB-scale data — single-stream and across

@@ -5,6 +5,7 @@ import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.readEach
@@ -15,7 +16,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.fail
-import com.ditchoom.quic.handleStreams
 
 /**
  * What a value sent on a stream allocates on the sender's thread: a small value is encoded in place into the open chunk

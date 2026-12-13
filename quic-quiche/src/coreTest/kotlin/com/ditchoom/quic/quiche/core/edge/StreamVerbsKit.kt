@@ -12,6 +12,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.bytesOf
 import kotlinx.coroutines.CompletableDeferred
@@ -21,7 +22,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /** Both ends of a loopback connection. */
 internal class BothEnds(
