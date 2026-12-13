@@ -25,7 +25,8 @@ inputs:
   simulation-natives:
     description: >-
       Whether this job runs the quiche tests that load the simulation library of :quic-quiche-sim
-      (`:quic-quiche:jvmTest`, which is finalized by `jvmSimTest`, or `jvmSimTest` itself).
+      (`:quic-quiche:jvmTest`, which is finalized by `jvmSimTest` and `jvmDiagTest`, or either itself). The diagnostic library of
+      :quic-quiche-diag (the shipped source built with qlog) comes with it, as the `quiche-diag-macos-natives` artifact.
       `required` downloads the `quiche-sim-macos-natives` artifact this run's `natives` job uploaded, verifies it and
       makes its markers authoritative; the calling job must therefore list `natives` in its `needs`.
       `not-needed` (the default) fetches nothing: a job that only builds or links must not wait for,
@@ -335,3 +336,33 @@ runs:
         fi
         touch "${markers[@]}"
         printf 'restored + touched %d simulation marker(s)\n' "${#markers[@]}"
+
+    # The diagnostic natives of :quic-quiche-diag, which the jvmDiagTest task of :quic-quiche loads (the shipped library has no qlog).
+    # Same-run only: a standalone workflow that borrows another run's natives builds these itself when it
+    # runs that task. The markers are touched for the reason the production ones are.
+    # A job that waits for this run's natives (await-natives-producer) needs no second wait: the natives job
+    # uploads this artifact before quiche-apple-natives, and fails without the latter if this upload fails.
+    - name: Download prebuilt quiche diagnostic natives
+      if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
+      uses: actions/download-artifact@v8
+      with:
+        name: quiche-diag-macos-natives
+        path: quic-quiche-diag/libs/quiche-diag/macos-arm64/lib
+
+    - name: Verify the diagnostic natives and make their markers authoritative
+      if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
+      shell: bash
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        dir=quic-quiche-diag/libs/quiche-diag/macos-arm64/lib
+        for f in libquiche_diag.dylib libquiche_diag_jni.dylib; do
+          [ -f "$dir/$f" ] || { echo "::error::missing $dir/$f from the quiche-diag-macos-natives artifact"; exit 1; }
+        done
+        markers=("$dir"/.built-* "$dir"/.jni-built-*)
+        if [ ${#markers[@]} -lt 2 ]; then
+          echo "::error::The diagnostic natives arrived without their build markers: check 'include-hidden-files: true' on the natives job's upload."
+          exit 1
+        fi
+        touch "${markers[@]}"
+        printf 'restored + touched %d diagnostic marker(s)\n' "${#markers[@]}"

@@ -913,6 +913,57 @@ project(":quic-quiche") {
             "com.ditchoom.quic.quiche.SimLibrarySeedsQuicheTests",
             "com.ditchoom.quic.quiche.replay.conditions.*",
         )
+    // Tests that need a real qlog (a file quiche wrote, its budget, its rotation, the qlog directory door) need the diagnostic
+    // library, `libquiche_diag` of :quic-quiche-diag: the shipped library is built without qlog, and its
+    // `quiche_conn_set_qlog_path` answers false for every path. They run in a JVM of their own whose classpath puts that
+    // module's image first; every other Test task runs the library that ships. A class belongs here when a test of it reads a
+    // qlog. A test left out of this list fails in jvmTest, where `requireQlog()` says why (and skips it loudly).
+    val qlogTests =
+        listOf(
+            "com.ditchoom.quic.quiche.core.edge.CoreQlogTests",
+            "com.ditchoom.quic.quiche.core.edge.CoreQlogBudgetDoorTests",
+            "com.ditchoom.quic.quiche.release.ReleaseEntropyBehaviourTests",
+        )
+    // Tests that run in jvmTest too (they do not need qlog to pass on the shipped engine, or skip loudly there) and run
+    // here as well, so that the half of each that needs qlog runs on the library that has it.
+    val qlogAlsoTests =
+        listOf(
+            "com.ditchoom.quic.quiche.core.edge.CoreQlogBudgetTests",
+            "com.ditchoom.quic.quiche.core.edge.CoreKeyLogTests",
+            "com.ditchoom.quic.quiche.QuicheApiCallSurfaceTests",
+        )
+    tasks.register<Test>("jvmDiagTest") {
+        description = "Runs the tests that read a qlog, on the diagnostic library (the shipped library has none)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+        testLogging {
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            showStandardStreams = true
+        }
+        // A filter that stops matching (a renamed class) must fail here, not leave a green task that ran nothing.
+        val ran = AtomicLong()
+        addTestListener(
+            object : TestListener {
+                override fun beforeSuite(suite: TestDescriptor) = Unit
+
+                override fun beforeTest(testDescriptor: TestDescriptor) = Unit
+
+                override fun afterTest(
+                    testDescriptor: TestDescriptor,
+                    result: TestResult,
+                ) = Unit
+
+                override fun afterSuite(
+                    suite: TestDescriptor,
+                    result: TestResult,
+                ) {
+                    if (suite.parent == null) ran.set(result.testCount)
+                }
+            },
+        )
+        doLast { check(ran.get() > 0) { "jvmDiagTest ran no test: its filter matches no class" } }
+    }
     tasks.register<Test>("jvmSimTest") {
         description = "Runs the tests that seed quiche's random draws, on the simulation library"
         group = "verification"
@@ -1013,6 +1064,18 @@ project(":quic-quiche") {
             jvmSimTestImage.name,
             dependencies.project(mapOf("path" to ":quic-quiche-sim", "configuration" to "simImageElements")),
         )
+        val jvmDiagTestImage =
+            configurations.create("jvmDiagTestImage") {
+                isCanBeConsumed = false
+                isCanBeResolved = true
+                attributes {
+                    attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, "quic-quiche-diag-image"))
+                }
+            }
+        dependencies.add(
+            jvmDiagTestImage.name,
+            dependencies.project(mapOf("path" to ":quic-quiche-diag", "configuration" to "diagImageElements")),
+        )
         val jvmTestTasks =
             listOf(
                 "jvmTest",
@@ -1021,6 +1084,7 @@ project(":quic-quiche") {
                 "coreAllocationTest",
                 "timingSensitiveTest",
                 "jvmSimTest",
+                "jvmDiagTest",
                 "pendingTest",
             )
         for (name in jvmTestTasks) {
@@ -1118,6 +1182,16 @@ project(":quic-quiche") {
             doFirst { environment(jvmTestTask.environment) }
             filter { seededTests.forEach(::includeTestsMatching) }
         }
+        tasks.named<Test>("jvmDiagTest") {
+            onlyIf("diagnostic natives exist for macOS and Linux hosts only") { simHost }
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = files(jvmDiagTestImage) + files(Callable { jvmTestTask.classpath.filter { it != publishedNatives } })
+            javaLauncher.set(jvmTestTask.javaLauncher)
+            jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
+            systemProperties(jvmTestTask.systemProperties)
+            doFirst { environment(jvmTestTask.environment) }
+            filter { (qlogTests + qlogAlsoTests).forEach(::includeTestsMatching) }
+        }
         tasks.named<Test>("jvmTest") {
             filter {
                 excludeTestsMatching("*Lincheck*")
@@ -1127,9 +1201,10 @@ project(":quic-quiche") {
                 excludeTestsMatching("com.ditchoom.quic.quiche.retained.*")
                 timingSensitive.forEach(::excludeTestsMatching)
                 seededTests.forEach(::excludeTestsMatching)
+                qlogTests.forEach(::excludeTestsMatching)
                 isFailOnNoMatchingTests = false
             }
-            finalizedBy("coreAllocationTest", "timingSensitiveTest", "jvmSimTest")
+            finalizedBy("coreAllocationTest", "timingSensitiveTest", "jvmSimTest", "jvmDiagTest")
         }
     }
 }
@@ -2032,7 +2107,7 @@ plugins.withType<org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnPlugin> {
 // plugin, or when a module with a publication reaches it through project dependencies on any configuration that is
 // not a test configuration, directly or through other modules. It is part of `check`, and every task that publishes
 // to a Maven repository or to Maven Local runs it first.
-val simModulePath = ":quic-quiche-sim"
+val simModulePaths = listOf(":quic-quiche-sim", ":quic-quiche-diag")
 val testConfigurationName = Regex("^test|Test")
 val simPublicationProblems = mutableListOf<String>()
 gradle.projectsEvaluated {
@@ -2044,10 +2119,12 @@ gradle.projectsEvaluated {
                     .filterNot { testConfigurationName.containsMatchIn(it.name) }
                     .flatMap { c -> c.dependencies.withType<ProjectDependency>().map { it.path to c.name } }
         }
-    if (project(simModulePath).plugins.hasPlugin("maven-publish")) {
-        simPublicationProblems += "$simModulePath applies a publishing plugin"
+    for (simModulePath in simModulePaths) {
+        if (project(simModulePath).plugins.hasPlugin("maven-publish")) {
+            simPublicationProblems += "$simModulePath applies a publishing plugin"
+        }
     }
-    for (published in allprojects.filter { it.plugins.hasPlugin("maven-publish") && it.path != simModulePath }) {
+    for (published in allprojects.filter { it.plugins.hasPlugin("maven-publish") && it.path !in simModulePaths }) {
         val reached = linkedMapOf(published.path to published.path)
         val queue = ArrayDeque(listOf(published.path))
         while (queue.isNotEmpty()) {
@@ -2058,13 +2135,15 @@ gradle.projectsEvaluated {
                 queue += to
             }
         }
-        reached[simModulePath]?.let { simPublicationProblems += "a published module reaches the simulation module: $it" }
+        for (simModulePath in simModulePaths) {
+            reached[simModulePath]?.let { simPublicationProblems += "a published module reaches $simModulePath: $it" }
+        }
     }
 }
 val checkSimNeverPublished =
     tasks.register("checkSimNeverPublished") {
         group = "verification"
-        description = "Fails if anything published can reach :quic-quiche-sim outside a test configuration"
+        description = "Fails if anything published can reach :quic-quiche-sim or :quic-quiche-diag outside a test configuration"
         val problems = simPublicationProblems
         doLast {
             if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n", "checkSimNeverPublished:\n"))

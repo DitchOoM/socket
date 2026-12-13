@@ -56,3 +56,19 @@ internal fun runOnANewThread(
 }
 
 private const val THREAD_ENDS_WITHIN_MILLIS = 10_000L
+
+/** Whether the QUIC engine this JVM runs writes qlog, asked of the library: the shipped one does not, the diagnostic one does. */
+internal fun qlogInThisBuild(): Boolean =
+    !com.ditchoom.quic.quiche
+        .loadQuicheApi()
+        .qlogBuiltOut()
+
+/**
+ * Skips the calling test, loudly, when this build's engine has no qlog (the shipped library): it runs in `jvmDiagTest`, on
+ * the diagnostic library. Returns true when qlog is here.
+ */
+internal fun requireQlog(test: String): Boolean {
+    if (!qlogInThisBuild()) println("[SKIPPED] $test needs qlog: this engine is the shipped build, which has none (see jvmDiagTest)")
+    org.junit.Assume.assumeTrue("$test needs qlog; the shipped engine has none (runs in jvmDiagTest)", qlogInThisBuild())
+    return true
+}

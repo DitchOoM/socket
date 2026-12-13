@@ -1189,6 +1189,22 @@ sealed interface com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.trans
         final fun toString(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.QlogRefused.toString|toString(){}[0]
     }
 
+    final class QlogUnavailable : com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.transport.trace/TraceEvent.QlogUnavailable|null[0]
+        constructor <init>(kotlin.time/Duration, kotlin/String) // com.ditchoom.transport.trace/TraceEvent.QlogUnavailable.<init>|<init>(kotlin.time.Duration;kotlin.String){}[0]
+
+        final val at // com.ditchoom.transport.trace/TraceEvent.QlogUnavailable.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.QlogUnavailable.at.<get-at>|<get-at>(){}[0]
+        final val path // com.ditchoom.transport.trace/TraceEvent.QlogUnavailable.path|{}path[0]
+            final fun <get-path>(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.QlogUnavailable.path.<get-path>|<get-path>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.QlogUnavailable.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.QlogUnavailable.component2|component2(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin/String = ...): com.ditchoom.transport.trace/TraceEvent.QlogUnavailable // com.ditchoom.transport.trace/TraceEvent.QlogUnavailable.copy|copy(kotlin.time.Duration;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace/TraceEvent.QlogUnavailable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace/TraceEvent.QlogUnavailable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.QlogUnavailable.toString|toString(){}[0]
+    }
+
     final class SendGate : com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.transport.trace/TraceEvent.SendGate|null[0]
         constructor <init>(kotlin.time/Duration, kotlin/String, kotlin/Int) // com.ditchoom.transport.trace/TraceEvent.SendGate.<init>|<init>(kotlin.time.Duration;kotlin.String;kotlin.Int){}[0]
 

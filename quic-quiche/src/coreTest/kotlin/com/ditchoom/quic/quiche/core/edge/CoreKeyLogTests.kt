@@ -5,6 +5,7 @@ import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.NssKeyLog
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.filesByName
+import com.ditchoom.quic.quiche.core.testing.qlogInThisBuild
 import com.ditchoom.quic.quiche.core.testing.scratchDirectory
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
@@ -93,7 +94,8 @@ class CoreKeyLogTests {
             assertEquals(TrafficSecretsLog.Off, capture.trafficSecrets)
             assertEquals(PAYLOAD, echoOnce(capture))
             val files = filesByName(dir)
-            assertEquals(setOf("conn-0001.sqlog"), files.keys)
+            // The qlog this capture names is written only by an engine built with qlog (the shipped one has none).
+            assertEquals(if (qlogInThisBuild()) setOf("conn-0001.sqlog") else emptySet(), files.keys)
             assertTrue(files.values.none { body -> required.any { it in body } }, "no file may carry TLS secrets: ${files.keys}")
         }
 

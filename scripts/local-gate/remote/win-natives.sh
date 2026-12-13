@@ -61,10 +61,13 @@ if [ -z "${BINDGEN_EXTRA_CLANG_ARGS_x86_64_pc_windows_gnu:-}" ]; then
   clang_inc=$(dirname "$(ls /usr/lib/llvm-*/lib/clang/*/include/mm_malloc.h 2>/dev/null | sort | tail -1)")
   [ "$clang_inc" = . ] || export BINDGEN_EXTRA_CLANG_ARGS_x86_64_pc_windows_gnu="-I$clang_inc"
 fi
+# The cargo profile every quiche native build takes (quic-quiche/build.gradle.kts `quicheCargoProfile`): fat LTO over the Rust
+# crates and panic=abort. Features are the shipped set: no qlog (the shipped library has none; a stub keeps the symbol).
+CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_PANIC=abort \
 CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
   cargo build --release --package quiche \
   --target x86_64-pc-windows-gnu --no-default-features \
-  --features ffi,boringssl-boring-crate,qlog \
+  --features ffi,boringssl-boring-crate \
   --manifest-path "$QUICHE_DIR/Cargo.toml"
 lib=$(find "$QUICHE_DIR/target/x86_64-pc-windows-gnu/release" -name libquiche.a | head -1)
 [ -n "$lib" ] || { echo "no libquiche.a under $QUICHE_DIR/target/x86_64-pc-windows-gnu/release" >&2; exit 1; }

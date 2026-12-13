@@ -9,6 +9,7 @@ import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.network
+import com.ditchoom.quic.quiche.core.testing.qlogInThisBuild
 import com.ditchoom.testkit.flight.recordedTest
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -61,7 +62,13 @@ class QuicheApiCallSurfaceTests {
             val pair = QuichePairByHand.open(env, options, configureClient = { api.configLogKeys(it) })
             try {
                 try {
-                    assertTrue(api.connSetQlogPath(pair.client, qlog.path, "call-surface", "FFM descriptor shapes"), "qlog path accepted")
+                    // The shipped engine has no qlog: its stub answers false for a real path, and says so to the empty probe.
+                    assertEquals(
+                        qlogInThisBuild(),
+                        api.connSetQlogPath(pair.client, qlog.path, "call-surface", "FFM descriptor shapes"),
+                        "qlog path accepted exactly when this engine has qlog",
+                    )
+                    assertEquals(!qlogInThisBuild(), api.qlogBuiltOut(), "the empty-path probe tells the build's qlog apart")
                     assertTrue(api.connSetKeylogPath(pair.client, keylog.path), "keylog path accepted")
 
                     pair.exchange(DEFAULT_PATH_LATENCY) { true }
@@ -160,7 +167,7 @@ class QuicheApiCallSurfaceTests {
                     pair.close()
                 }
                 // quiche flushes its qlog and keylog writers when the connection is freed.
-                assertTrue(qlog.length() > 0, "the qlog file is non-empty")
+                assertEquals(qlogInThisBuild(), qlog.length() > 0, "the qlog file is written exactly when this engine has qlog")
                 assertTrue(keylog.length() > 0, "the keylog file is non-empty")
             } finally {
                 dir.deleteRecursively()

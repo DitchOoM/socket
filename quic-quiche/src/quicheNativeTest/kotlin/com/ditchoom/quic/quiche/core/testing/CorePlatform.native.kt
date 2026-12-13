@@ -51,3 +51,18 @@ internal fun runOnANewThread(
     worker.execute(TransferMode.SAFE, { block }) { it() }.result
     worker.requestTermination().result
 }
+
+/** Whether the QUIC engine linked into this binary writes qlog, asked of the library: the shipped one does not. */
+internal fun qlogInThisBuild(): Boolean =
+    !com.ditchoom.quic.quiche.CinteropQuicheApi
+        .qlogBuiltOut()
+
+/**
+ * Kotlin/Native has no test skip: a test that needs qlog says so on the console and returns false when this binary's engine
+ * is the shipped build, which has none. Callers return at once on false. Returns true when qlog is here.
+ */
+internal fun requireQlog(test: String): Boolean {
+    val here = qlogInThisBuild()
+    if (!here) println("[SKIPPED] $test needs qlog: this engine is the shipped build, which has none")
+    return here
+}

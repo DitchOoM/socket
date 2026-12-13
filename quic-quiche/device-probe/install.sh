@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Install the test APK built by `./gradlew :quic-quiche:assembleDebugAndroidTest` and PROVE it
 # is the one on the device by sha256 — a stale APK validates the old code and reports it fixed.
+# BUILD IT WITH -PquicheQlog=true: the shipped quiche has no qlog (the probe would run, say "qlog unavailable" in every
+# trace, and record nothing frame-level). The Android natives of a probe build carry qlog; a release build never sets it.
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 APK="${1:-$(dirname "$0")/../build/outputs/apk/androidTest/debug/quic-quiche-debug-androidTest.apk}"

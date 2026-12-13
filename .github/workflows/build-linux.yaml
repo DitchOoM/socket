@@ -478,11 +478,12 @@ jobs:
           # defect and not a supported state, and #461's rule applies here like everywhere else in this
           # job: an incomplete artifact never ships under a green job.
           #
-          # ⚠️ The feature list is `ffi,boringssl-boring-crate,qlog` — the same set every other target
-          # builds (quic-quiche/build.gradle.kts). `qlog` was missing here and was the SECOND
-          # failure, hiding behind the header one: with the includes fixed the link died on an
-          # undefined reference to quiche_conn_set_qlog_path, which this shim's nSetQlogPath forwards
-          # to. Keep it in step with build.gradle.kts's `quicheFeatures`.
+          # ⚠️ The feature list is `ffi,boringssl-boring-crate` — the same set every other shipped target
+          # builds (quic-quiche/build.gradle.kts `quicheFeatureList`): NO qlog, which only the diagnostic library carries.
+          # The shim's nSetQlogPath still links: the patched source (patchQuicheQlogStub) keeps
+          # quiche_conn_set_qlog_path exported as a failing stub when the feature is off. (qlog was once missing here
+          # and the link died on an undefined reference to it; the stub is why that cannot recur.)
+          # The cargo profile is the one every quiche build takes (`quicheCargoProfile`): fat LTO, panic=abort.
           #
           # TWO DLLs come out of the one cargo build, differing only in -DQJ_ABORT_REPORTER (quiche_jni.c's
           # SIGABRT reporter, a CI diagnostic). WIN_DLL is the published one: it sits in libs/quiche/, so it
@@ -496,10 +497,11 @@ jobs:
           WIN_LOG="$LOG_DIR/ci-windows-x64-jni.log"
           build_windows_jni() {
             # Called from an `if`, where errexit is suspended — hence the explicit `|| return` per step.
+            CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_PANIC=abort \
             CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
               cargo build --release --package quiche \
               --target x86_64-pc-windows-gnu --no-default-features \
-              --features ffi,boringssl-boring-crate,qlog \
+              --features ffi,boringssl-boring-crate \
               --manifest-path "$QUICHE_DIR/Cargo.toml" || return $?
             local lib
             lib=$(find "$QUICHE_DIR/target/x86_64-pc-windows-gnu/release" -name "libquiche.a" 2>/dev/null | head -1)
@@ -774,6 +776,44 @@ jobs:
         with:
           name: quiche-sim-linux-natives
           path: quic-quiche-sim/libs/quiche-sim/linux-x64/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+      # The diagnostic library of :quic-quiche-diag (libquiche_diag and its JNI shim: the shipped source built WITH
+      # qlog) for this host, linux-x64: what the jvmDiagTest lanes load, and what the quic-echo / interop jars carry.
+      # The shipped libquiche has no qlog. Never published, never in the artifacts above; cached on libquiche's
+      # digest and handed to the fanned-out jobs as an artifact of its own, like the simulation library.
+      - name: Restore quiche diagnostic natives (Linux x64)
+        id: restore_diag_linux_x64
+        uses: actions/cache/restore@v6
+        with:
+          path: quic-quiche-diag/libs/quiche-diag/linux-x64
+          key: quiche-diag-linux-x64-v2-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Scrub the JNI shims out of the restored diagnostic natives
+        run: .github/scripts/quiche-cache-scrub-shims.sh quic-quiche-diag/libs/quiche-diag/linux-x64
+
+      - name: Build quiche diagnostic natives (Linux x64)
+        run: |
+          set -euo pipefail
+          ./gradlew :quic-quiche-diag:stageQuicheDiagNatives -PlinuxTargets=false --no-configuration-cache
+          for f in libquiche_diag.so libquiche_diag_jni.so; do
+            [ -f "quic-quiche-diag/libs/quiche-diag/linux-x64/lib/$f" ] || { echo "::error::missing diagnostic native $f"; exit 1; }
+          done
+
+      - name: Save quiche diagnostic natives (Linux x64)
+        if: ${{ steps.restore_diag_linux_x64.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/') }}
+        uses: actions/cache/save@v6
+        with:
+          path: quic-quiche-diag/libs/quiche-diag/linux-x64
+          key: quiche-diag-linux-x64-v2-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Upload quiche diagnostic natives
+        uses: actions/upload-artifact@v7
+        with:
+          name: quiche-diag-linux-natives
+          path: quic-quiche-diag/libs/quiche-diag/linux-x64/lib/
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
@@ -1661,7 +1701,7 @@ jobs:
         with:
           konan: "false"
           test-launcher-jdk: ${{ matrix.leg.test-launcher-jdk }}
-          # :quic-quiche:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
+          # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
           simulation-natives: required
 
       # Harness-backed tests use the in-repo Docker stack (`docker compose up`
@@ -3101,7 +3141,7 @@ jobs:
       # run against the SHIPPED libquiche_jni.so/libquiche.so, not a locally rebuilt one (#338).
       - uses: ./.github/actions/linux-quiche-env
         with:
-          # :quic-quiche:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
+          # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
           simulation-natives: required
 
       # Everything the tests need that is not test execution (see the same step in quiche-jvm): its own

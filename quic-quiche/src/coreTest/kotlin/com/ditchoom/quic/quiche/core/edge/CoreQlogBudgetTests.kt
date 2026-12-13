@@ -5,6 +5,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.filesByName
+import com.ditchoom.quic.quiche.core.testing.requireQlog
 import com.ditchoom.quic.quiche.core.testing.scratchDirectory
 import com.ditchoom.quic.quiche.listQlogFiles
 import com.ditchoom.quic.trace.QlogBudget
@@ -36,6 +37,7 @@ class CoreQlogBudgetTests {
     @Test
     fun aConnectionWritingPastItsBudgetKeepsItsHeadAndItsLatestAndReportsEveryDrop() =
         recordedBlocking {
+            if (!requireQlog("CoreQlogBudgetTests")) return@recordedBlocking
             val dir = scratchDirectory("core-qlog-budget")
             val reported = AtomicReference(emptyList<QlogEvent>())
             val budget =

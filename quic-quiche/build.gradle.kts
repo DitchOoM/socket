@@ -77,6 +77,36 @@ val quicheVersion = libs.versions.quiche.get()
  * and no LTO: BoringSSL's archives carry no bitcode.
  */
 val quicheRustcOpt = "-C opt-level=3 -C codegen-units=1"
+
+/**
+ * cargo profile of every quiche build, as environment (`-C lto` cannot ride RUSTFLAGS: cargo adds `-C embed-bitcode=no` to a
+ * staticlib, which rustc refuses beside it). Fat LTO is over the Rust crates only (BoringSSL's C objects stay as they are, which
+ * is what the "no LTO" note above was about: thin LTO/embed-bitcode want bitcode from them). `panic = abort` costs no behaviour:
+ * quiche's ffi is `extern "C"`, where a panic aborts the process already. Measured (x86-64 Linux, in-process pairs, 8 interleaved
+ * rounds, one pinned core): 192 MiB bulk +10%, 64-byte echoes +26%, handshakes +3%; iOS arm64 app zip -7%.
+ */
+val quicheCargoProfile = mapOf("CARGO_PROFILE_RELEASE_LTO" to "fat", "CARGO_PROFILE_RELEASE_PANIC" to "abort")
+
+/**
+ * Whether the PRODUCTION natives are built with quiche's cargo `qlog` feature. They are not: qlog is a diagnostic, and carrying
+ * serde_json, the qlog crate and the event plumbing in every shipped library cost size and hot-path time. The one flavour that
+ * ships (`libquiche`) therefore has no qlog, and `quiche_conn_set_qlog_path` stays exported as a stub that answers false
+ * ([patchQuicheQlogStub]), so no binding changes and a connection that asked for qlog runs on, told so
+ * (`TraceEvent.QlogUnavailable`). qlog comes from `libquiche_diag` (`:quic-quiche-diag`, JVM hosts), which tests, the interop
+ * gate, device probes and walks use. `-PquicheQlog=true` builds the production-named natives WITH qlog for a probe or walk
+ * app on a target that has no diag flavour (Android, Apple static, Linux static); it is never set by a release build.
+ */
+val quicheQlogOptIn: Boolean = providers.gradleProperty("quicheQlog").orNull == "true"
+
+/** Whether this flavour is built with quiche's `qlog` feature: the diagnostic and simulation ones always, the production one only on request. */
+val QuicheFlavour.qlog: Boolean
+    get() = if (this === QuicheFlavour.Production) quicheQlogOptIn else true
+
+/** The cargo feature list of a quiche build: [base] plus `qlog` when this build carries it. */
+fun quicheFeatureList(
+    base: String,
+    qlog: Boolean,
+): String = if (qlog) "$base,qlog" else base
 val quicheSha256 = libs.versions.quicheSha256.get()
 val quicheBoringCrateVersion = libs.versions.quicheBoringCrate.get()
 val quicheBuildDir = layout.buildDirectory.dir("quiche")
@@ -234,9 +264,23 @@ sealed interface QuicheFlavour {
     /** The file-name stem of the engine library; its JNI shim is `<stem>_jni`. */
     val stem: String
 
-    /** The published library. Its source carries no way to steer a random draw. */
+    /**
+     * The published library. Its source carries no way to steer a random draw, and (unless `-PquicheQlog=true`, for a
+     * probe build) no qlog: [patchQuicheQlogStub] keeps `quiche_conn_set_qlog_path` exported as a stub that fails.
+     */
     object Production : QuicheFlavour {
         override val stem = "quiche"
+    }
+
+    /**
+     * The diagnostic library of [owner], which is never published: the same source and patches as [Production] built WITH
+     * qlog, from a clone and a cargo target directory of [owner]'s own, under file names no published artifact uses. The
+     * tests that read qlog (and the interop gate) run on it, as the seeded tests run on [Sim].
+     */
+    class Diag(
+        val owner: Project,
+    ) : QuicheFlavour {
+        override val stem = "quiche_diag"
     }
 
     /**
@@ -256,6 +300,7 @@ fun QuicheFlavour.libsDir(platform: String): File =
     when (this) {
         QuicheFlavour.Production -> projectDir.resolve("libs/quiche/$platform")
         is QuicheFlavour.Sim -> owner.projectDir.resolve("libs/quiche-sim/$platform")
+        is QuicheFlavour.Diag -> owner.projectDir.resolve("libs/quiche-diag/$platform")
     }
 
 /** The directory holding this flavour's quiche clone and, inside it, its cargo target directory. */
@@ -267,6 +312,11 @@ fun QuicheFlavour.cloneParent(): File =
                 .dir("quiche")
                 .get()
                 .asFile
+        is QuicheFlavour.Diag ->
+            owner.layout.buildDirectory
+                .dir("quiche")
+                .get()
+                .asFile
     }
 
 /** What this flavour adds to every rustc invocation of its quiche build. */
@@ -274,6 +324,7 @@ fun QuicheFlavour.rustCfg(): String =
     when (this) {
         QuicheFlavour.Production -> ""
         is QuicheFlavour.Sim -> " --cfg socket_sim --check-cfg=cfg(socket_sim)"
+        is QuicheFlavour.Diag -> ""
     }
 
 /** The word this flavour puts in its task names and build markers. */
@@ -281,7 +332,11 @@ fun QuicheFlavour.label(): String =
     when (this) {
         QuicheFlavour.Production -> ""
         is QuicheFlavour.Sim -> "Sim"
+        is QuicheFlavour.Diag -> "Diag"
     }
+
+/** [label], and a `Q` for a production-named build that carries qlog: what a build marker and a patch stamp must tell apart. */
+fun QuicheFlavour.markerTag(): String = label() + if (this === QuicheFlavour.Production && qlog) "Q" else ""
 
 /** The names only the simulation library may contain: the entropy pin, its state, its generator and the marker. */
 val quicheSimOnlyNames =
@@ -301,6 +356,7 @@ val quicheSimOnlyNames =
 fun requireFlavour(
     library: File,
     flavour: QuicheFlavour,
+    engine: Boolean = true,
 ) {
     val bytes = String(library.readBytes(), Charsets.ISO_8859_1)
     when (flavour) {
@@ -309,11 +365,35 @@ fun requireFlavour(
             if (found.isNotEmpty()) {
                 throw GradleException("${library.absolutePath} is a production quiche library but contains $found")
             }
+            if (engine) requireQlogAs(library, flavour, bytes)
         }
         is QuicheFlavour.Sim ->
             if ("socket_quiche_sim_build" !in bytes) {
                 throw GradleException("${library.absolutePath} is a simulation quiche library without its marker symbol")
             }
+        is QuicheFlavour.Diag -> {
+            val found = quicheSimOnlyNames.filter { it in bytes }
+            if (found.isNotEmpty()) {
+                throw GradleException("${library.absolutePath} is a diagnostic quiche library but contains $found")
+            }
+            if (engine) requireQlogAs(library, flavour, bytes)
+        }
+    }
+}
+
+/** The stub's marker `socket_quiche_no_qlog_build` is in a library built without qlog and in no library built with it. */
+private fun requireQlogAs(
+    library: File,
+    flavour: QuicheFlavour,
+    bytes: String,
+) {
+    val stubbed = "socket_quiche_no_qlog_build" in bytes
+    if (stubbed == flavour.qlog) {
+        throw GradleException(
+            "${library.absolutePath} is a ${flavour.stem} library that " +
+                (if (flavour.qlog) "has the no-qlog stub but its flavour carries qlog" else "has qlog but its flavour ships without it") +
+                ": a tree or a cache built for the other qlog setting left it here",
+        )
     }
 }
 
@@ -388,7 +468,11 @@ fun downloadQuicheSource(
     when (flavour) {
         QuicheFlavour.Production -> Unit
         is QuicheFlavour.Sim -> patchQuicheForSimEntropy(sourceDir)
+        is QuicheFlavour.Diag -> patchQuicheDiagSoname(sourceDir)
     }
+    // Without the qlog feature `quiche_conn_set_qlog_path` stays exported as a failing stub (the production library has no
+    // qlog), so the JNI, FFM and Kotlin/Native bindings are unchanged. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheQlogStub(sourceDir)
     // Give Apple targets a real `quiche_send_info.at` (upstream writes zero there). Applied after the caller
     // clock so it reads `crate::now()`. Idempotent, fails loudly on drift. See the KDoc.
     patchQuichePacingTimeOnApple(sourceDir)
@@ -590,7 +674,7 @@ fun downloadQuicheSource(
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
     // than trusting whatever a restore left behind.
-    sourceDir.resolve(quicheSourceDigestStamp).writeText(quichePatchDigest + flavour.label())
+    sourceDir.resolve(quicheSourceDigestStamp).writeText(quichePatchDigest + flavour.markerTag())
 
     return sourceDir
 }
@@ -852,6 +936,84 @@ fun patchQuicheForSimEntropy(sourceDir: File) {
     }
     buildRs.writeText(buildText.replace(productionSoname, "-Wl,-soname,libquiche_sim.so"))
     logger.lifecycle("Patched quiche source: simulation entropy pin behind cfg(socket_sim)")
+}
+
+/**
+ * Keeps `quiche_conn_set_qlog_path` exported when quiche is built without its `qlog` feature, as a stub that answers false.
+ *
+ * **Why.** The shipped library is built without qlog (a diagnostic: the qlog crate, serde_json and the event plumbing cost
+ * size and speed in every shipped binary), but the JNI shim, the FFM downcall and the Kotlin/Native cinterop all bind
+ * `quiche_conn_set_qlog_path` by name. Upstream gates the function behind the feature, so without a stub every binding
+ * would fail to link or to resolve. With it, a connection that asks for qlog gets `false` (the answer for a path quiche
+ * could not open) and runs on; the core then says the build has no qlog (`QuicheApi.qlogBuiltOut`, `TraceEvent.QlogUnavailable`).
+ *
+ * **The probe.** A real quiche answers false for the empty path (`create_new("")` cannot succeed, and it fails before
+ * quiche touches the connection); the stub answers TRUE for it, and false for every other path. So an empty path asks the
+ * library which kind it is, through the one function every backend already binds. The stub also exports
+ * `socket_quiche_no_qlog_build`, which [requireFlavour] looks for.
+ *
+ * Applied to every flavour; the stub is `cfg(not(feature = "qlog"))`, so a qlog build compiles it out and is upstream's.
+ * Idempotent, fails loudly on drift OR when upstream stops gating the function.
+ */
+fun patchQuicheQlogStub(sourceDir: File) {
+    val marker = "socket-qlog-stub"
+    val ffiRs = sourceDir.resolve("quiche/src/ffi.rs")
+    if (!ffiRs.exists()) return
+    val text = ffiRs.readText()
+    if (text.contains(marker)) return
+    val anchor =
+        """
+        |#[no_mangle]
+        |#[cfg(feature = "qlog")]
+        |pub extern "C" fn quiche_conn_set_qlog_path(
+        """.trimMargin()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: upstream `quiche_conn_set_qlog_path` behind `#[cfg(feature = \"qlog\")]` not found exactly once in " +
+                "quiche/src/ffi.rs. Re-fit patchQuicheQlogStub (a bump that ungates it makes this patch unnecessary).",
+        )
+    }
+    val stub =
+        """
+        |// $marker: without the qlog feature the function stays exported, failing, so the bindings need no change. The empty
+        |// path is the probe a qlog-less build answers true to (a qlog build answers false: create_new("") cannot succeed).
+        |#[no_mangle]
+        |#[cfg(not(feature = "qlog"))]
+        |pub extern "C" fn quiche_conn_set_qlog_path(
+        |    _conn: &mut Connection, path: *const c_char, _log_title: *const c_char,
+        |    _log_desc: *const c_char,
+        |) -> bool {
+        |    !path.is_null() && unsafe { *path } == 0
+        |}
+        |
+        |#[no_mangle]
+        |#[cfg(not(feature = "qlog"))]
+        |pub static socket_quiche_no_qlog_build: u32 = 1;
+        |
+        """.trimMargin()
+    ffiRs.writeText(text.replace(anchor, stub + "\n" + anchor))
+    logger.lifecycle("Patched quiche source: quiche_conn_set_qlog_path stub when built without qlog")
+}
+
+/**
+ * Gives the diagnostic library the soname `libquiche_diag.so`, as [patchQuicheForSimEntropy] gives the simulation library
+ * its own: two libraries of one soname cannot be loaded by one process, and the diagnostic one is loaded beside nothing
+ * published but must never be mistaken for it. Idempotent, fails loudly on drift.
+ */
+fun patchQuicheDiagSoname(sourceDir: File) {
+    val buildRs = sourceDir.resolve("quiche/src/build.rs")
+    if (!buildRs.exists()) return
+    val productionSoname = "-Wl,-soname,libquiche.so"
+    val buildText = buildRs.readText()
+    if (buildText.contains("-Wl,-soname,libquiche_diag.so")) return
+    if (buildText.split(productionSoname).size != 2) {
+        throw GradleException(
+            "socket-diag-soname: `$productionSoname` not found exactly once in quiche/src/build.rs; " +
+                "patchQuicheBuildRsForUnversionedSoname no longer sets it. Re-fit patchQuicheDiagSoname.",
+        )
+    }
+    buildRs.writeText(buildText.replace(productionSoname, "-Wl,-soname,libquiche_diag.so"))
+    logger.lifecycle("Patched quiche source: diagnostic library soname")
 }
 
 /**
@@ -8085,7 +8247,7 @@ fun createBuildQuicheSharedTask(
     // rebuild with qlog on every host/CI runner that cached the old output. (The `-jvm` suffix is a
     // historical leftover from when a separate Linux static task shared this dir with its own marker;
     // that task is gone — this one cargo build now emits both the JVM .so and the K/Native .a.)
-    val markerFile = outputDir.resolve("lib/.built-$quicheVersion-qlog-jvm-$quichePatchDigest${flavour.label()}")
+    val markerFile = outputDir.resolve("lib/.built-$quicheVersion-qlog-jvm-$quichePatchDigest${flavour.markerTag()}")
 
     val cargoTarget =
         when ("$os-$arch") {
@@ -8110,6 +8272,7 @@ fun createBuildQuicheSharedTask(
             when (flavour) {
                 QuicheFlavour.Production -> true
                 is QuicheFlavour.Sim -> false
+                is QuicheFlavour.Diag -> false
             }
         inputs.property("quicheVersion", quicheVersion)
         outputs.files(listOf(markerFile, destLib) + listOf(destStatic).filter { keepsStatic })
@@ -8156,6 +8319,7 @@ fun createBuildQuicheSharedTask(
             val boringsslDir = if (os == "linux") boringssl.boringsslDir(if (arch == "x64") "linuxX64" else "linuxArm64") else null
             val usesExternalBssl = boringsslDir?.resolve("lib/libssl.a")?.exists() == true
             val env = mutableMapOf<String, String>()
+            env.putAll(quicheCargoProfile)
             // Note: avoid -C lto=thin / -C embed-bitcode=yes — they conflict with
             // pre-built BoringSSL objects that lack LTO bitcode.
             // macOS takes no `-C strip`: on Apple targets rustc strips by rewriting the linked dylib with
@@ -8201,7 +8365,7 @@ fun createBuildQuicheSharedTask(
             // qlog: see the static-lib task — required for the QUIC_QLOG_DIR diagnostics binding.
             // See the static-lib task: quiche 0.29 dropped `boringssl-vendored`; the self-contained
             // fallback is now `boringssl-boring-crate` (needs libclang for boring-sys' bindgen).
-            val quicheFeatures = if (usesExternalBssl) "ffi,qlog" else "ffi,boringssl-boring-crate,qlog"
+            val quicheFeatures = quicheFeatureList(if (usesExternalBssl) "ffi" else "ffi,boringssl-boring-crate", flavour.qlog)
 
             rustToolchain.requireTarget(cargoTarget)
             env["PATH"] = rustToolchain.childPath()
@@ -8397,7 +8561,7 @@ fun createBuildQuicheAppleStaticTask(
 ): TaskProvider<Task> {
     val taskName = "buildQuicheStatic${libSubdir.split('-').joinToString("") { it.replaceFirstChar { c -> c.uppercase() } }}"
     val outputDir = projectDir.resolve("libs/quiche/$libSubdir")
-    val markerFile = outputDir.resolve("lib/.built-$quicheVersion-qlog-$quichePatchDigest")
+    val markerFile = outputDir.resolve("lib/.built-$quicheVersion-qlog-$quichePatchDigest${QuicheFlavour.Production.markerTag()}")
 
     return tasks.register(taskName) {
         group = "build"
@@ -8434,6 +8598,7 @@ fun createBuildQuicheAppleStaticTask(
             logger.lifecycle("Building quiche $quicheVersion (static, $libSubdir / $rustTarget)...")
 
             val env = mutableMapOf<String, String>()
+            env.putAll(quicheCargoProfile)
             env["RUSTFLAGS"] = "$quicheRustcOpt -C strip=symbols"
             rustToolchain.requireTarget(rustTarget)
             env["PATH"] = rustToolchain.childPath()
@@ -8456,7 +8621,7 @@ fun createBuildQuicheAppleStaticTask(
                     // Apple has no external prebuilt BoringSSL, so it needs a self-contained libquiche.
                     // quiche 0.29 removed `boringssl-vendored`; boring-sys (via boringssl-boring-crate)
                     // now builds BoringSSL and runs bindgen (macOS Xcode toolchain supplies libclang).
-                    "ffi,boringssl-boring-crate,qlog",
+                    quicheFeatureList("ffi,boringssl-boring-crate", quicheQlogOptIn),
                 ).directory(sourceDir)
                     .also { pb -> pb.environment().putAll(env) }
                     .redirectErrorStream(true)
@@ -8555,6 +8720,7 @@ fun createBuildJvmJniShimTask(
             QuicheFlavour.Production -> emptyMap()
             is QuicheFlavour.Sim ->
                 mapOf(outputDir.resolve("lib${stem}_pin.$libExt") to flavour.owner.projectDir.resolve("src/jni/quiche_sim_pin.c"))
+            is QuicheFlavour.Diag -> emptyMap()
         }
     val markerFile = outputDir.resolve(".jni-built-$quicheVersion")
 
@@ -8712,8 +8878,9 @@ fun createBuildJvmJniShimTask(
                 ProcessBuilder(stripCmd).inheritIO().start().waitFor()
             }
             when (flavour) {
-                QuicheFlavour.Production -> requireFlavour(outputLib, flavour)
+                QuicheFlavour.Production -> requireFlavour(outputLib, flavour, engine = false)
                 is QuicheFlavour.Sim -> Unit
+                is QuicheFlavour.Diag -> Unit
             }
 
             markerFile.writeText("quiche $quicheVersion JNI shim built on ${System.currentTimeMillis()}")
@@ -8757,6 +8924,33 @@ fun registerQuicheSimNatives(owner: Project): List<TaskProvider<Task>> {
 }
 
 extra["registerQuicheSimNatives"] = ::registerQuicheSimNatives
+
+/**
+ * Registers the tasks that build [owner]'s diagnostic natives for this host (`libquiche_diag` and its JNI shim), the
+ * production source and patches built WITH qlog, and returns the last of them (nothing on a host with no JVM natives of its
+ * own). Registered in this project for the reason [registerQuicheSimNatives] is, and run after the simulation build, since
+ * one clone of this script is reset and patched at a time.
+ */
+fun registerQuicheDiagNatives(owner: Project): List<TaskProvider<Task>> {
+    // The platforms the staged production natives cover: the host's arch, or both arches of the host OS under
+    // -PquicEchoAllArches (the multi-arch quic-echo image runs the diagnostic library on both).
+    val os =
+        when {
+            isMacOS -> "macos"
+            isLinux -> "linux"
+            else -> return emptyList()
+        }
+    val hostArch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
+    val arches = if (providers.gradleProperty("quicEchoAllArches").orNull == "true") listOf("x64", "arm64") else listOf(hostArch)
+    val flavour = QuicheFlavour.Diag(owner)
+    return arches.map { arch ->
+        val shared = createBuildQuicheSharedTask(os, arch, flavour)
+        shared.configure { mustRunAfter("prepareQuicheNativeLib") }
+        createBuildJvmJniShimTask(os, arch, shared, flavour)
+    }
+}
+
+extra["registerQuicheDiagNatives"] = ::registerQuicheDiagNatives
 
 // qnet's own red tests (its C selftest) run in :udp-natives; the JVM suites here keep depending on them, so each Linux and
 // macOS lane proves its kernel's batching before any Kotlin runs on it.
@@ -9297,6 +9491,7 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
         // the host JNI-shim task. Do NOT reintroduce a marker + onlyIf gate.
         inputs.property("quicheVersion", quicheVersion)
         inputs.property("quichePatchDigest", quichePatchDigest)
+        inputs.property("quicheQlog", quicheQlogOptIn)
         inputs.files(fileTree(projectDir.resolve("src/jni")) { exclude("test/**") })
         // Both natives are outputs: the thin JNI shim and the self-contained cdylib it DT_NEEDEDs.
         outputs.files(outputLib, outputDir.resolve("libquiche.so"))
@@ -9320,6 +9515,7 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
             // 2. Build quiche for Android via cargo ndk
             logger.lifecycle("Building quiche for Android ${abi.abi}...")
             val env = mutableMapOf<String, String>()
+            env.putAll(quicheCargoProfile)
             env["ANDROID_NDK_HOME"] = ndk.absolutePath
             env["RUSTFLAGS"] = "$quicheRustcOpt -C strip=symbols"
             rustToolchain.requireTarget(abi.rustTarget)
@@ -9344,7 +9540,7 @@ fun createBuildAndroidJniTask(abi: AndroidAbi): TaskProvider<Task>? {
                     // Android has no external prebuilt BoringSSL: quiche 0.29 removed `boringssl-vendored`,
                     // so boring-sys (boringssl-boring-crate) builds BoringSSL + runs bindgen — the host
                     // needs libclang (the CI job installs libclang-dev; NDK clang covers the target).
-                    "ffi,boringssl-boring-crate,qlog",
+                    quicheFeatureList("ffi,boringssl-boring-crate", quicheQlogOptIn),
                 ).directory(sourceDir)
                     .also { pb -> pb.environment().putAll(env) }
                     .redirectErrorStream(true)
@@ -9881,6 +10077,13 @@ afterEvaluate {
             "Build a runnable fat jar of QuicEchoTestServer for test-harness/quic-echo. " +
             "Output: test-harness/quic-echo/quic-echo.jar"
         dependsOn("compileTestKotlinJvm", "jvmTestProcessResources", "prepareQuicheNativeLib", "stageQuicheNativeResources")
+        // This jar is the interop endpoint, the walk server and the device-probe peer: tools that read qlog. It runs the
+        // DIAGNOSTIC library (libquiche_diag, the production source built with qlog), never the shipped one: the diagnostic
+        // `QuicheNativeNames` class is laid down first (duplicates keep the first) and the shipped quiche natives are left
+        // out, so the jar cannot fall back to a library with no qlog. It is never published.
+        dependsOn(":quic-quiche-diag:stageQuicheDiagNatives", ":quic-quiche-diag:compileImageKotlin")
+        from(project(":quic-quiche-diag").layout.buildDirectory.dir("classes/kotlin/image"))
+        from(project(":quic-quiche-diag").layout.buildDirectory.dir("generated-native-resources/image"))
 
         archiveBaseName.set("quic-echo")
         archiveVersion.set("")
@@ -9911,7 +10114,7 @@ afterEvaluate {
         // The staged-natives task drops files under stagedNativeResourcesDir
         // already prefixed with META-INF/native/<os>-<arch>/, so a plain `from`
         // preserves that layout inside the jar.
-        from(stagedNativeResourcesDir)
+        from(stagedNativeResourcesDir) { exclude("**/libquiche.*", "**/libquiche_jni.*", "**/quiche_jni.dll") }
         // The commit this jar was built from, read by QuicEchoTestServer for its START line.
         from(generateBuildStamp.map { buildStampDir.get().dir("resources") })
 

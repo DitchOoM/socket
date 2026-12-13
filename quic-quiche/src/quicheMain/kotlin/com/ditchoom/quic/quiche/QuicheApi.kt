@@ -717,6 +717,15 @@ internal interface QuicheApi {
     ): Boolean = false
 
     /**
+     * Whether this library was built WITHOUT qlog, asked of the library itself: the shipped `libquiche` is, and its
+     * `quiche_conn_set_qlog_path` stub answers `true` to the empty path, which a qlog build refuses (it cannot create a file
+     * named "", and it fails before it reads the connection). Neither reads the connection, so the handle passed is a
+     * placeholder, never a live one. `true` means [connSetQlogPath] can never succeed in this process, so a `false` from it
+     * was not a path quiche could not open. A test double (default [connSetQlogPath]) says `false`.
+     */
+    fun qlogBuiltOut(): Boolean = connSetQlogPath(QuicheConn(PLACEHOLDER_HANDLE), "", "", "")
+
+    /**
      * Install the TLS key-log callback on [config] (`quiche_config_log_keys`). Writes nothing by itself:
      * a connection built from [config] writes its secrets only once [connSetKeylogPath] names a file.
      * Default no-op for test doubles, like [connSetQlogPath].
@@ -1198,3 +1207,6 @@ internal sealed interface QuichePeerClose {
         val reasonLength: Int,
     ) : QuichePeerClose
 }
+
+/** The connection handle [QuicheApi.qlogBuiltOut] passes: non-null for the bindings, never read by either qlog answer. */
+internal const val PLACEHOLDER_HANDLE = 1L
