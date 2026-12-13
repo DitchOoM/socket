@@ -45,3 +45,4 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/TerminalStream
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/loop/SharedClientLoopTests.kt
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/CoreRecordingReplayTests.kt
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/conditions/ConditionReplay.kt
+quic-quiche/src/allocationGateTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreAllocationGates.kt quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/core/edge/AndroidCoreStreamReadMemorySoakTests.kt quic-quiche/src/quicheNativeTest/kotlin/com/ditchoom/quic/quiche/core/edge/NativeEchoAllocationReport.kt
