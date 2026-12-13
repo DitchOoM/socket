@@ -47,8 +47,8 @@ CLASS_NAMES = [
     b"QuicheEntropy.Seeded",
     b"QuicheSimLibrary",
 ]
-# G4: the simulation module and its natives.
-SIM_NAMES = ["quic-quiche-sim", "quiche_sim"]
+# G4: the simulation module and its natives, and the diagnostic module and its natives (never published either).
+SIM_NAMES = ["quic-quiche-sim", "quiche_sim", "quic-quiche-diag", "quiche_diag"]
 
 ARCHIVE_SUFFIXES = (".jar", ".aar", ".klib", ".zip", ".war")
 NATIVE_SUFFIXES = (".so", ".dylib", ".dll", ".a", ".o")

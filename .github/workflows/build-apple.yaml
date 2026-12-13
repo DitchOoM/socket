@@ -320,6 +320,46 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+      # The diagnostic library of :quic-quiche-diag (libquiche_diag and its JNI shim: the shipped source built WITH
+      # qlog) for this host, macos-arm64: what the macOS jvmDiagTest lanes load. Never published, never in the
+      # artifacts below; cached on libquiche's digest and handed on as an artifact of its own. On macOS the
+      # module's own cargo build compiles BoringSSL once per key.
+      - name: Restore quiche diagnostic natives (macOS arm64)
+        id: restore_diag_natives
+        uses: actions/cache/restore@v6
+        with:
+          path: quic-quiche-diag/libs/quiche-diag/macos-arm64
+          key: quiche-diag-macos-arm64-v2-${{ steps.qkey.outputs.lib-digest }}
+
+      # Keyed on libquiche's inputs alone, like the production natives: the diagnostic shim is
+      # linked from this checkout each run.
+      - name: Scrub the JNI shims out of the restored diagnostic natives
+        run: .github/scripts/quiche-cache-scrub-shims.sh quic-quiche-diag/libs/quiche-diag/macos-arm64
+
+      - name: Build quiche diagnostic natives (macOS arm64)
+        run: |
+          set -euo pipefail
+          ./gradlew :quic-quiche-diag:stageQuicheDiagNatives --no-configuration-cache ${{ inputs.gradle-args }}
+          for f in libquiche_diag.dylib libquiche_diag_jni.dylib; do
+            [ -f "quic-quiche-diag/libs/quiche-diag/macos-arm64/lib/$f" ] || { echo "::error::missing diagnostic native $f"; exit 1; }
+          done
+
+      - name: Save quiche diagnostic natives for this pull request
+        if: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_diag_natives.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: quic-quiche-diag/libs/quiche-diag/macos-arm64
+          key: quiche-diag-macos-arm64-v2-${{ steps.qkey.outputs.lib-digest }}
+
+      - name: Upload quiche diagnostic natives
+        uses: actions/upload-artifact@v7
+        with:
+          name: quiche-diag-macos-natives
+          path: quic-quiche-diag/libs/quiche-diag/macos-arm64/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
       # The datagram engine's library of :udp-natives, in an artifact of its own (it has its own sources and no cargo build).
       # Uploaded BEFORE the quiche natives: a job that waits for that artifact finds this one too.
       - name: Upload Apple qnet natives
@@ -817,7 +857,7 @@ jobs:
         with:
           konan: "false"
           test-launcher-jdk: ${{ matrix.backend.test-launcher-jdk }}
-          # :quic-quiche:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
+          # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
           simulation-natives: required
           await-natives-producer: "Apple quiche natives"
           github-token: ${{ github.token }}

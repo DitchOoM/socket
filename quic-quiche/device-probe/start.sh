@@ -20,7 +20,7 @@ walk_server_require SERVER_HOST SERVER_PORT
 # `start.sh resume [echoIntervalMs]` continues the walk the device is on: the log is appended to, nothing rotates.
 RESUME_ARG=""; if [ "${1:-}" = "resume" ]; then RESUME_ARG="-e probeResume 1"; shift; set -- 0 "$@"; fi
 MIN="${1:?minutes}"; EI="${2:-250}"; BUDGET="${3:-}"
-# qlog is always on: quiche's own frame-level record, ~1.8 GB per 75 h at 250 ms and the one record
+# qlog is always on (needs a probe APK built with -PquicheQlog=true and a qlog-carrying peer, the quic-echo jar): quiche's own frame-level record, ~1.8 GB per 75 h at 250 ms and the one record
 # that does not pass through this library's code. The probe derives its budget (QLOG-BUDGET) itself.
 # Key logs are always on too: the TLS secrets that decrypt each lane's traces without this library.
 # They stay in the app's private files dir and only pull.sh (run-as) takes them off the phone.

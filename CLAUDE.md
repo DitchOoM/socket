@@ -94,6 +94,12 @@ No published artifact can seed, pin or replace the randomness behind TLS, connec
 
 Tests that seed quiche run in `:quic-quiche:jvmSimTest`, whose classpath puts the simulation image first; the list of those classes, with why each is there, is `seededTests` in the root `build.gradle.kts`. Every other test task runs the published library.
 
+### qlog and the diagnostic library
+
+The shipped quiche (`libquiche`, every platform) is built **without** the cargo `qlog` feature: the qlog crate, serde_json and the event plumbing are a diagnostic, and they cost size and hot-path time in every user's binary. `quiche_conn_set_qlog_path` stays exported (`patchQuicheQlogStub`) as a stub that answers false, so the JNI, FFM and Kotlin/Native bindings are unchanged, and a connection that asked for qlog (`QlogTarget.File`, `QUIC_QLOG_DIR`, `quic.qlog.dir`) runs on and is told: its trace carries `QLOG_UNAVAILABLE <path>` (`TraceEvent.QlogUnavailable`, distinct from `QLOG_REFUSED`, where qlog exists and one path could not be opened) and the console says so once per process.
+
+`:quic-quiche-diag` is the one place qlog is built. It is never published (`checkSimNeverPublished`), builds `libquiche_diag` from the same source and patches as `libquiche` plus qlog, and holds the `QuicheNativeNames` image a test task puts first on its classpath (JVM hosts only, as `:quic-quiche-sim`). Tests that read qlog run in `:quic-quiche:jvmDiagTest` (the class list is `qlogTests` in the root `build.gradle.kts`; `qlogAlsoTests` run there too, for the half of each that needs qlog); a test that needs qlog and is not in that list calls `requireQlog()` and skips loudly. The quic-echo and quic-interop jars (interop gate, walk server, device-probe peer) carry the diagnostic library. A probe or walk APP on a target with no diag flavour (Android, Apple, Linux static) is built with `-PquicheQlog=true`, which builds the production-named natives with qlog; a release build never sets it.
+
 ### Source Set Hierarchy
 
 ```

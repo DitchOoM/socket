@@ -2662,6 +2662,20 @@ public final class com/ditchoom/transport/trace/TraceEvent$QlogRefused : com/dit
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/trace/TraceEvent$QlogUnavailable : com/ditchoom/transport/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy-VtjQ1oo (JLjava/lang/String;)Lcom/ditchoom/transport/trace/TraceEvent$QlogUnavailable;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/transport/trace/TraceEvent$QlogUnavailable;JLjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/transport/trace/TraceEvent$QlogUnavailable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/trace/TraceEvent$SendGate : com/ditchoom/transport/trace/TraceEvent {
 	public synthetic fun <init> (JLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-UwyO8pc ()J

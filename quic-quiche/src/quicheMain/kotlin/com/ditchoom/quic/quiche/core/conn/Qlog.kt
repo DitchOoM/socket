@@ -20,6 +20,8 @@ import com.ditchoom.quic.trace.QlogRecord
 import com.ditchoom.quic.trace.QlogSegment
 import com.ditchoom.quic.trace.QlogStep
 import com.ditchoom.quic.trace.QlogTarget
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** What a connection does about its qlog after quiche was told where to write it. */
 internal sealed interface Qlog {
@@ -131,7 +133,9 @@ internal fun QuicheApi.nameQlog(
     return when (target) {
         is QlogTarget.Off -> Qlog.Unbudgeted
         is QlogTarget.File -> {
-            if (!connSetQlogPath(conn, target.path, titleOf(role), descriptionOf(session))) refused(capture, target.path, role, session)
+            if (!connSetQlogPath(conn, target.path, titleOf(role), descriptionOf(session))) {
+                refusedOrUnavailable(capture, target.path, role, session)
+            }
             Qlog.Unbudgeted
         }
         is QlogTarget.Budgeted ->
@@ -147,7 +151,7 @@ internal fun QuicheApi.nameQlog(
                         Qlog.Segmented(SegmentWatch(this, conn, opening.record, role, session, opening.head))
                     } else {
                         opening.record.refusedByQuiche()
-                        refused(capture, opening.head.path, role, session)
+                        refusedOrUnavailable(capture, opening.head.path, role, session)
                         Qlog.Unbudgeted
                     }
                 }
@@ -182,6 +186,34 @@ private fun deleteDropped(
     for (file in files) {
         if (deleteQlogFile(file.path) == QlogDeletion.Failed) record.directory.deleteFailed(file)
     }
+}
+
+/**
+ * quiche answered false: either it could not open [path], or this build has no qlog at all (the shipped library). The second is
+ * said as what it is, once on the console per process and in every capture's trace, never as a path that was merely refused.
+ */
+private fun QuicheApi.refusedOrUnavailable(
+    capture: TraceCapture,
+    path: String,
+    role: QuicRole,
+    session: QuicSessionId,
+) {
+    if (!qlogBuiltOut()) return refused(capture, path, role, session)
+    if (QlogUnavailableNotice.first()) {
+        println(
+            "[qlog] UNAVAILABLE: this build of the QUIC engine has no qlog (the shipped library is built without it); " +
+                "$path and every other qlog asked for in this process is not written. Use the diagnostic library (libquiche_diag).",
+        )
+    }
+    capture.record { it.qlogUnavailable(path) }
+}
+
+/** The console line for an unavailable qlog is printed once per process: it would otherwise repeat for every connection. */
+@OptIn(ExperimentalAtomicApi::class)
+private object QlogUnavailableNotice {
+    private val said = AtomicBoolean(false)
+
+    fun first(): Boolean = said.compareAndSet(false, true)
 }
 
 private fun refused(

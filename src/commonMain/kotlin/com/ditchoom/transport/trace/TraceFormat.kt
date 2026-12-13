@@ -144,6 +144,10 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append("LIVENESS ")
                 append(event.result.name)
             }
+            is TraceEvent.QlogUnavailable -> {
+                append("QLOG_UNAVAILABLE ")
+                append(flattenLine(event.path))
+            }
             is TraceEvent.QlogRefused -> {
                 append("QLOG_REFUSED ")
                 append(flattenLine(event.path))
@@ -332,6 +336,8 @@ internal fun decodeTraceLine(line: String): TraceEvent {
         // added after the format shipped. A reader predating it fails the unknown-event branch below
         // rather than mis-parsing.
         "QLOG_REFUSED" -> TraceEvent.QlogRefused(at, fields)
+        // `v1` still: QLOG_UNAVAILABLE is a new line kind in the existing version, as QLOG_REFUSED was.
+        "QLOG_UNAVAILABLE" -> TraceEvent.QlogUnavailable(at, fields)
         "TRAFFIC_SECRETS_REFUSED" -> TraceEvent.TrafficSecretsRefused(at, fields)
         // `v1` still: TIMER_FIRED is a new line kind in the existing version, as QLOG_REFUSED was; it has no fields.
         "TIMER_FIRED" -> TraceEvent.TimerFired(at)

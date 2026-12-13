@@ -36,6 +36,28 @@ round (the timings here are `TimeSource.Monotonic` around each op).
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-12: qlog out of the shipped natives, fat LTO and panic=abort (a6/quiche-size; base `157ad3492`)
+
+**Question:** what do the shipped quiche natives cost in bytes, and does the smaller build move the transport? Changes: cargo `lto=fat` and `panic=abort` for every quiche build (Windows MinGW included), and the `qlog` cargo feature only in the diagnostic flavour `libquiche_diag`. No `opt-level=s`, no size-optimised BoringSSL.
+
+| artifact | base | LTO + qlog | shipped (LTO, no qlog) | shipped vs base |
+|---|---|---|---|---|
+| iOS minimal app, binary (dead_strip, strip -x) | 2,267,496 B | | 1,716,008 B | -24.3% |
+| iOS minimal app, zip | 1,076,557 B | 975,513 B | 902,749 B | -16.1% |
+| macOS arm64 dylib, stripped | 2,492,320 B | 2,359,888 B | 1,962,800 B | -21.2% |
+| Linux x86-64 libquiche.so | 2,882,600 B | 2,847,216 B | 2,488,272 B | -13.7% |
+| Android arm64-v8a libquiche.so | 2,723,528 B | 2,673,400 B | 2,240,280 B | -17.7% |
+| Android armeabi-v7a | 1,709,668 B | 1,681,372 B | 1,437,300 B | -15.9% |
+| Android x86_64 | 2,974,248 B | 2,926,144 B | 2,571,728 B | -13.5% |
+
+In-process sizebench (one pinned core, 8 interleaved rounds, medians): bulk 546.4 MiB/s base, 590.5 shipped (+8.1%, ranges disjoint); handshakes/s 1170.7 vs 1174.7 (noise); ping-pong echoes/s 236,971 vs 286,958 (+21.1%, minimum of base range overlaps slightly).
+
+knbench on the K/N linuxX64 executables (base `157ad3492` vs this commit), 6 interleaved rounds, cores 4-11, load 0.8-2.0: quicBulk 229.7 vs 228.9 MiB/s (-0.3%, neutral); quicLongLived64 mean 206.5 vs 201.9 us (-2.2%, neutral), p50 195.6 vs 187.6 us, p99 400.8 vs 399.6 us, objects/op 30.07 vs 30.08.
+
+Rig: Apple silicon laptop for the Apple and Android sizes, x86-64 box (WSL2) for Linux sizes, sizebench and knbench.
+
+Not measured: Windows DLL size, qlog-on throughput of the diag flavour beyond the sizebench row, devices other than the allocation gate.
+
 ## 2026-12-12: a gathered write is one operation on every TCP engine (S1; base `7cd88382c`)
 
 **Question:** `writeGathered(header, body)` was the default `ByteSink` one: one awaited `writeFully` per buffer, so two OS calls (two `write`, two `nw_connection_send`, two Node writes). `PackingWriter.writeGroup` now offers the buffers to the write queue in one compare-and-set and the sink leaves them as one gather (`writev` / `sendmsg` / one `nw_connection_send` / one corked flush). Does it cost anything?

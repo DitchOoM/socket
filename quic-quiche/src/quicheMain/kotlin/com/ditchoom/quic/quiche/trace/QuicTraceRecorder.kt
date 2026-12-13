@@ -57,6 +57,8 @@ import com.ditchoom.transport.Liveness as TransportLiveness
  *                                                                       ;   before the NEXT "NET" line
  *             | "NET_CAP" SP mechanism SP resolution                    ; input: MonitorCapability, once
  *             | "LIVENESS" SP (Alive|Dead|Unknown)                      ; input
+ *             | "QLOG_UNAVAILABLE" SP path                              ; observation: this build
+ *                                                                       ;   has no qlog (shipped engine)
  *             | "QLOG_REFUSED" SP path                                  ; observation: quiche's
  *                                                                       ;   `create_new` open refused
  *             | "TRAFFIC_SECRETS_REFUSED" SP path                       ; observation: the key log
@@ -157,6 +159,15 @@ internal class QuicTraceRecorder(
      */
     fun qlogRefused(path: String) {
         record(TraceEvent.QlogRefused(now(), path))
+    }
+
+    /**
+     * Record that this connection asked for a qlog at [path] and the library has none (QLOG_UNAVAILABLE): the shipped QUIC
+     * engine is built without qlog, and only the diagnostic library writes one. Distinct from [qlogRefused], where qlog exists
+     * and one path could not be opened. The connection runs on unaffected.
+     */
+    fun qlogUnavailable(path: String) {
+        record(TraceEvent.QlogUnavailable(now(), path))
     }
 
     /** Record that quiche could not open this connection's TLS key log at [path] (TRAFFIC_SECRETS_REFUSED). */

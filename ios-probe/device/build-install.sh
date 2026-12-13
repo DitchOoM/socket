@@ -7,7 +7,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/common.sh"
 [ -n "$DEVICE" ] || { echo "no paired iPhone"; exit 1; }
 export JAVA_HOME="${JAVA_HOME:-$(find ~/.gradle/jdks/eclipse_adoptium-21-aarch64-os_x.2 -name Home -type d | head -1)}"
-cd "$ROOT" && ./gradlew :ios-probe:linkDebugFrameworkIosArm64 --no-configuration-cache -q
+# -PquicheQlog=true: the shipped quiche has no qlog, and a device probe exists to record one (the probe's own library, never a release).
+cd "$ROOT" && ./gradlew :ios-probe:linkDebugFrameworkIosArm64 -PquicheQlog=true --no-configuration-cache -q
 GRADLE_RC=$?; [ "$GRADLE_RC" -eq 0 ] || { echo "framework build failed ($GRADLE_RC)"; exit 1; }
 cd "$ROOT/ios-probe/iosApp" && xcodegen generate >/dev/null
 # A signing keychain an SSH session can unlock (see signing-keychain.sh): a login keychain stays locked over

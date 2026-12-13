@@ -380,6 +380,19 @@ sealed interface TraceEvent {
     }
 
     /**
+     * This connection asked for a qlog at [path] and the QUIC engine in this process has none: the shipped library is built
+     * without qlog, and only the diagnostic library writes one. Said as what it is, apart from [QlogRefused] (qlog exists, one
+     * path could not be opened), so a capture that expected frame-level evidence finds the reason it has none. Never fatal to
+     * the connection. Observation: a fact about this build, not a network input replay can inject.
+     */
+    data class QlogUnavailable(
+        override val at: Duration,
+        val path: String,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
      * quiche refused to open this connection's qlog at [path] — `create_new` found a file already
      * there, or a missing directory. Diagnostics only, never fatal to the connection: without this
      * line a refused qlog is silent past a console print, so a walk's replay trace is the only
@@ -547,8 +560,8 @@ sealed interface TraceEvent {
                 // the same shape: a local filesystem fact, not something the far side caused.
                 // DgramOverwritten carries no bytes, so even an arrival has nothing to inject.
                 is DgramOut, is DgramOverwritten, is State, is PathState, is Stats, is StreamLoss, is Migration, is Silence,
-                is QlogRefused, is TrafficSecretsRefused, is Drop, is TimerFired, is Op, is HandOff, is SendGate, is Wake,
-                is StreamWrite, is CloseAsked, is Pass, is IdIssued,
+                is QlogRefused, is QlogUnavailable, is TrafficSecretsRefused, is Drop, is TimerFired, is Op, is HandOff, is SendGate,
+                is Wake, is StreamWrite, is CloseAsked, is Pass, is IdIssued,
                 -> false
             }
 
