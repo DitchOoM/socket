@@ -48,7 +48,7 @@ class ReceivePassAckCadenceTests {
             val i = at.fetchAndAdd(1)
             log[(i and 2047) * 2] = t0.elapsedNow().inWholeNanoseconds
             log[(i and 2047) * 2 + 1] = kind * 100000 + n
-            hold[(i and 2047)] = com.ditchoom.quic.quiche.core.conn.DebugPaced.holding.load() * 10000 + com.ditchoom.quic.quiche.core.conn.DebugPaced.due.load()
+            hold[(i and 2047)] = com.ditchoom.quic.quiche.core.conn.DebugPaced.holding * 10000 + com.ditchoom.quic.quiche.core.conn.DebugPaced.due
         }
 
         fun dump(): String =
