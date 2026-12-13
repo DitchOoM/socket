@@ -37,6 +37,22 @@ internal sealed interface Admit {
     ) : Admit
 }
 
+/** The id a connection the server starts picks for itself. */
+internal sealed interface ServerId {
+    /** A fresh random one. */
+    data object Drawn : ServerId
+
+    /**
+     * The id of the connection [ended] names, whose handshake timed out before it completed and whose client is still
+     * trying ([EndedId.HandshakeTimedOut]): the client sees one server.
+     */
+    class Again(
+        val ended: Route<EndedId>,
+        val c0: Long,
+        val c1: Long,
+    ) : ServerId
+}
+
 /** What [Admission.accept] made. */
 internal sealed interface Accepted {
     class Peer(
@@ -145,10 +161,11 @@ internal class Admission(
     /**
      * Starts a connection for the Initial at [datagram], read into [header], that came [from] and arrived [to] on the
      * socket [on] names; its id is left in [newCid]. The connection's local address is the one the Initial arrived on,
-     * which every reply leaves from, by that socket.
+     * which every reply leaves from, by that socket. Without a Retry token its own id is [id].
      */
     fun accept(
         how: Admit,
+        id: ServerId,
         datagram: NativeBytes,
         header: PacketHeader,
         from: PathKey,
@@ -166,8 +183,18 @@ internal class Admission(
         val odcidLength: Int
         when (how) {
             is Admit.Fresh, is Admit.Proven -> {
-                val c0 = random.nextLong()
-                val c1 = random.nextLong()
+                val c0: Long
+                val c1: Long
+                when (id) {
+                    is ServerId.Drawn -> {
+                        c0 = random.nextLong()
+                        c1 = random.nextLong()
+                    }
+                    is ServerId.Again -> {
+                        c0 = id.c0
+                        c1 = id.c1
+                    }
+                }
                 scratch.pickScid(c0, c1)
                 newCid.set(c0, c1, 0L, QUIC_ISSUED_CONN_ID_LEN)
                 scidAddress = scratch.newScid.address
@@ -253,7 +280,7 @@ internal class Admission(
             )
         val build = ConnBuild(parts, QuicheConnRef(api, handle), address, memory, inProgress)
         val opened = hooks.open(AcceptedPeer(from, newCid.c0, newCid.c1), build)
-        return Accepted.Peer(ServerPeer(opened.conn, memory, peerAddress, local, opened, claim), handle)
+        return Accepted.Peer(ServerPeer(opened.conn, memory, peerAddress, local, opened, claim, build.handshake), handle)
     }
 
     private fun full(): Boolean = inProgress.value() >= bounds.inProgress

@@ -2,14 +2,29 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.io.loop.LoopOnly
 
-/** What an ended connection's first destination id routes to: nothing that starts a connection. */
-internal data object EndedId
+/** What an ended connection's first destination id routes to. */
+internal sealed interface EndedId {
+    /** The connection completed its handshake, or was closed: a late Initial of its client is stale and starts nothing. */
+    data object Stale : EndedId
+
+    /**
+     * The connection timed out before its handshake completed. Its client, which still sends Initials to its first
+     * destination id, never heard the server (RFC 9000 section 7.2: a client that hears the server's first Initial sends to
+     * the server's id from then on) and is still trying on its own backoff, which can outlast the server's idle timeout.
+     * Its Initial starts the connection again, under the id the server picked before ([c0], [c1]).
+     */
+    class HandshakeTimedOut(
+        val c0: Long,
+        val c1: Long,
+    ) : EndedId
+}
 
 /**
  * The first destination ids of connections that ended lately. A client's Initial read after its connection ended (a
- * retransmit sent before the server answered, read late) is stale: it finds the id here and starts no connection. A
- * client picks a fresh random id for each connection it makes (RFC 9000 section 7.2), so no new one is refused. The
- * oldest is forgotten once [capacity] are kept.
+ * retransmit sent before the server answered, read late) is stale: it finds the id here and starts no connection; one
+ * whose connection's handshake timed out unanswered starts it again ([EndedId.HandshakeTimedOut]). A client picks a fresh
+ * random id for each connection it makes (RFC 9000 section 7.2), so no new one is refused. The oldest is forgotten once
+ * [capacity] are kept.
  */
 @LoopOnly
 internal class EndedIds(
@@ -19,9 +34,12 @@ internal class EndedIds(
     private val order = ArrayList<Route<EndedId>>(0)
     private var oldest = 0
 
-    /** [route] was a first destination id of a connection that ended now. */
-    fun remember(route: Route<*>) {
-        val kept = table.insert(route.retargeted(EndedId))
+    /** [route] was a first destination id of a connection that ended now, as [ended] says. */
+    fun remember(
+        route: Route<*>,
+        ended: EndedId,
+    ) {
+        val kept = table.insert(route.retargeted(ended))
         if (order.size < capacity) {
             order.add(kept)
         } else {
@@ -33,4 +51,7 @@ internal class EndedIds(
 
     /** The ended connection's id [cid] names, or [RouteLink.End]. */
     fun find(cid: CidRead): RouteLink<EndedId> = table.find(cid)
+
+    /** [route]'s connection started again: its id routes to the new one. Its place in the order is left to age out. */
+    fun forget(route: Route<EndedId>) = table.remove(route)
 }

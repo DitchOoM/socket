@@ -645,6 +645,8 @@ internal class VirtualPair private constructor(
             start: PairStart = PairStart.Established,
             clientApi: (QuicheApi) -> QuicheApi = { it },
             serverApi: (QuicheApi) -> QuicheApi = { it },
+            /** The server's own options, made from [options]: a test may give the ends different idle timeouts. */
+            serverOptions: (QuicOptions) -> QuicOptions = { it },
             sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
             serverFactory: BufferFactory = BufferFactory.network(),
             /** The payload both ends' interfaces carry, which they advertise and probe up to; unknown sizes them by [options]. */
@@ -660,7 +662,7 @@ internal class VirtualPair private constructor(
                     // A server keeps no standby link: the client's ask of one is not the server's to refuse.
                     replayServer(
                         serverApi(api),
-                        options.copy(standbyLink = StandbyLink.OnDemand),
+                        serverOptions(options).copy(standbyLink = StandbyLink.OnDemand),
                         serverFactory,
                         pair.Socket(End.Server),
                         pair.clock,

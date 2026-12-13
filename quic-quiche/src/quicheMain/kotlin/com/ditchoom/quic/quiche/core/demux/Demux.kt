@@ -178,9 +178,14 @@ internal class Demux(
                 when (val route = table.find(header.cid)) {
                     is Route<ServerPeer> -> deliverTo(route.owner, datagram, length, from, at)
                     is RouteLink.End ->
-                        when (ended.find(header.cid)) {
-                            is Route<EndedId> -> counts.unknownDropped()
-                            is RouteLink.End -> start(datagram, length, from, to, out, at)
+                        when (val gone = ended.find(header.cid)) {
+                            is Route<EndedId> ->
+                                when (val was = gone.owner) {
+                                    is EndedId.Stale -> counts.unknownDropped()
+                                    is EndedId.HandshakeTimedOut ->
+                                        start(datagram, length, from, to, out, at, ServerId.Again(gone, was.c0, was.c1))
+                                }
+                            is RouteLink.End -> start(datagram, length, from, to, out, at, ServerId.Drawn)
                         }
                 }
             Wire.UnsupportedVersion ->
@@ -212,7 +217,7 @@ internal class Demux(
         peer.conn.received(datagram, length, from, at, arrival)
     }
 
-    /** An Initial that names no connection: a new one, if the server takes it. */
+    /** An Initial that names no connection: a new one, if the server takes it, whose own id is [id]. */
     private fun start(
         datagram: NativeBytes,
         length: Int,
@@ -220,14 +225,15 @@ internal class Demux(
         to: ArrivedOn,
         out: SendBatch,
         at: Nanos,
+        id: ServerId,
     ) {
         if (life.view() != ServerPhase.Running) return counts.unknownDropped()
         if (length < MIN_INITIAL) return counts.runtDropped()
         when (val tokens = stateless.tokens) {
-            is Tokens.None -> admit(Admit.Fresh, datagram, length, from, to, at)
+            is Tokens.None -> admit(Admit.Fresh, id, datagram, length, from, to, at)
             is Tokens.Of ->
                 when (val screened = stateless.screen(tokens, header, datagram, length, from, to, arrival, scratch, clock.now(), out)) {
-                    is Screened.Start -> admit(screened.how, datagram, length, from, to, at)
+                    is Screened.Start -> admit(screened.how, id, datagram, length, from, to, at)
                     is Screened.Answered -> Unit
                 }
         }
@@ -235,6 +241,7 @@ internal class Demux(
 
     private fun admit(
         how: Admit,
+        id: ServerId,
         datagram: NativeBytes,
         length: Int,
         from: PathKey,
@@ -246,10 +253,14 @@ internal class Demux(
             DemuxMode.Admitting -> Unit
         }
         val accepted =
-            when (val accepted = admission.accept(how, datagram, header, from, to, arrival, scratch)) {
+            when (val accepted = admission.accept(how, id, datagram, header, from, to, arrival, scratch)) {
                 is Accepted.Peer -> accepted
                 is Accepted.Refused -> return
             }
+        when (id) {
+            is ServerId.Again -> ended.forget(id.ended)
+            is ServerId.Drawn -> Unit
+        }
         val peer = accepted.peer
         stateless.accepted(accepted.handle, how, from, scratch, clock.now())
         val original =
@@ -269,6 +280,7 @@ internal class Demux(
 
     /** [peer] ended: its routes go, and its memory is released once nobody is inside it. */
     private fun unroute(peer: ServerPeer) {
+        val endedAs = endedAs(peer)
         when (val route = peer.scidRoute) {
             is Route<ServerPeer> -> table.remove(route)
             is RouteLink.End -> Unit
@@ -276,13 +288,24 @@ internal class Demux(
         when (val route = peer.originalRoute) {
             is Route<ServerPeer> -> {
                 table.remove(route)
-                ended.remember(route)
+                ended.remember(route, endedAs)
             }
             is RouteLink.End -> Unit
         }
         peer.spareRoutes { table.remove(it) }
         peers.unlist(peer)
         peer.conn.release(peer.freed)
+    }
+
+    /**
+     * What [peer]'s first destination id routes to once it ended: the connection again, under its own id, when quiche timed
+     * it out before its handshake completed; nothing otherwise.
+     */
+    private fun endedAs(peer: ServerPeer): EndedId {
+        val own = peer.scidRoute
+        val life = peer.conn.life()
+        if (own !is Route<ServerPeer> || life !is Life.Ended || peer.handshake.completed()) return EndedId.Stale
+        return if (life.end is ConnEnd.IdleTimeout) EndedId.HandshakeTimedOut(own.c0, own.c1) else EndedId.Stale
     }
 
     private companion object {

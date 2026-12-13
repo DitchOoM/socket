@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Counter
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.Arrival
@@ -17,6 +18,8 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.udp.EncodedSockAddr
 import kotlinx.coroutines.Runnable
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** An address as quiche reads it, or that it has no form quiche takes. */
 internal sealed interface Encoding {
@@ -53,17 +56,33 @@ internal class ServerHooks(
 private enum class HandshakePhase { Running, Done }
 
 /**
+ * Whether an accepted connection's handshake completed: marked inside the connection when it is reported, which is before
+ * any end, and read by the server's loop once the connection ended.
+ */
+@Published
+@OptIn(ExperimentalAtomicApi::class)
+internal class HandshakeMark {
+    private val completed = AtomicInt(0)
+
+    fun complete() = completed.store(1)
+
+    fun completed(): Boolean = completed.load() == 1
+}
+
+/**
  * An accepted connection's sink: the edge's [inner] sink, and the count of handshakes in progress that [Admission]
- * bounds, decremented once when the handshake completes or the connection ends first.
+ * bounds, decremented once when the handshake completes or the connection ends first; a completion is [marked].
  */
 @Confined
 internal class HandshakeSink(
     private val inner: ConnSink,
     private val inProgress: Counter,
+    private val marked: HandshakeMark,
 ) : ConnSink {
     private var phase = HandshakePhase.Running
 
     override fun established(report: ConnectReport) {
+        marked.complete()
         finish()
         inner.established(report)
     }
