@@ -64,6 +64,7 @@ import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.noneAgreed
+import com.ditchoom.transport.tlsServerName
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -277,8 +278,8 @@ class LinuxClientSocket internal constructor(
         // Mutual TLS: this connection's own certificate and key (the shared context holds none).
         currentTlsConfig.clientIdentity?.let { useIdentity(it, null, ssl) }
 
-        // Set hostname for SNI
-        ssl_set_hostname(ssl, hostname)
+        // SNI is a DNS name only (RFC 6066 section 3): an IP literal sends none, and its certificate is matched by IP below.
+        tlsServerName(hostname)?.let { ssl_set_hostname(ssl, it) }
 
         // Enforce SAN/hostname matching when the name is required. Without this,
         // SSL_VERIFY_PEER only checks the chain — a trusted cert with a SAN

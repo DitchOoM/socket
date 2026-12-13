@@ -66,6 +66,8 @@ class TlsAlpnTests {
     @Test
     fun serverRefusingEveryOfferedProtocolFailsTyped() =
         alpnTest(ServerAlpn.Supports(listOf("h3"))) { port ->
+            // ART's Conscrypt server completes the handshake with no protocol, not the no_application_protocol alert (RFC 7301 3.2).
+            if (skippedOnArt(TlsAlpnTests::class, ART_NO_ALPN_REFUSAL)) return@alpnTest
             val refused =
                 ClientSocket
                     .connect(LOOPBACK, port, config().withTls(h2AndHttp11)) { fail("connected with no protocol agreed") }
@@ -77,6 +79,8 @@ class TlsAlpnTests {
     @Test
     fun aNonAsciiNameIsOfferedAsItsUtf8Octets() =
         alpnTest(ServerAlpn.Supports(listOf("hé"))) { port ->
+            // Android's SSLParameters.setApplicationProtocols throws on a name outside ASCII.
+            if (skippedOnArt(TlsAlpnTests::class, ART_ASCII_ALPN_ONLY)) return@alpnTest
             val offer = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol("hé")))
             ClientSocket
                 .connect(LOOPBACK, port, config().withTls(offer)) {
@@ -101,6 +105,8 @@ class TlsAlpnTests {
     }
 
     private companion object {
+        const val ART_NO_ALPN_REFUSAL = "ART's Conscrypt server does not refuse a client whose protocols it lacks"
+        const val ART_ASCII_ALPN_ONLY = "ART's SSLParameters.setApplicationProtocols accepts ASCII names only"
         const val LOOPBACK = "127.0.0.1"
     }
 }

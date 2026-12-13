@@ -23,10 +23,11 @@ class UdpJvmConformanceTests {
             val socket = UdpSocket.bind("127.0.0.1", 0)
             val caps = socket.capabilities
             socket.close()
-            // Send-side: IP_TOS (ECN + DSCP) and IP_DONTFRAGMENT are standard on JVM/Android NIO.
+            // Send-side: IP_TOS (ECN + DSCP) is standard on JVM/Android NIO; IP_DONTFRAGMENT is jdk.net's (JDK 19+), which ART's
+            // libcore has not got, so the capability is reported as absent there rather than claimed.
             assertTrue(caps.ecnSend, "IP_TOS should be supported")
             assertTrue(caps.dscpSend, "IP_TOS should be supported")
-            assertTrue(caps.dontFragment, "IP_DONTFRAGMENT should be supported at the JDK-21 floor")
+            assertEquals(!onAndroidRuntime, caps.dontFragment, "IP_DONTFRAGMENT is supported at the JDK-21 floor and absent on ART")
             // Receive-side ancillary data is unreachable through NIO — firmly absent (§7.1).
             assertFalse(caps.ecnReceive)
             assertFalse(caps.hopLimitReceive)

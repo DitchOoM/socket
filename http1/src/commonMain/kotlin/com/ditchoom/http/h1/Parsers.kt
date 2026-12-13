@@ -175,6 +175,10 @@ public class ReceivedRequest internal constructor(
         }
         val http10 = scanner.minor == 0
         persistenceValue = persistenceOf(f, http10)
+        // RFC 9110 §9.3.6: a CONNECT request has no content, so a length or a coding on it is refused outright.
+        if ((lengths > 0 || codings > 0) && scanner.methodId >= 0 && Method.Registered[scanner.methodId] == Method.Connect) {
+            return V.CONTENT_ON_CONNECT
+        }
         if (codings > 0) {
             if (http10) return V.TE_HTTP10
             if (lengths > 0) return V.CL_AND_TE

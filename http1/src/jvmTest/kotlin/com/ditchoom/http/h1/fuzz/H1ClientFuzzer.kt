@@ -1,7 +1,7 @@
 package com.ditchoom.http.h1.fuzz
 
 import com.ditchoom.http.Method
-import com.ditchoom.http.h1.Case
+import com.ditchoom.http.h1.ClientCase
 import com.ditchoom.http.h1.requestHead
 import com.ditchoom.http.h1.runCase
 
@@ -23,11 +23,11 @@ object H1ClientFuzzer {
 
     private val requests =
         listOf(
-            Case("get", requestHead(Method.Get, "/", "Host" to "h"), ""),
-            Case("head", requestHead(Method.Head, "/", "Host" to "h"), ""),
-            Case("post", requestHead(Method.Post, "/", "Host" to "h"), "", content = listOf("ab", "c")),
-            Case("upgrade", requestHead(Method.Get, "/", "Host" to "h", "Upgrade" to "websocket"), "", upgrade = true),
-            Case("connect", requestHead(Method.Connect, "h:443", "Host" to "h:443"), "", upgrade = true),
+            ClientCase("get", requestHead(Method.Get, "/", "Host" to "h"), ""),
+            ClientCase("head", requestHead(Method.Head, "/", "Host" to "h"), ""),
+            ClientCase("post", requestHead(Method.Post, "/", "Host" to "h"), "", content = listOf("ab", "c")),
+            ClientCase("upgrade", requestHead(Method.Get, "/", "Host" to "h", "Upgrade" to "websocket"), "", upgrade = true),
+            ClientCase("connect", requestHead(Method.Connect, "h:443", "Host" to "h:443"), "", upgrade = true),
         )
 
     @JvmStatic
@@ -37,7 +37,7 @@ object H1ClientFuzzer {
         val template = requests[pick % requests.size]
         val response = String(CharArray(data.size - 1) { (data[it + 1].toInt() and 0xFF).toChar() })
         if (response.isEmpty()) return
-        val case = Case(template.name, template.request, response, template.content, template.settings, template.upgrade)
+        val case = ClientCase(template.name, template.request, response, template.content, template.settings, template.upgrade)
         val size = response.length
         val whole = runCase(case, intArrayOf(size))
         val k = 1 + (pick / requests.size) % size

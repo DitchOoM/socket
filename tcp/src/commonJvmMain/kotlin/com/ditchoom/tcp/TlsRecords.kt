@@ -85,6 +85,11 @@ internal class TlsRecords(
                 plaintextConsumed += record.plaintextConsumed.count
                 if (record.ciphertextSent.count == 0) break
             }
+            // Nothing sealed and plaintext left: the engine will not seal any more (its outbound is done). Returning the empty
+            // count would have a caller that writes until the buffer is empty spin on it for ever; this is a closed write side.
+            if (plaintextConsumed == 0 && plainText.hasRemaining() && engine.isOutboundDone) {
+                throw SocketClosedException.General("TLS: the connection is closed for writing")
+            }
             return BytesWritten(plaintextConsumed)
         } finally {
             writeOrder.unlock()

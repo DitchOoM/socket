@@ -44,6 +44,8 @@ actual fun isRunningInSimulator(): Boolean = false
 
 internal actual fun isWindowsJvm(): Boolean = System.getProperty("os.name", "").lowercase().contains("windows")
 
+internal actual fun isAndroidRuntime(): Boolean = onAndroidRuntime
+
 internal actual fun harnessHost(): String = HarnessConfig.host
 
 // JVM sockets are pull-based (the accepted channel is only read when the app calls read()), so a

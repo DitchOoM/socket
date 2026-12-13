@@ -122,8 +122,9 @@ class DeadlineQueueTests {
         val q = DeadlineQueue()
         q.arm(10, Runnable { error("an action that throws") })
         q.armLogging(20, "after")
-        q.fireDue(100)
+        val (_, reported) = withReportedFailures { q.fireDue(100) }
         assertEquals(listOf("after"), fired)
+        assertTrue(reported.all { it.message == "an action that throws" }, "reported $reported")
     }
 
     @Test

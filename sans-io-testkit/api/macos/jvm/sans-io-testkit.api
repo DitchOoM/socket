@@ -254,6 +254,21 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$Interop : com/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/testkit/conformance/CaseId$Llhttp : com/ditchoom/sansio/testkit/conformance/CaseId$External {
+	public fun <init> (Ljava/lang/String;I)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun copy (Ljava/lang/String;I)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Llhttp;
+	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$Llhttp;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Llhttp;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFile ()Ljava/lang/String;
+	public final fun getNumber ()I
+	public fun getSource ()Ljava/lang/String;
+	public fun getSuite ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$Rfc : com/ditchoom/sansio/testkit/conformance/CaseId {
 	public fun <init> (ILjava/lang/String;Ljava/lang/String;)V
 	public final fun component1 ()I

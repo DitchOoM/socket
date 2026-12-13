@@ -43,6 +43,10 @@ private object SystemDnsResolver : HostResolver {
         return Resolution.Resolved(listOf(ResolvedAddress(address.hostAddress.orEmpty(), familyOf(address))))
     }
 
+    private const val RCODE_NOERROR = 0
+    private const val RCODE_SERVFAIL = 2
+    private const val RCODE_NXDOMAIN = 3
+
     private fun familyOf(address: InetAddress) = if (address is Inet6Address) IpFamily.V6 else IpFamily.V4
 
     private suspend fun query(host: String): Resolution =
@@ -64,7 +68,16 @@ private object SystemDnsResolver : HostResolver {
                             answer.map {
                                 ResolvedAddress(it.hostAddress.orEmpty(), familyOf(it))
                             }
-                        continuation.resume(resolvedInOrder(records, host))
+                        // An NXDOMAIN arrives here, as an answer with no records and rcode 3, not as onError: the name does not
+                        // exist, which is not "exists and has no address" (NOERROR with no records, NoAddress).
+                        continuation.resume(
+                            when {
+                                records.isNotEmpty() || rcode == RCODE_NOERROR -> resolvedInOrder(records, host)
+                                rcode == RCODE_NXDOMAIN -> Resolution.Failed(host, ResolveFailure.NotFound)
+                                rcode == RCODE_SERVFAIL -> Resolution.Failed(host, ResolveFailure.TimedOut)
+                                else -> Resolution.Failed(host, ResolveFailure.Os(rcode))
+                            },
+                        )
                     }
 
                     override fun onError(error: DnsResolver.DnsException) {

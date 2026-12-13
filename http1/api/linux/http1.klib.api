@@ -501,6 +501,8 @@ sealed class com.ditchoom.http.h1/H1Violation : com.ditchoom.outcome/End.Violate
 
         final object ContentLengthWithTransferEncoding : com.ditchoom.http.h1/H1Violation.Framing // com.ditchoom.http.h1/H1Violation.Framing.ContentLengthWithTransferEncoding|null[0]
 
+        final object ContentOnConnect : com.ditchoom.http.h1/H1Violation.Framing // com.ditchoom.http.h1/H1Violation.Framing.ContentOnConnect|null[0]
+
         final object InvalidContentLength : com.ditchoom.http.h1/H1Violation.Framing // com.ditchoom.http.h1/H1Violation.Framing.InvalidContentLength|null[0]
 
         final object InvalidTransferEncoding : com.ditchoom.http.h1/H1Violation.Framing // com.ditchoom.http.h1/H1Violation.Framing.InvalidTransferEncoding|null[0]

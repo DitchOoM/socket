@@ -47,6 +47,28 @@ expect fun isRunningInSimulator(): Boolean
 internal expect fun isWindowsJvm(): Boolean
 
 /**
+ * True on ART (a device or an emulator): the platform's own TLS engine, resolver and sockets, which the JDK's differ from in
+ * places a test cannot make agree. See [skippedOnArt].
+ */
+internal expect fun isAndroidRuntime(): Boolean
+
+/** The reason of every skip for a TLS peer that must answer after the client ended its direction. */
+internal const val ART_NO_HALF_CLOSE = "ART's Conscrypt server cannot write after the client's close_notify"
+
+/**
+ * Records a named skip of [site] and answers true when this is ART, where [why] holds; false anywhere else. For a test
+ * whose peer or whose evidence is the platform's own and cannot be made to behave as the JDK's does.
+ */
+internal fun skippedOnArt(
+    site: kotlin.reflect.KClass<*>,
+    why: String,
+): Boolean {
+    if (!isAndroidRuntime()) return false
+    recordSkip(site, SkipReason.HostBehaviourDiffers("$why; the JVM and native lanes run this"), SkipGate.HostCannotProvideIt(why))
+    return true
+}
+
+/**
  * Whether `NonDrainingPeer` can reliably create write back-pressure on this platform (the
  * write-timeout contract, RFC_WRITE_TIMEOUT_CONTRACT.md).
  *

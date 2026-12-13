@@ -77,7 +77,8 @@ public class TrailersNeedChunked : IllegalArgumentException() {
 
 /**
  * A request's framing and its content disagree: [RequestContent.None] for a head that declares content, content for an
- * HTTP/1.0 head without Content-Length (1.0 has no chunked coding), or a Transfer-Encoding other than `chunked`.
+ * HTTP/1.0 head without Content-Length (1.0 has no chunked coding), a Transfer-Encoding other than `chunked`, or any content or
+ * Content-Length / Transfer-Encoding on a CONNECT request (RFC 9110 §9.3.6).
  */
 @ExperimentalHttpApi
 public class ContentFramingMismatch : IllegalArgumentException() {

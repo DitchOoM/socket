@@ -13,10 +13,10 @@ import kotlin.test.assertEquals
 class ClientFuzzTest {
     private val requests =
         listOf(
-            Case("get", requestHead(Method.Get, "/", "Host" to "h"), ""),
-            Case("head", requestHead(Method.Head, "/", "Host" to "h"), ""),
-            Case("post", requestHead(Method.Post, "/", "Host" to "h"), "", content = listOf("ab", "c")),
-            Case("upgrade", requestHead(Method.Get, "/", "Host" to "h", "Upgrade" to "websocket"), "", upgrade = true),
+            ClientCase("get", requestHead(Method.Get, "/", "Host" to "h"), ""),
+            ClientCase("head", requestHead(Method.Head, "/", "Host" to "h"), ""),
+            ClientCase("post", requestHead(Method.Post, "/", "Host" to "h"), "", content = listOf("ab", "c")),
+            ClientCase("upgrade", requestHead(Method.Get, "/", "Host" to "h", "Upgrade" to "websocket"), "", upgrade = true),
         )
 
     private val responses =
@@ -59,7 +59,7 @@ class ClientFuzzTest {
             val template = requests[random.nextInt(requests.size)]
             val response = mutate(responses[random.nextInt(responses.size)], random)
             if (response.isEmpty()) return@repeat
-            val case = Case(template.name, template.request, response, template.content, template.settings, template.upgrade)
+            val case = ClientCase(template.name, template.request, response, template.content, template.settings, template.upgrade)
             val size = response.length
             val whole = runCase(case, intArrayOf(size))
             val k = 1 + random.nextInt(size)

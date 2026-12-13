@@ -259,6 +259,10 @@ public final class com/ditchoom/http/h1/H1Violation$Framing$ContentLengthWithTra
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Framing$ContentLengthWithTransferEncoding;
 }
 
+public final class com/ditchoom/http/h1/H1Violation$Framing$ContentOnConnect : com/ditchoom/http/h1/H1Violation$Framing {
+	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Framing$ContentOnConnect;
+}
+
 public final class com/ditchoom/http/h1/H1Violation$Framing$InvalidContentLength : com/ditchoom/http/h1/H1Violation$Framing {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Violation$Framing$InvalidContentLength;
 }

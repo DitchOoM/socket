@@ -1764,6 +1764,52 @@ allprojects {
     }
 }
 
+// ─── commonTest on a device (ART), not only on the host JVM ──────────────────────────────
+//
+// An Android library's androidUnitTest runs commonTest on the host JVM against android.jar stubs, never on ART. The
+// instrumented variant shares the unit-test variant's source-set tree (`test`), so the same commonTest (and every
+// source set under it) is also compiled into the device test APK and run by connectedAndroidTest. One convention for
+// every module that has an Android target; the runner and its dependencies come with it, so a module adds nothing.
+allprojects {
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinAndroidTarget>().configureEach {
+                instrumentedTestVariant.sourceSetTree.set(org.jetbrains.kotlin.gradle.plugin.KotlinSourceSetTree.test)
+            }
+            sourceSets.matching { it.name == "androidInstrumentedTest" }.configureEach {
+                dependencies {
+                    implementation("androidx.test:runner:1.7.0")
+                    implementation("androidx.test.ext:junit:1.3.0")
+                    // kotlin.test's JUnit 4 binding, the one androidUnitTest already runs on; a commonTest that
+                    // declares only kotlin("test") has no runner on a device without it.
+                    implementation(kotlin("test-junit"))
+                }
+            }
+
+            // commonJvmTest (the JVM-and-Android share of a module's tests) is what androidUnitTest already builds on; a
+            // module that has one reaches the device through the same edge, whichever of the two sets is declared first.
+            fun reachCommonJvmTest() {
+                val device = sourceSets.findByName("androidInstrumentedTest")
+                val shared = sourceSets.findByName("commonJvmTest")
+                if (device != null && shared != null && shared !in device.dependsOn) device.dependsOn(shared)
+            }
+            sourceSets.whenObjectAdded { reachCommonJvmTest() }
+        }
+    }
+    pluginManager.withPlugin("com.android.library") {
+        // The unit tests run on the host JDK with the buffer library's Android flavour, which reads a direct buffer's address
+        // through the reflective `java.nio.Buffer.address` (ART permits it, a JDK 17+ launcher does not without this).
+        tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+            jvmArgs("--add-opens=java.base/java.nio=ALL-UNNAMED")
+        }
+        extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+            if (defaultConfig.testInstrumentationRunner == null) {
+                defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+            }
+        }
+    }
+}
+
 // ─── Flight recordings of failed QUIC tests ───────────────────────────────────────────────
 //
 // A recorded body that runs past `core.flight.stall` seconds (180 by default) writes the same evidence while it still

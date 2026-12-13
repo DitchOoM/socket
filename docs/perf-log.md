@@ -37,6 +37,14 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-13: a QUIC client given an IP address sends no SNI and verifies against IP SANs (a6/quic-sni; base `3866e736c`)
+
+Not an I/O-path change, so no A/B was run: the patch is in quiche's `set_host_name`, which runs once per connection while the client's
+TLS state is built (a parse of the host string, then `X509_VERIFY_PARAM_set1_ip` in place of the SNI extension and `set1_host`). No packet,
+loop, socket or stream code is touched. Behaviour: an IPv4, IPv6 or bracketed IPv6 host is no `server_name` on the wire (RFC 6066 section 3)
+and is matched against the certificate's IP addresses; any other name takes upstream's path unchanged.
+    Perf: none claimed; not measured (handshake configuration only, once per connection)
+
 ## 2026-12-13: the H2 client answers frames on a closed stream (STREAM_CLOSED), without cost on the frame path
 
 The client now remembers the last 32 streams the server finished or reset and answers a late DATA or HEADERS with RST_STREAM(STREAM_CLOSED)
@@ -64,6 +72,62 @@ tcpRoundTrip64 (control, io_uring, code unchanged): p50 152.1 -> 158.1 us, insid
 Every range overlaps (p50 old 43.7-86.1, new 44.8-86.5; bulk old 663-1007, new 530-1148). The Netty benchmarks in the same runs (code identical on both sides) moved as much (p50 83.7 -> 57.5 us), so the Mac's spread here is load, not the change.
 
 Not measured: Apple native (knbench macosArm64), Android.
+
+## 2026-12-13: bulk download under delay and loss, our JVM client vs quic-go's client (a6/bulk-under-delay; base `e78fcbdee`; data collection, nothing in the library changed)
+
+Question: a field run (min RTT ~618 ms, ~1 % loss, 10 MB from a quic-go server) hit a 100 s cap twice for our client while quic-go's own client took 14-30 s. Is our client slower, and is the 11-16 "1.1 MiB per RTT" download cap alive?
+
+Perf: no fixed-window cap: 50 MB at loss 0, total seconds RTT 20/100/300/600 ms: library-default flow control 1.3/2.3/5.3/9.9, interop config 1.3/2.3/5.0/9.3, quic-go client 0.4/2.0/5.8/11.9 (a 1.1 MiB/RTT cap would be 27 s at 600 ms); max server cwnd 13 MB. Under loss: the quic-go SERVER is the limit, every client is slow; against quiche's server ours are at parity with quic-go's client; against quic-go's server ours are 0-35 % slower (tables), which is the same as stock quiche-client (56 s vs ours 48 s vs quic-go client 32-42 s at 100 ms / 2 %); clear only at 100 ms / 0.5 % (interop config 25-32 s vs 10-21 s) and 100 ms / 2 % (44-54 s vs 36-41 s).
+Rig: alien (Linux, 24 cores, other tenants' CI idle during runs, load 0.4-10), two Docker containers on a throw-away network, `tc netem` on each container's eth0 (RTT split over both directions, loss per direction, server egress `rate 100mbit`, queue 2 x BDP; jitter row = 100 ms +-20 ms), servers quic-go v0.65 interop server and quiche 0.30.0 upstream `quiche-server` (HTTP/0.9, cubic), clients our JVM (FFM, JDK 25, diag natives for qlog) in three configs, quic-go interop client; hq-interop, one 10 MiB file; wall time of the client process (JVM start ~0.8-1.2 s included: rows at loss 0 and 20 ms understate us); `scripts/netem-bulk-grid.py`. 5 reps for RTT 20/100 (clients jvm = interop flow control 64/16 MiB, jvmd = library-default FlowControl, qgo), 2 reps for RTT 300/600 and the jitter row (jvmd, jvmm = jvmd + max_udp_payload_size 1452, qgo), timeout 100 s (150 s for RTT 20/100). Not measured: 50 MB with loss, the Kotlin/Native client, the quiche-server patched tree, JNI backend, a bandwidth other than 100 Mbit, ECN, loopback regression rows (no library code changed).
+
+What the qlogs say (RTT 100 ms, loss 2 %, quic-go server): both transfers are loss-bound (cwnd median 24-29 KB, ~180 data packets a second), as Reno-style Mathis predicts (rate ~ MSS / (RTT sqrt(p))): about 0.2-0.3 MiB/s at 0.5-2 %. Real drops are identical (178-200 lost of ~8000 sent, none spurious). Two receiver-side differences move the sender: (1) our `max_udp_payload_size` is 1350 (QuicOptions default) against quic-go's 1452, so the server sends 1300-byte datagrams to us and 1400-byte to its own client: 7 % more packets; advertising 1452 took our median 52 -> 48 s (ranges 49-55 vs 44-51); (2) our ACK cadence is one ACK per ~2 data packets (4000-4700 ACKs) against quic-go's one per ~3.4 (2300), and the server cuts its window 69-72 times against 48-57; stock quiche-client does the same as we do and is slower still. Both are properties of quiche's receiver, not of our driver. A 600 ms / 1 % per-direction path takes 180-224 s for ANY client from the quic-go server, so the field's 14-30 s for quic-go's client means that path's loss was far lighter or bursty than uniform netem: only the netem grid is meaningful here.
+Rejected / not done: raising `maxUdpPayloadSize` to 1452 by default (advertising is safe for a peer with its own DPLPMTUD, but the same option is our send size and a larger default is an owner decision: 4 % at most on the grid); changing the ACK cadence (quiche has no ACK_FREQUENCY, so it is a patch of its ack policy, and the effect is a sender-side CC artefact: fewer ACKs batch loss detection into fewer window cuts, not a real efficiency).
+
+
+server = qgo: median s (min-max; ok/n), 10 MiB
+
+| cell | jvm | jvmd | jvmm | qgo |
+|---|---|---|---|---|
+| rtt20_jit0_loss0 | 1.8 (2-2; 5/5) | 1.9 (2-2; 5/5) | - | 1.0 (1-1; 5/5) |
+| rtt20_jit0_loss0.5 | 2.0 (2-3; 5/5) | 2.8 (2-6; 5/5) | - | 1.8 (1-3; 5/5) |
+| rtt20_jit0_loss1 | 7.2 (4-8; 5/5) | 8.0 (4-9; 5/5) | - | 5.7 (2-6; 5/5) |
+| rtt20_jit0_loss2 | 7.2 (6-12; 5/5) | 9.0 (6-12; 5/5) | - | 8.1 (5-8; 5/5) |
+| rtt100_jit0_loss0 | 2.4 (2-3; 5/5) | 2.5 (2-3; 5/5) | - | 1.6 (2-2; 5/5) |
+| rtt100_jit0_loss0.5 | 27.4 (25-32; 5/5) | 18.7 (3-31; 5/5) | - | 18.6 (10-21; 5/5) |
+| rtt100_jit0_loss1 | 34.7 (27-40; 5/5) | 37.2 (17-40; 5/5) | - | 21.7 (18-34; 5/5) |
+| rtt100_jit0_loss2 | 51.2 (44-54; 5/5) | 51.1 (49-55; 4/4) | - | 37.7 (36-41; 5/5) |
+| rtt100_jit40_loss0.5 | - | 24.7 (20-29; 2/2) | 20.9 (17-25; 2/2) | 18.7 (16-21; 2/2) |
+| rtt300_jit0_loss0 | - | 4.4 (4-5; 2/2) | 4.3 (4-4; 2/2) | 3.5 (3-3; 2/2) |
+| rtt300_jit0_loss0.5 | - | 86.7 (86-88; 2/2) | 75.3 (63-87; 2/2) | 58.3 (50-67; 2/2) |
+| rtt300_jit0_loss1 | - | timeout 0/2 | 73.1 (73-73; 1/2) | 83.1 (70-97; 2/2) |
+| rtt300_jit0_loss2 | - | timeout 0/2 | timeout 0/2 | timeout 0/2 |
+| rtt600_jit0_loss0 | - | 7.3 (7-7; 2/2) | 7.4 (7-7; 2/2) | 6.6 (7-7; 2/2) |
+| rtt600_jit0_loss0.5 | - | timeout 0/2 | timeout 0/2 | 82.7 (77-88; 2/2) |
+| rtt600_jit0_loss1 | - | timeout 0/2 | timeout 0/2 | timeout 0/2 |
+| rtt600_jit0_loss2 | - | timeout 0/2 | timeout 0/2 | timeout 0/2 |
+
+server = quiche: median s (min-max; ok/n), 10 MiB
+
+| cell | jvm | jvmd | jvmm | qgo |
+|---|---|---|---|---|
+| rtt20_jit0_loss0 | 1.9 (2-2; 5/5) | 1.9 (2-2; 5/5) | - | 1.1 (1-1; 5/5) |
+| rtt20_jit0_loss0.5 | 1.9 (2-2; 5/5) | 1.9 (2-2; 5/5) | - | 1.1 (1-1; 5/5) |
+| rtt20_jit0_loss1 | 1.9 (2-2; 5/5) | 2.0 (2-7; 5/5) | - | 1.1 (1-1; 5/5) |
+| rtt20_jit0_loss2 | 1.9 (2-5; 5/5) | 2.2 (2-9; 5/5) | - | 1.1 (1-5; 5/5) |
+| rtt100_jit0_loss0 | 2.6 (3-3; 5/5) | 2.6 (3-3; 5/5) | - | 1.7 (2-2; 5/5) |
+| rtt100_jit0_loss0.5 | 3.6 (3-7; 5/5) | 6.8 (3-14; 5/5) | - | 3.0 (2-5; 5/5) |
+| rtt100_jit0_loss1 | 3.1 (3-26; 5/5) | 4.9 (3-9; 5/5) | - | 2.7 (2-7; 5/5) |
+| rtt100_jit0_loss2 | 7.0 (3-26; 5/5) | 4.8 (3-33; 5/5) | - | 12.2 (5-33; 5/5) |
+| rtt100_jit40_loss0.5 | - | 3.8 (4-4; 2/2) | 5.4 (3-8; 2/2) | 2.7 (2-3; 2/2) |
+| rtt300_jit0_loss0 | - | 4.9 (5-5; 2/2) | 5.0 (5-5; 2/2) | 3.8 (4-4; 2/2) |
+| rtt300_jit0_loss0.5 | - | 5.6 (5-6; 2/2) | 6.0 (6-6; 2/2) | 9.8 (5-15; 2/2) |
+| rtt300_jit0_loss1 | - | 10.3 (6-15; 2/2) | 12.1 (7-18; 2/2) | 7.4 (5-10; 2/2) |
+| rtt300_jit0_loss2 | - | 12.7 (10-15; 2/2) | 14.3 (9-19; 2/2) | 12.0 (7-17; 2/2) |
+| rtt600_jit0_loss0 | - | 8.6 (9-9; 2/2) | 8.9 (9-9; 2/2) | 7.1 (7-7; 2/2) |
+| rtt600_jit0_loss0.5 | - | 15.3 (15-15; 2/2) | 11.2 (10-12; 2/2) | 16.1 (11-21; 2/2) |
+| rtt600_jit0_loss1 | - | 11.1 (11-12; 2/2) | 14.5 (12-17; 2/2) | 12.4 (12-13; 2/2) |
+| rtt600_jit0_loss2 | - | 18.4 (15-22; 2/2) | 22.0 (21-23; 2/2) | 17.8 (12-23; 2/2) |
+
 
 ## 2026-12-12: qlog out of the shipped natives, fat LTO and panic=abort (a6/quiche-size; base `157ad3492`)
 

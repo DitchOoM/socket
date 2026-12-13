@@ -16,7 +16,6 @@ import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import kotlinx.coroutines.runBlocking
-import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.concurrent.thread
@@ -44,7 +43,7 @@ class ReadChunkSizeTest {
      */
     @Test
     fun ownedLoopConnectionsShareTheirReadBuffers() {
-        val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val server = ServerSocket(0, 50, loopbackV4())
         val peers = ConcurrentLinkedQueue<java.net.Socket>()
         thread(isDaemon = true, name = "shared-read-peer") {
             repeat(CONNECTIONS) {
@@ -86,7 +85,7 @@ class ReadChunkSizeTest {
                 .withBufferFactory(
                     recorder,
                 ).withIo(IoTuning.Default.withReceiveBuffer((4 shl 20).bytes).withReadBufferSize(chunk.bytes))
-        val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val server = ServerSocket(0, 50, loopbackV4())
         thread(isDaemon = true, name = "read-chunk-peer") {
             server.accept().use { peer ->
                 peer.getOutputStream().apply {

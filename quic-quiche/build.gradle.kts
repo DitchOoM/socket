@@ -473,6 +473,8 @@ fun downloadQuicheSource(
     // Without the qlog feature `quiche_conn_set_qlog_path` stays exported as a failing stub (the production library has no
     // qlog), so the JNI, FFM and Kotlin/Native bindings are unchanged. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheQlogStub(sourceDir)
+    // A server given as an IP address is matched against the certificate's IP SANs and sends no SNI. Idempotent, fails loudly.
+    patchQuicheHostNameForIpLiteral(sourceDir)
     // Give Apple targets a real `quiche_send_info.at` (upstream writes zero there). Applied after the caller
     // clock so it reads `crate::now()`. Idempotent, fails loudly on drift. See the KDoc.
     patchQuichePacingTimeOnApple(sourceDir)
@@ -993,6 +995,78 @@ fun patchQuicheQlogStub(sourceDir: File) {
         """.trimMargin()
     ffiRs.writeText(text.replace(anchor, stub + "\n" + anchor))
     logger.lifecycle("Patched quiche source: quiche_conn_set_qlog_path stub when built without qlog")
+}
+
+/**
+ * An IP address as the server name sends no SNI and is verified against the certificate's IP SANs.
+ *
+ * Upstream `set_host_name` sets the SNI extension and `X509_VERIFY_PARAM_set1_host` with whatever name it is given.
+ * RFC 6066 section 3 allows a DNS host name only, so a literal address on the wire is a protocol violation (JSSE
+ * refuses it, a strict server may reject the ClientHello), and `set1_host` matches only DNS SANs, so a certificate
+ * issued for the address could never verify. When the name parses as IPv4, IPv6 or bracketed IPv6, the patched
+ * function skips the SNI and calls `X509_VERIFY_PARAM_set1_ip` with the 4 or 16 address bytes; any other name takes
+ * the upstream path untouched. The check is inside the handshake, so nothing, early data included, is sent to a peer
+ * whose certificate fails it. No exported symbol changes, so the JNI, FFM and cinterop bindings stay as they are.
+ *
+ * **Idempotent and loud** (the [patchQuicheForCallerClock] discipline): the marker returns early, and the anchors
+ * (the whole upstream `set_host_name`, and the `X509_VERIFY_PARAM_set1_host` declaration) must each occur once.
+ */
+fun patchQuicheHostNameForIpLiteral(sourceDir: File) {
+    val marker = "socket-ip-literal-host-name"
+    val modRs = sourceDir.resolve("quiche/src/tls/mod.rs")
+    if (!modRs.exists()) return
+    val text = modRs.readText()
+    if (text.contains(marker)) return
+    val bodyAnchor =
+        """
+        |    pub fn set_host_name(&mut self, name: &str) -> Result<()> {
+        |        let cstr = ffi::CString::new(name).map_err(|_| Error::TlsFail)?;
+        |        let rc =
+        """.trimMargin()
+    val declAnchor =
+        """
+        |    // X509_VERIFY_PARAM
+        |    fn X509_VERIFY_PARAM_set1_host(
+        """.trimMargin()
+    if (text.split(bodyAnchor).size != 2 || text.split(declAnchor).size != 2) {
+        throw GradleException(
+            "$marker: upstream `set_host_name` and the `X509_VERIFY_PARAM_set1_host` declaration were not each found exactly " +
+                "once in quiche/src/tls/mod.rs. Re-fit patchQuicheHostNameForIpLiteral (a bump that handles IP names " +
+                "upstream makes it unnecessary).",
+        )
+    }
+    val body =
+        """
+        |    pub fn set_host_name(&mut self, name: &str) -> Result<()> {
+        |        // $marker: an IP address is no SNI (RFC 6066 section 3) and is matched against IP SANs.
+        |        let literal = name.strip_prefix('[').and_then(|n| n.strip_suffix(']')).unwrap_or(name);
+        |        if let Ok(address) = literal.parse::<std::net::IpAddr>() {
+        |            let param = unsafe { SSL_get0_param(self.as_mut_ptr()) };
+        |            let rc = match address {
+        |                std::net::IpAddr::V4(v4) => {
+        |                    let octets = v4.octets();
+        |                    unsafe { X509_VERIFY_PARAM_set1_ip(param, octets.as_ptr(), octets.len()) }
+        |                },
+        |                std::net::IpAddr::V6(v6) => {
+        |                    let octets = v6.octets();
+        |                    unsafe { X509_VERIFY_PARAM_set1_ip(param, octets.as_ptr(), octets.len()) }
+        |                },
+        |            };
+        |            return map_result(rc);
+        |        }
+        |        let cstr = ffi::CString::new(name).map_err(|_| Error::TlsFail)?;
+        |        let rc =
+        """.trimMargin()
+    val decl =
+        """
+        |    // X509_VERIFY_PARAM
+        |    fn X509_VERIFY_PARAM_set1_ip(
+        |        param: *mut X509_VERIFY_PARAM, ip: *const u8, iplen: usize,
+        |    ) -> c_int;
+        |    fn X509_VERIFY_PARAM_set1_host(
+        """.trimMargin()
+    modRs.writeText(text.replace(bodyAnchor, body).replace(declAnchor, decl))
+    logger.lifecycle("Patched quiche source: an IP-literal server name sends no SNI and is verified against IP SANs")
 }
 
 /**
@@ -9655,66 +9729,7 @@ val allocationGateClass = "com.ditchoom.quic.quiche.core.edge.CoreAllocationGate
 // answer moves with every commit and every edit, but rewrites a file only when the stamp changed, so a
 // build whose stamp did not move recompiles nothing. An empty stamp means git had no answer; the
 // binary reports that as `build=unknown(NotStamped)` rather than leaving the field out.
-val coreAndroidTestDir = layout.buildDirectory.dir("generated/coreAndroidTests")
 val scopedIoModel = rootProject.layout.projectDirectory.dir("src/scopedIoModel/kotlin")
-val stageCoreAndroidTests =
-    tasks.register<Sync>("stageCoreAndroidTests") {
-        group = "verification"
-        description = "Copy the JVM-tool-free core test sources into the Android instrumented test source set"
-        // Core suites that need no JVM-only tool.
-        from("src/jvmTest/kotlin/com/ditchoom/quic/quiche/core") {
-            include(
-                "testing/FlightEvidenceRule.kt",
-                "edge/JvmCoreTestSupport.kt",
-                "edge/CoreBulkTransferTests.kt",
-                "testing/NioEcho.kt",
-                "testing/SocketView.kt",
-                "testing/NativeStackRequired.kt",
-                "testing/LoopScheduling.kt",
-                "testing/Ipv4LoopbackRoute.kt",
-                "udp/NativeIoTests.kt",
-                "ready/NativePollerTests.kt",
-                "edge/CoreEdgeTests.kt",
-                "edge/CallerInPlaceTests.kt",
-                "edge/CoreErrorTierTests.kt",
-                "edge/CorePacingClockTests.kt",
-                "edge/CoreNetworkFeedTests.kt",
-                "loop/EndpointRehomeTests.kt",
-                "loop/SharedClientLoopTests.kt",
-                "loop/NioLoopEchoTests.kt",
-                "loop/LoopDeadlineWakeTests.kt",
-                "loop/LoopClockReadsTests.kt",
-                "time/QuicheTimeTests.kt",
-                "conn/CoreClientAgainstServerTests.kt",
-                "udp/SocketBuffersEchoTests.kt",
-                "udp/SocketReportReading.kt",
-                "demux/ServerTestSupport.kt",
-                "demux/CoreServerEchoTests.kt",
-                "demux/CoreServerMemoryTests.kt",
-                "demux/CoreServerStatelessTests.kt",
-                "demux/CoreServerCloseTests.kt",
-                "demux/ServerShutdownTests.kt",
-                "demux/CoreServerAdmissionTests.kt",
-                "demux/RoutedEvidence.kt",
-                "demux/CoreServerStartupHerdTests.kt",
-            )
-            into("com/ditchoom/quic/quiche/core")
-        }
-        from("src/quicheTest/kotlin/com/ditchoom/quic/quiche/core") {
-            include("testing/Fakes.kt", "stream/ReadChunkTests.kt", "sched/TestContained.kt")
-            into("com/ditchoom/quic/quiche/core")
-        }
-        // The suites every platform runs, with the JVM's platform calls, which Android's are.
-        from("src/coreTest/kotlin/com/ditchoom/quic/quiche/core") { into("com/ditchoom/quic/quiche/core") }
-        // The replay client and server the virtual pair is built on, and the conditions they are given.
-        from("src/coreTest/kotlin/com/ditchoom/quic/quiche/replay") { into("com/ditchoom/quic/quiche/replay") }
-        from(scopedIoModel)
-        from("src/jvmTest/kotlin/com/ditchoom/quic/quiche/core") {
-            include("testing/CorePlatform.jvm.kt")
-            into("com/ditchoom/quic/quiche/core")
-        }
-        into(coreAndroidTestDir.map { it.dir("kotlin") })
-    }
 val buildStampDir = layout.buildDirectory.dir("generated/buildStamp")
 val generateBuildStamp =
     tasks.register("generateBuildStamp") {
@@ -11089,13 +11104,19 @@ kotlin {
             kotlin.srcDir("src/sharedJvmTestProtocol/kotlin")
         }
         jvmTest.get().dependsOn(commonJvmTest)
-        // The core's suites that run on the JVM, on Android and on every Kotlin/Native target alike (src/coreTest). They
-        // open loopback sockets and load quiche, so they are not in quicheTest, which Android's unit tests compile. Each
-        // platform's test source set supplies the few platform calls they make (CorePlatform: quiche's binding, the
-        // server certificate, thread names, a thread of their own); Android's instrumented tests get them staged.
-        jvmTest.get().kotlin.srcDir("src/coreTest/kotlin")
-        // The byte verbs' random model, which the root's tests run on TCP's reads.
-        jvmTest.get().kotlin.srcDir(scopedIoModel)
+        // The core's suites that run on the JVM, on Android and on every Kotlin/Native target alike (src/coreTest), and the
+        // run-to-completion suites that need nothing but kotlin.test and the JDK (src/coreDeviceTest). They open loopback
+        // sockets and load quiche, so they are not in commonJvmTest, which Android's unit tests (on the host JVM, no native
+        // library) compile. The JVM's tests and the device's (ART, through the root build's shared test tree) both depend on
+        // this set: one source, no copy. Each platform's test source set supplies the few platform calls they make
+        // (CorePlatform: quiche's binding, the server certificate, thread names, a thread of their own).
+        val coreDeviceTest by creating {
+            dependsOn(commonJvmTest)
+            kotlin.srcDir("src/coreTest/kotlin")
+            // The byte verbs' random model, which the root's tests run on TCP's reads.
+            kotlin.srcDir(scopedIoModel)
+        }
+        jvmTest.get().dependsOn(coreDeviceTest)
         jvmTest.dependencies {
             // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
             implementation(libs.kotlinx.coroutines.debug)
@@ -11115,26 +11136,13 @@ kotlin {
             }
         }
         val androidInstrumentedTest by getting {
-            kotlin.srcDir("src/sharedJvmTestProtocol/kotlin")
+            // The device runs commonTest, quicheTest, commonJvmTest and coreDeviceTest as they are (the shared test tree of the
+            // root build, and the two edges below): sharedJvmTestProtocol, the cross-backend suites of sharedQuicheTestSuites
+            // (the #388 neighbour-field ABI guard and the #390 driver/stream/datagram suites among them, with the JNI binding
+            // that no other lane exercises) and the core suites need no copy. Android is the JNI backend, and they run on it.
+            dependsOn(coreDeviceTest)
             // PROBE_BUILD_STAMP, for DeviceHandoffProbe's START line.
             kotlin.srcDir(generateBuildStamp.map { buildStampDir.get().dir("kotlin") })
-            // Android is the JNI backend, and the #388 peer-transport-params binding is JNI-only code
-            // that no other lane exercises. This source set does NOT dependsOn quicheTest, so the
-            // neighbour-field ABI guard would have skipped the one backend whose binding is new;
-            // compiling the shared suite here directly is what makes it actually run on device.
-            //
-            // The same srcDir now also carries the driver/stream/datagram suites (#390). They were in
-            // quicheTest, which this source set does not see, so the backend Android ships was the one
-            // backend they never ran on — including StreamReadCancellationTests, the regression guard
-            // for #393, a defect found on an Android device. They need no native lib and no socket
-            // (StubQuicheApi + a gated UdpChannel), so nothing about them is desktop-only.
-            kotlin.srcDir("src/sharedQuicheTestSuites/kotlin")
-            // The run-to-completion core suites live in jvmTest because the JVM-only tools (BlockHound,
-            // Lincheck, allocation counters) sit beside them. The rest use nothing but kotlin.test and the
-            // JDK, so they are copied here unchanged and an ART device runs the very same source.
-            kotlin.srcDir(stageCoreAndroidTests.map { coreAndroidTestDir })
-            // The core's allocation gates on ART, counted by this source set's platformAllocationGate; run by
-            // androidAllocationGate, not by connectedAndroidTest.
             kotlin.srcDir("src/allocationGateTest/kotlin")
             kotlin.srcDir("src/allocationCountTest/kotlin")
             kotlin.srcDir("src/allocationCountArtTest/kotlin")
@@ -11145,8 +11153,7 @@ kotlin {
                 implementation("androidx.test.ext:junit:1.3.0")
                 implementation(project(":testkit")) // see quicheTest
                 implementation(project(":sans-io-testkit")) // the conformance kit, see commonTest
-                // The Android* wrappers extend the cross-backend suites of :testsuite, and this source set does
-                // not dependsOn quicheTest.
+                // Named here as well as through the shared test tree, so the device classpath does not depend on edge order.
                 implementation(project(":testsuite"))
             }
         }
@@ -11429,11 +11436,31 @@ val localhostCertDirs =
         projectDir.resolve("src/jvmTest/resources/certs"),
         projectDir.resolve("src/androidInstrumentedTest/resources/certs"),
     )
+
+/** A self-signed, CA:TRUE test identity the QUIC tests serve or trust: [stem].crt/.key, its subjectAltName list [san]. */
+data class LocalhostIdentity(
+    val stem: String,
+    val san: String,
+)
+
+/** `localhost` is the identity the CA-pinning tests use; the other two pin what a server certificate is matched on. */
+val localhostIdentities =
+    listOf(
+        LocalhostIdentity("localhost", "san=dns:localhost,ip:127.0.0.1"),
+        // An address in the certificate: a client that connects to an IP address matches this and nothing else.
+        LocalhostIdentity("ip-san", "san=ip:127.0.0.1,ip:0:0:0:0:0:0:0:1"),
+        // A name and no address: a client that connects to an IP address must refuse it.
+        LocalhostIdentity("dns-only", "san=dns:localhost"),
+    )
 val generateLocalhostCert =
     tasks.register("generateLocalhostCert") {
         group = "verification"
         description = "Generate the short-lived self-signed localhost cert+key the QUIC CA-pinning tests pin."
-        outputs.files(localhostCertDirs.flatMap { listOf(it.resolve("localhost.crt"), it.resolve("localhost.key")) })
+        outputs.files(
+            localhostCertDirs.flatMap { dir ->
+                localhostIdentities.flatMap { identity -> listOf("crt", "key").map { dir.resolve("${identity.stem}.$it") } }
+            },
+        )
         // No declared inputs: regenerate only when an output is missing (fresh/clean checkout),
         // otherwise stay up-to-date — so one dev session reuses a single cert and incremental
         // builds don't churn. CI starts clean, so CI always mints a fresh (never-expiring) cert.
@@ -11441,8 +11468,6 @@ val generateLocalhostCert =
             val javaHome = File(System.getProperty("java.home"))
             val isWindows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
             val keytool = javaHome.resolve(if (isWindows) "bin/keytool.exe" else "bin/keytool").absolutePath
-            val tmpP12 = temporaryDir.resolve("localhost.p12")
-            tmpP12.delete()
 
             fun keytool(vararg args: String): Process = ProcessBuilder(listOf(keytool) + args).redirectErrorStream(false).start()
 
@@ -11462,55 +11487,61 @@ val generateLocalhostCert =
             // is.
             val basicConstraintsCaExt = "bc:critical=" + "ca:true"
 
-            val gen =
-                keytool(
-                    "-genkeypair",
-                    "-alias",
-                    "localhost",
-                    "-keyalg",
-                    "RSA",
-                    "-keysize",
-                    "2048",
-                    "-sigalg",
-                    "SHA256withRSA",
-                    "-validity",
-                    "397",
-                    "-dname",
-                    "CN=localhost",
-                    "-ext",
-                    "san=dns:localhost,ip:127.0.0.1",
-                    "-ext",
-                    "eku=serverAuth",
-                    "-ext",
-                    basicConstraintsCaExt,
-                    "-keystore",
-                    tmpP12.absolutePath,
-                    "-storetype",
-                    "PKCS12",
-                    "-storepass",
-                    "testpass",
-                    "-keypass",
-                    "testpass",
-                )
-            val genErr = gen.errorStream.bufferedReader().readText()
-            if (gen.waitFor() != 0) throw GradleException("keytool -genkeypair failed:\n$genErr")
+            for (identity in localhostIdentities) {
+                val tmpP12 = temporaryDir.resolve("${identity.stem}.p12")
+                tmpP12.delete()
 
-            // Cert → PEM via keytool; private key → PKCS#8 PEM via the JDK KeyStore (no openssl).
-            val exp = keytool("-exportcert", "-rfc", "-alias", "localhost", "-keystore", tmpP12.absolutePath, "-storepass", "testpass")
-            val certPem = exp.inputStream.bufferedReader().readText()
-            val expErr = exp.errorStream.bufferedReader().readText()
-            if (exp.waitFor() != 0) throw GradleException("keytool -exportcert failed:\n$expErr")
+                val gen =
+                    keytool(
+                        "-genkeypair",
+                        "-alias",
+                        identity.stem,
+                        "-keyalg",
+                        "RSA",
+                        "-keysize",
+                        "2048",
+                        "-sigalg",
+                        "SHA256withRSA",
+                        "-validity",
+                        "397",
+                        "-dname",
+                        "CN=localhost",
+                        "-ext",
+                        identity.san,
+                        "-ext",
+                        "eku=serverAuth",
+                        "-ext",
+                        basicConstraintsCaExt,
+                        "-keystore",
+                        tmpP12.absolutePath,
+                        "-storetype",
+                        "PKCS12",
+                        "-storepass",
+                        "testpass",
+                        "-keypass",
+                        "testpass",
+                    )
+                val genErr = gen.errorStream.bufferedReader().readText()
+                if (gen.waitFor() != 0) throw GradleException("keytool -genkeypair failed:\n$genErr")
 
-            val ks = KeyStore.getInstance("PKCS12")
-            tmpP12.inputStream().use { ks.load(it, "testpass".toCharArray()) }
-            val key = ks.getKey("localhost", "testpass".toCharArray()) as PrivateKey
-            val b64 = Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(key.encoded)
-            val keyPem = "-----BEGIN PRIVATE KEY-----\n$b64\n-----END PRIVATE KEY-----\n"
+                // Cert → PEM via keytool; private key → PKCS#8 PEM via the JDK KeyStore (no openssl).
+                val exp =
+                    keytool("-exportcert", "-rfc", "-alias", identity.stem, "-keystore", tmpP12.absolutePath, "-storepass", "testpass")
+                val certPem = exp.inputStream.bufferedReader().readText()
+                val expErr = exp.errorStream.bufferedReader().readText()
+                if (exp.waitFor() != 0) throw GradleException("keytool -exportcert failed:\n$expErr")
 
-            localhostCertDirs.forEach { dir ->
-                dir.mkdirs()
-                dir.resolve("localhost.crt").writeText(certPem)
-                dir.resolve("localhost.key").writeText(keyPem)
+                val ks = KeyStore.getInstance("PKCS12")
+                tmpP12.inputStream().use { ks.load(it, "testpass".toCharArray()) }
+                val key = ks.getKey(identity.stem, "testpass".toCharArray()) as PrivateKey
+                val b64 = Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(key.encoded)
+                val keyPem = "-----BEGIN PRIVATE KEY-----\n$b64\n-----END PRIVATE KEY-----\n"
+
+                localhostCertDirs.forEach { dir ->
+                    dir.mkdirs()
+                    dir.resolve("${identity.stem}.crt").writeText(certPem)
+                    dir.resolve("${identity.stem}.key").writeText(keyPem)
+                }
             }
         }
     }
