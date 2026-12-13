@@ -194,6 +194,23 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$Autobahn : com
 public abstract interface class com/ditchoom/sansio/testkit/conformance/CaseId$External : com/ditchoom/sansio/testkit/conformance/CaseId {
 }
 
+public final class com/ditchoom/sansio/testkit/conformance/CaseId$H2Spec : com/ditchoom/sansio/testkit/conformance/CaseId$External {
+	public fun <init> (Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;Ljava/lang/String;I)V
+	public final fun component1 ()Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun copy (Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;Ljava/lang/String;I)Lcom/ditchoom/sansio/testkit/conformance/CaseId$H2Spec;
+	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$H2Spec;Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$H2Spec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGroup ()Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;
+	public final fun getNumber ()I
+	public final fun getSection ()Ljava/lang/String;
+	public fun getSource ()Ljava/lang/String;
+	public fun getSuite ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$H3Spec : com/ditchoom/sansio/testkit/conformance/CaseId$External {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
@@ -380,6 +397,16 @@ public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$ZeroRt
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/conformance/H2SpecGroup : java/lang/Enum {
+	public static final field Client Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;
+	public static final field Generic Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;
+	public static final field Hpack Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;
+	public static final field Http2 Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;
+	public static fun values ()[Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;
 }
 
 public final class com/ditchoom/sansio/testkit/conformance/Ledger {

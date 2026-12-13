@@ -248,7 +248,11 @@ class PublicPathAllocationTests {
             }
             val row = Row(rounds.minOf { it.caller }, rounds.minOf { it.loop })
             report(
-                "16 MiB one way, per suspend read ($measuredReads reads, rounds' loop ${rounds.joinToString { "%.1f".format(it.loop) }})$observed",
+                "16 MiB one way, per suspend read ($measuredReads reads, rounds' loop ${rounds.joinToString {
+                    "%.1f".format(
+                        it.loop,
+                    )
+                }})$observed",
                 row,
             )
             row.gate(DOWNLOAD_CALLER_GATE, DOWNLOAD_LOOP_GATE)

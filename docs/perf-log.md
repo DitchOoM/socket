@@ -36,6 +36,19 @@ round (the timings here are `TimeSource.Monotonic` around each op).
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+
+## 2026-12-13: the H2 client answers frames on a closed stream (STREAM_CLOSED), without cost on the frame path
+
+The client now remembers the last 32 streams the server finished or reset and answers a late DATA or HEADERS with RST_STREAM(STREAM_CLOSED)
+(a stream error) or, after both sides ended, a connection error; frames in flight when this side reset or cancelled a stream stay ignored and
+their window credited. The check runs once per DATA or HEADERS frame (a slot compare; the 32-entry scan only when the stream has no live slot).
+    Perf: one connection, one GET plus one POST exchange (head, content, trailers, the harness's flush and feed): 1056 -> 1061 ns median a
+          pair (old 1045..1069, new 1042..1107 over 8 interleaved rounds, 40 x 500 pairs a round); within noise. Allocation: the zero-byte
+          gate (`H2AllocationTest`, both tests) holds.
+    Rig: Mac Studio JVM 21, MachineHarness over the scripted link (no socket), 8 interleaved rounds old/new; base c5ce4ba95, new this commit.
+          No JMH h2 client benchmark exists: this timing is a throwaway copy of the allocation test's exchange loop, not committed.
+          Not measured: a network socket, TLS, Android, Kotlin/Native.
+
 ## 2026-12-13: the QUIC loop's sleep moves behind the loop contract (a6/loop-contract; base `14f121220`)
 
 **Question:** does driving QUIC's `Loop` through `LoopPass` + `PollingDriver` (one interface call a pass, a second only when it sleeps) cost anything? It should not: the seam is per pass, never per packet.

@@ -426,6 +426,40 @@ class NettyInteropTest {
             assertEquals<Failure>(last, refused, "a request after the end is refused with that end")
         }
 
+    @Test
+    fun aCancelledTransferWhoseDataIsStillInFlightLeavesTheConnectionServing() =
+        runBlocking<Unit> {
+            // RFC 9113 §5.1: Netty keeps writing the 4 MiB body while the RST_STREAM(CANCEL) travels to it. Those frames are ignored and
+            // their flow control credited: the connection (and its window) must carry the next requests, and close in order.
+            val c = Connection(port)
+            val big = c.exchange(get("/big"))
+            val stream = withTimeout(10.seconds) { big.opened.await() }.fold({ it }, { error("busy") }, { error("closed") })
+            val cancel =
+                object : Op() {
+                    override fun run(now: Nanos) = factory(c).client.cancel(stream)
+
+                    override fun settled(outcome: OpResult) = Unit
+
+                    override fun ended(end: Failure) = Unit
+                }
+            var seq = Seq(-1)
+            c.session.reserve(cancel, { error("full") }, { error("ended $it") }) { seq = it }
+            check(c.session.submit(seq) == Submit.Queued)
+            val r = withTimeout(10.seconds) { big.done.await() }
+            assertIs<End.WeReset>(r.end)
+            // More than the connection window (1 MiB) of late DATA would break a client that did not credit it back.
+            repeat(8) {
+                val hello = withTimeout(10.seconds) { c.exchange(get("/hello")).done.await() }
+                assertEquals("hello", hello.body, "request $it after the cancel: ended ${hello.end}")
+            }
+            val again = withTimeout(30.seconds) { c.exchange(get("/big")).done.await() }
+            assertEquals(BIG.toLong(), again.bodyBytes, "a whole transfer after the cancelled one")
+            val last = c.close()
+            assertTrue(last !is End.Broke, "closed in order: $last")
+        }
+
+    private fun factory(c: Connection) = c.factory
+
     private companion object {
         const val BIG = 4 shl 20
     }

@@ -276,6 +276,10 @@ public final class com/ditchoom/http/h2/H2Violation$Frame$PushDisabled : com/dit
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Frame$PushDisabled;
 }
 
+public final class com/ditchoom/http/h2/H2Violation$Frame$StreamClosed : com/ditchoom/http/h2/H2Violation$Frame {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Frame$StreamClosed;
+}
+
 public final class com/ditchoom/http/h2/H2Violation$Frame$WrongStreamZero : com/ditchoom/http/h2/H2Violation$Frame {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Frame$WrongStreamZero;
 }

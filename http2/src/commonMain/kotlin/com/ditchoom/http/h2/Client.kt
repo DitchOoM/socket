@@ -411,6 +411,12 @@ public class H2Client(
     ): Int {
         if (stream == 0) return fail(H2Violation.Frame.WrongStreamZero)
         if (stream and 1 == 0 || isIdle(stream)) return fail(H2Violation.Frame.IdleStream)
+        // The header block is still decoded below (the table must follow the encoder): only the reply differs.
+        val closed = closedKind(stream, find(stream))
+        if (closed != CLOSED_NOT) {
+            val step = closedFrame(stream, find(stream), closed)
+            if (step != STEP_ON) return step
+        }
         var from = start
         var to = end
         if (flags and PADDED != 0) {
@@ -520,6 +526,7 @@ public class H2Client(
         if (padded && b.remaining() < FRAME_HEADER + 1) return STEP_MORE
         if (stream == 0) return fail(H2Violation.Frame.WrongStreamZero)
         if (isIdle(stream)) return fail(H2Violation.Frame.IdleStream)
+        val slot = find(stream)
         var pad = 0
         if (padded) {
             if (length < 1) return fail(H2Violation.Frame.PadLengthMissing)
@@ -530,8 +537,8 @@ public class H2Client(
         if (length > connReceive) return fail(H2Violation.Flow.WindowExceeded)
         connReceive -= length
         b.position(at + FRAME_HEADER + if (padded) 1 else 0)
-        val slot = find(stream)
         var target: Slot = NoSlot
+        val closed = closedKind(stream, slot)
         if (slot !== NoSlot && slot.receive != Receive.Done && slot.reset == Owed.No) {
             when {
                 slot.receive == Receive.Head -> {
@@ -548,8 +555,14 @@ public class H2Client(
                 }
             }
         } else {
-            // A closed stream's DATA still spends the connection's window: credit it back as it is read (§6.9).
+            // A closed stream's DATA still spends the connection's window: credit it back as it is read (§6.9). That holds for a
+            // stream this side reset too (§5.1: frames in flight when it did are ignored), which is why only the streams the
+            // peer ended are answered below.
             connConsumed += length
+            if (closed != CLOSED_NOT) {
+                val step = closedFrame(stream, slot, closed)
+                if (step != STEP_ON) return step
+            }
         }
         if (target !== NoSlot && padded) {
             // The pad-length octet and the padding are never handed up: credit them now.
@@ -711,6 +724,7 @@ public class H2Client(
         code: H2Code,
     ) {
         if (slot.receive != Receive.Done) endExchange(slot, End.PeerReset(code))
+        notePeerClosed(slot.id, reset = true)
         // A reset after a whole response (NO_ERROR: §8.1) only stops the request's content.
         slot.send = Send.Done
         slot.receive = Receive.Done
@@ -793,6 +807,12 @@ public class H2Client(
             w.writeInt(connConsumed.toInt())
             connReceive += connConsumed
             connConsumed = 0
+        }
+        while (owedClosedCount > 0) {
+            val w = out.buffer()
+            if (w.remaining() < FRAME_HEADER + 4) return false
+            frameHeader(w, 4, RST_STREAM, 0, owedClosed[--owedClosedCount])
+            w.writeInt(H2Code.StreamClosed.wire.toInt())
         }
         for (slot in slots) {
             if (slot.id == 0) continue
@@ -1094,6 +1114,7 @@ public class H2Client(
         trailers: Fields,
     ) {
         slot.receive = Receive.Done
+        notePeerClosed(slot.id, reset = false)
         // The response is whole: what the caller still holds of it is credited to the connection as it is released.
         tellEnd(slot, End.PeerFinished, trailers)
         if (slot.send == Send.Done) release(slot)
@@ -1212,6 +1233,54 @@ public class H2Client(
     // A stream this side has not opened: an id at or above the next one (server-opened ids are even: never valid).
     private fun isIdle(stream: Int): Boolean = stream >= nextId || stream and 1 == 0
 
+    // §5.1, closed: the streams whose response the peer finished (END_STREAM) or reset, newest last, bounded: an id is stored as
+    // is when the peer finished it and negated when the peer reset it. Written once per stream that ends and read only when a
+    // frame names a stream with no live response, so the frame path pays nothing. What a frame other than PRIORITY, WINDOW_UPDATE
+    // or RST_STREAM on such a stream earns: after END_STREAM on a stream both sides ended, a connection error of STREAM_CLOSED;
+    // after the peer's RST_STREAM, or while only the peer's side ended, a stream error of STREAM_CLOSED. A stream this side reset
+    // is in neither list: its frames in flight are ignored (their window credited). So is an id that fell out of the bounded
+    // list (older than the last PEER_CLOSED finished streams): that is ignored too, which §5.1 allows a closed stream's late
+    // frames, and costs no connection.
+    private val peerClosed = IntArray(PEER_CLOSED)
+    private var peerClosedAt = 0
+
+    // Streams whose peer frame earned a stream error with no slot left to carry the RST_STREAM(STREAM_CLOSED): written by the
+    // next flush. More than OWED_CLOSED of them unflushed is a peer flooding a closed stream: it fails the connection.
+    private val owedClosed = IntArray(OWED_CLOSED)
+    private var owedClosedCount = 0
+
+    private fun notePeerClosed(
+        stream: Int,
+        reset: Boolean,
+    ) {
+        peerClosed[peerClosedAt] = if (reset) -stream else stream
+        peerClosedAt = (peerClosedAt + 1) % PEER_CLOSED
+    }
+
+    private fun closedKind(
+        stream: Int,
+        slot: Slot,
+    ): Int {
+        if (slot !== NoSlot) return if (slot.receive == Receive.Done && slot.reset == Owed.No) CLOSED_STREAM else CLOSED_NOT
+        for (id in peerClosed) {
+            if (id == stream) return CLOSED_CONNECTION
+            if (id == -stream) return CLOSED_STREAM
+        }
+        return CLOSED_NOT
+    }
+
+    private fun closedFrame(
+        stream: Int,
+        slot: Slot,
+        kind: Int,
+    ): Int {
+        if (kind == CLOSED_CONNECTION) return fail(H2Violation.Frame.StreamClosed)
+        if (slot !== NoSlot) return streamError(slot, H2Violation.Frame.StreamClosed)
+        if (owedClosedCount == OWED_CLOSED) return fail(H2Violation.Frame.StreamClosed)
+        owedClosed[owedClosedCount++] = stream
+        return STEP_ON
+    }
+
     // ── failing ──────────────────────────────────────────────────────────────────────────────────────────────────
 
     private fun failNow(why: H2Violation): Want {
@@ -1291,6 +1360,11 @@ public class H2Client(
         const val GOAWAY = 0x7
         const val WINDOW_UPDATE = 0x8
         const val CONTINUATION = 0x9
+        const val PEER_CLOSED = 32
+        const val OWED_CLOSED = 8
+        const val CLOSED_NOT = 0
+        const val CLOSED_CONNECTION = 1
+        const val CLOSED_STREAM = 2
 
         const val END_STREAM = 0x1
         const val ACK = 0x1
