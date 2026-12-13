@@ -1536,3 +1536,46 @@ Retained heap per idle connection, slope 1000 -> 10000 (`:quic-quiche:retainedMe
 Direct bytes are unchanged (the ring is heap). Gates lowered to the measured figure plus about 10%: client 126,000 -> 43,000, client no-stream 125,000 -> 41,000, server 44,000 -> 32,500, server no-stream 42,500 -> 31,000. What is left of the client's 39 KB: 13 KB of `long[]` (11 arrays; `OpTrail`'s 256 x 5 words = 10 KiB is now the largest, any-thread so it needs its own design), 2.5 KB `Object[]`, the rest small objects. A ring that was driven hard once keeps what it grew to (no shrink).
 
 Hot path, knbench linuxX64 (WSL2 box, `--cpuset 4-11`, 6 interleaved rounds, A = `bec3352f3`, B = this change; each ring allocates 5 times in its life, 2 KiB to 64 KiB): objects/op quicLongLived64 30.0 vs 30.0, quicStreamPerRequest64 200.8 vs 200.7, quicBulk neutral (MiB/s 228.6 vs 224.0, range rule neutral); quicLongLived64 p50 229.8 vs 236.8 us and quicStreamPerRequest64 p50 382.7 vs 312.5 us, both neutral by the range rule (load 3.5 - 9.8 from other jobs). No allocation gate was raised.
+
+## 2026-12-13: alpha06 head `14f121220` against v5.0.0-alpha05 (`c1ac56829`), JVM and Kotlin/Native linuxX64
+
+**Question:** is the alpha06 line faster than alpha05 on the shipped paths?
+
+**Method:** JVM: the JMH jars of each tree built on the Mac Studio (OLD with its own buffer 6.31.5, NEW with buffer 7.0.0-alpha03), JDK 25 FFM, loopback, `-f 1 -wi 3 -i 5 -r 1s -prof gc`, 6 interleaved rounds, side order alternating; alpha05's `TcpRoundTrip` ran `backend=loop` (the macOS default). Alpha05 has no `TcpGatheredRoundTrip`: the NEW source was ported to its API and dropped into the OLD tree uncommitted. Studio 1-minute load 4.0 to 6.2 in rounds 1-5, 8.6 and 12.9 in round 6 (other agents); the verdicts below use rounds 1-5, the six-round table is in the same files. Netty and Ktor benchmarks in the same runs (identical code on both sides) are the control: every row inside noise. Kotlin/Native: `knbench` release executables on linuxX64 (alien, `ab.sh --cpuset 4-11`, 6 interleaved rounds, 3 s warm-up, 5 x 1 s, load 0.9 to 7.4, mostly 1 to 2.5). OLD is the alpha05 tree linked against the PUBLISHED 5.0.0-alpha05 artifacts with a throwaway port of the harness to alpha05's API (TCP `read()` returning `ReadResult`, `connectQuic`/`serveQuic`); NEW is the head's own harness. Verdict by the range rule.
+
+**JVM, JMH (p50 us unless noted; median [min..max]):**
+
+| case | OLD | NEW | delta | verdict |
+|---|---|---|---|---|
+| TCP round trip 64 B | 32.1 [32.0..32.5] | 32.1 [32.0..66.9] | 0% | noise |
+| TCP round trip 1 KiB | 32.2 [32.0..33.8] | 32.2 [32.1..67.8] | 0% | noise |
+| TCP gathered 64 B + 1 KiB | 38.8 [38.5..39.1] | 32.1 [32.1..67.1] | -17% | improvement |
+| TCP gathered 64 B + 64 KiB | 50.5 [50.4..50.6] | 66.0 [65.9..105.2] | +31% | regression |
+| QUIC long-lived 64 B | 59.3 [58.8..59.6] | 43.9 [43.5..81.3] | -26% | improvement |
+| QUIC long-lived 1 KiB | 61.3 [60.5..62.3] | 44.6 [44.3..88.6] | -27% | improvement |
+| QUIC stream per request 64 B | 88.2 [87.4..90.4] | 105.6 [104.4..180.7] | +20% | regression |
+| QUIC bulk 16 MiB (MiB/s) | 1361 [1334..1444] | 1303 [1282..1395] | -4.2% | regression (ranges barely disjoint) |
+
+Allocation (gc.alloc.rate.norm, B/op): TCP 64 B 2918 to 2934 (+0.6%), TCP 1 KiB 2918 to 2966 (+1.7%, clear); gathered 1 KiB 5112 to 2382 (-53%), 64 KiB 5628 to 3613 (-36%); QUIC long-lived 1057 to 810 (-23%); stream per request 6740 to 6301 (-6.5%); bulk 21761 to 12416 (-43%). The NEW TCP rows show an occasional fork at about 67 us (bimodal; the Netty and Ktor controls show the same), which widens the max, not the median.
+
+**Kotlin/Native linuxX64, knbench (median [min..max]):**
+
+| bench | OLD | NEW | delta | verdict |
+|---|---|---|---|---|
+| tcpRoundTrip64 p50 us | 191.3 [177.1..194.0] | 157.9 [149.0..221.7] | -17.5% | improvement |
+| tcpRoundTrip64 objects/op | 274.6 | 100.2 | -63.5% | improvement |
+| tcpGathered1024 p50 us | 330.5 [306.1..394.6] | 163.0 [151.9..175.8] | -50.7% | improvement |
+| tcpGathered65536 p50 us | 425.3 [418.1..434.6] | 275.5 [267.0..300.5] | -35.2% | improvement |
+| tcpBurst16 msgs/s | 135.1k [103.3k..139.0k] | 213.8k [177.1k..229.1k] | +58% | improvement |
+| udpEcho64 p50 us | 163.9 [149.5..170.2] | 140.4 [137.2..171.3] | -14.3% | improvement |
+| quicLongLived64 p50 us | 191.7 [178.9..220.3] | 199.2 [188.2..207.4] | +4.0% | neutral |
+| quicLongLived1024 p50 us | 203.0 [188.2..224.4] | 192.5 [181.6..213.3] | -5.2% | neutral |
+| quicStreamPerRequest64 p50 us | 317.7 [292.7..376.9] | 287.6 [253.3..307.0] | -9.5% | improvement |
+| quicBulk MiB/s | 232.9 [223.0..238.4] | 228.2 [224.9..234.1] | -2.0% | neutral |
+| objects/op quicLongLived64 / 1024 / streamPerRequest / bulk | 33.1 / 34.6 / 248.3 / 28.9k | 30.1 / 31.5 / 199.5 / 19.4k | -9% / -9% / -20% / -33% | improvement |
+
+**Memory and size:** retained per idle QUIC connection on NEW (`:quic-quiche:retainedMemoryTest`, slope 1,000 to 10,000): client idle heap 38,817 B + direct 10,240 B, server idle heap 28,716 B + direct 6,144 B, a finished stream 0 B; alpha05 has no such test (the 12-11 entry above measured 99-105 KB a client before the finished-stream fix). Stripped natives: macOS arm64 2,571,248 B (alpha05 jar) to 2,073,704 B (-19.4%); Linux x86-64 3,098,824 B to 2,717,560 B (-12.3%); Android arm64 alpha05 2,796,544 B, alpha06 not rebuilt (the quiche-size entry gives libquiche 2,240,280 B).
+
+**Reading:** the native-Linux TCP and UDP paths are clearly faster (the gathered write as one operation, the owned io_uring ring, the read lease; see the S1/F2 entries above), QUIC round trips are faster on the JVM (-26%) and neutral on K/N, allocation per op falls on every QUIC row. Three JVM rows are slower and not explained by this run: stream per request (+20%, the same shape as the 12-08 entry, cause not found there either; K/N shows the opposite sign), the 64 KiB gathered write (+31%, no entry covers it) and QUIC bulk (-4%).
+
+**Not measured:** the Thunderbolt 5 and Linux-to-Mac wire rows (no alpha05 wire harness exists; the wire benchmarks are written against the alpha06 API), macOS K/N, Android, TLS (no TLS benchmark in either tree), idle-connection memory for alpha05, the Android arm64 library of alpha06.
