@@ -98,13 +98,48 @@ internal expect fun runTestNoTimeSkipping(
     block: suspend CoroutineScope.() -> Unit,
 ): TestRunResult
 
+/** What a test needs of the host that a platform's simulator or sandbox can lack, and that a probe can tell. */
+internal enum class HostNeed(
+    val capability: String,
+) {
+    /** A Node.js TLS server the test starts as a child process (`node` on the PATH of the test process). */
+    NodeTlsServer("node on the test process's PATH"),
+
+    /** Security.framework evaluating a certificate chain: a refusal asserted without it passes for the wrong reason. */
+    TrustEvaluation("a trust daemon to evaluate certificate chains"),
+}
+
+/** Why this host cannot provide [need], or null when it can. Probed, not assumed from the platform's name. */
+internal expect fun hostLacks(need: HostNeed): String?
+
+/** [cannotRunHere] for a test that starts a Node TLS server and dials it with the certificate check off. */
+internal fun cannotStartNodeTlsServerHere(site: KClass<*>): Boolean = cannotRunHere(site, HostNeed.NodeTlsServer)
+
+/** [cannotRunHere] for a test that dials its Node TLS server with the certificate check on and asserts the chain's fate. */
+internal fun cannotCheckTlsChainHere(site: KClass<*>): Boolean = cannotRunHere(site, HostNeed.NodeTlsServer, HostNeed.TrustEvaluation)
+
 /**
- * Skip the block if running in a simulator environment (e.g., iOS Simulator in CI).
+ * True, after recording a loud skip for [site], when this host cannot provide one of [needs]: the caller returns without
+ * running the body. False when every need is met, and the test goes on. Replaces the blanket `isRunningInSimulator()`
+ * early return, which reported "passed" for a body it never ran and hid the cases a booted simulator can run.
  */
-internal inline fun skipOnSimulator(block: () -> Unit) {
-    if (!isRunningInSimulator()) {
-        block()
+internal fun cannotRunHere(
+    site: KClass<*>,
+    vararg needs: HostNeed,
+): Boolean {
+    for (need in needs) {
+        val why = hostLacks(need) ?: continue
+        val reason =
+            when (need) {
+                HostNeed.NodeTlsServer -> SkipReason.TransportUnavailable(why)
+                HostNeed.TrustEvaluation -> SkipReason.SimulatorLacksNetworkServices(why)
+            }
+        // A lane that promised a trust daemon (a booted simulator) must run these; no lane can give a simulator node.
+        val gate = if (need == HostNeed.NodeTlsServer) SkipGate.HostCannotProvideIt(need.capability) else SkipGate.LaneMustRunEveryTest
+        recordSkip(site, reason, gate)
+        return true
     }
+    return false
 }
 
 /**

@@ -18,7 +18,7 @@ class AppleTlsReconnectTests {
     @Test
     fun anUncheckedSessionHeldByTheServerIsNotResumedByAConnectionThatChecks() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (nodeTlsServerOrSecTrustUnavailable(AppleTlsReconnectTests::class)) return@runTestNoTimeSkipping
+            if (cannotCheckTlsChainHere(AppleTlsReconnectTests::class)) return@runTestNoTimeSkipping
             val server = startSessionTlsServer(TlsVersion.Tls12, emptyList(), SessionsHeld.ByTheServer)
             try {
                 // Every second connect resumes: an odd number leaves a session to find.
@@ -39,7 +39,7 @@ class AppleTlsReconnectTests {
     @Test
     fun aSessionIsNotOfferedUnderAnotherNameAtTheSameAddress() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (isRunningInSimulator()) return@runTestNoTimeSkipping
+            if (cannotStartNodeTlsServerHere(AppleTlsReconnectTests::class)) return@runTestNoTimeSkipping
             val server = startSessionTlsServer(TlsVersion.Tls12, emptyList(), SessionsHeld.ByTheServer)
             try {
                 val seen =

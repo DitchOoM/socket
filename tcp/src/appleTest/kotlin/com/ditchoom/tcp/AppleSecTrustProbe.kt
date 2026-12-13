@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -118,20 +117,19 @@ internal fun secTrustCannotRun(site: KClass<*>): Boolean {
 }
 
 /**
- * True, after recording a loud skip for [site], when the test needs a Node.js TLS server and this process is in an iOS
- * family simulator, whose spawned shell has no `node` on its PATH. Also true when trust evaluation does not work
- * ([secTrustCannotRun]), for the tests that expect a refusal of the chain.
+ * What this host cannot provide. Outside a simulator both are the host's own (a Mac with node and a trust daemon), as before;
+ * in one, node is on the PATH of a spawned shell only if the host put it there, and trust needs [AppleSecTrustProbe]'s daemon.
  */
-internal fun nodeTlsServerOrSecTrustUnavailable(site: KClass<*>): Boolean {
-    if (isRunningInSimulator()) {
-        recordSkip(
-            site,
-            SkipReason.TransportUnavailable(
-                "the test starts a Node.js TLS server with `sh -c node`, and a simulator's shell has no node on its PATH",
-            ),
-            gate = SkipGate.HostCannotProvideIt("node on the simulator's PATH"),
-        )
-        return true
+internal actual fun hostLacks(need: HostNeed): String? {
+    if (!isRunningInSimulator()) return null
+    return when (need) {
+        HostNeed.NodeTlsServer ->
+            if (NodeExecutable.found != null) null else "the test starts a Node.js TLS server with `popen(node)`: ${NodeExecutable.tried}"
+        HostNeed.TrustEvaluation ->
+            AppleSecTrustProbe.whyItCannot?.let {
+                "SecTrust cannot evaluate here ($it): no trust daemon, as in a simulator launched by `simctl spawn " +
+                    "--standalone`; set IOS_SIMULATOR_BOOTED_UDID to a booted simulator to run these. A refusal asserted " +
+                    "here would pass for the wrong reason, so the test did not run"
+            }
     }
-    return secTrustCannotRun(site)
 }

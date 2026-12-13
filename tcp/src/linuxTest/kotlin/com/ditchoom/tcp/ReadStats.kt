@@ -73,6 +73,8 @@ actual fun currentTimeMillis(): Long = startMark.elapsedNow().inWholeMillisecond
 
 actual fun isRunningInSimulator(): Boolean = false
 
+internal actual fun hostLacks(need: HostNeed): String? = null
+
 internal actual fun isWindowsJvm(): Boolean = false
 
 internal actual fun isAndroidRuntime(): Boolean = false

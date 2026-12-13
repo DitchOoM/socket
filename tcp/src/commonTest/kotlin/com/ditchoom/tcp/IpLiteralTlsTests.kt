@@ -5,6 +5,8 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.testkit.skip.SkipReason
+import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HostnameCheck
@@ -71,7 +73,7 @@ class IpLiteralTlsTests {
     @Test
     fun aClientHelloToAnIpLiteralCarriesNoServerName() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!tcp() || isRunningInSimulator()) return@runTestNoTimeSkipping
+            if (!tcp()) return@runTestNoTimeSkipping
             val names = serverNameOfClientHelloTo("127.0.0.1") ?: return@runTestNoTimeSkipping
             assertEquals(ServerNameSeen.Absent, names)
         }
@@ -79,7 +81,7 @@ class IpLiteralTlsTests {
     @Test
     fun aClientHelloToADnsNameCarriesItAsTheServerName() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!tcp() || isRunningInSimulator()) return@runTestNoTimeSkipping
+            if (!tcp()) return@runTestNoTimeSkipping
             val names = serverNameOfClientHelloTo("localhost") ?: return@runTestNoTimeSkipping
             assertEquals(ServerNameSeen.Named("localhost"), names)
         }
@@ -87,7 +89,7 @@ class IpLiteralTlsTests {
     @Test
     fun anIpLiteralConnectsWithTheCertificateCheckOff() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (!tcp() || isRunningInSimulator()) return@runTestNoTimeSkipping
+            if (!tcp() || cannotStartNodeTlsServerHere(IpLiteralTlsTests::class)) return@runTestNoTimeSkipping
             val server = startSessionTlsServer(TlsVersion.Tls13)
             try {
                 val config = TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Insecure)
@@ -103,8 +105,8 @@ class IpLiteralTlsTests {
     @Test
     fun anIpLiteralTheCertificateNamesIsAcceptedWhenTheNameIsChecked() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            // The simulator accepts any chain it cannot evaluate (NWHelpers.def).
-            if (!tcp() || isRunningInSimulator()) return@runTestNoTimeSkipping
+            // A simulator with no trust daemon accepts any chain it cannot evaluate (NWHelpers.def).
+            if (!tcp() || cannotCheckTlsChainHere(IpLiteralTlsTests::class)) return@runTestNoTimeSkipping
             val server = startTrustedNameServer(TlsVersion.Tls13)
             try {
                 trustingTheTestCertificate { trusted ->
@@ -117,9 +119,13 @@ class IpLiteralTlsTests {
             }
         }
 
-    /** What the first TLS record a client sent to [host] said of the name; null where no server can run here. */
+    /** What the first TLS record a client sent to [host] said of the name; null, after a recorded skip, where no server can run here. */
     private suspend fun serverNameOfClientHelloTo(host: String): ServerNameSeen? {
-        val server = ServerSocket.bindLoopback(0).orReturn { return null }
+        val server =
+            ServerSocket.bindLoopback(0).orReturn {
+                recordSkip(IpLiteralTlsTests::class, SkipReason.TransportUnavailable("no loopback listener can be bound here: $it"))
+                return null
+            }
         try {
             val hello = CompletableDeferred<List<Byte>>()
             return coroutineScope {

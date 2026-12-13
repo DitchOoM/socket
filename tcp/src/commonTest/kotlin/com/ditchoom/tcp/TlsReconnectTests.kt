@@ -108,7 +108,7 @@ class TlsReconnectTests {
     fun anUncheckedSessionIsNotResumedByAConnectionThatChecksOnTls12() = anUncheckedSessionIsNotResumed(TlsVersion.Tls12)
 
     private fun anUncheckedSessionIsNotResumed(version: TlsVersion) =
-        sessionTest(version) { server ->
+        sessionTest(version, checksTheChain = true) { server ->
             handshakeWith(server.port, TlsConfig.Insecure)
             assertTlsRefused(
                 dialFailure("127.0.0.1", server.port, TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Default)),
@@ -119,9 +119,11 @@ class TlsReconnectTests {
         version: TlsVersion,
         alpn: List<String> = emptyList(),
         tellsSessionsApart: Boolean = false,
+        checksTheChain: Boolean = false,
         block: suspend (SessionTlsServer) -> Unit,
     ) = runTestNoTimeSkipping(timeout = 60.seconds) {
-        if (isRunningInSimulator()) return@runTestNoTimeSkipping
+        val needs = if (checksTheChain) arrayOf(HostNeed.NodeTlsServer, HostNeed.TrustEvaluation) else arrayOf(HostNeed.NodeTlsServer)
+        if (cannotRunHere(TlsReconnectTests::class, *needs)) return@runTestNoTimeSkipping
         // The server tells a full handshake from a resumed one by the session's creation time, which ART keeps in whole seconds.
         if (tellsSessionsApart && skippedOnArt(TlsReconnectTests::class, "ART's SSLSession.creationTime has one-second granularity")) {
             return@runTestNoTimeSkipping

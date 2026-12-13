@@ -100,7 +100,8 @@ class TlsTruncationTests {
     @Test
     fun aReplyCutAtAnyByteIsReadAndThenFailsUnlessItsCloseNotifyCame() =
         runTestNoTimeSkipping(timeout = 300.seconds) {
-            if (isRunningInSimulator() || TransportKind.TCP !in networkCapabilities().transports) return@runTestNoTimeSkipping
+            if (TransportKind.TCP !in networkCapabilities().transports) return@runTestNoTimeSkipping
+            if (cannotStartNodeTlsServerHere(TlsTruncationTests::class)) return@runTestNoTimeSkipping
             val uncut =
                 cutAt(Int.MAX_VALUE) { client ->
                     client.read(Deadline.Within(10.seconds)) { skip() }.orReturn { why -> error("the reply: $why") }
@@ -125,7 +126,8 @@ class TlsTruncationTests {
     @Test
     fun theScopedVerbsSayTheSame() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
-            if (isRunningInSimulator() || TransportKind.TCP !in networkCapabilities().transports) return@runTestNoTimeSkipping
+            if (TransportKind.TCP !in networkCapabilities().transports) return@runTestNoTimeSkipping
+            if (cannotStartNodeTlsServerHere(TlsTruncationTests::class)) return@runTestNoTimeSkipping
             val record = record()
             for (cut in listOf(record, record + 7, Int.MAX_VALUE)) {
                 val expected: Failure =
@@ -155,7 +157,8 @@ class TlsTruncationTests {
     @Test
     fun ourCloseBeforeOrAfterTheCutIsNeverACleanEnd() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
-            if (isRunningInSimulator() || TransportKind.TCP !in networkCapabilities().transports) return@runTestNoTimeSkipping
+            if (TransportKind.TCP !in networkCapabilities().transports) return@runTestNoTimeSkipping
+            if (cannotStartNodeTlsServerHere(TlsTruncationTests::class)) return@runTestNoTimeSkipping
             val record = record()
             cutAt(record) { client ->
                 client.close()

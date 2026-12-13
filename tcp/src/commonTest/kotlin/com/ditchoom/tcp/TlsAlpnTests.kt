@@ -95,7 +95,7 @@ class TlsAlpnTests {
         alpn: ServerAlpn,
         block: suspend (port: Int) -> Unit,
     ) = runTestNoTimeSkipping {
-        if (isRunningInSimulator()) return@runTestNoTimeSkipping
+        if (cannotStartNodeTlsServerHere(TlsAlpnTests::class)) return@runTestNoTimeSkipping
         val server = startAlpnTlsServer(alpn)
         try {
             block(server.port)
