@@ -2100,6 +2100,7 @@ public final class com/ditchoom/transport/TlsServerConfig$Companion {
 }
 
 public final class com/ditchoom/transport/TlsServerNameKt {
+	public static final fun certificateHost (Ljava/lang/String;)Ljava/lang/String;
 	public static final fun tlsServerName (Ljava/lang/String;)Ljava/lang/String;
 }
 

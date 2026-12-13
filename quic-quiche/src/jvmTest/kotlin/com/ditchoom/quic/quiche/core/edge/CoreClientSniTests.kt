@@ -47,6 +47,9 @@ class CoreClientSniTests {
     fun aBracketedIpv6LiteralIsSentAsNoServerName() = assertNameSent(peer = "::1", serverName = "[::1]", expected = null)
 
     @Test
+    fun anIpv6LiteralWithAZoneIsSentAsNoServerName() = assertNameSent(peer = "::1", serverName = "::1%lo0", expected = null)
+
+    @Test
     fun aHostNameIsSentAsTheServerName() = assertNameSent(peer = "127.0.0.1", serverName = "localhost", expected = "localhost")
 
     private fun assertNameSent(

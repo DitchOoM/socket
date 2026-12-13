@@ -1,4 +1,8 @@
-@file:OptIn(com.ditchoom.quic.InternalQuicApi::class, com.ditchoom.transport.ExperimentalDatagramApi::class)
+@file:OptIn(
+    com.ditchoom.quic.InternalQuicApi::class,
+    com.ditchoom.transport.ExperimentalDatagramApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -23,6 +27,7 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.resolveNetworkMonitor
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.certificateHost
 
 /**
  * Connects to [host]:[port] (an address literal) on the run-to-completion core and returns once the handshake
@@ -62,6 +67,8 @@ internal suspend fun coreConnect(
     verdictOn(options, radios = radios).orRefuse()
     ride.pinVerdict(options.migration).orRefuse()
     val peerHost = peerHostFor(host)
+    // What the certificate is matched on, and what the session is kept under: the address without brackets or zone.
+    val certificateHost = certificateHost(serverName)
     val sized = ride.optionsFor(options.sizedBy(datagramSize))
     val capture =
         when (val made = traceCaptureWithin(sized, deadline)) {
@@ -83,7 +90,7 @@ internal suspend fun coreConnect(
                         host,
                         peerHost,
                         port,
-                        serverName,
+                        certificateHost,
                         sized,
                         datagramSize,
                         factory,
@@ -113,7 +120,7 @@ internal suspend fun coreConnect(
     var setup: ClientSetup = ClientSetup.Started(started)
     try {
         ready.start()
-        return started.established(serverName, sized, deadline.budget()).also { setup = ClientSetup.Established }
+        return started.established(certificateHost, sized, deadline.budget()).also { setup = ClientSetup.Established }
     } finally {
         setup.endFailed()
     }
