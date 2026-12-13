@@ -40,6 +40,13 @@ public abstract class ConformanceTable<V : Any>(
         steps: List<Step>,
     ): V
 
+    /**
+     * The splits [case] runs at: every one of its script by default. A table whose unit is atomic by its protocol's own
+     * rules (an HPACK header block reaches its decoder whole, because the frame layer joins CONTINUATION first) says so by
+     * narrowing this, rather than paying for cuts no machine could see.
+     */
+    protected open fun splitsOf(case: Case<V>): List<Split> = case.script.splits()
+
     /** The seed of any randomness the table draws, 0 for a table with none. Printed in every failure and replay line. */
     public open val seed: Long get() = 0L
 
@@ -55,7 +62,7 @@ public abstract class ConformanceTable<V : Any>(
         var runs = 0
         for (case in cases) {
             if (!seen.add(case.id)) failures += "duplicate id ${case.id.source}"
-            for (split in case.script.splits()) {
+            for (split in splitsOf(case)) {
                 runs++
                 run(case, split)?.let { failures += it }
             }

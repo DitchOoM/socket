@@ -49,6 +49,18 @@ public sealed interface CaseId {
         override val source: String get() = "CaseId.H2Spec(H2SpecGroup.$group, ${quoted(section)}, $number)"
     }
 
+    /**
+     * One story of a vendored HPACK encoder corpus (github.com/http2jp/hpack-test-case): the encoder's directory name and
+     * the story's number (`story_NN.json`). A story is a sequence of header blocks decoded on one context.
+     */
+    public data class HpackStory(
+        public val encoder: String,
+        public val story: Int,
+    ) : External {
+        override val suite: String get() = "hpack-test-case"
+        override val source: String get() = "CaseId.HpackStory(${quoted(encoder)}, $story)"
+    }
+
     /** A QUIC interop-runner test case (its name in `expectations.json`, e.g. `handshakeloss`) and a scenario number within it. */
     public data class Interop(
         public val test: String,

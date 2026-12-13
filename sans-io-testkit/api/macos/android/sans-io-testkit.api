@@ -224,6 +224,21 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$H3Spec : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/testkit/conformance/CaseId$HpackStory : com/ditchoom/sansio/testkit/conformance/CaseId$External {
+	public fun <init> (Ljava/lang/String;I)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun copy (Ljava/lang/String;I)Lcom/ditchoom/sansio/testkit/conformance/CaseId$HpackStory;
+	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$HpackStory;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$HpackStory;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEncoder ()Ljava/lang/String;
+	public fun getSource ()Ljava/lang/String;
+	public final fun getStory ()I
+	public fun getSuite ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$Interop : com/ditchoom/sansio/testkit/conformance/CaseId$External {
 	public fun <init> (Ljava/lang/String;I)V
 	public final fun component1 ()Ljava/lang/String;
@@ -266,6 +281,7 @@ public abstract class com/ditchoom/sansio/testkit/conformance/ConformanceTable {
 	public abstract fun observe (Lcom/ditchoom/sansio/testkit/conformance/Case;Ljava/util/List;)Ljava/lang/Object;
 	public final fun replay (Lcom/ditchoom/sansio/testkit/conformance/CaseId;Lcom/ditchoom/sansio/testkit/conformance/Split;)V
 	public final fun replay (Lcom/ditchoom/sansio/testkit/conformance/Replay;)V
+	protected fun splitsOf (Lcom/ditchoom/sansio/testkit/conformance/Case;)Ljava/util/List;
 }
 
 public final class com/ditchoom/sansio/testkit/conformance/Deviation {
