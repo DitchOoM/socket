@@ -1,0 +1,63 @@
+# The receiver-scope API sweep, read by dsl-scopes.py. step	kind	scope	old	new
+# dsl.1: one marker for handles (IoDsl, in :io, was transport.ConnectionDsl), a second for lent bytes (LentDsl)
+dsl.1	import	.	com.ditchoom.transport.ConnectionDsl	com.ditchoom.io.IoDsl
+dsl.1	rename	.	ConnectionDsl	IoDsl=>com.ditchoom.io.IoDsl
+dsl.1	rm	src/commonMain/kotlin/com/ditchoom/transport/ConnectionDsl.kt	-	-
+dsl.1	doc	com.ditchoom.transport.ConnectionDsl	type	com.ditchoom.io.IoDsl
+# dsl.4/5: file scopes: ReadFile/WriteFile/AppendFile -> ReadScope/WriteScope/AppendScope (the open* handles are gone; the engine keeps them),
+# the block's file is its receiver, and an Outcome answered by a block is the call's answer, not an Outcome of an Outcome
+dsl.5	rename	.	ReadFile	ReadScope
+dsl.5	rename	.	WriteFile	WriteScope
+dsl.5	rename	.	AppendFile	AppendScope
+dsl.4	lambda	.	read,write,append,replace	file+fs,files,system
+dsl.4	subre	file	\.flatten\(\)	
+dsl.4	subre	io-testkit	\.flatten\(\)	
+dsl.4	subre	.	^import com\.ditchoom\.file\.flatten\n	
+# the fake is an engine now (FileSystem is final): tests hold the fake for its volume controls and its `system` for the verbs
+dsl.4	subre	file/src/commonTest	^(\s*)val fs = FakeFileSystem\(\)$	\1val fake = FakeFileSystem()\n\1val fs = fake.system
+dsl.4	subre	file/src/commonTest	\bfs\.(put|putBytes|text|files|capacity|descriptorLimit|shortReads|slow|readOnly|openHandles|syncs|failNext)\b	fake.\1
+dsl.4	subre	file/src/commonTest	FileRig\(FakeFileSystem\(\),	FileRig(FakeFileSystem().system,
+dsl.4	subre	file/src/commonTest	(fake\.capacity = )([0-9A-Za-z_.()]+\.bytes)	\1Extent.Bytes(\2)
+# dsl.6/9: one public Extent replaces ByteCount.MAX and a copy limit
+dsl.6	subre	io-testkit	capacity = ([0-9A-Za-z_.()]+)\.bytes	capacity = Extent.Bytes(\1.bytes)
+# dsl.2: lent bytes are the block's receiver, not its parameter
+dsl.2	sub	io/src/commonMain/kotlin/com/ditchoom/io/ByteInVerbs.kt	    block: (Lent) -> R,	    block: Lent.() -> R,
+dsl.2	sub	io/src/commonMain/kotlin/com/ditchoom/io/ByteInVerbs.kt	    block: (Lent) -> Unit,	    block: Lent.() -> Unit,
+dsl.2	sub	io/src/commonMain/kotlin/com/ditchoom/io/ByteInVerbs.kt	        return Outcome.ok(block(reads.lent))	        return Outcome.ok(reads.lent.block())
+dsl.2	sub	io/src/commonMain/kotlin/com/ditchoom/io/Lent.kt	@JvmInline\nvalue class Lent	@LentDsl\n@JvmInline\nvalue class Lent
+dsl.2	lambda	.	read,readEach	lent!fs,files,fileSystem,system,engine,seam@dsl-scopes-lent-exclude.txt
+# dsl.12: sockets are scope-only like files: the block-less connect() is a seam for the pools, the OkHttp Call.Factory adapter, HTTP/3 internals and
+# the tests that hold a socket across steps (every such file opts in; `connect { }` is the way in)
+dsl.12	sub	tcp/src/commonMain/kotlin/com/ditchoom/tcp/Connect.kt	suspend fun ClientSocket.Companion.connect(\n    host: String,\n    port: Int,\n    config: TransportConfig = TransportConfig.Default,\n): Outcome<ClientSocket> =	@InternalSocketApi\nsuspend fun ClientSocket.Companion.connect(\n    host: String,\n    port: Int,\n    config: TransportConfig = TransportConfig.Default,\n): Outcome<ClientSocket> =
+dsl.12	sub	quic/src/commonMain/kotlin/com/ditchoom/quic/QuicConnect.kt	suspend fun QuicConnection.Companion.connect(\n    engine: QuicEngine,\n    host: String,\n    port: Int,\n    alpn: Alpn,\n    options: QuicOptions = QuicOptions.Default,\n    config: TransportConfig = TransportConfig.Default,\n): Outcome<QuicConnection> =	@InternalSocketApi\nsuspend fun QuicConnection.Companion.connect(\n    engine: QuicEngine,\n    host: String,\n    port: Int,\n    alpn: Alpn,\n    options: QuicOptions = QuicOptions.Default,\n    config: TransportConfig = TransportConfig.Default,\n): Outcome<QuicConnection> =
+dsl.12	sub	quic/src/commonMain/kotlin/com/ditchoom/quic/QuicConnect.kt	suspend fun QuicConnection.Companion.connect(\n    engine: QuicEngine,\n    peer: QuicPeer,\n    alpn: Alpn,\n    options: QuicOptions = QuicOptions.Default,\n    config: TransportConfig = TransportConfig.Default,\n): Outcome<QuicConnection> =	@InternalSocketApi\nsuspend fun QuicConnection.Companion.connect(\n    engine: QuicEngine,\n    peer: QuicPeer,\n    alpn: Alpn,\n    options: QuicOptions = QuicOptions.Default,\n    config: TransportConfig = TransportConfig.Default,\n): Outcome<QuicConnection> =
+dsl.12	optin	.	ClientSocket,QuicConnection	com.ditchoom.transport.InternalSocketApi
+# dsl.7/8/9: QUIC streams are duplex scopes (QuicStream : ByteIn, ByteOut), the stream is the receiver of openStream/openSendStream/handleStreams blocks
+# (they run on the handler lane, so they stay non-inline), and datagrams are lent: receiveEach { } has the guarded Lent as its receiver
+dsl.7	subre	quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/PublicConnection.kt	block: suspend \(QuicStream\) -> R	block: @IoDsl suspend QuicStream.() -> R
+dsl.7	subre	quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/PublicConnection.kt	block: suspend \(QuicSendStream\) -> R	block: @IoDsl suspend QuicSendStream.() -> R
+dsl.7	subre	quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/PublicConnection.kt	handler: suspend \(QuicIncomingStream\) -> Unit\): QuicConnectionEnd	handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd
+dsl.7	subre	http3/src/commonTest/kotlin/com/ditchoom/http/h3/QuicFakes.kt	block: suspend \(QuicStream\) -> R	block: @IoDsl suspend QuicStream.() -> R
+dsl.7	subre	http3/src/commonTest/kotlin/com/ditchoom/http/h3/QuicFakes.kt	block: suspend \(QuicSendStream\) -> R	block: @IoDsl suspend QuicSendStream.() -> R
+dsl.7	subre	http3/src/commonTest/kotlin/com/ditchoom/http/h3/QuicFakes.kt	handler: suspend \(QuicIncomingStream\) -> Unit\): QuicConnectionEnd	handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd
+dsl.9	subre	quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/CoreDatagramChannel.kt	override suspend fun receiveEach\(each: \(ReadBuffer\) -> Unit\)	@InternalQuicApi\n    override suspend fun receiveBuffers(each: (ReadBuffer) -> Unit)
+dsl.9	subre	http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/QuicSeamWebTransport.kt	connection\.datagrams\.receiveEach\(each\)	connection.datagrams.receiveBuffers(each)
+dsl.7	lambda	.	openStream,openSendStream,handleStreams	stream@dsl-scopes-stream-exclude.txt
+dsl.9	subre	quic-quiche/src/coreTest	coreDatagrams\.receiveEach	coreDatagrams.receiveBuffers
+dsl.9	lambda	.	receiveEach	lent+datagrams#noargs
+dsl.9	addimport	.	datagrams\.receiveEach\s*\{	com.ditchoom.quic.receiveEach
+# migration rows (docs/migration/5.0-reorg.tsv), written by `migrate`
+dsl.5	doc	com.ditchoom.file.ReadFile	type	com.ditchoom.file.ReadScope
+dsl.5	doc	com.ditchoom.file.WriteFile	type	com.ditchoom.file.WriteScope
+dsl.5	doc	com.ditchoom.file.AppendFile	type	com.ditchoom.file.AppendScope
+dsl.4	doc	com.ditchoom.file.FileSystem	type	com.ditchoom.file.FileSystem (final; the open* seam is the internal FileEngine; read/write/append/replace blocks answer Outcome<R>, no flatten())
+dsl.4	doc	com.ditchoom.file.flatten	member	removed: a file block answers Outcome<R> directly
+dsl.6	doc	com.ditchoom.buffer.ByteCount.MAX (copy, reader, link, FakeFileSystem.capacity sentinel)	member	com.ditchoom.io.Extent.ToEnd / Extent.Bytes(n)
+dsl.2	doc	com.ditchoom.io.ByteIn.read { it -> }	member	com.ditchoom.io.ByteIn.read { this: Lent }
+dsl.2	doc	com.ditchoom.io.ByteIn.readEach { it -> }	member	com.ditchoom.io.ByteIn.readEach { this: Lent }
+dsl.12	doc	com.ditchoom.tcp.ClientSocket.Companion.connect (no block)	member	internal (@InternalSocketApi): connect { } is the one public form
+dsl.12	doc	com.ditchoom.quic.QuicConnection.Companion.connect (no block)	member	internal (@InternalSocketApi): connect { } is the one public form
+dsl.7	doc	com.ditchoom.quic.QuicConnection.openStream { (send, receive) -> }	member	openStream { this: QuicStream (ByteIn + ByteOut) }
+dsl.7	doc	com.ditchoom.quic.QuicConnection.handleStreams { incoming -> }	member	handleStreams { this: QuicIncomingStream }
+dsl.9	doc	com.ditchoom.quic.QuicDatagrams.receiveEach { it: ReadBuffer }	member	com.ditchoom.quic.QuicDatagrams.receiveEach { this: Lent } (guarded, generation-stamped)
+dsl.10	doc	com.ditchoom.http.h3.client.Http3Response.nextBodyChunk	member	com.ditchoom.http.h3.client.Http3Response.body (ByteIn)
