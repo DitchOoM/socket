@@ -116,7 +116,9 @@ class HostileLinkVirtualTests {
             }
             return counts
         }
-        assertEquals(run(11L), run(11L), "a seed and a script replay to the same fates")
+        val first = run(11L)
+        assertTrue(first[1] > 0 || first[2] > 0, "the run saw losses or duplicates, so equal fates mean something: $first")
+        assertEquals(first, run(11L), "a seed and a script replay to the same fates")
     }
 
     @Test

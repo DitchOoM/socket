@@ -23,7 +23,7 @@ public class Case<out V : Any>(
  * wrong place in the spec are all different, readable failures.
  *
  * Rows are not tests of their own: one table is one test entry, which keeps the per-row cost to a machine and a script
- * (the H2 table runs 67 rows at every split in ~50 ms on the JVM).
+ * (the H2 table runs 66 rows at every split in ~50 ms on the JVM).
  */
 public abstract class ConformanceTable<V : Any>(
     /** The table's name, which a [Ledger] entry names. */
