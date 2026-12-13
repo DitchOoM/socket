@@ -122,7 +122,7 @@ class CoreJumboProbeVirtualTests {
     private fun Long.nanoseconds() = kotlin.time.Duration.parse("${this}ns")
 
     private companion object {
-        const val CONFIGURED = 1350
+        const val CONFIGURED = 1452
 
         /** A 9000-byte MTU less IPv4 and UDP headers. */
         const val CEILING = 8972

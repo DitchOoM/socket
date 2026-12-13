@@ -232,8 +232,12 @@ class QuicOptions
          * [QuicRefusal.Option.MaxUdpPayload.TooSmall] or [QuicRefusal.Option.MaxUdpPayload.TooLarge]. The core endpoint
          * discovers its path's MTU: where the path's interface carries more than an Ethernet frame (a LAN with jumbo frames,
          * loopback), it advertises and probes for that interface's MTU less the IP and UDP headers instead, up to 9000.
+         *
+         * The default, 1452, is the payload an Ethernet frame carries over IPv6 (1500 less 40 and 8), and what quic-go
+         * advertises. The core never sends it unprobed: it starts at 1200 and probes up to this size, so a path that carries
+         * less settles lower instead of losing datagrams.
          */
-        val maxUdpPayloadSize: ByteCount = 1350.bytes,
+        val maxUdpPayloadSize: ByteCount = 1452.bytes,
         /** The congestion window a connection starts with. */
         val initialCongestionWindow: InitialCongestionWindow = InitialCongestionWindow.EngineDefault,
         /**

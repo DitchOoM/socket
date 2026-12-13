@@ -6,8 +6,11 @@ import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.Backlog
 
-/** The room a received datagram is read into: more than any datagram the endpoint's sockets receive. */
-internal const val DATAGRAM_ROOM = 1350
+/**
+ * The room a received DATAGRAM frame is read into: an Ethernet frame's 1500 bytes, more than the 1452-byte default UDP
+ * payload, and so any frame within it, carries.
+ */
+internal const val DATAGRAM_ROOM = 1500
 
 /** Whether a connection's received datagrams reach its receivers: at once, or, a server's, once its handshake completed. */
 internal enum class DatagramGate { Open, UntilHandshake }

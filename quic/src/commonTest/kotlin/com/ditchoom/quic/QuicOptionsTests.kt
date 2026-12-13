@@ -22,7 +22,7 @@ class QuicOptionsTests {
         val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3))
         kotlin.test.assertEquals(listOf(ApplicationProtocol.Http3), options.applicationProtocols)
         kotlin.test.assertEquals(10_485_760.bytes, options.flowControl.initialMaxData)
-        kotlin.test.assertEquals(1350.bytes, options.maxUdpPayloadSize)
+        kotlin.test.assertEquals(1452.bytes, options.maxUdpPayloadSize)
         kotlin.test.assertEquals(PeerVerification.Required, options.peerVerification)
     }
 

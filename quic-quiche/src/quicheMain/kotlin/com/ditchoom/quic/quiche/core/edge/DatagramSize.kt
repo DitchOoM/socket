@@ -23,7 +23,8 @@ internal enum class DatagramSize {
 
 /**
  * Twelve datagrams of 1200 bytes, 14400 bytes: the most whole datagrams within the 14720 bytes RFC 9002 section 7.2
- * recommends for a first window, and no less than the ten datagrams of the default 1350-byte maximum.
+ * recommends for a first window. Under [Configured] sizing the window is quiche's ten datagrams of the options' size,
+ * 14520 bytes at the default 1452-byte maximum; a [Probed] path's window is within 1 % of it, in 1200-byte datagrams.
  */
 internal const val PROBED_FIRST_WINDOW_DATAGRAMS = 12L
 

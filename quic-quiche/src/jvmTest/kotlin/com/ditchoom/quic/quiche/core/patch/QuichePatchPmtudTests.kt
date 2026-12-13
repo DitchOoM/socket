@@ -226,13 +226,13 @@ class QuichePatchPmtudTests {
         val STREAM = QuicStreamId(0)
         val ONE_WAY = 15.milliseconds
         const val SMALLEST = 1200
-        const val CONFIGURED = 1350
+        const val CONFIGURED = 1452
         const val PROBE_AFTER = 20 * CONFIGURED
         const val BULK = 256 * 1024
         const val CHUNK = 16 * 1024
         const val ROUNDS = 2000
 
-        /** Three probes a size, over the eight sizes a binary search between 1200 and 1350 visits. */
+        /** Three probes a size, over the eight sizes a binary search between 1200 and 1452 visits. */
         const val MOST_PROBES = 24
     }
 }

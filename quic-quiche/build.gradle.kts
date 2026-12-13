@@ -4982,11 +4982,11 @@ fun patchQuicheOwnIdsFfi(sourceDir: File) {
 }
 
 /**
- * A path with PMTU discovery sends its first probe once it has sent twenty times its largest probe size (27000 bytes
- * at 1350), rather than as soon as the handshake is confirmed; until then quiche sizes that path's datagrams, its
+ * A path with PMTU discovery sends its first probe once it has sent twenty times its largest probe size (29040 bytes
+ * at 1452), rather than as soon as the handshake is confirmed; until then quiche sizes that path's datagrams, its
  * congestion window and its DATAGRAM-frame room by the 1200 bytes it sends.
  *
- * **Why.** Upstream probes every connection at confirmation: 1350 bytes of padding a short exchange never earns back,
+ * **Why.** Upstream probes every connection at confirmation: 1452 bytes of padding a short exchange never earns back,
  * and on a server the first 1-RTT datagram, ahead of HANDSHAKE_DONE and the session ticket. The quic-interop-runner's
  * `zerortt` allows a client 5000 bytes of 1-RTT payload over two connections; two probes alone are 2688 of them.
  * Its second connection sends 15.9 kB in all, so the threshold stands well clear of it, and by construction a probe is
@@ -5112,7 +5112,7 @@ fun patchQuichePmtudWaitsForBulk(sourceDir: File) {
  * sizes and ignores the peer's.
  *
  * **Why.** The core advertises its path's interface ceiling (8972 bytes on a 9000-byte MTU) as its receive size and
- * keeps its send size at the options' 1350. quiche sends that send size, unprobed, on every path it opens without
+ * keeps its send size at the options' 1452. quiche sends that send size, unprobed, on every path it opens without
  * discovery (a migrated-to path, a server's view of a client that moved), so it must stay a size every path carries;
  * only the path that discovers may grow, and its first probe asks for the whole ceiling (the optimistic search of
  * pmtud.rs), so a jumbo path is found in one round trip. Capped by the peer's `max_udp_payload_size`: a probe the peer

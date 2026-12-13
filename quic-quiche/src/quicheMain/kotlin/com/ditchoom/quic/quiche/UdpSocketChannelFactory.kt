@@ -31,7 +31,7 @@ import kotlin.jvm.JvmInline
  * [recvBufferFactory] is the driver's `recvBufPool` (a [BufferFactory]): the migrated path's channel
  * allocates each datagram from it so a migrated path is as copy-free as the primary. [bufferFactory] is
  * the leaf factory used only for the tiny sockaddr encoding — never the pool, or a 28-byte sockaddr would
- * check out a 1350-byte pooled buffer for its whole lifetime.
+ * check out a datagram-sized pooled buffer for its whole lifetime.
  *
  * [localEndpointSupport] is supplied by the platform's connection setup rather than inferred here,
  * because one shared factory sits over three different `UdpSocket.connect` actuals and they do not agree:

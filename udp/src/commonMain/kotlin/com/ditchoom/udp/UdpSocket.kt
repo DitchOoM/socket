@@ -51,7 +51,7 @@ expect object UdpSocket {
      *
      * [receiveBufferSize] bounds the per-datagram staging buffer each `receive()` allocates (the largest
      * datagram delivered without truncation). It defaults to the UDP payload ceiling; a caller that knows
-     * its datagrams are small — e.g. the QUIC datapath, whose `max_recv_udp_payload_size` is ~1350 — passes
+     * its datagrams are small — e.g. the QUIC datapath, whose `max_recv_udp_payload_size` is ~1452 — passes
      * a smaller value to avoid a 64 KB allocation per received packet.
      *
      * [bufferFactory] is where each received [com.ditchoom.udp.Datagram]'s payload is allocated from

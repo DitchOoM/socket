@@ -78,6 +78,56 @@ class CoreDatagramProbeVirtualTests {
             assertEquals(emptyList(), pair.over1200(End.Server), "the server's datagrams over 1200")
         }
 
+    /**
+     * The default options on a link that carries 1350 bytes, so the default 1452 does not fit: both ends sent 1200-byte
+     * datagrams until a probe was due, and then only probes were larger than the link: a probe is lost, the datagrams
+     * that carry data are not, and the transfer completes and reaches datagrams larger than 1200 that cross.
+     */
+    @Test
+    fun theDefaultSizeNeverSendsDataLargerThanTheLinkCarriesAndTheTransferCompletes() {
+        assertEquals(CONFIGURED.bytes, QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test"))).maxUdpPayloadSize)
+        VirtualPair.with(options) { pair ->
+            pair.carries = NARROW_LINK
+            val serverSide = pair.accept()
+            val got = IntArray(2)
+            launch {
+                val stream = serverSide.acceptStream()
+                while (got[0] < NARROW_BULK && stream.read(1.hours) { got[0] += it.remaining() } is ScopedReadResult.Data<*>) Unit
+                stream.writeFully(bytes(NARROW_BULK), 1.hours)
+            }
+            launch {
+                val stream = pair.client.connection.openStream()
+                stream.writeFully(bytes(NARROW_BULK), 1.hours)
+                while (got[1] < NARROW_BULK && stream.read(1.hours) { got[1] += it.remaining() } is ScopedReadResult.Data<*>) Unit
+            }
+            pair.runUntil(within = 600.seconds) { got[1] == NARROW_BULK }
+            assertEquals(NARROW_BULK, got[0], "the server received the upload")
+            for (end in End.entries) {
+                val sizes = pair.sentBy(end).map { it.bytes.size }
+                val tooBig = sizes.filter { it > NARROW_LINK }
+                val first = sizes.indexOfFirst { it > SMALLEST }
+                assertTrue(first >= 0, "$end probed")
+                assertTrue(sizes.take(first).sum() >= PROBE_AFTER_NARROW, "$end probed after ${sizes.take(first).sum()} bytes")
+                // A probe repeats three times a size; data never does, so it cannot be what crosses a link too narrow for it.
+                assertTrue(
+                    tooBig
+                        .groupingBy { it }
+                        .eachCount()
+                        .values
+                        .all { it <= PROBES_A_SIZE },
+                    "$end: datagrams over the link $tooBig",
+                )
+                val carried = sizes.filter { it in (SMALLEST + 1)..NARROW_LINK }
+                assertTrue(
+                    carried.size >= 50,
+                    "$end sent ${carried.size} datagrams above 1200 that the link carries; sizes ${sizes.groupingBy {
+                        it
+                    }.eachCount().filterKeys { it > SMALLEST }}",
+                )
+            }
+        }
+    }
+
     private fun VirtualPair.over1200(end: End): List<Int> = sentBy(end).map { it.bytes.size }.filter { it > SMALLEST }
 
     private fun bytes(size: Int) =
@@ -88,10 +138,16 @@ class CoreDatagramProbeVirtualTests {
 
     private companion object {
         const val SMALLEST = 1200
-        const val CONFIGURED = 1350
+        const val CONFIGURED = 1452
+
+        /** What a link carries that the default size cannot: the 1350 an older default advertised. */
+        const val NARROW_LINK = 1350
         const val PROBE_AFTER = 20 * CONFIGURED
+        const val PROBE_AFTER_NARROW = 20 * 1200
+        const val PROBES_A_SIZE = 3
         const val REQUEST = 300
         const val REPLY = 1000
         const val BULK = 512 * 1024
+        const val NARROW_BULK = 4 * 1024 * 1024
     }
 }
