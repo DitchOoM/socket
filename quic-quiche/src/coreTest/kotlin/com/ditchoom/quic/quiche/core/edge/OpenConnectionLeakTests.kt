@@ -1,8 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /**
  * What an open connection holds for its streams once they have ended, read while it is still open: a stream table that lets
@@ -83,6 +87,32 @@ class OpenConnectionLeakTests {
                 }
                 val closed = run.settle("the dropped streams closed", idle)
                 kotlin.test.assertEquals(0, closed.client?.streams, "client entries after the callers closed their streams")
+            }
+        }
+
+    /**
+     * The gate tells a send chunk from a read by where the buffer came from, not by its size: a read handed to its caller at the
+     * first read size is as large as a stream's first send chunk, and must not hide one. One chunk the send queues made and
+     * nobody freed, in a run that also holds handed reads of that size, turns the gate red; freed, it is green again.
+     */
+    @Test
+    fun oneLeakedSendChunkIsSeenAmongHandedReadsOfItsSize() =
+        recordedBlocking {
+            openPair(OpenEndings.oneRead()) { run, idle ->
+                run.drive(0, WARM_UP)
+                val warm = run.settle("a warm-up of $WARM_UP streams", idle)
+                // The control: handed reads exist, and nothing is leaked.
+                val handed = (warm.client?.handed ?: 0) + (warm.server?.handed ?: 0)
+                assertTrue(handed > 0, "the run holds no handed read to hide a chunk behind")
+                val planted = run.clientCore.chunkFactory.allocate(OUTBOX_FIRST_COPY_CHUNK.bytes)
+                try {
+                    val failure =
+                        assertFailsWith<AssertionError> { run.settle("a planted send chunk", idle) }
+                    assertTrue("sendChunks=1" in failure.message.orEmpty(), "the failure names the chunk: ${failure.message}")
+                } finally {
+                    planted.freeNativeMemory()
+                }
+                assertEquals(0, run.settle("the planted chunk freed", idle).client?.chunks, "client send chunks once it was freed")
             }
         }
 

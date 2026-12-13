@@ -53,7 +53,9 @@ import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -108,6 +110,56 @@ class CoreWorkCountAllocationTests {
 
     @Test
     fun sixteenMebibytesEchoedDoAFixedAmountOfWorkPerMebibyteWhenCallersSendInPlace() = bulkEchoes(SendRule.InPlace)
+
+    /**
+     * The timer's arming follows the time between operations, not the code: the same datagram echoes on a held clock, each
+     * step a late wake of 2 ms (a loaded host's), arm the connection's deadline many times more often than at [ECHO_TIME]'s
+     * step, and the loop takes those armings. So the armings of the timer are gated on the held clock at [ECHO_TIME]'s step
+     * alone, and the host's own clock gates only what the operations arm themselves.
+     */
+    @Test
+    fun aLateWakeMakesTheTimerArmMoreOftenWhileTheOperationsOwnArmingsStayFixed() =
+        recordedBlocking {
+            withDescriptorsAbove127 {
+                skipOnMissingNativeLib(CoreWorkCountAllocationTests::class) {
+                    val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
+                    withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
+                        val held = HeldTime(loadQuicheApi())
+                        withCountedClient(server.port, on, SendRule.ByLoop, ClientTime.Held(held)) { client, _ ->
+                            DatagramEchoes(client.connection.datagramChannel(), PAYLOAD).use { echoes ->
+                                onCallerThread {
+                                    val gate = (DATAGRAM.of(SendRule.ByLoop).getValue(Metric.RearmsTaken) as Gate.AtMost).limit
+                                    val idle =
+                                        countMoves(
+                                            client,
+                                            held,
+                                            "datagram echo",
+                                            SendRule.ByLoop,
+                                            DATAGRAM,
+                                            Resends.Watched(echoes),
+                                        ) { echoes.echo() }
+                                    val late =
+                                        countMoves(
+                                            client,
+                                            held,
+                                            "datagram echo late wake",
+                                            SendRule.ByLoop,
+                                            DATAGRAM,
+                                            Resends.Watched(echoes),
+                                            LATE_WAKE,
+                                        ) { echoes.echo() }
+                                    assertTrue(idle.getValue(Metric.RearmsTaken) <= gate, "at the idle step: $idle")
+                                    assertTrue(
+                                        late.getValue(Metric.RearmsTaken) > gate,
+                                        "at a late wake's step the armings pass the idle gate $gate: $late",
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
     private fun datagramEchoes(rule: SendRule) =
         recordedBlocking {
@@ -279,8 +331,9 @@ class CoreWorkCountAllocationTests {
         rule: SendRule,
         gatesByRule: Gates,
         resends: Resends,
+        step: Duration = ECHO_TIME,
         once: suspend () -> Unit,
-    ) {
+    ): Map<Metric, Double> {
         val name =
             when (rule) {
                 is SendRule.ByLoop -> "$operation on held time, the loop sends"
@@ -288,27 +341,30 @@ class CoreWorkCountAllocationTests {
             }
         repeat(WARM_UP) { once() }
         time.hold()
-        val moves =
+        val (moves, taken) =
             resends.clean {
-                val before = client.conn.counts.timer.moves
+                val movedBefore = client.conn.counts.timer.moves
+                val takenBefore = client.loop.port.rearmsTaken()
                 repeat(MEASURED) {
-                    time.advance(ECHO_TIME)
+                    time.advance(step)
                     once()
                 }
-                client.conn.counts.timer.moves - before
+                (client.conn.counts.timer.moves - movedBefore) to (client.loop.port.rearmsTaken() - takenBefore)
             }
-        val perOp = moves.toDouble() / MEASURED
-        val gate = gatesByRule.of(rule).getValue(Metric.DeadlineMoves)
-        println("[core work counts: $name]\n  ${Metric.DeadlineMoves.label} %.4f / op ($gate)".format(perOp))
-        PerfGates.record(
-            CoreWorkCountAllocationTests::class.java,
-            name.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-'),
-            Metric.DeadlineMoves.label,
-            perOp,
-            gate.limit(),
-            "per-op",
+        val gates = gatesByRule.of(rule)
+        val counted =
+            mapOf(Metric.DeadlineMoves to moves.toDouble() / MEASURED, Metric.RearmsTaken to taken.toDouble() / MEASURED)
+        println(
+            "[core work counts: $name]\n" +
+                counted.entries.joinToString("\n") { (m, perOp) -> "  ${m.label} %.4f / op (${gates.getValue(m)})".format(perOp) },
         )
-        assertTrue(over(gate, perOp).isEmpty(), "$name: ${Metric.DeadlineMoves.label} %.4f / op over the $gate".format(perOp))
+        val test = name.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-')
+        counted.forEach { (m, perOp) ->
+            PerfGates.record(CoreWorkCountAllocationTests::class.java, test, m.label, perOp, gates.getValue(m).limit(), "per-op")
+        }
+        val over = counted.filter { (m, perOp) -> over(gates.getValue(m), perOp).isNotEmpty() }.keys.map { it.label }
+        if (step == ECHO_TIME) assertTrue(over.isEmpty(), "$name: ${over.joinToString()} over the gate: $counted")
+        return counted
     }
 
     /** Every count at one moment: plain loop and connection fields read between operations, and the seams' totals. */
@@ -370,7 +426,13 @@ class CoreWorkCountAllocationTests {
                     Per.Receive -> delta.getValue(Metric.Receives)
                 }.coerceAtLeast(1L)
             }
-        val perOp = Metric.entries.associateWith { m -> delta.getValue(m).toDouble() / units.getValue(m) }
+        // A re-arming the loop takes is the operation's own (its read deadlines) or a move of the connection's timer, and the moves
+        // follow the host's load: the operation's own are the taken less the moves, and the taken in all are gated on a held clock.
+        val perOp =
+            Metric.entries.associateWith { m ->
+                val count = if (m == Metric.RearmsTaken) delta.getValue(m) - delta.getValue(Metric.DeadlineMoves) else delta.getValue(m)
+                count.toDouble() / units.getValue(m)
+            }
         // A law of one each holds to the count, but for the few increments a counter read between operations is stale by.
         val gates =
             Metric.entries.associateWith { m ->
@@ -692,6 +754,8 @@ class CoreWorkCountAllocationTests {
         /** At most one a serve: a serve that collected everything re-arms the timer once. */
         TimerRearms("timer-rearms", Per.Serve, Bound.OneEach),
         DeadlineMoves("deadline-moves", Per.Op),
+
+        /** On the host's clock, those of the operation's own: the taken less [DeadlineMoves]; on a held clock, all of them. */
         RearmsTaken("rearms-taken", Per.Op),
         DeadlinesMade("deadlines-made", Per.Op),
         PoolAcquires("pool-acquires", Per.Op),
@@ -713,6 +777,9 @@ class CoreWorkCountAllocationTests {
 
         /** The time an echo takes on a held clock: one on loopback on an idle host. */
         val ECHO_TIME = 100.microseconds
+
+        /** The time between echoes when a wake is late: a loaded host's. */
+        val LATE_WAKE = 2.milliseconds
         const val BULK_MIB = 16
         const val POOL_BUFFERS = 256
         const val POOL_MIN_BUFFER = 2_048

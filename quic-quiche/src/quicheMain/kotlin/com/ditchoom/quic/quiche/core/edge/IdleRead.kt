@@ -5,70 +5,185 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Published
+import com.ditchoom.quic.network
+import kotlin.concurrent.atomics.AtomicArray
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
-/** What a connection's idle read slot holds: nothing, a read's unused buffer with its answer, or nothing ever again. */
+/** What an idle read slot holds: nothing, or a read's unused buffer with its answer. */
 internal sealed interface Idle {
     data object Empty : Idle
-
-    /** The connection ended: a buffer kept now is freed instead. */
-    data object Closed : Idle
 }
 
 /**
- * The one read buffer a connection keeps, already made into its answer, for its next read: a read that ended without
- * handing its buffer to its caller (the stream finished or was reset) leaves it here. A caller makes its read's buffer
- * on its own thread before handing the read over ([take]), so whoever runs the read, the loop included, allocates
- * nothing for it; a kept buffer makes that free too, where handing it back to a pooled factory would allocate a node.
+ * The read buffers the process keeps for the next stream's first read, not one per connection: a connection that finished
+ * its streams holds none, so a server's or a phone's idle connections cost nothing for reads. A read that ended without
+ * handing its buffer to its caller (the stream finished or was reset) leaves it here ([IdleRead.keep]); the next stream to
+ * start, on any connection, takes it ([IdleRead.take]) and so allocates nothing, where handing it back to a pooled factory
+ * would allocate a node. At most [SLOTS] are kept: a buffer left when all are taken is freed. What rests here is at most what
+ * the process once had reading at the same moment (a buffer is parked only after a read held it), and never more than [SLOTS]
+ * times the idle read size.
+ *
+ * Why 256 and not 4: with 64 or 256 connections each opening a stream a request, four slots missed on 1.3 to 1.7 reads in
+ * every request, each a 64 KiB direct allocation and free (2.2 GB/s of them at 25,000 requests a second); sixteen on 0.7 to 1.4,
+ * sixty-four on 0.03 (64 connections) and 0.65 (256), and 256 on under 0.01 (docs/perf-log.md, 2026-12-12).
+ */
+internal class IdleReadBank(
+    private val slotCount: Int = SLOTS,
+    private val cells: IdleCells = AtomicIdleCells(slotCount),
+) {
+    init {
+        require(slotCount > 0 && slotCount and (slotCount - 1) == 0) { "the slot count is a power of two: $slotCount" }
+    }
+
+    /** Where [park] starts, so parks spread over the slots instead of meeting at one. */
+    private val turn = AtomicInt(0)
+
+    /** The slot of the latest park: [claim] starts there, so one buffer going round costs one look, not a scan of every slot. */
+    private val latest = AtomicInt(0)
+
+    /** The first kept answer this thread takes out of a slot, scanning on from the latest park. */
+    fun claim(capacity: Int): ReadAnswer.Data? {
+        val first = latest.load()
+        for (i in 0 until slotCount) {
+            val at = (first + i) and (slotCount - 1)
+            val kept = cells.load(at)
+            if (kept is ReadAnswer.Data && cells.compareAndSet(at, kept, Idle.Empty)) {
+                if (kept.buffer.capacity >= capacity) return kept
+                kept.buffer.freeNativeMemory()
+            }
+        }
+        return null
+    }
+
+    /** Parks [unused] in a free slot; false when every slot is taken. */
+    fun park(unused: ReadAnswer.Data): Boolean {
+        val first = turn.fetchAndAdd(1)
+        for (i in 0 until slotCount) {
+            val at = (first + i) and (slotCount - 1)
+            if (cells.compareAndSet(at, Idle.Empty, unused)) {
+                latest.store(at)
+                return true
+            }
+        }
+        return false
+    }
+
+/** Frees every buffer kept, for a process or test that wants its direct memory back; later reads allocate again. */
+    fun drain() {
+        for (at in 0 until slotCount) {
+            val kept = cells.exchange(at, Idle.Empty)
+            if (kept is ReadAnswer.Data) kept.buffer.freeNativeMemory()
+        }
+    }
+
+    companion object {
+        const val SLOTS = 256
+
+        /** The one bank of the process. */
+        val process = IdleReadBank()
+    }
+}
+
+/** The bank's slots: each holds [Idle.Empty] or a kept answer. A seam so a test can pause a thread between a load and its swap. */
+internal interface IdleCells {
+    fun load(at: Int): Idle
+
+    fun compareAndSet(
+        at: Int,
+        expected: Idle,
+        new: Idle,
+    ): Boolean
+
+    fun exchange(
+        at: Int,
+        new: Idle,
+    ): Idle
+}
+
+internal class AtomicIdleCells(
+    size: Int,
+) : IdleCells {
+    private val slots = AtomicArray(Array<Idle>(size) { Idle.Empty })
+
+    override fun load(at: Int): Idle = slots.loadAt(at)
+
+    override fun compareAndSet(
+        at: Int,
+        expected: Idle,
+        new: Idle,
+    ) = slots.compareAndSetAt(at, expected, new)
+
+    override fun exchange(
+        at: Int,
+        new: Idle,
+    ): Idle = slots.exchangeAt(at, new)
+}
+
+/**
+ * A connection's way to the process's idle read buffers ([IdleReadBank]) for buffers of the process's network factory, which
+ * is every connection's default. A connection of a factory of its own (a test's, a counting one) keeps one idle read
+ * buffer of its own for its life instead, so a buffer is never handed to a connection of another factory. A caller makes
+ * its read's buffer on its own thread before handing the read over ([take]), so whoever runs the read, the loop included,
+ * allocates nothing for it.
  */
 @Published
 internal class IdleRead {
-    private val slot = AtomicReference<Idle>(Idle.Empty)
+    private val own = AtomicReference<Idle>(Idle.Empty)
+    private val closed = AtomicBoolean(false)
 
-    /** Any thread: the kept answer when its buffer holds [capacity] bytes, else a new one from [factory]; limited to [capacity]. */
+    /** Any thread: a kept answer when one holds [capacity] bytes, else a new one from [factory]; limited to [capacity]. */
     fun take(
         capacity: Int,
         factory: BufferFactory,
     ): ReadAnswer.Data {
         val into =
-            when (val kept = slot.load()) {
-                is ReadAnswer.Data -> claimed(kept, capacity, factory)
-                is Idle.Empty, is Idle.Closed -> fresh(capacity, factory)
-            }
+            (if (shared(factory)) IdleReadBank.process.claim(capacity) else claimOwn(capacity))
+                ?: ReadAnswer.Data(factory.allocate(capacity.bytes))
         // A pooled factory may return a larger buffer than asked for; the read asks for the chunk, not the buffer.
         into.buffer.position(0)
         into.buffer.setLimit(capacity)
         return into
     }
 
-    /** Inside the connection: keeps [unused] for the next read; when one is already kept, or the connection ended, frees it. */
-    fun keep(unused: ReadAnswer.Data) {
-        if (!slot.compareAndSet(Idle.Empty, unused)) unused.buffer.freeNativeMemory()
+    /**
+     * Inside the connection: keeps [unused], made by the network factory when [shared], for a next read; when the connection ended or there is
+     * no room to keep it, frees it.
+     */
+    fun keep(
+        unused: ReadAnswer.Data,
+        shared: Boolean,
+    ) {
+        val kept =
+            if (shared) {
+                !closed.load() && IdleReadBank.process.park(unused)
+            } else {
+                !closed.load() && own.compareAndSet(Idle.Empty, unused)
+            }
+        if (!kept) unused.buffer.freeNativeMemory()
     }
 
-    /** Inside, once the connection ended: frees what is kept, and every later [keep] frees its buffer. */
+    /** Inside, once the connection ended: frees what it keeps of its own, and every later [keep] frees its buffer. */
     fun close() {
-        when (val kept = slot.exchange(Idle.Closed)) {
+        closed.store(true)
+        when (val kept = own.exchange(Idle.Empty)) {
             is ReadAnswer.Data -> kept.buffer.freeNativeMemory()
-            is Idle.Empty, is Idle.Closed -> Unit
+            is Idle.Empty -> Unit
         }
     }
 
-    /** [kept] when this thread takes it from the slot and it holds [capacity] bytes, else a new answer. */
-    private fun claimed(
-        kept: ReadAnswer.Data,
-        capacity: Int,
-        factory: BufferFactory,
-    ): ReadAnswer.Data {
-        if (!slot.compareAndSet(kept, Idle.Empty)) return fresh(capacity, factory)
+    private fun claimOwn(capacity: Int): ReadAnswer.Data? {
+        val kept = own.load()
+        if (kept !is ReadAnswer.Data || !own.compareAndSet(kept, Idle.Empty)) return null
         if (kept.buffer.capacity >= capacity) return kept
         kept.buffer.freeNativeMemory()
-        return fresh(capacity, factory)
+        return null
     }
 
-    private fun fresh(
-        capacity: Int,
-        factory: BufferFactory,
-    ) = ReadAnswer.Data(factory.allocate(capacity.bytes))
+    /** Only buffers of the process's network factory are kept for other connections. */
+    fun isShared(factory: BufferFactory) = shared(factory)
+
+    private fun shared(factory: BufferFactory) = factory === BufferFactory.network()
 }

@@ -137,6 +137,69 @@ class QuicRetainedMemoryTest {
             }
         }
 
+    /**
+     * Streams finished on ONE connection: what each leaves behind, as the slope between [STREAMS_FEW] and [STREAMS_MANY]
+     * streams. A finished stream whose buffers or table entries stay until the connection ends makes a connection that
+     * serves many short streams grow without bound.
+     */
+    @Test
+    fun quicManyFinishedStreamsOnOneConnection() =
+        runBlocking {
+            Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", "serve", certPath("cert.crt"), certPath("cert.key")).use { peer ->
+                val port =
+                    peer
+                        .line("READY port=")
+                        .removePrefix("READY port=")
+                        .trim()
+                        .toInt()
+                val connection = connectEchoed(port, echoed = false)
+                try {
+                    repeat(WARM_UP * 10) { echoStream(connection) }
+                    val base = RetainedMeter.settled()
+                    repeat(STREAMS_FEW) { echoStream(connection) }
+                    Thread.sleep(IDLE_MS)
+                    val atFew = RetainedMeter.settled()
+                    repeat(STREAMS_MANY - STREAMS_FEW) { echoStream(connection) }
+                    Thread.sleep(IDLE_MS)
+                    val atMany = RetainedMeter.settled()
+                    val span = (STREAMS_MANY - STREAMS_FEW).toDouble()
+                    val heap = (atMany.heapBytes - atFew.heapBytes) / span
+                    val direct = (atMany.directBytes - atFew.directBytes) / span
+                    println(
+                        "RETAINED quic-finished-streams-one-connection: per finished stream, slope $STREAMS_FEW->$STREAMS_MANY: " +
+                            "heap %.1f B, direct %.1f B (first $STREAMS_FEW from baseline: heap %.1f B)".format(
+                                heap,
+                                direct,
+                                (atFew.heapBytes - base.heapBytes) / STREAMS_FEW.toDouble(),
+                            ),
+                    )
+                    PerfEvidence.record(
+                        QuicRetainedMemoryTest::class.java,
+                        "quic-finished-streams-one-connection",
+                        "heap bytes per finished stream",
+                        heap,
+                        "bytes",
+                        GATE_STREAM_HEAP.toDouble(),
+                    )
+                    PerfEvidence.record(
+                        QuicRetainedMemoryTest::class.java,
+                        "quic-finished-streams-one-connection",
+                        "direct bytes per finished stream",
+                        direct,
+                        "bytes",
+                        GATE_STREAM_DIRECT.toDouble(),
+                    )
+                    assertTrue(heap <= GATE_STREAM_HEAP, "${"%.1f".format(heap)} heap bytes per finished stream, gate $GATE_STREAM_HEAP")
+                    assertTrue(
+                        direct <= GATE_STREAM_DIRECT,
+                        "${"%.1f".format(direct)} direct bytes per finished stream, gate $GATE_STREAM_DIRECT",
+                    )
+                } finally {
+                    runCatching { connection.close() }
+                }
+            }
+        }
+
     @Test
     fun quicServerNoStream() = serverCase("quic-server-no-stream", GATE_SERVER_NS_HEAP, GATE_SERVER_NS_DIRECT, "no-stream")
 
@@ -241,19 +304,23 @@ class QuicRetainedMemoryTest {
         const val FEW = 1_000
         const val MANY = 10_000
         const val WARM_UP = 20
+        const val STREAMS_FEW = 1_000
+        const val STREAMS_MANY = 5_000
         const val IDLE_MS = 1_500L
         const val LINE_TIMEOUT_SECONDS = 300L
 
         // Gates, in bytes per idle connection: measured at 1,000 -> 10,000 connections (Mac Studio, JDK 25, 2026-12-11) plus about
         // 20% (heap) or one 4 KiB page (direct). New gates; docs/perf-log.md has the measured values. The resident set is
         // reported, not gated: it moves 170 - 230 KB a client connection between runs with the allocator's mood.
-        private const val GATE_CLIENT_HEAP = 126_000L // measured 99,279 - 105,417 (FlightRing 64 KiB + OpTrail 10 KiB + the rest)
-        private const val GATE_CLIENT_DIRECT = 94_208L // measured 90,112: a finished stream's 64 KiB inbox and 16 KiB outbox chunk
-        private const val GATE_SERVER_HEAP = 44_000L // measured 36,846
-        private const val GATE_SERVER_DIRECT = 90_112L // measured 86,016: the same finished-stream residue
-        private const val GATE_CLIENT_NS_HEAP = 125_000L // measured 102,564 - 103,985
+        private const val GATE_CLIENT_HEAP = 43_000L // measured 39,266 (was 99,279 - 105,417: the flight ring grows from 2 KiB)
+        private const val GATE_CLIENT_DIRECT = 14_336L // measured 10,240, = no stream (was 90,112)
+        private const val GATE_SERVER_HEAP = 32_500L // measured 29,170 (was 36,846)
+        private const val GATE_SERVER_DIRECT = 10_240L // measured 6,144, = no stream (was 86,016)
+        private const val GATE_STREAM_HEAP = 128L // measured 6 - 9 B a finished stream on one connection (2026-12-12)
+        private const val GATE_STREAM_DIRECT = 2_048L // measured 0
+        private const val GATE_CLIENT_NS_HEAP = 41_000L // measured 37,336 (was 102,564 - 103,985)
         private const val GATE_CLIENT_NS_DIRECT = 14_336L // measured 10,240
-        private const val GATE_SERVER_NS_HEAP = 42_500L // measured 35,518
+        private const val GATE_SERVER_NS_HEAP = 31_000L // measured 28,064 (was 35,518)
         private const val GATE_SERVER_NS_DIRECT = 10_240L // measured 6,144
     }
 }

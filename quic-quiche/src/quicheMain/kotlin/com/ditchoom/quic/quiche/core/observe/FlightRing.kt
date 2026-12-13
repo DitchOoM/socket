@@ -16,13 +16,18 @@ import com.ditchoom.io.loop.Confined
  * Addresses are recorded once in a table beside the ring and referred to by id, so a datagram's record names its
  * 4-tuple and a path change shows as a change of ids. The oldest record is overwritten when the ring is full; the
  * address table is not.
+ *
+ * The words are allocated small and grown by doubling up to [capacity] only as records arrive, so a connection that
+ * recorded little (an idle one) holds little. Growth happens before the ring first wraps, while the records are still in
+ * order at the start of the array, so what is recorded and read is the same as for a ring allocated whole.
  */
 @Confined
 internal class FlightRing(
     val capacity: Int,
 ) {
-    private val words = LongArray(capacity * WORDS)
-    private val addresses = LongArray(MAX_ADDRESSES * ADDRESS_WORDS)
+    private var held = minOf(capacity, HEAD_RECORDS)
+    private var words = LongArray(held * WORDS)
+    private var addresses = LongArray(HEAD_ADDRESSES * ADDRESS_WORDS)
     private var next = 0
     private var written = 0L
     private var bound = 0
@@ -60,6 +65,7 @@ internal class FlightRing(
         lo: Long,
     ) {
         val at = id * ADDRESS_WORDS
+        if (at + ADDRESS_WORDS > addresses.size) addresses = addresses.copyOf(maxOf(addresses.size * 2, at + ADDRESS_WORDS))
         addresses[at] = head
         addresses[at + 1] = hi
         addresses[at + 2] = lo
@@ -149,6 +155,7 @@ internal class FlightRing(
         a: Long,
         b: Long,
     ) {
+        if (next == held && held < capacity) grow()
         val at = next * WORDS
         words[at] = nanos
         words[at + 1] = pack(kind.ordinal, sub, local, peer, length)
@@ -156,6 +163,12 @@ internal class FlightRing(
         words[at + 3] = b
         next = if (next + 1 == capacity) 0 else next + 1
         written++
+    }
+
+    // Only before the first wrap: the records are in order from index 0, so a longer array holds them where they were.
+    private fun grow() {
+        held = minOf(held * 2, capacity)
+        words = words.copyOf(held * WORDS)
     }
 
     // Record i counts from the oldest held record.
@@ -191,6 +204,10 @@ internal class FlightRing(
     internal companion object {
         const val MAX_ADDRESSES = 64
         const val PORT_BITS = 32
+
+        /** The records, and the addresses, a ring holds before it grows. */
+        const val HEAD_RECORDS = 64
+        const val HEAD_ADDRESSES = 4
         private const val WORDS = 4
         private const val ADDRESS_WORDS = 3
         private const val PORT_MASK = 0xFFFFFFFFL
