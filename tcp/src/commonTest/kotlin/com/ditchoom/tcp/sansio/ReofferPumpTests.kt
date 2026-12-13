@@ -34,6 +34,7 @@ import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -94,17 +95,33 @@ class ReofferPumpTests {
 
     @Test
     fun aMachineThatAsksForAReofferAtEveryFlushAndReadsNothingEndsTheSessionWithAViolation() =
+        aReofferSpinEndsTheSession(serverWritesAfterTheSessionEnded = false)
+
+    // The interleaving a phone showed one run in six: the lane has ended and closed its socket before the server writes.
+    @Test
+    fun aReofferSpinEndsTheSessionWithAViolationThoughThePeerWritesOnlyAfterTheClientEnded() =
+        aReofferSpinEndsTheSession(serverWritesAfterTheSessionEnded = true)
+
+    private fun aReofferSpinEndsTheSession(serverWritesAfterTheSessionEnded: Boolean) =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             // A browser has no sockets: nothing to pump over.
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val serverDone = CompletableDeferred<Unit>()
             val server = ServerSocket.allocate()
             val accepted = server.bindLoopback()
+            // The violation ends the lane within two flushes, so the client can be closed before the server's write runs:
+            // that write meets a reset, which is an outcome of this scenario, not a failure of it.
+            val sessionEnded = if (serverWritesAfterTheSessionEnded) CompletableDeferred<Unit>() else null
             launch(Dispatchers.Default) {
                 accepted.collect { client ->
                     launch {
                         try {
-                            client.write("xyz".toReadBuffer(), Duration.INFINITE)
+                            sessionEnded?.await()
+                            try {
+                                client.write("xyz".toReadBuffer(), Duration.INFINITE)
+                            } catch (_: SocketClosedException) {
+                                // The client ended first.
+                            }
                             serverDone.await()
                         } finally {
                             client.close()
@@ -147,6 +164,7 @@ class ReofferPumpTests {
                 async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
             // The second Reoffer with nothing read breaks the Spin rule: the lane ends loudly, it does not spin.
             val last = withTimeout(10.seconds) { closed.await() }.last
+            sessionEnded?.complete(Unit)
             assertIs<End.Violated>(last, "a spin ends the session as a violation, was $last")
             assertIs<ReofferSpin>(last, "the end names the rule broken: $last")
             var count = 0
