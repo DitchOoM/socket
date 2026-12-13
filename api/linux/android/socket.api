@@ -409,6 +409,8 @@ public final class com/ditchoom/transport/ConnectPacing$Staggered : com/ditchoom
 }
 
 public final class com/ditchoom/transport/ConnectPacing$Staggered$Companion {
+	public final fun getMAX-UwyO8pc ()J
+	public final fun getMIN-UwyO8pc ()J
 	public final fun getRECOMMENDED ()Lcom/ditchoom/transport/ConnectPacing$Staggered;
 }
 

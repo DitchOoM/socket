@@ -423,7 +423,7 @@ class AppleDescriptorReleaseTests {
                         TransportConfig.Default
                             .withNameResolution(
                                 NameResolution.Via(both),
-                            ).withConnectPacing(ConnectPacing.Staggered(1.milliseconds))
+                            ).withConnectPacing(ConnectPacing.Staggered(ConnectPacing.Staggered.MIN))
                     val socket = ClientSocket.allocate(config)
                     socket.open(port, "localhost")
                     socket.close()
