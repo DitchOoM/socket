@@ -34,6 +34,10 @@ import kotlinx.cinterop.asStableRef
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.staticCFunction
+import kotlinx.cinterop.toKString
+import platform.posix.R_OK
+import platform.posix.access
+import platform.posix.getenv
 import platform.posix.stat
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -55,11 +59,23 @@ internal val CA_LOCATIONS =
     )
 
 /**
+ * Where a client looks for roots: the files `SSL_CERT_FILE` and `SSL_CERT_DIR` name, as the openssl CLI, libcurl and Python
+ * do, then the distribution's own ([CA_LOCATIONS]). `SSL_CERT_FILE` counts when it is readable and goes first; `SSL_CERT_DIR`
+ * replaces each location's hashed directory. Read once, when the process's contexts are made.
+ */
+internal fun caLocationsFromEnvironment(): List<CaLocation> {
+    val file = getenv("SSL_CERT_FILE")?.toKString()?.takeIf { it.isNotEmpty() && access(it, R_OK) == 0 }
+    val directory = getenv("SSL_CERT_DIR")?.toKString()?.takeIf { it.isNotEmpty() }
+    val system = CA_LOCATIONS.map { CaLocation(it.file, directory ?: it.directory) }
+    return if (file == null) system else listOf(CaLocation(file, directory ?: file.substringBeforeLast('/', "/"))) + system
+}
+
+/**
  * The contexts client connections share, as the JVM's do: one for each set of checks a [TlsConfig] turns off, until the
  * CA files change, which drops them, sessions and all. Lock-free.
  */
 internal class LinuxTlsContexts(
-    private val locations: List<CaLocation> = CA_LOCATIONS,
+    private val locations: List<CaLocation> = caLocationsFromEnvironment(),
 ) {
     private val shared = AtomicReference<Map<TlsConfig, LinuxTlsContext>>(emptyMap())
 

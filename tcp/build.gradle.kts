@@ -731,3 +731,37 @@ tasks.register("nativeAllocationGate") {
     description = "Runs the TCP server handshake's allocation gate on the macOS arm64 release test binary"
     dependsOn("macosArm64AllocationGateTest")
 }
+
+// The Linux native tests' default trust, with the harness root added, for that test process alone.
+// TlsConformanceTests and TlsValidPathConformanceTests connect with TlsConfig.Default to the harness's valid.test certificate,
+// which the harness's own root signs. That root is regenerated with each worktree's certs, so one installed in the system store
+// goes stale. CI still installs it there; a local run needs no system change: the task writes a bundle of the system's roots
+// plus the current harness root under build/ and names it in SSL_CERT_FILE, which the Linux client reads for its default trust. With no harness root, or no system
+// bundle, the variable is left unset and the system's roots alone are trusted, as before.
+val harnessCaFile =
+    rootProject.layout.projectDirectory
+        .file("test-harness/tls/certs/ca.crt")
+        .asFile
+val harnessCaBundle =
+    layout.buildDirectory
+        .file("harness-ca/ca-bundle.crt")
+        .get()
+        .asFile
+listOf("linuxX64Test", "linuxArm64Test").forEach { name ->
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().matching { it.name == name }.configureEach {
+        doFirst {
+            val systemBundle =
+                listOf(
+                    "/etc/ssl/certs/ca-certificates.crt",
+                    "/etc/pki/tls/certs/ca-bundle.crt",
+                    "/etc/ssl/ca-bundle.pem",
+                    "/etc/ssl/cert.pem",
+                ).map(::File).firstOrNull { it.isFile }
+            if (harnessCaFile.isFile && systemBundle != null) {
+                harnessCaBundle.parentFile.mkdirs()
+                harnessCaBundle.writeText(systemBundle.readText().trimEnd() + "\n" + harnessCaFile.readText().trimEnd() + "\n")
+                environment("SSL_CERT_FILE", harnessCaBundle.absolutePath)
+            }
+        }
+    }
+}
