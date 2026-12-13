@@ -175,6 +175,8 @@ kotlin {
             srcDir("../quic-quiche/src/allocationCountNativeTest/kotlin")
         }
         jvmTest.dependencies {
+            // VirtualPair: HTTP/3 over real quiche on a virtual clock (the QUIC core's own L2 substrate).
+            implementation(project(":quic-quiche-testfixture"))
             implementation(project(":udp"))
             // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
             implementation(libs.kotlinx.coroutines.debug)
@@ -206,6 +208,20 @@ kotlin {
         }
     }
 }
+
+// VirtualPair and the core it drives are `internal` to :quic-quiche; the HTTP/3 JVM tests see them as friends (a friend path,
+// through the task's property so the absolute paths are not a build-cache input).
+evaluationDependsOn(":quic-quiche-testfixture")
+kotlin.targets
+    .getByName("jvm")
+    .compilations
+    .getByName("test")
+    .compileTaskProvider
+    .configure {
+        (this as org.jetbrains.kotlin.gradle.tasks.KotlinCompile).friendPaths.from(
+            project(":quic-quiche-testfixture").extra["friendClasses"],
+        )
+    }
 
 android {
     compileSdk = 37
@@ -602,6 +618,40 @@ tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
     }
     finalizedBy(http3AllocationTest)
 }
+
+// The guarded WebTransport stream read and datagram lend again with C2 off, as :quic's and :file's jvmAllocationC1Test: a 0 B pass that
+// only C2's escape analysis earns (the lease's number, the block's receiver) shows here as bytes, as on a cold JVM or Android's interpreter.
+// Part of `check`.
+val jvmAllocationC1Test by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
+    description = "Runs HTTP/3's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
+    group = "verification"
+    val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
+    dependsOn("jvmTestClasses", ":quic-quiche:stageQuicheNativeResources")
+    testClassesDirs = files(jvmTestTask.map { it.testClassesDirs })
+    classpath = files(Callable { jvmTestTask.get().classpath })
+    javaLauncher.set(jvmTestTask.flatMap { it.javaLauncher })
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider {
+            val test = jvmTestTask.get()
+            test.jvmArgs.orEmpty() +
+                test.systemProperties
+                    .filterKeys { !it.startsWith("core.flight.") && it != "core.coroutines.dump" && it != "kotlinx.coroutines.debug" }
+                    .map { (key, value) -> "-D$key=$value" }
+        },
+    )
+    doFirst { environment(jvmTestTask.get().environment) }
+    systemProperty("kotlinx.coroutines.debug", "off")
+    // -Xbatch as http3AllocationTest: a gate counts the code its calls set, not the host's load
+    jvmArgs("-XX:TieredStopAtLevel=1", "-Xbatch")
+    filter {
+        includeTestsMatching(http3AllocationGates)
+        isFailOnNoMatchingTests = false
+    }
+    testLogging {
+        showStandardStreams = true
+    }
+}
+tasks.named("check") { dependsOn(jvmAllocationC1Test) }
 
 // Android host tests run Android's buffer on a desktop JVM, which reads a direct buffer's address
 // by reflection into java.nio: the encoder's unmoved copy takes that path, as QUIC's tests do.

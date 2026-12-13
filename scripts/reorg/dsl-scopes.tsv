@@ -42,10 +42,21 @@ dsl.7	subre	http3/src/commonTest/kotlin/com/ditchoom/http/h3/QuicFakes.kt	block:
 dsl.7	subre	http3/src/commonTest/kotlin/com/ditchoom/http/h3/QuicFakes.kt	handler: suspend \(QuicIncomingStream\) -> Unit\): QuicConnectionEnd	handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd
 dsl.9	subre	quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/CoreDatagramChannel.kt	override suspend fun receiveEach\(each: \(ReadBuffer\) -> Unit\)	@InternalQuicApi\n    override suspend fun receiveBuffers(each: (ReadBuffer) -> Unit)
 dsl.9	subre	http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/QuicSeamWebTransport.kt	connection\.datagrams\.receiveEach\(each\)	connection.datagrams.receiveBuffers(each)
-dsl.7	lambda	.	openStream,openSendStream,handleStreams	stream@dsl-scopes-stream-exclude.txt
+dsl.7	lambda	.	openStream,openSendStream,handleStreams	stream!link,control@dsl-scopes-stream-exclude.txt
 dsl.9	subre	quic-quiche/src/coreTest	coreDatagrams\.receiveEach	coreDatagrams.receiveBuffers
 dsl.9	lambda	.	receiveEach	lent+datagrams#noargs
 dsl.9	addimport	.	datagrams\.receiveEach\s*\{	com.ditchoom.quic.receiveEach
+# dsl.13: WebTransport (http3 + the facade's tests): the session is the receiver of connectWebTransport/accept blocks, a stream the receiver of
+# openStream/openSendStream/handleStreams blocks, and a session's stream reads and datagram receives lend a guarded Lent
+dsl.13	lambda	http3/src	connectWebTransport,openStream,openSendStream,handleStreams	stream!link,control
+dsl.13	lambda	webtransport/src	connectWebTransport,openStream,openSendStream,handleStreams	stream!link,control
+dsl.13	lambda	http3/src	accept	stream+offer
+dsl.13	lambda	webtransport/src	accept	stream+offer
+dsl.13	lambda	http3/src/loopbackShared	read,readEach	lent!seam
+dsl.13	lambda	http3/src/commonTest/kotlin/com/ditchoom/http/h3/webtransport	read,readEach	lent!seam
+dsl.13	lambda	http3/src/jvmTest/kotlin/com/ditchoom/http/h3/webtransport	read,readEach	lent!seam
+dsl.13	lambda	http3/src	receive,receiveEach	lent+queued,datagrams,received,wtDatagrams
+dsl.13	lambda	webtransport/src	receive,receiveEach	lent+queued,datagrams,received
 # migration rows (docs/migration/5.0-reorg.tsv), written by `migrate`
 dsl.5	doc	com.ditchoom.file.ReadFile	type	com.ditchoom.file.ReadScope
 dsl.5	doc	com.ditchoom.file.WriteFile	type	com.ditchoom.file.WriteScope
@@ -61,3 +72,12 @@ dsl.7	doc	com.ditchoom.quic.QuicConnection.openStream { (send, receive) -> }	mem
 dsl.7	doc	com.ditchoom.quic.QuicConnection.handleStreams { incoming -> }	member	handleStreams { this: QuicIncomingStream }
 dsl.9	doc	com.ditchoom.quic.QuicDatagrams.receiveEach { it: ReadBuffer }	member	com.ditchoom.quic.QuicDatagrams.receiveEach { this: Lent } (guarded, generation-stamped)
 dsl.10	doc	com.ditchoom.http.h3.client.Http3Response.nextBodyChunk	member	com.ditchoom.http.h3.client.Http3Response.body (ByteIn)
+dsl.14	doc	com.ditchoom.quic.QuicConnection.handleStreams (member)	member	com.ditchoom.quic.handleStreams (extension over the internal handleStreamsBlock, callsInPlace UNKNOWN)
+dsl.13	doc	com.ditchoom.http.h3.webtransport.WebTransportSession { session -> } (connectWebTransport, accept)	member	WebTransportSession as the block's receiver
+dsl.13	doc	com.ditchoom.http.h3.client.Http3Connection.connectWebTransport (no block)	member	internal (@InternalSocketApi): connectWebTransport { } is the one public form
+dsl.13	doc	com.ditchoom.http.h3.webtransport.WebTransportSession.openStream()/openSendStream() (no block)	member	internal (@InternalQuicApi): openStream { } / openSendStream { } are the public forms
+dsl.13	doc	com.ditchoom.http.h3.webtransport.WebTransportSession.openStream { stream -> }	member	openStream { this: WebTransportStream (send and read verbs on it) }
+dsl.13	doc	com.ditchoom.http.h3.webtransport.WebTransportSession.handleStreams { incoming -> }	member	handleStreams { this: WebTransportIncomingStream } (callsInPlace UNKNOWN)
+dsl.13	doc	com.ditchoom.http.h3.webtransport.read { (ReadBuffer) -> }	member	read { this: Lent } (guarded: a use after the block throws LentAfterScope)
+dsl.13	doc	com.ditchoom.http.h3.webtransport.SessionDatagrams.Queued.receive { (ReadBuffer) -> }	member	receive { this: Lent } (guarded), receiveEach { this: Lent }
+dsl.13	doc	com.ditchoom.http.h3.webtransport.WebTransportDatagramDelivery.Direct((ReadBuffer) -> Unit)	member	Direct { this: Lent } (a WebTransportDatagramReceiver: a function type would box the Lent where there is no escape analysis)

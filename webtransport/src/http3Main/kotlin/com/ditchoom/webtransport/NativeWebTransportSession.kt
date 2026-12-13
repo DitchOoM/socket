@@ -1,9 +1,6 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.webtransport.SessionDatagrams
 import com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode
 import com.ditchoom.http.h3.webtransport.WebTransportClose
@@ -34,6 +31,7 @@ import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.InternalQuicApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -53,6 +51,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportSession as Http3Session
  * [incomingUniStreams] through one handler, which holds each stream open until the consumer is done with it or the
  * session ends. Reads copy the lent bytes into a buffer the caller owns.
  */
+@OptIn(InternalQuicApi::class)
 internal class NativeWebTransportSession(
     private val session: Http3Session,
     scope: CoroutineScope,
@@ -63,7 +62,7 @@ internal class NativeWebTransportSession(
     init {
         scope.launch {
             try {
-                session.handleStreams { incoming -> hold(incoming) }
+                session.handleStreams { hold(this) }
             } finally {
                 bidi.close()
                 uni.close()
@@ -132,7 +131,7 @@ internal class NativeWebTransportSession(
                 is SessionDatagrams.Queued ->
                     flow {
                         while (true) {
-                            val next = received.receive { lent -> lent.copied() }
+                            val next = received.receive { copy() }
                             val buffer = next.fold({ it }, { return@flow })
                             emit(buffer)
                         }
@@ -168,13 +167,6 @@ private fun WebTransportStreamOpen.NotOpened.toException(): WebTransportExceptio
         WebTransportStreamOpen.DeadlinePassed -> WebTransportException("the peer's stream limit held the open past its deadline")
     }
 
-/** The bytes lent for one read, as a buffer the caller owns. */
-private fun ReadBuffer.copied(): ReadBuffer =
-    BufferFactory.Default.allocate(remaining().bytes).also {
-        it.write(this)
-        it.resetForRead()
-    }
-
 private fun WebTransportStreamCode.toException(): WebTransportException =
     when (this) {
         is WebTransportStreamCode.Application -> WebTransportStreamException(code.value)
@@ -189,7 +181,7 @@ private fun readPolicyOf(deadline: Duration): Deadline = if (deadline.isInfinite
 private fun writePolicyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) Deadline.UntilClosed else Deadline.Within(deadline)
 
 private suspend fun WebTransportReceiveStream.readNeutral(deadline: Duration): Outcome<ReadBuffer> =
-    read(readPolicyOf(deadline)) { lent -> lent.copied() }.fold(
+    read(readPolicyOf(deadline)) { copy() }.fold(
         data = { Outcome.ok(it) },
         noData = {
             when (it) {

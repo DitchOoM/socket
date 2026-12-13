@@ -26,6 +26,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.forEach
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.HandshakeHold
 import com.ditchoom.quic.quiche.HandshakeHoldApi

@@ -116,6 +116,22 @@ sealed interface com.ditchoom.testkit.fault/UnitDecision { // com.ditchoom.testk
 }
 
 sealed interface com.ditchoom.testkit.fault/UnitSelector { // com.ditchoom.testkit.fault/UnitSelector|null[0]
+    final class Burst : com.ditchoom.testkit.fault/UnitSelector { // com.ditchoom.testkit.fault/UnitSelector.Burst|null[0]
+        constructor <init>(kotlin/Double, kotlin/Int) // com.ditchoom.testkit.fault/UnitSelector.Burst.<init>|<init>(kotlin.Double;kotlin.Int){}[0]
+
+        final val length // com.ditchoom.testkit.fault/UnitSelector.Burst.length|{}length[0]
+            final fun <get-length>(): kotlin/Int // com.ditchoom.testkit.fault/UnitSelector.Burst.length.<get-length>|<get-length>(){}[0]
+        final val probability // com.ditchoom.testkit.fault/UnitSelector.Burst.probability|{}probability[0]
+            final fun <get-probability>(): kotlin/Double // com.ditchoom.testkit.fault/UnitSelector.Burst.probability.<get-probability>|<get-probability>(){}[0]
+
+        final fun component1(): kotlin/Double // com.ditchoom.testkit.fault/UnitSelector.Burst.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.testkit.fault/UnitSelector.Burst.component2|component2(){}[0]
+        final fun copy(kotlin/Double = ..., kotlin/Int = ...): com.ditchoom.testkit.fault/UnitSelector.Burst // com.ditchoom.testkit.fault/UnitSelector.Burst.copy|copy(kotlin.Double;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.fault/UnitSelector.Burst.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.fault/UnitSelector.Burst.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.fault/UnitSelector.Burst.toString|toString(){}[0]
+    }
+
     final class Every : com.ditchoom.testkit.fault/UnitSelector { // com.ditchoom.testkit.fault/UnitSelector.Every|null[0]
         constructor <init>(kotlin/Int, kotlin/Int = ...) // com.ditchoom.testkit.fault/UnitSelector.Every.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
 
@@ -1184,11 +1200,16 @@ final class com.ditchoom.testkit.fault/FaultSchedule { // com.ditchoom.testkit.f
 
 final class com.ditchoom.testkit.fault/FaultScheduleBuilder { // com.ditchoom.testkit.fault/FaultScheduleBuilder|null[0]
     final fun blackholeFrom(kotlin/Int) // com.ditchoom.testkit.fault/FaultScheduleBuilder.blackholeFrom|blackholeFrom(kotlin.Int){}[0]
+    final fun corrupt(kotlin/Double, kotlin/Int = ..., kotlin/Int = ...) // com.ditchoom.testkit.fault/FaultScheduleBuilder.corrupt|corrupt(kotlin.Double;kotlin.Int;kotlin.Int){}[0]
     final fun corrupt(kotlin/Int, kotlin/Int = ..., kotlin/Int = ...) // com.ditchoom.testkit.fault/FaultScheduleBuilder.corrupt|corrupt(kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+    final fun corruptEvery(kotlin/Int, kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...) // com.ditchoom.testkit.fault/FaultScheduleBuilder.corruptEvery|corruptEvery(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
     final fun delay(kotlin.time/Duration, kotlin.time/Duration = ...) // com.ditchoom.testkit.fault/FaultScheduleBuilder.delay|delay(kotlin.time.Duration;kotlin.time.Duration){}[0]
+    final fun delay(kotlin/Double, kotlin.time/Duration) // com.ditchoom.testkit.fault/FaultScheduleBuilder.delay|delay(kotlin.Double;kotlin.time.Duration){}[0]
     final fun drop(kotlin/Double) // com.ditchoom.testkit.fault/FaultScheduleBuilder.drop|drop(kotlin.Double){}[0]
     final fun drop(kotlin/Int) // com.ditchoom.testkit.fault/FaultScheduleBuilder.drop|drop(kotlin.Int){}[0]
+    final fun dropBurst(kotlin/Double, kotlin/Int) // com.ditchoom.testkit.fault/FaultScheduleBuilder.dropBurst|dropBurst(kotlin.Double;kotlin.Int){}[0]
     final fun dropEvery(kotlin/Int, kotlin/Int = ...) // com.ditchoom.testkit.fault/FaultScheduleBuilder.dropEvery|dropEvery(kotlin.Int;kotlin.Int){}[0]
+    final fun duplicate(kotlin/Double, kotlin.time/Duration = ...) // com.ditchoom.testkit.fault/FaultScheduleBuilder.duplicate|duplicate(kotlin.Double;kotlin.time.Duration){}[0]
     final fun duplicate(kotlin/Int, kotlin.time/Duration = ...) // com.ditchoom.testkit.fault/FaultScheduleBuilder.duplicate|duplicate(kotlin.Int;kotlin.time.Duration){}[0]
     final fun reorder(kotlin/Int) // com.ditchoom.testkit.fault/FaultScheduleBuilder.reorder|reorder(kotlin.Int){}[0]
     final fun resetAfter(kotlin/Int) // com.ditchoom.testkit.fault/FaultScheduleBuilder.resetAfter|resetAfter(kotlin.Int){}[0]
@@ -1729,6 +1750,7 @@ final val com.ditchoom.testkit/scaled // com.ditchoom.testkit/scaled|@kotlin.tim
 final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.testkit.migration/forConnection(com.ditchoom.io.testkit.echo/EchoLivenessVerdict): com.ditchoom.testkit.migration/ConnectionVerdict // com.ditchoom.testkit.migration/forConnection|forConnection@com.ditchoom.testkit.migration.PoolRecoveryVerdict(com.ditchoom.io.testkit.echo.EchoLivenessVerdict){}[0]
 final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.testkit.migration/forRun(kotlin/Int, com.ditchoom.io.testkit.echo/RunLiveness): com.ditchoom.testkit.migration/RunVerdict // com.ditchoom.testkit.migration/forRun|forRun@com.ditchoom.testkit.migration.PoolRecoveryVerdict(kotlin.Int;com.ditchoom.io.testkit.echo.RunLiveness){}[0]
 final fun com.ditchoom.testkit.flight/captureNow(kotlin/String): com.ditchoom.testkit.flight/Captured // com.ditchoom.testkit.flight/captureNow|captureNow(kotlin.String){}[0]
+final fun com.ditchoom.testkit.flight/noteCase(com.ditchoom.sansio.testkit.conformance/CaseId, kotlin/Long) // com.ditchoom.testkit.flight/noteCase|noteCase(com.ditchoom.sansio.testkit.conformance.CaseId;kotlin.Long){}[0]
 final fun com.ditchoom.testkit.skip/recordSkip(kotlin.reflect/KClass<*>, com.ditchoom.testkit.skip/SkipReason, com.ditchoom.testkit.skip/SkipGate = ...) // com.ditchoom.testkit.skip/recordSkip|recordSkip(kotlin.reflect.KClass<*>;com.ditchoom.testkit.skip.SkipReason;com.ditchoom.testkit.skip.SkipGate){}[0]
 final fun com.ditchoom.testkit.skip/recordSkip(kotlin/String, com.ditchoom.testkit.skip/SkipReason, com.ditchoom.testkit.skip/SkipGate = ...) // com.ditchoom.testkit.skip/recordSkip|recordSkip(kotlin.String;com.ditchoom.testkit.skip.SkipReason;com.ditchoom.testkit.skip.SkipGate){}[0]
 final fun com.ditchoom.testkit/networkMonitorScriptFromTrace(kotlin.collections/List<com.ditchoom.transport.trace/TraceEvent>): com.ditchoom.network/NetworkMonitorScript // com.ditchoom.testkit/networkMonitorScriptFromTrace|networkMonitorScriptFromTrace(kotlin.collections.List<com.ditchoom.transport.trace.TraceEvent>){}[0]

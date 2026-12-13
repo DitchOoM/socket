@@ -10,6 +10,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore

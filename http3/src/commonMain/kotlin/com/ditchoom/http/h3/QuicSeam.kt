@@ -41,6 +41,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

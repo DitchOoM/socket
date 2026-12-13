@@ -53,6 +53,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
@@ -142,7 +143,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
     private suspend fun WebTransportReceiveStream.readText(): ReadText {
         val text = StringBuilder()
         while (true) {
-            val end = read { text.append(it.readString(it.remaining())) }.fold<WebTransportRead.NoData?>({ null }, { it })
+            val end = read { text.append(readString()) }.fold<WebTransportRead.NoData?>({ null }, { it })
             if (end != null) return ReadText(text.toString(), end)
         }
     }
@@ -157,7 +158,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
     private suspend fun <T> WebTransportSession.onFirstStream(handler: suspend (WebTransportIncomingStream) -> T): T =
         coroutineScope {
             val first = CompletableDeferred<T>()
-            val handling = launch { handleStreams { first.complete(handler(it)) } }
+            val handling = launch { handleStreams { first.complete(handler(this)) } }
             try {
                 withTimeout(5.seconds.scaled) { first.await() }
             } finally {
@@ -184,13 +185,13 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val serverSaw = CompletableDeferred<Triple<String, String, Long>>()
                 viaWebTransport(
                     onWebTransport = { offer ->
-                        offer.accept { session ->
-                            serverSaw.complete(Triple(offer.authority, offer.path, session.facts.id.connectStream.id))
-                            session.awaitEnd()
+                        offer.accept {
+                            serverSaw.complete(Triple(offer.authority, offer.path, this.facts.id.connectStream.id))
+                            awaitEnd()
                         }
                     },
                 ) {
-                    val connected = connectWebTransport(request) { it.facts }
+                    val connected = connectWebTransport(request) { this.facts }
                     val facts = assertIs<WebTransportConnect.Established<*>>(connected).facts
                     assertEquals(WebTransportVersion.Legacy, facts.version)
                     assertEquals(WebTransportSubprotocol.None, facts.subprotocol)
@@ -266,7 +267,6 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 viaWebTransport(clientUse = WebTransportUse.Off, onWebTransport = { fail("a client that is off sends no CONNECT") }) {
                     val refused = assertIs<WebTransportConnect.Refused>(connectWebTransport(request) { })
                     assertEquals(WebTransportRefusal.NotEnabledLocally, refused.refusal)
-                    assertIs<WebTransportConnect.Refused>(connectWebTransport(request))
                 }
             }
         }
@@ -278,16 +278,17 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val serverIds = Channel<Long>(Channel.UNLIMITED)
                 viaWebTransport(
                     onWebTransport = { offer ->
-                        offer.accept { session ->
-                            serverIds.trySend(session.facts.id.connectStream.id)
-                            session.awaitEnd()
+                        offer.accept {
+                            serverIds.trySend(this.facts.id.connectStream.id)
+                            awaitEnd()
                         }
                     },
                 ) {
                     val (a, b) =
-                        connectWebTransport(WebTransportRequest("localhost", "/a")) { first ->
-                            connectWebTransport(WebTransportRequest("localhost", "/b")) { second ->
-                                first.facts.id to second.facts.id
+                        connectWebTransport(WebTransportRequest("localhost", "/a")) {
+                            val first = facts.id
+                            connectWebTransport(WebTransportRequest("localhost", "/b")) {
+                                first to facts.id
                             }.session()
                         }.session()
                     assertNotEquals(a, b, "two sessions on one connection have distinct ids")
@@ -302,7 +303,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
         runHttp3LoopbackTest {
             wrapTestBody {
                 val one = WebTransportUse.On(WebTransportLimits(sessions = 1u))
-                viaWebTransport(clientUse = one, onWebTransport = { offer -> offer.accept { it.awaitEnd() } }) {
+                viaWebTransport(clientUse = one, onWebTransport = { offer -> offer.accept { awaitEnd() } }) {
                     connectWebTransport(request) {
                         val second = assertIs<WebTransportConnect.Refused>(connectWebTransport(request) { })
                         assertEquals(WebTransportRefusal.SessionLimit(1u), second.refusal)
@@ -319,7 +320,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 viaWebTransport(
                     onWebTransport = { offer ->
                         offered.complete(offer.offeredSubprotocols)
-                        offer.accept(WebTransportAnswer(subprotocol = WebTransportSubprotocol.Chosen("b"))) { it.awaitEnd() }
+                        offer.accept(WebTransportAnswer(subprotocol = WebTransportSubprotocol.Chosen("b"))) { awaitEnd() }
                     },
                 ) {
                     val connected = connectWebTransport(WebTransportRequest("localhost", "/wt", subprotocols = listOf("a", "b"))) { }
@@ -339,14 +340,14 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val reply =
                     viaWebTransport(
                         onWebTransport = { offer ->
-                            offer.accept { session ->
-                                session.echoFirstStream()
-                                session.awaitEnd()
+                            offer.accept {
+                                this.echoFirstStream()
+                                awaitEnd()
                             }
                         },
                     ) {
-                        connectWebTransport(request) { session ->
-                            val stream = session.openedStream()
+                        connectWebTransport(request) {
+                            val stream = this.openedStream()
                             stream.send.writeText("hello", SendEnd.Finish)
                             withTimeout(5.seconds.scaled) { stream.receive.readText() }
                         }.session()
@@ -363,14 +364,14 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val serverGot = CompletableDeferred<String>()
                 viaWebTransport(
                     onWebTransport = { offer ->
-                        offer.accept { session ->
-                            serverGot.complete(session.onFirstStream { it.receiving().readText().text })
-                            session.awaitEnd()
+                        offer.accept {
+                            serverGot.complete(this.onFirstStream { it.receiving().readText().text })
+                            awaitEnd()
                         }
                     },
                 ) {
-                    connectWebTransport(request) { session ->
-                        val opened = session.openSendStream { it.writeText("uni-payload", SendEnd.Finish) }
+                    connectWebTransport(request) {
+                        val opened = openSendStream { writeText("uni-payload", SendEnd.Finish) }
                         assertIs<WebTransportStreamOpen.Opened<Unit>>(opened)
                         // Held until the server has read it: leaving the block ends the session and its streams.
                         assertEquals("uni-payload", withTimeout(5.seconds.scaled) { serverGot.await() })
@@ -386,14 +387,14 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val got =
                     viaWebTransport(
                         onWebTransport = { offer ->
-                            offer.accept { session ->
-                                session.openSendStream { it.writeText("from-server", SendEnd.Finish) }
-                                session.awaitEnd()
+                            offer.accept {
+                                openSendStream { this.writeText("from-server", SendEnd.Finish) }
+                                awaitEnd()
                             }
                         },
                     ) {
-                        connectWebTransport(request) { session ->
-                            session.onFirstStream { it.receiving().readText().text }
+                        connectWebTransport(request) {
+                            this.onFirstStream { it.receiving().readText().text }
                         }.session()
                     }
                 assertEquals("from-server", got)
@@ -410,19 +411,19 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val observed =
                     viaWebTransport(
                         onWebTransport = { offer ->
-                            offer.accept { session ->
-                                session.onFirstStream { incoming ->
+                            offer.accept {
+                                this.onFirstStream { incoming ->
                                     val stream = incoming as WebTransportStream
-                                    withTimeout(5.seconds.scaled) { stream.receive.read { it.remaining() } }
+                                    withTimeout(5.seconds.scaled) { stream.receive.read { remaining } }
                                     stream.receive.stop(wtCode)
                                     stream.send.reset(wtCode)
                                 }
-                                session.awaitEnd()
+                                awaitEnd()
                             }
                         },
                     ) {
-                        connectWebTransport(request) { session ->
-                            val stream = session.openedStream()
+                        connectWebTransport(request) {
+                            val stream = this.openedStream()
                             stream.send.writeText("hello")
                             // Keep writing until the peer's STOP_SENDING surfaces, decoded back to the application's code.
                             val stopped =
@@ -453,35 +454,33 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val reply =
                     viaWebTransport(
                         onWebTransport = { offer ->
-                            offer.accept { session ->
-                                val queued = session.datagrams as SessionDatagrams.Queued
+                            offer.accept {
+                                val queued = datagrams as SessionDatagrams.Queued
                                 val text =
                                     queued
                                         .receive {
-                                            it.readString(
-                                                it.remaining(),
-                                            )
+                                            readString()
                                         }.fold({ it }, { fail("no datagram: $it") })
                                 val pong = textBuffer("pong:$text")
                                 try {
-                                    assertEquals(WebTransportDatagramSend.Sent, session.datagrams.send(pong))
+                                    assertEquals(WebTransportDatagramSend.Sent, datagrams.send(pong))
                                 } finally {
                                     pong.freeIfNeeded()
                                 }
-                                session.awaitEnd()
+                                awaitEnd()
                             }
                         },
                     ) {
-                        connectWebTransport(request) { session ->
+                        connectWebTransport(request) {
                             val ping = textBuffer("ping")
                             try {
-                                assertEquals(WebTransportDatagramSend.Sent, session.datagrams.send(ping))
+                                assertEquals(WebTransportDatagramSend.Sent, datagrams.send(ping))
                             } finally {
                                 ping.freeIfNeeded()
                             }
-                            val queued = session.datagrams as SessionDatagrams.Queued
+                            val queued = datagrams as SessionDatagrams.Queued
                             withTimeout(5.seconds.scaled) {
-                                queued.receive { it.readString(it.remaining()) }.fold({ it }, { fail("no datagram: $it") })
+                                queued.receive { readString() }.fold({ it }, { fail("no datagram: $it") })
                             }
                         }.session()
                     }
@@ -496,16 +495,16 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val lent = CompletableDeferred<String>()
                 val answer =
                     WebTransportAnswer(
-                        datagrams = WebTransportDatagramDelivery.Direct { lent.complete(it.readString(it.remaining())) },
+                        datagrams = WebTransportDatagramDelivery.Direct { lent.complete(readString()) },
                     )
-                viaWebTransport(onWebTransport = { offer -> offer.accept(answer) { it.awaitEnd() } }) {
-                    connectWebTransport(request) { session ->
+                viaWebTransport(onWebTransport = { offer -> offer.accept(answer) { awaitEnd() } }) {
+                    connectWebTransport(request) {
                         // Datagrams are unreliable: send until the receiver has the one it is told of.
                         withTimeout(5.seconds.scaled) {
                             while (!lent.isCompleted) {
                                 val ping = textBuffer("lent")
                                 try {
-                                    assertEquals(WebTransportDatagramSend.Sent, session.datagrams.send(ping))
+                                    assertEquals(WebTransportDatagramSend.Sent, datagrams.send(ping))
                                 } finally {
                                     ping.freeIfNeeded()
                                 }
@@ -526,16 +525,17 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 val serverEnd = CompletableDeferred<WebTransportSessionEnd>()
                 viaWebTransport(
-                    onWebTransport = { offer -> offer.accept { serverEnd.complete(it.awaitEnd()) } },
+                    onWebTransport = { offer -> offer.accept { serverEnd.complete(awaitEnd()) } },
                 ) {
-                    val session = connectWebTransport(request).session()
-                    assertEquals(WebTransportCloseOutcome.Closed, session.close(close(42u, "all done")))
-                    assertIs<WebTransportLife.Ended>(session.life())
-                    // Held until the capsule and FIN have reached the server, the condition asserted below.
-                    assertEquals(
-                        WebTransportSessionEnd.ByPeer(close(42u, "all done")),
-                        withTimeout(5.seconds.scaled) { serverEnd.await() },
-                    )
+                    connectWebTransport(request) {
+                        assertEquals(WebTransportCloseOutcome.Closed, close(close(42u, "all done")))
+                        assertIs<WebTransportLife.Ended>(life())
+                        // Held until the capsule and FIN have reached the server, the condition asserted below.
+                        assertEquals(
+                            WebTransportSessionEnd.ByPeer(close(42u, "all done")),
+                            withTimeout(5.seconds.scaled) { serverEnd.await() },
+                        )
+                    }.session()
                 }
             }
         }
@@ -547,12 +547,12 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val end =
                     viaWebTransport(
                         onWebTransport = { offer ->
-                            offer.accept { session ->
-                                session.close(close(7u, "server bye"))
+                            offer.accept {
+                                this.close(close(7u, "server bye"))
                             }
                         },
                     ) {
-                        connectWebTransport(request).session().let { withTimeout(5.seconds.scaled) { it.awaitEnd() } }
+                        connectWebTransport(request) { withTimeout(5.seconds.scaled) { awaitEnd() } }.session()
                     }
                 assertEquals(WebTransportSessionEnd.ByPeer(close(7u, "server bye")), end)
             }
@@ -565,21 +565,22 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val serverEnd = CompletableDeferred<WebTransportSessionEnd>()
                 viaWebTransport(
                     onWebTransport = { offer ->
-                        offer.accept { session ->
-                            assertEquals(WebTransportDrainAsk.Asked, session.drain())
-                            serverEnd.complete(session.awaitEnd())
+                        offer.accept {
+                            assertEquals(WebTransportDrainAsk.Asked, this.drain())
+                            serverEnd.complete(awaitEnd())
                         }
                     },
                 ) {
-                    val session = connectWebTransport(request).session()
-                    assertEquals(WebTransportDrain.Asked(DrainBy.PeerSession), withTimeout(5.seconds.scaled) { session.awaitDrain() })
-                    // The peer's drain asks; it does not close.
-                    assertEquals(WebTransportLife.Draining(DrainBy.PeerSession), session.life())
-                    assertEquals(WebTransportCloseOutcome.Closed, session.close(close(0u, "drained, closing")))
-                    assertEquals(
-                        WebTransportSessionEnd.ByPeer(close(0u, "drained, closing")),
-                        withTimeout(5.seconds.scaled) { serverEnd.await() },
-                    )
+                    connectWebTransport(request) {
+                        assertEquals(WebTransportDrain.Asked(DrainBy.PeerSession), withTimeout(5.seconds.scaled) { awaitDrain() })
+                        // The peer's drain asks; it does not close.
+                        assertEquals(WebTransportLife.Draining(DrainBy.PeerSession), life())
+                        assertEquals(WebTransportCloseOutcome.Closed, close(close(0u, "drained, closing")))
+                        assertEquals(
+                            WebTransportSessionEnd.ByPeer(close(0u, "drained, closing")),
+                            withTimeout(5.seconds.scaled) { serverEnd.await() },
+                        )
+                    }.session()
                 }
             }
         }
@@ -592,18 +593,19 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val end =
                     viaWebTransport(
                         onWebTransport = { offer ->
-                            offer.accept { session ->
-                                val drain = withTimeout(5.seconds.scaled) { session.awaitDrain() }
-                                serverSaw.complete(drain to session.life())
-                                session.close(close(0u, "server done"))
+                            offer.accept {
+                                val drain = withTimeout(5.seconds.scaled) { awaitDrain() }
+                                serverSaw.complete(drain to this.life())
+                                this.close(close(0u, "server done"))
                             }
                         },
                     ) {
-                        val session = connectWebTransport(request).session()
-                        assertEquals(WebTransportDrainAsk.Asked, session.drain())
-                        assertEquals(WebTransportDrainAsk.AlreadyAsked, session.drain())
-                        // Only the server's close may end a session this side only drained.
-                        withTimeout(5.seconds.scaled) { session.awaitEnd() }
+                        connectWebTransport(request) {
+                            assertEquals(WebTransportDrainAsk.Asked, drain())
+                            assertEquals(WebTransportDrainAsk.AlreadyAsked, drain())
+                            // Only the server's close may end a session this side only drained.
+                            withTimeout(5.seconds.scaled) { awaitEnd() }
+                        }.session()
                     }
                 assertEquals(WebTransportSessionEnd.ByPeer(close(0u, "server done")), end)
                 val (drain, life) = withTimeout(5.seconds.scaled) { serverSaw.await() }
@@ -619,17 +621,17 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                 val reply =
                     viaWebTransport(
                         onWebTransport = { offer ->
-                            offer.accept { session ->
-                                session.drain()
-                                session.echoFirstStream()
-                                session.awaitEnd()
+                            offer.accept {
+                                this.drain()
+                                this.echoFirstStream()
+                                awaitEnd()
                             }
                         },
                     ) {
-                        connectWebTransport(request) { session ->
-                            withTimeout(5.seconds.scaled) { session.awaitDrain() }
-                            assertEquals(WebTransportLife.Draining(DrainBy.PeerSession), session.life())
-                            val stream = session.openedStream()
+                        connectWebTransport(request) {
+                            withTimeout(5.seconds.scaled) { awaitDrain() }
+                            assertEquals(WebTransportLife.Draining(DrainBy.PeerSession), this.life())
+                            val stream = this.openedStream()
                             stream.send.writeText("after-drain", SendEnd.Finish)
                             withTimeout(5.seconds.scaled) { stream.receive.readText() }.text
                         }.session()
@@ -644,12 +646,13 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             wrapTestBody {
                 val answer =
                     viaWebTransport(
-                        onWebTransport = { offer -> offer.accept { it.close(close(0u, "no drain")) } },
+                        onWebTransport = { offer -> offer.accept { this.close(close(0u, "no drain")) } },
                     ) {
-                        val session = connectWebTransport(request).session()
-                        val end = withTimeout(5.seconds.scaled) { session.awaitEnd() }
-                        // No drain is ever asked: the wait ends with the session instead of hanging.
-                        end to withTimeout(5.seconds.scaled) { session.awaitDrain() }
+                        connectWebTransport(request) {
+                            val end = withTimeout(5.seconds.scaled) { awaitEnd() }
+                            // No drain is ever asked: the wait ends with the session instead of hanging.
+                            end to withTimeout(5.seconds.scaled) { awaitDrain() }
+                        }.session()
                     }
                 assertEquals(WebTransportDrain.Ended(answer.first), answer.second)
             }
@@ -689,9 +692,9 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                             webTransport = on,
                                             onWebTransport = { offer ->
                                                 events.send("wt-connect:${offer.path}")
-                                                offer.accept { session ->
-                                                    session.echoFirstStream()
-                                                    session.awaitEnd()
+                                                offer.accept {
+                                                    this.echoFirstStream()
+                                                    awaitEnd()
                                                 }
                                             },
                                         ) {
@@ -743,8 +746,8 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                         response.close()
                                     }
                                 val echoed =
-                                    connectWebTransport(request) { session ->
-                                        val stream = session.openedStream()
+                                    connectWebTransport(request) {
+                                        val stream = this.openedStream()
                                         stream.send.writeText("hello", SendEnd.Finish)
                                         withTimeout(5.seconds.scaled) { stream.receive.readText() }.text
                                     }.session()

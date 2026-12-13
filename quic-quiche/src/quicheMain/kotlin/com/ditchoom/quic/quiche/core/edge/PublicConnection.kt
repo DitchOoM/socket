@@ -21,6 +21,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.StreamOpen
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.life.CloseChoice
@@ -186,7 +187,7 @@ internal class CoreQuicConnection(
             )
         }
 
-    override suspend fun handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd =
+    override suspend fun handleStreamsBlock(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd =
         when (val handled = core.handleStreams(HandlerResetCode(codes.handlerFailed), streams::incoming) { handle(it, handler) }) {
             is StreamsHandled.Ended -> publicEndOf(handled.end)
             is StreamsHandled.AlreadyHandling -> raise(Raised.StreamsHandled, QuicCloseCircumstance.Ended)

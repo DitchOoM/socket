@@ -206,6 +206,22 @@ sealed interface UnitSelector {
         }
     }
 
+    /**
+     * Each unit independently with [probability], and a unit it selects takes the next [length] - 1 units with it: loss that
+     * comes in bursts, as radio links lose. [length] 1 is [Probabilistic]. Like it, drawn once per unit from the schedule seed
+     * in unit order (a unit inside a burst still draws, so the draw order never depends on what fired), reproducible in
+     * distribution, not bit-exact across differing unit counts.
+     */
+    data class Burst(
+        val probability: Double,
+        val length: Int,
+    ) : UnitSelector {
+        init {
+            require(probability in 0.0..1.0) { "Burst.probability must be in 0.0..1.0, was $probability" }
+            require(length >= 1) { "Burst.length must be >= 1, was $length" }
+        }
+    }
+
     /** Every unit. Used by stream-wide impairments (uniform delay, reorder window). */
     data object All : UnitSelector
 }
@@ -296,6 +312,49 @@ class FaultScheduleBuilder internal constructor(
      */
     fun reorder(window: Int) {
         faults += ScheduledFault(UnitSelector.All, Fault.Reorder(window))
+    }
+
+    /** Drop each unit with [probability], and the next [burst] - 1 units after one it drops: bursty loss. */
+    fun dropBurst(
+        probability: Double,
+        burst: Int,
+    ) {
+        faults += ScheduledFault(UnitSelector.Burst(probability, burst), Fault.Drop)
+    }
+
+    /** Hold each unit with [probability] back by [by], so the units after it overtake it: reordering by a fixed hold. */
+    fun delay(
+        probability: Double,
+        by: Duration,
+    ) {
+        faults += ScheduledFault(UnitSelector.Probabilistic(probability), Fault.Delay(by))
+    }
+
+    /** Deliver each unit with [probability] twice, the copy trailing by [spacing]. */
+    fun duplicate(
+        probability: Double,
+        spacing: Duration = 1.milliseconds,
+    ) {
+        faults += ScheduledFault(UnitSelector.Probabilistic(probability), Fault.Duplicate(spacing))
+    }
+
+    /** Flip [flipMask] bits of the byte at [offset] in each unit with [probability]. */
+    fun corrupt(
+        probability: Double,
+        offset: Int = 0,
+        flipMask: Int = 0xFF,
+    ) {
+        faults += ScheduledFault(UnitSelector.Probabilistic(probability), Fault.Corrupt(offset, flipMask))
+    }
+
+    /** Flip [flipMask] bits of the byte at [offset] in every [n]-th unit starting at [from]. */
+    fun corruptEvery(
+        n: Int,
+        offset: Int = 0,
+        flipMask: Int = 0xFF,
+        from: Int = 0,
+    ) {
+        faults += ScheduledFault(UnitSelector.Every(n, from), Fault.Corrupt(offset, flipMask))
     }
 
     /** Drop every unit from the [nth] onward — total connectivity loss (the datagram blackhole). */

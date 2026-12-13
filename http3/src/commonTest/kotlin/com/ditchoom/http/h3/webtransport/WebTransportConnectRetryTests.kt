@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.ConnectStreamPeer
@@ -15,6 +17,7 @@ import com.ditchoom.http.h3.peerStream
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope

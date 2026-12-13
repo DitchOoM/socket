@@ -64,7 +64,7 @@ class WebTransportDatagramAllocationTest {
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
         val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session.also { it.opened() }
         var seen = 0L
-        demux.registerDirect(core) { seen += it.remaining() }
+        demux.registerDirect(core) { seen += remaining }
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().threadId()
 
@@ -99,7 +99,6 @@ class WebTransportDatagramAllocationTest {
         val bound = (DatagramQueueBound.of(PER_ROUND) as DatagramQueueBoundOf.Made).bound
         val queued = demux.registerQueued(core, bound)
         var seen = 0L
-        val block: (ReadBuffer) -> Unit = { seen += it.remaining() }
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().threadId()
 
@@ -108,7 +107,7 @@ class WebTransportDatagramAllocationTest {
                 suspend fun round() {
                     demux.run()
                     repeat(PER_ROUND) {
-                        queued.receive(block).fold({ }, { fail("not received: $it") })
+                        queued.receive { seen += remaining }.fold({ }, { fail("not received: $it") })
                     }
                 }
                 repeat(WARM_UP) { round() }

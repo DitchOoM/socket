@@ -33,12 +33,16 @@ Subcommands:
   ran <runner.json>                                       exits 1 when every test was skipped (the runner found the
                                                           peer not compliant): the cell did not run, so it is no result
   judge <expectations> <results-dir> [--stale=warn|fail] [--record=<file>]
+  merge <out-dir> <shard-dir>...                          a cell run in shards (each a job of its own, each with its own
+                                                          share of the tests) becomes the one cell's files in <out-dir>,
+                                                          which judge reads as it reads an unsharded run
 """
 import enum
 import json
 from dataclasses import dataclass
 import os
 import re
+import shutil
 import sys
 
 MIGRATION_TEST = "active-migration"
@@ -1674,11 +1678,83 @@ def cmd_judge(args):
     return 1 if failing else 0
 
 
+def merge_runner_json(parts):
+    """One runner JSON from the shards' (each holds one client and one server): their tests and results together."""
+    merged = json.loads(json.dumps(parts[0]))
+    for part in parts[1:]:
+        merged["tests"] = {**merged.get("tests", {}), **part.get("tests", {})}
+        for group in ("results", "measurements"):
+            theirs = (part.get(group) or [[]])[0] or []
+            if not merged.get(group):
+                merged[group] = [[]]
+            merged[group][0] = list(merged[group][0] or []) + list(theirs)
+        merged["start_time"] = min(merged.get("start_time", part.get("start_time", 0)), part.get("start_time", 0))
+        merged["end_time"] = max(merged.get("end_time", 0), part.get("end_time", 0))
+    return merged
+
+
+def merge_evidence(parts):
+    """One evidence file from the shards': the tests of each, which no two share."""
+    merged = json.loads(json.dumps(parts[0]))
+    for part in parts[1:]:
+        if (part["direction"], part["peer"]) != (merged["direction"], merged["peer"]):
+            raise ValueError(f"evidence of {part['direction']} {part['peer']} among that of {merged['direction']} {merged['peer']}")
+        both = sorted(set(merged["tests"]) & set(part["tests"]))
+        if both:
+            raise ValueError(f"{merged['direction']} {merged['peer']}: tests {both} ran in two shards")
+        merged["tests"].update(part["tests"])
+    return merged
+
+
+def cmd_merge(args):
+    try:
+        return merge_shards(args)
+    except ValueError as e:
+        print(f"::error title=interop shards::{e}")
+        return 1
+
+
+def merge_shards(args):
+    """Puts every shard's files into one directory: a file only one shard wrote is copied, the runner JSONs (.json, .retry,
+    .repeat-N) and the evidence of a cell are merged, the reasons are joined, and a log two shards wrote is kept once per
+    shard. A cell's tests may run in one shard only, which is also what makes the merged cell what an unsharded job writes."""
+    out, shards = args[0], args[1:]
+    os.makedirs(out, exist_ok=True)
+    by_name = {}
+    for shard in shards:
+        for name in sorted(os.listdir(shard)):
+            if os.path.isfile(os.path.join(shard, name)):
+                by_name.setdefault(name, []).append(os.path.join(shard, name))
+    for name, paths in sorted(by_name.items()):
+        target = os.path.join(out, name)
+        if len(paths) == 1:
+            shutil.copyfile(paths[0], target)
+        elif name.endswith(".evidence.json"):
+            with open(target, "w") as f:
+                json.dump(merge_evidence([json.load(open(p)) for p in paths]), f)
+        elif name.endswith(".reasons.txt"):
+            with open(target, "w") as f:
+                for p in paths:
+                    f.write(open(p).read())
+        elif name.endswith(".json") or name.endswith(".retry") or ".repeat-" in name:
+            with open(target, "w") as f:
+                json.dump(merge_runner_json([json.load(open(p)) for p in paths]), f)
+        elif name.endswith(".summary"):
+            texts = [open(p).read() for p in paths]
+            with open(target, "w") as f:
+                f.write(next((t for t in texts if t.strip()), ""))
+        else:  # runner logs, crash and wedge reports: each shard's own, never one over another
+            stem, dot, ext = name.partition(".")
+            for i, p in enumerate(paths, 1):
+                shutil.copyfile(p, os.path.join(out, f"{stem}.shard-{i}{dot}{ext}"))
+    return 0
+
+
 def main(argv):
-    if len(argv) < 2 or argv[1] not in ("retry", "ran", "judge"):
+    if len(argv) < 2 or argv[1] not in ("retry", "ran", "judge", "merge"):
         print(__doc__, file=sys.stderr)
         return 2
-    return {"retry": cmd_retry, "ran": cmd_ran, "judge": cmd_judge}[argv[1]](argv[2:])
+    return {"retry": cmd_retry, "ran": cmd_ran, "judge": cmd_judge, "merge": cmd_merge}[argv[1]](argv[2:])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,69 @@
+package com.ditchoom.sansio.testkit.conformance
+
+/**
+ * What a conformance case stands for: an external suite's own case, named exactly as that suite names it, or one of our
+ * own rule rows with no external twin. Typed, never a free string, so a ledger matches ids exactly and a typo is a
+ * compile error. [source] is the id as Kotlin source: a failure prints it so it can be pasted into a replay.
+ */
+public sealed interface CaseId {
+    /** The suite the id belongs to (a ledger is per suite). */
+    public val suite: String
+
+    /** This id as a Kotlin expression. */
+    public val source: String
+
+    /**
+     * An id an external tool reports: the ledger must account for every one of the pinned list, and no other
+     * ([Ledger.check]).
+     */
+    public sealed interface External : CaseId
+
+    /** Autobahn|Testsuite case `section.sub.case`, e.g. 6.4.3 is `Autobahn(6, 4, 3)`. */
+    public data class Autobahn(
+        public val section: Int,
+        public val sub: Int,
+        public val case: Int,
+    ) : External {
+        override val suite: String get() = "autobahn"
+        override val source: String get() = "CaseId.Autobahn($section, $sub, $case)"
+    }
+
+    /** An h3spec example, by its own description text, verbatim. */
+    public data class H3Spec(
+        public val description: String,
+    ) : External {
+        override val suite: String get() = "h3spec"
+        override val source: String get() = "CaseId.H3Spec(${quoted(description)})"
+    }
+
+    /** A QUIC interop-runner test case (its name in `expectations.json`, e.g. `handshakeloss`) and a scenario number within it. */
+    public data class Interop(
+        public val test: String,
+        public val scenario: Int,
+    ) : External {
+        override val suite: String get() = "interop"
+        override val source: String get() = "CaseId.Interop(${quoted(test)}, $scenario)"
+    }
+
+    /** One of our own rows: RFC [rfc] section [section], and [rule] naming the row within it. No external twin, so never pinned. */
+    public data class Rfc(
+        public val rfc: Int,
+        public val section: String,
+        public val rule: String,
+    ) : CaseId {
+        override val suite: String get() = "rfc$rfc"
+        override val source: String get() = "CaseId.Rfc($rfc, ${quoted(section)}, ${quoted(rule)})"
+    }
+}
+
+private fun quoted(text: String): String {
+    val out = StringBuilder("\"")
+    for (c in text) {
+        when (c) {
+            '"', '\\', '$' -> out.append('\\').append(c)
+            '\n' -> out.append("\\n")
+            else -> out.append(c)
+        }
+    }
+    return out.append('"').toString()
+}

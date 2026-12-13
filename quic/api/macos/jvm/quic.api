@@ -1300,7 +1300,7 @@ public abstract interface class com/ditchoom/quic/QuicConnection {
 	public abstract fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
 	public abstract fun getHandshake ()Lcom/ditchoom/quic/QuicHandshakeFacts;
 	public abstract fun getIdentity ()Lcom/ditchoom/quic/QuicConnectionIdentity;
-	public abstract fun handleStreams (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun handleStreamsBlock (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun life ()Lcom/ditchoom/quic/QuicConnectionLife;
 	public abstract fun openSendStream-CWW0uFc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun openSendStreamBlock-xc3vYgI (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1581,6 +1581,7 @@ public final class com/ditchoom/quic/QuicConnectionIdentity {
 }
 
 public final class com/ditchoom/quic/QuicConnectionKt {
+	public static final fun handleStreams (Lcom/ditchoom/quic/QuicConnection;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun openSendStream (Lcom/ditchoom/quic/QuicConnection;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun openStream (Lcom/ditchoom/quic/QuicConnection;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun receive (Lcom/ditchoom/quic/QuicDatagrams;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

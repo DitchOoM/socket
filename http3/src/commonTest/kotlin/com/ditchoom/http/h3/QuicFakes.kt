@@ -533,7 +533,7 @@ internal class FakeQuicConnection(
     override suspend fun <R> openSendStreamBlock(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R> =
         throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
-    override suspend fun handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd {
+    override suspend fun handleStreamsBlock(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd {
         coroutineScope {
             incoming.collect { stream ->
                 launch {

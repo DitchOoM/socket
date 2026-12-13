@@ -47,7 +47,7 @@ class WebTransportClientRoutingTests {
             assertEquals(Disposition.Reset(Http3ErrorCode.REQUEST_CANCELLED), stalled.disposition)
             assertNull(client.connectionError, "one stalled stream is not the connection's error")
             val got = CompletableDeferred<List<Int>>()
-            val session = open(rig.admitted(0), Handles { (it as WebTransportReceiveStream).read { bytes -> got.complete(taken(bytes)) } })
+            val session = open(rig.admitted(0), Handles { (it as WebTransportReceiveStream).read { got.complete(taken(this)) } })
             rig.arrive(peerStream(3, ConnectStreamPeer().apply { send(uniHeader(0) + listOf(4)) }))
             assertEquals(listOf(4), got.await(), "the connection still routes WebTransport streams")
             session.connect.fin()
@@ -100,7 +100,7 @@ class WebTransportClientRoutingTests {
             assertEquals(emptyList(), early.did)
 
             val got = CompletableDeferred<List<Int>>()
-            val opened = open(session, Handles { (it as WebTransportReceiveStream).read { bytes -> got.complete(taken(bytes)) } })
+            val opened = open(session, Handles { (it as WebTransportReceiveStream).read { got.complete(taken(this)) } })
             assertEquals("hi".map { it.code }, got.await())
             opened.connect.fin()
             rig.end()
@@ -118,7 +118,7 @@ class WebTransportClientRoutingTests {
             assertEquals(1, rig.holds.count)
 
             val got = CompletableDeferred<List<Int>>()
-            val opened = open(session, Handles { (it as WebTransportStream).receive.read { bytes -> got.complete(taken(bytes)) } })
+            val opened = open(session, Handles { (it as WebTransportStream).receive.read { got.complete(taken(this)) } })
             assertEquals("hi".map { it.code }, got.await())
             opened.connect.fin()
             rig.end()

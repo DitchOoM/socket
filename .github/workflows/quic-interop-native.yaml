@@ -137,16 +137,37 @@ jobs:
       # Setup that needs no artifact of this run goes before the wait, so it overlaps the natives build.
       - name: quic-go's interop endpoints
         uses: ./.github/actions/quic-go-endpoints
-      # kn-test-binaries: link. No JDK, Konan or Gradle otherwise: the binaries arrive linked.
-      - uses: ./.github/actions/apple-quiche-env
+      # kn-test-binaries: link. The binaries are linked from this checkout's sources and this run's natives, which takes ~17
+      # minutes of a nightly run whose commit is the one of the night before. A binary is a function of exactly what the key
+      # hashes (every source, build script, cinterop definition and header, the quiche native inputs, the Xcode that
+      # compiles it), so a hit is the binary this commit would link: the natives are not waited for, no toolchain is set up and
+      # nothing is linked. Written by the run that links, never by a pull request (they take `this-run`).
+      - name: The key of the test binaries
+        id: knkey
         if: ${{ inputs.kn-test-binaries == 'link' }}
+        uses: ./.github/actions/quiche-native-key
+      - name: The Xcode that compiles them
+        id: xcode
+        if: ${{ inputs.kn-test-binaries == 'link' }}
+        run: echo "version=$(xcodebuild -version | tr -c 'A-Za-z0-9.\n' '-' | tr '\n' '_')" >> "$GITHUB_OUTPUT"
+      - name: Restore the linked test binaries
+        id: knbins
+        if: ${{ inputs.kn-test-binaries == 'link' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            quic-quiche/build/bin/macosArm64/debugTest
+            quic-quiche/build/bin/iosSimulatorArm64/debugTest
+          key: kn-interop-test-binaries-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-${{ steps.knkey.outputs.lib-digest }}-${{ hashFiles('**/*.kt', '**/*.kts', '**/*.def', '**/*.h', '**/*.c', '**/*.m', '**/gradle.properties', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+      - uses: ./.github/actions/apple-quiche-env
+        if: ${{ inputs.kn-test-binaries == 'link' && steps.knbins.outputs.cache-hit != 'true' }}
         with:
           await-natives-producer: ${{ inputs.await-natives && 'Apple quiche natives' || '' }}
           natives-run-id: ${{ inputs.apple-natives-run-id }}
           github-token: ${{ github.token }}
       # Read-only: the iOS simulator shard of build-apple is the single writer of this lane's entry.
       - name: Restore the PR's Gradle build cache
-        if: ${{ inputs.kn-test-binaries == 'link' }}
+        if: ${{ inputs.kn-test-binaries == 'link' && steps.knbins.outputs.cache-hit != 'true' }}
         uses: ./.github/actions/pr-build-cache
         with:
           mode: restore
@@ -155,8 +176,16 @@ jobs:
       # The simulator, started before the wait for the natives, has normally finished booting by now, so the
       # link does not share the runner with a booting device.
       - name: Link the test binaries
-        if: ${{ inputs.kn-test-binaries == 'link' }}
+        if: ${{ inputs.kn-test-binaries == 'link' && steps.knbins.outputs.cache-hit != 'true' }}
         run: ./gradlew :quic-quiche:linkDebugTestMacosArm64 :quic-quiche:linkDebugTestIosSimulatorArm64 -Psocket.skipNativeMetadata=true --no-configuration-cache
+      - name: Keep the linked test binaries for the next run of this commit
+        if: ${{ inputs.kn-test-binaries == 'link' && steps.knbins.outputs.cache-hit != 'true' && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            quic-quiche/build/bin/macosArm64/debugTest
+            quic-quiche/build/bin/iosSimulatorArm64/debugTest
+          key: ${{ steps.knbins.outputs.cache-primary-key }}
       # kn-test-binaries: this-run. The macOS binary rides build-apple's macos-arm64-test-binaries (every
       # module's, rooted at the repository), the iOS simulator one its own artifact.
       - name: Wait for the macOS test binaries of this run

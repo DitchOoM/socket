@@ -19,38 +19,38 @@ data class WebTransportOptions(val maxSessions: Long = 1)
 
 ## Establishing a Session
 
-The **client** calls `connectWebTransport` after confirming the peer advertised support (via
-`peerSettings()`):
+A session is a scope. The **client** calls `connectWebTransport` with the request and a block; the session is the block's
+receiver, and it is closed when the block ends (cleanly after a return). The call answers the block's value, or why no
+session was established, in which case the block did not run:
 
 ```kotlin
-withHttp3Connection(
-    Quiche,
-    "example.com", port,
-    webTransport = WebTransportOptions(maxSessions = 4),
-) {
-    check(peerSettings().webTransportSupported)
-    val session = connectWebTransport(authority = "example.com", path = "/wt")
-    // …use the session…
-    session.close()
+withHttp3Connection(Quiche, "example.com", port, webTransport = WebTransportUse.On()) {
+    val connected =
+        connectWebTransport(WebTransportRequest(authority = "example.com", path = "/wt")) {
+            // this: WebTransportSession
+            openStream { send(hello, Codec, SendEnd.Finish); readEach { readInto(out) } }
+            datagrams.send(ping)
+        }
 }
 ```
 
-The **server** supplies an `onWebTransport` handler; call `accept()` to establish the session (or
-`reject(status)` to refuse):
+The **server** supplies an `onWebTransport` handler that receives each CONNECT as a `WebTransportOffer`. `accept` answers 2xx
+and runs a block with the session as its receiver; `reject(status)` refuses:
 
 ```kotlin
 withHttp3Server(
     Quiche,
     port = 0,
     tlsConfig = QuicTlsConfig("cert.pem", "key.pem"),
-    webTransport = WebTransportOptions(maxSessions = 4),
-    onWebTransport = {
-        // `this` is a WebTransportServerExchange — inspect path/headers, then decide.
-        if (path == "/wt") {
-            val session = accept()
-            // …use the session…
+    webTransport = WebTransportUse.On(),
+    onWebTransport = { offer ->
+        if (offer.path == "/wt") {
+            offer.accept {
+                // this: WebTransportSession
+                handleStreams { /* this: WebTransportIncomingStream */ }
+            }
         } else {
-            reject(404)
+            offer.reject(404)
         }
     },
     onRequest = { response.send(404) }, // non-WebTransport requests
@@ -90,99 +90,76 @@ while the server binds, as owner-only files that are deleted as soon as the bind
 
 ## Streams
 
-A session opens streams just like raw QUIC, but scoped to the session. Bidirectional streams are
-`WebTransportStream` (read + write); unidirectional ones split into `WebTransportSendStream` and
-`WebTransportReceiveStream`. They use buffer-flow's `read(): ReadResult` / `write(buffer)` surface.
+A session opens streams as raw QUIC does, but scoped to the session, and a stream is the scope of its block, as a QUIC stream
+is. `openStream { }` runs its block with a `WebTransportStream` as the receiver: every send and read verb is called on it. When
+the block returns, a sending direction still open is finished and a receiving one not read to its end is stopped; when it
+throws, both are reset. A unidirectional stream is only its side: `openSendStream { }` gives a `WebTransportSendStream`.
 
 ```kotlin
-import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.use
-
-// Client: open a bidi stream, send, half-close, read the reply.
-val stream = session.openBidiStream()
-
-// Allocate from the session's bufferFactory (the connection's native-memory factory).
-session.bufferFactory.allocate(5).use { out ->
-    out.writeString("hello", Charset.UTF8)
-    out.resetForRead()
-    stream.write(out)
-}
-stream.shutdownSend()
-
-val reply = when (val r = stream.read()) {
-    is ReadResult.Data -> {
-        val s = r.buffer.readString(r.buffer.remaining(), Charset.UTF8)
-        r.buffer.freeIfNeeded()
-        s
+connectWebTransport(request) {
+    openStream {
+        send(request, RequestCodec, SendEnd.Finish)       // the stream's header goes in front of this first send
+        readEach { readInto(out) }                          // this: Lent, the stream's own bytes
     }
-    ReadResult.End, ReadResult.Reset -> ""
+    openSendStream { send(note, NoteCodec, SendEnd.Finish) }
 }
-stream.close()
 ```
 
-The peer receives opened streams through flows on its session:
+Reads lend the stream's bytes guarded, as every read here does: they are valid only while the block runs, and a use after it,
+a later read's included, throws `LentAfterScope`. `Lent.copy()` keeps what must outlive the block. A decoded message
+(`receive(codec) { message -> }`) is the user's own value, so it stays a lambda parameter. A stream answers in WebTransport's own
+types (`WebTransportWrite`, `WebTransportRead`), which name the session's end where a QUIC stream names the connection's;
+none is an exception.
+
+The peer's streams come to `handleStreams { }`, which runs its handler once for each, on the connection's handler lane, with
+the stream as the receiver (`when (this) { is WebTransportStream -> ...; is WebTransportReceiveStream -> ... }`). It answers once
+the session has ended and every handler has returned:
 
 ```kotlin
-// Server: echo the first peer-opened bidirectional stream back with a prefix.
-val stream = session.incomingBidiStreams.first()
-val msg = when (val r = stream.read()) {
-    is ReadResult.Data -> r.buffer.readString(r.buffer.remaining(), Charset.UTF8).also { r.buffer.freeIfNeeded() }
-    ReadResult.End, ReadResult.Reset -> ""
+handleStreams {
+    if (this is WebTransportStream) {
+        val text = StringBuilder()
+        receive.readEach { text.append(readString()) }
+        send("echo:$text", Utf8, SendEnd.Finish)
+    }
 }
-session.bufferFactory.allocate(64).use { out ->
-    out.writeString("echo:$msg", Charset.UTF8)
-    out.resetForRead()
-    stream.write(out)
-}
-stream.close()
 ```
 
-`incomingUniStreams: Flow<WebTransportReceiveStream>` is the unidirectional counterpart. To abort a
-stream, `reset(errorCode)` (bidi/send) or `cancel(errorCode)` (receive) — the WebTransport
-application code is mapped into the HTTP/3 error-code space per draft §4.3.
+To abort a stream, `reset(code)` (send direction) or `stop(code)` (receive direction); the WebTransport application code is
+mapped into the HTTP/3 error-code space per draft section 4.3.
 
 ## Datagrams
 
-A session sends and receives unreliable datagrams (RFC 9297), provided QUIC datagrams are enabled on
-the underlying connection:
+A session sends and receives unreliable datagrams (RFC 9297), provided QUIC datagrams are enabled on the underlying
+connection. `datagrams.send(...)` never suspends. How received datagrams reach the application is chosen per session:
+`Queued` (the default; copied into a bounded ring, read with `receive` or `receiveEach`) or `Direct` (lent to a receiver on
+the connection's reader, with no copy and no suspension). Either way the datagram's bytes are lent guarded: valid only
+while the block runs.
 
 ```kotlin
-// Send.
-session.bufferFactory.allocate(4).use { dgram ->
-    dgram.writeString("ping", Charset.UTF8)
-    dgram.resetForRead()
-    session.sendDatagram(dgram)
+connectWebTransport(request) {
+    datagrams.send(ping)
+    (datagrams as SessionDatagrams.Queued).receiveEach { handle(readInt()) }   // this: Lent
 }
 
-// Receive — you own each emitted buffer.
-val incoming = session.datagrams.first()
-incoming.freeIfNeeded()
+// Lent to a receiver, on the connection's reader:
+WebTransportRequest(authority, path, datagrams = WebTransportDatagramDelivery.Direct { handle(readInt()) })
 ```
 
 ## Draining and Closing
 
 Two distinct lifecycle signals:
 
-- **Drain** (`drain()`, draft §5) asks the peer to *stop opening new streams* while keeping the
-  session open so in-flight work finishes. The peer observes it via `isDrainRequested` or the
-  `drained: Flow<Unit>` (which emits once, or completes silently if the session closes first).
-- **Close** (`close(code, reason)`) ends the session with an application code + reason
-  (WT_CLOSE_SESSION capsule + FIN). It's idempotent, and `awaitClosed()` suspends until the session
-  ends, returning the `WebTransportCloseInfo`.
+- **Drain** (`drain()`, draft section 5) asks the peer to *stop opening new streams* while keeping the session open so in-flight
+  work finishes. The peer observes it with `awaitDrain()`, which also returns if the session ends first.
+- **Close** (`close(WebTransportClose)`) ends the session with an application code and reason (WT_CLOSE_SESSION capsule + FIN).
+  `awaitEnd()` suspends until the session ends and answers how, as a `WebTransportSessionEnd`.
 
 ```kotlin
-// Graceful wind-down: tell the peer to stop opening streams, drain in-flight work, then close.
-session.drain()
-// …finish outstanding streams/datagrams…
-session.close(code = 0, reason = "done")
-```
-
-On the peer:
-
-```kotlin
-session.drained.collect { /* stop opening new streams */ }
-val info = session.awaitClosed() // info.code, info.reason
+connectWebTransport(request) {
+    drain()                                   // tell the peer to stop opening streams, let in-flight work finish
+    close(WebTransportClose.Clean)
+}
 ```
 
 ## Next Steps

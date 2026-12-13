@@ -1,13 +1,30 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.io.IoDsl
+import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.handleStreams
 import kotlinx.coroutines.CancellationException
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 
 /**
  * One established WebTransport session. Every call suspends or answers at once, never blocks a thread, and may be made
  * from any thread, a main thread included. Its streams and datagrams answer as a QUIC connection's do, in WebTransport's
  * code space, and answer the session's end once it has one.
+ *
+ * The session is the scope of its block ([com.ditchoom.http.h3.client.Http3Connection.connectWebTransport],
+ * [WebTransportOffer.accept]): its verbs are called on it, and its streams are scopes in turn.
+ *
+ * ```
+ * connection.connectWebTransport(request) {
+ *     openStream { send(hello, Codec); finish(); readEach { readInto(out) } }
+ *     datagrams.send(ping)
+ * }
+ * ```
  */
+@IoDsl
 class WebTransportSession internal constructor(
     private val control: WebTransportSessionControl,
     /** What both ends settled for the session. */
@@ -29,42 +46,61 @@ class WebTransportSession internal constructor(
     /** Suspends until either side asks to wind the session down, or the session ends first. */
     suspend fun awaitDrain(): WebTransportDrain = control.awaitDrain()
 
-    /** Opens a bidirectional stream; its header goes in front of its first send. */
+    /**
+     * Opens a bidirectional stream; its header goes in front of its first send. The caller owns the stream and must end both
+     * directions: the verb is [openStream] with a block, which does.
+     */
+    @InternalQuicApi
     suspend fun openStream(): WebTransportStreamOpen<WebTransportStream> = control.openStream()
 
     /**
-     * Opens a bidirectional stream and runs [block] on it; answers [block]'s value, or why no stream was opened. When
-     * [block] returns, a sending direction still open is finished and a receiving one not read to its end is stopped;
-     * when it throws, both are reset and the exception reaches the caller.
+     * Opens a bidirectional stream and runs [block] on it, the stream its receiver (every read and send verb is called on it);
+     * answers [block]'s value, or why no stream was opened, in which case [block] did not run. When [block] returns, a
+     * sending direction still open is finished and a receiving one not read to its end is stopped; when it throws, both are
+     * reset and the exception reaches the caller. [block] runs at most once, before this returns, which the compiler knows.
      */
-    suspend fun <R> openStream(block: suspend (WebTransportStream) -> R): WebTransportStreamOpen<R> =
-        when (val opened = control.openStream()) {
+    @OptIn(ExperimentalContracts::class, InternalQuicApi::class)
+    suspend fun <R> openStream(block: @IoDsl suspend WebTransportStream.() -> R): WebTransportStreamOpen<R> {
+        contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+        return when (val opened = control.openStream()) {
             is WebTransportStreamOpen.NotOpened -> opened
             is WebTransportStreamOpen.Opened ->
                 WebTransportStreamOpen.Opened(
                     scoped(opened.stream.send.live, block, opened.stream) { it.leave() },
                 )
         }
+    }
 
-    /** Opens a stream this side only sends on. */
+    /** Opens a stream this side only sends on; the caller owns it, as with [openStream]. */
+    @InternalQuicApi
     suspend fun openSendStream(): WebTransportStreamOpen<WebTransportSendStream> = control.openSendStream()
 
     /** Opens a stream this side only sends on and runs [block] on it, as [openStream] does for both directions. */
-    suspend fun <R> openSendStream(block: suspend (WebTransportSendStream) -> R): WebTransportStreamOpen<R> =
-        when (val opened = control.openSendStream()) {
+    @OptIn(ExperimentalContracts::class, InternalQuicApi::class)
+    suspend fun <R> openSendStream(block: @IoDsl suspend WebTransportSendStream.() -> R): WebTransportStreamOpen<R> {
+        contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+        return when (val opened = control.openSendStream()) {
             is WebTransportStreamOpen.NotOpened -> opened
             is WebTransportStreamOpen.Opened ->
                 WebTransportStreamOpen.Opened(
                     scoped(opened.stream.live, block, opened.stream) { it.leave() },
                 )
         }
+    }
 
     /**
-     * Runs [handler] for every stream the peer opens in the session, on the connection's handler lane; answers once the
-     * session has ended and every handler returned. Once per session: streams that arrived before it are held for it.
+     * Runs [handler] for every stream the peer opens in the session, with the stream as its receiver, on the connection's
+     * handler lane; answers once the session has ended and every handler returned. Once per session: streams that arrived
+     * before it are held for it.
+     *
+     * The handler runs once per stream, on the stream's own coroutine, so the contract is
+     * [InvocationKind.UNKNOWN]: in place (every run has returned when this does), never counted.
      */
-    suspend fun handleStreams(handler: suspend (WebTransportIncomingStream) -> Unit): WebTransportStreamsHandled =
-        control.handleStreams(handler)
+    @OptIn(ExperimentalContracts::class)
+    suspend fun handleStreams(handler: @IoDsl suspend WebTransportIncomingStream.() -> Unit): WebTransportStreamsHandled {
+        contract { callsInPlace(handler, InvocationKind.UNKNOWN) }
+        return control.handleStreams { it.handler() }
+    }
 
     /** Asks the peer to wind the session down (`WT_DRAIN_SESSION`, sent once); the session stays usable. */
     fun drain(): WebTransportDrainAsk = control.drain()

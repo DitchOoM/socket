@@ -62,6 +62,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred

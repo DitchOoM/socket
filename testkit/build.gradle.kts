@@ -95,6 +95,8 @@ kotlin {
             // The fixtures that need no network (the echo harness, ReadOutcomes) live in :io-testkit; testkit users keep them
             // on their classpath, under package com.ditchoom.io.testkit.
             api(project(":io-testkit"))
+            // CaseId: a conformance case's id and seed go into a failed test's flight bundle (noteCase).
+            api(project(":sans-io-testkit"))
             // recordedTest wraps runTest; recordedBlocking wraps runBlocking.
             api(libs.kotlinx.coroutines.core)
             api(libs.kotlinx.coroutines.test)

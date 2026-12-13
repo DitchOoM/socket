@@ -12,6 +12,7 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.io.read
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -30,6 +31,7 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
@@ -122,6 +124,51 @@ class WebTransportStreamAllocationTest {
             }
             assertEquals(2L * (WARM_UP + ROUNDS) * RECEIVES * TickCodec.SIZE, got)
             compare("receive", RECEIVES, ours, cores, RECEIVED_EXTRA_MAX_BYTES)
+        }
+
+    // A read lends the stream's bytes guarded (the lease is a number, the block's receiver inlined): the no-wait path allocates nothing.
+    @Test
+    fun aReadOnASessionStreamLendsGuardedBytesAndAllocatesNothing() =
+        session { core, quic ->
+            val stream = (core.streams.openBidi() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
+            check(stream.send.send(Tick, TickCodec, SendEnd.Finish) === WebTransportWrite.Written)
+            val (rawSend, raw) = quic.openStream().getOrElse { fail("no stream was opened: $it") }
+            check(rawSend.seam.writeValue(Tick, TickCodec, SendEnd.Finish) === StreamWrite.Written)
+            var oursTaken = 0L
+            var coresTaken = 0L
+            val ours = ArrayList<Long>()
+            val cores = ArrayList<Long>()
+            repeat(WARM_UP + ROUNDS) { round ->
+                // The peer sends RECEIVES frames to each stream a round: a read takes what is there, so a round reads until its share is taken.
+                val want = (round + 1L) * RECEIVES * TickCodec.SIZE
+                var before = allocated()
+                while (coresTaken < want) {
+                    raw
+                        .read {
+                            coresTaken += remaining
+                            skip()
+                        }.fold({ }, { fail("no bytes: $it") })
+                }
+                if (round >= WARM_UP) cores += allocated() - before
+                before = allocated()
+                while (oursTaken < want) {
+                    stream.receive
+                        .read {
+                            oursTaken += remaining
+                            skip()
+                        }.fold({ }, { fail("no bytes: $it") })
+                }
+                if (round >= WARM_UP) ours += allocated() - before
+            }
+            // A read that finds its bytes lends them and allocates nothing; one that must wait suspends, which costs a continuation, so
+            // how many of a round's reads wait is the peer's timing, not the stream's. The smallest round is the no-wait path (a C2 compile
+            // request can charge string resolution to the thread in one round, never in all).
+            println(
+                "[webtransport stream read allocation] $RECEIVES frames per round: ours ${ours.joinToString()} B; " +
+                    "the core's ${cores.joinToString()} B",
+            )
+            assertEquals(0L, ours.min(), "read rounds ${ours.joinToString()} B")
+            assertTrue(ours.min() <= cores.min(), "ours ${ours.min()} B, the core's ${cores.min()} B")
         }
 
     // A client connection with one admitted session over it; the server reads every stream to its end and answers a

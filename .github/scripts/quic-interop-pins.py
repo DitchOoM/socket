@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""The interop gate's pinned runner commit and peer images (test-harness/quic-interop/peer-images.json).
+"""The interop gate's pinned runner and peer images (test-harness/quic-interop/peer-images.json).
 
-  apply <pins.json> <runner dir>    rewrites the runner checkout's implementations file and docker-compose.yml so every
-                                    peer, the simulator and the iperf endpoint run the image a digest names
+The runner is vendored (test-harness/quic-interop/runner): github.com/quic-interop/quic-interop-runner went
+private on 2026-12-12 and every nightly cell failed at its `git clone`. pins.json names the commit the copy was
+taken from ("runner") and the git tree id of the copy ("runnerTree", the id Software Heritage also keys that
+commit's directory by), which apply checks before it rewrites anything.
+
+  apply <pins.json> <runner dir>    rewrites a copy of the vendored runner's implementations file and docker-compose.yml so
+                                    every peer, the simulator and the iperf endpoint run the image a digest names
   resolve <pins.json> <runner dir>  re-resolves every tag of the runner's implementations file and docker-compose.yml
-                                    to its registry digest and rewrites pins.json with them and the checkout's commit
+                                    to its registry digest and rewrites pins.json with them
+  tree <runner dir>                 prints the git tree id of the directory, to set "runnerTree" when the vendored copy is
+                                    replaced
 
 apply fails on a peer the runner offers that pins.json does not name, so a new peer is pinned before it runs. A pin
 with a "held" entry ({"image": <ref@digest>, "why": ...}) runs that image instead of the runner's, and resolve leaves
@@ -14,6 +21,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import urllib.request
 
 ACCEPT = ", ".join([
@@ -34,6 +42,16 @@ def implementations_file(runner):
     sys.exit(f"no implementations file in {runner}")
 
 
+def tree_id(runner):
+    """The git tree id of a directory's files (ignore rules do not apply), without touching a repository of its own."""
+    with tempfile.TemporaryDirectory() as scratch:
+        env = dict(os.environ, GIT_INDEX_FILE=os.path.join(scratch, "index"))
+        subprocess.run(["git", "init", "--quiet", "--bare", scratch], check=True, capture_output=True)
+        base = ["git", "--git-dir", scratch, "--work-tree", os.path.abspath(runner)]
+        subprocess.run(base + ["add", "--all", "--force", "."], check=True, capture_output=True, env=env, cwd=runner)
+        return subprocess.run(base + ["write-tree"], check=True, capture_output=True, text=True, env=env).stdout.strip()
+
+
 def pinned(tag, digest):
     """An image reference that names its tag for the reader and its digest for docker."""
     return f"{tag}@{digest}"
@@ -41,9 +59,9 @@ def pinned(tag, digest):
 
 def apply(pins_path, runner):
     pins = json.load(open(pins_path))
-    head = subprocess.run(["git", "-C", runner, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-    if head != pins["runner"]:
-        sys.exit(f"the runner checkout is {head}, the pins name {pins['runner']}")
+    tree = tree_id(runner)
+    if tree != pins["runnerTree"]:
+        sys.exit(f"the runner directory is tree {tree}, the pins name {pins['runnerTree']} (commit {pins['runner']})")
     path = implementations_file(runner)
     impl = json.load(open(path))
     missing = sorted(set(impl) - set(pins["images"]))
@@ -103,7 +121,6 @@ def digest(ref):
 def resolve(pins_path, runner):
     pins = json.load(open(pins_path))
     impl = json.load(open(implementations_file(runner)))
-    pins["runner"] = subprocess.run(["git", "-C", runner, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     held = {name: pin for name, pin in pins["images"].items() if "held" in pin}
     pins["images"] = {
         name: held.get(name) or {"tag": entry["image"], "digest": digest(entry["image"])} for name, entry in sorted(impl.items())
@@ -115,9 +132,12 @@ def resolve(pins_path, runner):
 
 
 def main(argv):
-    if len(argv) != 4 or argv[1] not in ("apply", "resolve"):
+    if len(argv) == 3 and argv[1] == "tree":
+        print(tree_id(argv[2]))
+    elif len(argv) == 4 and argv[1] in ("apply", "resolve"):
+        {"apply": apply, "resolve": resolve}[argv[1]](argv[2], argv[3])
+    else:
         sys.exit(__doc__)
-    {"apply": apply, "resolve": resolve}[argv[1]](argv[2], argv[3])
 
 
 if __name__ == "__main__":

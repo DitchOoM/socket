@@ -57,7 +57,7 @@ internal class WebTransportDatagramDemux(
     /** [core]'s datagrams, each lent to [receiver] on the demux coroutine: it must not suspend, block, or keep the bytes. */
     fun registerDirect(
         core: WebTransportSessionCore,
-        receiver: (ReadBuffer) -> Unit,
+        receiver: WebTransportDatagramReceiver,
     ): SessionDatagrams.Direct = add(SessionDatagrams.Direct(core, link, receiver), core)
 
     private fun <S : SessionDatagrams> add(

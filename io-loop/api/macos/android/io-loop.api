@@ -1,3 +1,11 @@
+public final class com/ditchoom/io/loop/AfterPass : java/lang/Enum {
+	public static final field End Lcom/ditchoom/io/loop/AfterPass;
+	public static final field Wait Lcom/ditchoom/io/loop/AfterPass;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/loop/AfterPass;
+	public static fun values ()[Lcom/ditchoom/io/loop/AfterPass;
+}
+
 public final class com/ditchoom/io/loop/Began : java/lang/Enum {
 	public static final field Armed Lcom/ditchoom/io/loop/Began;
 	public static final field Busy Lcom/ditchoom/io/loop/Began;
@@ -199,6 +207,22 @@ public final class com/ditchoom/io/loop/LoopLateness {
 public abstract interface annotation class com/ditchoom/io/loop/LoopOnly : java/lang/annotation/Annotation {
 }
 
+public abstract interface class com/ditchoom/io/loop/LoopPass {
+	public abstract fun failed (Ljava/lang/Throwable;)V
+	public abstract fun pass-4KVjs_o (J)J
+	public abstract fun passed-3QOqu6Y (JJ)Lcom/ditchoom/io/loop/AfterPass;
+	public abstract fun skipped ()Lcom/ditchoom/io/loop/SkippedSleep;
+	public fun sleeping ()V
+	public fun slept-PvEiZgQ (Lcom/ditchoom/io/loop/Slept;JJ)V
+	public fun started-67Y0Q18 (J)V
+}
+
+public final class com/ditchoom/io/loop/LoopPass$DefaultImpls {
+	public static fun sleeping (Lcom/ditchoom/io/loop/LoopPass;)V
+	public static fun slept-PvEiZgQ (Lcom/ditchoom/io/loop/LoopPass;Lcom/ditchoom/io/loop/Slept;JJ)V
+	public static fun started-67Y0Q18 (Lcom/ditchoom/io/loop/LoopPass;J)V
+}
+
 public final class com/ditchoom/io/loop/LoopPort {
 	public fun <init> (Lcom/ditchoom/io/loop/Poller;Lcom/ditchoom/io/loop/WakeCounter;Lcom/ditchoom/io/loop/PortWork;)V
 	public final fun arm (Lcom/ditchoom/io/loop/DeadlineNode;)V
@@ -237,6 +261,10 @@ public final class com/ditchoom/io/loop/LoopThread {
 	public fun <init> (Ljava/lang/String;Ljava/lang/Runnable;)V
 	public final fun isCurrent ()Z
 	public final fun start ()V
+}
+
+public abstract interface class com/ditchoom/io/loop/LoopTime {
+	public abstract fun now-o-abl8s ()J
 }
 
 public final class com/ditchoom/io/loop/Nanos {
@@ -299,6 +327,14 @@ public final class com/ditchoom/io/loop/Ops {
 	public static final field WRITE I
 }
 
+public abstract interface class com/ditchoom/io/loop/PassDriver {
+	public abstract fun drive (Lcom/ditchoom/io/loop/LoopPass;)V
+}
+
+public abstract interface class com/ditchoom/io/loop/PassDrivers {
+	public abstract fun driver (Lcom/ditchoom/io/loop/Poller;Lcom/ditchoom/io/loop/LoopPort;Lcom/ditchoom/io/loop/LoopTime;Lcom/ditchoom/io/loop/ReadyTokens;)Lcom/ditchoom/io/loop/PassDriver;
+}
+
 public abstract interface class com/ditchoom/io/loop/PollHandle {
 }
 
@@ -321,6 +357,16 @@ public abstract interface class com/ditchoom/io/loop/Poller {
 	public abstract fun interest (ILcom/ditchoom/io/loop/WriteInterest;)V
 	public abstract fun remove (I)V
 	public abstract fun wake ()V
+}
+
+public final class com/ditchoom/io/loop/PollingDriver : com/ditchoom/io/loop/PassDriver {
+	public static final field Companion Lcom/ditchoom/io/loop/PollingDriver$Companion;
+	public fun <init> (Lcom/ditchoom/io/loop/Poller;Lcom/ditchoom/io/loop/LoopPort;Lcom/ditchoom/io/loop/LoopTime;Lcom/ditchoom/io/loop/ReadyTokens;)V
+	public fun drive (Lcom/ditchoom/io/loop/LoopPass;)V
+}
+
+public final class com/ditchoom/io/loop/PollingDriver$Companion : com/ditchoom/io/loop/PassDrivers {
+	public fun driver (Lcom/ditchoom/io/loop/Poller;Lcom/ditchoom/io/loop/LoopPort;Lcom/ditchoom/io/loop/LoopTime;Lcom/ditchoom/io/loop/ReadyTokens;)Lcom/ditchoom/io/loop/PassDriver;
 }
 
 public abstract interface annotation class com/ditchoom/io/loop/Pool : java/lang/annotation/Annotation {
@@ -452,12 +498,48 @@ public abstract interface annotation class com/ditchoom/io/loop/SingleOwner : ja
 	public abstract fun owner ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/io/loop/SkippedSleep : java/lang/Enum {
+	public static final field Look Lcom/ditchoom/io/loop/SkippedSleep;
+	public static final field Pass Lcom/ditchoom/io/loop/SkippedSleep;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/loop/SkippedSleep;
+	public static fun values ()[Lcom/ditchoom/io/loop/SkippedSleep;
+}
+
 public final class com/ditchoom/io/loop/SleepPlan : java/lang/Enum {
 	public static final field Await Lcom/ditchoom/io/loop/SleepPlan;
 	public static final field Skip Lcom/ditchoom/io/loop/SleepPlan;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/loop/SleepPlan;
 	public static fun values ()[Lcom/ditchoom/io/loop/SleepPlan;
+}
+
+public abstract interface class com/ditchoom/io/loop/Slept {
+}
+
+public final class com/ditchoom/io/loop/Slept$Looked : com/ditchoom/io/loop/Slept {
+	public static final field Companion Lcom/ditchoom/io/loop/Slept$Looked$Companion;
+	public final fun getCause ()Lcom/ditchoom/io/loop/WakeCause;
+}
+
+public final class com/ditchoom/io/loop/Slept$Looked$Companion {
+	public final fun of (Lcom/ditchoom/io/loop/WakeCause;)Lcom/ditchoom/io/loop/Slept$Looked;
+}
+
+public final class com/ditchoom/io/loop/Slept$Skipped : com/ditchoom/io/loop/Slept {
+	public static final field INSTANCE Lcom/ditchoom/io/loop/Slept$Skipped;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/loop/Slept$Waited : com/ditchoom/io/loop/Slept {
+	public static final field Companion Lcom/ditchoom/io/loop/Slept$Waited$Companion;
+	public final fun getCause ()Lcom/ditchoom/io/loop/WakeCause;
+}
+
+public final class com/ditchoom/io/loop/Slept$Waited$Companion {
+	public final fun of (Lcom/ditchoom/io/loop/WakeCause;)Lcom/ditchoom/io/loop/Slept$Waited;
 }
 
 public abstract interface class com/ditchoom/io/loop/SocketHandle {
