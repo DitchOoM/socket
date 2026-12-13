@@ -32,7 +32,6 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.allocation.Rig
@@ -233,14 +232,14 @@ class CoreAllocationGates {
     ) : ReadBuffer by inner
 
     private suspend fun drain(connection: CoreConnection) {
-        connection.handleStreams {
+        connection.handleStreams { stream ->
             while (true) {
-                when (val read = this.read(10.seconds).bufferOrNull()) {
+                when (val read = stream.read(10.seconds).bufferOrNull()) {
                     is ReadBuffer -> read.freeIfNeeded()
                     else -> break
                 }
             }
-            close()
+            stream.close()
         }
     }
 
