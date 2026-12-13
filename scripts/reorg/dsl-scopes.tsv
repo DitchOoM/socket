@@ -42,7 +42,7 @@ dsl.7	subre	http3/src/commonTest/kotlin/com/ditchoom/http/h3/QuicFakes.kt	block:
 dsl.7	subre	http3/src/commonTest/kotlin/com/ditchoom/http/h3/QuicFakes.kt	handler: suspend \(QuicIncomingStream\) -> Unit\): QuicConnectionEnd	handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd
 dsl.9	subre	quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/CoreDatagramChannel.kt	override suspend fun receiveEach\(each: \(ReadBuffer\) -> Unit\)	@InternalQuicApi\n    override suspend fun receiveBuffers(each: (ReadBuffer) -> Unit)
 dsl.9	subre	http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/QuicSeamWebTransport.kt	connection\.datagrams\.receiveEach\(each\)	connection.datagrams.receiveBuffers(each)
-dsl.7	lambda	.	openStream,openSendStream,handleStreams	stream@dsl-scopes-stream-exclude.txt
+dsl.7	lambda	.	openStream,openSendStream,handleStreams	stream!link,control@dsl-scopes-stream-exclude.txt
 dsl.9	subre	quic-quiche/src/coreTest	coreDatagrams\.receiveEach	coreDatagrams.receiveBuffers
 dsl.9	lambda	.	receiveEach	lent+datagrams#noargs
 dsl.9	addimport	.	datagrams\.receiveEach\s*\{	com.ditchoom.quic.receiveEach

@@ -41,7 +41,7 @@ class NativeEchoAllocationReport {
                     stream.writeFully(out, 10.seconds)
                     var got = 0
                     while (got < PAYLOAD) {
-                        if (stream.read(10.seconds) { got += it.remaining() } !is ScopedReadResult.Data<*>) break
+                        if (stream.read(10.seconds) { got += remaining() } !is ScopedReadResult.Data<*>) break
                     }
                 }
                 repeat(WARMUP) { echo() }

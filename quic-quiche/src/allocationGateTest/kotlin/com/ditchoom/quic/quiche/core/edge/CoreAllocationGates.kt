@@ -233,14 +233,14 @@ class CoreAllocationGates {
     ) : ReadBuffer by inner
 
     private suspend fun drain(connection: CoreConnection) {
-        connection.handleStreams { stream ->
+        connection.handleStreams {
             while (true) {
-                when (val read = stream.read(10.seconds).bufferOrNull()) {
+                when (val read = this.read(10.seconds).bufferOrNull()) {
                     is ReadBuffer -> read.freeIfNeeded()
                     else -> break
                 }
             }
-            stream.close()
+            close()
         }
     }
 

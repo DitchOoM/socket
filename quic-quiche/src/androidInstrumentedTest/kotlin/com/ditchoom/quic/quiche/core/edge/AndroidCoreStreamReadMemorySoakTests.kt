@@ -103,7 +103,7 @@ class AndroidCoreStreamReadMemorySoakTests {
         writeFully(out, OP_DEADLINE)
         var received = 0
         while (received < PAYLOAD.length) {
-            when (val chunk = read(OP_DEADLINE) { it.remaining() }) {
+            when (val chunk = read(OP_DEADLINE) { remaining() }) {
                 is ScopedReadResult.Data -> received += chunk.value
                 ScopedReadResult.End -> error("the peer finished the stream mid-soak after $received bytes of this round")
                 ScopedReadResult.Reset -> error("the peer reset the stream mid-soak after $received bytes of this round")
