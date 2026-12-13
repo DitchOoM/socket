@@ -302,4 +302,5 @@ private const val LONG_HEADER = 0x80
 internal object DebugPaced {
     var holding = 0
     var due = 0
+    val c = IntArray(16)
 }

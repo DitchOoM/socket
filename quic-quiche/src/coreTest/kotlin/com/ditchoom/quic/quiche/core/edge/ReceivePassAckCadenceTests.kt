@@ -42,6 +42,7 @@ class ReceivePassAckCadenceTests {
         val at = AtomicInt(0)
         val hold = IntArray(2048)
         var snapshot: String? = null
+        var lastC = IntArray(16)
         private val t0 = kotlin.time.TimeSource.Monotonic.markNow()
 
         fun note(kind: Long, n: Int) {
@@ -66,13 +67,14 @@ class ReceivePassAckCadenceTests {
             note(1, into.count)
             val total = since.fetchAndAdd(into.count) + into.count
             if (total > longest.load()) longest.store(total)
-            if (total > MAX_PER_PASS && snapshot == null) snapshot = dump()
+            if (total > MAX_PER_PASS && snapshot == null) snapshot = dump() + "\nC since last send: " + com.ditchoom.quic.quiche.core.conn.DebugPaced.c.indices.joinToString(" ") { "c$it=" + (com.ditchoom.quic.quiche.core.conn.DebugPaced.c[it] - lastC[it]) }
             return got
         }
 
         override fun send(batch: SendBatch): SendBatchResult {
             note(2, batch.pending)
             since.store(0)
+            lastC = com.ditchoom.quic.quiche.core.conn.DebugPaced.c.copyOf()
             return real.send(batch)
         }
     }

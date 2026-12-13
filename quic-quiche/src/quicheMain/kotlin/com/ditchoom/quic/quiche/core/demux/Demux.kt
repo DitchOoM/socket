@@ -93,9 +93,14 @@ internal class Demux(
     /** Serves every connection the loop is inside, removes the ended ones, and steps the shutdown; the loop leaves the rest at [sent]. */
     fun turn(out: SendBatch): Collected {
         var i = 0
+        com.ditchoom.quic.quiche.core.conn.DebugPaced.c[0]++
         while (i < peers.size) {
             val peer = peers[i]
-            when (peer.conn.turn(out)) {
+            val before = out.pending
+            val r = peer.conn.turn(out)
+            com.ditchoom.quic.quiche.core.conn.DebugPaced.c[if (r == Collected.MoreWaiting) 1 else 2]++
+            if (out.pending > before) com.ditchoom.quic.quiche.core.conn.DebugPaced.c[3]++
+            when (r) {
                 Collected.MoreWaiting -> if (out.room() == Room.Full) return Collected.MoreWaiting else continue
                 Collected.Everything, Collected.Abandoned, Collected.CloseOut -> Unit
             }
