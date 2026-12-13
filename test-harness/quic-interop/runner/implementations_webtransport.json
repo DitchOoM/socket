@@ -1,0 +1,37 @@
+{
+  "webtransport-go": {
+    "image": "martenseemann/webtransport-go-interop:latest",
+    "url": "https://github.com/quic-go/webtransport-go",
+    "role": "both"
+  },
+  "chrome": {
+    "image": "martenseemann/chrome-webtransport-interop-runner",
+    "url": "https://github.com/quic-interop/browser-webtransport-interop-runner",
+    "role": "client"
+  },
+  "firefox": {
+    "image": "martenseemann/firefox-webtransport-interop-runner",
+    "url": "https://github.com/quic-interop/browser-webtransport-interop-runner",
+    "role": "client"
+  },
+  "flupke-webtransport": {
+    "image": "peterdoornbosch/flupke-webtransport-interop",
+    "url": "https://github.com/ptrd/flupke",
+    "role": "both"
+  },
+  "ngtcp2": {
+    "image": "ghcr.io/ngtcp2/ngtcp2-interop-webtransport:latest",
+    "url": "https://github.com/ngtcp2/ngtcp2/tree/webtransport",
+    "role": "both"
+  },
+  "xquic": {
+    "image": "ghcr.io/alibaba/xquic/xquic-webtransport-interop:latest",
+    "url": "https://github.com/alibaba/xquic/tree/main",
+    "role": "both"
+  },
+  "aiopquic": {
+    "image": "ghcr.io/gmarzot/aiopquic-wt-interop:latest",
+    "url": "https://github.com/gmarzot/aiopquic",
+    "role": "both"
+  }
+}

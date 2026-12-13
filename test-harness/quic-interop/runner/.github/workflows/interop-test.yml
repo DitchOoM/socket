@@ -1,0 +1,125 @@
+name: Run Interop Tests
+on:
+  workflow_call:
+    inputs:
+      protocol:
+        required: true
+        type: string
+      logname:
+        required: true
+        type: string
+      upload_dir:
+        required: true
+        type: string
+      upload_results:
+        required: true
+        type: boolean
+      run_measurements:
+        required: true
+        type: boolean
+      server:
+        required: true
+        type: string
+      clients:
+        required: true
+        type: string
+      
+
+jobs:
+  test-clients:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        client: ${{ fromJson(inputs.clients) }}
+    name: "client: ${{ matrix.client }}"
+    steps:
+      - uses: actions/checkout@v7
+      # Remove this when GitHub runner gets docker engine >= v28.1.0.
+      - uses: docker/setup-docker-action@v5
+        with:
+          version: version=v28.3.0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.12
+      - name: Enable IPv6 support
+        run: sudo modprobe ip6table_filter
+      - run: docker image ls
+      - name: Download quic-network-simulator image
+        uses: actions/download-artifact@v8
+        with:
+          name: images-quic-network-simulator
+      - name: Download ${{ inputs.server }} Docker image
+        uses: actions/download-artifact@v8
+        with:
+          name: image-${{ inputs.protocol }}-${{ inputs.server }}
+      - name: Download ${{ matrix.client }} Docker image
+        if: ${{ inputs.server != matrix.client }}
+        uses: actions/download-artifact@v8
+        with:
+          name: image-${{ inputs.protocol }}-${{ matrix.client }}
+      - name: Load docker images
+        run: |
+          docker load --input quic-network-simulator.tar.zst
+          docker load --input ${{ inputs.server }}.tar.zst
+          docker load --input ${{ matrix.client }}.tar.zst
+      - name: Download quic-interop-iperf-endpoint image
+        uses: actions/download-artifact@v8
+        with:
+          name: images-quic-interop-iperf-endpoint
+      - name: Load quic-interop-iperf-endpoint docker image
+        run: docker load --input quic-interop-iperf-endpoint.tar.zst
+      - run: docker image ls
+      - name: Install Wireshark
+        run: |
+          sudo add-apt-repository ppa:wireshark-dev/nightly
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tshark
+      - name: Install Python packages
+        run: |
+          pip install -U pip
+          pip install -r requirements.txt
+      - name: Run tests
+        env:
+          CRON: "true"
+        run: |
+          (python run.py --protocol ${{ inputs.protocol }} --client ${{ matrix.client }} --server ${{ inputs.server }} --log-dir logs --json ${{ inputs.server }}_${{ matrix.client }}_results.json -t onlyTests || true) | tee output.txt
+          mkdir -p logs/${{ inputs.server }}_${{ matrix.client }}
+          mv output.txt logs/${{ inputs.server }}_${{ matrix.client }}/
+      - name: Run measurements
+        if: ${{ inputs.run_measurements }}
+        env:
+          CRON: "true"
+        run: |
+          python run.py --protocol ${{ inputs.protocol }} --client ${{ matrix.client }} --server ${{ inputs.server }} --log-dir logs_measurement --json ${{ inputs.server }}_${{ matrix.client }}_measurements.json -t onlyMeasurements || true
+          if [ ! -d "logs_measurement" ]; then exit 0; fi
+          find logs_measurement -depth -name "sim" -type d -exec rm -r "{}" \;
+          find logs_measurement -depth -name "client" -type d -exec rm -r "{}" \;
+          find logs_measurement -depth -name "server" -type d -exec rm -r "{}" \;
+          mv logs_measurement/${{ inputs.server }}_${{ matrix.client }}/* logs/${{ inputs.server }}_${{ matrix.client }}/
+      - name: Upload logs to interop.seemann.io
+        uses: burnett01/rsync-deployments@b8733f9f81fe2d9c29b756e57cd373429be7bae2 # v9.0.4
+        if: ${{ always() && inputs.upload_results }}
+        with:
+          switches: -avzr --relative
+          path: logs/./${{ inputs.server }}_${{ matrix.client }}/
+          remote_path: ${{ inputs.upload_dir }}/${{ inputs.logname }}
+          remote_host: interop.seemann.io
+          remote_user: ${{ secrets.INTEROP_SEEMANN_IO_USER }}
+          remote_key: ${{ secrets.INTEROP_SEEMANN_IO_SSH_KEY }}
+      - name: Upload result
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: results-${{ inputs.protocol }}-${{ inputs.server }}-${{ matrix.client }}-tests
+          if-no-files-found: error
+          path: ${{ inputs.server }}_${{ matrix.client }}_results.json
+      - name: Upload measurement result
+        if: ${{ always() && inputs.run_measurements }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: results-${{ inputs.protocol }}-${{ inputs.server }}-${{ matrix.client }}-measurements
+          if-no-files-found: error
+          path: ${{ inputs.server }}_${{ matrix.client }}_measurements.json

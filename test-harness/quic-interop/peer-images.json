@@ -1,6 +1,7 @@
 {
-  "comment": "The quic-interop-runner commit and every peer image the interop gate runs, pinned by digest, so a peer's new :latest cannot change a gate run (haproxy-qns:latest broke every haproxy cell on 2026-11-24). .github/workflows/quic-interop-peer-pins.yaml re-resolves them weekly on a pull request of its own; .github/scripts/quic-interop-pins.py apply writes them into the runner's checkout.",
+  "comment": "The quic-interop-runner (vendored at test-harness/quic-interop/runner, the tree of that commit: its repository went private on 2026-12-12) and every peer image the interop gate runs, pinned by digest, so a peer's new :latest cannot change a gate run (haproxy-qns:latest broke every haproxy cell on 2026-11-24). .github/workflows/quic-interop-peer-pins.yaml re-resolves them weekly on a pull request of its own; .github/scripts/quic-interop-pins.py apply writes them into the runner's checkout.",
   "runner": "ee53e50e1ed33b7871bf67bdb0a7de7d173dd8bb",
+  "runnerTree": "1f80b0608c5ff364c51430bfb6b1faf64012dc16",
   "compose": {
     "iperf": {"tag": "martenseemann/quic-interop-iperf-endpoint:latest", "digest": "sha256:cb50cc8019d45d9cad5faecbe46a3c21dd5e871949819a5175423755a9045106"},
     "simulator": {"tag": "martenseemann/quic-network-simulator:latest", "digest": "sha256:c23d82a55caffe681b1bdae65d4d30d23e1283141a414a7f02ee56cf15f9c6b9"}
