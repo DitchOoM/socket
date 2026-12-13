@@ -42,7 +42,7 @@ class SeatReaderUnreadTest {
         return r.getCompleted()
     }
 
-    private fun frees(buffer: PlatformBuffer) = (buffer as Counted).frees.get()
+    private fun frees(buffer: PlatformBuffer) = (buffer as Counted).freeCount
 
     @Test
     fun theNextReadGetsTheUnreadBytesBeforeTheChannels() {
@@ -96,7 +96,7 @@ class SeatReaderUnreadTest {
         assertEquals(0, frees(first))
         val waiting = scope.async { reader.read { EndOfStream() } }
         steps.runAll()
-        assertEquals(2, arms.arms.get(), "the wait after the drop asked for read interest again")
+        assertEquals(2, arms.armCount, "the wait after the drop asked for read interest again")
         waiting.cancel()
     }
 
@@ -107,7 +107,7 @@ class SeatReaderUnreadTest {
         assertSame(first, read())
         val waiting = scope.async { reader.read { EndOfStream() } }
         steps.runAll()
-        assertEquals(1, arms.arms.get(), "the wait after an unread cost a hop for interest that was still on")
+        assertEquals(1, arms.armCount, "the wait after an unread cost a hop for interest that was still on")
         waiting.cancel()
     }
 

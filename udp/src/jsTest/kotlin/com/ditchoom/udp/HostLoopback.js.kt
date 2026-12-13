@@ -9,7 +9,7 @@ import org.khronos.webgl.Uint8Array
  * only thing borrowed from production is [createDgramSocket], whose `sendBufferSize: 65507` is exactly
  * the widening [HostLoopback] requires the probe to match.
  */
-internal val hostLoopback = HostLoopback { size -> rawLoopbackCarries(size) }
+internal actual val hostLoopback = HostLoopback { size -> rawLoopbackCarries(size) }
 
 private suspend fun rawLoopbackCarries(size: Int): Boolean {
     val receiver = createDgramSocket("udp4")

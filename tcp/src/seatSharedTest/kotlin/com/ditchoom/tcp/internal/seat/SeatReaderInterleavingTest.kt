@@ -32,7 +32,7 @@ class SeatReaderInterleavingTest {
     fun aDeadlineThatFiresAfterTheLoopDeliveredLeavesTheBytesForTheNextRead() {
         val first = read()
         steps.runAll()
-        assertEquals(1, arms.arms.get(), "the reader found nothing inline and waits on the loop")
+        assertEquals(1, arms.armCount, "the reader found nothing inline and waits on the loop")
         channel.send(2)
         assertEquals(true, reader.readable(), "the loop read chunk 0, handed it over and kept read interest")
         // The deadline fires after the loop delivered and before the reader's dispatcher ran it.
@@ -66,7 +66,7 @@ class SeatReaderInterleavingTest {
         val live = read()
         steps.runAll()
         assertEquals(0, live.getCompleted(), "a cancelled caller took the bytes read ahead")
-        assertEquals(1, arms.arms.get(), "the abandoned read's interest served the next read")
+        assertEquals(1, arms.armCount, "the abandoned read's interest served the next read")
         assertEquals(emptyList(), chunks.freedWithBytes())
     }
 
@@ -94,12 +94,12 @@ class SeatReaderInterleavingTest {
         steps.runAll()
         val bytes = second.getCompleted()
         assertEquals(0, idOf(bytes), "R2 got the abandoned read's chunk")
-        assertEquals(1, arms.arms.get(), "R2 asked for no read interest: the loop kept it on")
+        assertEquals(1, arms.armCount, "R2 asked for no read interest: the loop kept it on")
         val third = read()
         steps.runAll()
         assertEquals(1, third.getCompleted(), "the state was Idle: the next read read the channel inline")
         assertEquals(2, channel.handedOut)
-        assertEquals(0, (bytes as Counted).frees.get(), "the seat freed the chunk R2 took")
+        assertEquals(0, (bytes as Counted).freeCount, "the seat freed the chunk R2 took")
         assertEquals(emptyList(), chunks.freedWithBytes())
     }
 
@@ -114,7 +114,7 @@ class SeatReaderInterleavingTest {
         assertEquals(0, first.getCompleted())
         val second = read()
         steps.runAll()
-        assertEquals(1, arms.arms.get(), "the second wait cost a hop to the loop to turn read interest on again")
+        assertEquals(1, arms.armCount, "the second wait cost a hop to the loop to turn read interest on again")
         channel.send(1)
         assertEquals(true, reader.readable())
         steps.runAll()
@@ -148,12 +148,12 @@ class SeatReaderInterleavingTest {
         seat.readable()
         steps.runAll()
         assertEquals(0, first.getCompleted())
-        val armsBefore = arms.arms.get()
+        val armsBefore = arms.armCount
         // The loop's turn lands between the second read's empty inline read and its wait.
         between = { assertEquals(false, seat.readable(), "readiness with nobody owed the bytes drops read interest") }
         val second = read()
         steps.runAll()
-        assertEquals(armsBefore + 1, arms.arms.get(), "the wait after the drop did not ask for read interest: stranded")
+        assertEquals(armsBefore + 1, arms.armCount, "the wait after the drop did not ask for read interest: stranded")
         channel.send(1)
         seat.readable()
         steps.runAll()
@@ -167,7 +167,7 @@ class SeatReaderInterleavingTest {
         steps.runAll()
         channel.send(2)
         reader.readable()
-        val armsBefore = arms.arms.get()
+        val armsBefore = arms.armCount
         assertEquals(false, reader.readable(), "readiness while the delivery waits to be taken drops read interest")
         steps.runAll()
         assertEquals(0, first.getCompleted())
@@ -176,7 +176,7 @@ class SeatReaderInterleavingTest {
         assertEquals(1, second.getCompleted(), "the next read took the queued chunk inline")
         val third = read()
         steps.runAll()
-        assertEquals(armsBefore + 1, arms.arms.get(), "the wait after the drop asked for read interest again")
+        assertEquals(armsBefore + 1, arms.armCount, "the wait after the drop asked for read interest again")
         channel.send(1)
         reader.readable()
         steps.runAll()

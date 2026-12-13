@@ -7,7 +7,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -16,19 +18,20 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** A read deadline that counts: [arms] and [disarms] are the loop's work a wait costs; the test fires it by hand. */
+@OptIn(ExperimentalAtomicApi::class)
 internal class CountingDeadlines : ReadDeadlines {
-    val arms = AtomicInteger()
-    val disarms = AtomicInteger()
-    private val last = AtomicInteger()
+    val arms = AtomicInt(0)
+    val disarms = AtomicInt(0)
+    private val last = AtomicInt(0)
 
-    override fun dueIn(timeout: Duration): Long = last.incrementAndGet().toLong()
+    override fun dueIn(timeout: Duration): Long = last.incrementAndFetch().toLong()
 
     override fun arm(due: Long) {
-        arms.incrementAndGet()
+        arms.incrementAndFetch()
     }
 
     override fun disarm() {
-        disarms.incrementAndGet()
+        disarms.incrementAndFetch()
     }
 }
 
@@ -36,7 +39,7 @@ internal class CountingDeadlines : ReadDeadlines {
  * [SeatReader]'s deadline against a wake, each ordering forced by stepping the reader's dispatcher by hand and calling
  * the loop's side ([SeatReader.expire], [SeatReader.readable]) at a chosen moment. No timing.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalAtomicApi::class)
 class SeatReaderDeadlineTest {
     private val channel = ScriptedChannel()
     private val chunks = CountingChunks()
@@ -57,20 +60,20 @@ class SeatReaderDeadlineTest {
         val read = read()
         steps.runAll()
         assertEquals(0, read.getCompleted())
-        assertEquals(0, deadlines.arms.get())
-        assertEquals(0, deadlines.disarms.get())
+        assertEquals(0, deadlines.arms.load())
+        assertEquals(0, deadlines.disarms.load())
     }
 
     @Test
     fun aWaitArmsOnceAndDisarmsWhenTheLoopWakesIt() {
         val read = read()
         steps.runAll()
-        assertEquals(1, deadlines.arms.get())
+        assertEquals(1, deadlines.arms.load())
         channel.send(1)
         reader.readable()
         steps.runAll()
         assertEquals(0, read.getCompleted())
-        assertEquals(1, deadlines.disarms.get(), "the wake took the deadline back")
+        assertEquals(1, deadlines.disarms.load(), "the wake took the deadline back")
     }
 
     @Test
@@ -128,7 +131,7 @@ class SeatReaderDeadlineTest {
         reader.expire(1, stall)
         steps.runAll()
         assertTrue(read.isCancelled)
-        assertEquals(1, deadlines.disarms.get())
+        assertEquals(1, deadlines.disarms.load())
         // A deadline that lost to a cancellation leaves the next read a clean wait.
         val next = read()
         steps.runAll()

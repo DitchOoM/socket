@@ -114,7 +114,7 @@ class SeatCloseTests {
             while (taken == 0) taken = socket.read(into, Duration.INFINITE)
             socket.close()
             val kept = chunks.given.filter { it.filled }.single()
-            assertEquals(1, kept.frees.get(), "the bytes TLS kept outlived the socket")
+            assertEquals(1, kept.freeCount, "the bytes TLS kept outlived the socket")
         }
 
     /** Holds the loop in a task until the returned latch opens; returns once the loop is held. */
