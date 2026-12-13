@@ -109,8 +109,13 @@ private suspend inline fun <S> Acceptor<S>.acceptOne(shape: (IncomingStream) -> 
         val stream = shape(incoming)
         // Started at once, on this thread and this step: the handler's coroutine is made here, on the pool.
         val site = HandlerSite.Stream(incoming.id.id)
-        lane.stepTurnsTo(site)
-        when (val placed = connection.handlers.placing(connection.ops, incoming.id.id)) {
+        val placing =
+            lane.stepTurnsTo(
+                site,
+                timed = { at -> connection.handlers.placing(connection.ops, incoming.id.id, at) },
+                untimed = { connection.handlers.placing(connection.ops, incoming.id.id) },
+            )
+        when (val placed = placing) {
             // A stream placed apart starts on the loop at once, timed as its first step; one placed on the workers goes there.
             is Placement.Seated ->
                 when (placed.seat.side()) {

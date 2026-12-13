@@ -53,14 +53,18 @@ internal class LoopCounts {
         windowNanos += nanos
     }
 
-    /** The wait after a pass, which may close the load window. */
-    fun timedWait(nanos: Long) {
+    /** The wait after a pass, which ended at [at] on the loop's clock and may close the load window. */
+    fun timedWait(
+        nanos: Long,
+        at: Long,
+    ) {
         waitNanos += nanos
         windowNanos += nanos
         if (windowNanos < LOAD_WINDOW_NANOS) return
-        windows++
+        // A window that spans a gap counts every window of it, so a reader that counted them by time reads the same number.
+        windows += windowNanos / LOAD_WINDOW_NANOS
         val busy = (windowPassNanos * PER_MILLE / windowNanos).toInt()
-        load.publish(LoopWindow.of(windows, busy, (windowStepNanos * PER_MILLE / windowNanos).toInt(), busyBefore))
+        load.publish(LoopWindow.of(windows, busy, (windowStepNanos * PER_MILLE / windowNanos).toInt(), busyBefore), at)
         busyBefore = busy
         windowPassNanos = 0L
         windowNanos = 0L

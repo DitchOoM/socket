@@ -39,17 +39,22 @@ internal abstract class SeatRaceHarness {
         object : Steer {
             private var next = StreamSide.Workers
 
-            override fun stepped(nanos: Long): StreamSide =
+            override fun stepped(
+                nanos: Long,
+                at: Long,
+            ): StreamSide =
                 next.also {
                     next =
                         if (it == StreamSide.Loop) StreamSide.Workers else StreamSide.Loop
                 }
+
+            override fun steppedInPass(nanos: Long): StreamSide = stepped(nanos, 0L)
         }
 
     private val dispatcher = seat(loopSide, workersSide, steer)
 
     /** The seat's own hook, after each step: the real seat counts the step out; the control has none. */
-    protected open fun stepped(dispatcher: CoroutineDispatcher) = (dispatcher as StreamSeat).stepped(0L, Long.MAX_VALUE)
+    protected open fun stepped(dispatcher: CoroutineDispatcher) = (dispatcher as StreamSeat).stepped(0L, Long.MAX_VALUE, 0L)
 
     @Operation(nonParallelGroup = "loop")
     fun wakeFromLoop() = dispatch()
@@ -137,7 +142,7 @@ internal class EagerSeatLincheckControl : SeatRaceHarness() {
         @Volatile private var side = StreamSide.Loop
 
         fun stepped() {
-            side = steer.stepped(0L)
+            side = steer.stepped(0L, 0L)
         }
 
         override fun dispatch(

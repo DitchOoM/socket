@@ -61,7 +61,7 @@ internal class PoolReports(
         tally.stepRan(ended - began)
         // A placed stream's step: its seat counts it out, and its steer weighs it.
         val seat = context[ContinuationInterceptor]
-        if (seat is StreamSeat) seat.stepped(ended - began, boundNanos)
+        if (seat is StreamSeat) seat.stepped(ended - began, boundNanos, ended)
         worker.stepReturned(ended, boundNanos, this)
     }
 

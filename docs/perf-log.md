@@ -1463,6 +1463,34 @@ Every new median is inside the old range. The tool marks every row neutral. The 
 
 **Found by the gates, fixed in this change:** `JNI_OnLoad` asked `GetEnv` for `JNI_VERSION_1_8`, which Android refuses, so every Android load was `JNI_ERR` ("JNI_ERR returned from JNI_OnLoad", found by `androidAllocationGate` on a Pixel 10a); it now asks for and returns `JNI_VERSION_1_6`. On a Windows JVM (no qnet for the host) the load tests now assert the typed `NoQnetForHost` refusal, where they had needed a library.
 
+
+## Stream steering ages an idle gap's load window (2026-12-12)
+
+A loop closes a load window only when it wakes, so the first step after a pause read the busy or saturated window the parked loop never closed, and could move a well-behaved stream, or the whole connection's crowd, to the workers. `LoopLoad` now stores the time each window closed (written before the window, read after it), a reader that has its step's time (the pool's own `ended` reading, no new clock read) takes a window closed 20 ms or more ago as the idle window the gap spans, and a new stream reads the load as of the step that accepted it. Correctness fix; the A/B below is the cost check.
+
+Linux x64 knbench (alien, `--cpuset 4-11`, 6 interleaved rounds, box load 7-30 from other jobs), old bec3352f3 vs new, median [min..max]:
+
+| row | old | new | |
+|---|---|---|---|
+| quicLongLived64 p50 us | 280 [193..805] | 289 [203..436] | neutral |
+| quicLongLived64 objects/op | 30.08 | 30.09 | same |
+| quicStreamPerRequest64 p50 us | 330 [288..803] | 326 [255..741] | neutral |
+| quicStreamPerRequest64 objects/op | 199.5 | 198.6 | same |
+| quicBulk MiB/s | 168 [151..230] | 196 [147..228] | neutral (spread 50%) |
+
+Mac JVM `:benchmark-jvm:multiConnectionLoad` (FFM, 64 and 256 connections, 7 interleaved rounds), aggregate, median [min..max]:
+
+| row | old | new |
+|---|---|---|
+| RT 64 op/s | 40102 [33035..44134] | 37773 [24407..50172] |
+| RT 256 op/s | 36935 [28879..43324] | 37504 [34912..44018] |
+| SPR 64 op/s | 21330 [18210..24252] | 21715 [16930..27205] |
+| SPR 256 op/s | 20393 [18272..24534] | 19985 [17812..24264] |
+| BULK 64 MiB/s | 906 [751..999] | 1009 [864..1129] |
+| BULK 256 MiB/s | 557 [483..657] | 549 [408..686] |
+
+Every difference is inside the run-to-run spread; the first 5-round JVM pass (RT 64 -11%, SPR 64 -13% at 4 new rounds) closed to -5.8% and +1.8% with 7 rounds, so those were noise. Rejected: a sentinel time (`JUST_RAN`) for the loop's own thread (an impossible-state value; the loop thread has `windowAsClosed()` and `Steer.steppedInPass`); reading the loop's clock for a new stream's start (a new clock site, which `CoreWorkCountAllocationTests` pins), the accept step's own reading is passed instead, and a start with no reading takes the crowd's settled side and reads no window.
+
 ## 2026-12-12: a flight ring grows from 2 KiB as it records (base `bec3352f3`)
 
 An idle QUIC client connection held a 64 KiB `FlightRing` (2048 records x 32 B, a heap `LongArray`; the server's 256 records were 8 KiB), the largest per-connection holder left after the finished-stream work. The ring is `@Confined` to the connection's loop, so the fix needs no cross-thread publication.
