@@ -30,6 +30,7 @@ import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.agreedOn
+import com.ditchoom.transport.tlsServerName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.lang.reflect.InvocationTargetException
@@ -246,9 +247,7 @@ internal class JvmTlsHandler(
                 if (check is CertificateCheck.Required && check.hostname == HostnameCheck.Required) {
                     sslParams.endpointIdentificationAlgorithm = "HTTPS"
                 }
-                if (!hostname.isIpLiteral()) {
-                    sslParams.serverNames = listOf(SNIHostName(hostname))
-                }
+                tlsServerName(hostname)?.let { sslParams.serverNames = listOf(SNIHostName(it)) }
             }
             standard?.offerIn(sslParams, Array(offer.size) { jsseName(offer[it]) })
             engine.sslParameters = sslParams
@@ -361,14 +360,6 @@ internal class JvmTlsHandler(
     }
 
     private fun allocateBuffer(size: Int): BaseJvmBuffer = bufferFactory.allocate(size.bytes).unwrapFully() as BaseJvmBuffer
-
-    private fun String.isIpLiteral(): Boolean {
-        if (startsWith('[') && endsWith(']')) return true // bracketed IPv6
-        if (contains(':')) return true // unbracketed IPv6
-        return split('.').let { parts ->
-            parts.size == 4 && parts.all { p -> p.length in 1..3 && p.all(Char::isDigit) }
-        }
-    }
 }
 
 /**

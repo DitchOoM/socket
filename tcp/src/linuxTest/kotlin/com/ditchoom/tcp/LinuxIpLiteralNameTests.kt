@@ -11,6 +11,8 @@ import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsServerConfig
+import com.ditchoom.transport.readString
+import com.ditchoom.transport.writeString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -22,6 +24,22 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LinuxIpLiteralNameTests {
     private val check = CertificateCheck.Required(HostnameCheck.Required)
+
+    private suspend fun echoVia(
+        trust: TestTrust,
+        port: Int,
+        host: String,
+        tls: TlsConfig,
+    ): String {
+        val socket = LinuxClientSocket(anyNameIsLoopback(tls), trust.contexts)
+        try {
+            socket.open(port, host)
+            socket.writeString("hi")
+            return socket.readString(deadline = 10.seconds)
+        } finally {
+            socket.close()
+        }
+    }
 
     @Test
     fun aCertificateWithoutTheIpIsRefusedForAnIpLiteralAndAcceptedForItsName() =
@@ -36,8 +54,8 @@ class LinuxIpLiteralNameTests {
                 try {
                     trust.replaceCaFile(DNS_ONLY_CERT_PEM)
                     val tls = TlsConfig.Default.withCertificateCheck(check)
-                    assertEquals(HandshakeSeen.Full, trust.handshakeWith(port, "localhost", tls))
-                    val refused = assertFailsWith<SSLSocketException> { trust.handshakeWith(port, "127.0.0.1", tls) }
+                    assertEquals("hi", echoVia(trust, port, "localhost", tls))
+                    val refused = assertFailsWith<SSLSocketException> { echoVia(trust, port, "127.0.0.1", tls) }
                     assertEquals<ConnectionFailureReason>(ConnectionFailureReason.TlsBadCertificate, refused.reason, "$refused")
                 } finally {
                     trust.close()
