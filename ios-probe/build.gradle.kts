@@ -64,6 +64,12 @@ kotlin {
             baseName = "probe"
         }
     }
+    // Simulator lane (device/sim.sh): the same sources, so a dry run exercises the code the phone runs. Not for a walk.
+    iosSimulatorArm64 {
+        binaries.framework {
+            baseName = "probe"
+        }
+    }
 
     sourceSets {
         iosArm64Main {
@@ -74,6 +80,15 @@ kotlin {
                 // two copies of it is how the two drifted into passing a connection that never
                 // recovered. :testkit keeps kotlin.test out of its main source set, so it
                 // links into a shipping probe app without dragging a test framework along.
+                implementation(project(":testkit"))
+                implementation(libs.kotlinx.coroutines.core)
+            }
+        }
+        iosSimulatorArm64Main {
+            kotlin.srcDir("src/iosArm64Main/kotlin")
+            kotlin.srcDir(generateBuildStamp.map { buildStampDir.get() })
+            dependencies {
+                implementation(project(":quic-quiche"))
                 implementation(project(":testkit"))
                 implementation(libs.kotlinx.coroutines.core)
             }
