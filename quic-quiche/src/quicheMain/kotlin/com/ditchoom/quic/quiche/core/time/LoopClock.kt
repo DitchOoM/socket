@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.time
 
-import com.ditchoom.io.loop.Nanos
+import com.ditchoom.io.loop.LoopTime
 
 /** Whose clock a [LoopClock] reads: what a time libquiche stamps can be compared with. */
 internal sealed interface ClockBase {
@@ -12,9 +12,7 @@ internal sealed interface ClockBase {
 }
 
 /** The time, as an input, so a pass is a function of what it is given and tests drive time by hand. */
-internal fun interface LoopClock {
-    fun now(): Nanos
-
+internal fun interface LoopClock : LoopTime {
     /** The base this clock counts on; a clock of its own unless it says it reads libquiche's. */
     fun base(): ClockBase = ClockBase.Own
 }

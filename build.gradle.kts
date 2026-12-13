@@ -834,6 +834,20 @@ project(":io-loop") {
     }
 }
 
+// The loop contract (:io-loop-testkit) run against QUIC's loop and its native poller, wired from here for the reason the
+// note below gives: a test-dependency line in quic-quiche/build.gradle.kts would rebuild quiche on every CI lane. The JVM and
+// Kotlin/Native suites share src/loopContractTest; Android compiles neither, so the kit carries no Android target.
+project(":quic-quiche") {
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "jvmTest" || it.name == "quicheNativeTest" }.configureEach {
+                kotlin.srcDir("src/loopContractTest/kotlin")
+                dependencies { implementation(project(":io-loop-testkit")) }
+            }
+        }
+    }
+}
+
 // :quic-quiche gets the same isolated task, configured from here rather than in its own build
 // script: quic-quiche/build.gradle.kts is hashed into the quiche native cache keys
 // (quiche-*-v8, quiche-cargo-target-v3, quiche-apple-v3), so one test-dependency line there would make

@@ -1,19 +1,27 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.loop.AfterPass
 import com.ditchoom.io.loop.Counter
 import com.ditchoom.io.loop.LoopOnly
+import com.ditchoom.io.loop.LoopPass
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
+import com.ditchoom.io.loop.PassDrivers
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.io.loop.PollingDriver
 import com.ditchoom.io.loop.ReadyTokens
-import com.ditchoom.io.loop.SleepPlan
+import com.ditchoom.io.loop.SkippedSleep
+import com.ditchoom.io.loop.Slept
 import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.quic.quiche.core.life.Tier
 import com.ditchoom.quic.quiche.core.life.Tiers
 import com.ditchoom.quic.quiche.core.observe.CallerCounts
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
+import com.ditchoom.quic.quiche.core.observe.TraceMark
 import com.ditchoom.quic.quiche.core.observe.TraceSection
+import com.ditchoom.quic.quiche.core.observe.traceBegin
+import com.ditchoom.quic.quiche.core.observe.traceEnd
 import com.ditchoom.quic.quiche.core.observe.traced
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
 import com.ditchoom.quic.quiche.core.sched.LoopHandlers
@@ -45,8 +53,9 @@ private inline fun StopOutcome.then(step: () -> Unit): StopOutcome =
  * One platform thread's run-to-completion loop over its sockets. A pass: fire due deadlines, receive from every socket
  * that may hold datagrams, run work handed over, then serve each socket's connection and send its output. Then the steps
  * of application code it runs itself, and what they wrote is served and sent too, together, before the pass ends. Other
- * threads reach it only through [port]. The loop-tier containment site: what [run] catches ends every connection on
- * this loop, and an `Error` is reported on this thread; what one socket's io throws ends that socket's connection only.
+ * threads reach it only through [port]. Its passes are a [LoopPass]: the driver [drivers] makes runs them and waits
+ * between them. The loop-tier containment site: what [failed] is given ends every connection on this loop, and an
+ * `Error` is reported on this thread; what one socket's io throws ends that socket's connection only.
  */
 @LoopOnly
 internal class Loop(
@@ -61,7 +70,9 @@ internal class Loop(
     val time: QuicheTime = QuicheTime.Own,
     /** A handler step that holds the loop's thread longer than this is reported. */
     handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
-) {
+    /** How the loop's thread runs its passes and waits between them. */
+    drivers: PassDrivers = PollingDriver,
+) : LoopPass {
     val counts = LoopCounts()
     private val made = clock.now()
     val flight = LoopFlight(made)
@@ -78,6 +89,10 @@ internal class Loop(
     private val ready = ReadyTokens(READY_TOKENS)
     private val budget = ReceiveBudget(clock)
     private var run: Run = Run.Running
+    private val driver = drivers.driver(poller, port, clock, ready)
+
+    /** The system trace's section for the wait in progress, closed when it ends. */
+    private var waitMark = TraceMark.Skipped
 
     /** Whether the last pass ran a step of application code on this thread. */
     private var steps = Turned.NoWork
@@ -94,35 +109,66 @@ internal class Loop(
     /** Loop thread only: the body of the loop's thread. A loop that stopped returns at once. */
     fun run() {
         if (run is Run.Stopped) return
-        try {
-            // A reading after the pass times the wait; one after the wait is the next pass's time.
-            var began = clock.now()
-            counts.started(began.value - made.value)
-            while (true) {
-                val next = pass(began)
-                val ended = clock.now()
-                counts.timedPass(ended.value - began.value)
-                when (val now = run) {
-                    is Run.Running -> {
-                        began = sleep(next, ended)
-                        counts.timedWait(began.value - ended.value, began.value)
-                    }
-                    is Run.Closing -> {
-                        val stopped = stop(LoopEnd.Closed)
-                        now.then.run()
-                        return contained(stopped)
-                    }
-                    is Run.Stopped -> return
-                }
+        driver.drive(this)
+    }
+
+    override fun started(now: Nanos) = counts.started(now.value - made.value)
+
+    override fun passed(
+        began: Nanos,
+        ended: Nanos,
+    ): AfterPass {
+        counts.timedPass(ended.value - began.value)
+        return when (val now = run) {
+            is Run.Running -> AfterPass.Wait
+            is Run.Closing -> {
+                val stopped = stop(LoopEnd.Closed)
+                now.then.run()
+                contained(stopped)
+                AfterPass.End
             }
-        } catch (failure: Throwable) {
-            // Only a stop that never began runs here: one that began, failed or not, is not run again.
-            when (val stopped = stop(LoopEnd.PassFailed(failure))) {
-                is StopOutcome.Failed -> failure.addSuppressed(stopped.first)
-                is StopOutcome.Clean, is StopOutcome.AlreadyStopped -> Unit
-            }
-            contain(failure)
+            is Run.Stopped -> AfterPass.End
         }
+    }
+
+    /** A loop whose own steps keep handing it work never sleeps: its sockets are looked at all the same. */
+    override fun skipped(): SkippedSleep = if (steps === Turned.Ran) SkippedSleep.Look else SkippedSleep.Pass
+
+    override fun sleeping() {
+        counts.waited()
+        waitMark = traceBegin(TraceSection.PollWait)
+    }
+
+    override fun slept(
+        sleep: Slept,
+        from: Nanos,
+        woke: Nanos,
+    ) {
+        when (sleep) {
+            is Slept.Waited -> {
+                endWaitTrace()
+                counts.woke(sleep.cause)
+                flight.ring.wake(woke.value, sleep.cause.ordinal, from.value)
+            }
+            is Slept.Looked -> counts.woke(sleep.cause)
+            Slept.Skipped -> Unit
+        }
+        counts.timedWait(woke.value - from.value, woke.value)
+    }
+
+    /** Only a stop that never began runs here: one that began, failed or not, is not run again. */
+    override fun failed(failure: Throwable) {
+        endWaitTrace()
+        when (val stopped = stop(LoopEnd.PassFailed(failure))) {
+            is StopOutcome.Failed -> failure.addSuppressed(stopped.first)
+            is StopOutcome.Clean, is StopOutcome.AlreadyStopped -> Unit
+        }
+        contain(failure)
+    }
+
+    private fun endWaitTrace() {
+        traceEnd(waitMark)
+        waitMark = TraceMark.Skipped
     }
 
     /**
@@ -146,7 +192,7 @@ internal class Loop(
     }
 
     /** One pass at [now], libquiche's time too where [QuicheTime.Pinned]; returns when the loop next needs to run without input. */
-    fun pass(now: Nanos): NextDue =
+    override fun pass(now: Nanos): NextDue =
         when (run) {
             is Run.Stopped -> NextDue.None
             is Run.Running, is Run.Closing ->
@@ -250,27 +296,6 @@ internal class Loop(
             endpoint.ioThrew(Thrown(failure), Via.Probing, poller, this)
         }
     }
-
-    /** Waits from [now] for [next] or input unless work is queued; the clock's reading after it, which a wake is recorded at. */
-    private fun sleep(
-        next: NextDue,
-        now: Nanos,
-    ): Nanos =
-        when (port.beginSleep(next)) {
-            SleepPlan.Await -> {
-                counts.waited()
-                val why = traced(TraceSection.PollWait) { poller.await(next, ready, now) }
-                counts.woke(why)
-                port.endSleep()
-                clock.now().also { woke -> flight.ring.wake(woke.value, why.ordinal, now.value) }
-            }
-            SleepPlan.Skip -> {
-                port.endSleep()
-                // A loop whose own steps keep handing it work never sleeps: its sockets are looked at all the same.
-                if (steps === Turned.Ran) counts.woke(poller.await(NextDue.at(now.value), ready, now))
-                clock.now()
-            }
-        }
 
     /**
      * Connections first, so their own requests are queued before the port shuts and answers them as gone. Runs once:

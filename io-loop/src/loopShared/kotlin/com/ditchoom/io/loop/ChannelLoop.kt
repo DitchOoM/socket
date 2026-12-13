@@ -157,8 +157,11 @@ class ChannelLoop internal constructor(
         // Read again after the work: a sleep measured from the pass's start would oversleep every deadline by it.
         val now = Nanos(clock.nanos())
         port.endPass()
-        when (port.beginSleep(port.nextDue(now))) {
-            SleepPlan.Await -> poller.await(port.nextDue(now), ready, now)
+        // One reading for the sleep the port publishes and the wait: a deadline disarmed between two readings would
+        // leave the loop waiting past the time the port tells arming threads it wakes at, and a later arming not wake it.
+        val next = port.nextDue(now)
+        when (port.beginSleep(next)) {
+            SleepPlan.Await -> poller.await(next, ready, now)
             // Work arrived meanwhile: look at the channels without waiting, so a steady stream of work starves no reads.
             SleepPlan.Skip -> poller.await(NextDue.at(now.value), ready, now)
         }
