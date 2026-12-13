@@ -1349,3 +1349,25 @@ The S0 baseline had a Linux (WSL2) client 4x slower than the same pair the other
 | loopback quicBulk MiB/s, Linux JVM (WSL2) | 227 [224..237] | 227 [223..242] |
 
 wireQuicHandshake8 to a Linux server was unstable in both variants while other jobs ran on the Linux box (1 to 1400 a second, either side of the change), so it is not compared.
+
+## 2026-12-12: one UDP engine S3, libditchoom_qnet and its bindings move from `quic-quiche` to `:udp-natives` (base `bec3352f3`)
+
+**Question:** does moving the qnet C sources and the JNI and FFM bindings to another module, binding the JNI natives with `RegisterNatives` in `JNI_OnLoad` (one entry at a time, instead of the JVM's short-name lookup at the first call) and checking the library at load (`qn_abi_version`, the FFM export lookup), change what QUIC or UDP cost? The check runs once per process; no send or receive path changed.
+
+**Method:** base `bec3352f3` against the head (`-PbufferVersion=7.0.0-a7local-tf5`). Kotlin/Native: `knbench` release executables (`scripts/native-bench/build.sh`, `ab.sh --host alien --cpuset 4-11`), linuxX64, 6 interleaved rounds (order flips each round), 5 x 1 s after 3 s warm-up, one process per benchmark per side per round. The Linux box was heavily shared: its 1-minute load was 1.8 to 46.9 over the 48 runs (another job ran 40 busy loops the whole time), so absolute values are 3 to 4 times the quiet-box values of the entries above and the ranges are wide; the comparison is the interleaved pair. JVM: the JMH jars of each side built on the Studio, run on the MacBook (arm64, Zulu 25.0.5, FFM backend), `-f 1 -wi 5 -i 8 -r 1s -prof gc`, 6 interleaved rounds, loopback, 1-minute load 2.5 to 5.3.
+
+| benchmark | metric | old median (range) | new median (range) |
+|---|---|---|---|
+| quicBulk (K/N linuxX64) | MiB/s | 151.3 (133.8-239.5) | 163.2 (136.9-194.7) |
+| quicLongLived64 (K/N) | p50 us | 718 (336-828) | 770 (331-790) |
+| quicLongLived1024 (K/N) | p50 us | 773 (415-840) | 762 (729-812) |
+| udpEcho64 (K/N) | p50 us | 642 (207-759) | 710 (599-755) |
+| quicLongLived64 / 1024 / udpEcho64 (K/N) | objects/op | 30.09 / 31.43 / 102.3 | 30.08 / 31.43 / 102.2 |
+| QuicBulkThroughput (JMH, Mac JVM) | MiB/s | 1602 (1460-1624) | 1609 (1589-1617) |
+| QuicLongLivedStreamRoundTrip 64 B (JMH) | p50 us / p99 us | 35.0 (34.9-40.8) / 47.3 | 36.1 (34.7-40.6) / 48.1 |
+| QuicLongLivedStreamRoundTrip 1 KiB (JMH) | p50 us / p99 us | 36.7 (36.3-41.9) / 47.3 | 37.1 (36.1-38.7) / 48.3 |
+| JMH allocation, bulk / 64 B / 1 KiB | B/op | 11171 / 794.0 / 803.0 | 11161 / 794.9 / 803.5 |
+
+Every new median is inside the old range. The tool marks every row neutral. The K/N rows only show that nothing moved beyond the load noise: the K/N build compiles the same C into the QNet cinterop and never loads the JNI or FFM binding, so a change there could only come from the module boundary, and allocation per op is identical. The JNI and FFM loads are once per process; the JMH rows (the FFM path) agree with the K/N rows.
+
+**Found by the gates, fixed in this change:** `JNI_OnLoad` asked `GetEnv` for `JNI_VERSION_1_8`, which Android refuses, so every Android load was `JNI_ERR` ("JNI_ERR returned from JNI_OnLoad", found by `androidAllocationGate` on a Pixel 10a); it now asks for and returns `JNI_VERSION_1_6`. On a Windows JVM (no qnet for the host) the load tests now assert the typed `NoQnetForHost` refusal, where they had needed a library.
