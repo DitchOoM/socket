@@ -38,6 +38,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * The two forms of [QuicConnection.Companion.connect] and [QuicListener.Companion.bind]: host before port, the ALPN a

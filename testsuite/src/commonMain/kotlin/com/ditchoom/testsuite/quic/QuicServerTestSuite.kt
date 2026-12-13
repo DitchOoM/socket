@@ -76,6 +76,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * Shared QUIC server test suite, on the public `QuicListener.bind` / `QuicConnection.connect` entry points. Each platform extends this

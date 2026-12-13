@@ -77,6 +77,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * Phase 2 (STEP 1) of the H3/QPACK conformance plan: a **deterministic, error-paths-first** corpus over

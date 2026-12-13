@@ -37,6 +37,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * What the tier-2 shape costs: a [QuicStreamReceiver] registered once per stream, called on the connection's handler

@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.fail
+import com.ditchoom.quic.handleStreams
 
 /**
  * What a value sent on a stream allocates on the sender's thread: a small value is encoded in place into the open chunk

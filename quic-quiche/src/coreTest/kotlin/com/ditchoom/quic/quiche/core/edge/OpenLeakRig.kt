@@ -22,6 +22,7 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * What the server does with a stream it is handed: a public stream (both directions, or the receiving one alone), or the

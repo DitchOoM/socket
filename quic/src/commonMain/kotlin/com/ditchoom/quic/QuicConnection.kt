@@ -95,9 +95,14 @@ interface QuicConnection {
      * A handler that blocks its thread holds up whatever else runs there until the library moves it: blocking work goes
      * in `withContext(Dispatchers.IO)`.
      *
+     * The verb is the extension [handleStreams] (`connection.handleStreams { }`), which tells the compiler every run of
+     * [handler] has returned before it does. It is not `AT_MOST_ONCE` or `EXACTLY_ONCE`: the handler runs once per stream,
+     * on other coroutines, so it is [kotlin.contracts.InvocationKind.UNKNOWN] times, in place and never after the return.
+     *
      * @throws QuicStreamsAlreadyHandledException when another call is handling this connection's streams.
      */
-    suspend fun handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd
+    @InternalQuicApi
+    suspend fun handleStreamsBlock(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd
 
     /**
      * Closes the connection as [choice] says and returns how the close went, once the connection has ended and quiche
@@ -144,6 +149,19 @@ suspend fun <R> QuicConnection.openStream(block: @IoDsl suspend QuicStream.() ->
 suspend fun <R> QuicConnection.openSendStream(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return openSendStreamBlock(block)
+}
+
+/**
+ * Runs [handler] once for every stream the peer opens, with the stream as its receiver, and answers how the connection ended
+ * once it has and every handler has returned: see [QuicConnection.handleStreamsBlock] for how the streams are placed and
+ * completed. The contract is [InvocationKind.UNKNOWN] (a handler runs once per stream, on the stream's own coroutine, and
+ * never after this returns): the compiler cannot count the runs, so a handler cannot assign a `val`, but it knows they are in
+ * place, so a `var` it assigns can be read after.
+ */
+@OptIn(ExperimentalContracts::class, InternalQuicApi::class)
+suspend fun QuicConnection.handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd {
+    contract { callsInPlace(handler, InvocationKind.UNKNOWN) }
+    return handleStreamsBlock(handler)
 }
 
 /**

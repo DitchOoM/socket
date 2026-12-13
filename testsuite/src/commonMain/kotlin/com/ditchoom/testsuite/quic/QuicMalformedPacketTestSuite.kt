@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * Shared **malformed-packet / parser fuzz** test suite. Feeds a fixed set of truncated / garbage / wrong-version /

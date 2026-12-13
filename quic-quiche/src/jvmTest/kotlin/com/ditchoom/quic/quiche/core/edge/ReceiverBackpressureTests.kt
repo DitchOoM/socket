@@ -25,6 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * A receiver that blocks in [QuicStreamReceiver.onBytes] holds back its own stream's peer, through the stream's shut

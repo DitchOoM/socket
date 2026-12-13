@@ -35,6 +35,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import com.ditchoom.quic.handleStreams
 
 // The rigs the WebTransport Layer 1 tests start from: a session table over a fake core connection, and an HTTP/3
 // connection of either role with WebTransport streams routed, whose peer streams a test hands in one at a time.

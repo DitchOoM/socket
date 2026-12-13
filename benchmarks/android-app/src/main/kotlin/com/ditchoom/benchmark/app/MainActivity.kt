@@ -52,6 +52,7 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * An application's first requests, then its steady state:

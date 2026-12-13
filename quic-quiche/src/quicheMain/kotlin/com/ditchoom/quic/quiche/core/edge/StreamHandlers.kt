@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlin.jvm.JvmInline
+import com.ditchoom.quic.handleStreams
 
 /** What [handleStreams] answered. */
 internal sealed interface StreamsHandled {

@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
+import com.ditchoom.quic.handleStreams
 
 /**
  * A minimal in-process HTTP/3 **server** responder, hand-rolled from the same RFC 9114 codecs the

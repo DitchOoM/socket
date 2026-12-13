@@ -72,7 +72,12 @@ import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.io.IoDsl
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -94,6 +99,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.time.Duration
+import com.ditchoom.quic.handleStreams
 
 /**
  * Parsed view of an HTTP/3 peer SETTINGS frame (RFC 9114 §7.2.4 / RFC 9204 §5).
@@ -359,19 +365,25 @@ class Http3Connection private constructor(
 
     /**
      * Opens a WebTransport session (RFC 9220 Extended CONNECT, draft-ietf-webtrans-http3) as [request] asks and runs
-     * [block] on it; the session is closed when [block] ends, cleanly after a return. Answers [block]'s value with the
-     * session's facts, or why no session was established; what [block] throws ends the session and reaches the caller.
-     * Waits for the server's SETTINGS first, within the connection's read deadline.
+     * [block] with the session as its receiver; the session is closed when [block] ends, cleanly after a return. Answers
+     * [block]'s value with the session's facts, or why no session was established, in which case [block] did not run; what
+     * [block] throws ends the session and reaches the caller. Waits for the server's SETTINGS first, within the connection's
+     * read deadline.
      */
+    @OptIn(ExperimentalContracts::class)
     suspend fun <R> connectWebTransport(
         request: WebTransportRequest,
-        block: suspend (WebTransportSession) -> R,
-    ): WebTransportConnect<R> = webTransportClient().connect(request, block)
+        block: @IoDsl suspend WebTransportSession.() -> R,
+    ): WebTransportConnect<R> {
+        contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+        return webTransportClient().connect(request, block)
+    }
 
     /**
      * Opens a WebTransport session as [request] asks and answers it, or why none was established. The caller closes the
-     * session; it ends with the connection at the latest.
+     * session; it ends with the connection at the latest. The scope form, [connectWebTransport] with a block, closes it.
      */
+    @InternalSocketApi
     suspend fun connectWebTransport(request: WebTransportRequest): WebTransportConnect<WebTransportSession> =
         webTransportClient().connect(request, scope)
 

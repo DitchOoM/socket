@@ -72,6 +72,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * WebTransport over HTTP/3 on a real QUIC connection: a [com.ditchoom.http.h3.client.withHttp3Connection] client opening

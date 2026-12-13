@@ -62,6 +62,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * A server that accepts 0-RTT runs its handler on arrival, before the handshake completes, and keeps a replayable request

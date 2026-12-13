@@ -20,6 +20,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlin.time.Duration
+import com.ditchoom.quic.handleStreams
 
 /*
  * A white-box test reads and writes a core connection's streams through the core's own halves. These calls wrap those

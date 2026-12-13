@@ -41,6 +41,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /** What the loop's own steps write leaves once, at the end of the pass that ran them, whatever the host's rule for other callers. */
 class CoreLoopWritesTests {

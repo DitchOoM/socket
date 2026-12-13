@@ -22,6 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import com.ditchoom.quic.handleStreams
 
 /** Bytes sent on a stream are read in place: `trySend(bytes)` takes all of them or none, and `write` never moves them. */
 class StreamBytesSendTests {

@@ -43,6 +43,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /** Stream handlers on a server's pool, end to end over loopback, under both send rules. */
 class StreamHandlersTests {

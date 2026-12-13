@@ -49,6 +49,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * Layer 1, a session's own streams (draft-ietf-webtrans-http3-17 §4.2-§4.4, §6): that a stream's header leaves with its

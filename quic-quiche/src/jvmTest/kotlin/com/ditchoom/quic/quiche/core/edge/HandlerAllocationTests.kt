@@ -37,6 +37,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * What a server allocates per stream a handler handles: on its pool threads, which make the handler's coroutine and

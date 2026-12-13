@@ -47,6 +47,7 @@ import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /** A stream whose first byte is this is echoed; any other stream is drained and answered with FIN alone. */
 internal const val ECHO_MARKER: Byte = 'E'.code.toByte()

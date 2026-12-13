@@ -31,6 +31,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /** The neutral facade over a real http3 server: [connect], [connectMultiplexed] with [MultiplexedWebTransport.openSession], and failures. */
 class Http3WebTransportFacadeTest {

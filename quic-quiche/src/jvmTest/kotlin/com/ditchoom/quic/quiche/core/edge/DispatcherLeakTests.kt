@@ -15,6 +15,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import com.ditchoom.quic.handleStreams
 
 /** A loop keeps no connection whose dispatcher it ran, once that connection ended. JVM: weak references after a collection. */
 class DispatcherLeakTests {

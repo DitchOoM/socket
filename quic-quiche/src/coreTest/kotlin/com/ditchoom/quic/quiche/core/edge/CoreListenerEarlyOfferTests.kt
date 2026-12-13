@@ -48,6 +48,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * The public listener hands a connection over when its client's 0-RTT is accepted, as [com.ditchoom.quic.QuicListener]

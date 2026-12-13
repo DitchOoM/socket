@@ -30,6 +30,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * What a write's copy costs, counted: 16 MiB one way in 1 KiB and 64 KiB writes through (a) the public write, which

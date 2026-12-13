@@ -49,6 +49,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * The core's allocation gates on Android (ART) and Kotlin/Native: one operation of each kind the public path repeats, run

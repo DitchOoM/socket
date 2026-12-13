@@ -30,6 +30,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * Load server for remote clients (benchmarks/android-micro's RemoteQuicLoad): a stream whose first byte

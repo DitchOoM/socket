@@ -17,6 +17,7 @@ import com.ditchoom.quic.receiveEach
 import com.ditchoom.quic.send
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import com.ditchoom.quic.handleStreams
 
 /**
  * Serves one accepted connection the way the harness echo server does: echo every stream's bytes back on it, echo

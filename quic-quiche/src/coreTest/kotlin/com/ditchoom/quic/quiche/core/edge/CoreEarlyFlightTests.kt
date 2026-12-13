@@ -47,6 +47,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * What a client's 0-RTT block writes travels in its first flight as 0-RTT, all of it the congestion window lets go: the

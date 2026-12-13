@@ -1,6 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.Lent
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.client.Http3Connection
@@ -22,15 +22,16 @@ class WebTransportRequest(
 
 /** How a session's received datagrams reach the application. */
 sealed interface WebTransportDatagramDelivery {
-    /** Copied into the session's bounded queue and read with [SessionDatagrams.Queued.receive]. */
+    /** Copied into the session's bounded queue and read with [SessionDatagrams.Queued.receive] or `receiveEach`. */
     data object Queued : WebTransportDatagramDelivery
 
     /**
      * Lent to [receiver] on the connection's datagram reader, with no copy: it must not suspend, block or keep the bytes.
-     * The session's datagrams are then [SessionDatagrams.Direct], which only send.
+     * The datagram's bytes are the receiver's `this`, valid only while it runs; a use after, a later datagram's included,
+     * throws [com.ditchoom.io.LentAfterScope]. The session's datagrams are then [SessionDatagrams.Direct], which only send.
      */
     data class Direct(
-        val receiver: (ReadBuffer) -> Unit,
+        val receiver: Lent.() -> Unit,
     ) : WebTransportDatagramDelivery
 }
 

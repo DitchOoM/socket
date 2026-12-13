@@ -34,6 +34,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * The read that keeps what its block leaves: the kept bytes are the start of what the stream's next reader is shown,

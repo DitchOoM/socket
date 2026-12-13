@@ -37,6 +37,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * A connection handler that throws ends its own connection only, as [com.ditchoom.quic.QuicListener.serve]

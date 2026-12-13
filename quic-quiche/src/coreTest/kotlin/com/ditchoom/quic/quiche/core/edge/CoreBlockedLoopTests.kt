@@ -29,6 +29,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.quic.handleStreams
 
 /** A step that blocks its loop's thread is named: its connection, its code, and for how long; as it returns, or while it never does. */
 class CoreBlockedLoopTests {

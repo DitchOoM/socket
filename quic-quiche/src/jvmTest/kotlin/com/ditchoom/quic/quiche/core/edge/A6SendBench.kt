@@ -32,6 +32,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * Value placement in send queues, over a real loopback QUIC connection on the JVM. Skipped unless the environment

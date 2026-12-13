@@ -48,6 +48,7 @@ import kotlin.test.assertSame
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.quic.handleStreams
 
 /**
  * A stream's receiver, called without suspension on the connection's handler lane, and the non-suspending send it

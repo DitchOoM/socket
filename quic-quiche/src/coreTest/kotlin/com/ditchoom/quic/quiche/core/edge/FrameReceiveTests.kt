@@ -36,6 +36,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.fail
+import com.ditchoom.quic.handleStreams
 
 /**
  * `receive(decoder, framing)` takes whole frames from a stream's kept bytes: a frame that arrives in pieces is decoded

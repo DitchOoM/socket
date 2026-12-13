@@ -46,6 +46,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.quic.handleStreams
 
 /**
  * The `TESTCASE` names the server implements. Everything else answers [UNSUPPORTED]:

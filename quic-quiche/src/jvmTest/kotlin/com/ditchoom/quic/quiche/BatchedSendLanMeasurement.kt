@@ -35,6 +35,7 @@ import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * MEASUREMENT, not a gate: bulk between two processes, on two machines, with the sending end's datagrams batched

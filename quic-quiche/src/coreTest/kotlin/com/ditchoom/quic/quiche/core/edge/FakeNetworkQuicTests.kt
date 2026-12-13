@@ -28,6 +28,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * Real quiche, client and server in one test, no real sockets: their datagrams cross a [FakeNetwork]'s path on the test's

@@ -19,6 +19,7 @@ import kotlin.system.exitProcess
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * The server of [IdleConnectionMemoryTests], in a JVM of its own whose heap is fixed and touched from the start, so its

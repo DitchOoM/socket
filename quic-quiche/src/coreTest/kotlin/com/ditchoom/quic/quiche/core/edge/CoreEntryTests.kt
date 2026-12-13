@@ -67,6 +67,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.quic.handleStreams
 
 /**
  * The public entry points on the core: a raced connect, a listener's accept and its handlers, refusals as values, the

@@ -25,6 +25,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * A real core client and server on virtual time over the shared hostile link ([FakeDatagramLink]), on every target: the

@@ -42,6 +42,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * The suspend read, layered on the receiver's lent buffer: a deadline that passes, a cancelled read, a second read while

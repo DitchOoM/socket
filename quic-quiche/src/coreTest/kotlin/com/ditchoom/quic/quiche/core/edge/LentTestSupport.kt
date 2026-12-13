@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 internal const val LENT_LOOPBACK = "127.0.0.1"
 internal val LENT_WAIT = 10.seconds

@@ -52,6 +52,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * In-process HTTP/3 **loopback** suite: a real [withHttp3Connection] client talking to a minimal

@@ -32,6 +32,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /** The WebTransport seam: a data stream handed past HTTP/3's framing untouched, and the connection's datagrams. */
 class QuicSeamWebTransportTests {

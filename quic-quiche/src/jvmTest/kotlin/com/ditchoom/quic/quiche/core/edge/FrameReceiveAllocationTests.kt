@@ -43,6 +43,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import com.ditchoom.quic.handleStreams
 
 /** A message of one 8-byte field: the least a value can force on a codec. */
 private class Tick(

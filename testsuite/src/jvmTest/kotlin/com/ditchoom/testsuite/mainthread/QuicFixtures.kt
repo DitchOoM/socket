@@ -23,6 +23,7 @@ import com.ditchoom.quic.read
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /** The server and client options and certificates the QUIC-family scenarios share. */
 internal object QuicFixtures {

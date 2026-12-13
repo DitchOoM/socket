@@ -9,6 +9,10 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.IoDsl
+import com.ditchoom.io.Lent
+import com.ditchoom.io.chunk.Leases
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
@@ -26,6 +30,9 @@ import com.ditchoom.quic.StreamWrite
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 
 // A WebTransport session's data streams (draft-ietf-webtrans-http3-17 §4.2-§4.4) over the core's own directions: values
 // are encoded straight into the core's send queue and frames decoded where the core holds them. The wrappers translate
@@ -33,6 +40,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 // stopped or reset stream.
 
 /** A stream the peer opened in a session: both directions, or the receiving one alone. */
+@IoDsl
 sealed interface WebTransportIncomingStream {
     val id: QuicStreamId
 }
@@ -106,6 +114,7 @@ internal fun WebTransportAppErrorCode.toQuic(): QuicAppErrorCode = QuicAppErrorC
  * session ended answers its end. A stream this side opened owes its header ([HeaderDue.Owed]) until its first send, which
  * carries it in front of the value, in one send: no call sends the header alone but a finish with nothing before it.
  */
+@IoDsl
 class WebTransportSendStream internal constructor(
     @PublishedApi
     internal val quic: QuicSendSeam,
@@ -351,6 +360,7 @@ fun WebTransportSendStream.trySend(
 ): WebTransportSend = trySend(bytes, Bytes, end)
 
 /** The receiving direction of a session's stream. A read after the session ended answers its end. */
+@IoDsl
 data class WebTransportReceiveStream internal constructor(
     @PublishedApi
     internal val quic: QuicReadSeam,
@@ -421,20 +431,45 @@ data class WebTransportReceiveStream internal constructor(
 }
 
 /**
- * Waits for the stream's next bytes and runs [block] on them, as the core's `read`: the buffer is the stream's own, valid
- * only while [block] runs, and bytes it leaves unread are dropped.
+ * Waits for the stream's next bytes and runs [block] on them, as the core's `read`: the bytes are [block]'s receiver, lent
+ * guarded as every read's are (valid only while [block] runs; a use after throws [com.ditchoom.io.LentAfterScope], and
+ * [Lent.copy] keeps them), and bytes it leaves unread are dropped.
+ *
+ * ```
+ * stream.receive.read { readInt() }
+ * ```
  */
+@OptIn(ExperimentalContracts::class, InternalIoApi::class)
 suspend inline fun <R> WebTransportReceiveStream.read(
     policy: Deadline = readPolicy,
-    block: (ReadBuffer) -> R,
+    block: Lent.() -> R,
 ): WebTransportRead<R> {
+    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val got = readNext(policy)
     if (got !is ReadBuffer) return WebTransportRead.noData(got as WebTransportRead.NoData)
+    val lease = Leases.lend(got, Leases.stripe())
     return try {
-        WebTransportRead.data(block(got))
+        WebTransportRead.data(Lent(lease).block())
     } finally {
+        Leases.end(lease)
         readDone(got)
     }
+}
+
+/**
+ * [read] again and again until the stream gives no more, and answers why: the [WebTransportRead.NoData] it came to. It waits as
+ * long as the stream is open; with a bounded [policy], a wait that passes it answers [WebTransportRead.DeadlinePassed], and the
+ * stream can still be read.
+ *
+ * ```
+ * val end = stream.receive.readEach { readInto(out) }
+ * ```
+ */
+suspend inline fun WebTransportReceiveStream.readEach(
+    policy: Deadline = Deadline.UntilClosed,
+    block: Lent.() -> Unit,
+): WebTransportRead.NoData {
+    while (true) read(policy, block).fold({ }, { return it })
 }
 
 /**
@@ -478,10 +513,119 @@ suspend inline fun <T, C> WebTransportReceiveStream.receive(
     policy: Deadline = readPolicy,
 ): WebTransportRead<T> where C : Decoder<T>, C : FrameDetector = receive(codec, codec, maxFrameBytes, policy) { it }
 
-/** A bidirectional stream of a session: its two directions, each used on its own. */
+/**
+ * [receive] again and again until the stream gives no more, and answers why. The value is a decoded message, so [block] takes
+ * it as a parameter, not a receiver.
+ */
+suspend inline fun <T, R> WebTransportReceiveStream.receiveEach(
+    decoder: Decoder<T>,
+    framing: FrameDetector,
+    maxFrameBytes: ByteCount,
+    policy: Deadline = Deadline.UntilClosed,
+    block: (T) -> R,
+): WebTransportRead.NoData {
+    while (true) receive(decoder, framing, maxFrameBytes, policy, block).fold({ }, { return it })
+}
+
+/**
+ * A bidirectional stream of a session, and the scope of its block: both a reader and a sender, so inside
+ * `session.openStream { }` every read and send verb is called on the stream itself, and its two directions stay reachable as
+ * [send] and [receive].
+ *
+ * ```
+ * session.openStream { send(request, Codec, SendEnd.Finish); readEach { readInto(out) } }
+ * ```
+ *
+ * A stream answers in WebTransport's own types ([WebTransportWrite], [WebTransportRead]), which name the session's end where
+ * a QUIC stream would name the connection's.
+ */
+@IoDsl
 data class WebTransportStream internal constructor(
     val send: WebTransportSendStream,
     val receive: WebTransportReceiveStream,
 ) : WebTransportIncomingStream {
     override val id: QuicStreamId get() = receive.id
+
+    /** How long a send waits for the peer's flow control when the call names no other policy. */
+    val writePolicy: Deadline get() = send.writePolicy
+
+    /** How long a read waits for bytes when the call names no other policy. */
+    val readPolicy: Deadline get() = receive.readPolicy
+
+    /** [WebTransportSendStream.trySend] on the sending direction. */
+    fun <T> trySend(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd = SendEnd.More,
+    ): WebTransportSend = send.trySend(value, encoder, end)
+
+    /** [WebTransportSendStream.trySend] of [bytes] whole. */
+    fun trySend(
+        bytes: ReadBuffer,
+        end: SendEnd = SendEnd.More,
+    ): WebTransportSend = send.trySend(bytes, end)
+
+    /** [WebTransportSendStream.send] on the sending direction. */
+    suspend inline fun <T> send(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd = SendEnd.More,
+        policy: Deadline = writePolicy,
+    ): WebTransportWrite = send.send(value, encoder, end, policy)
+
+    /** [WebTransportSendStream.write] on the sending direction. */
+    suspend fun write(
+        bytes: ReadBuffer,
+        end: SendEnd = SendEnd.More,
+        policy: Deadline = writePolicy,
+    ): WebTransportWrite = send.write(bytes, end, policy)
+
+    /** [WebTransportSendStream.tryFinish] on the sending direction. */
+    fun tryFinish(): WebTransportSend = send.tryFinish()
+
+    /** Ends the sending direction after the sends made before it, as [WebTransportSendStream.finish] does. */
+    suspend fun finish(): WebTransportWrite = send.finish()
+
+    /** Abandons the sending direction with [code], as [WebTransportSendStream.reset] does. */
+    fun reset(code: WebTransportAppErrorCode) = send.reset(code)
+
+    /** Reads no more and asks the peer to stop sending, with [code], as [WebTransportReceiveStream.stop] does. */
+    fun stop(code: WebTransportAppErrorCode) = receive.stop(code)
 }
+
+/** [read] on the stream's receiving direction. */
+suspend inline fun <R> WebTransportStream.read(
+    policy: Deadline = readPolicy,
+    block: Lent.() -> R,
+): WebTransportRead<R> = receive.read(policy, block)
+
+/** [readEach] on the stream's receiving direction. */
+suspend inline fun WebTransportStream.readEach(
+    policy: Deadline = Deadline.UntilClosed,
+    block: Lent.() -> Unit,
+): WebTransportRead.NoData = receive.readEach(policy, block)
+
+/** [receive] on the stream's receiving direction. */
+suspend inline fun <T, R> WebTransportStream.receive(
+    decoder: Decoder<T>,
+    framing: FrameDetector,
+    maxFrameBytes: ByteCount,
+    policy: Deadline = readPolicy,
+    block: (T) -> R,
+): WebTransportRead<R> = receive.receive(decoder, framing, maxFrameBytes, policy, block)
+
+/** [receive] of an owned value on the stream's receiving direction. */
+suspend inline fun <T, C> WebTransportStream.receive(
+    codec: C,
+    maxFrameBytes: ByteCount,
+    policy: Deadline = readPolicy,
+): WebTransportRead<T> where C : Decoder<T>, C : FrameDetector = receive.receive(codec, maxFrameBytes, policy)
+
+/** [receiveEach] on the stream's receiving direction. */
+suspend inline fun <T, R> WebTransportStream.receiveEach(
+    decoder: Decoder<T>,
+    framing: FrameDetector,
+    maxFrameBytes: ByteCount,
+    policy: Deadline = Deadline.UntilClosed,
+    block: (T) -> R,
+): WebTransportRead.NoData = receive.receiveEach(decoder, framing, maxFrameBytes, policy, block)

@@ -45,6 +45,7 @@ import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
+import com.ditchoom.quic.handleStreams
 
 // The one place HTTP/3 touches QUIC: QuicLink is the connection, H3Stream a stream. Everything else in this module
 // speaks H3Stream and HTTP/3's own failures, never a QUIC call.

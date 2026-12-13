@@ -46,6 +46,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * What a WebTransport session's stream allocates on the caller's thread, on a real connection, beside the core's own

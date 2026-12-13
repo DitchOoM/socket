@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * A lent channel's connection shares its loop with connections on sockets the loop owns. On the native stack an owned

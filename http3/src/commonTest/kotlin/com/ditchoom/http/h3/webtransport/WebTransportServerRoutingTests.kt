@@ -24,6 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * Layer 1, the server's rows of the routing table (design §3.3; draft-ietf-webtrans-http3-17 §4, §4.6, §6): where a

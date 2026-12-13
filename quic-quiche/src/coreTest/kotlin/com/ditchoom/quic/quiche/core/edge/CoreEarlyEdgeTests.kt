@@ -69,6 +69,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * What a server's handler is given before its client's handshake completes. Each test resumes with 0-RTT while

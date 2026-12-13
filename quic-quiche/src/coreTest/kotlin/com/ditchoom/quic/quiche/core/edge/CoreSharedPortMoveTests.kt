@@ -33,6 +33,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.quic.handleStreams
 
 /**
  * A move on a lent socket: the loop refuses it typed, since the caller's socket cannot be replaced, and the connection

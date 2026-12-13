@@ -41,6 +41,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.quic.handleStreams
 
 /**
  * Shared **large-payload / flow-control** integration suite. Transfers MB-scale data — single-stream and across

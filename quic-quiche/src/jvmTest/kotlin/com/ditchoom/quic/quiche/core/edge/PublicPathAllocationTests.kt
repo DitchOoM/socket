@@ -53,6 +53,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * What the public 5.0 path costs, by the client's loop and caller threads' exact allocation counters, over a core

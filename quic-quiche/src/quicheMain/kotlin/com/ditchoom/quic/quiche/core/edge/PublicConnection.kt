@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import com.ditchoom.quic.handleStreams
 
 /**
  * This connection as the public [QuicConnection], once its handshake completed; a connection that ended since is handed
@@ -186,7 +187,7 @@ internal class CoreQuicConnection(
             )
         }
 
-    override suspend fun handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd =
+    override suspend fun handleStreamsBlock(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd =
         when (val handled = core.handleStreams(HandlerResetCode(codes.handlerFailed), streams::incoming) { handle(it, handler) }) {
             is StreamsHandled.Ended -> publicEndOf(handled.end)
             is StreamsHandled.AlreadyHandling -> raise(Raised.StreamsHandled, QuicCloseCircumstance.Ended)

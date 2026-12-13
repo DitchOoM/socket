@@ -28,6 +28,7 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertIs
+import com.ditchoom.quic.handleStreams
 
 /**
  * A connection's or a listener's close returns with its lent channel free again: a connect or serve right after it,

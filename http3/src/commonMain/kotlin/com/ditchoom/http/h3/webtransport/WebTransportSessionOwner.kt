@@ -8,6 +8,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import com.ditchoom.quic.handleStreams
 
 /**
  * What a session's block holds while its session runs: the calls any thread may make on it. It exists only once the

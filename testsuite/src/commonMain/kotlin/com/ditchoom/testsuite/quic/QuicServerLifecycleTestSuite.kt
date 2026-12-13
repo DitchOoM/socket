@@ -20,6 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * Platform-neutral lifecycle invariants of a [QuicListener] and its connections, all externally observable: close

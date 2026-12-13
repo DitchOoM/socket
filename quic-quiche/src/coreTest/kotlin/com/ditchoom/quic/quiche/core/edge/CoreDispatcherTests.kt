@@ -47,6 +47,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /** What `withContext(connection.dispatcher)` guarantees, between a client and a server whose handlers run on its loop's thread. */
 class CoreDispatcherTests {

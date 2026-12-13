@@ -24,6 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import com.ditchoom.quic.handleStreams
 
 /**
  * The public `writeAndFinish` hands quiche its FIN with its last bytes, on the real loop: the loop drains the send

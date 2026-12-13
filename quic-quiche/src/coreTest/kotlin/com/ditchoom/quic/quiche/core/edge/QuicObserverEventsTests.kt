@@ -42,6 +42,7 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.quic.handleStreams
 
 /** What a QUIC connect, its end and a listener's handler tell the observer of their config, in order. */
 class QuicObserverEventsTests {

@@ -27,6 +27,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * What placing each stream's handler apart costs, against the same handler on its connection's loop: a stream the library

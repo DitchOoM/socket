@@ -59,6 +59,7 @@ import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /**
  * MEASUREMENT, not a gate: one rig for each socket 5.0-alpha03 performance lever, so a fix gets its before and after
