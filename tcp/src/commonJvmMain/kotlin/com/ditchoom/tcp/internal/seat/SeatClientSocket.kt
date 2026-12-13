@@ -70,8 +70,11 @@ internal abstract class SeatClientSocket(
      * so a TLS seat takes raw buffers, with no pool handle: a take and its give-back allocate nothing. A scoped read's
      * plaintext is a raw chunk of the same pool, lent and given back the same way. A plain seat's buffers are as its
      * reads need them ([PlainChunks]).
+     *
+     * TLS reads stay at the configured room: SSLEngine consumes one record (at most 16 KiB) a call, so a larger room buys
+     * no fewer reads, and measured 12-13 a 256 KiB TLS message was 22% slower with the doubled room.
      */
-    protected fun tlsChunks(): ChunkSource = RawChunks(seatReads(), readSizing())
+    protected fun tlsChunks(): ChunkSource = RawChunks(seatReads(), AdaptiveReadSize(readChunk.bytes, readChunk.bytes))
 
     /** Where a plain seat's reads take a buffer (see [tlsChunks]). */
     protected fun plainChunks(): ChunkSource = PlainChunks(seatReads(), readSizing())
