@@ -1,7 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.quic.network
+import com.ditchoom.quic.quiche.core.demux.withCoreStreamServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.MAX_PER_PASS
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -11,12 +16,13 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.testkit.flight.recordedBlocking
+import kotlinx.coroutines.awaitCancellation
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A sender is ACK-clocked, so how long a receiver reads before it acknowledges is the sender's round time. The loop read a
@@ -38,44 +44,16 @@ class ReceivePassAckCadenceTests {
     ) : DatagramBatchIo by real {
         private val since = AtomicInt(0)
         val longest = AtomicInt(0)
-        val log = LongArray(4096)
-        val at = AtomicInt(0)
-        val hold = IntArray(2048)
-        var snapshot: String? = null
-        var lastC = IntArray(16)
-        private val t0 = kotlin.time.TimeSource.Monotonic.markNow()
-
-        fun note(kind: Long, n: Int) {
-            val i = at.fetchAndAdd(1)
-            log[(i and 2047) * 2] = t0.elapsedNow().inWholeNanoseconds
-            log[(i and 2047) * 2 + 1] = kind * 100000 + n
-            val d = com.ditchoom.quic.quiche.core.conn.DebugPaced.c
-            hold[(i and 2047)] = d[6] * 1000000 + d[0] * 1000 + d[4]
-        }
-
-        fun dump(): String =
-            buildString {
-                val end = at.load()
-                for (i in maxOf(0, end - 40) until end) {
-                    val v = log[(i and 2047) * 2 + 1]
-                    append(log[(i and 2047) * 2] / 1000).append(if (v / 100000 == 1L) " R " else " S ").append(v % 100000).append(" serve/turn/flushed=").append(hold[i and 2047] / 1000000).append("/").append(hold[i and 2047] / 1000 % 1000).append("/").append(hold[i and 2047] % 1000).append(" ")
-                    append("\n")
-                }
-            }
 
         override fun receive(into: ReceiveBatch): ReceiveBatchResult {
             val got = real.receive(into)
-            note(1, into.count)
             val total = since.fetchAndAdd(into.count) + into.count
             if (total > longest.load()) longest.store(total)
-            if (total > MAX_PER_PASS && snapshot == null) snapshot = dump() + "\nC since last send: " + com.ditchoom.quic.quiche.core.conn.DebugPaced.c.indices.joinToString(" ") { "c$it=" + com.ditchoom.quic.quiche.core.conn.DebugPaced.c[it] }
             return got
         }
 
         override fun send(batch: SendBatch): SendBatchResult {
-            note(2, batch.pending)
             since.store(0)
-            lastC = com.ditchoom.quic.quiche.core.conn.DebugPaced.c.copyOf()
             return real.send(batch)
         }
     }
@@ -85,35 +63,50 @@ class ReceivePassAckCadenceTests {
         assertTrue(MAX_PER_PASS <= 2 * MAX_BATCH, "a pass reads up to $MAX_PER_PASS datagrams before the ACK for them goes out")
     }
 
-    @Test
-    fun diagRepeated() {
-        repeat(30) { aBurstIsAcknowledgedWithinOnePassBound() }
-    }
-
+    /**
+     * The server application never touches its connection after accepting the streams, so every datagram of the upload
+     * is read, and acknowledged, by the loop alone. An echo server would not do: its application threads write in place,
+     * a connection a caller is inside is not served by the loop, and the datagrams it reads meanwhile are copied for the
+     * caller, whose pass writes their ACK when it leaves. Under CPU load that is any time later (up to 280 datagrams
+     * between two sends of an echo server on a loaded 24-core Linux box), and says nothing about the pass bound.
+     */
     @Test
     fun aBurstIsAcknowledgedWithinOnePassBound() =
         recordedBlocking {
             val servers = ArrayList<Spacing>()
-            withCoreEchoServer(wrapIo = { io -> Spacing(io).also { servers.add(it) } }) { server ->
+            withCoreStreamServer(
+                wrapIo = { io -> Spacing(io).also { servers.add(it) } },
+                onStream = { awaitCancellation() },
+            ) { server ->
                 val client = connectCore(server.port, loops = loops)
                 try {
-                    val payload = ByteArray(UPLOAD) { (it % 251).toByte() }
-                    val echoed = echoOver(client.connection.openStream(), payload)
-                    assertEquals(payload.size, echoed.size)
-                    val longest = servers.maxOf { it.longest.load() }
-                    assertTrue(longest > 0, "the server received nothing")
-                    assertTrue(
-                        longest <= MAX_PER_PASS,
-                        "the server took $longest datagrams between two of its sends; a pass is bounded at $MAX_PER_PASS\n" + servers.joinToString("\n--\n") { it.snapshot ?: "none" },
-                    )
+                    val chunk = ByteArray(STREAM_BYTES) { (it % 251).toByte() }
+                    repeat(STREAMS) {
+                        client.connection.openStream().writeFully(
+                            BufferFactory.network().allocate(chunk.size.bytes).apply {
+                                writeBytes(chunk)
+                                resetForRead()
+                            },
+                            10.seconds,
+                        )
+                    }
                 } finally {
+                    // Graceful: it ends once the server acknowledged every byte, so every datagram was read before the check.
                     client.connection.close(QuicError.NoError)
                 }
+                val longest = servers.maxOf { it.longest.load() }
+                assertTrue(longest > 0, "the server received nothing")
+                assertTrue(
+                    longest <= MAX_PER_PASS,
+                    "the server took $longest datagrams between two of its sends; a pass is bounded at $MAX_PER_PASS",
+                )
             }
         }
 
     private companion object {
-        const val UPLOAD = 8 * 1024 * 1024
+        /** A stream's initial receive window: what the client may send on one before the server reads. */
+        const val STREAM_BYTES = 1024 * 1024
+        const val STREAMS = 8
         const val MAX_BATCH = 64
     }
 }

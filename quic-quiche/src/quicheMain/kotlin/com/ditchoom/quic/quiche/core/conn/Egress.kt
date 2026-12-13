@@ -137,7 +137,7 @@ internal class Egress(
         before = LastOut.None
         val at = clock.now()
         if (feed.fed(datagrams, at) == Dry.Refused) return flight.passed(Wrote.DatagramRefused)
-        if (pacer.state(at) == PaceState.Holding) { DebugPaced.holding++; return flight.passed(Wrote.Paced) }
+        if (pacer.state(at) == PaceState.Holding) return flight.passed(Wrote.Paced)
         while (out.room() == Room.Open) {
             one(out, paths, flight, at).fold(
                 done = {
@@ -159,7 +159,7 @@ internal class Egress(
                 is ClockVerdict.Unjudged, is ClockVerdict.Pinned, is ClockVerdict.Agrees ->
                     when (pacer.sent(lastDueNanos, at)) {
                         is Due.Now -> Unit
-                        is Due.Hold -> { DebugPaced.due++; return flight.passed(Wrote.Paced) }
+                        is Due.Hold -> return flight.passed(Wrote.Paced)
                     }
             }
         }
@@ -298,9 +298,3 @@ private const val V4 = 4
 
 /** The header form bit of a QUIC packet's first byte: set in a long header (RFC 9000 §17.2). */
 private const val LONG_HEADER = 0x80
-
-internal object DebugPaced {
-    var holding = 0
-    var due = 0
-    val c = IntArray(16)
-}

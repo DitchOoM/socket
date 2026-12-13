@@ -121,11 +121,9 @@ internal class Endpoint(
             Carries.Dead, Carries.Gone -> socket.dropWaiting()
         }
         val send = out.batch()
-        if (route is Route.Demux) com.ditchoom.quic.quiche.core.conn.DebugPaced.c[6]++
-        if (route is Route.Demux && socket.hasWaiting()) com.ditchoom.quic.quiche.core.conn.DebugPaced.c[7]++
         route.serveAndSend(send) {
             when (carries()) {
-                Carries.Live -> traced(TraceSection.SendBatch) { val had = send.pending; socket.flush(send, seats.flight.ring, now).also { if (route is Route.Demux) { com.ditchoom.quic.quiche.core.conn.DebugPaced.c[4]++; if (had > 0) com.ditchoom.quic.quiche.core.conn.DebugPaced.c[5]++ } } }
+                Carries.Live -> traced(TraceSection.SendBatch) { socket.flush(send, seats.flight.ring, now) }
                 Carries.Dead, Carries.Gone -> send.took(send.pending)
             }
         }

@@ -114,7 +114,7 @@ internal class Conn(
     ) {
         when (turn.ingress().reach(touch())) {
             Reach.Direct -> turn.receive(bytes, length, from, clock.held(at), on)
-            Reach.Copy -> { DebugPaced.c[9]++; copyForHolder(bytes, length, from, on) }
+            Reach.Copy -> copyForHolder(bytes, length, from, on)
         }
     }
 
@@ -131,7 +131,7 @@ internal class Conn(
 
     /** Loop thread, once or more per pass: serves the connection at one clock reading if the loop is inside; it leaves at [sent]. */
     fun turn(out: SendBatch): Collected {
-        if (hold == LoopHold.Out) { DebugPaced.c[8]++; return Collected.Everything }
+        if (hold == LoopHold.Out) return Collected.Everything
         when (turn.serve(clock.begins(), out, onTimer).also { serverClose.collected(turn.life()) }) {
             Collected.MoreWaiting -> return Collected.MoreWaiting
             Collected.CloseOut -> hold = LoopHold.SendingClose
