@@ -4,6 +4,7 @@ package com.ditchoom.benchmark
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -18,6 +19,8 @@ import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.ServerSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +53,14 @@ open class TcpGatheredRoundTrip {
     @Param("1024", "65536")
     var body: Int = 0
 
+    /** One read's room in KiB on both ends; 0 keeps the default (64 KiB). A body sweep across the chunk edge reads this. */
+    @Param("0")
+    var readChunkKib: Int = 0
+
+    /** `gather`: one `writeGathered`; `serial`: the header, then the body, as two writes (what a tree without the gather did). */
+    @Param("gather")
+    var mode: String = "gather"
+
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var server: BoundServer
     private lateinit var client: ClientSocket
@@ -59,9 +70,15 @@ open class TcpGatheredRoundTrip {
     @Setup(Level.Trial)
     fun setUp() {
         runBlocking {
-            server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            val config =
+                if (readChunkKib == 0) {
+                    TransportConfig.Default
+                } else {
+                    TransportConfig.Default.withIo(IoTuning.Default.withReadBufferSize(readChunkKib.KiB))
+                }
+            server = ServerSocket.bind(0, config, host = "127.0.0.1").orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { echo(this) } }
-            client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+            client = ClientSocket.connect("127.0.0.1", server.port, config).orReturn { error("no connection: $it") }
         }
         header = BufferFactory.Default.allocate(HEADER.bytes)
         repeat(HEADER) { header.writeByte('h'.code.toByte()) }
@@ -87,7 +104,12 @@ open class TcpGatheredRoundTrip {
         runBlocking {
             header.position(0)
             payload.position(0)
-            client.writeGathered(listOf(header, payload), IO_TIMEOUT)
+            if (mode == "serial") {
+                client.write(header, IO_TIMEOUT)
+                client.write(payload, IO_TIMEOUT)
+            } else {
+                client.writeGathered(listOf(header, payload), IO_TIMEOUT)
+            }
             var got = 0
             while (got < HEADER + body) {
                 got +=
