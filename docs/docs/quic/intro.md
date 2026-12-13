@@ -71,7 +71,7 @@ closes when the block exits — on normal return, exception, or cancellation.
 ```kotlin
 QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
     // open streams, send datagrams…
-    openStream { stream ->
+    openStream {
         // …
     }
 } // connection closed here
@@ -93,11 +93,11 @@ rather than a global, so your buffers match the connection's allocation strategy
 
 ```kotlin
 QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
-    openStream { stream ->
+    openStream {
         bufferFactory.allocate(11).use { out ->  // `bufferFactory` is a QuicConnection member
             out.writeString("hello quic!", Charset.UTF8)
             out.resetForRead()
-            stream.send.send(out)
+            send.send(out)
         }
     }
 }

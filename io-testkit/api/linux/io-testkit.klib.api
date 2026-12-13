@@ -893,13 +893,13 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun aBlockFormClosesTheHandleWhenTheBlockThrows(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aBlockFormClosesTheHandleWhenTheBlockThrows|aBlockFormClosesTheHandleWhenTheBlockThrows(){}[0]
 
     // Targets: [js, wasmJs]
-    final fun aClosedHandleAnswersClosedAndClosingTwiceIsHarmless(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aClosedHandleAnswersClosedAndClosingTwiceIsHarmless|aClosedHandleAnswersClosedAndClosingTwiceIsHarmless(){}[0]
-
-    // Targets: [js, wasmJs]
     final fun aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory|aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aReadAtTheEndIsTheEndAndOneInsideIsTheBytes|aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(){}[0]
+
+    // Targets: [js, wasmJs]
+    final fun aScopeKeptPastItsBlockAnswersClosed(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aScopeKeptPastItsBlockAnswersClosed|aScopeKeptPastItsBlockAnswersClosed(){}[0]
 
     // Targets: [js, wasmJs]
     final fun aWriteBeyondTheEndZeroFillsTheGap(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/FileContract.aWriteBeyondTheEndZeroFillsTheGap|aWriteBeyondTheEndZeroFillsTheGap(){}[0]
@@ -956,13 +956,13 @@ abstract class com.ditchoom.io.testkit/FileContract { // com.ditchoom.io.testkit
     final fun aBlockFormClosesTheHandleWhenTheBlockThrows() // com.ditchoom.io.testkit/FileContract.aBlockFormClosesTheHandleWhenTheBlockThrows|aBlockFormClosesTheHandleWhenTheBlockThrows(){}[0]
 
     // Targets: [linux]
-    final fun aClosedHandleAnswersClosedAndClosingTwiceIsHarmless() // com.ditchoom.io.testkit/FileContract.aClosedHandleAnswersClosedAndClosingTwiceIsHarmless|aClosedHandleAnswersClosedAndClosingTwiceIsHarmless(){}[0]
-
-    // Targets: [linux]
     final fun aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory() // com.ditchoom.io.testkit/FileContract.aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory|aDirectoryIsNotOpenedAsAFileNorAFileAsADirectory(){}[0]
 
     // Targets: [linux]
     final fun aReadAtTheEndIsTheEndAndOneInsideIsTheBytes() // com.ditchoom.io.testkit/FileContract.aReadAtTheEndIsTheEndAndOneInsideIsTheBytes|aReadAtTheEndIsTheEndAndOneInsideIsTheBytes(){}[0]
+
+    // Targets: [linux]
+    final fun aScopeKeptPastItsBlockAnswersClosed() // com.ditchoom.io.testkit/FileContract.aScopeKeptPastItsBlockAnswersClosed|aScopeKeptPastItsBlockAnswersClosed(){}[0]
 
     // Targets: [linux]
     final fun aWriteBeyondTheEndZeroFillsTheGap() // com.ditchoom.io.testkit/FileContract.aWriteBeyondTheEndZeroFillsTheGap|aWriteBeyondTheEndZeroFillsTheGap(){}[0]
@@ -1205,17 +1205,19 @@ final class com.ditchoom.io.testkit.echo/ScriptedEchoStream : com.ditchoom.io.te
     final suspend fun write(kotlin/String, kotlin.time/Duration): com.ditchoom.io.testkit.echo/EchoWrite // com.ditchoom.io.testkit.echo/ScriptedEchoStream.write|write(kotlin.String;kotlin.time.Duration){}[0]
 }
 
-final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileSystem { // com.ditchoom.io.testkit/FakeFileSystem|null[0]
+final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileEngine { // com.ditchoom.io.testkit/FakeFileSystem|null[0]
     constructor <init>(kotlin/Function0<kotlin.time/Instant> = ...) // com.ditchoom.io.testkit/FakeFileSystem.<init>|<init>(kotlin.Function0<kotlin.time.Instant>){}[0]
 
     final val openHandles // com.ditchoom.io.testkit/FakeFileSystem.openHandles|{}openHandles[0]
         final fun <get-openHandles>(): kotlin/Int // com.ditchoom.io.testkit/FakeFileSystem.openHandles.<get-openHandles>|<get-openHandles>(){}[0]
     final val syncs // com.ditchoom.io.testkit/FakeFileSystem.syncs|{}syncs[0]
         final fun <get-syncs>(): kotlin.collections/List<com.ditchoom.io.testkit/FakeSync> // com.ditchoom.io.testkit/FakeFileSystem.syncs.<get-syncs>|<get-syncs>(){}[0]
+    final val system // com.ditchoom.io.testkit/FakeFileSystem.system|{}system[0]
+        final fun <get-system>(): com.ditchoom.file/FileSystem // com.ditchoom.io.testkit/FakeFileSystem.system.<get-system>|<get-system>(){}[0]
 
     final var capacity // com.ditchoom.io.testkit/FakeFileSystem.capacity|{}capacity[0]
-        final fun <get-capacity>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.testkit/FakeFileSystem.capacity.<get-capacity>|<get-capacity>(){}[0]
-        final fun <set-capacity>(com.ditchoom.buffer/ByteCount) // com.ditchoom.io.testkit/FakeFileSystem.capacity.<set-capacity>|<set-capacity>(com.ditchoom.buffer.ByteCount){}[0]
+        final fun <get-capacity>(): com.ditchoom.io/Extent // com.ditchoom.io.testkit/FakeFileSystem.capacity.<get-capacity>|<get-capacity>(){}[0]
+        final fun <set-capacity>(com.ditchoom.io/Extent) // com.ditchoom.io.testkit/FakeFileSystem.capacity.<set-capacity>|<set-capacity>(com.ditchoom.io.Extent){}[0]
     final var descriptorLimit // com.ditchoom.io.testkit/FakeFileSystem.descriptorLimit|{}descriptorLimit[0]
         final fun <get-descriptorLimit>(): kotlin/Int // com.ditchoom.io.testkit/FakeFileSystem.descriptorLimit.<get-descriptorLimit>|<get-descriptorLimit>(){}[0]
         final fun <set-descriptorLimit>(kotlin/Int) // com.ditchoom.io.testkit/FakeFileSystem.descriptorLimit.<set-descriptorLimit>|<set-descriptorLimit>(kotlin.Int){}[0]
@@ -1240,9 +1242,9 @@ final class com.ditchoom.io.testkit/FakeFileSystem : com.ditchoom.file/FileSyste
     final suspend fun listEach(com.ditchoom.file/FilePath, kotlin/Function2<com.ditchoom.file/FilePath, com.ditchoom.file/FileKind, kotlin/Unit>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.listEach|listEach(com.ditchoom.file.FilePath;kotlin.Function2<com.ditchoom.file.FilePath,com.ditchoom.file.FileKind,kotlin.Unit>){}[0]
     final suspend fun metadata(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/FileMetadata> // com.ditchoom.io.testkit/FakeFileSystem.metadata|metadata(com.ditchoom.file.FilePath){}[0]
     final suspend fun move(com.ditchoom.file/FilePath, com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io.testkit/FakeFileSystem.move|move(com.ditchoom.file.FilePath;com.ditchoom.file.FilePath){}[0]
-    final suspend fun openAppend(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/AppendFile> // com.ditchoom.io.testkit/FakeFileSystem.openAppend|openAppend(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
-    final suspend fun openRead(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/ReadFile> // com.ditchoom.io.testkit/FakeFileSystem.openRead|openRead(com.ditchoom.file.FilePath){}[0]
-    final suspend fun openWrite(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/WriteFile> // com.ditchoom.io.testkit/FakeFileSystem.openWrite|openWrite(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
+    final suspend fun openAppend(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/AppendScope> // com.ditchoom.io.testkit/FakeFileSystem.openAppend|openAppend(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
+    final suspend fun openRead(com.ditchoom.file/FilePath): com.ditchoom.outcome/Outcome<com.ditchoom.file/ReadScope> // com.ditchoom.io.testkit/FakeFileSystem.openRead|openRead(com.ditchoom.file.FilePath){}[0]
+    final suspend fun openWrite(com.ditchoom.file/FilePath, com.ditchoom.file/Create): com.ditchoom.outcome/Outcome<com.ditchoom.file/WriteScope> // com.ditchoom.io.testkit/FakeFileSystem.openWrite|openWrite(com.ditchoom.file.FilePath;com.ditchoom.file.Create){}[0]
 }
 
 final class com.ditchoom.io.testkit/FakeSync { // com.ditchoom.io.testkit/FakeSync|null[0]

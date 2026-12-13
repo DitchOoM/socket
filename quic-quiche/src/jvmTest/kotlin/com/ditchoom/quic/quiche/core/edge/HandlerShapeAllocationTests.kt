@@ -547,7 +547,9 @@ class HandlerShapeAllocationTests {
         val resumes = AtomicLong()
         val reads = AtomicLong()
         withCoreServer(onConnection = { core ->
-            core.public().handleStreams { incoming ->
+            core.public().handleStreams {
+                val incoming = this
+
                 suspend fun serve() {
                     when (incoming) {
                         is QuicStream -> {

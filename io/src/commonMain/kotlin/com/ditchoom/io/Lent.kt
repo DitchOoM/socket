@@ -15,6 +15,7 @@ import kotlin.jvm.JvmInline
  * runs. Reading moves forward, and what is not read is the next read's; [copy] what must outlive the block. A use after the block, during a later read included,
  * throws [LentAfterScope]. One number, so a read allocates nothing to lend it.
  */
+@LentDsl
 @JvmInline
 value class Lent
     @InternalIoApi

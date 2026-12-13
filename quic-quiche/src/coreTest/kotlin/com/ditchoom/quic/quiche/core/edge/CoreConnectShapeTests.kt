@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.outcome.Outcome
@@ -18,6 +20,7 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.Unreachable

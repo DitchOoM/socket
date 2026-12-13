@@ -254,7 +254,7 @@ class WebTransportDatagramAllocationTest {
             encoder: Encoder<T>,
         ): DatagramSend = DatagramSend.Sent
 
-        override suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R> {
+        override suspend fun <R> receiveBatch(block: (QuicDatagramBatch) -> R): DatagramReceive<R> {
             if (received) {
                 received = false
                 return DatagramReceive.NotReceived.Unavailable.ConnectionEnded(end)

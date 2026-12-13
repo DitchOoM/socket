@@ -6,6 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.ByteLink
+import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
@@ -13,6 +15,7 @@ import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.testkit.FileCall
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,9 +54,9 @@ class FileLinkTests {
     @Test
     fun aLinkOverAReadFileHasNoSendDirection() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/a", "data")
-            val file = fs.openRead(path("/a")).fold({ it }, { error("$it") })
+            val fake = FakeFileSystem()
+            fake.put("/a", "data")
+            val file = fake.openRead(path("/a")).fold({ it }, { error("$it") })
             val link = file.link()
             val sent = Report()
             link.write(listOf("x".toReadBuffer()), sent)
@@ -62,37 +65,38 @@ class FileLinkTests {
             link.finish(finish)
             assertTrue(finish.written, "ending a direction that never opened has nothing to end")
             link.close()
-            fs.read(path("/a")) { }.fold({ }, { error("a link that does not own the file leaves it open: $it") })
-            assertEquals(1, fs.openHandles)
+            assertEquals(1, fake.openHandles, "a link does not close the file: its scope does")
             file.close()
         }
 
     @Test
     fun aLinkOverAnAppendFileHasNothingToReadAndSyncsWhenItFinishes() =
         runTest {
-            val fs = FakeFileSystem()
-            val log = fs.openAppend(path("/log")).fold({ it }, { error("$it") })
-            val link = log.link(Durability.Ordered, closesFile = true)
+            val fake = FakeFileSystem()
+            val log = fake.openAppend(path("/log")).fold({ it }, { error("$it") })
+            val link = log.link(Durability.Ordered)
             val read = Report()
             link.read(BufferFactory.Default.allocate(8.bytes), read)
             assertTrue(read.finished)
             val wrote = Report()
             link.write(listOf("a".toReadBuffer(), "b".toReadBuffer()), wrote)
             assertTrue(wrote.written)
-            assertEquals(emptyList(), fs.syncs, "nothing is synced before the link finishes")
+            assertEquals(emptyList(), fake.syncs, "nothing is synced before the link finishes")
             link.finish(Report())
-            assertEquals(listOf(Durability.Ordered), fs.syncs.map { it.durability })
+            assertEquals(listOf(Durability.Ordered), fake.syncs.map { it.durability })
             link.close()
-            assertEquals("ab", fs.text("/log"))
-            assertEquals(0, fs.openHandles, "a link that owns the file closes it")
+            assertEquals("ab", fake.text("/log"))
+            assertEquals(1, fake.openHandles, "the link leaves the file to its scope")
+            log.close()
+            assertEquals(0, fake.openHandles)
         }
 
     @Test
     fun aFailedWriteEndsTheLinkAsLostWithAFileKind() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.capacity = 2.bytes
-            val file = fs.openWrite(path("/f")).fold({ it }, { error("$it") })
+            val fake = FakeFileSystem()
+            fake.capacity = Extent.Bytes(2.bytes)
+            val file = fake.openWrite(path("/f")).fold({ it }, { error("$it") })
             val link = file.link(writeAt = FilePosition.Start)
             val report = Report()
             link.write(listOf("toolong".toReadBuffer()), report)
@@ -103,29 +107,28 @@ class FileLinkTests {
     @Test
     fun aFailedReadEndsTheLinkAsLostWithAFileKind() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/a", "abc")
-            fs.failNext(FileCall.Read, FileFailure.Os(com.ditchoom.io.OsCode(5)))
-            val link = fs.openRead(path("/a")).fold({ it }, { error("$it") }).link(closesFile = true)
+            val fake = FakeFileSystem()
+            fake.put("/a", "abc")
+            fake.failNext(FileCall.Read, FileFailure.Os(com.ditchoom.io.OsCode(5)))
+            val link = fake.openRead(path("/a")).fold({ it }, { error("$it") }).link()
             val report = Report()
             link.read(BufferFactory.Default.allocate(8.bytes), report)
             assertEquals(FileLoss.ReadFailed, assertIs<End.Lost>(report.end).why)
             link.abort(EndCode.None)
-            assertEquals(0, fs.openHandles)
         }
 
     @Test
     fun theLinkReadsOnlyItsLengthAndFinishesThere() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/a", "0123456789")
+            val fake = FakeFileSystem()
+            fake.put("/a", "0123456789")
             val link =
-                fs
+                fake
                     .openRead(path("/a"))
                     .fold({
                         it
                     }, { error("$it") })
-                    .link(from = FilePosition.Start + 2.bytes, length = 4.bytes, closesFile = true)
+                    .link(from = FilePosition.Start + 2.bytes, extent = Extent.Bytes(4.bytes))
             val into = BufferFactory.Default.allocate(64.bytes)
             val first = Report()
             link.read(into, first)
@@ -135,5 +138,20 @@ class FileLinkTests {
             link.read(into, second)
             assertTrue(second.finished)
             link.close()
+        }
+
+    @Test
+    fun aLinkKeptPastItsScopesBlockEndsAsWeClosed() =
+        runTest {
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/a", "0123456789")
+            var link: ByteLink? = null
+            fs.read(path("/a")) { Outcome.ok(link()).also { link = it.fold({ made -> made }, { null }) } }.fold({ }, { error("$it") })
+            val kept = link ?: error("the block ran")
+            val report = Report()
+            kept.read(BufferFactory.Default.allocate(8.bytes), report)
+            assertIs<End.WeClosed>(report.end)
+            assertEquals(0, fake.openHandles)
         }
 }

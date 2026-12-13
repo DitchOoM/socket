@@ -526,9 +526,6 @@ public final class com/ditchoom/transport/Connected : com/ditchoom/transport/Con
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface annotation class com/ditchoom/transport/ConnectionDsl : java/lang/annotation/Annotation {
-}
-
 public abstract interface class com/ditchoom/transport/ConnectionFailure {
 	public abstract fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }

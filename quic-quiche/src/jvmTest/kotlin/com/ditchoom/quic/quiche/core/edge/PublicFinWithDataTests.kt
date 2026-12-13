@@ -62,8 +62,8 @@ class PublicFinWithDataTests {
             withDescriptorsAbove127 {
                 skipOnMissingNativeLib(PublicFinWithDataTests::class) {
                     withCoreServer(onConnection = { core ->
-                        core.public().handleStreams { incoming ->
-                            val stream = incoming as QuicStream
+                        core.public().handleStreams {
+                            val stream = this as QuicStream
                             stream.receive.seam.readEach { }
                             stream.send.finish()
                         }

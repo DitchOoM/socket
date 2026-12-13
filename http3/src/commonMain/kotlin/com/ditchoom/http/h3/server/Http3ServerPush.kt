@@ -30,7 +30,7 @@ data class Http3PromisedRequest(
  * push stream's response is available (returning immediately if it already arrived).
  *
  * The returned [Http3Response] is consumed exactly like a normal response (body via
- * [Http3Response.nextBodyChunk] / [Http3Response.readFullBody], then [Http3Response.close]).
+ * [Http3Response.body] / [Http3Response.readFullBody], then [Http3Response.close]).
  * If the push isn't wanted, call [cancel] instead of awaiting [response].
  */
 class Http3ServerPush internal constructor(

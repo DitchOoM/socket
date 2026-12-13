@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.Failure
@@ -9,6 +11,7 @@ import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.CoroutineScope
@@ -219,11 +222,9 @@ internal suspend fun probeNetemBlackhole(): BlackholeProbe =
             HarnessConfig.netemBlackholeHost,
             HarnessConfig.netemBlackholePort,
             TransportConfig.Default.withConnectTimeout(BLACKHOLE_PROBE_BUDGET),
-        ).fold(
-            { socket ->
-                socket.close()
-                BlackholeProbe.Answered
-            },
+        ) { }
+        .fold(
+            { BlackholeProbe.Answered },
             { why ->
                 // The SYN-ACK is dropped: the connect's own deadline passes.
                 if (why is Unreachable &&

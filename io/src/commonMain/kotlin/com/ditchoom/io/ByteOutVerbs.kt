@@ -25,6 +25,15 @@ suspend inline fun ByteOut.send(
     return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
 }
 
+/**
+ * Sends the lent bytes of a read in place, as an echo or a proxy does (`readEach { send(this) }`): every remaining byte of
+ * [lent], moved past; no copy of this function's own. They are still lent: valid only while the read's block runs.
+ */
+suspend inline fun ByteOut.send(
+    lent: Lent,
+    policy: Deadline = writePolicy,
+): Outcome<Unit> = send(lent.unguarded(), policy)
+
 /** [value] as [encoder] writes it, sent as [send] sends bytes. What [encoder] throws is thrown unchanged, with nothing sent. */
 suspend inline fun <T> ByteOut.send(
     value: T,

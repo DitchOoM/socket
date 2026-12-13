@@ -102,7 +102,7 @@ class HostileLinkVirtualTests {
         VirtualPair.with(options, oneWay = 20.milliseconds) { pair ->
             val server = acceptWhileTimeRuns(pair).public()
             val client = pair.client.connection.public()
-            val handling = launch { server.handleStreams { incoming -> echo(incoming as QuicStream) } }
+            val handling = launch { server.handleStreams { echo(this as QuicStream) } }
             try {
                 var echoed = 0
                 var done = false
@@ -138,7 +138,7 @@ class HostileLinkVirtualTests {
     ): ByteArray {
         val server = acceptWhileTimeRuns(pair).public()
         val client = pair.client.connection.public()
-        val handling = launch { server.handleStreams { incoming -> echo(incoming as QuicStream) } }
+        val handling = launch { server.handleStreams { echo(this as QuicStream) } }
         try {
             val back = ByteSink()
             var done = false

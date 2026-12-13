@@ -55,7 +55,7 @@ class ScopedReadsTests {
     fun theBlockReadsWhatArrivedAndItsBufferGoesBack() =
         runTest {
             chunks.send("hello")
-            assertEquals("hello", link.read { it.readString() }.value())
+            assertEquals("hello", link.read { readString() }.value())
             everyChunkWentBackOnce()
         }
 
@@ -63,25 +63,25 @@ class ScopedReadsTests {
     fun whatABlockLeavesIsTheNextReadsInTheSameBufferAndWhatItSkipsIsGone() =
         runTest {
             chunks.send("abcdef")
-            assertEquals('a'.code.toByte(), link.read { it.readByte() }.value())
+            assertEquals('a'.code.toByte(), link.read { readByte() }.value())
             assertTrue(chunks.back.isEmpty(), "the kept bytes were copied")
-            link.read { it.skip(2) }.value()
-            assertEquals("d", link.read { it.readString(1) }.value())
+            link.read { skip(2) }.value()
+            assertEquals("d", link.read { readString(1) }.value())
             assertEquals(1, chunks.given.size)
-            link.read { it.skip() }.value()
+            link.read { skip() }.value()
             everyChunkWentBackOnce()
         }
 
     @Test
     fun aReadWaitsForAsManyBytesAsItAsksInOnePiece() =
         runTest {
-            val read = async { link.read(atLeast = 5) { it.readString(5) } }
+            val read = async { link.read(atLeast = 5) { readString(5) } }
             for (part in listOf("ab", "c", "defg")) {
                 delay(1)
                 chunks.send(part)
             }
             assertEquals("abcde", read.await().value())
-            assertEquals("fg", link.read { it.readString() }.value())
+            assertEquals("fg", link.read { readString() }.value())
         }
 
     @Test
@@ -91,8 +91,8 @@ class ScopedReadsTests {
             var kept = Lent(0)
             link
                 .read {
-                    kept = it
-                    it.skip()
+                    kept = this
+                    skip()
                 }.value()
             assertFailsWith<LentAfterScope> { kept.readByte() }
             assertFailsWith<LentAfterScope> { kept.remaining }
@@ -108,13 +108,13 @@ class ScopedReadsTests {
             var kept = Lent(0)
             link
                 .read {
-                    kept = it
-                    it.skip()
+                    kept = this
+                    skip()
                 }.value()
             link
-                .read { now ->
+                .read {
                     assertFailsWith<LentAfterScope> { kept.readByte() }
-                    assertEquals("def", now.readString())
+                    assertEquals("def", readString())
                 }.value()
         }
 
@@ -148,7 +148,7 @@ class ScopedReadsTests {
                     link.read {
                         inBlock.complete(Unit)
                         letGo.await()
-                        it.readString()
+                        readString()
                     }
                 }
             inBlock.await()
@@ -157,7 +157,7 @@ class ScopedReadsTests {
             assertFailsWith<ReadInProgress> { link.scopedReads.owned { Outcome.failed(End.PeerFinished) } }
             letGo.complete(Unit)
             assertEquals("abc", first.await().value())
-            assertEquals("def", link.read { it.readString() }.value())
+            assertEquals("def", link.read { readString() }.value())
         }
 
     @Test
@@ -170,7 +170,7 @@ class ScopedReadsTests {
     @Test
     fun aReadDuringAnothersWaitIsRefusedAndTheWaitGoesOn() =
         runTest {
-            val first = async(start = CoroutineStart.UNDISPATCHED) { link.read { it.readString() } }
+            val first = async(start = CoroutineStart.UNDISPATCHED) { link.read { readString() } }
             assertFailsWith<ReadInProgress> { link.read { } }
             chunks.send("abc")
             assertEquals("abc", first.await().value())
@@ -183,7 +183,7 @@ class ScopedReadsTests {
             val reader = launch(start = CoroutineStart.UNDISPATCHED) { link.read { awaitCancellation() } }
             reader.cancel()
             reader.join()
-            assertEquals("abc", link.read { it.readString() }.value())
+            assertEquals("abc", link.read { readString() }.value())
             everyChunkWentBackOnce()
         }
 
@@ -194,7 +194,7 @@ class ScopedReadsTests {
             chunks.send("abc")
             reader.cancel()
             reader.join()
-            assertEquals("abc", link.read { it.readString() }.value())
+            assertEquals("abc", link.read { readString() }.value())
             everyChunkWentBackOnce()
         }
 
@@ -206,7 +206,7 @@ class ScopedReadsTests {
             reader.cancel()
             reader.join()
             chunks.send("c")
-            assertEquals("abc", link.read(atLeast = 3) { it.readString() }.value())
+            assertEquals("abc", link.read(atLeast = 3) { readString() }.value())
         }
 
     @Test
@@ -216,11 +216,11 @@ class ScopedReadsTests {
             assertFailsWith<RefusedText> { link.read { throw RefusedText() } }
             assertFailsWith<RefusedText> {
                 link.read {
-                    it.readByte()
+                    readByte()
                     throw RefusedText()
                 }
             }
-            assertEquals("bc", link.read { it.readString() }.value())
+            assertEquals("bc", link.read { readString() }.value())
             everyChunkWentBackOnce()
         }
 
@@ -232,7 +232,7 @@ class ScopedReadsTests {
             val read =
                 link.read(bounded) {
                     delay(5.seconds)
-                    it.readString()
+                    readString()
                 }
             assertEquals("abc", read.value())
         }
@@ -244,7 +244,7 @@ class ScopedReadsTests {
             val bounded = Deadline.Within(1.seconds)
             assertIs<DeadlinePassed>(link.read(atLeast = 3, policy = bounded) { }.failure())
             chunks.send("c")
-            assertEquals("abc", link.read(atLeast = 3, policy = bounded) { it.readString() }.value())
+            assertEquals("abc", link.read(atLeast = 3, policy = bounded) { readString() }.value())
         }
 
     @Test
@@ -255,7 +255,7 @@ class ScopedReadsTests {
                 .read {
                     link.scopedReads.close()
                     assertTrue(chunks.back.isEmpty(), "the buffer went back under the block")
-                    assertEquals("a", it.readString(1))
+                    assertEquals("a", readString(1))
                 }.value()
             everyChunkWentBackOnce()
             assertSame<Any>(LinkFailures.weClosed, link.read { }.failure())
@@ -265,7 +265,7 @@ class ScopedReadsTests {
     fun aCloseTakesKeptBytesBackOnce() =
         runTest {
             chunks.send("abc")
-            link.read { it.readByte() }.value()
+            link.read { readByte() }.value()
             link.scopedReads.close()
             link.scopedReads.close()
             everyChunkWentBackOnce()
@@ -276,7 +276,7 @@ class ScopedReadsTests {
     fun theOwnedReadAnswersKeptBytesFirst() =
         runTest {
             chunks.send("abc")
-            link.read { it.readByte() }.value()
+            link.read { readByte() }.value()
             val kept = assertIs<ReadBuffer>(link.scopedReads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
             assertEquals("bc", kept.readString(2))
             assertTrue(link.scopedReads.owned { Outcome.failed(End.PeerFinished) }.isPeerFinished())
@@ -289,7 +289,7 @@ class ScopedReadsTests {
             chunks.send("cd")
             chunks.end(End.PeerFinished)
             val got = BufferFactory.Default.allocate(8.bytes)
-            assertEquals(End.PeerFinished, link.readEach { it.readInto(got) })
+            assertEquals(End.PeerFinished, link.readEach { readInto(got) })
             got.resetForRead()
             assertEquals("abcd", got.readString(4))
             assertEquals(End.PeerFinished, link.read { }.failure())
@@ -302,7 +302,7 @@ class ScopedReadsTests {
             assertSame<Any>(LinkFailures.idle, link.readEach(idle) { })
             assertSame<Any>(LinkFailures.idle, link.receiveEach(TextCodec, policy = idle) { _: String -> })
             chunks.send("abc")
-            assertEquals("abc", link.read { it.readString() }.value())
+            assertEquals("abc", link.read { readString() }.value())
         }
 
     @Test
@@ -312,7 +312,7 @@ class ScopedReadsTests {
             assertIs<DeadlinePassed>(bounded.read { }.failure())
             assertIs<DeadlinePassed>(bounded.receive(TextCodec) { _: String -> }.failure())
             val got = mutableListOf<String>()
-            val loop = async { bounded.readEach { got += it.readString() } }
+            val loop = async { bounded.readEach { got += readString() } }
             delay(60.seconds)
             chunks.send("abc")
             delay(60.seconds)

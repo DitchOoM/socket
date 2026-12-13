@@ -105,7 +105,7 @@ internal class ByteStreamLink(
     ) {
         val copied =
             try {
-                stream.read(Deadline.UntilClosed) { it.readInto(into) }
+                stream.read(Deadline.UntilClosed) { readInto(into) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp.bench
 
 import com.ditchoom.buffer.bytes
@@ -6,6 +8,7 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
@@ -108,7 +111,7 @@ private suspend fun fetch(
     var bytes = 0L
     var reads = 0L
     while (bytes < total) {
-        bytes += socket.read { it.consume() }.fold({ it }, { break })
+        bytes += socket.read { consume() }.fold({ it }, { break })
         reads++
     }
     return bytes to reads

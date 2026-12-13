@@ -3,6 +3,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
@@ -10,7 +11,6 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectRecorder
-import com.ditchoom.transport.ConnectionDsl
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
  * val socket = ClientSocket.connect("example.com", 7000).orReturn { return it }
  * ```
  */
+@InternalSocketApi
 suspend fun ClientSocket.Companion.connect(
     host: String,
     port: Int,
@@ -93,7 +94,7 @@ private suspend fun dial(
  * ```
  * val end = ClientSocket.connect("example.com", 7000) {
  *     send("HELLO\n", LineCodec).orReturn { return@connect it }
- *     readEach { bytes -> file.write(bytes) }
+ *     readEach { readInto(file) }
  * }.orReturn { why -> return log("no connection: $why") }
  * ```
  */
@@ -101,7 +102,7 @@ suspend fun <R> ClientSocket.Companion.connect(
     host: String,
     port: Int,
     config: TransportConfig = TransportConfig.Default,
-    block: @ConnectionDsl suspend ClientSocket.() -> R,
+    block: @IoDsl suspend ClientSocket.() -> R,
 ): Outcome<R> {
     val socket = connect(host, port, config).orReturn { return Outcome.failed(it) }
     return try {

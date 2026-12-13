@@ -1,8 +1,11 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.nio.SelectorServerSocket
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString

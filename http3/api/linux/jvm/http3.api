@@ -1774,13 +1774,17 @@ public final class com/ditchoom/http/h3/client/Http3Request {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/h3/client/Http3RequestsKt {
+	public static final fun request (Lcom/ditchoom/http/h3/client/Http3Connection;Lcom/ditchoom/http/h3/client/Http3Request;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/http/h3/client/Http3Response {
 	public final fun cancel (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun close ()V
+	public final fun getBody ()Lcom/ditchoom/io/ByteIn;
 	public final fun getHeaders ()Ljava/util/List;
 	public final fun getStatus ()I
 	public final fun getTrailers ()Ljava/util/List;
-	public final fun nextBodyChunk (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readFullBody (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -1856,12 +1860,12 @@ public final class com/ditchoom/http/h3/server/Http3ServerPush {
 
 public final class com/ditchoom/http/h3/server/Http3ServerRequest {
 	public final fun getAuthority ()Ljava/lang/String;
+	public final fun getBody ()Lcom/ditchoom/io/ByteIn;
 	public final fun getHeaders ()Ljava/util/List;
 	public final fun getMethod ()Ljava/lang/String;
 	public final fun getPath ()Ljava/lang/String;
 	public final fun getScheme ()Ljava/lang/String;
 	public final fun getTrailers ()Ljava/util/List;
-	public final fun nextBodyChunk (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readFullBody (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

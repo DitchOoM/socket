@@ -150,7 +150,7 @@ class LinuxAcceptHandOffTests {
                 stepped.runQueued()
                 val result =
                     client
-                        .read(Deadline.Within(2.seconds)) { it.skip() }
+                        .read(Deadline.Within(2.seconds)) { skip() }
                         .fold({ fail("delivered=${delivered.value}: the client's read did not end: data") }, { it })
                 assertEquals<Any>(
                     com.ditchoom.outcome.End.PeerFinished,

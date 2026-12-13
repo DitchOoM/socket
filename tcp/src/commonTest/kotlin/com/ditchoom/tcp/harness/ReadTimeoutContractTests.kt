@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.buffer.readString
@@ -9,6 +11,7 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer

@@ -90,11 +90,11 @@ class A6SendBench {
         val got = Channel<Received>(Channel.UNLIMITED)
         val check = AtomicReference(Check.CountOnly)
         withCoreServer(options = options, onConnection = { core ->
-            core.public().handleStreams { incoming ->
+            core.public().handleStreams {
                 val checking = check.load()
                 var bytes = 0L
                 var hash = 0L
-                ValueSendTests.receiveOf(incoming).seam.readEach { buffer ->
+                ValueSendTests.receiveOf(this).seam.readEach { buffer ->
                     bytes += buffer.remaining()
                     when (checking) {
                         Check.Hash -> while (buffer.hasRemaining()) hash = hash * HASH + (buffer.readByte().toInt() and BYTE)

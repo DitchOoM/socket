@@ -83,7 +83,7 @@ class ScopedSocketTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             withPair { client, served ->
                 val got = StringBuilder()
-                val end = async(Dispatchers.Default) { served.readEach { got.append(it.readString()) } }
+                val end = async(Dispatchers.Default) { served.readEach { got.append(readString()) } }
                 val sent = bytesOf("hello")
                 client.send(sent).ok()
                 assertEquals(0, sent.remaining(), "the position moved past what was sent")
@@ -92,7 +92,7 @@ class ScopedSocketTests {
                 assertEquals("hello", got.toString())
                 // The peer's end is of its direction only.
                 served.send(bytesOf("bye")).ok()
-                assertEquals("bye", client.read { it.readString() }.orReturn { error("failed: $it") })
+                assertEquals("bye", client.read { readString() }.orReturn { error("failed: $it") })
             }
         }
 
@@ -112,7 +112,7 @@ class ScopedSocketTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             withPair { client, served ->
                 served.send(bytesOf("abc")).ok()
-                client.read(atLeast = 3) { it.readByte() }.ok()
+                client.read(atLeast = 3) { readByte() }.ok()
                 served.send(bytesOf("d")).ok()
                 assertEquals("bc", client.readString())
                 assertEquals("d", client.readString())

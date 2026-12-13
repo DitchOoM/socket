@@ -10,10 +10,10 @@ Socket supports TLS/SSL encrypted connections on all platforms. TLS is enabled b
 ## Client TLS
 
 ```kotlin
-val socket = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)).orReturn { return it }
-socket.writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
-val response = socket.readString()
-socket.close()
+val response = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+    readString()
+}.orReturn { return it }
 ```
 
 ## Platform Implementations

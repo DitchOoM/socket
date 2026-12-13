@@ -80,7 +80,7 @@ class CoreStreamPlacementTests {
             onConnection = { core ->
                 serverSide.complete(core)
                 val connection = core.public()
-                connection.handleStreams { handler(connection, it as QuicStream) }
+                connection.handleStreams { handler(connection, this as QuicStream) }
             },
         ) { server ->
             withTimeout(60.seconds) {

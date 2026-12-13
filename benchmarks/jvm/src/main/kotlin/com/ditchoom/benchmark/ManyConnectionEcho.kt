@@ -52,7 +52,7 @@ object ManyConnectionEcho {
                 val peer = this
                 while (true) {
                     peer
-                        .read(Deadline.UntilClosed) { lent -> peer.writeFully(lent.unguarded(), kotlin.time.Duration.INFINITE) }
+                        .read(Deadline.UntilClosed) { peer.writeFully(unguarded(), kotlin.time.Duration.INFINITE) }
                         .fold({ }, { break })
                 }
             }

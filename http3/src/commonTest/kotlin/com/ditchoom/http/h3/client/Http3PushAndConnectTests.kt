@@ -20,6 +20,7 @@ import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.serverUniIds
 import com.ditchoom.http.h3.uniSinks
+import com.ditchoom.io.readEach
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.coroutineScope
@@ -130,7 +131,10 @@ class Http3PushAndConnectTests {
 
     private suspend fun readAll(response: Http3Response): Int {
         var total = 0
-        while (true) total += (response.nextBodyChunk() ?: break).remaining()
+        response.body.readEach {
+            total += remaining
+            skip()
+        }
         return total
     }
 

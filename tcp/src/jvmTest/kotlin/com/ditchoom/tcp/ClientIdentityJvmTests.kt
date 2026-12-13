@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp
 
@@ -8,6 +8,7 @@ import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerCertificates
 import com.ditchoom.transport.Tls
@@ -102,7 +103,8 @@ class ClientIdentityJvmTests {
                             "127.0.0.1",
                             port,
                             config(TlsConfig.Insecure.withClientIdentity(bad)),
-                        ).fold({ null }, { it })
+                        ) { }
+                        .fold({ null }, { it })
                 val reason = assertIs<Unreachable>(failure).why
                 assertIs<ConnectionFailureReason.TlsIdentityUnusable>(reason)
             }

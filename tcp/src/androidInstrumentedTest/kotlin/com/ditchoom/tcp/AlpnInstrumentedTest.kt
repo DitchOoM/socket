@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import android.os.Build
@@ -8,6 +10,7 @@ import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig

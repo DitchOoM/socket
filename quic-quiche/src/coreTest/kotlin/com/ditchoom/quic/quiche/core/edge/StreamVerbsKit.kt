@@ -47,7 +47,7 @@ internal class BothEnds(
     /** The server's end of [near], its opening byte taken. */
     suspend fun farEndOf(near: QuicStream): QuicStream {
         val far = arrivals.of(near.id)
-        far.receive.read { it.readByte() }.fold({ }, { throw AssertionError("no byte: $it") })
+        far.receive.read { readByte() }.fold({ }, { throw AssertionError("no byte: $it") })
         return far
     }
 }
@@ -80,8 +80,8 @@ internal fun bothEnds(
     withCoreServer(options = MANY_STREAMS, onConnection = { core ->
         val connection = core.public()
         served.complete(connection)
-        connection.handleStreams { incoming ->
-            arrivals.arrived(incoming as QuicStream)
+        connection.handleStreams {
+            arrivals.arrived(this as QuicStream)
             over.await()
         }
     }) { server ->

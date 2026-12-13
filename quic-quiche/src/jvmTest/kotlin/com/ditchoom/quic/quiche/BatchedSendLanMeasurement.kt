@@ -100,7 +100,7 @@ class BatchedSendLanMeasurement {
                     launch {
                         listener.serve {
                             val connection = this
-                            connection.handleStreams { answer(connection, it, stopped) }
+                            connection.handleStreams { answer(connection, this, stopped) }
                         }
                     }
                 }

@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.bytes
@@ -7,6 +9,7 @@ import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.tcp.harness.WriteOutcome
 import com.ditchoom.tcp.harness.writeOutcome
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig

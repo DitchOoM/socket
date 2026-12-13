@@ -263,8 +263,8 @@ class CoreKeepingReadTests {
             val cue = Channel<Send>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core ->
                 val connection = core.public()
-                connection.handleStreams { incoming ->
-                    val stream = incoming as QuicStream
+                connection.handleStreams {
+                    val stream = this as QuicStream
                     for (step in cue) {
                         when (step) {
                             is Send.Bytes -> assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(count(step.from, step.until))))

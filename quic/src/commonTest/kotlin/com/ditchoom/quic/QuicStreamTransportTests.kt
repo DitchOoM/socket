@@ -262,7 +262,7 @@ internal class ScriptedStream : QuicStream {
                 bytes: ReadBuffer,
                 end: SendEnd,
             ): Any {
-                sent.append(bytes.readString(bytes.remaining()))
+                this@ScriptedStream.sent.append(bytes.readString(bytes.remaining()))
                 return Unit
             }
 
@@ -295,12 +295,12 @@ internal class ScriptedStream : QuicStream {
             override suspend fun awaitRoom(policy: Deadline): Outcome<Unit> = throw UnsupportedOperationException()
 
             override suspend fun finish(): Outcome<Unit> {
-                finishes++
+                this@ScriptedStream.finishes++
                 return Outcome.Ok
             }
 
             override fun reset(code: QuicAppErrorCode) {
-                resets += code
+                this@ScriptedStream.resets += code
             }
 
             override fun tryFinish(): Outcome<Unit> = throw UnsupportedOperationException()
@@ -321,20 +321,20 @@ internal class ScriptedStream : QuicStream {
                 atLeast: Int,
                 wait: Duration,
             ): Any {
-                if (kept.hasRemaining()) return kept
+                if (this@ScriptedStream.kept.hasRemaining()) return this@ScriptedStream.kept
                 val next =
                     kotlinx.coroutines.selects.select<Any> {
-                        arrivals.onReceive { it }
-                        stopped.onAwait { STOP }
+                        this@ScriptedStream.arrivals.onReceive { it }
+                        this@ScriptedStream.stopped.onAwait { STOP }
                     }
-                if (next is ReadBuffer) kept = next
+                if (next is ReadBuffer) this@ScriptedStream.kept = next
                 return next
             }
 
             override fun settle(asked: Any): Any =
                 when (asked) {
                     is ScopedRead.End -> asked.asEnd()
-                    STOP -> End.WeReset(stops.last())
+                    STOP -> End.WeReset(this@ScriptedStream.stops.last())
                     else -> asked
                 }
 
@@ -342,15 +342,15 @@ internal class ScriptedStream : QuicStream {
                 bytes: ReadBuffer,
                 need: Int,
             ) {
-                kept = bytes
+                this@ScriptedStream.kept = bytes
             }
 
             override fun unreadable() = Unit
 
             override fun stop(code: QuicAppErrorCode) {
-                stops += code
+                this@ScriptedStream.stops += code
                 weEnded(End.WeReset(code))
-                stopped.complete(Unit)
+                this@ScriptedStream.stopped.complete(Unit)
             }
 
             override fun receive(receiver: QuicStreamReceiver): StreamReceive = throw UnsupportedOperationException()

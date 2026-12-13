@@ -164,8 +164,8 @@ internal class ByteVerbsModel(
     ): Boolean =
         input
             .read(policy, atLeast) {
-                look(it, atLeast)
-                block(it)
+                look(this, atLeast)
+                block(this)
             }.fold({ true }, { failed(it, policy) })
 
     /** No block ran: a deadline passed, or the link ended under bytes that only another verb takes. */

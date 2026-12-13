@@ -8,6 +8,7 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
+import com.ditchoom.io.read
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.testkit.flight.recordedTest
@@ -180,8 +181,8 @@ class Http3FieldSectionSizeTests {
             val bytes = H3Wire.headers(status) + H3Wire.data("hi") + H3Wire.headers(sizedTo(limit + 1, emptyList()))
             client(listOf(bytes), { c, _ ->
                 val response = c.request(get)
-                assertEquals(2, response.nextBodyChunk()!!.remaining())
-                val first = assertFailsWith<Http3StreamException> { response.nextBodyChunk() }
+                assertEquals(2, response.body.read { remaining }.fold({ it }, { error("$it") }))
+                val first = assertFailsWith<Http3StreamException> { response.body.read { remaining } }
                 assertEquals(Http3Fault.FieldSectionTooLarge(limit.bytes), first.violation)
                 assertFailsWith<Http3StreamException> { response.readFullBody() }
                 response.close()

@@ -16,15 +16,17 @@ import com.ditchoom.file.FilePath
 import com.ditchoom.file.FilePosition
 import com.ditchoom.file.FileSystem
 import com.ditchoom.file.Missing
-import com.ditchoom.file.ReadFile
+import com.ditchoom.file.ReadScope
+import com.ditchoom.file.WriteScope
 import com.ditchoom.file.append
 import com.ditchoom.file.appender
-import com.ditchoom.file.flatten
 import com.ditchoom.file.read
 import com.ditchoom.file.reader
+import com.ditchoom.file.replace
 import com.ditchoom.file.write
 import com.ditchoom.file.writer
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copy
 import com.ditchoom.io.readEach
@@ -61,7 +63,7 @@ abstract class FileContract {
 
     private fun text(value: String): ReadBuffer = value.toReadBuffer()
 
-    private suspend fun ReadFile.all(): String {
+    private suspend fun ReadScope.all(): String {
         val size = size().fold({ it }, { error("size failed: $it") })
         val into = BufferFactory.Default.allocate(maxOf(size.inWholeBytes, 1L).toInt().bytes)
         var at = FilePosition.Start
@@ -80,16 +82,15 @@ abstract class FileContract {
     ): FilePath {
         val path = path(name)
         fs
-            .write(path, Create.New) { it.write(FilePosition.Start, text(content)).fold({ }, { why -> error("seed failed: $why") }) }
-            .fold({ }, { error("seed open failed: $it") })
+            .write(path, Create.New) { write(FilePosition.Start, text(content)) }
+            .fold({ }, { error("seed failed: $it") })
         return path
     }
 
     private suspend fun FileRig.contentOf(name: String): String =
         fs
-            .read(path(name)) {
-                it.all()
-            }.fold({ it }, { error("read open failed: $it") })
+            .read(path(name)) { Outcome.ok(all()) }
+            .fold({ it }, { error("read open failed: $it") })
 
     private inline fun <reified F> Outcome<*>.failure(): F = fold({ error("expected a failure, got $it") }, { assertIs<F>(it) })
 
@@ -103,8 +104,10 @@ abstract class FileContract {
                 .write(
                     path,
                     Create.New,
-                ) { assertEquals(5.bytes, it.write(FilePosition.Start, text("hello")).fold({ it }, { e -> error("$e") })) }
-                .fold({ }, { error("$it") })
+                ) {
+                    assertEquals(5.bytes, write(FilePosition.Start, text("hello")).fold({ it }, { e -> error("$e") }))
+                    Outcome.Ok
+                }.fold({ }, { error("$it") })
             assertEquals("hello", rig.contentOf("a.txt"))
             assertEquals(5.bytes, rig.fs.metadata(path).fold({ it.size }, { error("$it") }))
             assertEquals(FileKind.File, rig.fs.metadata(path).fold({ it.kind }, { error("$it") }))
@@ -116,7 +119,7 @@ abstract class FileContract {
         runTest {
             val rig = rig()
             val path = rig.seed("gap", "ab")
-            rig.fs.write(path) { it.write(FilePosition.Start + 5.bytes, text("cd")) }.fold({ }, { error("$it") })
+            rig.fs.write(path) { write(FilePosition.Start + 5.bytes, text("cd")) }.fold({ }, { error("$it") })
             assertEquals("ab\u0000\u0000\u0000cd", rig.contentOf("gap"))
         }
 
@@ -126,7 +129,7 @@ abstract class FileContract {
         runTest {
             val rig = rig()
             val path = rig.seed("p", "0123456789")
-            rig.fs.write(path) { it.write(FilePosition.Start + 3.bytes, text("xyz")) }.fold({ }, { error("$it") })
+            rig.fs.write(path) { write(FilePosition.Start + 3.bytes, text("xyz")) }.fold({ }, { error("$it") })
             assertEquals("012xyz6789", rig.contentOf("p"))
         }
 
@@ -137,15 +140,16 @@ abstract class FileContract {
             val rig = rig()
             val path = rig.seed("r", "abcdef")
             rig.fs
-                .read(path) { file ->
+                .read(path) {
                     val into = BufferFactory.Default.allocate(3.bytes)
-                    val got = file.read(FilePosition.Start + 2.bytes, into).fold({ it }, { error("$it") })
+                    val got = read(FilePosition.Start + 2.bytes, into).fold({ it }, { error("$it") })
                     assertEquals(3, got.count)
                     into.resetForRead()
                     assertEquals("cde", into.readString(3))
                     val past = BufferFactory.Default.allocate(3.bytes)
-                    assertTrue(file.read(FilePosition.Start + 6.bytes, past).fold({ it }, { error("$it") }).isEnd)
+                    assertTrue(read(FilePosition.Start + 6.bytes, past).fold({ it }, { error("$it") }).isEnd)
                     assertEquals(0, past.position(), "nothing was written into the buffer at the end")
+                    Outcome.Ok
                 }.fold({ }, { error("$it") })
         }
 
@@ -156,15 +160,16 @@ abstract class FileContract {
             val rig = rig()
             val path = rig.seed("l", "0123456789")
             rig.fs
-                .read(path) { file ->
+                .read(path) {
                     assertEquals(
                         "345",
-                        file.read(FilePosition.Start + 3.bytes, 3.bytes) { it.readString(3) }.fold({ it }, { error("$it") }),
+                        read(FilePosition.Start + 3.bytes, 3.bytes) { readString(3) }.fold({ it }, { error("$it") }),
                     )
                     assertSame(
                         End.PeerFinished,
-                        file.read(FilePosition.Start + 10.bytes, 3.bytes) { it.remaining }.fold({ error("lent at the end") }, { it }),
+                        read(FilePosition.Start + 10.bytes, 3.bytes) { remaining }.fold({ error("lent at the end") }, { it }),
                     )
+                    Outcome.Ok
                 }.fold({ }, { error("$it") })
         }
 
@@ -174,9 +179,9 @@ abstract class FileContract {
         runTest {
             val rig = rig()
             val path = rig.seed("t", "abcdef")
-            rig.fs.write(path) { it.truncate(2.bytes).fold({ }, { e -> error("$e") }) }.fold({ }, { error("$it") })
+            rig.fs.write(path) { truncate(2.bytes) }.fold({ }, { error("$it") })
             assertEquals("ab", rig.contentOf("t"))
-            rig.fs.write(path) { it.truncate(4.bytes).fold({ }, { e -> error("$e") }) }.fold({ }, { error("$it") })
+            rig.fs.write(path) { truncate(4.bytes) }.fold({ }, { error("$it") })
             assertEquals("ab\u0000\u0000", rig.contentOf("t"))
         }
 
@@ -188,12 +193,14 @@ abstract class FileContract {
             val path = rig.path("log")
             val landed =
                 rig.fs
-                    .append(path) { log ->
-                        listOf("one", "two", "three").map { log.append(text(it)).fold({ at -> at.fromStart }, { e -> error("$e") }) }
+                    .append(path) {
+                        Outcome.ok(
+                            listOf("one", "two", "three").map { append(text(it)).fold({ at -> at.fromStart }, { e -> error("$e") }) },
+                        )
                     }.fold({ it }, { error("$it") })
             assertEquals(listOf(0L, 3L, 6L), landed)
             assertEquals("onetwothree", rig.contentOf("log"))
-            rig.fs.append(path) { it.append(text("!")).fold({ }, { e -> error("$e") }) }.fold({ }, { error("$it") })
+            rig.fs.append(path) { append(text("!")) }.fold({ }, { error("$it") })
             assertEquals("onetwothree!", rig.contentOf("log"))
         }
 
@@ -206,15 +213,15 @@ abstract class FileContract {
             assertEquals(
                 missing.text,
                 rig.fs
-                    .openRead(missing)
+                    .read(missing) { Outcome.Ok }
                     .failure<FileFailure.NotFound>()
                     .path.text,
             )
-            rig.fs.openWrite(missing, Create.Existing).failure<FileFailure.NotFound>()
+            rig.fs.write(missing, Create.Existing) { Outcome.Ok }.failure<FileFailure.NotFound>()
             val there = rig.seed("there", "x")
-            rig.fs.openWrite(there, Create.New).failure<FileFailure.AlreadyExists>()
-            rig.fs.openAppend(there, Create.New).failure<FileFailure.AlreadyExists>()
-            rig.fs.openRead(rig.path("no/such/dir/file")).failure<FileFailure.NotFound>()
+            rig.fs.write(there, Create.New) { Outcome.Ok }.failure<FileFailure.AlreadyExists>()
+            rig.fs.append(there, Create.New) { Outcome.Ok }.failure<FileFailure.AlreadyExists>()
+            rig.fs.read(rig.path("no/such/dir/file")) { Outcome.Ok }.failure<FileFailure.NotFound>()
         }
 
     @Test
@@ -227,7 +234,7 @@ abstract class FileContract {
             assertEquals(
                 FileKind.Directory,
                 rig.fs
-                    .openRead(dir)
+                    .read(dir) { Outcome.Ok }
                     .failure<FileFailure.WrongKind>()
                     .found,
             )
@@ -243,13 +250,13 @@ abstract class FileContract {
 
     @Test
     @JupiterTest
-    fun aClosedHandleAnswersClosedAndClosingTwiceIsHarmless() =
+    fun aScopeKeptPastItsBlockAnswersClosed() =
         runTest {
             val rig = rig()
             val path = rig.seed("c", "abc")
-            val file = rig.fs.openWrite(path).fold({ it }, { error("$it") })
-            file.close()
-            file.close()
+            var kept: WriteScope? = null
+            rig.fs.write(path) { Outcome.ok(also { kept = it }) }.fold({ }, { error("$it") })
+            val file = kept ?: error("the block ran")
             file.size().failure<FileFailure.Closed>()
             file.write(FilePosition.Start, text("z")).failure<FileFailure.Closed>()
             file.sync(Durability.Ordered).failure<FileFailure.Closed>()
@@ -262,13 +269,14 @@ abstract class FileContract {
             val rig = rig()
             val path = rig.seed("s", "abc")
             rig.fs
-                .write(path) { file ->
-                    for (durability in Durability.entries) file.sync(durability).fold({ }, { error("sync $durability: $it") })
+                .write(path) {
+                    for (durability in Durability.entries) sync(durability).fold({ }, { error("sync $durability: $it") })
+                    Outcome.Ok
                 }.fold({ }, { error("$it") })
             rig.fs
-                .append(path) { log ->
-                    log.append(text("d"), Durability.Ordered).fold({ }, { error("$it") })
-                    log.sync(Durability.Flushed).fold({ }, { error("$it") })
+                .append(path) {
+                    append(text("d"), Durability.Ordered).fold({ }, { error("$it") })
+                    sync(Durability.Flushed)
                 }.fold({ }, { error("$it") })
         }
 
@@ -335,14 +343,14 @@ abstract class FileContract {
             val rig = rig()
             val path = rig.seed("entry", "old")
             val made =
-                rig.fs.replace(path, Durability.Ordered) { file ->
-                    file.write(FilePosition.Start, text("new!")).fold({ Outcome.ok(it) }, { Outcome.failed(it) })
+                rig.fs.replace(path, Durability.Ordered) {
+                    write(FilePosition.Start, text("new!")).fold({ Outcome.ok(it) }, { Outcome.failed(it) })
                 }
             assertEquals(4.bytes, made.fold({ it }, { error("$it") }))
             assertEquals("new!", rig.contentOf("entry"))
             val failed: Outcome<Unit> =
-                rig.fs.replace(path, Durability.Ordered) { file ->
-                    file.write(FilePosition.Start, text("half")).fold({ }, { })
+                rig.fs.replace(path, Durability.Ordered) {
+                    write(FilePosition.Start, text("half")).fold({ }, { })
                     Outcome.failed(FileFailure.ReadOnlyVolume)
                 }
             failed.failure<FileFailure.ReadOnlyVolume>()
@@ -362,7 +370,7 @@ abstract class FileContract {
                 .replace(
                     path,
                     Durability.None,
-                ) { file -> file.write(FilePosition.Start, text("v1")).fold({ Outcome.Ok }, { Outcome.failed(it) }) }
+                ) { write(FilePosition.Start, text("v1")).fold({ Outcome.Ok }, { Outcome.failed(it) }) }
                 .fold({ }, { error("$it") })
             assertEquals("v1", rig.contentOf("fresh"))
         }
@@ -377,18 +385,18 @@ abstract class FileContract {
             val got = StringBuilder()
             val end =
                 rig.fs
-                    .read(path) { file ->
-                        file.reader().readEach { lent -> got.append(lent.readString()) }
+                    .read(path) {
+                        Outcome.ok(reader().readEach { got.append(readString()) })
                     }.fold({ it }, { error("$it") })
             assertSame(End.PeerFinished, end)
             assertEquals(big, got.toString())
             val slice =
                 rig.fs
-                    .read(path) { file ->
-                        val reader = file.reader(from = FilePosition.Start + 10.bytes, length = 15.bytes)
+                    .read(path) {
+                        val reader = reader(from = FilePosition.Start + 10.bytes, extent = Extent.Bytes(15.bytes))
                         val part = StringBuilder()
-                        reader.readEach { lent -> part.append(lent.readString()) }
-                        part.toString()
+                        reader.readEach { part.append(readString()) }
+                        Outcome.ok(part.toString())
                     }.fold({ it }, { error("$it") })
             assertEquals("012345678901234", slice)
         }
@@ -400,18 +408,20 @@ abstract class FileContract {
             val rig = rig()
             val path = rig.path("w")
             rig.fs
-                .write(path, Create.New) { file ->
-                    val out = file.writer()
+                .write(path, Create.New) {
+                    val out = writer()
                     out.send(text("alpha ")).fold({ }, { error("$it") })
                     out.send(text("beta")).fold({ }, { error("$it") })
                     assertEquals(10L, out.position.fromStart)
+                    Outcome.Ok
                 }.fold({ }, { error("$it") })
             assertEquals("alpha beta", rig.contentOf("w"))
             rig.fs
-                .append(path) { log ->
-                    val out = log.appender()
+                .append(path) {
+                    val out = appender()
                     out.send(text(" gamma")).fold({ }, { error("$it") })
                     assertEquals(16L, out.position.fromStart)
+                    Outcome.Ok
                 }.fold({ }, { error("$it") })
             assertEquals("alpha beta gamma", rig.contentOf("w"))
         }
@@ -425,18 +435,16 @@ abstract class FileContract {
             val size = "the quick brown fox".length * 5_000
             val moved =
                 rig.fs
-                    .read(source) { from ->
-                        rig.fs.write(rig.path("dst"), Create.New) { to -> copy(from.reader(), to.writer()) }.flatten()
-                    }.flatten()
-                    .fold({ it }, { error("$it") })
+                    .read(source) {
+                        rig.fs.write(rig.path("dst"), Create.New) { copy(this@read.reader(), writer()) }
+                    }.fold({ it }, { error("$it") })
             assertEquals(size.bytes, moved)
             assertEquals(rig.contentOf("src"), rig.contentOf("dst"))
             val limited =
                 rig.fs
-                    .read(source) { from ->
-                        rig.fs.write(rig.path("part"), Create.New) { to -> copy(from.reader(), to.writer(), limit = 7.bytes) }.flatten()
-                    }.flatten()
-                    .fold({ it }, { error("$it") })
+                    .read(source) {
+                        rig.fs.write(rig.path("part"), Create.New) { copy(this@read.reader(), writer(), Extent.Bytes(7.bytes)) }
+                    }.fold({ it }, { error("$it") })
             assertEquals(7.bytes, limited)
             assertEquals("the qui", rig.contentOf("part"))
         }
@@ -448,7 +456,7 @@ abstract class FileContract {
             val rig = rig()
             val path = rig.seed("x", "x")
             try {
-                rig.fs.read(path) { error("block threw") }.fold({ }, { })
+                rig.fs.read<Unit>(path) { error("block threw") }.fold({ }, { })
             } catch (expected: IllegalStateException) {
                 assertEquals("block threw", expected.message)
             }

@@ -65,8 +65,8 @@ internal class TcpRoundTrip(
             got +=
                 client
                     .read(Deadline.Within(IO_TIMEOUT)) {
-                        val n = it.remaining
-                        it.skip()
+                        val n = remaining
+                        skip()
                         n
                     }.fold({ it }, { break })
         }
@@ -76,7 +76,7 @@ internal class TcpRoundTrip(
         try {
             while (true) {
                 peer
-                    .read(Deadline.Within(IO_TIMEOUT * 20)) { lent -> peer.writeFully(lent.unguarded(), IO_TIMEOUT) }
+                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.writeFully(unguarded(), IO_TIMEOUT) }
                     .fold({ }, { break })
             }
         } catch (_: Exception) {
@@ -126,8 +126,8 @@ internal class TcpGatheredRoundTrip(
             got +=
                 client
                     .read(Deadline.Within(IO_TIMEOUT)) {
-                        val n = it.remaining
-                        it.skip()
+                        val n = remaining
+                        skip()
                         n
                     }.fold({ it }, { break })
         }
@@ -137,7 +137,7 @@ internal class TcpGatheredRoundTrip(
         try {
             while (true) {
                 peer
-                    .read(Deadline.Within(IO_TIMEOUT * 20)) { lent -> peer.writeFully(lent.unguarded(), IO_TIMEOUT) }
+                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.writeFully(unguarded(), IO_TIMEOUT) }
                     .fold({ }, { break })
             }
         } catch (_: Exception) {
@@ -210,8 +210,8 @@ internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp 
                 received.addAndFetch(
                     peer
                         .read(Deadline.UntilClosed) {
-                            val n = it.remaining
-                            it.skip()
+                            val n = remaining
+                            skip()
                             n.toLong()
                         }.fold({ it }, { break }),
                 )

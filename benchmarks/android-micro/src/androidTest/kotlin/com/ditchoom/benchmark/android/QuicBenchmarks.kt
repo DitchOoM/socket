@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -56,7 +57,7 @@ class QuicBenchmarks {
             benchmarkRule.measureRepeated {
                 runBlocking {
                     loopback.client
-                        .openStream { (send, receive) ->
+                        .openStream {
                             request.position(0)
                             send.writeAndFinishBounded(request)
                             receive.readToEnd()
@@ -76,7 +77,7 @@ class QuicBenchmarks {
             benchmarkRule.measureRepeated {
                 runBlocking {
                     loopback.client
-                        .openStream { (send, receive) ->
+                        .openStream {
                             repeat(1024 * 1024 / CHUNK) {
                                 chunk.position(0)
                                 chunk.setLimit(CHUNK)

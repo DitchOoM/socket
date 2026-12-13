@@ -18,6 +18,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
 import com.ditchoom.quic.send
@@ -287,7 +288,7 @@ abstract class QuicIdleTimeoutTestSuite {
                             reason = "persistent-stream connection never came up live",
                         ) { connection, confirmLive ->
                             connection
-                                .openStream { (send, receive) ->
+                                .openStream {
                                     send.writeText("hello")
                                     assertEquals(
                                         "hi",

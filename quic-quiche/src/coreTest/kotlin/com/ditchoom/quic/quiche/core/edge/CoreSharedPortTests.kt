@@ -23,6 +23,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.network
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
@@ -184,7 +185,7 @@ internal suspend fun assertSharedPortEchoes(
     val sent = ByteArray(SHARED_PAYLOAD) { (it + round).toByte() }
     val echoed =
         connection
-            .openStream { (send, receive) ->
+            .openStream {
                 assertIs<StreamWrite.Written>(send.seam.write(bytes(sent), SendEnd.Finish))
                 val got = ReceivedBytes(SHARED_PAYLOAD)
                 assertEquals<ScopedRead.NoData>(

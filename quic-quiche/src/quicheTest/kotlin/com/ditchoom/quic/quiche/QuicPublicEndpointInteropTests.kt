@@ -13,6 +13,7 @@ import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.fold
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.core.edge.incomingStreamsOf
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ApplicationProtocol
@@ -82,7 +83,7 @@ class QuicPublicEndpointInteropTests {
                     // the platform validates, a real cert). A failure inside it is a real failure, not a skip.
                     val connect =
                         connectQuicOnCore(QuicPeer.Named(host, port), quicOptions, connOptions, 5.seconds) { connection ->
-                            connection.openStream { it.id }.fold(
+                            connection.openStream { this.id }.fold(
                                 { id ->
                                     assertTrue(id.isClientInitiated, "$host: client-opened stream must be client-initiated")
                                     assertTrue(id.isBidirectional, "$host: openStream opens a bidirectional stream")

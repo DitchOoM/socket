@@ -27,8 +27,9 @@ TLS is a setting of the `TransportConfig`, `withTls(TlsConfig)`; the connected s
 `tls` (`Tls.Negotiated(alpn, version, resumption)` or `Tls.None`):
 
 ```kotlin
-val socket = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)).orReturn { return it }
-val negotiated = socket.tls as Tls.Negotiated
+val negotiated = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    tls as Tls.Negotiated
+}.orReturn { return it }
 ```
 
 `resumption` says whether the handshake resumed an earlier session, and from what:

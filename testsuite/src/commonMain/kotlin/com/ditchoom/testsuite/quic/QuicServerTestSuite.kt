@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.buffer.BufferFactory
@@ -34,6 +36,7 @@ import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.bind
 import com.ditchoom.quic.quiche.connect
@@ -45,6 +48,7 @@ import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.Untrusted
@@ -147,7 +151,7 @@ abstract class QuicServerTestSuite {
                     val echoed =
                         withConnection("localhost", port, testQuicOptions, timeout = 10.seconds) { connection ->
                             connection
-                                .openStream { (send, receive) ->
+                                .openStream {
                                     assertIs<StreamWrite.Written>(send.writeText("hello quic!"))
                                     receive.readExactly("hello quic!".length, BOUNDED_READ)
                                 }.orFail()
@@ -170,7 +174,7 @@ abstract class QuicServerTestSuite {
                 withEchoListener(testTlsConfig()) { port ->
                     withConnection("localhost", port, testQuicOptions, timeout = 10.seconds) { connection ->
                         connection
-                            .openStream { (send, receive) ->
+                            .openStream {
                                 val candidates =
                                     listOf(
                                         "BufferFactory.Default" to BufferFactory.Default,
@@ -220,8 +224,8 @@ abstract class QuicServerTestSuite {
                             listener.serve {
                                 val connection = this
                                 when (val alpn = connection.handshake.applicationProtocol) {
-                                    PROTO_A -> connection.handleStreams { replyTagged(it, "a") }
-                                    PROTO_B -> connection.handleStreams { replyTagged(it, "b") }
+                                    PROTO_A -> connection.handleStreams { replyTagged(this, "a") }
+                                    PROTO_B -> connection.handleStreams { replyTagged(this, "b") }
                                     else -> throw AssertionError("a protocol the listener does not offer was negotiated: $alpn")
                                 }
                             }
@@ -262,7 +266,7 @@ abstract class QuicServerTestSuite {
     /** Sends "ping" on a new stream of [connection] and answers the reply the peer finished the stream with. */
     private suspend fun pingOn(connection: QuicConnection): String =
         connection
-            .openStream { (send, receive) ->
+            .openStream {
                 assertIs<StreamWrite.Written>(send.writeText("ping"))
                 receive.readToEnd(BOUNDED_READ).first
             }.orFail()
@@ -301,7 +305,7 @@ abstract class QuicServerTestSuite {
                     QuicListener.bind(Quiche, mux.quic, Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
                         throw AssertionError("not served: $it")
                     }
-                val serving = launch { listener.serve { handleStreams { s -> replyTagged(s, "quic") } } }
+                val serving = launch { listener.serve { handleStreams { replyTagged(this, "quic") } } }
                 try {
                     // A STUN-shaped probe from an unrelated socket to the shared port.
                     val prober = UdpSocket.connect("127.0.0.1", port, localHost = "127.0.0.1")
@@ -353,7 +357,7 @@ abstract class QuicServerTestSuite {
                 val options =
                     QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
                 withListener(testTlsConfig(), options, host = "127.0.0.1", alpn = Alpn("client-shared")) { listener ->
-                    val serving = launch { listener.serve { handleStreams { s -> replyTagged(s, "quic") } } }
+                    val serving = launch { listener.serve { handleStreams { replyTagged(this, "quic") } } }
 
                     // The client's own port, bound and demultiplexed by something that is not QUIC.
                     val mux = UdpSocket.bind(localHost = "127.0.0.1").demultiplex(this)
@@ -454,7 +458,7 @@ abstract class QuicServerTestSuite {
                             }
                         }
                 withListener(testTlsConfig(), testQuicOptions) { listener ->
-                    val serving = launch { listener.serve { handleStreams { s -> replyTagged(s, "reply") } } }
+                    val serving = launch { listener.serve { handleStreams { replyTagged(this, "reply") } } }
                     try {
                         for ((client, dialled) in dials) {
                             val socket = SourceRecordingChannel(UdpSocket.bind(localHost = client))
@@ -608,8 +612,8 @@ abstract class QuicServerTestSuite {
                         launch {
                             listener.serve {
                                 val connection = this
-                                connection.handleStreams { incoming ->
-                                    val receive = receiveOf(incoming)
+                                connection.handleStreams {
+                                    val receive = receiveOf(this)
                                     serverGotData.complete(receive.readText(BOUNDED_READ).fold({ it }, { "no_data:$it" }))
                                     clientMayReset.complete(Unit)
                                     // After the peer's RESET_STREAM the next read must end, not deliver data.
@@ -651,8 +655,8 @@ abstract class QuicServerTestSuite {
                         launch {
                             listener.serve {
                                 val connection = this
-                                connection.handleStreams { incoming ->
-                                    val stream = assertIs<QuicStream>(incoming)
+                                connection.handleStreams {
+                                    val stream = assertIs<QuicStream>(this)
                                     if (firstStream.incrementAndFetch() == 1) {
                                         // First stream: read the priming bytes, then abort both directions.
                                         stream.receive.seam.read(BOUNDED_READ) { it.remaining() }
@@ -692,7 +696,7 @@ abstract class QuicServerTestSuite {
                             // Connection survived: a fresh stream still round-trips.
                             val echoed =
                                 connection
-                                    .openStream { (send, receive) ->
+                                    .openStream {
                                         assertIs<StreamWrite.Written>(send.writeText("world"))
                                         receive.readExactly("world".length, BOUNDED_READ)
                                     }.orFail()
@@ -737,8 +741,8 @@ abstract class QuicServerTestSuite {
                                 coroutineScope {
                                     val primed = CompletableDeferred<Unit>()
                                     launch {
-                                        connection.handleStreams { incoming ->
-                                            receiveOf(incoming).seam.read(BOUNDED_READ) { it.remaining() }
+                                        connection.handleStreams {
+                                            receiveOf(this).seam.read(BOUNDED_READ) { it.remaining() }
                                             primed.complete(Unit)
                                         }
                                     }
@@ -783,7 +787,7 @@ abstract class QuicServerTestSuite {
                     val echoed =
                         withConnection("localhost", port, clientOptions, timeout = 10.seconds) { connection ->
                             connection
-                                .openStream { (send, receive) ->
+                                .openStream {
                                     assertIs<StreamWrite.Written>(send.writeText("hello quic!"))
                                     receive.readExactly("hello quic!".length, BOUNDED_READ)
                                 }.orFail()
@@ -839,7 +843,7 @@ abstract class QuicServerTestSuite {
                         val reply =
                             withConnection("localhost", listener.port, testQuicOptions, timeout = 10.seconds) { connection ->
                                 connection
-                                    .openStream { (send, receive) ->
+                                    .openStream {
                                         assertIs<StreamWrite.Written>(send.writeText("ping", Finish.Yes))
                                         receive.readToEnd(BOUNDED_READ).first
                                     }.orFail()
@@ -880,8 +884,8 @@ abstract class QuicServerTestSuite {
                                 coroutineScope {
                                     val replied = CompletableDeferred<Unit>()
                                     launch {
-                                        connection.handleStreams { incoming ->
-                                            replyWithRequest(incoming)
+                                        connection.handleStreams {
+                                            replyWithRequest(this)
                                             replied.complete(Unit)
                                         }
                                     }
@@ -894,7 +898,7 @@ abstract class QuicServerTestSuite {
                     try {
                         withConnection("localhost", listener.port, testQuicOptions, timeout = 10.seconds) { connection ->
                             connection
-                                .openStream { (send, receive) ->
+                                .openStream {
                                     assertIs<StreamWrite.Written>(send.writeText("ping", Finish.Yes))
                                     val end = withTimeout(15.seconds) { connection.awaitEnd() }
                                     assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(end, "the server closed the connection")

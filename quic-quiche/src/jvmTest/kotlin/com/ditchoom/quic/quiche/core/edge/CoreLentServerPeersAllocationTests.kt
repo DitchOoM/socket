@@ -17,6 +17,8 @@ import com.ditchoom.quic.quiche.core.testing.cleanWindow
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.serveQuicOnCore
+import com.ditchoom.quic.receiveEach
+import com.ditchoom.quic.send
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -52,7 +54,7 @@ class CoreLentServerPeersAllocationTests {
                         launch(Dispatchers.Default) {
                             listener.serve {
                                 val c = this
-                                c.datagrams.receiveEach { c.datagrams.send(it) }
+                                c.datagrams.receiveEach { c.datagrams.send(this) }
                             }
                         }
                     val loops = LoopSet(1, stack = testNetStack)

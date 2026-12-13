@@ -321,11 +321,11 @@ internal suspend fun serveInteropConnection(
     connection: QuicConnection,
     www: File,
 ) {
-    connection.handleStreams { incoming ->
-        when (incoming) {
-            is QuicStream -> serveRequest(connection, incoming, www)
+    connection.handleStreams {
+        when (this) {
+            is QuicStream -> serveRequest(connection, this, www)
             // hq-interop sends nothing on a unidirectional stream; one is read to its end and dropped.
-            is QuicReceiveStream -> incoming.seam.readEach { }
+            is QuicReceiveStream -> seam.readEach { }
         }
     }
 }

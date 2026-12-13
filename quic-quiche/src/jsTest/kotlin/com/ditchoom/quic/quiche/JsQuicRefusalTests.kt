@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.Alpn
@@ -12,6 +14,7 @@ import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.fold
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import kotlin.test.Test
@@ -28,7 +31,7 @@ class JsQuicRefusalTests {
     @Test
     fun aConnectIsRefusedAsAValue() =
         recordedTest {
-            val why = QuicConnection.connect(Quiche, local, Alpn("test")).fold({ fail("connected on JS") }, { it })
+            val why = QuicConnection.connect(Quiche, local, Alpn("test")) { }.fold({ fail("connected on JS") }, { it })
             assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(why).refusal)
         }
 

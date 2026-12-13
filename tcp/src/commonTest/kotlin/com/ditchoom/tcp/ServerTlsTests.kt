@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp
 
@@ -14,6 +14,7 @@ import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.TlsConfig

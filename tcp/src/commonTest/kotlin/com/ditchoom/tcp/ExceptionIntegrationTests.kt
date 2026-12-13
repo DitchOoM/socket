@@ -225,7 +225,7 @@ class ExceptionIntegrationTests {
                         // Hold the connection open as before (200 ms), noting what the client sent meanwhile:
                         // a ClientHello starts with 0x16, the TLS handshake record type.
                         val held = TimeSource.Monotonic.markNow()
-                        val heard = serverClient.read(Deadline.Within(200.milliseconds)) { it.copy() }
+                        val heard = serverClient.read(Deadline.Within(200.milliseconds)) { copy() }
                         accepts.note("server heard: ${describeRead(heard)}")
                         (200.milliseconds - held.elapsedNow()).takeIf { it.isPositive() }?.let { delay(it) }
                     }

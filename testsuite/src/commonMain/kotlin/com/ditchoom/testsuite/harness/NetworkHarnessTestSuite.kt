@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.testsuite.harness
 
 import com.ditchoom.buffer.Charset
@@ -16,6 +18,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
 import com.ditchoom.tcp.connect
@@ -25,6 +28,7 @@ import com.ditchoom.testsuite.quic.scaled
 import com.ditchoom.testsuite.quic.within
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.Tls
@@ -228,7 +232,7 @@ abstract class NetworkHarnessTestSuite {
                         ) {
                             val connection = this
                             connection
-                                .openStream { (send, receive) ->
+                                .openStream {
                                     val sendBuf = connection.bufferFactory.allocate(payload.length.bytes)
                                     try {
                                         sendBuf.writeText(payload, Utf8.Strict)
@@ -270,42 +274,37 @@ abstract class NetworkHarnessTestSuite {
                             return@withNetworkHarness
                         }
                     assertTrue(rst() == ep, "rst() must resolve the manifest's rst endpoint")
-                    val socket =
-                        ClientSocket.connect(ep.host, ep.port, TransportConfig.Default.withConnectTimeout(5.seconds.scaled)).orReturn {
-                            error("no connection: $it")
-                        }
-                    try {
-                        coroutineScope {
-                            // Park the read; UNDISPATCHED runs it up to the kernel-side read before returning.
-                            val readResult =
-                                async<Throwable?>(start = CoroutineStart.UNDISPATCHED) {
-                                    try {
-                                        socket.readText(5.seconds.scaled)
-                                        null
-                                    } catch (t: Throwable) {
-                                        t
+                    ClientSocket
+                        .connect(ep.host, ep.port, TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
+                            coroutineScope {
+                                // Park the read; UNDISPATCHED runs it up to the kernel-side read before returning.
+                                val readResult =
+                                    async<Throwable?>(start = CoroutineStart.UNDISPATCHED) {
+                                        try {
+                                            readText(5.seconds.scaled)
+                                            null
+                                        } catch (t: Throwable) {
+                                            t
+                                        }
                                     }
+                                // Keep writing 1-byte triggers until the read observes the close (the sidecar
+                                // RSTs after the first byte), or our own write hits the closed peer first.
+                                while (!readResult.isCompleted) {
+                                    try {
+                                        writeString("x", Charset.UTF8, 1.seconds.scaled)
+                                    } catch (_: SocketClosedException) {
+                                        break
+                                    }
+                                    yield()
                                 }
-                            // Keep writing 1-byte triggers until the read observes the close (the sidecar
-                            // RSTs after the first byte), or our own write hits the closed peer first.
-                            while (!readResult.isCompleted) {
-                                try {
-                                    socket.writeString("x", Charset.UTF8, 1.seconds.scaled)
-                                } catch (_: SocketClosedException) {
-                                    break
-                                }
-                                yield()
+                                val thrown = readResult.await()
+                                assertNotNull(thrown, "expected the parked read to throw after peer reset")
+                                assertTrue(
+                                    thrown is SocketClosedException,
+                                    "expected SocketClosedException, got ${thrown::class.simpleName}(${thrown.message})",
+                                )
                             }
-                            val thrown = readResult.await()
-                            assertNotNull(thrown, "expected the parked read to throw after peer reset")
-                            assertTrue(
-                                thrown is SocketClosedException,
-                                "expected SocketClosedException, got ${thrown::class.simpleName}(${thrown.message})",
-                            )
-                        }
-                    } finally {
-                        socket.close()
-                    }
+                        }.orReturn { error("no connection: $it") }
                 }
             if (!ran) println("[NetworkHarnessTestSuite] harness down — rstAccessor test skipped")
         }

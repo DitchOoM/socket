@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp
 
@@ -23,6 +23,7 @@ import com.ditchoom.transport.ConnectStep
 import com.ditchoom.transport.ConnectSummary
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.Ended
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.LinkTotals
 import com.ditchoom.transport.NameResolution
@@ -140,7 +141,8 @@ class ObserverEventsTests {
                         "observed.test",
                         closedPort,
                         named.withObserver(seen.observer),
-                    ).fold({ fail("connected") }, { it })
+                    ) { }
+                    .fold({ fail("connected") }, { it })
             val (steps, summary) = seen.connectEvents()
             val failed = assertIs<ConnectFailed>(summary)
             assertEquals(why, failed.failure)

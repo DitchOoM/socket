@@ -27,17 +27,17 @@ import com.ditchoom.socket.*
 import com.ditchoom.quic.quiche.*
 
 val connected = QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {  // this: QuicConnection
-    openStream { stream ->
+    openStream {
         // Write: the queue holds a copy, so you keep `out` and free it. Allocate from the connection's
         // `bufferFactory` and let `use { }` free it on every exit path.
         bufferFactory.allocate(11).use { out ->
             out.writeString("hello quic!", Charset.UTF8)
             out.resetForRead()
-            stream.send.send(out, SendEnd.Finish) // the bytes and our FIN, in one packet when they fit
+            send.send(out, SendEnd.Finish) // the bytes and our FIN, in one packet when they fit
         }
 
         // Read the response: the block is lent the bytes, and those it leaves unread are the next read's.
-        stream.receive.read { it.readString() }
+        receive.read { readString() }
             .fold({ text -> text }, { why -> "no response: $why" })
     }
 }
@@ -69,9 +69,9 @@ QuicListener.bind(Quiche, 4433, Alpn("myproto"), QuicTlsConfig(certChainPath = "
     // A handler that throws ends only its own connection.
     serve {
         // One handler per peer-opened stream; returns how the connection ended.
-        handleStreams { incoming ->
-            if (incoming is QuicStream) {
-                incoming.receive.readEach { bytes -> bytes.copy().use { incoming.send.send(it) } }
+        handleStreams {
+            if (this is QuicStream) {
+                receive.readEach { copy().use { send.send(it) } }
             }
         }
     }
@@ -90,8 +90,8 @@ server, so a restarted server can't reset the clients of the one it replaced.
 
 ## Streams
 
-A stream has independent send and receive sides, `QuicStream.send` and `QuicStream.receive`. The
-methods map directly onto QUIC frames:
+A stream has independent send and receive sides, `QuicStream.send` and `QuicStream.receive`, and is itself both a `ByteIn` and a
+`ByteOut`: inside `openStream { }` its verbs are called with no receiver name. The methods map directly onto QUIC frames:
 
 | Call | Effect |
 |------|--------|
@@ -100,10 +100,10 @@ methods map directly onto QUIC frames:
 | `send.send(value, encoder)` / `send.trySend(value, encoder)` | Encode a value on your thread and queue all of it or none: waiting for room, or at once. |
 | `send.send(buffer, SendEnd.Finish)` / `send.finish()` | Send, then half-close the **send** side only (FIN). The receive side stays open: the request/response pattern. |
 | `send.reset(code)` | Abandon the send side (`RESET_STREAM`) with an application error code. |
-| `receive.read { bytes -> … }` | Lend your block the next bytes; those it leaves unread are the next read's. `atLeast` waits for more in one piece. Answers an `Outcome`: your block's value, or the `Failure` why it did not run. |
-| `receive.readEach { bytes -> … }` | `read` again and again until the stream ends, and answer how it did. |
-| `receive.receive(decoder, maxFrameBytes) { value -> … }` / `receive.receiveEach(…)` | Wait for the next whole message, decode it in place, and run your block on the value; `receiveEach` until the stream ends. |
-| `receive.stop(code)` | Stop reading and tell the peer to stop sending (`STOP_SENDING`). |
+| `read { … }` | Inside `openStream { }` the stream is the receiver, so every verb is called as on a socket. Lend your block the next bytes (they are its receiver, `readInt()` and the rest); those it leaves unread are the next read's. `atLeast` waits for more in one piece. Answers an `Outcome`: your block's value, or the `Failure` why it did not run. |
+| `readEach { … }` | `read` again and again until the stream ends, and answer how it did. |
+| `receive(decoder, maxFrameBytes) { value -> … }` / `receiveEach(…)` | Wait for the next whole message, decode it in place, and run your block on the value; `receiveEach` until the stream ends. |
+| `stop(code)` | Stop reading and tell the peer to stop sending (`STOP_SENDING`). |
 
 These are TCP's verbs, answering TCP's `Outcome` and `Failure`. A stream's own ends are:
 
@@ -159,7 +159,7 @@ QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto"), opts) {
     }
 
     // Receive: your block sees each datagram in place, valid only during the call.
-    connection.datagrams.receiveEach { dgram -> println(dgram.readString(dgram.remaining(), Charset.UTF8)) }
+    connection.datagrams.receiveEach { println(readString(remaining, Charset.UTF8)) }
 }
 ```
 
@@ -167,7 +167,9 @@ QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto"), opts) {
 answers `NeverThis.TooLarge(neededBytes, maxBytes)`; no refusal is an exception, and what your encoder throws
 is rethrown unchanged. `datagrams.receiveEach(decoder) { value -> … }` decodes each datagram in place.
 
-`datagrams.receive { batch -> … }` hands your block every datagram the connection holds at once.
+`datagrams.receive { forEach { … } }` hands your block every datagram the connection holds at once. Each datagram is lent guarded, as
+a stream read's bytes are: it is valid only inside its `forEach { }` (or `at(index) { }`) block, and a use after throws
+`LentAfterScope`. `copy()` what must outlive it.
 
 ## Buffers: `BufferFactory.network()`
 

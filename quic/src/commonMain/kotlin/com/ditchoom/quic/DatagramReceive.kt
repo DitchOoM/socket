@@ -1,12 +1,17 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.Lent
+import com.ditchoom.io.LentDsl
+import com.ditchoom.io.chunk.Leases
+import kotlin.jvm.JvmInline
 
 /**
  * What one RFC 9221 datagram receive came to, grouped as a send's is ([DatagramSend]). No outcome is an exception.
  *
  * ```
- * when (val r = datagrams.receive { batch -> batch.forEach(::handle) }) {
+ * when (val r = datagrams.receive { forEach { handle(readInt()) } }) {
  *     is DatagramReceive.Batch -> Unit                                   // r.count datagrams were handled
  *     DatagramReceive.NotReceived.ReceiverBusy -> Unit                   // another receive of this connection runs
  *     is DatagramReceive.NotReceived.Unavailable -> stop(r)              // NotNegotiated, or ConnectionEnded(end)
@@ -41,9 +46,10 @@ sealed interface DatagramReceive<out R> {
 }
 
 /**
- * The datagrams one receive took, oldest first. Valid only inside the receive's block: the buffers are the connection's
- * memory, read in place and reused by the next receive, so copy out what outlives the block.
+ * The datagrams one receive took, oldest first, as the connection's raw memory: read in place and reused by the next receive,
+ * and nothing guards a use after the receive's block. The public view is [LentBatch], which lends each datagram guarded.
  */
+@InternalQuicApi
 interface QuicDatagramBatch {
     /** How many datagrams the batch holds; at least one. */
     val size: Int
@@ -53,6 +59,53 @@ interface QuicDatagramBatch {
 }
 
 /** [action] on each datagram of the batch, oldest first. */
+@InternalQuicApi
 inline fun QuicDatagramBatch.forEach(action: (ReadBuffer) -> Unit) {
     for (index in 0 until size) action(get(index))
 }
+
+/**
+ * The datagrams one [QuicDatagrams.receive] took, valid only inside its block (the batch is lent too). Each datagram is a
+ * [Lent], generation-stamped: it is valid only inside the block that [forEach] or [at] runs on it, and a use after, a later
+ * datagram's included, throws [com.ditchoom.io.LentAfterScope]. [Lent.copy] what must outlive it. A value class over the raw
+ * batch: lending allocates nothing.
+ */
+@LentDsl
+@JvmInline
+@OptIn(InternalQuicApi::class)
+value class LentBatch
+    @InternalQuicApi
+    constructor(
+        @PublishedApi internal val raw: QuicDatagramBatch,
+    ) {
+        /** How many datagrams the batch holds; at least one. */
+        val size: Int get() = raw.size
+
+        /** [each] on every datagram, oldest first, each lent for its own call. */
+        @OptIn(InternalIoApi::class)
+        inline fun forEach(each: Lent.() -> Unit) {
+            val stripe = Leases.stripe()
+            for (index in 0 until raw.size) {
+                val lease = Leases.lend(raw[index], stripe)
+                try {
+                    Lent(lease).each()
+                } finally {
+                    Leases.end(lease)
+                }
+            }
+        }
+
+        /** [each] on the datagram at [index], lent for the call; throws [IndexOutOfBoundsException] outside `0 until size`. */
+        @OptIn(InternalIoApi::class)
+        inline fun <R> at(
+            index: Int,
+            each: Lent.() -> R,
+        ): R {
+            val lease = Leases.lend(raw[index], Leases.stripe())
+            try {
+                return Lent(lease).each()
+            } finally {
+                Leases.end(lease)
+            }
+        }
+    }

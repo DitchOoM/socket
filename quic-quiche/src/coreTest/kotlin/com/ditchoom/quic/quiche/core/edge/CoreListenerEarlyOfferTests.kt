@@ -80,8 +80,8 @@ class CoreListenerEarlyOfferTests {
                     launch {
                         listener.serve {
                             val connection = this
-                            connection.handleStreams { incoming ->
-                                val (send, receive) = assertIs<QuicStream>(incoming)
+                            connection.handleStreams {
+                                val (send, receive) = assertIs<QuicStream>(this)
                                 receive.markReplaySafe()
                                 val payload = StringBuilder()
                                 receive.seam.readEach { payload.append(it.readString(it.remaining())) }

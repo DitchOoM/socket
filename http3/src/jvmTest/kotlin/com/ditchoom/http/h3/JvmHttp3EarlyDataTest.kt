@@ -31,6 +31,7 @@ import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.network
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.bind
 import com.ditchoom.quic.quiche.connect
@@ -202,7 +203,7 @@ class JvmHttp3EarlyDataTest {
                 .connect(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.withConnectTimeout(STEP)) {
                     val connection = this
                     connection
-                        .openStream { (send, receive) ->
+                        .openStream {
                             send.seam.write(requestBytes(Request("GET", "/first")), SendEnd.Finish)
                             readStatus(receive)
                         }.getOrElse { fail("no stream: $it") }

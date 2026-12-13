@@ -122,7 +122,7 @@ class AndroidMainThreadSafetyTests {
                 launch {
                     server.serve {
                         writeString(
-                            "echo:" + read { it.readString() }.orReturn { error("no request: $it") },
+                            "echo:" + read { readString() }.orReturn { error("no request: $it") },
                         ).also { served.complete(Unit) }
                     }
                 }
@@ -130,7 +130,7 @@ class AndroidMainThreadSafetyTests {
                 .connect("localhost", server.port) {
                     val socket = this
                     socket.writeString("hello")
-                    assertEquals("echo:hello", socket.read { it.readString() }.orReturn { error("no reply: $it") })
+                    assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
                 }.orReturn { error("no connection: $it") }
             served.await()
             echo.cancelAndJoin()
@@ -146,7 +146,7 @@ class AndroidMainThreadSafetyTests {
                     .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
                         val socket = this
                         socket.writeString("hello")
-                        assertEquals("echo:hello", socket.read { it.readString() }.orReturn { error("no reply: $it") })
+                        assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
                     }.orReturn { error("no connection: $it") }
                 // The default config verifies, so it must reject the self-signed peer — after loading the
                 // platform trust store, which is the part that must not happen on the main thread.
@@ -155,7 +155,7 @@ class AndroidMainThreadSafetyTests {
                         .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)) {
                             val socket = this
                             socket.writeString("hello")
-                            socket.read { it.readString() }.orReturn { error("no reply: $it") }
+                            socket.read { readString() }.orReturn { error("no reply: $it") }
                         }.orReturn { error("no connection: $it") }
                 }
             }

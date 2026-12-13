@@ -1,8 +1,11 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
@@ -19,11 +22,7 @@ internal suspend fun dialFailure(
     host: String,
     port: Int,
     config: TransportConfig = TransportConfig.Default,
-): Failure =
-    ClientSocket.connect(host, port, config).fold({
-        it.close()
-        fail("connected to $host:$port")
-    }, { it })
+): Failure = ClientSocket.connect(host, port, config) { }.fold({ fail("connected to $host:$port") }, { it })
 
 /** [why] is a TLS handshake that failed: the certificate ([Untrusted]), or the handshake itself. */
 internal fun assertTlsRefused(why: Failure) {

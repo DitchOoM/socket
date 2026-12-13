@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp
 
@@ -17,6 +17,7 @@ import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ClientTrust
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.MinimumTlsVersion
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NotBound
@@ -266,7 +267,7 @@ class NodeServerTlsTests {
                 val chunk: dynamic = js("(function() { var big = Buffer.alloc(256, 0x55); return big.subarray(40, 50); })")()
                 server.netSocket!!.asDynamic().emit("data", chunk)
                 chunk.fill(0x21) // after delivery: zero-copy means the reader sees this
-                val heard = server.read(Deadline.Within(5.seconds)) { it.copy() }.fold({ it }, { error("read failed: $it") })
+                val heard = server.read(Deadline.Within(5.seconds)) { copy() }.fold({ it }, { error("read failed: $it") })
                 assertEquals(10, heard.remaining())
                 assertTrue(heard.readByteArray(10).all { it == 0x21.toByte() }, "bytes must alias the chunk")
                 release.complete(Unit)

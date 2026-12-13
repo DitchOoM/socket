@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import android.os.Looper
@@ -7,6 +9,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.send
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
@@ -63,7 +66,7 @@ class MainThreadCancelledReadTests {
                         // Undispatched: it has asked for its bytes, off the main thread, when this returns.
                         CoroutineScope(
                             main,
-                        ).launch(start = CoroutineStart.UNDISPATCHED) { client.read(Deadline.Within(30.seconds)) { it.skip() } }
+                        ).launch(start = CoroutineStart.UNDISPATCHED) { client.read(Deadline.Within(30.seconds)) { skip() } }
                     },
                 ).get()
         main.held = true
@@ -77,7 +80,7 @@ class MainThreadCancelledReadTests {
     }
 
     private suspend fun scoped(client: ClientSocket): String =
-        withContext(main) { withTimeout(20.seconds) { client.read { it.readString() }.fold({ it }, { error("failed: $it") }) } }
+        withContext(main) { withTimeout(20.seconds) { client.read { readString() }.fold({ it }, { error("failed: $it") }) } }
 
     private val verbs = listOf("scoped" to ::scoped)
 

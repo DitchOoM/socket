@@ -33,7 +33,7 @@ val config =
             .withSendBuffer(65536),      // 64KB send buffer
     )
 
-val socket = ClientSocket.connect("example.com", 80, config).orReturn { return it }
+ClientSocket.connect("example.com", 80, config) { /* the socket is this */ }.orReturn { return it }
 ```
 
 ## Option Details

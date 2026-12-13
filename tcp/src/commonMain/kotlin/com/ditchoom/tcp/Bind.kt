@@ -3,10 +3,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.ConnectionDsl
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DescriptorBudget
@@ -69,7 +69,7 @@ suspend fun <R> ServerSocket.Companion.bind(
     config: TransportConfig = TransportConfig.Default,
     host: String? = null,
     backlog: Int = 0,
-    block: @ConnectionDsl suspend BoundServer.() -> R,
+    block: @IoDsl suspend BoundServer.() -> R,
 ): Outcome<R> {
     val server = bind(port, config, host, backlog).orReturn { return Outcome.failed(it) }
     return try {

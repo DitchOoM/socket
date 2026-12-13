@@ -30,26 +30,21 @@ Linux native, and Apple; JS/wasmJs throw `UnsupportedOperationException`.
 and QPACK streams, and hands you an `Http3Connection`:
 
 ```kotlin
-import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.h3.client.request
 
 val (status, text) = withHttp3Connection(Quiche, "example.com", port = 443) {
-    val response = request(
-        Http3Request(method = "GET", authority = "example.com", path = "/"),
-    )
-    try {
-        val body = response.readFullBody()        // collect the whole body
-        val text = body.readString(body.remaining(), Charset.UTF8)
-        body.freeIfNeeded()                        // you own the buffer
-        response.status to text
-    } finally {
-        response.close()                           // release the response reader
+    request(Http3Request(method = "GET", authority = "example.com", path = "/")) {
+        // `this` is the response, released when the block ends: nothing to close
+        val text = StringBuilder()
+        body.readEach { text.append(readString()) } // `body` is a ByteIn: every read verb works on it
+        status to text.toString()
     }
 }.orReturn { why -> return log("no connection: $why") }   // QuicRejected, Untrusted, NoCommonProtocol, Unreachable
 ```
 
-For large or streamed responses, pull DATA frames one at a time with `response.nextBodyChunk()`
-(returns `null` at the end) instead of `readFullBody()`. Trailing headers, if any, land in
+For large or streamed responses, read the DATA frames as they arrive with `body.readEach { readInto(out) }` (the bytes are lent, so
+the end is `End.PeerFinished` and a use after the block throws `LentAfterScope`) instead of `readFullBody()`. The block-less
+`connection.request(request)` answers the response itself; close it. Trailing headers, if any, land in
 `response.trailers`.
 
 ### Streaming a request body
@@ -111,7 +106,7 @@ withHttp3Server(
 `response.send(...)` is the buffered convenience (headers + optional body + finish). For streamed
 responses, call `sendHeaders(status, headers)`, then `writeBody(chunk)` per DATA frame, and finally
 `sendTrailers(...)` if needed. Read a request body with `request.readFullBody()` or
-`request.nextBodyChunk()`.
+`request.body`, a `ByteIn`: `request.body.readEach { readInto(out) }`.
 
 ### Server push (RFC 9114 §4.6)
 

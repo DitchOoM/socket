@@ -107,7 +107,7 @@ abstract class QuicServerLifecycleTestSuite {
                                 accepted.await()
                                 // A hang here trips the withTimeout, whose TimeoutCancellationException is not the end
                                 // asserted below.
-                                withTimeout(8.seconds.scaled) { connection.handleStreams { receiveOf(it).seam.readEach { } } }
+                                withTimeout(8.seconds.scaled) { connection.handleStreams { receiveOf(this).seam.readEach { } } }
                             }
                         assertIs<QuicConnectionEnd.TimedOut.Idle>(end, "handleStreams returns the idle end")
                     } finally {

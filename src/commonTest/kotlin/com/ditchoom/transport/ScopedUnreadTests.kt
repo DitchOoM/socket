@@ -52,9 +52,9 @@ internal abstract class ScopedUnreadTests(
             val loop =
                 async {
                     link.readEach {
-                        seen += it.peeked()
+                        seen += this.peeked()
                         check(seen.size < 100) { "spinning" }
-                        if (it.remaining >= 4) it.skip()
+                        if (remaining >= 4) skip()
                     }
                 }
             runCurrent()
@@ -76,7 +76,7 @@ internal abstract class ScopedUnreadTests(
         runTest {
             suspend fun glance() {
                 link.read {
-                    seen += it.peeked()
+                    seen += this.peeked()
                     return
                 }
             }
@@ -94,7 +94,7 @@ internal abstract class ScopedUnreadTests(
     fun aBlockThatUsedSomeRunsOnTheRestAtOnce() =
         runTest {
             rig.send("abc")
-            repeat(3) { seen += link.read { it.readString(1) }.value() }
+            repeat(3) { seen += link.read { readString(1) }.value() }
             assertEquals(listOf("a", "b", "c"), seen)
         }
 
@@ -104,9 +104,9 @@ internal abstract class ScopedUnreadTests(
             val bounded = Deadline.Within(1.seconds)
             rig.send("ab")
             link.read { }.value()
-            repeat(2) { assertIs<DeadlinePassed>(link.read(bounded) { error("run on ${it.peeked()}") }.failure()) }
+            repeat(2) { assertIs<DeadlinePassed>(link.read(bounded) { error("run on ${peeked()}") }.failure()) }
             rig.send("c")
-            assertEquals("abc", link.read(bounded) { it.readString() }.value())
+            assertEquals("abc", link.read(bounded) { readString() }.value())
         }
 
     @Test
@@ -114,11 +114,11 @@ internal abstract class ScopedUnreadTests(
         runTest {
             rig.send("ab")
             link.read { }.value()
-            val waiting = launch(start = CoroutineStart.UNDISPATCHED) { link.read { error("run on ${it.peeked()}") } }
+            val waiting = launch(start = CoroutineStart.UNDISPATCHED) { link.read { error("run on ${peeked()}") } }
             waiting.cancel()
             waiting.join()
             rig.send("c")
-            assertEquals("abc", link.read { it.readString() }.value())
+            assertEquals("abc", link.read { readString() }.value())
         }
 
     @Test
@@ -126,7 +126,7 @@ internal abstract class ScopedUnreadTests(
         runTest {
             rig.send("ab")
             link.read { }.value()
-            val waiting = async(start = CoroutineStart.UNDISPATCHED) { link.read { error("run on ${it.peeked()}") }.failure() }
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { link.read { error("run on ${peeked()}") }.failure() }
             link.scopedReads.close()
             rig.noChunkWentBack("the bytes went back under the read that has them")
             // What every link's read does when this side closes it.
@@ -139,7 +139,7 @@ internal abstract class ScopedUnreadTests(
     fun theEndGivesBytesABlockLeftOneLastRunAndThenAnswers() =
         runTest {
             rig.send("ab")
-            val loop = async { link.readEach { seen += it.peeked() } }
+            val loop = async { link.readEach { seen += this.peeked() } }
             runCurrent()
             rig.end(End.PeerFinished)
             assertEquals(End.PeerFinished, loop.await())
@@ -157,7 +157,7 @@ internal abstract class ScopedUnreadTests(
             rig.send("abc")
             link.read { }.value()
             rig.end(End.PeerFinished)
-            assertEquals(End.PeerFinished, link.readEach { seen += it.readString(1) })
+            assertEquals(End.PeerFinished, link.readEach { seen += readString(1) })
             assertEquals(listOf("a", "b", "c"), seen)
             rig.everyChunkWentBack()
         }
@@ -168,7 +168,7 @@ internal abstract class ScopedUnreadTests(
             rig.send("ab")
             link.read { }.value()
             rig.end(LinkFailures.peerReset)
-            assertEquals("ab", link.read { it.readString() }.value())
+            assertEquals("ab", link.read { readString() }.value())
             assertSame<Any>(LinkFailures.peerReset, link.read { }.failure())
         }
 
@@ -177,8 +177,8 @@ internal abstract class ScopedUnreadTests(
         runTest {
             rig.send("ab")
             rig.end(End.PeerFinished)
-            assertEquals(End.PeerFinished, link.read(atLeast = 4) { error("run on ${it.peeked()}") }.failure())
-            assertEquals("ab", link.read { it.readString() }.value())
+            assertEquals(End.PeerFinished, link.read(atLeast = 4) { error("run on ${peeked()}") }.failure())
+            assertEquals("ab", link.read { readString() }.value())
             assertEquals(End.PeerFinished, link.read { }.failure())
         }
 
@@ -188,7 +188,7 @@ internal abstract class ScopedUnreadTests(
             rig.send(framed("one") + framed("two"))
             link.read { }.value()
             assertEquals("one", link.receive(TextCodec) { text: String -> text }.value())
-            link.read { assertEquals(5, it.remaining) }.value()
+            link.read { assertEquals(5, remaining) }.value()
             assertEquals("two", link.receive(TextCodec) { text: String -> text }.value())
         }
 
@@ -200,7 +200,7 @@ internal abstract class ScopedUnreadTests(
             val owned = assertIs<ReadBuffer>(rig.reads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
             assertEquals("ab", owned.readString(2))
             rig.send("c")
-            assertEquals("c", link.read { it.readString() }.value())
+            assertEquals("c", link.read { readString() }.value())
         }
 
     @Test
@@ -212,21 +212,21 @@ internal abstract class ScopedUnreadTests(
             val end =
                 assertIs<End.Overrun>(
                     link.readEach {
-                        check(it.remaining > most) { "spinning" }
-                        most = it.remaining
+                        check(remaining > most) { "spinning" }
+                        most = remaining
                     },
                 )
             assertEquals(Limit.HeldBytes, end.which)
             assertTrue(most in end.bound until end.bound + CHUNK, "held $most of ${end.bound}")
             rig.everyChunkWentBack()
-            assertSame<Any>(end, link.read { it.skip() }.failure())
+            assertSame<Any>(end, link.read { skip() }.failure())
         }
 
     @Test
     fun copyingBytesUsesThem() =
         runTest {
             rig.send("ab")
-            val own = link.read { it.copy() }.value()
+            val own = link.read { copy() }.value()
             assertEquals("ab", own.readString(2))
             rig.someChunkWentBack()
         }

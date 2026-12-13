@@ -1,7 +1,10 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.readBuffer
@@ -35,15 +38,16 @@ class AcceptedSocketScopeTests {
                         client.readString()
                     }
                 }
-            val client = ClientSocket.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
             try {
-                handling.await()
-                serverJob.cancelAndJoin()
-                assertFailsWith<SocketClosedException>("the server's close must reach the client as its stream's end") {
-                    client.readBuffer(5.seconds)
-                }
+                ClientSocket
+                    .connect("127.0.0.1", server.port()) {
+                        handling.await()
+                        serverJob.cancelAndJoin()
+                        assertFailsWith<SocketClosedException>("the server's close must reach the client as its stream's end") {
+                            readBuffer(5.seconds)
+                        }
+                    }.orReturn { error("no connection: $it") }
             } finally {
-                client.close()
                 server.close()
             }
         }

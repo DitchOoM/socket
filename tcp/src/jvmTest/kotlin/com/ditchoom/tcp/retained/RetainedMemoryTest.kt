@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp.retained
 
 import com.ditchoom.outcome.orReturn
@@ -6,6 +8,7 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.testServerIdentity
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsServerConfig

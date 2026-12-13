@@ -34,10 +34,10 @@ Find the latest versions on [Maven Central](https://central.sonatype.com/search?
 Connect, send a request, read the response, close:
 
 ```kotlin
-val socket = ClientSocket.connect("example.com", 80).orReturn { return it }
-socket.writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
-val response = socket.readString()
-socket.close()
+val response = ClientSocket.connect("example.com", 80) {
+    writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+    readString()
+}.orReturn { return it }                  // closed when the block ends
 ```
 
 ### Lambda-Scoped Connections
@@ -89,14 +89,6 @@ ServerSocket.bind(7000) {                  // this: BoundServer; unbound when th
         writeString(readString())          // echo back
     }                                      // a handler that throws ends only its own connection
 }.orReturn { return it }                   // NotBound(port, why)
-
-// Long-lived: port 0 takes an ephemeral port
-val server = ServerSocket.bind(0).orReturn { return it }
-val client = ClientSocket.connect("localhost", server.port).orReturn { return it }
-client.writeString("Hello!")
-val echo = client.readString() // "Hello!"
-client.close()
-server.close()
 ```
 
 ## Next Steps

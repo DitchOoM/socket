@@ -89,7 +89,7 @@ class SuspendingSocketInputStream(
 
     private suspend fun readFromReader(): ReadBuffer =
         source
-            .read(if (readTimeout.isInfinite()) Deadline.UntilClosed else Deadline.Within(readTimeout)) { it.copy() }
+            .read(if (readTimeout.isInfinite()) Deadline.UntilClosed else Deadline.Within(readTimeout)) { copy() }
             .orReturn { why ->
                 throw when (why) {
                     End.PeerFinished -> SocketClosedException.EndOfStream("Stream reached end of input")

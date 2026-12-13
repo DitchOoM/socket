@@ -1,40 +1,38 @@
+@file:OptIn(InternalIoApi::class, kotlin.contracts.ExperimentalContracts::class)
+
 package com.ditchoom.file
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.ExperimentalIoApi
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 import kotlin.time.Instant
 
 /**
- * The files of one machine, behind a value a program is handed rather than reaches for: a test is given a
- * `FakeFileSystem` (in `io-testkit`) and runs with no disk. Every call is `suspend`, answers a typed [Outcome] and never
- * blocks the caller's thread, so it is safe from an Android main thread. A call a platform cannot do answers
- * [FileFailure.Unsupported], never an exception.
- *
- * What a file is opened for is in the type of what the open returns ([ReadFile], [WriteFile], [AppendFile]): writing a
- * handle opened to read does not compile. Close what you open, or use [read], [write] and [append], which close for you.
- *
- * Implemented by this library's engines and fakes; there is no `System` here yet, and none will exist on a platform whose
- * engine is missing.
+ * What a file system's engine does: the opens a scope is made from, and the calls that need no scope. The engines of this
+ * library and `FakeFileSystem` implement it; a program is handed a [FileSystem] and never calls an engine.
  */
+@InternalIoApi
 @ExperimentalIoApi
-interface FileSystem {
+interface FileEngine {
     /** Opens the file at [path] to read. */
-    suspend fun openRead(path: FilePath): Outcome<ReadFile>
+    suspend fun openRead(path: FilePath): Outcome<ReadScope>
 
     /** Opens the file at [path] to read and to write at positions of the caller's choosing. */
     suspend fun openWrite(
         path: FilePath,
         create: Create = Create.IfMissing,
-    ): Outcome<WriteFile>
+    ): Outcome<WriteScope>
 
-    /** Opens the file at [path] to add to its end, atomically for each [AppendFile.append]. */
+    /** Opens the file at [path] to add to its end, atomically for each [AppendScope.append]. */
     suspend fun openAppend(
         path: FilePath,
         create: Create = Create.IfMissing,
-    ): Outcome<AppendFile>
+    ): Outcome<AppendScope>
 
     /** What is at [path]. */
     suspend fun metadata(path: FilePath): Outcome<FileMetadata>
@@ -62,39 +60,55 @@ interface FileSystem {
         dir: FilePath,
         block: (FilePath, FileKind) -> Unit,
     ): Outcome<Unit>
-
-    /**
-     * The one safe way to replace a file whole (a store's record, a cache entry): [block] writes a new file beside [path],
-     * and only when it answers ok is that file made [durability] durable and renamed over [path], so a reader sees the old
-     * file or the new one, never half of either. When [block] fails or throws, [path] is untouched and the new file is
-     * removed. One replace of a path at a time: a second meets [FileFailure.AlreadyExists] on the new file's name. An engine
-     * that can also makes the directory entry durable; this default does not.
-     */
-    suspend fun <R> replace(
-        path: FilePath,
-        durability: Durability,
-        block: suspend (WriteFile) -> Outcome<R>,
-    ): Outcome<R> {
-        val parent = path.parent
-        val beside =
-            (if (parent == null) FilePath.of("${path.name}$REPLACING") else parent.resolve("${path.name}$REPLACING"))
-                .fold({ it }, { return Outcome.failed(it) })
-        val file = openWrite(beside, Create.New).fold({ it }, { return Outcome.failed(it) })
-        var moved = false
-        try {
-            val made = block(file).fold({ it }, { return Outcome.failed(it) })
-            if (durability != Durability.None) file.sync(durability).fold({ }, { return Outcome.failed(it) })
-            file.close()
-            move(beside, path).fold({ moved = true }, { return Outcome.failed(it) })
-            return Outcome.ok(made)
-        } finally {
-            withContext(NonCancellable) {
-                file.close()
-                if (!moved) delete(beside, Missing.Ignore).fold({ }, { })
-            }
-        }
-    }
 }
+
+/**
+ * The files of one machine, behind a value a program is handed rather than reaches for: a test is given a
+ * `FakeFileSystem`'s [system][com.ditchoom.io.testkit.FakeFileSystem.system] (in `io-testkit`) and runs with no disk. Every
+ * call is `suspend`, answers a typed [Outcome] and never blocks the caller's thread, so it is safe from an Android main
+ * thread. A call a platform cannot do answers [FileFailure.Unsupported], never an exception.
+ *
+ * A file is only ever used inside a block, whose receiver is the open file ([ReadScope], [WriteScope], [AppendScope]): writing
+ * a scope opened to read does not compile, nothing is left to close, and a scope kept past its block answers
+ * [FileFailure.Closed]. [read], [write], [append] and [replace] are the way in; a long-lived file is a block that runs long.
+ * Open and body failures are one [Outcome]: a block answers an [Outcome], and so does the call.
+ *
+ * Made by this library's engines and `FakeFileSystem`; there is no `System` here yet, and none will exist on a platform whose
+ * engine is missing.
+ */
+@ExperimentalIoApi
+class FileSystem
+    @InternalIoApi
+    constructor(
+        @property:PublishedApi internal val engine: FileEngine,
+    ) {
+        /** What is at [path]. */
+        suspend fun metadata(path: FilePath): Outcome<FileMetadata> = engine.metadata(path)
+
+        /** Makes the directory at [path] and any missing ones above it; nothing to do when it exists. */
+        suspend fun createDirectories(path: FilePath): Outcome<Unit> = engine.createDirectories(path)
+
+        /** Removes the file or empty directory at [path]. */
+        suspend fun delete(
+            path: FilePath,
+            missing: Missing = Missing.Fail,
+        ): Outcome<Unit> = engine.delete(path, missing)
+
+        /** Renames [from] to [to], replacing a file already there, atomically within one volume; [FileFailure.CrossDevice] otherwise. */
+        suspend fun move(
+            from: FilePath,
+            to: FilePath,
+        ): Outcome<Unit> = engine.move(from, to)
+
+        /**
+         * Calls [block] for each entry of the directory [dir], in no promised order, without building a list. [block] must
+         * not suspend or call this file system.
+         */
+        suspend fun listEach(
+            dir: FilePath,
+            block: (FilePath, FileKind) -> Unit,
+        ): Outcome<Unit> = engine.listEach(dir, block)
+    }
 
 /** What an open does when nothing is at the path. */
 @ExperimentalIoApi
@@ -139,52 +153,94 @@ class FileMetadata(
     override fun toString(): String = "FileMetadata(size=$size, kind=$kind, modified=$modified)"
 }
 
-private const val REPLACING = ".replacing"
-
-/** Opens [path] to read, runs [block] and closes it, however [block] ends. */
+/**
+ * Opens [path] to read, runs [block] with the open file as its receiver and closes the file, however [block] ends. The block
+ * does not run when the open fails: the answer is that failure, as it is [block]'s own failure when it fails.
+ *
+ * ```
+ * val size = fs.read(path) { reader().read(atLeast = 4) { readInt() } }.orReturn { why -> return why }
+ * ```
+ */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.read(
     path: FilePath,
-    block: (ReadFile) -> R,
+    block: ReadScope.() -> Outcome<R>,
 ): Outcome<R> {
-    val file = openRead(path).fold({ it }, { return Outcome.failed(it) })
+    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+    val scope = engine.openRead(path).fold({ it }, { return Outcome.failed(it) })
     try {
-        return Outcome.ok(block(file))
+        return scope.block()
     } finally {
-        withContext(NonCancellable) { file.close() }
+        withContext(NonCancellable) { scope.close() }
     }
 }
 
-/** Opens [path] to read and write, runs [block] and closes it, however [block] ends. */
+/** Opens [path] to read and write, runs [block] with the open file as its receiver and closes it, however [block] ends. */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.write(
     path: FilePath,
     create: Create = Create.IfMissing,
-    block: (WriteFile) -> R,
+    block: WriteScope.() -> Outcome<R>,
 ): Outcome<R> {
-    val file = openWrite(path, create).fold({ it }, { return Outcome.failed(it) })
+    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+    val scope = engine.openWrite(path, create).fold({ it }, { return Outcome.failed(it) })
     try {
-        return Outcome.ok(block(file))
+        return scope.block()
     } finally {
-        withContext(NonCancellable) { file.close() }
+        withContext(NonCancellable) { scope.close() }
     }
 }
 
-/** Opens [path] to append, runs [block] and closes it, however [block] ends. */
+/** Opens [path] to append, runs [block] with the open file as its receiver and closes it, however [block] ends. */
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.append(
     path: FilePath,
     create: Create = Create.IfMissing,
-    block: (AppendFile) -> R,
+    block: AppendScope.() -> Outcome<R>,
 ): Outcome<R> {
-    val file = openAppend(path, create).fold({ it }, { return Outcome.failed(it) })
+    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+    val scope = engine.openAppend(path, create).fold({ it }, { return Outcome.failed(it) })
     try {
-        return Outcome.ok(block(file))
+        return scope.block()
     } finally {
-        withContext(NonCancellable) { file.close() }
+        withContext(NonCancellable) { scope.close() }
     }
 }
 
-/** An outcome of an outcome, as a block form of a call that itself answers one, made one. */
+/**
+ * The one safe way to replace a file whole (a store's record, a cache entry): [block] writes a new file beside [path], and
+ * only when it answers ok is that file made [durability] durable and renamed over [path], so a reader sees the old file or the
+ * new one, never half of either. When [block] fails or throws, [path] is untouched and the new file is removed. One replace
+ * of a path at a time: a second meets [FileFailure.AlreadyExists] on the new file's name. An engine that can also makes the
+ * directory entry durable; this one does not.
+ */
 @ExperimentalIoApi
-fun <R> Outcome<Outcome<R>>.flatten(): Outcome<R> = fold({ it }, { Outcome.failed(it) })
+suspend inline fun <R> FileSystem.replace(
+    path: FilePath,
+    durability: Durability,
+    block: WriteScope.() -> Outcome<R>,
+): Outcome<R> {
+    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
+    val parent = path.parent
+    val beside =
+        (if (parent == null) FilePath.of("${path.name}$REPLACING_SUFFIX") else parent.resolve("${path.name}$REPLACING_SUFFIX"))
+            .fold({ it }, { return Outcome.failed(it) })
+    val scope = engine.openWrite(beside, Create.New).fold({ it }, { return Outcome.failed(it) })
+    var moved = false
+    try {
+        val made = scope.block().fold({ it }, { return Outcome.failed(it) })
+        if (durability != Durability.None) scope.sync(durability).fold({ }, { return Outcome.failed(it) })
+        scope.close()
+        engine.move(beside, path).fold({ moved = true }, { return Outcome.failed(it) })
+        return Outcome.ok(made)
+    } finally {
+        withContext(NonCancellable) {
+            scope.close()
+            if (!moved) engine.delete(beside, Missing.Ignore).fold({ }, { })
+        }
+    }
+}
+
+/** The suffix of the file a [replace] writes beside its target. */
+@PublishedApi
+internal const val REPLACING_SUFFIX: String = ".replacing"

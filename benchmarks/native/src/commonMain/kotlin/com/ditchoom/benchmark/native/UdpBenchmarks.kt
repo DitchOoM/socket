@@ -140,8 +140,8 @@ internal class TcpUdpMixed(
             got +=
                 client
                     .read(Deadline.Within(IO_TIMEOUT)) {
-                        val n = it.remaining
-                        it.skip()
+                        val n = remaining
+                        skip()
                         n
                     }.fold({ it }, { break })
         }
@@ -151,7 +151,7 @@ internal class TcpUdpMixed(
         try {
             while (true) {
                 peer
-                    .read(Deadline.Within(IO_TIMEOUT * 20)) { lent -> peer.writeFully(lent.unguarded(), IO_TIMEOUT) }
+                    .read(Deadline.Within(IO_TIMEOUT * 20)) { peer.writeFully(unguarded(), IO_TIMEOUT) }
                     .fold({ }, { break })
             }
         } catch (_: Exception) {

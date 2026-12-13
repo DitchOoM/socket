@@ -161,8 +161,9 @@ On JVM this maps to `GatheringByteChannel`, on Linux to `writev` -- avoiding the
 The socket library uses `BufferFactory.deterministic()` internally for I/O paths. This is because TLS handlers, NIO channels, and io_uring all require native memory access (`nativeAddress`). The `ClientSocket.bufferFactory` property defaults to `BufferFactory.deterministic()` and can be overridden if needed:
 
 ```kotlin
-val socket = ClientSocket.connect(host, port).orReturn { return it }
-// socket.bufferFactory defaults to BufferFactory.deterministic()
+ClientSocket.connect(host, port) {
+    // bufferFactory defaults to BufferFactory.deterministic()
+}.orReturn { return it }
 ```
 
 ## Layer 5: Full Stack — Buffer Pool + Stream Processor + Compression

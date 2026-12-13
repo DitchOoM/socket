@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.benchmark
 
 import com.ditchoom.buffer.BufferFactory
@@ -14,6 +16,7 @@ import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,8 +109,8 @@ open class TcpBurst {
                 received.addAndGet(
                     peer
                         .read(Deadline.UntilClosed) {
-                            val n = it.remaining
-                            it.skip()
+                            val n = remaining
+                            skip()
                             n.toLong()
                         }.fold({ it }, { break }),
                 )

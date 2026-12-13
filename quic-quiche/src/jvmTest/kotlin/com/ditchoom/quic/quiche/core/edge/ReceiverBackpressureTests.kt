@@ -76,8 +76,8 @@ class ReceiverBackpressureTests {
                 val fastCalls = AtomicLong()
                 val outOfOrder = AtomicLong()
                 withCoreServer(onConnection = { core ->
-                    core.public().handleStreams { incoming ->
-                        val stream = incoming as QuicStream
+                    core.public().handleStreams {
+                        val stream = this as QuicStream
                         // The first byte names the stream's receiver: S blocks in every call, anything else does not.
                         // The first byte names the receiver; it is read alone, so the pattern starts with the next.
                         val first =

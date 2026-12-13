@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalEncodingApi::class)
+@file:OptIn(ExperimentalEncodingApi::class, InternalSocketApi::class)
 
 package com.ditchoom.testsuite.quic
 
@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.ResolvedAddress

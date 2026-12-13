@@ -8,6 +8,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.openStream
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -157,10 +158,10 @@ abstract class QuicImpairmentTestSuite {
         try {
             withConnection("127.0.0.1", proxy.proxyPort, impairOptions, timeout = 15.seconds.scaled) { connection ->
                 connection
-                    .openStream { stream ->
+                    .openStream {
                         // Pass-through warm-up: proves handshake + stream are up before impairment arms.
-                        assertEquals(WARMUP, stream.echoExact(WARMUP), "warm-up echo failed before impairment")
-                        body(stream, proxy)
+                        assertEquals(WARMUP, this.echoExact(WARMUP), "warm-up echo failed before impairment")
+                        body(this, proxy)
                     }.orFail()
                 // At once: under a blackhole a graceful close would wait out its limit for acknowledgements that never come.
                 connection.close(QuicCloseChoice.Immediate())

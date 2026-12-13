@@ -53,6 +53,8 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openSendStream
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.scaled
@@ -704,8 +706,8 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                     }
                                     else -> {
                                         events.send("raw-connection")
-                                        handleStreams { incoming ->
-                                            val (send, receive) = incoming as QuicStream
+                                        handleStreams {
+                                            val (send, receive) = this as QuicStream
                                             val text = StringBuilder()
                                             receive.seam.readEach { text.append(it.readString(it.remaining())) }
                                             val out = textBuffer("raw:$text")
@@ -765,7 +767,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                     rawOptions,
                                     TransportConfig.Default.withConnectTimeout(15.seconds.scaled),
                                 ) {
-                                    openStream { (send, receive) ->
+                                    openStream {
                                         val ping = textBuffer("ping")
                                         try {
                                             assertEquals(StreamWrite.Written, send.seam.write(ping, SendEnd.Finish))

@@ -3,12 +3,12 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectRecorder
-import com.ditchoom.transport.ConnectionDsl
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.InternalSocketApi
@@ -38,6 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  * [Unreachable] with [ConnectionFailureReason.Timeout]. The peer may open streams as
  * [QuicOptions.incomingStreams] says: none by default on a client.
  */
+@InternalSocketApi
 suspend fun QuicConnection.Companion.connect(
     engine: QuicEngine,
     host: String,
@@ -48,6 +49,7 @@ suspend fun QuicConnection.Companion.connect(
 ): Outcome<QuicConnection> = connect(engine, QuicPeer.Named(host, port), alpn, options, config)
 
 /** [connect] to [peer]: a name, or an explicit candidate set for one identity, paced by [TransportConfig.connectPacing]. */
+@InternalSocketApi
 suspend fun QuicConnection.Companion.connect(
     engine: QuicEngine,
     peer: QuicPeer,
@@ -81,7 +83,7 @@ suspend fun <R> QuicConnection.Companion.connect(
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
-    block: @ConnectionDsl suspend QuicConnection.() -> R,
+    block: @IoDsl suspend QuicConnection.() -> R,
 ): Outcome<R> = connect(engine, QuicPeer.Named(host, port), alpn, options, config, block)
 
 /** [connect]'s block form to [peer]. */
@@ -91,7 +93,7 @@ suspend fun <R> QuicConnection.Companion.connect(
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
-    block: @ConnectionDsl suspend QuicConnection.() -> R,
+    block: @IoDsl suspend QuicConnection.() -> R,
 ): Outcome<R> =
     when (val watch = config.watch) {
         Watch.Off -> engine.connect(peer, options.offering(alpn), config, config.connectTimeout) { it.block() }.answer(alpn)
@@ -172,7 +174,7 @@ suspend fun <R> QuicListener.Companion.bind(
     options: QuicOptions = QuicOptions.Default,
     host: String = ANY_ADDRESS,
     config: TransportConfig = TransportConfig.Default,
-    block: @ConnectionDsl suspend QuicListener.() -> R,
+    block: @IoDsl suspend QuicListener.() -> R,
 ): Outcome<R> = engine.serve(port, host, tls, options.offering(alpn)) { it.observedBy(config).block() }.answer(port)
 
 /** This listener, telling [config]'s observer, when it has one, of each connection it accepts and how each ended. */

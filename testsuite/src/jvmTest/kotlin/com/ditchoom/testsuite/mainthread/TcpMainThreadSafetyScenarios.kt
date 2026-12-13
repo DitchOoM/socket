@@ -28,7 +28,7 @@ abstract class TcpMainThreadSafetyScenarios {
                 launch {
                     server.serve {
                         assertOnMainLike("accept")
-                        val request = read { it.readString() }.orReturn { error("no request: $it") }
+                        val request = read { readString() }.orReturn { error("no request: $it") }
                         writeString("echo:$request")
                         served.complete(Unit)
                     }
@@ -38,7 +38,7 @@ abstract class TcpMainThreadSafetyScenarios {
                     val socket = this
                     assertOnMainLike("ClientSocket.connect")
                     socket.writeString("hello")
-                    assertEquals("echo:hello", socket.read { it.readString() }.orReturn { error("no reply: $it") })
+                    assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
                     assertOnMainLike("read")
                 }.orReturn { error("no connection: $it") }
             assertOnMainLike("close")

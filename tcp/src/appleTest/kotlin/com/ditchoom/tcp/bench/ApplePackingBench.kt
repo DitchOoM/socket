@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp.bench
 
 import com.ditchoom.buffer.BufferFactory
@@ -8,6 +10,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -94,7 +97,7 @@ class ApplePackingBench {
                 launch {
                     try {
                         while (true) {
-                            received.addAndGet(peer.read { it.consume() }.fold({ it }, { break }).toLong())
+                            received.addAndGet(peer.read { consume() }.fold({ it }, { break }).toLong())
                         }
                     } catch (_: Exception) {
                     } finally {

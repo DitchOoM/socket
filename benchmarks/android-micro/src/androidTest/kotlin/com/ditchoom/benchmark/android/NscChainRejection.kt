@@ -2,6 +2,7 @@
     com.ditchoom.http.ExperimentalHttpApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.http.client.HttpBindingApi::class,
+    InternalSocketApi::class,
 )
 @file:Suppress("DEPRECATION") // TransportConfig.tls: SocketTransport's only way to dial TLS in this release
 
@@ -21,6 +22,7 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
@@ -54,10 +56,10 @@ class NscChainRejection {
         assumeTrue("no host/trustedPort argument", target != null)
         runBlocking {
             ClientSocket
-                .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1))
+                .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)) { }
                 .orReturn {
                     error("no connection: $it")
-                }.close()
+                }
         }
     }
 
@@ -68,11 +70,8 @@ class NscChainRejection {
         val refused =
             runBlocking {
                 ClientSocket
-                    .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1))
-                    .fold({ socket ->
-                        socket.close()
-                        null
-                    }, { it })
+                    .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)) { }
+                    .fold({ null }, { it })
             }
         assertTrue("connected to an untrusted server", refused is Untrusted)
         assertTrue(

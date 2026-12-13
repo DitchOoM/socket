@@ -24,6 +24,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.harness.QuicHarnessConfig
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
@@ -138,7 +139,7 @@ class QuicHarnessIntegrationTests {
         recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withHarness { connection ->
-                    val id = connection.openStream { it.id }.getOrElse { throw AssertionError("no stream: $it") }
+                    val id = connection.openStream { this.id }.getOrElse { throw AssertionError("no stream: $it") }
                     assertTrue(id.isClientInitiated)
                     assertTrue(id.isBidirectional)
                 }
@@ -171,7 +172,7 @@ class QuicHarnessIntegrationTests {
                 withHarness { connection ->
                     val written =
                         connection
-                            .openStream { (send, _) ->
+                            .openStream {
                                 send.seam.write(text(connection, "PING\n"), policy = Deadline.Within(opTimeout))
                             }.getOrElse { throw AssertionError("no stream: $it") }
                     assertEquals<StreamWrite>(StreamWrite.Written, written)
@@ -193,7 +194,7 @@ class QuicHarnessIntegrationTests {
                     val payload = "PING\n"
                     val echoed =
                         connection
-                            .openStream { (send, receive) ->
+                            .openStream {
                                 assertEquals<StreamWrite>(StreamWrite.Written, send.seam.write(text(connection, payload), SendEnd.Finish))
                                 readAll(receive)
                             }.getOrElse { throw AssertionError("no stream: $it") }
@@ -261,7 +262,7 @@ class QuicHarnessIntegrationTests {
                     assertEquals<DatagramSend>(DatagramSend.Sent, connection.datagrams.send(text(connection, payload)))
                     val received =
                         withTimeoutOrNull(opTimeout) {
-                            connection.datagrams.receive { batch -> batch[0].readString(batch[0].remaining()) }
+                            connection.datagrams.receive { at(0) { readString(remaining) } }
                         } ?: throw AssertionError("datagram echo timed out")
                     when (received) {
                         is DatagramReceive.Batch -> assertEquals(payload, received.value)
@@ -286,10 +287,10 @@ class QuicHarnessIntegrationTests {
                         val greeting = CompletableDeferred<String>()
                         val handling =
                             launch {
-                                connection.handleStreams { incoming ->
-                                    when (incoming) {
-                                        is QuicStream -> greeting.complete(readAll(incoming.receive))
-                                        is QuicReceiveStream -> greeting.complete(readAll(incoming))
+                                connection.handleStreams {
+                                    when (this) {
+                                        is QuicStream -> greeting.complete(readAll(this.receive))
+                                        is QuicReceiveStream -> greeting.complete(readAll(this))
                                     }
                                 }
                             }

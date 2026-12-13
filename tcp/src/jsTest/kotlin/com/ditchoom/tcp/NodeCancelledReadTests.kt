@@ -1,8 +1,11 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.isNodeJs
 import kotlinx.coroutines.CompletableDeferred
@@ -28,8 +31,8 @@ class NodeCancelledReadTests {
                 client.received(client.netSocket!!, bytesOf("def"), 3)
                 reader.cancel()
                 reader.join()
-                assertEquals("abc", client.read { it.readString(3) }.orReturn { error("$it") })
-                assertEquals("def", client.read { it.readString(3) }.orReturn { error("$it") })
+                assertEquals("abc", client.read { readString(3) }.orReturn { error("$it") })
+                assertEquals("def", client.read { readString(3) }.orReturn { error("$it") })
             } finally {
                 client.close()
                 server.close {}

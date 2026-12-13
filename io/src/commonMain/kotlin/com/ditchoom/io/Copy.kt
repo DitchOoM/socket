@@ -15,7 +15,7 @@ import com.ditchoom.outcome.Outcome
  * failure when [from] ended any other way (the [End] it came to, which a caller reads as it reads `readEach`'s), when a read
  * waited past [from]'s `readPolicy` (`DeadlinePassed`, after which both ends are still usable), or when [to] failed a send
  * (as `send` answers it, [policy] bounding each). A failure does not say how far it got: bound a transfer you may want to
- * resume with the overload that takes a limit and count what the destination holds.
+ * resume with an [Extent] of [Extent.Bytes] (it stops after that many bytes; the bytes of the last read beyond it stay [from]'s, for its next read) and count what the destination holds.
  *
  * This is the chunk path. A pair that can move a span in the kernel (`sendfile`, `splice`) will take it behind this same
  * call once an A/B sets where it pays; no caller changes.
@@ -26,62 +26,16 @@ import com.ditchoom.outcome.Outcome
 suspend fun copy(
     from: ByteIn,
     to: ByteOut,
+    extent: Extent = Extent.ToEnd,
     policy: Deadline = to.writePolicy,
-): Outcome<ByteCount> = copy(from, to, Room.Unbounded, policy)
-
-/** [copy] that stops after [limit] bytes have moved; the bytes of the last read beyond [limit] stay [from]'s, for its next read. */
-@ExperimentalIoApi
-suspend fun copy(
-    from: ByteIn,
-    to: ByteOut,
-    limit: ByteCount,
-    policy: Deadline = to.writePolicy,
-): Outcome<ByteCount> = copy(from, to, Room.AtMost(limit), policy)
-
-/** How many bytes a copy may move: as many as [from] has, or at most a count. */
-private sealed interface Room {
-    /** Whether a copy that has moved [moved] bytes may read on. */
-    fun open(moved: Long): Boolean
-
-    /** Of a read's [available] bytes, how many a copy that has moved [moved] may take. */
-    fun allow(
-        available: Long,
-        moved: Long,
-    ): Int
-
-    data object Unbounded : Room {
-        override fun open(moved: Long) = true
-
-        override fun allow(
-            available: Long,
-            moved: Long,
-        ) = available.toInt()
-    }
-
-    data class AtMost(
-        val bytes: ByteCount,
-    ) : Room {
-        override fun open(moved: Long) = moved < bytes.inWholeBytes
-
-        override fun allow(
-            available: Long,
-            moved: Long,
-        ) = minOf(available, bytes.inWholeBytes - moved).toInt()
-    }
-}
-
-private suspend fun copy(
-    from: ByteIn,
-    to: ByteOut,
-    room: Room,
-    policy: Deadline,
 ): Outcome<ByteCount> {
+    val limit = if (extent is Extent.Bytes) extent.count.inWholeBytes else Long.MAX_VALUE
     var moved = 0L
-    while (room.open(moved)) {
+    while (moved < limit) {
         from
-            .read { lent ->
-                val bytes = lent.unguarded()
-                val take = room.allow(bytes.remaining().toLong(), moved)
+            .read {
+                val bytes = unguarded()
+                val take = minOf(bytes.remaining().toLong(), limit - moved).toInt()
                 val before = bytes.position()
                 val ceiling = bytes.limit()
                 bytes.setLimit(before + take)

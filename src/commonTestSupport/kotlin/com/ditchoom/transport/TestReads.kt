@@ -22,7 +22,7 @@ private fun policyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) 
 
 /** The next chunk, copied; the caller frees it. Throws [SocketClosedException] when the link ended, a timeout when the deadline passed. */
 suspend fun ByteIn.readBuffer(deadline: Duration = defaultDeadline()): PlatformBuffer =
-    read(policyOf(deadline)) { it.copy() }.orReturn { why ->
+    read(policyOf(deadline)) { copy() }.orReturn { why ->
         when (why) {
             End.PeerFinished -> throw SocketClosedException.EndOfStream("Stream reached end of input")
             is End.PeerReset -> throw SocketClosedException.ConnectionReset("Stream reset by peer")
@@ -56,8 +56,7 @@ private fun ByteIn.defaultDeadline(): Duration =
     }
 
 /** The next chunk, copied (the caller frees it), or null once the link has ended or [policy] ran out. */
-suspend fun ByteIn.readCopyOrNull(policy: Deadline = Deadline.UntilClosed): PlatformBuffer? =
-    read(policy) { it.copy() }.fold({ it }, { null })
+suspend fun ByteIn.readCopyOrNull(policy: Deadline = Deadline.UntilClosed): PlatformBuffer? = read(policy) { copy() }.fold({ it }, { null })
 
 /** Reads and drops what the block was lent, answering how many bytes that was; bytes a block leaves are the next read's. */
 fun Lent.consume(): Int = remaining.also { skip() }

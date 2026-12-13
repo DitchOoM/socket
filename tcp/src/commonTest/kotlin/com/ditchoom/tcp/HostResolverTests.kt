@@ -1,9 +1,12 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HostResolver
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
@@ -120,17 +123,18 @@ class HostResolverTests {
                     },
                 )
             val started = TimeSource.Monotonic.markNow()
-            val client = ClientSocket.connect("echo.example", server.port(), config).orReturn { error("no connection: $it") }
-            val took = started.elapsedNow()
             try {
-                assertTrue(
-                    took < 1.5.seconds,
-                    "an unreachable first address costs one attempt delay (RFC 8305: 250 ms), not the 2 s connect timeout: $took",
-                )
-                client.writeString("fallback")
-                assertEquals("fallback", client.readString())
+                ClientSocket
+                    .connect("echo.example", server.port(), config) {
+                        val took = started.elapsedNow()
+                        assertTrue(
+                            took < 1.5.seconds,
+                            "an unreachable first address costs one attempt delay (RFC 8305: 250 ms), not the 2 s connect timeout: $took",
+                        )
+                        writeString("fallback")
+                        assertEquals("fallback", readString())
+                    }.orReturn { error("no connection: $it") }
             } finally {
-                client.close()
                 server.close()
                 serverJob.cancel()
             }

@@ -60,7 +60,7 @@ fun main(args: Array<String>) {
         serveQuic(tls, options, port = args[2].toInt()) { listener ->
             println("READY port=${listener.port}")
             System.out.flush()
-            listener.serve { handleStreams { serve(it) } }
+            listener.serve { handleStreams { serve(this) } }
         }.getOrElse { error("the load server was not served: $it") }
     }
 }

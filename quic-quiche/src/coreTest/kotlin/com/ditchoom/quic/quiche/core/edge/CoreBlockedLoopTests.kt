@@ -74,7 +74,7 @@ class CoreBlockedLoopTests {
                 config = ServerConfig(handlers = HandlerChoice.ConnectionLoop, handlerStallBound = BOUND),
                 onConnection = { core ->
                     core.public().handleStreams {
-                        stream.complete(it.id.id)
+                        stream.complete(this.id.id)
                         while (blocked.load() == 1) Unit
                     }
                 },

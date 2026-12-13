@@ -146,7 +146,7 @@ class WebTransportStreamAllocationTest {
                     launch {
                         listener.serve {
                             val connection = this
-                            connection.handleStreams { incoming -> peer(incoming) }
+                            connection.handleStreams { peer(this) }
                             done.await()
                         }
                     }

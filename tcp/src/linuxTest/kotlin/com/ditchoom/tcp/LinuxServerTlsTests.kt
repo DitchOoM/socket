@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalEncodingApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalEncodingApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp
 
@@ -14,6 +14,7 @@ import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ClientTrust
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PeerCertificateRejection

@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.core.testing.ProcessCpuSampler
 import com.ditchoom.quic.quiche.core.testing.StallProbe
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
+import com.ditchoom.quic.receiveEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CompletableDeferred
@@ -233,7 +234,7 @@ class DatagramBatchReceiveCountsTests {
                 var why: DatagramReceive.NotReceived = DatagramReceive.NotReceived.ReceiverBusy
                 var reading = true
                 while (reading) {
-                    when (val received = datagrams.receive(take)) {
+                    when (val received = datagrams.receiveBatch(take)) {
                         is DatagramReceive.Batch -> Unit
                         is DatagramReceive.NotReceived -> {
                             why = received

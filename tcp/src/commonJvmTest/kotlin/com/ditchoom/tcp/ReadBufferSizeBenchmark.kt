@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
@@ -10,6 +12,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -98,7 +101,7 @@ class ReadBufferSizeBenchmark {
                 try {
                     loop@ while (true) {
                         // An end, or a deadline passed, ends the loop.
-                        bytes += socket.read(Deadline.Within(30.seconds)) { it.consume() }.fold({ it }, { break@loop })
+                        bytes += socket.read(Deadline.Within(30.seconds)) { consume() }.fold({ it }, { break@loop })
                         reads++
                     }
                 } finally {

@@ -1,10 +1,15 @@
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ByteOut
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.IoDsl
+import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.ScopedSends
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.InternalSocketApi
@@ -14,6 +19,7 @@ import kotlin.jvm.JvmInline
  * A stream the peer opened, as [QuicConnection.handleStreams] hands it over: a [QuicStream] with both directions, or a
  * [QuicReceiveStream] the peer only sends on.
  */
+@IoDsl
 sealed interface QuicIncomingStream {
     val id: QuicStreamId
 }
@@ -30,6 +36,7 @@ sealed interface QuicIncomingStream {
  * [com.ditchoom.outcome.Busy] took nothing and end nothing. After our own [finish] or [reset], a send answers
  * [com.ditchoom.outcome.End.WeFinished] or [com.ditchoom.outcome.End.WeReset].
  */
+@IoDsl
 @OptIn(InternalSocketApi::class)
 @SubclassOptInRequired(InternalSocketApi::class)
 interface QuicSendStream : ByteOut {
@@ -163,15 +170,43 @@ interface QuicReceiveStream :
 }
 
 /**
- * A bidirectional stream: its two directions, each used on its own.
+ * A bidirectional stream, and the scope of its block: it is both a [ByteIn] and a [ByteOut], so inside `openStream { }` every
+ * read and send verb is called as it is on a socket, and its two directions stay reachable as [send] and [receive].
  *
  * ```
- * val (send, receive) = connection.openStream().getOrElse { why -> return failed(why) }
+ * connection.openStream { send(request); finish(); readEach { readInto(out) } }
  * ```
+ *
+ * A unidirectional stream is only its side: [QuicSendStream] is a [ByteOut], [QuicReceiveStream] a [ByteIn].
  */
-interface QuicStream : QuicIncomingStream {
+@OptIn(InternalIoApi::class)
+interface QuicStream :
+    QuicIncomingStream,
+    ByteIn,
+    ByteOut {
     val send: QuicSendStream
     val receive: QuicReceiveStream
+
+    override val readPolicy: Deadline get() = receive.readPolicy
+
+    override val maxFrameBytes: ByteCount get() = receive.maxFrameBytes
+
+    @InternalIoApi
+    override val scopedReads: ScopedReads get() = receive.scopedReads
+
+    override val writePolicy: Deadline get() = send.writePolicy
+
+    @InternalIoApi
+    override val scopedSends: ScopedSends get() = send.scopedSends
+
+    /** Ends the sending direction after the sends made before it, as [QuicSendStream.finish] does. */
+    suspend fun finish(): Outcome<Unit> = send.finish()
+
+    /** Abandons the sending direction with [code], as [QuicSendStream.reset] does. */
+    fun reset(code: QuicAppErrorCode) = send.reset(code)
+
+    /** Reads no more and tells the peer to stop sending, with [code], as [QuicReceiveStream.stop] does. */
+    fun stop(code: QuicAppErrorCode) = receive.stop(code)
 
     operator fun component1(): QuicSendStream = send
 

@@ -33,7 +33,7 @@ class NodeServerCloseEndsReadsTests {
                 accepted.collect { client ->
                     launch {
                         reading.complete(Unit)
-                        readEnded.complete(runCatching { client.read(Deadline.UntilClosed) { it.skip() }.fold({ null }, { it }) })
+                        readEnded.complete(runCatching { client.read(Deadline.UntilClosed) { skip() }.fold({ null }, { it }) })
                     }
                 }
             }

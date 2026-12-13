@@ -13,6 +13,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.send
 import kotlinx.coroutines.runBlocking
 import org.openjdk.jmh.annotations.Benchmark
@@ -108,7 +109,7 @@ open class QuicStreamPerRequest {
     fun requestResponse(): Int =
         runBlocking {
             loopback.client
-                .openStream { (send, receive) ->
+                .openStream {
                     request.position(0)
                     send.writeAndFinishBounded(request)
                     receive.readToEnd()
@@ -153,7 +154,7 @@ open class QuicBulkThroughput {
     fun mibPerSecond(): Int =
         runBlocking {
             loopback.client
-                .openStream { (send, receive) ->
+                .openStream {
                     repeat(BULK_MIB * (1024 * 1024 / CHUNK)) {
                         chunk.position(0)
                         chunk.setLimit(CHUNK)
@@ -187,8 +188,8 @@ internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {
     while (got < expected) {
         read(policy) {
             got +=
-                it.remaining.also { _ ->
-                    it.skip()
+                remaining.also { _ ->
+                    skip()
                 }
         }.fold({ }, { error("the stream ended after $got of $expected bytes: $it") })
     }
@@ -200,7 +201,7 @@ internal suspend fun QuicReceiveStream.readToEnd(): Int {
     var got = 0
     val policy = Deadline.Within(IO_TIMEOUT)
     while (true) {
-        val read = read(policy) { got += it.remaining.also { _ -> it.skip() } }
+        val read = read(policy) { got += remaining.also { _ -> skip() } }
         read.fold({ }, { end -> if (end == End.PeerFinished) return got else error("the stream did not end in a FIN: $end") })
     }
 }

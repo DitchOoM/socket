@@ -50,7 +50,7 @@ class CoreDatagramBatchTests {
             withAccepted { client, server ->
                 repeat(HELD) { sent(client, payloadOf(it)) }
                 awaitReceived(server, HELD.toLong())
-                val received = server.coreDatagrams.receive { batch -> copied(batch) }
+                val received = server.coreDatagrams.receiveBatch { batch -> copied(batch) }
                 val batch = assertIs<DatagramReceive.Batch<List<ByteArray>>>(received)
                 assertEquals(HELD, batch.count, "every held datagram at one resume")
                 batch.value.forEachIndexed { at, bytes -> assertContentEquals(payloadOf(at), bytes, "datagram $at") }
@@ -62,7 +62,7 @@ class CoreDatagramBatchTests {
         recordedBlocking {
             withAccepted { client, server ->
                 sent(client, payloadOf(0))
-                val received = withTimeout(WAIT) { server.coreDatagrams.receive { batch -> batch } }
+                val received = withTimeout(WAIT) { server.coreDatagrams.receiveBatch { batch -> batch } }
                 val kept = assertIs<DatagramReceive.Batch<QuicDatagramBatch>>(received).value
                 assertEquals(0, kept.size, "the batch is empty once its block returned")
                 assertFailsWith<IndexOutOfBoundsException> { kept[0] }
@@ -73,8 +73,8 @@ class CoreDatagramBatchTests {
     fun aSecondReceiveWhileOneIsParkedIsReceiverBusy() =
         recordedBlocking {
             withAccepted { client, server ->
-                val parked = async(start = CoroutineStart.UNDISPATCHED) { server.coreDatagrams.receive { it.size } }
-                assertEquals(DatagramReceive.NotReceived.ReceiverBusy, server.coreDatagrams.receive { it.size })
+                val parked = async(start = CoroutineStart.UNDISPATCHED) { server.coreDatagrams.receiveBatch { it.size } }
+                assertEquals(DatagramReceive.NotReceived.ReceiverBusy, server.coreDatagrams.receiveBatch { it.size })
                 sent(client, payloadOf(1))
                 assertEquals(1, assertIs<DatagramReceive.Batch<Int>>(withTimeout(WAIT) { parked.await() }).value)
             }
@@ -85,10 +85,10 @@ class CoreDatagramBatchTests {
         recordedBlocking {
             withAccepted { client, server ->
                 // Undispatched: it has parked by the time async returns, however slow the host.
-                val parked = async(start = CoroutineStart.UNDISPATCHED) { server.coreDatagrams.receive { it.size } }
+                val parked = async(start = CoroutineStart.UNDISPATCHED) { server.coreDatagrams.receiveBatch { it.size } }
                 parked.cancelAndJoin()
                 sent(client, payloadOf(2))
-                val next = withTimeout(WAIT) { server.coreDatagrams.receive { batch -> copied(batch) } }
+                val next = withTimeout(WAIT) { server.coreDatagrams.receiveBatch { batch -> copied(batch) } }
                 assertContentEquals(payloadOf(2), assertIs<DatagramReceive.Batch<List<ByteArray>>>(next).value.single())
             }
         }
@@ -98,7 +98,7 @@ class CoreDatagramBatchTests {
         recordedBlocking {
             withAccepted { client, server ->
                 val seen = ArrayList<ByteArray>()
-                val reading = async { server.coreDatagrams.receiveEach { seen += it.readByteArray(it.remaining()) } }
+                val reading = async { server.coreDatagrams.receiveBuffers { seen += it.readByteArray(it.remaining()) } }
                 repeat(HELD) { sent(client, payloadOf(it)) }
                 awaitReceived(server, HELD.toLong())
                 // The reader has taken every datagram before the close: counted, not waited for.
@@ -106,7 +106,7 @@ class CoreDatagramBatchTests {
                 client.connection.close(QuicError.NoError)
                 val end = assertIs<DatagramReceive.NotReceived.Unavailable.ConnectionEnded>(withTimeout(WAIT) { reading.await() })
                 assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(end.end)
-                val again = server.coreDatagrams.receive { it.size }
+                val again = server.coreDatagrams.receiveBatch { it.size }
                 assertEquals<DatagramReceive<Int>>(end, again, "a receive after the end answers the end")
                 assertEquals(HELD, seen.size)
                 seen.forEachIndexed { at, bytes -> assertContentEquals(payloadOf(at), bytes, "datagram $at") }
@@ -118,7 +118,10 @@ class CoreDatagramBatchTests {
         recordedBlocking {
             withCoreServer(options = on, onConnection = { delay(HOLD) }) { server ->
                 val client = connectCore(server.port, loops = loops)
-                assertEquals(DatagramReceive.NotReceived.Unavailable.NotNegotiated, client.connection.coreDatagrams.receive { it.size })
+                assertEquals(
+                    DatagramReceive.NotReceived.Unavailable.NotNegotiated,
+                    client.connection.coreDatagrams.receiveBatch { it.size },
+                )
                 client.connection.close(QuicError.NoError)
             }
         }

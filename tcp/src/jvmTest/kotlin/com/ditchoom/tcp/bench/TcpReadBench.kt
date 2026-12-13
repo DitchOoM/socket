@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp.bench
 
 import com.ditchoom.buffer.BufferFactory
@@ -11,6 +13,7 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -99,7 +102,7 @@ private suspend fun bulk(
     val a0 = allocatedBytes()
     val t0 = System.nanoTime()
     while (got < total) {
-        got += client.read { it.consume() }.fold({ it }, { break })
+        got += client.read { consume() }.fold({ it }, { break })
         reads++
     }
     val t1 = System.nanoTime()
@@ -152,7 +155,7 @@ private suspend fun rtt(
         while (request.hasRemaining()) client.write(request, Duration.INFINITE)
         var got = 0
         while (got < SIZE) {
-            got += client.read { it.consume() }.fold({ it }, { error("peer ended: $it") })
+            got += client.read { consume() }.fold({ it }, { error("peer ended: $it") })
         }
         lat[i] = System.nanoTime() - s
     }

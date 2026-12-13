@@ -437,6 +437,22 @@ public final class com/ditchoom/quic/KeyMaterialPart : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/quic/KeyMaterialPart;
 }
 
+public final class com/ditchoom/quic/LentBatch {
+	public static final fun at-impl (Lcom/ditchoom/quic/QuicDatagramBatch;ILkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static final synthetic fun box-impl (Lcom/ditchoom/quic/QuicDatagramBatch;)Lcom/ditchoom/quic/LentBatch;
+	public static fun constructor-impl (Lcom/ditchoom/quic/QuicDatagramBatch;)Lcom/ditchoom/quic/QuicDatagramBatch;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Lcom/ditchoom/quic/QuicDatagramBatch;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Lcom/ditchoom/quic/QuicDatagramBatch;Lcom/ditchoom/quic/QuicDatagramBatch;)Z
+	public static final fun forEach-impl (Lcom/ditchoom/quic/QuicDatagramBatch;Lkotlin/jvm/functions/Function1;)V
+	public static final fun getSize-impl (Lcom/ditchoom/quic/QuicDatagramBatch;)I
+	public fun hashCode ()I
+	public static fun hashCode-impl (Lcom/ditchoom/quic/QuicDatagramBatch;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Lcom/ditchoom/quic/QuicDatagramBatch;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Lcom/ditchoom/quic/QuicDatagramBatch;
+}
+
 public final class com/ditchoom/quic/LinkClass : java/lang/Enum {
 	public static final field Cellular Lcom/ditchoom/quic/LinkClass;
 	public static final field Ethernet Lcom/ditchoom/quic/LinkClass;
@@ -1287,9 +1303,9 @@ public abstract interface class com/ditchoom/quic/QuicConnection {
 	public abstract fun handleStreams (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun life ()Lcom/ditchoom/quic/QuicConnectionLife;
 	public abstract fun openSendStream-CWW0uFc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun openSendStream-xc3vYgI (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun openSendStreamBlock-xc3vYgI (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun openStream-CWW0uFc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun openStream-xc3vYgI (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun openStreamBlock-xc3vYgI (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stats (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -1565,7 +1581,12 @@ public final class com/ditchoom/quic/QuicConnectionIdentity {
 }
 
 public final class com/ditchoom/quic/QuicConnectionKt {
+	public static final fun openSendStream (Lcom/ditchoom/quic/QuicConnection;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun openStream (Lcom/ditchoom/quic/QuicConnection;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun receive (Lcom/ditchoom/quic/QuicDatagrams;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun receiveEach (Lcom/ditchoom/quic/QuicDatagrams;Lcom/ditchoom/buffer/codec/Decoder;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun receiveEach (Lcom/ditchoom/quic/QuicDatagrams;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun send-uIW9g6c (Lcom/ditchoom/quic/QuicDatagramSender;J)Lcom/ditchoom/quic/DatagramSend;
 }
 
 public abstract interface class com/ditchoom/quic/QuicConnectionLife {
@@ -1634,12 +1655,12 @@ public abstract interface class com/ditchoom/quic/QuicDatagramSender {
 }
 
 public abstract interface class com/ditchoom/quic/QuicDatagrams : com/ditchoom/quic/QuicDatagramSender {
-	public abstract fun receive (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun receiveEach (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun receiveBatch (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun receiveBuffers (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/quic/QuicDatagrams$DefaultImpls {
-	public static fun receiveEach (Lcom/ditchoom/quic/QuicDatagrams;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun receiveBuffers (Lcom/ditchoom/quic/QuicDatagrams;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/quic/QuicEndsKt {
@@ -2878,16 +2899,32 @@ public final class com/ditchoom/quic/QuicStatsRead$Read : com/ditchoom/quic/Quic
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/quic/QuicStream : com/ditchoom/quic/QuicIncomingStream {
+public abstract interface class com/ditchoom/quic/QuicStream : com/ditchoom/io/ByteIn, com/ditchoom/io/ByteOut, com/ditchoom/quic/QuicIncomingStream {
 	public fun component1 ()Lcom/ditchoom/quic/QuicSendStream;
 	public fun component2 ()Lcom/ditchoom/quic/QuicReceiveStream;
+	public fun finish-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getMaxFrameBytes-6dmygjs ()J
+	public fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
 	public abstract fun getReceive ()Lcom/ditchoom/quic/QuicReceiveStream;
+	public fun getScopedReads ()Lcom/ditchoom/io/ScopedReads;
+	public fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
 	public abstract fun getSend ()Lcom/ditchoom/quic/QuicSendStream;
+	public fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
+	public fun reset-OqLjwTk (J)V
+	public fun stop-OqLjwTk (J)V
 }
 
 public final class com/ditchoom/quic/QuicStream$DefaultImpls {
 	public static fun component1 (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/quic/QuicSendStream;
 	public static fun component2 (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/quic/QuicReceiveStream;
+	public static fun finish-ijl6eEc (Lcom/ditchoom/quic/QuicStream;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/quic/QuicStream;)J
+	public static fun getReadPolicy (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/io/Deadline;
+	public static fun getScopedReads (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/io/ScopedReads;
+	public static fun getScopedSends (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/io/ScopedSends;
+	public static fun getWritePolicy (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/io/Deadline;
+	public static fun reset-OqLjwTk (Lcom/ditchoom/quic/QuicStream;J)V
+	public static fun stop-OqLjwTk (Lcom/ditchoom/quic/QuicStream;J)V
 }
 
 public abstract interface class com/ditchoom/quic/QuicStreamAbort {

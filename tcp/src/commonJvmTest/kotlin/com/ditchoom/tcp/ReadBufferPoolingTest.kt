@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
@@ -11,6 +13,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.TransportConfig
@@ -94,7 +97,7 @@ class ReadBufferPoolingTest {
                     while (got < msgSize) {
                         // The block ends having consumed the chunk, which recycles it to the pool.
                         got +=
-                            socket.read(Deadline.Within(10.seconds)) { it.consume() }.orReturn { why ->
+                            socket.read(Deadline.Within(10.seconds)) { consume() }.orReturn { why ->
                                 error("unexpected non-data read: $why")
                             }
                         totalReads++
@@ -182,7 +185,7 @@ class ReadBufferPoolingTest {
                     var got = 0
                     while (got < msgSize) {
                         got +=
-                            socket.read(Deadline.Within(10.seconds)) { it.consume() }.orReturn { why ->
+                            socket.read(Deadline.Within(10.seconds)) { consume() }.orReturn { why ->
                                 error("unexpected non-data read: $why")
                             }
                     }

@@ -62,7 +62,7 @@ internal class FakeDatagrams(
         return send(encoded)
     }
 
-    override suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R> {
+    override suspend fun <R> receiveBatch(block: (QuicDatagramBatch) -> R): DatagramReceive<R> {
         if (!receiving.compareAndSet(0, 1)) return DatagramReceive.NotReceived.ReceiverBusy
         try {
             val first = inbox.receiveCatching()

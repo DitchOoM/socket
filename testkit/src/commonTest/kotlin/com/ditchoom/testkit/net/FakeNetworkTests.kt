@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.testkit.net
 
 import com.ditchoom.buffer.BufferFactory
@@ -17,6 +19,7 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
@@ -45,8 +48,8 @@ private class ChatServer(
         ServerSocket.bind(port, config) {
             serve {
                 var partial = ""
-                readEach { bytes ->
-                    partial += bytes.readString()
+                readEach {
+                    partial += readString()
                     while ('\n' in partial) {
                         seen += partial.substringBefore('\n')
                         partial = partial.substringAfter('\n')
@@ -151,7 +154,7 @@ class FakeNetworkTests {
                         ping.resetForRead()
                         send(ping)
                         var text = ""
-                        read(atLeast = 4) { text = it.readString(4) }
+                        read(atLeast = 4) { text = readString(4) }
                         text
                     }.fold({ it }, { error("not connected: $it") })
             assertEquals("pong", answer)
@@ -166,34 +169,40 @@ class FakeNetworkTests {
             net.host("chat.test") { launch { ChatServer(config).serve(7000) } }
             net.host("quiet.test") { }
 
-            fun why(outcome: Outcome<ClientSocket>) = outcome.fold({ error("connected") }, { it })
+            fun why(outcome: Outcome<Unit>) = outcome.fold({ error("connected") }, { it })
 
             net.refuse("chat.test", 7000)
-            assertEquals(ConnectionFailureReason.Refused, assertIs<Unreachable>(why(ClientSocket.connect("chat.test", 7000, config))).why)
+            assertEquals(
+                ConnectionFailureReason.Refused,
+                assertIs<Unreachable>(why(ClientSocket.connect("chat.test", 7000, config) { })).why,
+            )
             net.restore("chat.test")
 
-            assertEquals(ConnectionFailureReason.Refused, assertIs<Unreachable>(why(ClientSocket.connect("quiet.test", 1, config))).why)
+            assertEquals(ConnectionFailureReason.Refused, assertIs<Unreachable>(why(ClientSocket.connect("quiet.test", 1, config) { })).why)
 
             net.unknown("typo.test")
             assertEquals(
                 ConnectionFailureReason.UnknownHost,
-                assertIs<Unreachable>(why(ClientSocket.connect("typo.test", 7000, config))).why,
+                assertIs<Unreachable>(why(ClientSocket.connect("typo.test", 7000, config) { })).why,
             )
 
             net.untrusted("chat.test")
-            assertIs<Untrusted>(why(ClientSocket.connect("chat.test", 7000, config)))
+            assertIs<Untrusted>(why(ClientSocket.connect("chat.test", 7000, config) { }))
             net.restore("chat.test")
 
             val before = testScheduler.currentTime
             net.noAnswer("chat.test")
-            assertEquals(ConnectionFailureReason.Timeout, assertIs<Unreachable>(why(ClientSocket.connect("chat.test", 7000, config))).why)
+            assertEquals(
+                ConnectionFailureReason.Timeout,
+                assertIs<Unreachable>(why(ClientSocket.connect("chat.test", 7000, config) { })).why,
+            )
             assertEquals(5_000, testScheduler.currentTime - before)
             net.restore("chat.test")
 
             net.offline()
             assertEquals(
                 ConnectionFailureReason.NetworkUnreachable,
-                assertIs<Unreachable>(why(ClientSocket.connect("chat.test", 7000, config))).why,
+                assertIs<Unreachable>(why(ClientSocket.connect("chat.test", 7000, config) { })).why,
             )
         }
 

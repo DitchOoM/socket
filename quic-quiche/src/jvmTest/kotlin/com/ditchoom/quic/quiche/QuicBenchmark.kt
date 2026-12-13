@@ -96,7 +96,7 @@ fun main(args: Array<String>) {
                     launch {
                         listener.serve {
                             observed(this)
-                            handleStreams { sinkOrEcho(it) }
+                            handleStreams { sinkOrEcho(this) }
                         }
                     }
                 try {

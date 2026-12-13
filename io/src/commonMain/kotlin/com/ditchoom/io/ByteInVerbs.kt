@@ -18,7 +18,7 @@ import kotlin.contracts.contract
  * runs nothing more is read, and the peer is held back.
  *
  * ```
- * val size = socket.read(atLeast = 4) { it.readInt() }.orReturn { why -> return why }
+ * val size = socket.read(atLeast = 4) { readInt() }.orReturn { why -> return why }
  * ```
  *
  * Bytes [block] leaves unread are the next read's, a block that throws included; [Lent.skip] drops them. A block that
@@ -34,7 +34,7 @@ import kotlin.contracts.contract
 suspend inline fun <R> ByteIn.read(
     policy: Deadline = readPolicy,
     atLeast: Int = 1,
-    block: (Lent) -> R,
+    block: Lent.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val reads = scopedReads
@@ -42,7 +42,7 @@ suspend inline fun <R> ByteIn.read(
     if (reads.isNotNow(taken)) taken = reads.takeWaiting(policy, atLeast)
     if (taken is Failure) return Outcome.failed(taken)
     try {
-        return Outcome.ok(block(reads.lent))
+        return Outcome.ok(reads.lent.block())
     } catch (thrown: Throwable) {
         reads.blockThrew()
         throw thrown
@@ -55,7 +55,7 @@ suspend inline fun <R> ByteIn.read(
  * [read] again and again until the link ends, and answers how it did.
  *
  * ```
- * val end = socket.readEach { bytes -> bytes.readInto(file) }
+ * val end = socket.readEach { readInto(file) }
  * ```
  *
  * It waits as long as the link is open. With a bounded [policy], a wait longer than that ends the loop too, as [End.Lost]
@@ -63,7 +63,7 @@ suspend inline fun <R> ByteIn.read(
  */
 suspend inline fun ByteIn.readEach(
     policy: Deadline = Deadline.UntilClosed,
-    block: (Lent) -> Unit,
+    block: Lent.() -> Unit,
 ): End {
     while (true) read(policy, block = block).fold({ }, { return it.asLoopEnd() })
 }

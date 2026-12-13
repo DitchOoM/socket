@@ -1,8 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ConnectionDsl
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.flow.Flow
@@ -36,5 +36,5 @@ internal suspend fun <R> ServerSocket.Companion.bindLoopback(
     port: Int,
     config: TransportConfig = TransportConfig.Default,
     backlog: Int = 0,
-    block: @ConnectionDsl suspend BoundServer.() -> R,
+    block: @IoDsl suspend BoundServer.() -> R,
 ): Outcome<R> = bind(port, config, LOOPBACK_V4, backlog, block)

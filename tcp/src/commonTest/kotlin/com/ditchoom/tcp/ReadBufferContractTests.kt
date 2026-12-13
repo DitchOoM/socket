@@ -113,8 +113,8 @@ class ReadBufferContractTests {
             val str =
                 mock
                     .read(Deadline.Within(5.seconds)) {
-                        assertEquals(testData.length, it.remaining, "The lent buffer should be read-ready")
-                        it.readString()
+                        assertEquals(testData.length, remaining, "The lent buffer should be read-ready")
+                        readString()
                     }.orReturn { why -> fail("Should be Data result: $why") }
             assertEquals(testData, str)
         }
@@ -135,11 +135,11 @@ class ReadBufferContractTests {
 
             val available =
                 mock
-                    .read(Deadline.Within(5.seconds)) { lent ->
-                        val count = lent.remaining
+                    .read(Deadline.Within(5.seconds)) {
+                        val count = remaining
                         // Verify data integrity
                         repeat(count) { i ->
-                            assertEquals((i % 256).toByte(), lent.readByte(), "Byte mismatch at index $i")
+                            assertEquals((i % 256).toByte(), readByte(), "Byte mismatch at index $i")
                         }
                         count
                     }.orReturn { why -> fail("Should be Data result, not overflow: $why") }

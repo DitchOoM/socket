@@ -13,6 +13,7 @@ import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.read
@@ -93,10 +94,10 @@ class CoreConnectTimeoutTests {
                     launch {
                         listener.serve {
                             val server = this
-                            server.handleStreams { incoming ->
-                                when (incoming) {
-                                    is QuicStream -> incoming.receive.seam.readEach { incoming.send.seam.write(it) }
-                                    is QuicReceiveStream -> incoming.seam.readEach { }
+                            server.handleStreams {
+                                when (this) {
+                                    is QuicStream -> receive.seam.readEach { send.seam.write(it) }
+                                    is QuicReceiveStream -> seam.readEach { }
                                 }
                             }
                         }
@@ -104,7 +105,7 @@ class CoreConnectTimeoutTests {
                 val echoed =
                     connectQuicOnCore(peerOn(listener.port), options, TransportConfig.Default, TIMEOUT * 10) { client ->
                         client
-                            .openStream { (send, receive) ->
+                            .openStream {
                                 val out = client.bufferFactory.allocate(1.bytes)
                                 out.writeByte(7)
                                 out.resetForRead()

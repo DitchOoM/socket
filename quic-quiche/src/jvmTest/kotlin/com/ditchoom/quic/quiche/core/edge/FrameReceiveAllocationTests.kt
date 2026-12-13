@@ -128,8 +128,8 @@ class FrameReceiveAllocationTests {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(FrameReceiveAllocationTests::class) {
                 withCoreServer(sends = sends, onConnection = { connection ->
-                    connection.public().handleStreams { incoming ->
-                        val (send, receive) = incoming as QuicStream
+                    connection.public().handleStreams {
+                        val (send, receive) = this as QuicStream
                         while (true) {
                             val tick = receive.receive(TickCodec, BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
                             send.send(tick, TickCodec)

@@ -12,6 +12,7 @@ import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramRoomWait
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.Gone
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -207,9 +208,11 @@ internal class CoreDatagramChannel(
 
     private val batches = BatchReceives(connection, conn, receiving)
 
-    override suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R> = batches.once(block)
+    @InternalQuicApi
+    override suspend fun <R> receiveBatch(block: (QuicDatagramBatch) -> R): DatagramReceive<R> = batches.once(block)
 
-    override suspend fun receiveEach(each: (ReadBuffer) -> Unit): DatagramReceive.NotReceived = batches.each(each)
+    @InternalQuicApi
+    override suspend fun receiveBuffers(each: (ReadBuffer) -> Unit): DatagramReceive.NotReceived = batches.each(each)
 
     private suspend fun received(): SingleDatagramReceive {
         when (val now = edge.end()) {

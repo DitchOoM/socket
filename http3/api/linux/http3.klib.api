@@ -2570,6 +2570,8 @@ final class com.ditchoom.http.h3.client/Http3Request { // com.ditchoom.http.h3.c
 }
 
 final class com.ditchoom.http.h3.client/Http3Response { // com.ditchoom.http.h3.client/Http3Response|null[0]
+    final val body // com.ditchoom.http.h3.client/Http3Response.body|{}body[0]
+        final fun <get-body>(): com.ditchoom.io/ByteIn // com.ditchoom.http.h3.client/Http3Response.body.<get-body>|<get-body>(){}[0]
     final val headers // com.ditchoom.http.h3.client/Http3Response.headers|{}headers[0]
         final fun <get-headers>(): kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField> // com.ditchoom.http.h3.client/Http3Response.headers.<get-headers>|<get-headers>(){}[0]
     final val status // com.ditchoom.http.h3.client/Http3Response.status|{}status[0]
@@ -2580,7 +2582,6 @@ final class com.ditchoom.http.h3.client/Http3Response { // com.ditchoom.http.h3.
 
     final fun close() // com.ditchoom.http.h3.client/Http3Response.close|close(){}[0]
     final suspend fun cancel() // com.ditchoom.http.h3.client/Http3Response.cancel|cancel(){}[0]
-    final suspend fun nextBodyChunk(): com.ditchoom.buffer/ReadBuffer? // com.ditchoom.http.h3.client/Http3Response.nextBodyChunk|nextBodyChunk(){}[0]
     final suspend fun readFullBody(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3.client/Http3Response.readFullBody|readFullBody(){}[0]
 }
 
@@ -2667,6 +2668,8 @@ final class com.ditchoom.http.h3.server/Http3ServerPush { // com.ditchoom.http.h
 final class com.ditchoom.http.h3.server/Http3ServerRequest { // com.ditchoom.http.h3.server/Http3ServerRequest|null[0]
     final val authority // com.ditchoom.http.h3.server/Http3ServerRequest.authority|{}authority[0]
         final fun <get-authority>(): kotlin/String // com.ditchoom.http.h3.server/Http3ServerRequest.authority.<get-authority>|<get-authority>(){}[0]
+    final val body // com.ditchoom.http.h3.server/Http3ServerRequest.body|{}body[0]
+        final fun <get-body>(): com.ditchoom.io/ByteIn // com.ditchoom.http.h3.server/Http3ServerRequest.body.<get-body>|<get-body>(){}[0]
     final val headers // com.ditchoom.http.h3.server/Http3ServerRequest.headers|{}headers[0]
         final fun <get-headers>(): kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField> // com.ditchoom.http.h3.server/Http3ServerRequest.headers.<get-headers>|<get-headers>(){}[0]
     final val method // com.ditchoom.http.h3.server/Http3ServerRequest.method|{}method[0]
@@ -2679,7 +2682,6 @@ final class com.ditchoom.http.h3.server/Http3ServerRequest { // com.ditchoom.htt
     final var trailers // com.ditchoom.http.h3.server/Http3ServerRequest.trailers|{}trailers[0]
         final fun <get-trailers>(): kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField>? // com.ditchoom.http.h3.server/Http3ServerRequest.trailers.<get-trailers>|<get-trailers>(){}[0]
 
-    final suspend fun nextBodyChunk(): com.ditchoom.buffer/ReadBuffer? // com.ditchoom.http.h3.server/Http3ServerRequest.nextBodyChunk|nextBodyChunk(){}[0]
     final suspend fun readFullBody(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3.server/Http3ServerRequest.readFullBody|readFullBody(){}[0]
 }
 
@@ -3874,4 +3876,5 @@ final suspend fun <#A: kotlin/Any?> com.ditchoom.http.h3.server/withHttp3Server(
 final suspend fun <#A: kotlin/Any?> com.ditchoom.http.h3.server/withHttp3Server(com.ditchoom.quic/QuicEngine, kotlin/Int = ..., com.ditchoom.quic/QuicTlsConfig, kotlin/String = ..., com.ditchoom.quic/QuicOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.http.h3/Http3ReplaySafety = ..., com.ditchoom.http.h3.webtransport/WebTransportUse = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.webtransport/WebTransportOffer, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3ServerExchange, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<com.ditchoom.http.h3.server/Http3Server, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.h3.server/withHttp3Server|withHttp3Server(com.ditchoom.quic.QuicEngine;kotlin.Int;com.ditchoom.quic.QuicTlsConfig;kotlin.String;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.buffer.ByteCount;com.ditchoom.http.h3.Http3ReplaySafety;com.ditchoom.http.h3.webtransport.WebTransportUse;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.webtransport.WebTransportOffer,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3ServerExchange,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.http.h3.server.Http3Server,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.http.h3.webtransport/WebTransportReceiveStream).com.ditchoom.http.h3.webtransport/receive(#B, com.ditchoom.buffer/ByteCount, com.ditchoom.io/Deadline = ...): com.ditchoom.http.h3.webtransport/WebTransportRead<#A> // com.ditchoom.http.h3.webtransport/receive|receive@com.ditchoom.http.h3.webtransport.WebTransportReceiveStream(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.io.Deadline){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
 final suspend inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.http.h3.webtransport/WebTransportReceiveStream).com.ditchoom.http.h3.webtransport/receive(com.ditchoom.buffer.codec/Decoder<#A>, com.ditchoom.buffer.codec/FrameDetector, com.ditchoom.buffer/ByteCount, com.ditchoom.io/Deadline = ..., kotlin/Function1<#A, #B>): com.ditchoom.http.h3.webtransport/WebTransportRead<#B> // com.ditchoom.http.h3.webtransport/receive|receive@com.ditchoom.http.h3.webtransport.WebTransportReceiveStream(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;com.ditchoom.buffer.ByteCount;com.ditchoom.io.Deadline;kotlin.Function1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.http.h3.client/Http3Connection).com.ditchoom.http.h3.client/request(com.ditchoom.http.h3.client/Http3Request, kotlin/Function1<com.ditchoom.http.h3.client/Http3Response, #A>): #A // com.ditchoom.http.h3.client/request|request@com.ditchoom.http.h3.client.Http3Connection(com.ditchoom.http.h3.client.Http3Request;kotlin.Function1<com.ditchoom.http.h3.client.Http3Response,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.http.h3.webtransport/WebTransportReceiveStream).com.ditchoom.http.h3.webtransport/read(com.ditchoom.io/Deadline = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A>): com.ditchoom.http.h3.webtransport/WebTransportRead<#A> // com.ditchoom.http.h3.webtransport/read|read@com.ditchoom.http.h3.webtransport.WebTransportReceiveStream(com.ditchoom.io.Deadline;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]

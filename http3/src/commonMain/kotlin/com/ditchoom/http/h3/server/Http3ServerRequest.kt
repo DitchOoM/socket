@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.BodyBound
+import com.ditchoom.http.h3.H3Body
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3MessageRules
@@ -14,18 +15,24 @@ import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.wireType
+import com.ditchoom.io.ByteIn
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import kotlin.time.Duration
 
 /**
  * An HTTP/3 request as seen by the **server** (RFC 9114 §4.1): the request-line pseudo-headers
  * ([method], [scheme], [authority], [path]) and regular [headers], decoded from the request's first
- * HEADERS frame, plus the body streamed frame-by-frame via [nextBodyChunk] (or collected whole with
+ * HEADERS frame, plus the body, a [ByteIn] read as a socket is (or collected whole with
  * [readFullBody]). A trailing field section is decoded into [trailers] and ends the body.
  *
- * Backed by the request stream's [Http3StreamReader]: a buffer returned by [nextBodyChunk] is
- * borrowed from the reader and only valid until the next call. The server framework releases the
+ * Backed by the request stream's [Http3StreamReader]: the bytes a [body] read lends are the
+ * reader's and valid only while its block runs. The server framework releases the
  * reader when the exchange completes.
  */
+@OptIn(InternalIoApi::class)
 class Http3ServerRequest internal constructor(
     val method: String,
     val scheme: String,
@@ -50,12 +57,23 @@ class Http3ServerRequest internal constructor(
     private var failure: Http3StreamException? = null
 
     /**
-     * The next piece of the request body as it arrived, a DATA frame's payload or part of one, or null
-     * at end of body. The returned buffer is **borrowed**: it is the stream's own bytes, not a copy —
-     * read or copy it before the next call. A trailing HEADERS frame is
-     * decoded into [trailers] and ends the body (returns null); unknown frames are skipped (RFC 9114 §9).
+     * The request body, with every [ByteIn] verb as a socket's: each read lends the next piece as it arrived, a DATA
+     * frame's payload or part of one, and the end of the body is [End.PeerFinished]. A trailing HEADERS frame is decoded
+     * into [trailers] and ends the body; unknown frames are skipped (RFC 9114 §9). A body the peer got wrong fails its
+     * read with the [Http3StreamException], again on every later read. The bytes lent are the stream's own, valid only
+     * while the read's block runs.
      */
-    suspend fun nextBodyChunk(): ReadBuffer? {
+    val body: ByteIn = H3Body(BodyChunks())
+
+    private inner class BodyChunks : ChunkReads {
+        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> =
+            pullChunk()?.let { Outcome.ok(it) } ?: Outcome.failed(End.PeerFinished)
+
+        // The payload is the reader's, not ours to free.
+        override fun giveBack(bytes: ReadBuffer) = Unit
+    }
+
+    private suspend fun pullChunk(): ReadBuffer? {
         failure?.let { throw it }
         if (bodyDone) return null
         try {
@@ -110,7 +128,7 @@ class Http3ServerRequest internal constructor(
         var total = 0
         try {
             while (true) {
-                val chunk = nextBodyChunk() ?: break
+                val chunk = pullChunk() ?: break
                 val n = chunk.remaining()
                 val copy = pool.allocate((n.coerceAtLeast(1)).bytes)
                 if (n > 0) copy.write(chunk)
@@ -134,6 +152,6 @@ class Http3ServerRequest internal constructor(
 
     /** Drains any unread body so the request stream reaches its end before the response FIN. */
     internal suspend fun drain() {
-        while (nextBodyChunk() != null) { /* discard borrowed chunks */ }
+        while (pullChunk() != null) { /* discard borrowed chunks */ }
     }
 }

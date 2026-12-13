@@ -70,7 +70,7 @@ internal abstract class ScopedReceiveTests(
         runTest {
             rig.send(framed("one") + "raw")
             assertEquals("one", link.receive(TextCodec) { text: String -> text }.value())
-            assertEquals("raw", link.read { it.readString() }.value())
+            assertEquals("raw", link.read { readString() }.value())
         }
 
     @Test
@@ -107,7 +107,7 @@ internal abstract class ScopedReceiveTests(
         rig.send(framed("later"))
         repeat(2) {
             assertSame(end, link.receive(TextCodec) { text: String -> text }.failure())
-            assertSame(end, link.read { it.readString() }.failure())
+            assertSame(end, link.read { readString() }.failure())
             assertSame(end, link.receiveEach(TextCodec) { _: String -> error("received") })
             assertSame(end, link.readEach { error("read") })
             assertTrue(rig.reads.owned { error("read") }.isPeerReset())
@@ -170,7 +170,7 @@ internal abstract class ScopedReceiveTests(
             assertIs<Rejected>(why)
             assertEquals("next", link.receive(TextCodec) { text: String -> text }.value())
             assertIs<DecodeRejected>(link.receive(TextCodec) { _: String -> error("received") }.failure())
-            assertEquals("raw", link.read { it.readString() }.value())
+            assertEquals("raw", link.read { readString() }.value())
             rig.everyChunkWentBack()
         }
 

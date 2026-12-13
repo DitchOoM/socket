@@ -1772,3 +1772,18 @@ type	com.ditchoom.transport.ThrownFailures	com.ditchoom.io.ThrownFailures
 type	com.ditchoom.transport.io.WriteRoute	com.ditchoom.io.chunk.WriteRoute
 facade	com.ditchoom.transport.ChunkedReadsKt	com.ditchoom.transport.SocketReadsKt
 facade	com.ditchoom.transport.ChunkedSendsKt	com.ditchoom.transport.SocketSendsKt
+type	com.ditchoom.transport.ConnectionDsl	com.ditchoom.io.IoDsl
+type	com.ditchoom.file.ReadFile	com.ditchoom.file.ReadScope
+type	com.ditchoom.file.WriteFile	com.ditchoom.file.WriteScope
+type	com.ditchoom.file.AppendFile	com.ditchoom.file.AppendScope
+type	com.ditchoom.file.FileSystem	com.ditchoom.file.FileSystem (final; the open* seam is the internal FileEngine; read/write/append/replace blocks answer Outcome<R>, no flatten())
+member	com.ditchoom.file.flatten	removed: a file block answers Outcome<R> directly
+member	com.ditchoom.buffer.ByteCount.MAX (copy, reader, link, FakeFileSystem.capacity sentinel)	com.ditchoom.io.Extent.ToEnd / Extent.Bytes(n)
+member	com.ditchoom.io.ByteIn.read { it -> }	com.ditchoom.io.ByteIn.read { this: Lent }
+member	com.ditchoom.io.ByteIn.readEach { it -> }	com.ditchoom.io.ByteIn.readEach { this: Lent }
+member	com.ditchoom.tcp.ClientSocket.Companion.connect (no block)	internal (@InternalSocketApi): connect { } is the one public form
+member	com.ditchoom.quic.QuicConnection.Companion.connect (no block)	internal (@InternalSocketApi): connect { } is the one public form
+member	com.ditchoom.quic.QuicConnection.openStream { (send, receive) -> }	openStream { this: QuicStream (ByteIn + ByteOut) }
+member	com.ditchoom.quic.QuicConnection.handleStreams { incoming -> }	handleStreams { this: QuicIncomingStream }
+member	com.ditchoom.quic.QuicDatagrams.receiveEach { it: ReadBuffer }	com.ditchoom.quic.QuicDatagrams.receiveEach { this: Lent } (guarded, generation-stamped)
+member	com.ditchoom.http.h3.client.Http3Response.nextBodyChunk	com.ditchoom.http.h3.client.Http3Response.body (ByteIn)
