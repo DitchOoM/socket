@@ -2,7 +2,6 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
-import com.ditchoom.sansio.testkit.conformance.Deviation
 import com.ditchoom.sansio.testkit.conformance.ExternalReason
 import com.ditchoom.sansio.testkit.conformance.H2SpecGroup
 import com.ditchoom.sansio.testkit.conformance.Ledger
@@ -22,8 +21,7 @@ private fun hs(
 private fun LedgerBuilder.row(
     id: CaseId.H2Spec,
     row: CaseId = id,
-    deviation: Deviation? = null,
-) = inProcess("h2", id, row, deviation)
+) = inProcess("h2", id, row)
 
 /**
  * h2spec's client run (`h2spec client`, 57 cases): the cases a client is held to, every one a row of the H2 table. A case the table
@@ -35,16 +33,12 @@ internal class H2SpecClientLedgerTest : LedgerSuite() {
     override val ledger: Ledger =
         ledger("h2spec-client", h2specClientPinned) {
             // rows with h2spec's own id
-            for (id in h2specClientCases.keys) if (id in ownIds) row(id, deviation = deviationOf(id))
+            for (id in h2specClientCases.keys) if (id in ownIds) row(id)
             // rows the table had as RFC rules
             for ((id, rule) in sharedRules) row(id, rfcId(rule))
         }
 
     private val ownIds: Set<CaseId.H2Spec> get() = h2specRows.map { it.id }.filterIsInstance<CaseId.H2Spec>().toSet()
-
-    private fun deviationOf(id: CaseId.H2Spec): Deviation? =
-        // RFC 9113 §5.1: after a RST_STREAM the stream error is STREAM_CLOSED; the client fails the connection (stricter, h2spec accepts it).
-        if (id.section == "5.1" && id.number in 5..7) Deviation.ConnectionErrorForStreamError else null
 }
 
 private val c = H2SpecGroup.Client

@@ -16,6 +16,7 @@ private val dummyY = literal("y", "2")
 private fun protocolConnection(rule: H2Violation) = Connection(H2Code.ProtocolError, rule)
 
 private val streamClosed = Connection(H2Code.StreamClosed, H2Violation.Frame.StreamClosed)
+private val streamClosedReset = Stream(H2Code.StreamClosed, H2Violation.Frame.StreamClosed)
 private val idleConnection = protocolConnection(H2Violation.Frame.IdleStream)
 private val continuationExpected = protocolConnection(H2Violation.Frame.ExpectedContinuation)
 
@@ -56,12 +57,12 @@ internal val h2specRows: List<Row> =
         Row(
             client("5.1", 5),
             headers(1, 0, status200) + rstCancel + data(1, "test", END_STREAM),
-            streamClosed,
+            streamClosedReset,
         ),
         Row(
             client("5.1", 6),
             headers(1, 0, status200) + rstCancel + headers(1, END_STREAM, status200),
-            streamClosed,
+            streamClosedReset,
         ),
         Row(
             client("5.1", 7),
