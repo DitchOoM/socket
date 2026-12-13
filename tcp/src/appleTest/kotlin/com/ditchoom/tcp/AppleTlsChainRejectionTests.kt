@@ -39,7 +39,7 @@ class AppleTlsChainRejectionTests {
     @Test
     fun anUntrustedChainNamesTheSecTrustStatusAndTheSystemAnchors() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (isRunningInSimulator()) return@runTestNoTimeSkipping
+            if (nodeTlsServerOrSecTrustUnavailable(AppleTlsChainRejectionTests::class)) return@runTestNoTimeSkipping
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 val refused =

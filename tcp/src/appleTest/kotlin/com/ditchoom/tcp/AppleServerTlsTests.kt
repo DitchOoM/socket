@@ -52,19 +52,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class AppleServerTlsTests {
     /**
-     * The iOS Simulator answers every trust evaluation of a process `simctl spawn` started with errSecInternal (-26276), so a
-     * server there cannot vouch for any client certificate and refuses them all, as it must. The tests that need one accepted
-     * record a skip.
+     * A process `simctl spawn --standalone` started has no trust daemon, so every trust evaluation answers errSecInternal (-26276):
+     * a server there refuses every client certificate, the valid ones too. The tests that depend on trust (an acceptance, or a
+     * refusal that must be for the chain) record a loud skip there instead of passing or failing for that reason.
      */
-    private fun simulatorCannotEvaluateTrust(): Boolean {
-        if (!isRunningInSimulator()) return false
-        recordSkip(
-            AppleServerTlsTests::class,
-            SkipReason.TransportUnavailable("the iOS Simulator cannot evaluate a certificate chain (errSecInternal)"),
-            gate = SkipGate.HostCannotProvideIt("SecTrust evaluation"),
-        )
-        return true
-    }
+    private fun simulatorCannotEvaluateTrust(): Boolean = secTrustCannotRun(AppleServerTlsTests::class)
 
     private fun buffer(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 
@@ -147,6 +139,7 @@ class AppleServerTlsTests {
     @Test
     fun aServerRefusesAClientCertificateNoAnchorVouchesFor() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (simulatorCannotEvaluateTrust()) return@runTestNoTimeSkipping
             val events = ServerEvents()
             withTlsServer(AppleServerTlsTests::class, mutual(), TransportConfig.Default.withObserver(events.observer)) { port ->
                 assertFails { connectsWith(p12(MtlsTestMaterial.STRANGER_P12_BASE64), port) }
