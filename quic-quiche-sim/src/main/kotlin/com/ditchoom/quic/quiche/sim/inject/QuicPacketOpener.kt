@@ -1,6 +1,7 @@
-package com.ditchoom.quic.quiche
+@file:Suppress("NoByteArrayInProd") // a test-only simulation module: javax.crypto and the wire formats are byte-array APIs
 
-import com.ditchoom.quic.fold
+package com.ditchoom.quic.quiche.sim.inject
+
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.ChaCha20ParameterSpec
@@ -14,7 +15,7 @@ import javax.crypto.spec.SecretKeySpec
  * the packets a test writes as a peer. It is the offline reader a walk's `traces/` + key logs are for, kept
  * to what a test needs.
  */
-internal object QuicPacketOpener {
+object QuicPacketOpener {
     /** The TLS 1.3 cipher suites QUIC v1 uses (RFC 9001 §5.3). */
     enum class Suite(
         val id: Int,
@@ -169,10 +170,11 @@ internal object QuicPacketOpener {
         packetNumber: Long,
         payload: ByteArray,
         keys: PacketKeys,
+        reservedBits: Int = 0,
     ): ByteArray {
         val length = SEALED_PN_LENGTH + payload.size + AEAD_TAG_LENGTH
         val header =
-            byteArrayOf((0xC0 or (SEALED_PN_LENGTH - 1)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
+            byteArrayOf((0xC0 or (reservedBits shl 2) or (SEALED_PN_LENGTH - 1)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
                 byteArrayOf(scid.size.toByte()) + scid + byteArrayOf(0, (0x40 or (length shr 8)).toByte(), length.toByte())
         return seal(header, packetNumber, payload, keys, 0x0f)
     }
@@ -184,10 +186,11 @@ internal object QuicPacketOpener {
         packetNumber: Long,
         payload: ByteArray,
         keys: PacketKeys,
+        reservedBits: Int = 0,
     ): ByteArray {
         val length = SEALED_PN_LENGTH + payload.size + AEAD_TAG_LENGTH
         val header =
-            byteArrayOf((0xE0 or (SEALED_PN_LENGTH - 1)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
+            byteArrayOf((0xE0 or (reservedBits shl 2) or (SEALED_PN_LENGTH - 1)).toByte(), 0, 0, 0, 1, dcid.size.toByte()) + dcid +
                 byteArrayOf(scid.size.toByte()) + scid + byteArrayOf((0x40 or (length shr 8)).toByte(), length.toByte())
         return seal(header, packetNumber, payload, keys, 0x0f)
     }
@@ -198,7 +201,9 @@ internal object QuicPacketOpener {
         packetNumber: Long,
         payload: ByteArray,
         keys: PacketKeys,
-    ): ByteArray = seal(byteArrayOf((0x40 or (SEALED_PN_LENGTH - 1)).toByte()) + dcid, packetNumber, payload, keys, 0x1f)
+        reservedBits: Int = 0,
+    ): ByteArray =
+        seal(byteArrayOf((0x40 or (reservedBits shl 3) or (SEALED_PN_LENGTH - 1)).toByte()) + dcid, packetNumber, payload, keys, 0x1f)
 
     /** [header] then a [SEALED_PN_LENGTH]-byte packet number, the AEAD over [payload], and header protection (RFC 9001 §5.3–5.4). */
     private fun seal(
@@ -279,8 +284,22 @@ internal object QuicPacketOpener {
      * The stateless reset tokens of the NEW_CONNECTION_ID frames (RFC 9000 §19.15) in a 1-RTT [payload]. Walks every
      * frame RFC 9000 §19 and RFC 9221 define, and fails on any other, so a token is never missed for a frame skipped.
      */
-    fun newConnectionIdTokens(payload: ByteArray): List<ByteArray> {
+    fun newConnectionIdTokens(payload: ByteArray): List<ByteArray> = scanFrames(payload).first
+
+    /** A CONNECTION_CLOSE frame (RFC 9000 §19.19): [application] for type 0x1d, the code, the frame type it blames (0 for an application close) and its reason. */
+    data class CloseFrame(
+        val application: Boolean,
+        val code: Long,
+        val frameType: Long,
+        val reason: String,
+    )
+
+    /** The CONNECTION_CLOSE frames in a payload; walks every frame as [newConnectionIdTokens] does, and fails on any other. */
+    fun closeFrames(payload: ByteArray): List<CloseFrame> = scanFrames(payload).second
+
+    private fun scanFrames(payload: ByteArray): Pair<List<ByteArray>, List<CloseFrame>> {
         val tokens = mutableListOf<ByteArray>()
+        val closes = mutableListOf<CloseFrame>()
         var p = 0
 
         fun skipVarints(count: Int) = repeat(count) { p += varint(payload, p).second }
@@ -319,20 +338,26 @@ internal object QuicPacketOpener {
                     p += RESET_TOKEN_LENGTH
                 }
                 0x1a, 0x1b -> p += 8 // PATH_CHALLENGE, PATH_RESPONSE
-                0x1c -> { // CONNECTION_CLOSE (transport): code, frame type, reason
-                    skipVarints(2)
-                    skipLengthPrefixed()
-                }
-                0x1d -> { // CONNECTION_CLOSE (application): code, reason
-                    skipVarints(1)
-                    skipLengthPrefixed()
+                0x1c, 0x1d -> { // CONNECTION_CLOSE: code, then (transport only) the frame type, then the reason
+                    val (code, a) = varint(payload, p)
+                    p += a
+                    var blamed = 0L
+                    if (type == 0x1c) {
+                        val (frame, b) = varint(payload, p)
+                        p += b
+                        blamed = frame
+                    }
+                    val (length, c) = varint(payload, p)
+                    p += c
+                    closes += CloseFrame(type == 0x1d, code, blamed, String(payload, p, length.toInt(), Charsets.UTF_8))
+                    p += length.toInt()
                 }
                 0x30 -> p = payload.size // DATAGRAM to the end
                 0x31 -> skipLengthPrefixed() // DATAGRAM with a length
                 else -> throw AssertionError("frame type 0x${type.toString(16)} at $p: not one this reader walks")
             }
         }
-        return tokens
+        return tokens to closes
     }
 
     /** Past the ACK frame of [type] at [at]: largest, delay, range count, first range, the ranges, and ECN counts for 0x03. */
@@ -475,9 +500,6 @@ internal object QuicPacketOpener {
     private const val SEALED_PN_LENGTH = 4
     private const val AEAD_TAG_LENGTH = 16
 
-    private val INITIAL_SALT_V1 = "38762cf7f55934b34d179ae6a4c80cadccbb7f0a".hexToBytes()
+    private val INITIAL_SALT_V1 =
+        ByteArray(20) { "38762cf7f55934b34d179ae6a4c80cadccbb7f0a".substring(2 * it, 2 * it + 2).toInt(16).toByte() }
 }
-
-internal fun String.hexToBytes(): ByteArray = ByteArray(length / 2) { substring(2 * it, 2 * it + 2).toInt(16).toByte() }
-
-internal fun ByteArray.toHexString(): String = joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }

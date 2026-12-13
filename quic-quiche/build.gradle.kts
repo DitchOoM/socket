@@ -9122,6 +9122,10 @@ afterEvaluate {
         // Put staged natives on the test runtime classpath so NativeLibLoader
         // can extract them as classloader resources.
         classpath += files(stagedNativeResourcesDir)
+        // The h3spec cases our server is known to fail: H3SpecTransportRowsTests holds its rows to exactly this list.
+        systemProperty("h3spec.expectedFailures", rootProject.file("http3/h3spec/expected-failures.txt").absolutePath)
+        systemProperty("h3spec.cases", rootProject.file("http3/h3spec/cases.txt").absolutePath)
+        systemProperty("h3spec.ledger", rootProject.file("http3/h3spec/ledger.tsv").absolutePath)
 
         // --- Heap-corruption / UAF guard ---------------------------------------
         // `-PquicMallocCheck` runs the forked test workers under glibc's malloc

@@ -4,13 +4,13 @@ import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
 import com.ditchoom.quic.quiche.NssKeyLog
-import com.ditchoom.quic.quiche.QuicPacketOpener
-import com.ditchoom.quic.quiche.QuicPacketOpener.Located
 import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.quic.quiche.QuichePairByHand.Datagram
 import com.ditchoom.quic.quiche.hexToBytes
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.quic.quiche.migrationSimOptions
+import com.ditchoom.quic.quiche.sim.inject.QuicPacketOpener
+import com.ditchoom.quic.quiche.sim.inject.QuicPacketOpener.Located
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.testkit.flight.recordedTest
 import java.io.File
