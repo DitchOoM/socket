@@ -1,11 +1,13 @@
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trust.AppleTrustSource
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SystemTrustFailure
+import com.ditchoom.transport.certificateHost
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.alloc
@@ -33,6 +35,9 @@ import platform.Security.SecTrustCreateWithCertificates
 import platform.Security.SecTrustEvaluateAsyncWithError
 import platform.Security.SecTrustRef
 import platform.Security.SecTrustRefVar
+import platform.Security.SecTrustSetAnchorCertificates
+import platform.Security.SecTrustSetAnchorCertificatesOnly
+import platform.Security.SecTrustSetNetworkFetchAllowed
 import platform.Security.errSecSuccess
 import platform.darwin.DISPATCH_QUEUE_PRIORITY_DEFAULT
 import platform.darwin.dispatch_async
@@ -106,11 +111,18 @@ private sealed interface Prepared {
     ) : Prepared
 }
 
-private suspend fun evaluateWithSecTrust(
+/**
+ * [serverName] is matched as the SSL policy's host after [certificateHost]: an IP address (IPv4, or IPv6 without its
+ * brackets or zone) is matched against the certificate's IP SANs, a name against its DNS SANs. [anchors], none in
+ * production (the device's trust store decides), are the only roots trusted when given: a test pins its self-signed
+ * certificate there to learn what the name check alone says, without touching a keychain or trust store.
+ */
+internal suspend fun evaluateWithSecTrust(
     serverName: String,
     chain: List<ReadBuffer>,
+    anchors: List<ReadBuffer> = emptyList(),
 ): SystemTrustVerdict =
-    when (val prepared = prepare(serverName, chain)) {
+    when (val prepared = prepare(certificateHost(serverName), chain, anchors)) {
         is Prepared.Refused -> prepared.verdict
         is Prepared.Ready ->
             suspendCancellableCoroutine { continuation ->
@@ -153,6 +165,7 @@ private suspend fun evaluateWithSecTrust(
 private fun prepare(
     serverName: String,
     chain: List<ReadBuffer>,
+    anchors: List<ReadBuffer>,
 ): Prepared {
     val owned = OwnedCf()
     return memScoped {
@@ -182,6 +195,27 @@ private fun prepare(
             return@memScoped Prepared.Refused(untrusted(SystemTrustFailure.TrustCreationFailed(created)))
         }
         owned.keep(made)
+        if (anchors.isNotEmpty()) {
+            val roots = owned.keep(CFArrayCreateMutable(null, anchors.size.convert(), kCFTypeArrayCallBacks.ptr))
+            for ((index, der) in anchors.withIndex()) {
+                val data = cfData(der)
+                val root = data?.let { SecCertificateCreateWithData(null, it) }
+                data?.let { CFRelease(it) }
+                if (root == null) {
+                    owned.release()
+                    return@memScoped Prepared.Refused(untrusted(SystemTrustFailure.UnreadableCertificate(index)))
+                }
+                owned.keep(root)
+                CFArrayAppendValue(roots, root)
+            }
+            // Roots given: the verdict is the name check's alone, so no revocation or intermediate fetch is made.
+            SecTrustSetNetworkFetchAllowed(made, false)
+            val set = SecTrustSetAnchorCertificates(made, roots)
+            if (set != errSecSuccess || SecTrustSetAnchorCertificatesOnly(made, true) != errSecSuccess) {
+                owned.release()
+                return@memScoped Prepared.Refused(untrusted(SystemTrustFailure.TrustCreationFailed(set)))
+            }
+        }
         Prepared.Ready(made, owned)
     }
 }

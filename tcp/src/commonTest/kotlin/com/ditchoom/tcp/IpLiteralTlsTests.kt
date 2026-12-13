@@ -13,6 +13,7 @@ import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.tlsServerName
 import com.ditchoom.transport.writeString
@@ -45,6 +46,26 @@ class IpLiteralTlsTests {
         assertEquals("localhost", tlsServerName("localhost"))
         assertEquals("example.com", tlsServerName("example.com"))
         assertEquals("a1.b2", tlsServerName("a1.b2"))
+    }
+
+    @Test
+    fun anIpv6AddressWithAZoneSendsNoNameEitherWay() {
+        assertNull(tlsServerName("fe80::1%en0"))
+        assertNull(tlsServerName("[fe80::1%en0]"))
+        assertNull(tlsServerName("::1%lo0"))
+    }
+
+    @Test
+    fun theCertificateIsMatchedOnTheAddressWithoutItsBracketsOrZone() {
+        assertEquals("fe80::1", certificateHost("fe80::1%en0"))
+        assertEquals("fe80::1", certificateHost("[fe80::1%en0]"))
+        assertEquals("::1", certificateHost("[::1]"))
+        assertEquals("::1", certificateHost("::1"))
+        assertEquals("127.0.0.1", certificateHost("127.0.0.1"))
+        assertEquals("localhost", certificateHost("localhost"))
+        assertEquals("example.com", certificateHost("example.com"))
+        assertEquals("[", certificateHost("["))
+        assertEquals("", certificateHost(""))
     }
 
     @Test
