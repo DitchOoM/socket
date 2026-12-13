@@ -10,6 +10,7 @@
  * return type would hand back garbage.
  */
 
+/* JNI_VERSION_1_6: the newest version Android accepts (GetEnv with a later one fails there and JNI_OnLoad returns JNI_ERR). */
 /* qnet needs glibc's sendmmsg/recvmmsg declarations, which only _GNU_SOURCE exposes, before any system header. */
 #if defined(__linux__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
@@ -140,7 +141,7 @@ static void qnj_bind(JNIEnv *env, jclass cls, const JNINativeMethod *entry) {
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     JNIEnv *env;
-    if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_8) != JNI_OK) return JNI_ERR;
+    if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
     jclass cls = (*env)->FindClass(env, QN_JNI_CLASS);
     if (cls == NULL) {
         (*env)->ExceptionClear(env);
@@ -154,6 +155,6 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     if (fault != NULL && strcmp(fault, "signature") == 0) qnj_bind(env, cls, &qnj_fault_signature[0]);
 #endif
     (*env)->DeleteLocalRef(env, cls);
-    return JNI_VERSION_1_8;
+    return JNI_VERSION_1_6;
 }
 #endif
