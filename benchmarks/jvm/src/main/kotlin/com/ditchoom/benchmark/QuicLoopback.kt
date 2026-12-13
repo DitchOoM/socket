@@ -26,6 +26,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.QuicheBinding
 import com.ditchoom.quic.quiche.loadedQuicheBinding

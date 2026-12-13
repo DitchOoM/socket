@@ -22,6 +22,7 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.PathKey

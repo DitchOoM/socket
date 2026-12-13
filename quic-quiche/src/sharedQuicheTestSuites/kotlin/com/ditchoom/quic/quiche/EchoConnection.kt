@@ -11,6 +11,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receiveEach

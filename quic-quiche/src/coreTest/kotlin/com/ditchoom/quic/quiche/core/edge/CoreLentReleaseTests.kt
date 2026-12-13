@@ -12,6 +12,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketDrops
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig

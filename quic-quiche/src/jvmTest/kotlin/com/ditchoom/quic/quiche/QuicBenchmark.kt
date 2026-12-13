@@ -18,6 +18,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.tuning.FlowControl

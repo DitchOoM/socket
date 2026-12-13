@@ -13,6 +13,7 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex

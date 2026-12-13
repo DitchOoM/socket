@@ -13,10 +13,14 @@ import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.io.IoDsl
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 
 /** Whether a client's CONNECT named the page it came from. A browser always sends one. */
 sealed interface WebTransportOrigin {
@@ -110,13 +114,15 @@ class WebTransportOffer internal constructor(
     }
 
     /**
-     * Answers 2xx with [answer] and runs [block] on the session; the session is closed when [block] ends, cleanly after a
+     * Answers 2xx with [answer] and runs [block] with the session as its receiver; the session is closed when [block] ends, cleanly after a
      * return. What [block] throws ends the session and reaches the caller.
      */
+    @OptIn(ExperimentalContracts::class)
     suspend fun <R> accept(
         answer: WebTransportAnswer = WebTransportAnswer(),
-        block: suspend (WebTransportSession) -> R,
+        block: @IoDsl suspend WebTransportSession.() -> R,
     ): WebTransportAccept<R> {
+        contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
         val chosen =
             when (val sub = answer.subprotocol) {
                 WebTransportSubprotocol.None -> emptyList()
@@ -147,7 +153,7 @@ class WebTransportOffer internal constructor(
         }
         val facts = WebTransportFacts(WebTransportSessionId(connect.core.id), connect.version, answer.subprotocol)
         val run = WebTransportBlockRun<R>()
-        val end = connect.run(facts, datagrams) { session -> run.run { block(session) } }
+        val end = connect.run(facts, datagrams) { session -> run.run { session.block() } }
         return run.after { WebTransportAccept.Served(it, end) }
     }
 

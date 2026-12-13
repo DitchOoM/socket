@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.quic.handleStreams
 
 /**
  * Wire benchmarks: the client half of a pair whose server half is `knbench --serve` (any platform, another machine). The same

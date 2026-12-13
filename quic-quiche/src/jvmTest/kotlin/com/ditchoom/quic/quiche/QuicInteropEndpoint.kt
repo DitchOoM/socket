@@ -19,6 +19,7 @@ import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.forEach
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trace.QlogDeclaration

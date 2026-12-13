@@ -6,6 +6,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import kotlinx.coroutines.launch
 import kotlin.test.Test

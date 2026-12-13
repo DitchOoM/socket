@@ -39,6 +39,7 @@ import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.openStream

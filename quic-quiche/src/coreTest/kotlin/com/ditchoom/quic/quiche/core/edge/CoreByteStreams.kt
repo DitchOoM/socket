@@ -12,6 +12,7 @@ import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamSide
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.Arrival

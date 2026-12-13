@@ -9,6 +9,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.readEach
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job

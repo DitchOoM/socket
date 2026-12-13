@@ -46,6 +46,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.handleStreams
 
 /** `--udp-batching Newest|PublicCallsOnly|WithoutSegments|OneDatagramPerCall`: the setting both ends of a diagnosis run with; read when [QuicLoopback.OPTIONS] is first used. */
 internal var udpBatchingOverride: com.ditchoom.quic.tuning.UdpBatching = com.ditchoom.quic.tuning.UdpBatching.Newest

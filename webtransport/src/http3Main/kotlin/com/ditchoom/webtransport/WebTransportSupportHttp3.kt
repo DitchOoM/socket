@@ -12,6 +12,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.CertificateHash
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Untrusted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -128,7 +129,8 @@ private fun WebTransportOptions.toNativeConfig(): Http3WebTransportConfig =
         )
     }
 
-/** A held HTTP/3 connection backing many sessions; each [openSession] is one CONNECT on it. */
+/** A held HTTP/3 connection backing many sessions; each [openSession] is one CONNECT on it, and its session outlives the call. */
+@OptIn(InternalSocketApi::class)
 private class MultiplexedHttp3WebTransport(
     private val connection: Http3Connection,
     private val authority: String,

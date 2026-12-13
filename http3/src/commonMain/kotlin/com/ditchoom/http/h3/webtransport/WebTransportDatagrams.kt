@@ -12,6 +12,9 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.http.h3.DatagramQueueBound
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.VarIntCodec
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.Lent
+import com.ditchoom.io.chunk.Leases
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.Gone
@@ -21,6 +24,9 @@ import kotlinx.coroutines.CancellationException
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 import kotlin.jvm.JvmInline
 
 // A WebTransport session's datagrams (draft-ietf-webtrans-http3-17 §4.5): sent behind the session's Quarter Stream ID,
@@ -193,6 +199,10 @@ sealed class SessionDatagrams(
         encoder: Encoder<T>,
     ): WebTransportDatagramSend = sent(value, prefixedWith(encoder))
 
+    /** Queues the lent bytes of a datagram receive as one datagram of this session, in place: an echo is `receiveEach { send(this) }`. */
+    @OptIn(InternalIoApi::class)
+    fun send(lent: Lent): WebTransportDatagramSend = send(lent.unguarded())
+
     private fun <T> prefixedWith(encoder: Encoder<T>): SessionPrefixed<T> {
         val last = prefixedValue.load()
         // The same encoder object encodes the same type.
@@ -261,19 +271,41 @@ sealed class SessionDatagrams(
         val dropped: Long get() = ring.dropped
 
         /**
-         * Lends [block] the oldest datagram's payload, suspending until one is queued, and answers what it made; or the
-         * session's end. The payload is the ring's until [block] returns. Inline, as a stream's receive is: a suspend
-         * function answering a value class unboxes what each suspend call it makes answers, so none is a tail call and
-         * every call would make a continuation, datagram or not.
+         * Lends [block] the oldest datagram's payload as its receiver, suspending until one is queued, and answers what it
+         * made; or the session's end. The payload is the ring's, lent guarded as a stream read's bytes are: valid only while
+         * [block] runs, and a use after, a later datagram's included, throws [com.ditchoom.io.LentAfterScope]. [Lent.copy] what
+         * must outlive it. Inline, as a stream's receive is: a suspend function answering a value class unboxes what each
+         * suspend call it makes answers, so none is a tail call and every call would make a continuation, datagram or not.
+         *
+         * ```
+         * session.datagrams.receive { handle(readInt()) }
+         * ```
+         *
+         * The ring holds one datagram a slot, so a receive takes one, where a connection's datagram receive takes a batch.
          */
-        suspend inline fun <R> receive(block: (ReadBuffer) -> R): WebTransportDatagramReceive<R> {
+        @OptIn(ExperimentalContracts::class, InternalIoApi::class)
+        suspend inline fun <R> receive(block: Lent.() -> R): WebTransportDatagramReceive<R> {
+            contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
             if (!claimReader()) return WebTransportDatagramReceive.notReceived(WebTransportDatagramReceive.ReceiverBusy)
+            val stripe = Leases.stripe()
             val polled =
                 try {
                     var now: Any? = RingLook.Empty
                     while (now === RingLook.Empty) {
                         // The answer's held value, never its box, crosses [take]'s generic return; else a [RingLook].
-                        now = ring.take({ WebTransportDatagramReceive.received(block(it)).held }, { RingLook.Empty }, { RingLook.Ended })
+                        now =
+                            ring.take(
+                                {
+                                    val lease = Leases.lend(it, stripe)
+                                    try {
+                                        WebTransportDatagramReceive.received(Lent(lease).block()).held
+                                    } finally {
+                                        Leases.end(lease)
+                                    }
+                                },
+                                { RingLook.Empty },
+                                { RingLook.Ended },
+                            )
                         if (now === RingLook.Empty) ring.awaitArrival()
                     }
                     now
@@ -281,6 +313,18 @@ sealed class SessionDatagrams(
                     releaseReader()
                 }
             return if (polled === RingLook.Ended) sessionEnded() else WebTransportDatagramReceive(polled)
+        }
+
+        /**
+         * [receive] again and again until the session ends or another receive runs, and answers why: [each] runs on every
+         * datagram in turn, lent as [receive] lends it.
+         *
+         * ```
+         * session.datagrams.receiveEach { handle(readInt()) }
+         * ```
+         */
+        suspend inline fun receiveEach(each: Lent.() -> Unit): WebTransportDatagramReceive.NotReceived {
+            while (true) receive(each).fold({ }, { return it })
         }
 
         /** Takes the reader's place for [receive]; false when another receive holds it. */
@@ -318,7 +362,7 @@ sealed class SessionDatagrams(
     data class Direct internal constructor(
         private val sessionCore: WebTransportSessionCore,
         private val quicLink: QuicLink,
-        private val receiver: (ReadBuffer) -> Unit,
+        private val receiver: WebTransportDatagramReceiver,
     ) : SessionDatagrams(sessionCore, quicLink) {
         override fun deliver(lent: ReadBuffer): Delivery {
             when (core.state()) {
@@ -327,7 +371,7 @@ sealed class SessionDatagrams(
                 SessionState.Open, is SessionState.Draining -> Unit
             }
             try {
-                receiver(lent)
+                lend(lent)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (thrown: Throwable) {
@@ -338,5 +382,16 @@ sealed class SessionDatagrams(
         }
 
         override fun ended() = Unit
+
+        // The datagram is the receiver's `this` for its call only: the lease ends with it, so a kept reference throws.
+        @OptIn(InternalIoApi::class)
+        private fun lend(bytes: ReadBuffer) {
+            val lease = Leases.lend(bytes, Leases.stripe())
+            try {
+                with(receiver) { Lent(lease).onDatagram() }
+            } finally {
+                Leases.end(lease)
+            }
+        }
     }
 }

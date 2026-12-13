@@ -18,6 +18,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -63,11 +64,11 @@ class Http3WebTransportFacadeTest {
             webTransport = WebTransportUse.On(),
             onWebTransport = { offer ->
                 if (accepting) {
-                    offer.accept { session ->
-                        onSession(session)
-                        session.handleStreams { incoming ->
-                            val stream = incoming as WebTransportStream
-                            val read = stream.receive.read { it.string() }.fold({ it }, { "" })
+                    offer.accept {
+                        onSession(this)
+                        handleStreams {
+                            val stream = this as WebTransportStream
+                            val read = stream.receive.read { readString() }.fold({ it }, { "" })
                             val reply = text("echo:$read")
                             try {
                                 stream.send.write(reply, com.ditchoom.quic.SendEnd.Finish)
@@ -180,7 +181,7 @@ class Http3WebTransportFacadeTest {
     fun aStreamTheServerOpensArrivesOnIncomingUniStreamsAndEndsAtItsFin() =
         recordedBlocking {
             val server: suspend (com.ditchoom.http.h3.webtransport.WebTransportSession) -> Unit = { session ->
-                session.openSendStream { it.write(text("from-server"), com.ditchoom.quic.SendEnd.Finish) }
+                session.openSendStream { write(text("from-server"), com.ditchoom.quic.SendEnd.Finish) }
             }
             echoServer(onSession = { launchedBy -> server(launchedBy) }) { port ->
                 val session = webTransportSupport().connect("https://localhost:$port/wt", client)

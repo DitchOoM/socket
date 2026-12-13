@@ -1,9 +1,9 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.client.Http3Connection
+import com.ditchoom.io.Lent
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
 import kotlin.jvm.JvmInline
@@ -22,16 +22,27 @@ class WebTransportRequest(
 
 /** How a session's received datagrams reach the application. */
 sealed interface WebTransportDatagramDelivery {
-    /** Copied into the session's bounded queue and read with [SessionDatagrams.Queued.receive]. */
+    /** Copied into the session's bounded queue and read with [SessionDatagrams.Queued.receive] or `receiveEach`. */
     data object Queued : WebTransportDatagramDelivery
 
     /**
      * Lent to [receiver] on the connection's datagram reader, with no copy: it must not suspend, block or keep the bytes.
-     * The session's datagrams are then [SessionDatagrams.Direct], which only send.
+     * The datagram's bytes are the receiver's `this`, valid only while it runs; a use after, a later datagram's included,
+     * throws [com.ditchoom.io.LentAfterScope]. The session's datagrams are then [SessionDatagrams.Direct], which only send.
      */
     data class Direct(
-        val receiver: (ReadBuffer) -> Unit,
+        val receiver: WebTransportDatagramReceiver,
     ) : WebTransportDatagramDelivery
+}
+
+/**
+ * What a [WebTransportDatagramDelivery.Direct] session's datagrams are lent to: `Direct { handle(readInt()) }`. The bytes are the
+ * lambda's receiver. A function type here would box the [Lent] on each call where there is no escape analysis (C1, Android's
+ * interpreter, Kotlin/Native); a member does not, so a datagram costs no allocation anywhere.
+ */
+fun interface WebTransportDatagramReceiver {
+    /** [this] datagram, lent until this returns; it must not suspend, block or keep the bytes. */
+    fun Lent.onDatagram()
 }
 
 /** A session's id: the id of the stream its CONNECT went on. */

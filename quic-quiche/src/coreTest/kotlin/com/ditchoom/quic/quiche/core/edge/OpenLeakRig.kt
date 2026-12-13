@@ -9,6 +9,7 @@ import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.testkit.flight.recordedBlocking

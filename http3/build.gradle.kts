@@ -603,6 +603,40 @@ tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest").configure {
     finalizedBy(http3AllocationTest)
 }
 
+// The guarded WebTransport stream read and datagram lend again with C2 off, as :quic's and :file's jvmAllocationC1Test: a 0 B pass that
+// only C2's escape analysis earns (the lease's number, the block's receiver) shows here as bytes, as on a cold JVM or Android's interpreter.
+// Part of `check`.
+val jvmAllocationC1Test by tasks.registering(org.gradle.api.tasks.testing.Test::class) {
+    description = "Runs HTTP/3's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
+    group = "verification"
+    val jvmTestTask = tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest")
+    dependsOn("jvmTestClasses", ":quic-quiche:stageQuicheNativeResources")
+    testClassesDirs = files(jvmTestTask.map { it.testClassesDirs })
+    classpath = files(Callable { jvmTestTask.get().classpath })
+    javaLauncher.set(jvmTestTask.flatMap { it.javaLauncher })
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider {
+            val test = jvmTestTask.get()
+            test.jvmArgs.orEmpty() +
+                test.systemProperties
+                    .filterKeys { !it.startsWith("core.flight.") && it != "core.coroutines.dump" && it != "kotlinx.coroutines.debug" }
+                    .map { (key, value) -> "-D$key=$value" }
+        },
+    )
+    doFirst { environment(jvmTestTask.get().environment) }
+    systemProperty("kotlinx.coroutines.debug", "off")
+    // -Xbatch as http3AllocationTest: a gate counts the code its calls set, not the host's load
+    jvmArgs("-XX:TieredStopAtLevel=1", "-Xbatch")
+    filter {
+        includeTestsMatching(http3AllocationGates)
+        isFailOnNoMatchingTests = false
+    }
+    testLogging {
+        showStandardStreams = true
+    }
+}
+tasks.named("check") { dependsOn(jvmAllocationC1Test) }
+
 // Android host tests run Android's buffer on a desktop JVM, which reads a direct buffer's address
 // by reflection into java.nio: the encoder's unmoved copy takes that path, as QUIC's tests do.
 tasks.withType<Test>().configureEach {
