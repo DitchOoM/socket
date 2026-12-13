@@ -89,6 +89,8 @@ kotlin {
             implementation(libs.buffer.crypto)
         }
         commonTest {
+            // The buildOffTheCallersThread contract, shared with :network-monitor (neither may depend on the other).
+            kotlin.srcDir("../test-shared/blocking-work/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.core)
