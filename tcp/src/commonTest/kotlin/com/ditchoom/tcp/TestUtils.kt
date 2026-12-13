@@ -47,10 +47,13 @@ expect fun isRunningInSimulator(): Boolean
 internal expect fun isWindowsJvm(): Boolean
 
 /**
- * True on ART. Its Conscrypt engine closes a TLS connection's write side on receiving close_notify, so a server there
- * cannot answer a client that has ended its direction (TLS 1.3 allows it; the JDK, BoringSSL and OpenSSL do it).
+ * True on ART (a device or an emulator): the platform's own TLS engine, resolver and sockets, which the JDK's differ from in
+ * places a test cannot make agree. See [skippedOnArt].
  */
 internal expect fun isAndroidRuntime(): Boolean
+
+/** The reason of every skip for a TLS peer that must answer after the client ended its direction. */
+internal const val ART_NO_HALF_CLOSE = "ART's Conscrypt server cannot write after the client's close_notify"
 
 /**
  * Records a named skip of [site] and answers true when this is ART, where [why] holds; false anywhere else. For a test
