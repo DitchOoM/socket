@@ -3076,6 +3076,21 @@ final class com.ditchoom.transport/Accepted : com.ditchoom.transport/SocketObser
     final fun toString(): kotlin/String // com.ditchoom.transport/Accepted.toString|toString(){}[0]
 }
 
+final class com.ditchoom.transport/AdaptiveReadSize { // com.ditchoom.transport/AdaptiveReadSize|null[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.transport/AdaptiveReadSize.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
+
+    final val ceiling // com.ditchoom.transport/AdaptiveReadSize.ceiling|{}ceiling[0]
+        final fun <get-ceiling>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/AdaptiveReadSize.ceiling.<get-ceiling>|<get-ceiling>(){}[0]
+    final val floor // com.ditchoom.transport/AdaptiveReadSize.floor|{}floor[0]
+        final fun <get-floor>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/AdaptiveReadSize.floor.<get-floor>|<get-floor>(){}[0]
+
+    final var size // com.ditchoom.transport/AdaptiveReadSize.size|{}size[0]
+        final fun <get-size>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/AdaptiveReadSize.size.<get-size>|<get-size>(){}[0]
+
+    final fun observe(com.ditchoom.buffer/ByteCount) // com.ditchoom.transport/AdaptiveReadSize.observe|observe(com.ditchoom.buffer.ByteCount){}[0]
+    final fun observe(kotlin/Int) // com.ditchoom.transport/AdaptiveReadSize.observe|observe(kotlin.Int){}[0]
+}
+
 final class com.ditchoom.transport/ApplicationProtocol { // com.ditchoom.transport/ApplicationProtocol|null[0]
     constructor <init>(kotlin/String) // com.ditchoom.transport/ApplicationProtocol.<init>|<init>(kotlin.String){}[0]
 
