@@ -42,7 +42,7 @@ class StreamPerRequestSettleTests {
                         send.send(payload, SendEnd.Finish)
                         // The echo and its FIN have both arrived when the read is made, so one read has them together.
                         delay(WAIT_MILLIS)
-                        val read = (receive as CoreReceiveStream).read { it.skip() }
+                        val read = (receive as CoreReceiveStream).read { skip() }
                         if (read.fold({ false }, { end -> end == End.PeerFinished })) fail("the echo's FIN was read without its bytes")
                         inboxes += receive.inbox()
                     }

@@ -78,7 +78,7 @@ internal class QuicLoopback : AutoCloseable {
                     QuicListener
                         .bind(Quiche, 0, QuicLoopback.ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
                             val listener = this
-                            val serving = launch { listener.serve { handleStreams { sinkOrEcho(it) } } }
+                            val serving = launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
                             val port = listener.port
                             coroutineScope {
                                 launch {
@@ -193,7 +193,7 @@ internal suspend fun sinkOrEchoForLoad(stream: QuicIncomingStream) = sinkOrEcho(
 private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
     val policy = Deadline.Within(10.minutes)
     when (incoming) {
-        is QuicReceiveStream -> incoming.readEach { it.skip() }
+        is QuicReceiveStream -> incoming.readEach { skip() }
         is QuicStream -> {
             val send = incoming.send
             var echo = false
@@ -201,17 +201,17 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
             var first = true
             while (true) {
                 val read =
-                    incoming.receive.read(policy) { chunk ->
+                    incoming.receive.read(policy) {
                         if (first) {
                             first = false
-                            val marker = chunk[0]
+                            val marker = this[0]
                             echo = marker == ECHO_MARKER || marker == BLOCKING_ECHO_MARKER
                             blocking = marker == BLOCKING_ECHO_MARKER
                         }
                         // Deliberately blocking: what an application handler that does blocking work costs.
                         if (blocking) Thread.sleep(BLOCKING_HANDLER_MILLIS)
-                        if (echo) send.send(chunk.unguarded(), Deadline.Within(IO_TIMEOUT))
-                        chunk.skip()
+                        if (echo) send.send(unguarded(), Deadline.Within(IO_TIMEOUT))
+                        skip()
                     }
                 if (read.fold({ false }, { true })) break
             }

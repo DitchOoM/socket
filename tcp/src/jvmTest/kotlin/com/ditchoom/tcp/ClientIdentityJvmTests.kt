@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp
 
@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Mutual TLS from this library's own client ([TlsConfig.withClientIdentity]) against this library's own server with

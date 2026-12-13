@@ -77,10 +77,10 @@ dependencies {
 
 // Client: the handshake completes before the block runs (this: QuicConnection); the connection closes on block exit.
 QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
-    openStream { stream ->
-        stream.send.send(buf, SendEnd.Finish)           // you keep `buf` and free it
+    openStream {
+        send.send(buf, SendEnd.Finish)           // you keep `buf` and free it
         // Your block is lent the bytes; those it leaves unread are the next read's.
-        stream.receive.read { it.readString() }
+        receive.read { readString() }
             .fold({ response -> response }, { why -> "no response: $why" })
     }
 }.fold({ opened -> /* the block's value */ }, { why -> /* QuicRejected, Untrusted, NoCommonProtocol, Unreachable */ })
@@ -88,7 +88,7 @@ QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
 // Server: the UDP socket is bound for the block's lifetime (this: QuicListener).
 QuicListener.bind(Quiche, 4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
     serve {                                   // this: QuicConnection, one per connection
-        handleStreams { incoming ->
+        handleStreams {
             // … echo, etc. …
         }
     }

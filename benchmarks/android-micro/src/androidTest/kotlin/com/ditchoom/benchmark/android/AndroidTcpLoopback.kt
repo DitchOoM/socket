@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.benchmark.android
 
 import com.ditchoom.buffer.BufferFactory
@@ -21,6 +23,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.atomic.AtomicLong
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * A loopback TCP server plus [clients] connections to it. In [Mode.Echo] the server writes every read
@@ -49,17 +52,17 @@ class AndroidTcpLoopback(
         try {
             while (true) {
                 peer
-                    .read(Deadline.UntilClosed) { lent ->
+                    .read(Deadline.UntilClosed) {
                         if (mode == Mode.Echo) {
-                            while (lent.remaining > 0) {
+                            while (remaining > 0) {
                                 scratch.resetForWrite()
-                                lent.readInto(scratch)
+                                readInto(scratch)
                                 scratch.resetForRead()
                                 peer.writeFully(scratch, IO_TIMEOUT)
                             }
                         } else {
-                            received.addAndGet(lent.remaining.toLong())
-                            lent.skip()
+                            received.addAndGet(remaining.toLong())
+                            skip()
                         }
                     }.fold({ }, { break })
             }
@@ -88,8 +91,8 @@ internal suspend fun ClientSocket.roundTrip(request: PlatformBuffer): Int {
     while (got < size) {
         got +=
             read(Deadline.Within(IO_TIMEOUT)) {
-                val n = it.remaining
-                it.skip()
+                val n = remaining
+                skip()
                 n
             }.orReturn { why -> error("the echo closed after $got of $size bytes: $why") }
     }

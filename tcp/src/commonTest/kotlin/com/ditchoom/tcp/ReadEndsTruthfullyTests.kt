@@ -114,7 +114,7 @@ class ReadEndsTruthfullyTests {
     private suspend fun readUntilEnd(socket: ClientSocket): Pair<ByteArray, Any> {
         var bytes = ByteArray(0)
         while (true) {
-            val chunk = socket.read(Deadline.Within(5.seconds)) { it.copy() }.fold({ it }, { return bytes to it })
+            val chunk = socket.read(Deadline.Within(5.seconds)) { copy() }.fold({ it }, { return bytes to it })
             bytes += chunk.readByteArray(chunk.remaining())
             chunk.freeNativeMemory()
         }

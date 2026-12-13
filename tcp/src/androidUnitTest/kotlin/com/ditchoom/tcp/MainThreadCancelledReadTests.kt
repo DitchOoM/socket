@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import android.os.Looper
@@ -29,6 +31,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The deprecated read on the Android main thread, which reads off it, cancelled after its bytes were read and before it
@@ -63,7 +66,7 @@ class MainThreadCancelledReadTests {
                         // Undispatched: it has asked for its bytes, off the main thread, when this returns.
                         CoroutineScope(
                             main,
-                        ).launch(start = CoroutineStart.UNDISPATCHED) { client.read(Deadline.Within(30.seconds)) { it.skip() } }
+                        ).launch(start = CoroutineStart.UNDISPATCHED) { client.read(Deadline.Within(30.seconds)) { skip() } }
                     },
                 ).get()
         main.held = true
@@ -77,7 +80,7 @@ class MainThreadCancelledReadTests {
     }
 
     private suspend fun scoped(client: ClientSocket): String =
-        withContext(main) { withTimeout(20.seconds) { client.read { it.readString() }.fold({ it }, { error("failed: $it") }) } }
+        withContext(main) { withTimeout(20.seconds) { client.read { readString() }.fold({ it }, { error("failed: $it") }) } }
 
     private val verbs = listOf("scoped" to ::scoped)
 

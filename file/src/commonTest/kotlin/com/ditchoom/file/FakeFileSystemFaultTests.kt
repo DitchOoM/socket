@@ -25,34 +25,36 @@ class FakeFileSystemFaultTests {
     @Test
     fun theVolumeFillsAtByteNAndTheWriteSaysHowFarItGot() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.capacity = 10.bytes
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.capacity = Extent.Bytes(10.bytes)
             val file = fs.openWrite(path("/f")).fold({ it }, { error("$it") })
             file.write(FilePosition.Start, "0123456".toReadBuffer()).fold({ }, { error("$it") })
             val why = file.write(FilePosition.Start + 7.bytes, "789abcdef".toReadBuffer()).fold({ error("it fit") }, { it })
             assertEquals(3.bytes, assertIs<FileFailure.NoSpace>(why).written)
             assertIs<com.ditchoom.outcome.Unavailable>(why)
-            assertEquals("0123456789", fs.text("/f"), "the bytes that fit are stored")
-            fs.capacity = 100.bytes
+            assertEquals("0123456789", fake.text("/f"), "the bytes that fit are stored")
+            fake.capacity = Extent.Bytes(100.bytes)
             file.write(FilePosition.Start + 10.bytes, "abcdef".toReadBuffer()).fold({ }, { error("$it") })
-            assertEquals("0123456789abcdef", fs.text("/f"), "freeing space lets the same file go on from where it stopped")
+            assertEquals("0123456789abcdef", fake.text("/f"), "freeing space lets the same file go on from where it stopped")
         }
 
     @Test
     fun aSinkOfAFullVolumeFailsTheCopyWithNoSpace() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/src", "x".repeat(1000))
-            fs.capacity = 2500.bytes
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/src", "x".repeat(1000))
+            fake.capacity = Extent.Bytes(2500.bytes)
             val why =
                 fs
-                    .read(path("/src")) { from ->
+                    .read(path("/src")) {
                         fs.write(path("/dst"), Create.New) { to ->
                             // The second copy of 1000 bytes is the one that does not fit.
-                            copy(from.reader(), to.writer()).fold({ }, { error("the first fits: $it") })
-                            copy(from.reader(), to.writer(FilePosition.Start + 1000.bytes)).fold({ error("it fit") }, { it })
+                            copy(reader(), to.writer()).fold({ }, { error("the first fits: $it") })
+                            copy(reader(), to.writer(FilePosition.Start + 1000.bytes)).fold({ error("it fit") }, { it })
                         }
-                    }.flatten()
+                    }
                     .fold({ it }, { error("$it") })
             assertIs<FileFailure.NoSpace>(why)
         }
@@ -60,28 +62,30 @@ class FakeFileSystemFaultTests {
     @Test
     fun theDescriptorTableFillsAtTheLimitAndFreesOnClose() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/a", "a")
-            fs.descriptorLimit = 2
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/a", "a")
+            fake.descriptorLimit = 2
             val one = fs.openRead(path("/a")).fold({ it }, { error("$it") })
             val two = fs.openRead(path("/a")).fold({ it }, { error("$it") })
-            assertEquals(2, fs.openHandles)
+            assertEquals(2, fake.openHandles)
             val why = assertIs<FileFailure.OutOfDescriptors>(fs.openRead(path("/a")).fold({ error("a third opened") }, { it }))
             assertIs<com.ditchoom.outcome.Unavailable>(why)
             one.close()
             one.close()
-            assertEquals(1, fs.openHandles)
+            assertEquals(1, fake.openHandles)
             fs.openRead(path("/a")).fold({ it.close() }, { error("a freed descriptor opens: $it") })
             two.close()
-            assertEquals(0, fs.openHandles)
+            assertEquals(0, fake.openHandles)
         }
 
     @Test
     fun shortReadsReturnFewerBytesAndTheReaderStillDeliversEveryOne() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/a", "0123456789")
-            fs.shortReads = 3
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/a", "0123456789")
+            fake.shortReads = 3
             val file = fs.openRead(path("/a")).fold({ it }, { error("$it") })
             val into = BufferFactory.Default.allocate(10.bytes)
             assertEquals(3, file.read(FilePosition.Start, into).fold({ it.count }, { error("$it") }))
@@ -95,9 +99,10 @@ class FakeFileSystemFaultTests {
     @Test
     fun slowCallsWaitOnTheSchedulerAndSoRunInVirtualTime() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/a", "abc")
-            fs.slow = 200.milliseconds
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/a", "abc")
+            fake.slow = 200.milliseconds
             val started = testScheduler.currentTime
             val file = fs.openRead(path("/a")).fold({ it }, { error("$it") })
             file.size().fold({ }, { error("$it") })
@@ -108,12 +113,13 @@ class FakeFileSystemFaultTests {
     @Test
     fun aScriptedFailureTakesTheNextCallsOfOneKindOnly() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/a", "abc")
-            fs.failNext(FileCall.OpenRead, FileFailure.AccessDenied(path("/a")), times = 2)
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/a", "abc")
+            fake.failNext(FileCall.OpenRead, FileFailure.AccessDenied(path("/a")), times = 2)
             repeat(2) { assertIs<FileFailure.AccessDenied>(fs.openRead(path("/a")).fold({ error("opened") }, { it })) }
             fs.openRead(path("/a")).fold({ it.close() }, { error("the third call is not scripted: $it") })
-            fs.failNext(FileCall.Sync, FileFailure.Os(OsCode(5)))
+            fake.failNext(FileCall.Sync, FileFailure.Os(OsCode(5)))
             val file = fs.openWrite(path("/a")).fold({ it }, { error("$it") })
             assertEquals(OsCode(5), assertIs<FileFailure.Os>(file.sync(Durability.Flushed).fold({ error("synced") }, { it })).code)
             file.sync(Durability.Flushed).fold({ }, { error("$it") })
@@ -122,37 +128,40 @@ class FakeFileSystemFaultTests {
     @Test
     fun aReadOnlyVolumeRefusesEveryChange() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/a", "abc")
-            fs.readOnly = true
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/a", "abc")
+            fake.readOnly = true
             assertSame(FileFailure.ReadOnlyVolume, fs.openWrite(path("/a")).fold({ error("opened") }, { it }))
             assertSame(FileFailure.ReadOnlyVolume, fs.delete(path("/a")).fold({ error("deleted") }, { it }))
             assertSame(FileFailure.ReadOnlyVolume, fs.createDirectories(path("/d")).fold({ error("made") }, { it }))
             fs.read(path("/a")) { }.fold({ }, { error("reading is allowed: $it") })
-            assertEquals("abc", fs.text("/a"))
+            assertEquals("abc", fake.text("/a"))
         }
 
     @Test
     fun theSyncsAskedForAreRecordedInOrder() =
         runTest {
-            val fs = FakeFileSystem()
+            val fake = FakeFileSystem()
+            val fs = fake.system
             fs
-                .append(path("/log")) { log ->
-                    log.append("a".toReadBuffer(), Durability.Ordered).fold({ }, { error("$it") })
-                    log.append("b".toReadBuffer()).fold({ }, { error("$it") })
-                    log.sync(Durability.Flushed).fold({ }, { error("$it") })
+                .append(path("/log")) {
+                    append("a".toReadBuffer(), Durability.Ordered).fold({ }, { error("$it") })
+                    append("b".toReadBuffer()).fold({ }, { error("$it") })
+                    sync(Durability.Flushed).fold({ }, { error("$it") })
                 }.fold({ }, { error("$it") })
-            assertEquals(listOf(Durability.Ordered, Durability.Flushed), fs.syncs.map { it.durability })
+            assertEquals(listOf(Durability.Ordered, Durability.Flushed), fake.syncs.map { it.durability })
         }
 
     @Test
     fun aSendToAFileWriterOfAFullVolumeIsTheSameTypedFailure() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.capacity = 4.bytes
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.capacity = Extent.Bytes(4.bytes)
             fs
-                .write(path("/f")) { file ->
-                    val out = file.writer()
+                .write(path("/f")) {
+                    val out = writer()
                     val why = out.send("toolong".toReadBuffer()).fold({ error("sent") }, { it })
                     assertEquals(4.bytes, assertIs<FileFailure.NoSpace>(why).written)
                 }.fold({ }, { error("$it") })

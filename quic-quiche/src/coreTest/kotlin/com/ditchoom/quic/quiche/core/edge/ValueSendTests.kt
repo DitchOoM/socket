@@ -95,7 +95,7 @@ class ValueSendTests {
     private fun withFramesServer(body: suspend (com.ditchoom.quic.QuicSendStream, suspend () -> Frames) -> Unit) =
         recordedBlocking {
             val got = Channel<Frames>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { got.send(framesOf(receiveOf(it))) } }) { server ->
+            withCoreServer(onConnection = { core -> core.public().handleStreams { got.send(framesOf(receiveOf(this))) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
                 body(send) { withTimeout(WAIT) { got.receive() } }

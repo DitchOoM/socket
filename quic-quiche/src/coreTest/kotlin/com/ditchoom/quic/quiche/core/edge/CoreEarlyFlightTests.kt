@@ -80,14 +80,14 @@ class CoreEarlyFlightTests {
                 launch {
                     listener.serve {
                         val connection = this
-                        connection.handleStreams { incoming ->
-                            when (incoming) {
+                        connection.handleStreams {
+                            when (this) {
                                 is QuicStream -> {
-                                    incoming.receive.markReplaySafe()
-                                    origins.send(incoming.receive.origin)
-                                    incoming.receive.seam.readEach { }
+                                    receive.markReplaySafe()
+                                    origins.send(receive.origin)
+                                    receive.seam.readEach { }
                                 }
-                                is QuicReceiveStream -> incoming.seam.readEach { }
+                                is QuicReceiveStream -> seam.readEach { }
                             }
                         }
                     }

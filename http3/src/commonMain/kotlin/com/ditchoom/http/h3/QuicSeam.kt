@@ -82,7 +82,7 @@ internal class QuicLink(
      * the same time, so state they share must be synchronized (see [QuicConnection.handleStreams]).
      */
     suspend fun handleStreams(handler: suspend (H3Stream) -> Unit): QuicConnectionEnd =
-        connection.handleStreams { incoming -> handler(H3Stream.incoming(incoming, pool, config)) }
+        connection.handleStreams { handler(H3Stream.incoming(this, pool, config)) }
 
     /** Suspends until the connection has ended, and returns how. */
     suspend fun awaitEnd(): QuicConnectionEnd = connection.awaitEnd()

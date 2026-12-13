@@ -46,7 +46,7 @@ class PlainStreamsVirtualTests {
         VirtualPair.with(options) { pair ->
             val server = pair.accept().public()
             val client = pair.client.connection.public()
-            val handling = launch { server.handleStreams { incoming -> echo(incoming as QuicStream) } }
+            val handling = launch { server.handleStreams { echo(this as QuicStream) } }
             try {
                 var done = false
                 launch {

@@ -66,7 +66,7 @@ class CoreDispatcherTests {
     ) = recordedBlocking {
         withCoreServer(
             config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
-            onConnection = { core -> core.public().handleStreams { handler(it as QuicStream) } },
+            onConnection = { core -> core.public().handleStreams { handler(this as QuicStream) } },
         ) { server -> withTimeout(60.seconds) { body(server.port) } }
     }
 

@@ -56,7 +56,7 @@ class QuicBenchmarks {
             benchmarkRule.measureRepeated {
                 runBlocking {
                     loopback.client
-                        .openStream { (send, receive) ->
+                        .openStream { 
                             request.position(0)
                             send.writeAndFinishBounded(request)
                             receive.readToEnd()
@@ -76,7 +76,7 @@ class QuicBenchmarks {
             benchmarkRule.measureRepeated {
                 runBlocking {
                     loopback.client
-                        .openStream { (send, receive) ->
+                        .openStream { 
                             repeat(1024 * 1024 / CHUNK) {
                                 chunk.position(0)
                                 chunk.setLimit(CHUNK)

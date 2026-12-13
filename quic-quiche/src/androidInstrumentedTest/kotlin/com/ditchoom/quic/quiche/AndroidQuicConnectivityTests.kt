@@ -100,7 +100,7 @@ class AndroidQuicConnectivityTests {
             val connect =
                 connectQuicOnCore(peer(), testQuicOptions, TransportConfig.Default, 10.seconds) { connection ->
                     connection
-                        .openStream { (send, receive) ->
+                        .openStream { 
                             val out = connection.bufferFactory.allocate(5.bytes)
                             try {
                                 out.writeString("hello")

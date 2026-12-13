@@ -228,7 +228,7 @@ class FrameReceiveTests {
         val served = CompletableDeferred<T>()
         recordedBlocking {
             withCoreServer(options = options, onConnection = { core ->
-                core.public().handleStreams { served.complete(serve(ValueSendTests.receiveOf(it))) }
+                core.public().handleStreams { served.complete(serve(ValueSendTests.receiveOf(this))) }
             }) { server ->
                 val connection = connect(server.port)
                 val (send, _) = connection.openStream().getOrElse { fail("no stream was opened: $it") }

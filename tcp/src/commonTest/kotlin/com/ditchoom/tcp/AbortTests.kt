@@ -160,8 +160,8 @@ class AbortTests {
                     val step: Any? =
                         server
                             .read(Deadline.Within(5.seconds)) {
-                                delivered += it.remaining.toLong()
-                                it.skip()
+                                delivered += remaining.toLong()
+                                skip()
                                 0
                             }.fold({ _ -> null }, { why -> why })
                     ended = step

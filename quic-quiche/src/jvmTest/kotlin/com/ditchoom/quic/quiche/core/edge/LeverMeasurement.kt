@@ -326,7 +326,7 @@ class LeverMeasurement {
                 bind = bind,
                 options = options,
                 stack = stack,
-                onConnection = { core -> reportEnd(core.public().handleStreams { answer(it) }) },
+                onConnection = { core -> reportEnd(core.public().handleStreams { answer(this) }) },
             ) { server ->
                 ports[spec] = server.port
                 from(index + 1)

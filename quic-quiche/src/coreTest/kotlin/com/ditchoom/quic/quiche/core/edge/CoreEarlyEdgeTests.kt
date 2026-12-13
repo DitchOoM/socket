@@ -259,8 +259,8 @@ class CoreEarlyEdgeTests {
                             coroutineScope {
                                 val handling =
                                     launch {
-                                        public.handleStreams { incoming ->
-                                            streams.send(incoming to ended)
+                                        public.handleStreams {
+                                            streams.send(this to ended)
                                             awaitCancellation()
                                         }
                                     }

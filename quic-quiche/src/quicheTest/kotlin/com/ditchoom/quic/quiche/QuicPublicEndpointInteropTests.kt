@@ -82,7 +82,7 @@ class QuicPublicEndpointInteropTests {
                     // the platform validates, a real cert). A failure inside it is a real failure, not a skip.
                     val connect =
                         connectQuicOnCore(QuicPeer.Named(host, port), quicOptions, connOptions, 5.seconds) { connection ->
-                            connection.openStream { it.id }.fold(
+                            connection.openStream { this.id }.fold(
                                 { id ->
                                     assertTrue(id.isClientInitiated, "$host: client-opened stream must be client-initiated")
                                     assertTrue(id.isBidirectional, "$host: openStream opens a bidirectional stream")

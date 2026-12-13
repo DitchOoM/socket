@@ -32,6 +32,7 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import com.ditchoom.quic.receiveEach
 
 /**
  * A lent server with [PEERS] live peers converts each peer's address once: what its loop allocates under the peer

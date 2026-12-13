@@ -80,8 +80,8 @@ class CoreReceiverTests {
         recordedBlocking {
             val refused = CompletableDeferred<StreamSend>()
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    val stream = incoming as QuicStream
+                core.public().handleStreams {
+                    val stream = this as QuicStream
                     val ended = CompletableDeferred<End>()
                     val echo =
                         object : QuicStreamReceiver {
@@ -121,8 +121,8 @@ class CoreReceiverTests {
         recordedBlocking {
             val left = CompletableDeferred<Unit>()
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    val stream = incoming as QuicStream
+                core.public().handleStreams {
+                    val stream = this as QuicStream
                     val ended = CompletableDeferred<End>()
                     // The reply is the bytes themselves: trySend takes all of them or none, and the receiver reads them
                     // only when taken, so a call refused for want of room is offered again once the queue made room.
@@ -198,8 +198,8 @@ class CoreReceiverTests {
             val got = AtomicLong(0L)
             val heldTooLong = CompletableDeferred<Long>()
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    val stream = incoming as QuicStream
+                core.public().handleStreams {
+                    val stream = this as QuicStream
                     val ended = CompletableDeferred<End>()
                     val echo =
                         object : QuicStreamReceiver {
@@ -308,8 +308,8 @@ class CoreReceiverTests {
     fun aSendThePeerStoppedEndsAsAValue() =
         recordedBlocking {
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    val stream = incoming as QuicStream
+                core.public().handleStreams {
+                    val stream = this as QuicStream
                     stream.receive.stop(QuicAppErrorCode(STOP_CODE))
                     stream.send.finish()
                 }

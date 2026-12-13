@@ -65,7 +65,7 @@ fun main(args: Array<String>) {
                     while (message.hasRemaining()) socket.write(message, Duration.INFINITE)
                     var back = 0
                     while (back < size) {
-                        back += socket.read { it.consume() }.fold({ it }, { error("the echo ended: $it") })
+                        back += socket.read { consume() }.fold({ it }, { error("the echo ended: $it") })
                     }
                 }
                 repeat(warmups) { trip() }

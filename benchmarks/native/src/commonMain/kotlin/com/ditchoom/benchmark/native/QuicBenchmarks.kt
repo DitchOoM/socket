@@ -62,7 +62,7 @@ internal class QuicStreamPerRequest : Bench("quicStreamPerRequest64", Bench.Kind
 
     override suspend fun op() {
         client
-            .openStream { (send, receive) ->
+            .openStream { 
                 request.position(0)
                 send.writeAndFinishBounded(request)
                 receive.readToEnd()
@@ -94,7 +94,7 @@ internal class QuicBulk : Bench("quicBulk", Bench.Kind.Throughput, unitsPerOp = 
 
     override suspend fun op() {
         client
-            .openStream { (send, receive) ->
+            .openStream { 
                 repeat(BULK_MIB * (1024 * 1024 / CHUNK)) {
                     chunk.position(0)
                     chunk.setLimit(CHUNK)

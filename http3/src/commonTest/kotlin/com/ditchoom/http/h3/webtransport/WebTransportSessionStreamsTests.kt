@@ -282,7 +282,7 @@ class WebTransportSessionStreamsTests {
                 assertEquals(listOf(EndpointDid.Reset(gone), EndpointDid.Stopped(gone)), peer.did.filterNot { it is EndpointDid.Wrote })
             }
             assertEquals(WebTransportGone.SessionEnded(end), mine.send.write(buffer(1)))
-            assertEquals(WebTransportRead.End.SessionEnded(end), theirs.receive.read { it }.fold({ it }, { it }))
+            assertEquals(WebTransportRead.End.SessionEnded(end), theirs.receive.read { this }.fold({ it }, { it }))
             assertEquals(WebTransportStreamOpen.SessionEnded(end), control.openStream(), "draft-17 §6: no new stream")
             assertEquals(0, session.core.streams.liveCount)
             release.complete(Unit)
@@ -339,7 +339,7 @@ class WebTransportSessionStreamsTests {
             val receive = receiveOf(core, OneAnswer(reset))
             assertEquals(
                 WebTransportRead.End.PeerReset(WebTransportStreamCode.Application(WebTransportAppErrorCode(0x1e7u))),
-                receive.read { it }.fold({ it }, { it }),
+                receive.read { this }.fold({ it }, { it }),
             )
             val send = FakeSend(3, ConnectStreamPeer()).apply { refuseWith = Gone.PeerStopped(QuicAppErrorCode(gone)) }
             val adopted = (core.streams.adopt(RawStream.SendOnly(send)) as StreamAdoption.Adopted).stream

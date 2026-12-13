@@ -23,7 +23,7 @@ import com.ditchoom.sansio.LinkInfo
  */
 @InternalIoApi
 @ExperimentalIoApi
-fun ReadFile.link(
+fun ReadScope.link(
     from: FilePosition = FilePosition.Start,
     length: ByteCount = ByteCount.MAX,
     closesFile: Boolean = false,
@@ -35,7 +35,7 @@ fun ReadFile.link(
  */
 @InternalIoApi
 @ExperimentalIoApi
-fun WriteFile.link(
+fun WriteScope.link(
     from: FilePosition = FilePosition.Start,
     length: ByteCount = ByteCount.MAX,
     writeAt: FilePosition,
@@ -62,7 +62,7 @@ fun WriteFile.link(
 /** A link that only appends: its read is the end at once. The link's finish makes what it appended [durability] durable. */
 @InternalIoApi
 @ExperimentalIoApi
-fun AppendFile.link(
+fun AppendScope.link(
     durability: Durability = Durability.None,
     closesFile: Boolean = false,
 ): ByteLink {
@@ -93,12 +93,12 @@ private fun OpenFile.closing(closes: Boolean): suspend () -> Unit = if (closes) 
  * which the machine sees as the peer finishing. The writer coroutine writes at the link's own cursor.
  *
  * A direction the handle was not opened for is closed from the start, as a socket's after a half-close: a link over a
- * [ReadFile] has no send direction (a write ends it as [End.WeClosed], its finish has nothing to end), and one over an
- * [AppendFile] has nothing to read (its read is [LinkReads.finished] at once). A failed read or write ends the link as
+ * [ReadScope] has no send direction (a write ends it as [End.WeClosed], its finish has nothing to end), and one over an
+ * [AppendScope] has nothing to read (its read is [LinkReads.finished] at once). A failed read or write ends the link as
  * [End.Lost] with a [FileLoss] kind.
  */
 private class FileLink(
-    private val source: ReadFile?,
+    private val source: ReadScope?,
     private var readAt: FilePosition,
     length: ByteCount,
     private val sink: Sink?,

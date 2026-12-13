@@ -7,7 +7,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.ConnectionDsl
+import com.ditchoom.io.IoDsl
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.seconds
  * A connection the peer has already closed is still handed out: its first read or write answers the end, and
  * [handshake] stays readable.
  */
-@ConnectionDsl
+@IoDsl
 interface QuicConnection {
     val identity: QuicConnectionIdentity
 

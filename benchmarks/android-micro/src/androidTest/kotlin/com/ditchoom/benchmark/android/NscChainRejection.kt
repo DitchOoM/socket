@@ -2,7 +2,7 @@
     com.ditchoom.http.ExperimentalHttpApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
     com.ditchoom.http.client.HttpBindingApi::class,
-)
+    InternalSocketApi::class,)
 @file:Suppress("DEPRECATION") // TransportConfig.tls: SocketTransport's only way to dial TLS in this release
 
 package com.ditchoom.benchmark.android
@@ -29,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The platform's trust decides the chain (network security config included), and a chain it refuses is a

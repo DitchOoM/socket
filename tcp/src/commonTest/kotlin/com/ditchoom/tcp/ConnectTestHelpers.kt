@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.Failure
@@ -9,6 +11,7 @@ import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import com.ditchoom.transport.InternalSocketApi
 
 /** What this socket's TLS handshake settled; fails the test on a plaintext socket. */
 internal val ClientSocket.negotiated: Tls.Negotiated

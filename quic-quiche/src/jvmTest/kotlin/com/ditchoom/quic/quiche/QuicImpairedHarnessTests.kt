@@ -87,7 +87,7 @@ class QuicImpairedHarnessTests {
         payload: String,
     ): String =
         connection
-            .openStream { (send, receive) ->
+            .openStream { 
                 val out = connection.bufferFactory.allocate(payload.length.bytes)
                 val written =
                     try {

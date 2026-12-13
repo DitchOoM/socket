@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.benchmark
 
 import com.ditchoom.buffer.BufferFactory
@@ -36,6 +38,7 @@ import org.openjdk.jmh.annotations.TearDown
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Many small writes from concurrent callers on one connection, until the peer has read every byte: where packing
@@ -106,8 +109,8 @@ open class TcpBurst {
                 received.addAndGet(
                     peer
                         .read(Deadline.UntilClosed) {
-                            val n = it.remaining
-                            it.skip()
+                            val n = remaining
+                            skip()
                             n.toLong()
                         }.fold({ it }, { break }),
                 )

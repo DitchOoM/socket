@@ -34,7 +34,7 @@ import kotlin.contracts.contract
 suspend inline fun <R> ByteIn.read(
     policy: Deadline = readPolicy,
     atLeast: Int = 1,
-    block: (Lent) -> R,
+    block: Lent.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val reads = scopedReads
@@ -42,7 +42,7 @@ suspend inline fun <R> ByteIn.read(
     if (reads.isNotNow(taken)) taken = reads.takeWaiting(policy, atLeast)
     if (taken is Failure) return Outcome.failed(taken)
     try {
-        return Outcome.ok(block(reads.lent))
+        return Outcome.ok(reads.lent.block())
     } catch (thrown: Throwable) {
         reads.blockThrew()
         throw thrown
@@ -63,7 +63,7 @@ suspend inline fun <R> ByteIn.read(
  */
 suspend inline fun ByteIn.readEach(
     policy: Deadline = Deadline.UntilClosed,
-    block: (Lent) -> Unit,
+    block: Lent.() -> Unit,
 ): End {
     while (true) read(policy, block = block).fold({ }, { return it.asLoopEnd() })
 }

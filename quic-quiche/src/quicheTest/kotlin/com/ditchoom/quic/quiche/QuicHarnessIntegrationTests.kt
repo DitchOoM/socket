@@ -138,7 +138,7 @@ class QuicHarnessIntegrationTests {
         recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withHarness { connection ->
-                    val id = connection.openStream { it.id }.getOrElse { throw AssertionError("no stream: $it") }
+                    val id = connection.openStream { this.id }.getOrElse { throw AssertionError("no stream: $it") }
                     assertTrue(id.isClientInitiated)
                     assertTrue(id.isBidirectional)
                 }
@@ -171,7 +171,7 @@ class QuicHarnessIntegrationTests {
                 withHarness { connection ->
                     val written =
                         connection
-                            .openStream { (send, _) ->
+                            .openStream { 
                                 send.seam.write(text(connection, "PING\n"), policy = Deadline.Within(opTimeout))
                             }.getOrElse { throw AssertionError("no stream: $it") }
                     assertEquals<StreamWrite>(StreamWrite.Written, written)
@@ -193,7 +193,7 @@ class QuicHarnessIntegrationTests {
                     val payload = "PING\n"
                     val echoed =
                         connection
-                            .openStream { (send, receive) ->
+                            .openStream { 
                                 assertEquals<StreamWrite>(StreamWrite.Written, send.seam.write(text(connection, payload), SendEnd.Finish))
                                 readAll(receive)
                             }.getOrElse { throw AssertionError("no stream: $it") }
@@ -286,10 +286,10 @@ class QuicHarnessIntegrationTests {
                         val greeting = CompletableDeferred<String>()
                         val handling =
                             launch {
-                                connection.handleStreams { incoming ->
-                                    when (incoming) {
-                                        is QuicStream -> greeting.complete(readAll(incoming.receive))
-                                        is QuicReceiveStream -> greeting.complete(readAll(incoming))
+                                connection.handleStreams {
+                                    when (this) {
+                                        is QuicStream -> greeting.complete(readAll(this.receive))
+                                        is QuicReceiveStream -> greeting.complete(readAll(this))
                                     }
                                 }
                             }

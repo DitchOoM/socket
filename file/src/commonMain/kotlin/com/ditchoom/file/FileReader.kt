@@ -33,7 +33,7 @@ private val ReadChunk: ByteCount = 64.KiB
  */
 @ExperimentalIoApi
 class FileReader internal constructor(
-    file: ReadFile,
+    file: ReadScope,
     from: FilePosition,
     length: ByteCount,
 ) : ByteIn {
@@ -50,14 +50,14 @@ class FileReader internal constructor(
 
 /** The stream of [file] from [from], at most [length] bytes of it. */
 @ExperimentalIoApi
-fun ReadFile.reader(
+fun ReadScope.reader(
     from: FilePosition = FilePosition.Start,
     length: ByteCount = ByteCount.MAX,
 ): FileReader = FileReader(this, from, length)
 
 /** The chunks of a file range, one read each. */
 internal class FileChunks(
-    private val file: ReadFile,
+    private val file: ReadScope,
     start: FilePosition,
     length: ByteCount,
 ) : ChunkReads {
@@ -91,7 +91,7 @@ internal class FileChunks(
  * runs. At or past the end there is nothing to lend, and the answer is [End.PeerFinished]. [length] must fit an Int.
  */
 @ExperimentalIoApi
-suspend fun <R> ReadFile.read(
+suspend fun <R> ReadScope.read(
     at: FilePosition,
     length: ByteCount,
     block: (Lent) -> R,

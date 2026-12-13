@@ -32,11 +32,11 @@ suspend fun echoConnection(connection: QuicConnection) {
         // A server-initiated stream toward the client with a fixed greeting, for clients that handle the peer's streams
         // (an HTTP/3 client's control and QPACK streams arrive this way). At a client's stream limit of zero it waits
         // until the connection ends.
-        val push = launch { connection.openStream { (send, _) -> sendGreeting(connection, send) } }
-        connection.handleStreams { incoming ->
-            when (incoming) {
-                is QuicStream -> echoStream(incoming)
-                is QuicReceiveStream -> incoming.seam.readEach { }
+        val push = launch { connection.openStream { sendGreeting(connection, send) } }
+        connection.handleStreams {
+            when (this) {
+                is QuicStream -> echoStream(this)
+                is QuicReceiveStream -> seam.readEach { }
             }
         }
         push.cancel()

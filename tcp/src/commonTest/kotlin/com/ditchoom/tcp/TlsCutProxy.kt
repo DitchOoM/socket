@@ -118,7 +118,7 @@ internal class TlsCutProxy(
         block: suspend (ByteArray) -> Unit,
     ) {
         while (true) {
-            val read = from.read(Deadline.UntilClosed) { it.copy() }.fold({ it }, { return })
+            val read = from.read(Deadline.UntilClosed) { copy() }.fold({ it }, { return })
             block(read.readByteArray(read.remaining()))
             read.freeNativeMemory()
         }

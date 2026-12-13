@@ -56,7 +56,7 @@ abstract class QuicPassiveMigrationTestSuite {
                         // The client runs inline, so a per-step bound fails the test with its own cause and phase.
                         withConnection("127.0.0.1", proxy.proxyPort, testQuicOptions, timeout = 10.seconds) { connection ->
                             connection
-                                .openStream { (send, receive) ->
+                                .openStream { 
                                     assertIs<StreamWrite.Written>(send.writeText("before"))
                                     assertEquals("before", receive.readExactly("before".length, BOUNDED_READ))
 

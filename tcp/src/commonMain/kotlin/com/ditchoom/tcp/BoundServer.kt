@@ -7,7 +7,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ConnectionDsl
+import com.ditchoom.io.IoDsl
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.ServerSocket
@@ -29,7 +29,7 @@ internal expect fun ServerSocket.Companion.allocate(config: TransportConfig = Tr
  * A TCP server bound to [port], from [ServerSocket.Companion.bind]. Every call suspends, never blocks a thread, and is
  * safe from a main thread.
  */
-@ConnectionDsl
+@IoDsl
 interface BoundServer {
     /** The port bound: the one asked for, or the one the system picked for port 0. */
     val port: Int
@@ -39,7 +39,7 @@ interface BoundServer {
      * connection closes when its handler returns, throws or is cancelled. A handler that throws ends only its own
      * connection, never the server. Returns once the server is closed and every handler returned; cancel it to stop.
      */
-    suspend fun serve(handler: @ConnectionDsl suspend ClientSocket.() -> Unit)
+    suspend fun serve(handler: @IoDsl suspend ClientSocket.() -> Unit)
 
     /** Stops accepting; connections already accepted stay with their handlers. */
     suspend fun close()

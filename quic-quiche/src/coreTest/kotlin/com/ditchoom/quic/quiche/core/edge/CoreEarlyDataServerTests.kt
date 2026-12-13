@@ -181,17 +181,17 @@ class CoreEarlyDataServerTests {
 
     /** Answers every request stream with `ack:` and its payload, read without waiting for confirmation. */
     private suspend fun QuicConnection.answerReplaySafe(origins: Channel<QuicStreamOrigin>) {
-        handleStreams { incoming ->
-            when (incoming) {
+        handleStreams {
+            when (this) {
                 is QuicStream -> {
-                    val (send, receive) = incoming
+                    val (send, receive) = this
                     receive.markReplaySafe()
                     val payload = StringBuilder()
                     receive.seam.readEach { payload.append(it.readString(it.remaining())) }
                     origins.send(receive.origin)
                     send.seam.write(text("ack:$payload"), SendEnd.Finish, Deadline.Within(STREAM_DEADLINE))
                 }
-                is QuicReceiveStream -> incoming.seam.readEach { }
+                is QuicReceiveStream -> seam.readEach { }
             }
         }
     }

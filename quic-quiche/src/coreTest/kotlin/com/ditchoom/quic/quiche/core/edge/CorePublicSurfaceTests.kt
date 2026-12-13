@@ -68,7 +68,7 @@ class CorePublicSurfaceTests {
                 assertEquals(ApplicationProtocol("test"), client.handshake.applicationProtocol)
                 val reply =
                     client
-                        .openStream { (send, receive) ->
+                        .openStream { 
                             assertIs<StreamWrite.Written>(send.seam.write(bytes(payload()), SendEnd.Finish))
                             assertIs<StreamWrite.Written>(send.seam.writeEnd(), "finishing twice answers the same")
                             collect(receive, ScopedRead.End.PeerFinished)
@@ -90,16 +90,16 @@ class CorePublicSurfaceTests {
             val got = CompletableDeferred<ByteArray>()
             val shape = CompletableDeferred<QuicIncomingStream>()
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    shape.complete(incoming)
-                    when (incoming) {
+                core.public().handleStreams {
+                    shape.complete(this)
+                    when (this) {
                         is QuicStream -> Unit
-                        is QuicReceiveStream -> got.complete(collect(incoming, ScopedRead.End.PeerFinished))
+                        is QuicReceiveStream -> got.complete(collect(this, ScopedRead.End.PeerFinished))
                     }
                 }
             }) { server ->
                 val client = connect(server.port)
-                client.openSendStream { send -> assertIs<StreamWrite.Written>(send.seam.write(bytes(payload()))) }.orFail()
+                client.openSendStream { assertIs<StreamWrite.Written>(seam.write(bytes(payload()))) }.orFail()
                 assertContentEquals(payload(), withTimeout(WAIT) { got.await() }, "the block's return finished the stream")
                 assertIs<QuicReceiveStream>(shape.await())
                 client.close(QuicCloseChoice.Immediate())
@@ -124,9 +124,9 @@ class CorePublicSurfaceTests {
     fun thePeersResetReachesTheReaderWithItsCode() =
         recordedBlocking {
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    when (incoming) {
-                        is QuicStream -> incoming.send.reset(QuicAppErrorCode(RESET_CODE))
+                core.public().handleStreams {
+                    when (this) {
+                        is QuicStream -> this.send.reset(QuicAppErrorCode(RESET_CODE))
                         is QuicReceiveStream -> Unit
                     }
                 }
@@ -145,10 +145,10 @@ class CorePublicSurfaceTests {
         recordedBlocking {
             val codes = QuicAbortCodes(handlerFailed = QuicAppErrorCode(HANDLER_CODE))
             withCoreServer(options = coreTestOptions.copy(abortCodes = codes), onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    when (incoming.id.id) {
+                core.public().handleStreams {
+                    when (id.id) {
                         0L -> throw IllegalStateException("the first stream's handler fails")
-                        else -> echo(incoming)
+                        else -> echo(this)
                     }
                 }
             }) { server ->
@@ -159,9 +159,9 @@ class CorePublicSurfaceTests {
                 assertEquals(QuicAppErrorCode(HANDLER_CODE), assertIs<ScopedRead.End.PeerReset>(why).code)
                 val reply =
                     client
-                        .openStream { (again, echoed) ->
-                            again.seam.write(bytes(payload()), SendEnd.Finish)
-                            collect(echoed, ScopedRead.End.PeerFinished)
+                        .openStream { 
+                            send.seam.write(bytes(payload()), SendEnd.Finish)
+                            collect(receive, ScopedRead.End.PeerFinished)
                         }.orFail()
                 assertContentEquals(payload(), reply, "the next stream is served")
                 client.close(QuicCloseChoice.Immediate())
@@ -172,9 +172,9 @@ class CorePublicSurfaceTests {
     fun thePeersStopReachesTheWriterWithItsCodeAndStays() =
         recordedBlocking {
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    when (incoming) {
-                        is QuicStream -> incoming.receive.stop(QuicAppErrorCode(STOP_CODE))
+                core.public().handleStreams {
+                    when (this) {
+                        is QuicStream -> this.receive.stop(QuicAppErrorCode(STOP_CODE))
                         is QuicReceiveStream -> Unit
                     }
                 }
@@ -223,9 +223,9 @@ class CorePublicSurfaceTests {
     fun ourFinAfterThePeersStopAnswersTheStop() =
         recordedBlocking {
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    when (incoming) {
-                        is QuicStream -> incoming.receive.stop(QuicAbortCodes().leftUnread)
+                core.public().handleStreams {
+                    when (this) {
+                        is QuicStream -> this.receive.stop(QuicAbortCodes().leftUnread)
                         is QuicReceiveStream -> Unit
                     }
                 }

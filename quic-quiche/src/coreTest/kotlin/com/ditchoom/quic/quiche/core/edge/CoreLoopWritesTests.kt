@@ -79,7 +79,7 @@ class CoreLoopWritesTests {
             withCoreServer(
                 config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
                 sends = SendRule.InPlace,
-                onConnection = { core -> core.public().handleStreams { echoOrCount(it as QuicStream) } },
+                onConnection = { core -> core.public().handleStreams { echoOrCount(this as QuicStream) } },
             ) { server -> withTimeout(60.seconds) { body(server.port) } }
         }
 

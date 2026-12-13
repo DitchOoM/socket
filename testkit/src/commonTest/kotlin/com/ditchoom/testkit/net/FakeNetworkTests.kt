@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.testkit.net
 
 import com.ditchoom.buffer.BufferFactory
@@ -34,6 +36,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.transport.InternalSocketApi
 
 /** An app's server: keeps every line a client says. Its own code, run against the fake network unchanged. */
 private class ChatServer(
@@ -45,8 +48,8 @@ private class ChatServer(
         ServerSocket.bind(port, config) {
             serve {
                 var partial = ""
-                readEach { bytes ->
-                    partial += bytes.readString()
+                readEach {
+                    partial += readString()
                     while ('\n' in partial) {
                         seen += partial.substringBefore('\n')
                         partial = partial.substringAfter('\n')
@@ -151,7 +154,7 @@ class FakeNetworkTests {
                         ping.resetForRead()
                         send(ping)
                         var text = ""
-                        read(atLeast = 4) { text = it.readString(4) }
+                        read(atLeast = 4) { text = readString(4) }
                         text
                     }.fold({ it }, { error("not connected: $it") })
             assertEquals("pong", answer)

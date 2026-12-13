@@ -37,6 +37,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.receiveEach
 
 /**
  * RFC 9221 datagrams a connection had received and no receive had taken when it ended are still read after the end,

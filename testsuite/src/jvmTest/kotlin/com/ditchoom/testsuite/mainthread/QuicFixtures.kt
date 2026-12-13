@@ -61,8 +61,8 @@ internal object QuicFixtures {
     suspend fun QuicListener.serveEcho() =
         serve {
             val connection = this
-            connection.handleStreams { incoming ->
-                val stream = assertIs<QuicStream>(incoming)
+            connection.handleStreams {
+                val stream = assertIs<QuicStream>(this)
                 val first =
                     stream.receive.seam
                         .read { it.readString(it.remaining()) }

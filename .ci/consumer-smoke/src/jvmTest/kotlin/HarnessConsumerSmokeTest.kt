@@ -48,7 +48,7 @@ class HarnessConsumerSmokeTest {
                         val echoed =
                             ClientSocket.connect(endpoint.host, endpoint.port, TransportConfig.Default.withConnectTimeout(5.seconds)) { val socket = this
                                 socket.writeString(payload, Charset.UTF8, 5.seconds)
-                                socket.read(Deadline.Within(5.seconds)) { it.readString() }.orReturn { error("no echo: $it") }
+                                socket.read(Deadline.Within(5.seconds)) { readString() }.orReturn { error("no echo: $it") }
                             }.orReturn { error("no connection: $it") }
                         assertTrue(
                             echoed.startsWith(payload),

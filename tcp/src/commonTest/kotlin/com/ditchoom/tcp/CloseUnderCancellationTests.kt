@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.io.readEach
@@ -19,6 +21,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * A close finishes its own work whoever cancels around it, on every platform with TCP: the socket is released and the

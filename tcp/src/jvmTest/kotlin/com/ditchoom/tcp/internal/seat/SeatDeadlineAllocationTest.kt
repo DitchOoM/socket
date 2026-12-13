@@ -55,11 +55,11 @@ class SeatDeadlineAllocationTest {
                                 peer.getOutputStream().flush()
                                 // Long enough for the byte to reach the client's receive buffer before it reads; a read that parks anyway only adds to both.
                                 LockSupport.parkNanos(PARK_NANOS)
-                                client.read(Deadline.Within(deadline)) { it.skip() }.fold({ }, { error("$it") })
+                                client.read(Deadline.Within(deadline)) { skip() }.fold({ }, { error("$it") })
                             }
                             Op.ParkedRead -> {
                                 val read =
-                                    async(start = CoroutineStart.UNDISPATCHED) { client.read(Deadline.Within(deadline)) { it.skip() } }
+                                    async(start = CoroutineStart.UNDISPATCHED) { client.read(Deadline.Within(deadline)) { skip() } }
                                 check(!read.isCompleted) { "the read did not wait" }
                                 peer.getOutputStream().write(out)
                                 peer.getOutputStream().flush()

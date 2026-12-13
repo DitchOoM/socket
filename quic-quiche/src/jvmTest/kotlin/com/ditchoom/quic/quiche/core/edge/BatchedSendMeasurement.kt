@@ -127,13 +127,13 @@ class BatchedSendMeasurement {
                 bind = bind,
                 options = options,
                 stack = NetStack.Native(serverShims.getValue(UdpBatching.Newest), real.waits),
-                onConnection = { core -> core.public().handleStreams { serve(it) } },
+                onConnection = { core -> core.public().handleStreams { serve(this) } },
             ) { batchedServer ->
                 withCoreServer(
                     bind = bind,
                     options = options.copy(udpBatching = UdpBatching.OneDatagramPerCall),
                     stack = NetStack.Native(serverShims.getValue(UdpBatching.OneDatagramPerCall), real.waits),
-                    onConnection = { core -> core.public().handleStreams { serve(it) } },
+                    onConnection = { core -> core.public().handleStreams { serve(this) } },
                 ) { unbatchedServer ->
                     val ports = mapOf(UdpBatching.Newest to batchedServer.port, UdpBatching.OneDatagramPerCall to unbatchedServer.port)
                     // Keyed by (client mode, server mode); the receiving end always batches.

@@ -51,8 +51,9 @@ class FileLinkTests {
     @Test
     fun aLinkOverAReadFileHasNoSendDirection() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/a", "data")
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/a", "data")
             val file = fs.openRead(path("/a")).fold({ it }, { error("$it") })
             val link = file.link()
             val sent = Report()
@@ -63,14 +64,15 @@ class FileLinkTests {
             assertTrue(finish.written, "ending a direction that never opened has nothing to end")
             link.close()
             fs.read(path("/a")) { }.fold({ }, { error("a link that does not own the file leaves it open: $it") })
-            assertEquals(1, fs.openHandles)
+            assertEquals(1, fake.openHandles)
             file.close()
         }
 
     @Test
     fun aLinkOverAnAppendFileHasNothingToReadAndSyncsWhenItFinishes() =
         runTest {
-            val fs = FakeFileSystem()
+            val fake = FakeFileSystem()
+            val fs = fake.system
             val log = fs.openAppend(path("/log")).fold({ it }, { error("$it") })
             val link = log.link(Durability.Ordered, closesFile = true)
             val read = Report()
@@ -79,19 +81,20 @@ class FileLinkTests {
             val wrote = Report()
             link.write(listOf("a".toReadBuffer(), "b".toReadBuffer()), wrote)
             assertTrue(wrote.written)
-            assertEquals(emptyList(), fs.syncs, "nothing is synced before the link finishes")
+            assertEquals(emptyList(), fake.syncs, "nothing is synced before the link finishes")
             link.finish(Report())
-            assertEquals(listOf(Durability.Ordered), fs.syncs.map { it.durability })
+            assertEquals(listOf(Durability.Ordered), fake.syncs.map { it.durability })
             link.close()
-            assertEquals("ab", fs.text("/log"))
-            assertEquals(0, fs.openHandles, "a link that owns the file closes it")
+            assertEquals("ab", fake.text("/log"))
+            assertEquals(0, fake.openHandles, "a link that owns the file closes it")
         }
 
     @Test
     fun aFailedWriteEndsTheLinkAsLostWithAFileKind() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.capacity = 2.bytes
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.capacity = Extent.Bytes(2.bytes)
             val file = fs.openWrite(path("/f")).fold({ it }, { error("$it") })
             val link = file.link(writeAt = FilePosition.Start)
             val report = Report()
@@ -103,22 +106,24 @@ class FileLinkTests {
     @Test
     fun aFailedReadEndsTheLinkAsLostWithAFileKind() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/a", "abc")
-            fs.failNext(FileCall.Read, FileFailure.Os(com.ditchoom.io.OsCode(5)))
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/a", "abc")
+            fake.failNext(FileCall.Read, FileFailure.Os(com.ditchoom.io.OsCode(5)))
             val link = fs.openRead(path("/a")).fold({ it }, { error("$it") }).link(closesFile = true)
             val report = Report()
             link.read(BufferFactory.Default.allocate(8.bytes), report)
             assertEquals(FileLoss.ReadFailed, assertIs<End.Lost>(report.end).why)
             link.abort(EndCode.None)
-            assertEquals(0, fs.openHandles)
+            assertEquals(0, fake.openHandles)
         }
 
     @Test
     fun theLinkReadsOnlyItsLengthAndFinishesThere() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/a", "0123456789")
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/a", "0123456789")
             val link =
                 fs
                     .openRead(path("/a"))

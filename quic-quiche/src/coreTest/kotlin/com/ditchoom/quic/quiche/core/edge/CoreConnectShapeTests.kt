@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.outcome.Outcome
@@ -35,6 +37,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The two forms of [QuicConnection.Companion.connect] and [QuicListener.Companion.bind]: host before port, the ALPN a

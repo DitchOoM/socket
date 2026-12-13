@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.buffer.readString
@@ -20,6 +22,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The `read(deadline)` contract conformance matrix from `RFC_READ_TIMEOUT_CONTRACT.md` §6.

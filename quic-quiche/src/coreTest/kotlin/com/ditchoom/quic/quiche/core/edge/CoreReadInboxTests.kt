@@ -70,7 +70,7 @@ class CoreReadInboxTests {
     fun aReadWhoseDeadlinePassesLosesNothingOfWhatComesAfter() =
         recordedBlocking {
             val cue = Channel<Unit>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(it, cue) } }) { server ->
+            withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
                 assertIs<StreamWrite.Written>(send.seam.write(bytes(message(0))))
@@ -90,7 +90,7 @@ class CoreReadInboxTests {
     fun aCancelledReadLosesNoBytes() =
         recordedBlocking {
             val cue = Channel<Unit>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(it, cue) } }) { server ->
+            withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
                 repeat(ROUNDS) { round ->
@@ -113,7 +113,7 @@ class CoreReadInboxTests {
     fun aSecondReadWhileOneIsOutIsRefusedAndTheFirstGetsTheBytes() =
         recordedBlocking {
             val cue = Channel<Unit>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(it, cue) } }) { server ->
+            withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(this, cue) } }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
                 assertIs<StreamWrite.Written>(send.seam.write(bytes(message(0))))
@@ -132,8 +132,8 @@ class CoreReadInboxTests {
     fun aStreamReadThenHandedToAReceiverLosesNoBytes() =
         recordedBlocking {
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    val stream = incoming as QuicStream
+                core.public().handleStreams {
+                    val stream = this as QuicStream
                     stream.receive.seam.readEach { stream.send.seam.write(it) }
                     stream.send.finish()
                 }
@@ -157,8 +157,8 @@ class CoreReadInboxTests {
     fun readsAfterTheEndAnswerTheEndAgain() =
         recordedBlocking {
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    val stream = incoming as QuicStream
+                core.public().handleStreams {
+                    val stream = this as QuicStream
                     stream.receive.seam.readEach { stream.send.seam.write(it) }
                     stream.send.finish()
                 }

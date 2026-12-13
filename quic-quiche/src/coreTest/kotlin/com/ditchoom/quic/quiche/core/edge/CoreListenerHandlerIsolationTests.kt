@@ -64,8 +64,8 @@ class CoreListenerHandlerIsolationTests {
                         listener.serve {
                             val connection = this
                             if (handled.incrementAndFetch() == 1) throw IllegalStateException("the first handler fails")
-                            connection.handleStreams { incoming ->
-                                val (send, receive) = assertIs<QuicStream>(incoming)
+                            connection.handleStreams {
+                                val (send, receive) = assertIs<QuicStream>(this)
                                 receive.seam.readEach { send.seam.write(it) }
                                 send.finish()
                             }
@@ -79,7 +79,7 @@ class CoreListenerHandlerIsolationTests {
                         withTimeout(BOUND) {
                             connectQuicOnCore(peer(listener.port), options, TransportConfig.Default, WAIT) { connection ->
                                 connection
-                                    .openStream { (send, receive) ->
+                                    .openStream { 
                                         val out = BufferFactory.network().allocate(4.bytes)
                                         out.writeInt(0x0102_0304)
                                         out.resetForRead()

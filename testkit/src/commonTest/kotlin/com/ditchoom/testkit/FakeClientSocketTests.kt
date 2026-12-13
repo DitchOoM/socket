@@ -31,7 +31,7 @@ private suspend fun greet(
     hello.writeString("hello $name\n")
     hello.resetForRead()
     socket.send(hello).fold({}, { return Outcome.failed(it) })
-    return socket.read(atLeast = 3) { it.readString() }
+    return socket.read(atLeast = 3) { readString() }
 }
 
 @OptIn(InternalSocketApi::class)
@@ -67,7 +67,7 @@ class FakeClientSocketTests {
             val finished = FakeClientSocket()
             finished.enqueue("ab")
             finished.finish()
-            assertEquals("ab", finished.read { it.readString(2) }.value())
+            assertEquals("ab", finished.read { readString(2) }.value())
             assertEquals<Any>(End.PeerFinished, finished.read { error("more") }.failure())
 
             val reset = FakeClientSocket()
@@ -102,7 +102,7 @@ class FakeClientSocketTests {
             assertIs<DeadlinePassed>(read.failure())
             assertEquals(30_000L, testScheduler.currentTime)
             socket.enqueue("late")
-            assertEquals("late", socket.read { it.readString(4) }.value())
+            assertEquals("late", socket.read { readString(4) }.value())
         }
 
     @Test
@@ -165,7 +165,7 @@ class FakeClientSocketTests {
                 socket.lose(kind)
                 assertEquals(kind, assertIs<End.Lost>(socket.read(atLeast = 10) { error("whole") }.failure()).why)
                 assertEquals(kind, assertIs<End.Lost>(socket.send(oneByte()).failure()).why)
-                assertEquals("par", socket.read { it.readString() }.value(), "the cut part stays for a read that asks for less")
+                assertEquals("par", socket.read { readString() }.value(), "the cut part stays for a read that asks for less")
             }
         }
 
@@ -176,10 +176,10 @@ class FakeClientSocketTests {
             socket.enqueue("a")
             socket.stallReads()
             socket.enqueue("b")
-            assertEquals("a", socket.read { it.readString() }.value())
+            assertEquals("a", socket.read { readString() }.value())
             assertIs<DeadlinePassed>(socket.read(Deadline.Within(5.seconds)) { error("stalled") }.failure())
             assertEquals(5_000L, testScheduler.currentTime)
-            val waiting = async { socket.read { it.readString() } }
+            val waiting = async { socket.read { readString() } }
             testScheduler.runCurrent()
             assertTrue(waiting.isActive)
             socket.resumeReads()

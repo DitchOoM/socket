@@ -37,8 +37,8 @@ class StreamValueAllocationTests {
     private fun joining(encoder: Encoder<String>) =
         recordedBlocking {
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    ValueSendTests.receiveOf(incoming).seam.readEach { it.position(it.limit()) }
+                core.public().handleStreams {
+                    ValueSendTests.receiveOf(this).seam.readEach { it.position(it.limit()) }
                 }
             }) { server ->
                 val client = connectCore(server.port, loops = loops).connection.public()

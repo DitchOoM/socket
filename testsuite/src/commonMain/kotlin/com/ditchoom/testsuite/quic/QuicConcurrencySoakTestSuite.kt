@@ -93,7 +93,7 @@ abstract class QuicConcurrencySoakTestSuite {
             withConnection("127.0.0.1", port, options, timeout = timeoutSeconds.seconds.scaled) { connection ->
                 coroutineScope {
                     (0 until count)
-                        .map { i -> async { connection.openStream { it.echoExact("$prefix-$i") }.orFail() } }
+                        .map { i -> async { connection.openStream { this.echoExact("$prefix-$i") }.orFail() } }
                         .awaitAll()
                 }
             }
@@ -112,7 +112,7 @@ abstract class QuicConcurrencySoakTestSuite {
                                 .map { i ->
                                     async {
                                         withConnection("127.0.0.1", port, options, timeout = 15.seconds.scaled) { connection ->
-                                            connection.openStream { it.echoExact("conn-$i") }.orFail()
+                                            connection.openStream { this.echoExact("conn-$i") }.orFail()
                                         }
                                     }
                                 }.awaitAll()
@@ -147,9 +147,9 @@ abstract class QuicConcurrencySoakTestSuite {
                                 listener.serve {
                                     val connection = this
                                     progress.serverAccepted()
-                                    connection.handleStreams { incoming ->
+                                    connection.handleStreams {
                                         progress.serverStream()
-                                        echoStream(incoming)
+                                        echoStream(this)
                                         progress.serverEchoed()
                                     }
                                 }
@@ -171,7 +171,7 @@ abstract class QuicConcurrencySoakTestSuite {
                                                     val echoed =
                                                         connection
                                                             .openStream {
-                                                                it.echoExact(
+                                                                this.echoExact(
                                                                     "hi-conn-$i",
                                                                 ) { phase -> progress.enter(i, phase) }
                                                             }.orFail()
@@ -200,9 +200,9 @@ abstract class QuicConcurrencySoakTestSuite {
                 withEchoListener { port ->
                     withConnection("127.0.0.1", port, options, timeout = 15.seconds.scaled) { connection ->
                         connection
-                            .openStream { stream ->
+                            .openStream {
                                 for (round in 0 until SOAK_ROUNDS) {
-                                    assertEquals("round-$round", stream.echoExact("round-$round"), "soak round $round did not round-trip")
+                                    assertEquals("round-$round", this.echoExact("round-$round"), "soak round $round did not round-trip")
                                 }
                             }.orFail()
                     }

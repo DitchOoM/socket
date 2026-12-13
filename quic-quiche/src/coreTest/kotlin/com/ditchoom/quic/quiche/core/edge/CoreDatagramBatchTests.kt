@@ -98,7 +98,7 @@ class CoreDatagramBatchTests {
         recordedBlocking {
             withAccepted { client, server ->
                 val seen = ArrayList<ByteArray>()
-                val reading = async { server.coreDatagrams.receiveEach { seen += it.readByteArray(it.remaining()) } }
+                val reading = async { server.coreDatagrams.receiveBuffers { seen += it.readByteArray(it.remaining()) } }
                 repeat(HELD) { sent(client, payloadOf(it)) }
                 awaitReceived(server, HELD.toLong())
                 // The reader has taken every datagram before the close: counted, not waited for.

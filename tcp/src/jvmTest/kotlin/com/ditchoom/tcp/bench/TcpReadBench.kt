@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp.bench
 
 import com.ditchoom.buffer.BufferFactory
@@ -24,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.time.Duration
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The read path's cost per read: a bulk download and a 64-byte round trip over loopback, over the owned loops.
@@ -99,7 +102,7 @@ private suspend fun bulk(
     val a0 = allocatedBytes()
     val t0 = System.nanoTime()
     while (got < total) {
-        got += client.read { it.consume() }.fold({ it }, { break })
+        got += client.read { consume() }.fold({ it }, { break })
         reads++
     }
     val t1 = System.nanoTime()
@@ -152,7 +155,7 @@ private suspend fun rtt(
         while (request.hasRemaining()) client.write(request, Duration.INFINITE)
         var got = 0
         while (got < SIZE) {
-            got += client.read { it.consume() }.fold({ it }, { error("peer ended: $it") })
+            got += client.read { consume() }.fold({ it }, { error("peer ended: $it") })
         }
         lat[i] = System.nanoTime() - s
     }

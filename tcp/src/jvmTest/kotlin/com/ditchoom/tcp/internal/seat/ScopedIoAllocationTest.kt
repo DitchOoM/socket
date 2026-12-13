@@ -109,8 +109,8 @@ open class ScopedIoAllocationTest {
                     repeat(OPS) {
                         link
                             .read {
-                                check(it.remaining == MESSAGE)
-                                it.skip()
+                                check(remaining == MESSAGE)
+                                skip()
                             }.fold({ }, { error("$it") })
                     }
                 }
@@ -123,7 +123,7 @@ open class ScopedIoAllocationTest {
             val fill = ByteBuffer.allocateDirect(OPS * MESSAGE)
             val rounds =
                 leastPerRound({ peer.fill(fill) }) {
-                    repeat(OPS * 2) { link.read { it.skip(MESSAGE / 2) }.fold({ }, { error("$it") }) }
+                    repeat(OPS * 2) { link.read { skip(MESSAGE / 2) }.fold({ }, { error("$it") }) }
                 }
             nothing("read of part", rounds)
         }

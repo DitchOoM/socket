@@ -173,7 +173,7 @@ abstract class QuicLargePayloadTestSuite {
                     launch {
                         listener.serve {
                             val connection = this
-                            connection.handleStreams { incoming -> results.send(receiveOf(incoming).verifyPattern(progress)) }
+                            connection.handleStreams { results.send(receiveOf(this).verifyPattern(progress)) }
                         }
                     }
                 try {
@@ -185,9 +185,9 @@ abstract class QuicLargePayloadTestSuite {
                                 .map {
                                     async {
                                         connection
-                                            .openSendStream { send ->
-                                                send.writeAllPattern(perStreamBytes, writePath, progress)
-                                                assertIs<StreamWrite.Written>(send.seam.writeEnd(), "the stream's FIN")
+                                            .openSendStream {
+                                                this.writeAllPattern(perStreamBytes, writePath, progress)
+                                                assertIs<StreamWrite.Written>(seam.writeEnd(), "the stream's FIN")
                                             }.orFail()
                                     }
                                 }.awaitAll()

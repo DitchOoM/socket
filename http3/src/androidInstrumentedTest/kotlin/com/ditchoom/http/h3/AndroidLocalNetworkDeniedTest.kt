@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.http.h3
 
 import android.os.Build
@@ -26,6 +28,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTimedValue
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * This module's test app targets the compile SDK and does not declare `ACCESS_LOCAL_NETWORK`, so on

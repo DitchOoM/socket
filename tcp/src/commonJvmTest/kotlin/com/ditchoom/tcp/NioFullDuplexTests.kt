@@ -90,7 +90,7 @@ class NioFullDuplexTests {
             try {
                 val socket = SeatClientToServerSocket(TransportConfig.Default)
                 runBlocking { socket.connectTo(peer.port) }
-                val read = scope.async { socket.read(Deadline.Within(30.seconds)) { it.consume() } }
+                val read = scope.async { socket.read(Deadline.Within(30.seconds)) { consume() } }
                 Thread.sleep(200) // the read is parked on OP_READ before the write starts
                 runBlocking { socket.write(payload(1, 1), 5.seconds) }
                 assertTrue(clientWrote.await(5, TimeUnit.SECONDS), "the peer never received the client's byte")
@@ -131,7 +131,7 @@ class NioFullDuplexTests {
                         var got = 0L
                         while (got < total) {
                             val n =
-                                socket.read(Deadline.Within(10.seconds)) { it.consume() }.orReturn { why ->
+                                socket.read(Deadline.Within(10.seconds)) { consume() }.orReturn { why ->
                                     error("read $got/$total ended as $why")
                                 }
                             assertTrue(n > 0, "a spurious empty read after $got/$total bytes")
@@ -167,7 +167,7 @@ class NioFullDuplexTests {
                 try {
                     val socket = SeatClientToServerSocket(TransportConfig.Default)
                     runBlocking { socket.connectTo(peer.port) }
-                    val read = scope.async { socket.read(Deadline.Within(30.seconds)) { it.consume() } }
+                    val read = scope.async { socket.read(Deadline.Within(30.seconds)) { consume() } }
                     Thread.sleep(20.milliseconds.inWholeMilliseconds)
                     runBlocking { socket.write(payload(1, 1), 5.seconds) }
                     val result = runBlocking { withTimeoutOrNull(5.seconds) { runCatching { read.await() } } }

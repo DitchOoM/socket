@@ -73,7 +73,7 @@ internal class QuicLoopback(
                 QuicListener
                     .bind(Quiche, 0, ALPN, tls, OPTIONS, "127.0.0.1") {
                         val listener = this
-                        val serving = launch { listener.serve { handleStreams { sinkOrEcho(it) } } }
+                        val serving = launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
                         coroutineScope {
                             QuicConnection
                                 .connect(Quiche, "127.0.0.1", listener.port, ALPN, OPTIONS, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
@@ -136,8 +136,8 @@ internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {
     while (got < expected) {
         read(policy) {
             got +=
-                it.remaining.also { _ ->
-                    it.skip()
+                remaining.also { _ ->
+                    skip()
                 }
         }.fold({ }, { error("the stream ended after $got of $expected bytes: $it") })
     }
@@ -149,7 +149,7 @@ internal suspend fun QuicReceiveStream.readToEnd(): Int {
     var got = 0
     val policy = Deadline.Within(IO_TIMEOUT)
     while (true) {
-        val read = read(policy) { got += it.remaining.also { _ -> it.skip() } }
+        val read = read(policy) { got += remaining.also { _ -> skip() } }
         read.fold({ }, { end -> if (end == End.PeerFinished) return got else error("the stream did not end in a FIN: $end") })
     }
 }
@@ -158,20 +158,20 @@ internal suspend fun QuicReceiveStream.readToEnd(): Int {
 internal suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
     val policy = Deadline.Within(10.minutes)
     when (incoming) {
-        is QuicReceiveStream -> incoming.readEach { it.skip() }
+        is QuicReceiveStream -> incoming.readEach { skip() }
         is QuicStream -> {
             val send = incoming.send
             var echo = false
             var first = true
             while (true) {
                 val read =
-                    incoming.receive.read(policy) { chunk ->
+                    incoming.receive.read(policy) {
                         if (first) {
                             first = false
-                            echo = chunk[0] == ECHO_MARKER
+                            echo = this[0] == ECHO_MARKER
                         }
-                        if (echo) send.send(chunk.unguarded(), Deadline.Within(IO_TIMEOUT))
-                        chunk.skip()
+                        if (echo) send.send(unguarded(), Deadline.Within(IO_TIMEOUT))
+                        skip()
                     }
                 if (read.fold({ false }, { true })) break
             }

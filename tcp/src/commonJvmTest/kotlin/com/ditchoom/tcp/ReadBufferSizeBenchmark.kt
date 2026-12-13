@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
@@ -22,6 +24,7 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Exploratory benchmark: does the receive-buffer size (userspace read buffer, set via
@@ -98,7 +101,7 @@ class ReadBufferSizeBenchmark {
                 try {
                     loop@ while (true) {
                         // An end, or a deadline passed, ends the loop.
-                        bytes += socket.read(Deadline.Within(30.seconds)) { it.consume() }.fold({ it }, { break@loop })
+                        bytes += socket.read(Deadline.Within(30.seconds)) { consume() }.fold({ it }, { break@loop })
                         reads++
                     }
                 } finally {

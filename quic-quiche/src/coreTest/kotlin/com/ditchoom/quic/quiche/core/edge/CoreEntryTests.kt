@@ -83,7 +83,7 @@ class CoreEntryTests {
                 assertEquals(ApplicationProtocol("test"), client.handshake.applicationProtocol)
                 val reply =
                     client
-                        .openStream { (send, receive) ->
+                        .openStream { 
                             assertIs<StreamWrite.Written>(send.seam.write(bytes(payload()), SendEnd.Finish))
                             collect(receive)
                         }.orFail()
@@ -126,8 +126,8 @@ class CoreEntryTests {
                 assertEquals(ApplicationProtocol("test"), server.handshake.applicationProtocol)
                 assertIs<QuicPeerLeaf.NotPresented>(server.handshake.peerLeaf, "a client presents no certificate")
                 val got = CompletableDeferred<ByteArray>()
-                launch { server.handleStreams { incoming -> got.complete(collect(receiveOf(incoming))) } }
-                client.openSendStream { send -> send.seam.write(bytes(payload()), SendEnd.Finish) }.orFail()
+                launch { server.handleStreams { got.complete(collect(receiveOf(this))) } }
+                client.openSendStream { seam.write(bytes(payload()), SendEnd.Finish) }.orFail()
                 assertContentEquals(payload(), withTimeout(WAIT) { got.await() })
                 client.close(QuicCloseChoice.Immediate())
                 server.close(QuicCloseChoice.Immediate())
@@ -184,7 +184,7 @@ class CoreEntryTests {
                             opened.complete(
                                 server
                                     .openSendStream {
-                                        it.seam.write(
+                                        seam.write(
                                             bytes(payload()),
                                             SendEnd.Finish,
                                         )
@@ -195,7 +195,7 @@ class CoreEntryTests {
                 val accepting = clientOptions.copy(incomingStreams = IncomingStreams.Accept())
                 val client = connect(listener.port, accepting).getOrElse { throw AssertionError("refused: $it") }
                 val got = CompletableDeferred<ByteArray>()
-                launch { client.handleStreams { incoming -> got.complete(collect(receiveOf(incoming))) } }
+                launch { client.handleStreams { got.complete(collect(receiveOf(this))) } }
                 assertIs<StreamWrite.Written>(withTimeout(WAIT) { opened.await() })
                 assertContentEquals(payload(), withTimeout(WAIT) { got.await() })
                 client.close(QuicCloseChoice.Immediate())
@@ -214,9 +214,9 @@ class CoreEntryTests {
                     launch {
                         listener.serve {
                             val server = this
-                            server.handleStreams { incoming ->
+                            server.handleStreams {
                                 release.await()
-                                why.complete(receiveOf(incoming).seam.readEach { })
+                                why.complete(receiveOf(this).seam.readEach { })
                             }
                         }
                     }
@@ -243,8 +243,8 @@ class CoreEntryTests {
                         listener.serve {
                             val server = this
                             val seen = ArrayList<ScopedRead.NoData>()
-                            server.handleStreams { incoming ->
-                                val end = receiveOf(incoming).seam.readEach { }
+                            server.handleStreams {
+                                val end = receiveOf(this).seam.readEach { }
                                 synchronizedAdd(seen, end, ends)
                             }
                         }
@@ -281,11 +281,11 @@ class CoreEntryTests {
                     launch {
                         listener.serve {
                             val server = this
-                            server.handleStreams { incoming ->
+                            server.handleStreams {
                                 // The reader starts only once the client's close ended the connection.
                                 server.awaitEnd()
                                 var bytes = 0
-                                val end = receiveOf(incoming).seam.readEach { bytes += it.remaining() }
+                                val end = receiveOf(this).seam.readEach { bytes += it.remaining() }
                                 ends.send("$bytes $end")
                             }
                         }
@@ -416,7 +416,7 @@ class CoreEntryTests {
                             ).getOrElse { throw AssertionError("$address did not reach the dual-stack listener: $it") }
                         val reply =
                             client
-                                .openStream { (send, receive) ->
+                                .openStream { 
                                     send.seam.write(bytes(payload()), SendEnd.Finish)
                                     collect(receive)
                                 }.orFail()

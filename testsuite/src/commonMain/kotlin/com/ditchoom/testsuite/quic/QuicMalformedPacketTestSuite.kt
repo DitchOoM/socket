@@ -62,7 +62,7 @@ abstract class QuicMalformedPacketTestSuite {
                         ) { connection, confirmLive ->
                             val alive =
                                 connection
-                                    .openStream { (send, receive) ->
+                                    .openStream { 
                                         send.writeText("alive")
                                         receive.readText(BOUNDED_READ).fold({ it }, { "no_data:$it" })
                                     }.orFail()
@@ -93,7 +93,7 @@ abstract class QuicMalformedPacketTestSuite {
                             label = "liveConnectionSurvivesMalformedDatagrams",
                         ) { connection ->
                             connection
-                                .openStream { (send, receive) ->
+                                .openStream { 
                                     assertIs<StreamWrite.Written>(send.writeText("before"))
                                     assertEquals(
                                         "before",

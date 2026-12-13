@@ -39,7 +39,7 @@ class FileWriter internal constructor(
 
 /** A sink that writes [from] on, each send after the last. */
 @ExperimentalIoApi
-fun WriteFile.writer(from: FilePosition = FilePosition.Start): FileWriter =
+fun WriteScope.writer(from: FilePosition = FilePosition.Start): FileWriter =
     FileWriter(from) { at, bytes ->
         write(at, bytes).fold({ Outcome.ok(at + it) }, { Outcome.failed(it) })
     }
@@ -49,7 +49,7 @@ fun WriteFile.writer(from: FilePosition = FilePosition.Start): FileWriter =
  * is the end of the file as of its last send.
  */
 @ExperimentalIoApi
-fun AppendFile.appender(): FileWriter =
+fun AppendScope.appender(): FileWriter =
     FileWriter(FilePosition.Start) { _, bytes ->
         val size = bytes.remaining().bytes
         append(bytes).fold({ Outcome.ok(it + size) }, { Outcome.failed(it) })

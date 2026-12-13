@@ -99,9 +99,9 @@ class CoreApplicationCodeTests {
                                 listener.serve {
                                     val connection = this
                                     probe.note("server connection handler")
-                                    connection.handleStreams { incoming ->
+                                    connection.handleStreams {
                                         probe.note("server stream handler")
-                                        echo(probe, incoming)
+                                        echo(probe, this)
                                         probe.note("server after the echo")
                                     }
                                 }
@@ -116,7 +116,7 @@ class CoreApplicationCodeTests {
                         val client = assertIs<QuicConnect.Connected<QuicConnection>>(connected).value
                         val echoed = CompletableDeferred<Int>()
                         client
-                            .openStream { (send, receive) ->
+                            .openStream { 
                                 probe.note("client stream block")
                                 assertIs<StreamWrite.Written>(send.seam.write(bytes(ByteArray(PAYLOAD) { it.toByte() }), SendEnd.Finish))
                                 probe.note("client after the write")

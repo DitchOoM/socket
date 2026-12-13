@@ -55,8 +55,8 @@ class ReplyDeadlineInSilenceVirtualTests {
             val wrote = CompletableDeferred<StreamWrite>()
             val handling =
                 launch {
-                    server.handleStreams { incoming ->
-                        val stream = incoming as QuicStream
+                    server.handleStreams {
+                        val stream = this as QuicStream
                         stream.receive.seam.readEach { }
                         read.complete(Unit)
                         silent.await()

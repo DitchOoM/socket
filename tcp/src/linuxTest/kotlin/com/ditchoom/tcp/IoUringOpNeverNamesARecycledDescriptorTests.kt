@@ -90,7 +90,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
             withConnection { client, _ ->
                 val number = descriptorOf(local = client.localPort(), peer = client.remotePort())
                 assertAReadQueuedAtCloseEndsClosed(number, read = {
-                    client.read(Deadline.Within(10.seconds)) { it.consume() }
+                    client.read(Deadline.Within(10.seconds)) { consume() }
                 }, close = { client.close() })
             }
         }
@@ -102,7 +102,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
                 val number = descriptorOf(local = client.remotePort(), peer = client.localPort())
                 assertAReadQueuedAtCloseEndsClosed(
                     number,
-                    read = { serverSide.read(Deadline.Within(10.seconds)) { it.consume() } },
+                    read = { serverSide.read(Deadline.Within(10.seconds)) { consume() } },
                     close = { serverSide.close() },
                 )
             }

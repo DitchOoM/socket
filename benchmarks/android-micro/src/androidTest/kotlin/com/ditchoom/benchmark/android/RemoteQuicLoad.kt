@@ -162,7 +162,7 @@ class RemoteQuicLoad {
                                 val req = connection.request64()
                                 try {
                                     connection
-                                        .openStream { (send, receive) ->
+                                        .openStream { 
                                             send.writeBounded(req)
                                             receive.readExactly(64)
                                         }.getOrElse { error("no stream was opened: $it") }
@@ -282,7 +282,7 @@ class RemoteQuicLoad {
         return LatencyOp(
             op = {
                 scope
-                    .openStream { (send, receive) ->
+                    .openStream { 
                         req.position(0)
                         send.writeAndFinishBounded(req)
                         receive.readToEnd()
@@ -362,7 +362,7 @@ class RemoteQuicLoad {
                         repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
                         while (!phase.done()) {
                             scope
-                                .openStream { (send, receive) ->
+                                .openStream { 
                                     repeat(BULK_BYTES / CHUNK) {
                                         chunk.position(0)
                                         chunk.setLimit(CHUNK)

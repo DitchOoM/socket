@@ -128,14 +128,15 @@ class SamplesOverFakeFileSystemTests {
     fun storedFramesAreReplayedThroughTheMachineThatReadsTheSocket() =
         runTest {
             val stored = frameBytes("CONNECT client-1", "PUBLISH a/b hello", "PUBLISH a/c world", "DISCONNECT")
-            val fs = FakeFileSystem()
-            fs.putBytes("/store/segment-0", stored)
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.putBytes("/store/segment-0", stored)
 
             val fromFile = ArrayList<String>()
             val ended =
                 fs
-                    .read(path("/store/segment-0")) { file ->
-                        drive(file.link(), session(fromFile).driven, MonotonicClock, Limits.Default, 4.KiB)
+                    .read(path("/store/segment-0")) {
+                        drive(this.link(), session(fromFile).driven, MonotonicClock, Limits.Default, 4.KiB)
                     }.fold({ it }, { error("$it") })
 
             val fromSocket = ArrayList<String>()
@@ -158,13 +159,14 @@ class SamplesOverFakeFileSystemTests {
         runTest {
             val first = frameBytes("one", "two")
             val second = frameBytes("three")
-            val fs = FakeFileSystem()
-            fs.putBytes("/store/log", first + second)
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.putBytes("/store/log", first + second)
             val frames = ArrayList<String>()
             fs
-                .read(path("/store/log")) { file ->
+                .read(path("/store/log")) {
                     drive(
-                        file.link(from = FilePosition.Start + first.size.bytes),
+                        this.link(from = FilePosition.Start + first.size.bytes),
                         session(frames).driven,
                         MonotonicClock,
                         Limits.Default,
@@ -178,34 +180,35 @@ class SamplesOverFakeFileSystemTests {
     fun anHttpResponsesHeadersAreParsedInPlaceAndItsBodyIsCopiedFromDisk() =
         runTest {
             val head = "HTTP/1.1 200 OK\r\nContent-Length: 11\r\nContent-Type: text/plain\r\n\r\n"
-            val fs = FakeFileSystem()
-            fs.put("/cache/entry", head + "hello world")
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/cache/entry", head + "hello world")
 
             val response = MemoryByteOut()
             val parsed =
                 fs
-                    .read(path("/cache/entry")) { file ->
+                    .read(path("/cache/entry")) {
                         // The headers: found in the lent chunk, never copied out of it.
                         val headLength =
-                            file
+                            this
                                 .reader()
-                                .read(atLeast = 4) { lent ->
+                                .read(atLeast = 4) {
                                     var end = -1
-                                    for (i in 0..lent.remaining - 4) {
-                                        if (lent[i] == '\r'.code.toByte() &&
-                                            lent[i + 1] == '\n'.code.toByte() &&
-                                            lent[i + 2] == '\r'.code.toByte() &&
-                                            lent[i + 3] == '\n'.code.toByte()
+                                    for (i in 0..remaining - 4) {
+                                        if (this[i] == '\r'.code.toByte() &&
+                                            this[i + 1] == '\n'.code.toByte() &&
+                                            this[i + 2] == '\r'.code.toByte() &&
+                                            this[i + 3] == '\n'.code.toByte()
                                         ) {
                                             end = i + 4
                                             break
                                         }
                                     }
-                                    val text = lent.readString(end)
+                                    val text = readString(end)
                                     text.length
                                 }.fold({ it }, { error("$it") })
                         // The body: from where the headers end, straight to the response.
-                        copy(file.reader(from = FilePosition.Start + headLength.bytes), response).fold({ it }, { error("$it") })
+                        copy(reader(from = FilePosition.Start + headLength.bytes), response).fold({ it }, { error("$it") })
                     }.fold({ it }, { error("$it") })
             assertEquals(11.bytes, parsed)
             assertEquals("hello world", response.text)
@@ -214,30 +217,32 @@ class SamplesOverFakeFileSystemTests {
     @Test
     fun aSocketsBytesGoIntoAFileWithNoByteArrayInBetween() =
         runTest {
-            val fs = FakeFileSystem()
+            val fake = FakeFileSystem()
+            val fs = fake.system
             fs.createDirectories(path("/downloads")).fold({ }, { error("$it") })
             val socket = MemoryByteIn()
             repeat(50) { socket.sends("chunk-$it;") }
             socket.finish()
             val stored =
                 fs
-                    .write(path("/downloads/upload.bin"), Create.New) { file ->
-                        copy(socket, file.writer())
-                    }.flatten()
+                    .write(path("/downloads/upload.bin"), Create.New) {
+                        copy(socket, writer())
+                    }
                     .fold({ it }, { error("$it") })
             assertEquals((0 until 50).sumOf { "chunk-$it;".length }.bytes, stored)
-            assertEquals((0 until 50).joinToString("") { "chunk-$it;" }, fs.text("/downloads/upload.bin"))
+            assertEquals((0 until 50).joinToString("") { "chunk-$it;" }, fake.text("/downloads/upload.bin"))
         }
 
     @Test
     fun aFileGoesOutToASocketThroughCopyAndAContentLengthBoundsTheUpload() =
         runTest {
-            val fs = FakeFileSystem()
-            fs.put("/www/page.html", "<html>" + "x".repeat(200_000) + "</html>")
+            val fake = FakeFileSystem()
+            val fs = fake.system
+            fake.put("/www/page.html", "<html>" + "x".repeat(200_000) + "</html>")
             val socket = MemoryByteOut()
-            val sent = fs.read(path("/www/page.html")) { file -> copy(file.reader(), to = socket) }.flatten().fold({ it }, { error("$it") })
+            val sent = fs.read(path("/www/page.html")) { copy(reader(), to = socket) }.fold({ it }, { error("$it") })
             assertEquals(200_013.bytes, sent)
-            assertEquals(fs.text("/www/page.html"), socket.text)
+            assertEquals(fake.text("/www/page.html"), socket.text)
             fs.createDirectories(path("/in")).fold({ }, { error("$it") })
             val upload = MemoryByteIn()
             upload.sends("0123456789")
@@ -247,16 +252,17 @@ class SamplesOverFakeFileSystemTests {
                 .write(
                     path("/in/body"),
                     Create.New,
-                ) { file -> copy(upload, file.writer(), limit = 12.bytes) }
-                .flatten()
+                ) { copy(upload, writer(), limit = 12.bytes) }
+                
                 .fold({ }, { error("$it") })
-            assertEquals("0123456789ab", fs.text("/in/body"))
+            assertEquals("0123456789ab", fake.text("/in/body"))
         }
 
     @Test
     fun anMqttStyleLogAppendsWithOrderedDurabilityAndReplaysAfterARestart() =
         runTest {
-            val fs = FakeFileSystem()
+            val fake = FakeFileSystem()
+            val fs = fake.system
             fs.createDirectories(path("/mqtt")).fold({ }, { error("$it") })
             val log = fs.openAppend(path("/mqtt/qos1")).fold({ it }, { error("$it") })
             val appender = log.appender()
@@ -269,12 +275,12 @@ class SamplesOverFakeFileSystemTests {
                 log.sync(Durability.Ordered).fold({ }, { error("$it") })
             }
             log.close()
-            assertEquals(List(3) { Durability.Ordered }, fs.syncs.map { it.durability })
+            assertEquals(List(3) { Durability.Ordered }, fake.syncs.map { it.durability })
 
             val replayed = ArrayList<String>()
             fs
-                .read(path("/mqtt/qos1")) { file ->
-                    drive(file.link(), session(replayed).driven, MonotonicClock, Limits.Default, 4.KiB)
+                .read(path("/mqtt/qos1")) {
+                    drive(this.link(), session(replayed).driven, MonotonicClock, Limits.Default, 4.KiB)
                 }.fold({ }, { error("$it") })
             assertEquals(listOf("PUBLISH 1", "PUBLISH 2", "PUBLISH 3"), replayed)
         }

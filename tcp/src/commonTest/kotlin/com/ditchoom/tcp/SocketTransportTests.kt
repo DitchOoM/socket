@@ -506,7 +506,7 @@ class SocketTransportTests {
     /** Reads until the connection ends and answers how it ended. */
     private suspend fun ClientSocket.readEnd(): Any? {
         while (true) {
-            read(Deadline.Within(10.seconds)) { it.copy() }.fold({ }, { return it })
+            read(Deadline.Within(10.seconds)) { copy() }.fold({ }, { return it })
         }
     }
 

@@ -89,7 +89,7 @@ internal fun <T> QuicLink.sendDatagram(
  * [DatagramReceive.NotReceived.ReceiverBusy], so the HTTP/3 connection owns it once WebTransport is on.
  */
 internal suspend fun QuicLink.receiveDatagrams(each: (ReadBuffer) -> Unit): DatagramReceive.NotReceived =
-    connection.datagrams.receiveEach(each)
+    connection.datagrams.receiveBuffers(each)
 
 /** What the connection's datagram channel says of the peer's `max_datagram_frame_size`. */
 internal sealed interface PeerDatagramRoom {

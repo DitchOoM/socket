@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
@@ -25,6 +27,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Regression test for the read-path buffer accumulation that caused intermittent
@@ -94,7 +97,7 @@ class ReadBufferPoolingTest {
                     while (got < msgSize) {
                         // The block ends having consumed the chunk, which recycles it to the pool.
                         got +=
-                            socket.read(Deadline.Within(10.seconds)) { it.consume() }.orReturn { why ->
+                            socket.read(Deadline.Within(10.seconds)) { consume() }.orReturn { why ->
                                 error("unexpected non-data read: $why")
                             }
                         totalReads++
@@ -182,7 +185,7 @@ class ReadBufferPoolingTest {
                     var got = 0
                     while (got < msgSize) {
                         got +=
-                            socket.read(Deadline.Within(10.seconds)) { it.consume() }.orReturn { why ->
+                            socket.read(Deadline.Within(10.seconds)) { consume() }.orReturn { why ->
                                 error("unexpected non-data read: $why")
                             }
                     }

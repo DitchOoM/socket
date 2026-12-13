@@ -68,7 +68,7 @@ private fun runLoad(
             runBlocking(Dispatchers.IO) {
                 QuicListener.bind(Quiche, 0, QuicLoopback.ALPN, loopbackTls(), QuicLoopback.OPTIONS, "127.0.0.1") {
                     val listener = this
-                    val job = launch { listener.serve { handleStreams { sinkOrEchoForLoad(it) } } }
+                    val job = launch { listener.serve { handleStreams { sinkOrEchoForLoad(this) } } }
                     serverReady.complete(listener.port)
                     stop.await()
                     job.cancel()
@@ -132,7 +132,7 @@ private fun runLoad(
             LatencyOp(
                 op = {
                     scope
-                        .openStream { (send, receive) ->
+                        .openStream { 
                             req.position(0)
                             send.writeAndFinishBounded(req)
                             receive.readToEnd()
@@ -227,7 +227,7 @@ private fun bulkPhase(
                     repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
                     while (!phase.done()) {
                         scope
-                            .openStream { (send, receive) ->
+                            .openStream { 
                                 repeat(BULK_BYTES / CHUNK) {
                                     chunk.position(0)
                                     chunk.setLimit(CHUNK)

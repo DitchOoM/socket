@@ -1,6 +1,6 @@
 package com.ditchoom.quic
 
-import com.ditchoom.transport.ConnectionDsl
+import com.ditchoom.io.IoDsl
 
 /**
  * What a connect came to: the connection, or for the block form what the block made of it, with how the race over the
@@ -110,7 +110,7 @@ sealed interface QuicServe<out T> {
  * Its connections come either through [accept], one at a time, or through [serve], which runs a block per connection;
  * use one of the two.
  */
-@ConnectionDsl
+@IoDsl
 interface QuicListener {
     /** The UDP port the listener is bound to. */
     val port: Int
@@ -124,7 +124,7 @@ interface QuicListener {
      * plain-form streams are reset and the connection closes: gracefully after a return, at once after a throw. A
      * handler that throws ends only its own connection.
      */
-    suspend fun serve(handler: @ConnectionDsl suspend QuicConnection.() -> Unit)
+    suspend fun serve(handler: @IoDsl suspend QuicConnection.() -> Unit)
 
     /** Stops accepting and closes every connection; returns once the socket is closed. */
     suspend fun close()

@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
@@ -15,6 +17,7 @@ import org.khronos.webgl.Uint8Array
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * A write of a buffer that is not a `JsBuffer` stages its bytes read by index: the source's position is written once, past

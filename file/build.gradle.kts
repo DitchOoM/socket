@@ -9,7 +9,7 @@ plugins {
 }
 
 // :file (com.ditchoom:file, package com.ditchoom.file): files as a sibling of transport, on the shared I/O layer. The contract only
-// (F4 of the files-on-the-loop design): FilePath, FilePosition, FileSystem and the typed handles ReadFile / WriteFile / AppendFile, the
+// (F4 of the files-on-the-loop design): FilePath, FilePosition, FileSystem and the typed handles ReadScope / WriteScope / AppendScope, the
 // FileReader / FileWriter byte adapters, the file ByteLink, Durability and FileFailure. A file is a ByteIn / ByteOut / ByteLink, so every
 // verb, `copy` and every sans-io machine works on one unchanged. There is no engine here yet: `FileSystem.System` does not exist until
 // the platform engines (F5, F6) land, rather than exist and throw; the in-memory FakeFileSystem is in :io-testkit.

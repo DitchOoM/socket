@@ -9,7 +9,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
-import com.ditchoom.file.AppendFile
+import com.ditchoom.file.AppendScope
 import com.ditchoom.file.Create
 import com.ditchoom.file.Durability
 import com.ditchoom.file.FileFailure
@@ -22,8 +22,8 @@ import com.ditchoom.file.FileSystem
 import com.ditchoom.file.FileUnavailable
 import com.ditchoom.file.Missing
 import com.ditchoom.file.ReadAt
-import com.ditchoom.file.ReadFile
-import com.ditchoom.file.WriteFile
+import com.ditchoom.file.ReadScope
+import com.ditchoom.file.WriteScope
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
@@ -212,13 +212,13 @@ class FakeFileSystem(
         return out
     }
 
-    override suspend fun openRead(path: FilePath): Outcome<ReadFile> =
+    override suspend fun openRead(path: FilePath): Outcome<ReadScope> =
         step(FileCall.OpenRead) { open(path, FileCall.OpenRead) { file -> ReadHandle(path, file) } }
 
     override suspend fun openWrite(
         path: FilePath,
         create: Create,
-    ): Outcome<WriteFile> =
+    ): Outcome<WriteScope> =
         step(FileCall.OpenWrite) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
             open(path, FileCall.OpenWrite, create) { file -> WriteHandle(path, file) }
@@ -227,7 +227,7 @@ class FakeFileSystem(
     override suspend fun openAppend(
         path: FilePath,
         create: Create,
-    ): Outcome<AppendFile> =
+    ): Outcome<AppendScope> =
         step(FileCall.OpenAppend) {
             if (readOnly) return@step Outcome.failed(FileFailure.ReadOnlyVolume)
             open(path, FileCall.OpenAppend, create) { file -> Appender(path, file) }
@@ -445,7 +445,7 @@ class FakeFileSystem(
     private open inner class ReadHandle(
         final override val path: FilePath,
         protected val file: Node.Data,
-    ) : ReadFile {
+    ) : ReadScope {
         protected var closed = false
 
         override suspend fun size(): Outcome<ByteCount> =
@@ -487,7 +487,7 @@ class FakeFileSystem(
         path: FilePath,
         file: Node.Data,
     ) : ReadHandle(path, file),
-        WriteFile {
+        WriteScope {
         override suspend fun write(
             at: FilePosition,
             from: ReadBuffer,
@@ -529,7 +529,7 @@ class FakeFileSystem(
     private inner class Appender(
         override val path: FilePath,
         private val file: Node.Data,
-    ) : AppendFile {
+    ) : AppendScope {
         private var closed = false
 
         override suspend fun append(

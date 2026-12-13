@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp.bench
 
 import com.ditchoom.buffer.BufferFactory
@@ -28,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Many small writes on one TCP connection while earlier ones are in flight: does the write path coalesce them?
@@ -124,7 +127,7 @@ private suspend fun cell(
                             while (b.hasRemaining()) peer.write(b, Duration.INFINITE)
                             b.freeIfNeeded()
                         } else {
-                            received.addAndGet(peer.read { it.consume() }.fold({ it }, { break }).toLong())
+                            received.addAndGet(peer.read { consume() }.fold({ it }, { break }).toLong())
                         }
                     }
                 } catch (_: Exception) {
@@ -159,7 +162,7 @@ private suspend fun cell(
                 load.launch {
                     try {
                         while (true) {
-                            echoed.addAndGet(client.read { it.consume() }.fold({ it }, { break }).toLong())
+                            echoed.addAndGet(client.read { consume() }.fold({ it }, { break }).toLong())
                         }
                     } catch (_: Exception) {
                     }

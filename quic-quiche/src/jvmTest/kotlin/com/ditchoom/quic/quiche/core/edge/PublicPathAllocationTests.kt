@@ -143,7 +143,7 @@ class PublicPathAllocationTests {
                 payload.position(0)
                 if (!send.unmoved(payload, SendEnd.Finish)) fail("the request was not written")
                 while (true) {
-                    when (val read = receive.read { take.all(it.unguarded()) }.fold({ Unit }, { it })) {
+                    when (val read = receive.read { take.all(unguarded()) }.fold({ Unit }, { it })) {
                         is End.PeerFinished -> return
                         is Unit -> Unit
                         else -> fail("the echo ended with $read")
@@ -170,8 +170,8 @@ class PublicPathAllocationTests {
                 payload.position(0)
                 if (!send.unmoved(payload)) fail("the ping was not written")
                 // The whole reply in one piece, half of it left: the second read is lent what the first kept.
-                receive.read(atLeast = ECHO) { take.some(it.unguarded(), ECHO / 2) }.getOrElse { fail("the stream ended: $it") }
-                receive.read { take.some(it.unguarded(), ECHO / 2) }.getOrElse { fail("the stream ended: $it") }
+                receive.read(atLeast = ECHO) { take.some(unguarded(), ECHO / 2) }.getOrElse { fail("the stream ended: $it") }
+                receive.read { take.some(unguarded(), ECHO / 2) }.getOrElse { fail("the stream ended: $it") }
             }
             repeat(ECHO_WARM_UP) { one() }
             val from = Counters(Thread.currentThread().id)
@@ -196,7 +196,7 @@ class PublicPathAllocationTests {
                 payload.position(0)
                 if (!send.unmoved(payload, SendEnd.Finish)) fail("the request was not written")
                 while (true) {
-                    when (val read = receive.read { take.all(it.unguarded()) }.fold({ Unit }, { it })) {
+                    when (val read = receive.read { take.all(unguarded()) }.fold({ Unit }, { it })) {
                         is End.PeerFinished -> return
                         is Unit -> Unit
                         else -> fail("the echo ended with $read")
@@ -501,7 +501,7 @@ class PublicPathAllocationTests {
         receive: QuicReceiveStream,
         take: Take,
     ) {
-        receive.read { take.all(it.unguarded()) }.getOrElse { fail("the stream ended after ${take.bytes} B: $it") }
+        receive.read { take.all(unguarded()) }.getOrElse { fail("the stream ended after ${take.bytes} B: $it") }
     }
 
     private fun measured(
@@ -696,7 +696,7 @@ private suspend fun publicRoundTrip(
     stream.send.send(payload).orReturn { fail("the echo's write was not written: $it") }
     var received = 0
     while (received < payload.limit()) {
-        received += stream.receive.read { bytes -> bytes.remaining.also { bytes.skip() } }.getOrElse { fail("the echo ended early: $it") }
+        received += stream.receive.read { remaining.also { skip() } }.getOrElse { fail("the echo ended early: $it") }
     }
 }
 

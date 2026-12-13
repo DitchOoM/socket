@@ -21,7 +21,7 @@ interface OpenFile {
  * coroutines at once. For a stream from a position, with every [com.ditchoom.io.ByteIn] verb, use [reader].
  */
 @ExperimentalIoApi
-interface ReadFile : OpenFile {
+interface ReadScope : OpenFile {
     /** The file's size now. */
     suspend fun size(): Outcome<ByteCount>
 
@@ -40,7 +40,7 @@ interface ReadFile : OpenFile {
  * Positioned writes from many coroutines are safe as long as they do not overlap.
  */
 @ExperimentalIoApi
-interface WriteFile : ReadFile {
+interface WriteScope : ReadScope {
     /**
      * Writes every remaining byte of [from] at [at], moving its position past them, and answers how many. A write that cannot
      * finish answers why ([FileFailure.NoSpace] says how many bytes of it were stored): a short write is never an answer.
@@ -72,7 +72,7 @@ interface WriteFile : ReadFile {
  * been: what a log, a journal or a message store needs, and all it can do.
  */
 @ExperimentalIoApi
-interface AppendFile : OpenFile {
+interface AppendScope : OpenFile {
     /**
      * Adds every remaining byte of [from] at the end, moving its position past them, made [durability] durable before it
      * answers. Answers where it landed.

@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.io.DescriptorExhaustion
@@ -15,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * An accept refused for want of a descriptor ends the server's flow with that named, instead of answering "no

@@ -64,9 +64,9 @@ class StreamBytesSendTests {
         recordedBlocking {
             val got = CompletableDeferred<ByteArray>()
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
+                core.public().handleStreams {
                     val kept = ByteArrayOutputStream()
-                    ValueSendTests.receiveOf(incoming).seam.readEach { kept.write(it.readByteArray(it.remaining())) }
+                    ValueSendTests.receiveOf(this).seam.readEach { kept.write(it.readByteArray(it.remaining())) }
                     got.complete(kept.toByteArray())
                 }
             }) { server ->
@@ -81,8 +81,8 @@ class StreamBytesSendTests {
     private fun withDrainedStream(body: suspend (QuicSendStream) -> Unit) =
         recordedBlocking {
             withCoreServer(onConnection = { core ->
-                core.public().handleStreams { incoming ->
-                    ValueSendTests.receiveOf(incoming).seam.readEach { it.position(it.limit()) }
+                core.public().handleStreams {
+                    ValueSendTests.receiveOf(this).seam.readEach { it.position(it.limit()) }
                 }
             }) { server ->
                 val client = connect(server.port)

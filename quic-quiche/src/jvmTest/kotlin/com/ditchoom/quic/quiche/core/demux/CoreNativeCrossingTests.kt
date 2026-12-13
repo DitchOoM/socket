@@ -53,6 +53,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.receiveEach
 
 /**
  * The calls into quiche while 1 KiB echoes run on one long-lived stream per connection, client and server counted

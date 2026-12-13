@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import android.os.Build
@@ -19,6 +21,7 @@ import org.junit.AssumptionViolatedException
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Client ALPN on the device's own TLS stack: API 29+ through `SSLParameters`, API 28 through the platform

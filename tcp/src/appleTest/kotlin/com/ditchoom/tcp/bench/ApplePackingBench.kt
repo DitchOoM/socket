@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp.bench
 
 import com.ditchoom.buffer.BufferFactory
@@ -32,6 +34,7 @@ import kotlin.concurrent.Volatile
 import kotlin.test.Test
 import kotlin.time.Duration
 import kotlin.time.TimeSource
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * The Apple leg of `TcpPackingBench` (jvmTest): many small writes in flight on one Network.framework connection.
@@ -94,7 +97,7 @@ class ApplePackingBench {
                 launch {
                     try {
                         while (true) {
-                            received.addAndGet(peer.read { it.consume() }.fold({ it }, { break }).toLong())
+                            received.addAndGet(peer.read { consume() }.fold({ it }, { break }).toLong())
                         }
                     } catch (_: Exception) {
                     } finally {

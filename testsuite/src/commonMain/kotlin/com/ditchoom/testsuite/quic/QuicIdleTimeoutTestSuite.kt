@@ -287,7 +287,7 @@ abstract class QuicIdleTimeoutTestSuite {
                             reason = "persistent-stream connection never came up live",
                         ) { connection, confirmLive ->
                             connection
-                                .openStream { (send, receive) ->
+                                .openStream { 
                                     send.writeText("hello")
                                     assertEquals(
                                         "hi",

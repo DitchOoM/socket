@@ -27,17 +27,17 @@ import com.ditchoom.socket.*
 import com.ditchoom.quic.quiche.*
 
 val connected = QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {  // this: QuicConnection
-    openStream { stream ->
+    openStream {
         // Write: the queue holds a copy, so you keep `out` and free it. Allocate from the connection's
         // `bufferFactory` and let `use { }` free it on every exit path.
         bufferFactory.allocate(11).use { out ->
             out.writeString("hello quic!", Charset.UTF8)
             out.resetForRead()
-            stream.send.send(out, SendEnd.Finish) // the bytes and our FIN, in one packet when they fit
+            send.send(out, SendEnd.Finish) // the bytes and our FIN, in one packet when they fit
         }
 
         // Read the response: the block is lent the bytes, and those it leaves unread are the next read's.
-        stream.receive.read { it.readString() }
+        receive.read { readString() }
             .fold({ text -> text }, { why -> "no response: $why" })
     }
 }
@@ -69,9 +69,9 @@ QuicListener.bind(Quiche, 4433, Alpn("myproto"), QuicTlsConfig(certChainPath = "
     // A handler that throws ends only its own connection.
     serve {
         // One handler per peer-opened stream; returns how the connection ended.
-        handleStreams { incoming ->
-            if (incoming is QuicStream) {
-                incoming.receive.readEach { bytes -> bytes.copy().use { incoming.send.send(it) } }
+        handleStreams {
+            if (this is QuicStream) {
+                receive.readEach { copy().use { send.send(it) } }
             }
         }
     }

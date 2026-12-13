@@ -350,7 +350,7 @@ internal suspend fun openPair(
                 is OpenServing.Public -> {
                     val public = core.public()
                     run.serving(public)
-                    public.handleStreams { stream -> acceptor.handle(run, stream) }
+                    public.handleStreams { acceptor.handle(run, this) }
                 }
                 is OpenServing.Legacy ->
                     core.streams().collect { stream ->
@@ -371,7 +371,7 @@ internal suspend fun openPair(
                 ending.clientAcceptor?.let { handle ->
                     launch {
                         try {
-                            run.client.handleStreams { stream -> handle(run, stream) }
+                            run.client.handleStreams { handle(run, this) }
                         } catch (closed: com.ditchoom.quic.QuicCloseException) {
                             Unit
                         }

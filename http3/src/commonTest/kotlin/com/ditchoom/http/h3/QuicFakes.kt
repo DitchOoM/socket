@@ -520,7 +520,7 @@ internal class FakeQuicConnection(
             StreamOpen.opened(bidi.removeFirst())
         }
 
-    override suspend fun <R> openStream(block: suspend (QuicStream) -> R): StreamOpen<R> =
+    override suspend fun <R> openStream(block: @IoDsl suspend QuicStream.() -> R): StreamOpen<R> =
         throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
     override suspend fun openSendStream(): StreamOpen<QuicSendStream> =
@@ -529,10 +529,10 @@ internal class FakeQuicConnection(
             is Opens.Ended -> StreamOpen.notOpened(StreamOpen.NotOpened.ConnectionEnded(opens.end))
         }
 
-    override suspend fun <R> openSendStream(block: suspend (QuicSendStream) -> R): StreamOpen<R> =
+    override suspend fun <R> openSendStream(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R> =
         throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
-    override suspend fun handleStreams(handler: suspend (QuicIncomingStream) -> Unit): QuicConnectionEnd {
+    override suspend fun handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd {
         coroutineScope {
             incoming.collect { stream ->
                 launch {

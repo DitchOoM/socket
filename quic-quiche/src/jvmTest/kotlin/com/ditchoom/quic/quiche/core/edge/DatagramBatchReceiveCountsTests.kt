@@ -41,6 +41,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.quic.receiveEach
 
 /**
  * The public datagram receive under a one-way flood of 1000-byte datagrams over loopback, read at full speed by

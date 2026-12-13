@@ -85,7 +85,7 @@ class AppleDescriptorReleaseTests {
         Handler { peer ->
             try {
                 try {
-                    peer.read(Deadline.Within(5.seconds)) { it.skip() }.fold({ }, { })
+                    peer.read(Deadline.Within(5.seconds)) { skip() }.fold({ }, { })
                 } catch (_: SocketException) {
                 }
             } finally {
@@ -98,7 +98,7 @@ class AppleDescriptorReleaseTests {
     private suspend fun drain(socket: ClientSocket) {
         while (true) {
             try {
-                socket.read(Deadline.Within(5.seconds)) { it.skip() }.fold({ }, { return })
+                socket.read(Deadline.Within(5.seconds)) { skip() }.fold({ }, { return })
             } catch (_: SocketException) {
                 return
             }
@@ -242,7 +242,7 @@ class AppleDescriptorReleaseTests {
                 assertReleased("peer sends then closes, client reads data, drops", collectWhileSettling = true) {
                     val socket = ClientSocket.allocate()
                     socket.open(port, "127.0.0.1")
-                    socket.read(Deadline.Within(5.seconds)) { it.skip() }.fold({ }, { })
+                    socket.read(Deadline.Within(5.seconds)) { skip() }.fold({ }, { })
                 }
             }
         }
@@ -316,7 +316,7 @@ class AppleDescriptorReleaseTests {
                 assertReleased("read times out, close") {
                     val socket = ClientSocket.allocate()
                     socket.open(port, "127.0.0.1")
-                    socket.read(Deadline.Within(20.milliseconds)) { it.skip() }.fold({ }, { })
+                    socket.read(Deadline.Within(20.milliseconds)) { skip() }.fold({ }, { })
                     socket.close()
                 }
             }
@@ -364,7 +364,7 @@ class AppleDescriptorReleaseTests {
                 assertReleased("close races pending read") {
                     val socket = ClientSocket.allocate()
                     socket.open(port, "127.0.0.1")
-                    val reading = async(Dispatchers.Default) { socket.read(Deadline.Within(5.seconds)) { it.skip() } }
+                    val reading = async(Dispatchers.Default) { socket.read(Deadline.Within(5.seconds)) { skip() } }
                     yield()
                     launch(Dispatchers.Default) { socket.close() }
                     reading.await()

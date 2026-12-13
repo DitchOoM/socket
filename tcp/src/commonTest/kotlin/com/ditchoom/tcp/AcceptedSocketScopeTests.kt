@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
@@ -13,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.transport.InternalSocketApi
 
 class AcceptedSocketScopeTests {
     private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)

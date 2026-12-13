@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.io.read
@@ -5,7 +7,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ConnectionDsl
+import com.ditchoom.io.IoDsl
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
@@ -34,12 +36,13 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * `ClientSocket.connect` and `ServerSocket.bind` in both forms, on every platform with TCP: the block closes what it was
  * given however it ends, every dial failure is an Outcome, and a server handler that throws ends only its connection.
  *
- * The receiver of a block is marked [ConnectionDsl], so an outer connection is out of reach in a nested block. This does
+ * The receiver of a block is marked [IoDsl], so an outer connection is out of reach in a nested block. This does
  * not compile ("'val port: Int' can't be called in this context by implicit receiver"):
  * ```
  * ServerSocket.bind(0) {

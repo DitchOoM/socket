@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalEncodingApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalEncodingApi::class, InternalSocketApi::class)
 
 package com.ditchoom.tcp
 
@@ -41,6 +41,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.transport.InternalSocketApi
 
 /** The Linux TLS server and client certificates (BoringSSL), against this library's own client: what the common tests cannot reach. */
 class LinuxServerTlsTests {

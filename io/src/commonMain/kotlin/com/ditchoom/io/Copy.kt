@@ -79,8 +79,8 @@ private suspend fun copy(
     var moved = 0L
     while (room.open(moved)) {
         from
-            .read { lent ->
-                val bytes = lent.unguarded()
+            .read {
+                val bytes = unguarded()
                 val take = room.allow(bytes.remaining().toLong(), moved)
                 val before = bytes.position()
                 val ceiling = bytes.limit()

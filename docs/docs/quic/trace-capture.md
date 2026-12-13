@@ -69,7 +69,7 @@ QuicConnection.connect(
     QuicOptions.Default.withTrace(Tracing.Captured(capture)),
     TransportConfig.Default.withConnectTimeout(15.seconds),
 ) {
-    openStream { stream ->
+    openStream {
         // … normal QUIC usage; every datagram, state change, error, and stats snapshot is recorded …
     }
 }

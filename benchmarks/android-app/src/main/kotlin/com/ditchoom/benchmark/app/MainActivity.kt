@@ -99,7 +99,7 @@ class MainActivity : Activity() {
                 QuicListener
                     .bind(Quiche, 0, BENCH_ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
                         val listener = this
-                        val quicEcho = launch { listener.serve { handleStreams { echoQuic(it) } } }
+                        val quicEcho = launch { listener.serve { handleStreams { echoQuic(this) } } }
                         try {
                             QuicConnection
                                 .connect(
@@ -122,7 +122,7 @@ class MainActivity : Activity() {
                                             roundTrip(stream, small)
                                             roundTrip(stream, large)
                                             connection
-                                                .openStream { (send, receive) ->
+                                                .openStream { 
                                                     small.position(0)
                                                     send.send(small, SendEnd.Finish, Deadline.Within(TIMEOUT))
                                                     receive.drain(Int.MAX_VALUE)
@@ -151,10 +151,10 @@ class MainActivity : Activity() {
         try {
             while (true) {
                 peer
-                    .read(Deadline.Within(TIMEOUT)) { lent ->
-                        while (lent.remaining > 0) {
+                    .read(Deadline.Within(TIMEOUT)) {
+                        while (remaining > 0) {
                             scratch.resetForWrite()
-                            lent.readInto(scratch)
+                            readInto(scratch)
                             scratch.resetForRead()
                             peer.writeFully(scratch, TIMEOUT)
                         }
@@ -170,11 +170,11 @@ class MainActivity : Activity() {
     /** A QUIC stream the peer opened: echoed to its FIN, then finished by the library when this returns. */
     private suspend fun echoQuic(incoming: QuicIncomingStream) {
         when (incoming) {
-            is QuicReceiveStream -> incoming.readEach { it.skip() }
+            is QuicReceiveStream -> incoming.readEach { skip() }
             is QuicStream ->
-                incoming.receive.readEach { chunk ->
-                    incoming.send.send(chunk.unguarded(), Deadline.Within(TIMEOUT))
-                    chunk.skip()
+                incoming.receive.readEach {
+                    incoming.send.send(unguarded(), Deadline.Within(TIMEOUT))
+                    skip()
                 }
         }
     }
@@ -194,8 +194,8 @@ class MainActivity : Activity() {
         while (got < expected) {
             val read =
                 read(policy) {
-                    got += it.remaining
-                    it.skip()
+                    got += remaining
+                    skip()
                 }
             if (read.fold({ false }, { true })) return got
         }
@@ -220,8 +220,8 @@ class MainActivity : Activity() {
             got +=
                 source
                     .read(Deadline.Within(TIMEOUT)) {
-                        val n = it.remaining
-                        it.skip()
+                        val n = remaining
+                        skip()
                         n
                     }.fold({ it }, { return got })
         }

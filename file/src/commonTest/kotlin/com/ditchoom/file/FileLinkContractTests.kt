@@ -19,7 +19,8 @@ import com.ditchoom.io.testkit.FakeFileSystem
  */
 class FileLinkContractTests : ByteLinkContract() {
     override suspend fun rig(inbound: List<String>): ByteLinkRig {
-        val fs = FakeFileSystem()
+        val fake = FakeFileSystem()
+        val fs = fake.system
         val path = FilePath.of("/log").fold({ it }, { error("$it") })
         val content = inbound.joinToString("")
         val file = fs.openWrite(path).fold({ it }, { error("$it") })

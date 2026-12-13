@@ -49,9 +49,9 @@ class StreamVerbsTests {
         bothEnds { ends ->
             val (near, far) = ends.stream()
             far.send.put("abcdef", SendEnd.Finish)
-            assertEquals("ab", near.receive.read(atLeast = 6) { it.readString(2) }.getOrElse { throw AssertionError("$it") })
-            assertEquals("cdef", near.receive.read { it.readString(it.remaining) }.getOrElse { throw AssertionError("$it") })
-            repeat(2) { assertSame<Failure>(End.PeerFinished, near.receive.read { it.skip() }.failed()) }
+            assertEquals("ab", near.receive.read(atLeast = 6) { readString(2) }.getOrElse { throw AssertionError("$it") })
+            assertEquals("cdef", near.receive.read { readString(remaining) }.getOrElse { throw AssertionError("$it") })
+            repeat(2) { assertSame<Failure>(End.PeerFinished, near.receive.read { skip() }.failed()) }
         }
 
     @Test
@@ -81,7 +81,7 @@ class StreamVerbsTests {
             far.send.put(framed("x".repeat(40)))
             val over = near.receive.receive(TextCodec, 16.bytes) { text: String -> text }.failed()
             assertEquals(Limit.MessageBytes, assertIs<End.Overrun>(over).which)
-            assertSame(over, near.receive.read { it.skip() }.failed())
+            assertSame(over, near.receive.read { skip() }.failed())
             assertIs<End.PeerReset>(far.send.untilFailed())
         }
 
@@ -90,7 +90,7 @@ class StreamVerbsTests {
         bothEnds { ends ->
             val (near, far) = ends.stream()
             val sending = launch { far.send.send(big(BIG), SendEnd.Finish) }
-            val size = near.receive.read(Deadline.UntilClosed, BIG) { it.remaining.also { _ -> it.skip() } }
+            val size = near.receive.read(Deadline.UntilClosed, BIG) { remaining.also { _ -> skip() } }
             assertEquals(BIG, size.getOrElse { throw AssertionError("$it") })
             sending.join()
         }
@@ -123,7 +123,7 @@ class StreamVerbsTests {
             val (near, far) = ends.stream()
             far.send.put("abc")
             val kept = mutableListOf<Lent>()
-            near.receive.read { kept += it }
+            near.receive.read { kept += this }
             assertFailsWith<LentAfterScope> { kept.single().remaining }
         }
 
@@ -133,7 +133,7 @@ class StreamVerbsTests {
             val (near, far) = ends.stream()
             far.send.put("abc")
             assertFailsWith<ReadInProgress> { near.receive.read { near.receive.read { } } }
-            assertEquals("abc", near.receive.read { it.readString(it.remaining) }.getOrElse { throw AssertionError("$it") })
+            assertEquals("abc", near.receive.read { readString(remaining) }.getOrElse { throw AssertionError("$it") })
         }
 
     @Test
@@ -177,12 +177,12 @@ class StreamVerbsTests {
                 val (near, far) = ends.stream()
                 val read =
                     async(start = if (kind == 2) CoroutineStart.LAZY else CoroutineStart.UNDISPATCHED) {
-                        if (kind == 1) near.receive.text() else near.receive.read { it.skip() }
+                        if (kind == 1) near.receive.text() else near.receive.read { skip() }
                     }
                 event(At(ends, near, far))
                 val first = read.await().failed()
                 check(first)
-                assertSays(first, near.receive.read { it.skip() }.failed())
+                assertSays(first, near.receive.read { skip() }.failed())
                 assertSays(first, near.receive.text().failed())
             }
         }
@@ -219,11 +219,11 @@ class StreamVerbsTests {
         bothEnds { ends ->
             val (near, far) = ends.stream()
             far.send.put("abc")
-            assertIs<DeadlinePassed>(near.receive.read(Deadline.Within(SETTLE), atLeast = 4) { it.skip() }.failed())
-            launch(start = CoroutineStart.UNDISPATCHED) { near.receive.read(atLeast = 4) { it.skip() } }.cancelAndJoin()
+            assertIs<DeadlinePassed>(near.receive.read(Deadline.Within(SETTLE), atLeast = 4) { skip() }.failed())
+            launch(start = CoroutineStart.UNDISPATCHED) { near.receive.read(atLeast = 4) { skip() } }.cancelAndJoin()
             launch(start = CoroutineStart.UNDISPATCHED) { near.receive.receive(TextCodec) { _: String -> } }.cancelAndJoin()
             far.send.put("d")
-            assertEquals("abcd", near.receive.read(atLeast = 4) { it.readString(4) }.getOrElse { throw AssertionError("$it") })
+            assertEquals("abcd", near.receive.read(atLeast = 4) { readString(4) }.getOrElse { throw AssertionError("$it") })
         }
 
     @Test

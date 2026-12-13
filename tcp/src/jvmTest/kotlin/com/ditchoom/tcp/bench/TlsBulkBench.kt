@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp.bench
 
 import com.ditchoom.buffer.bytes
@@ -16,6 +18,7 @@ import java.lang.management.ManagementFactory
 import java.security.Provider
 import java.security.Security
 import kotlin.time.Duration
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * A bulk download over TLS: CPU per MiB and throughput of the client's read path.
@@ -108,7 +111,7 @@ private suspend fun fetch(
     var bytes = 0L
     var reads = 0L
     while (bytes < total) {
-        bytes += socket.read { it.consume() }.fold({ it }, { break })
+        bytes += socket.read { consume() }.fold({ it }, { break })
         reads++
     }
     return bytes to reads

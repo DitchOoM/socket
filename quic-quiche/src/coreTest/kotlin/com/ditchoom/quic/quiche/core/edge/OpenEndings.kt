@@ -57,7 +57,7 @@ private suspend fun OpenRun.put(
 
 /** One read that takes whatever the stream has; false, with how the stream ended noted, when it gave none. */
 private suspend fun OpenRun.take(receive: QuicReceiveStream): Boolean =
-    receive.read { it.skip() }.fold({ true }, { note("read ended", it).let { false } })
+    receive.read { skip() }.fold({ true }, { note("read ended", it).let { false } })
 
 /** Reads until the stream gives no more. */
 private suspend fun OpenRun.toEnd(receive: QuicReceiveStream) {
@@ -109,7 +109,7 @@ internal object OpenEndings {
     val keepThenTake =
         symmetric("read{} keeps bytes, a later read takes them", { s ->
             put(s.send, SendEnd.Finish)
-            s.receive.read(atLeast = 1) { it.skip(16) }.fold({ }, { note("first read ended", it) })
+            s.receive.read(atLeast = 1) { skip(16) }.fold({ }, { note("first read ended", it) })
             toEnd(s.receive)
         })
 
@@ -123,7 +123,7 @@ internal object OpenEndings {
     val each =
         symmetric("readEach", { s ->
             put(s.send, SendEnd.Finish)
-            note("readEach ended: ${s.receive.readEach { it.skip() }}")
+            note("readEach ended: ${s.receive.readEach { skip() }}")
         })
 
     /** The deprecated `read()`: its buffer is the caller's to free, and each read here frees it. */
@@ -235,7 +235,7 @@ internal object OpenEndings {
         receive: QuicReceiveStream,
         when_: String,
     ) = coroutineScope {
-        val parked = launch(start = CoroutineStart.UNDISPATCHED) { receive.read { it.skip() } }
+        val parked = launch(start = CoroutineStart.UNDISPATCHED) { receive.read { skip() } }
         val waiting =
             waitFor(5.seconds) {
                 parked.isCompleted ||
@@ -290,7 +290,7 @@ internal object OpenEndings {
     /** A read bounded by a deadline passes it while the peer is silent; the stream is read again and goes on. */
     val deadlinePassed =
         symmetric("read deadline passed", { s ->
-            s.receive.read(DEADLINE) { it.skip() }.fold({ note("a read returned before any send") }, { note("first read ended", it) })
+            s.receive.read(DEADLINE) { skip() }.fold({ note("a read returned before any send") }, { note("first read ended", it) })
             put(s.send, SendEnd.Finish)
             toEnd(s.receive)
         })
@@ -340,7 +340,7 @@ internal object OpenEndings {
                     toEnd(s.receive)
                     put(s.send, SendEnd.Finish)
                 },
-            opener = { client.openStream { _ -> }.getOrElse { fail("a stream was not opened: $it") } },
+            opener = { client.openStream { }.getOrElse { fail("a stream was not opened: $it") } },
         )
 
     /**

@@ -38,7 +38,7 @@ class LoopbackEchoInstrumentedTest {
                                     serverToClient
                                         .read(
                                             Deadline.Within(5.seconds),
-                                        ) { it.readString() }
+                                        ) { readString() }
                                         .orReturn { error("no data: $it") }
                                 serverToClient.writeString(received, deadline = 5.seconds)
                             }
@@ -54,7 +54,7 @@ class LoopbackEchoInstrumentedTest {
                 val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                 client.open(port, hostname = "127.0.0.1")
                 client.writeString(text, deadline = 5.seconds)
-                val echoed = client.read(Deadline.Within(5.seconds)) { it.readString() }.orReturn { error("no echo: $it") }
+                val echoed = client.read(Deadline.Within(5.seconds)) { readString() }.orReturn { error("no echo: $it") }
                 assertEquals(text, echoed)
 
                 client.close()

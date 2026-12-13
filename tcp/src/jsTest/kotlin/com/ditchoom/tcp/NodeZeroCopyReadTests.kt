@@ -38,7 +38,7 @@ class NodeZeroCopyReadTests {
         emitData(socket, chunk)
         chunk.fill(0x21) // after delivery: zero-copy means the reader sees this
         // copied only now, after the producer's write: it holds what the delivered view shows
-        val heard = socket.read(Deadline.Within(5.seconds)) { it.copy() }.fold({ it }, { error("read failed: $it") })
+        val heard = socket.read(Deadline.Within(5.seconds)) { copy() }.fold({ it }, { error("read failed: $it") })
         // exactly 10 bytes: a wrap of the whole slab from 0 would have 256, from the offset to the end 216
         assertEquals(10, heard.remaining())
         val bytes = heard.readByteArray(10)

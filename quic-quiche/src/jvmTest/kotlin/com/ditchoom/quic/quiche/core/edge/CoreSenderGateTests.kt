@@ -63,7 +63,7 @@ class CoreSenderGateTests {
         recordedBlocking {
             val read = CompletableDeferred<Unit>()
             val received = Channel<ByteArray>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(it, read, received) } }) { server ->
+            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
                 val payload = payload()
@@ -94,7 +94,7 @@ class CoreSenderGateTests {
         recordedBlocking {
             val read = CompletableDeferred<Unit>()
             val received = Channel<ByteArray>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(it, read, received) } }) { server ->
+            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
                 val payload = payload()
@@ -118,7 +118,7 @@ class CoreSenderGateTests {
         recordedBlocking {
             val read = CompletableDeferred<Unit>()
             val unread = Channel<ByteArray>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(it, read, unread) } }) { server ->
+            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, unread) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
                 val writer =
@@ -141,7 +141,7 @@ class CoreSenderGateTests {
         recordedBlocking {
             val read = CompletableDeferred<Unit>().also { it.complete(Unit) }
             val received = Channel<ByteArray>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(it, read, received) } }) { server ->
+            withCoreServer(onConnection = { core -> core.public().handleStreams { collect(this, read, received) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
                 assertFailsWith<CallerBufferFailed> { send.seam.write(Throwing(bytes(OTHER))) }

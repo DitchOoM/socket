@@ -86,7 +86,7 @@ internal class QuicStreamLink(
         to: LinkReads,
     ) {
         while (true) {
-            stream.receive.read(Deadline.UntilClosed) { it.readInto(into) }.fold(
+            stream.receive.read(Deadline.UntilClosed) { readInto(into) }.fold(
                 { return to.bytes(it) },
                 { why ->
                     when (why) {

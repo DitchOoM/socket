@@ -1108,8 +1108,8 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                             }
                                         }
                                     else ->
-                                        handleStreams { incoming ->
-                                            val (send, receive) = incoming as QuicStream
+                                        handleStreams {
+                                            val (send, receive) = this as QuicStream
                                             val text = StringBuilder()
                                             receive.seam.readEach { text.append(it.readString(it.remaining())) }
                                             val out = textBuffer("raw:$text")
@@ -1158,7 +1158,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     val connection = this
                                     val echoed =
                                         connection
-                                            .openStream { (send, receive) ->
+                                            .openStream { 
                                                 val ping = textBuffer("ping")
                                                 try {
                                                     assertEquals(StreamWrite.Written, send.seam.write(ping, SendEnd.Finish))

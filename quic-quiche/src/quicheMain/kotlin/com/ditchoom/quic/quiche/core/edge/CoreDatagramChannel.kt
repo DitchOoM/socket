@@ -209,7 +209,8 @@ internal class CoreDatagramChannel(
 
     override suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R> = batches.once(block)
 
-    override suspend fun receiveEach(each: (ReadBuffer) -> Unit): DatagramReceive.NotReceived = batches.each(each)
+    @InternalQuicApi
+    override suspend fun receiveBuffers(each: (ReadBuffer) -> Unit): DatagramReceive.NotReceived = batches.each(each)
 
     private suspend fun received(): SingleDatagramReceive {
         when (val now = edge.end()) {

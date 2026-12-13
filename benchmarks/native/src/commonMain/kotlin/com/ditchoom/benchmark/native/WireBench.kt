@@ -131,7 +131,7 @@ internal class WireQuicBulk : WireBench("wireQuicBulk", Kind.Throughput, unitsPe
 
     override suspend fun op() {
         client
-            .openStream { (send, receive) ->
+            .openStream { 
                 repeat(BULK_MIB * (1024 * 1024 / CHUNK)) {
                     chunk.position(0)
                     chunk.setLimit(CHUNK)
@@ -374,7 +374,7 @@ internal class WireTcpBulk : WireBench("wireTcpBulk", Kind.Throughput, unitsPerO
             chunk.setLimit(CHUNK)
             client.writeFully(chunk, IO_TIMEOUT)
         }
-        client.read(Deadline.Within(IO_TIMEOUT)) { it.skip(); }.fold({ }, { error("no acknowledgement: $it") })
+        client.read(Deadline.Within(IO_TIMEOUT)) { skip(); }.fold({ }, { error("no acknowledgement: $it") })
     }
 
     private companion object {
@@ -402,7 +402,7 @@ internal suspend fun serveWire(
                 var seen = 0L
                 try {
                     while (true) {
-                        val r = peer.read(Deadline.Within(IO_TIMEOUT * 20)) { n -> val got = n.remaining; n.skip(); got }
+                        val r = peer.read(Deadline.Within(IO_TIMEOUT * 20)) { val got = remaining; skip(); got }
                         val got = r.fold({ it }, { break })
                         seen += got
                         while (seen >= TCP_ACK_EVERY) {
@@ -431,7 +431,7 @@ internal suspend fun serveWire(
         QuicListener
             .bind(Quiche, port, QuicLoopback.ALPN, tls, QuicLoopback.OPTIONS, host) {
                 val listener = this
-                launch { listener.serve { handleStreams { sinkOrEcho(it) } } }
+                launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
                 println("KNB-SERVING quic=${listener.port} udp=${port + 1}")
                 awaitCancellation()
             }.getOrElse { error("the server was not bound: $it") }

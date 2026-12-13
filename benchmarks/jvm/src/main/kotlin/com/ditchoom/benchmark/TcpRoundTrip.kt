@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.benchmark
 
@@ -95,8 +95,8 @@ open class TcpRoundTrip {
                 got +=
                     client
                         .read(policy(ioDeadline)) {
-                            val n = it.remaining
-                            it.skip()
+                            val n = remaining
+                            skip()
                             n
                         }.fold({ it }, { break })
             }
@@ -107,8 +107,8 @@ open class TcpRoundTrip {
         try {
             while (true) {
                 peer
-                    .read(policy(if (ioDeadline.isInfinite()) ioDeadline else ioDeadline * 20)) { lent ->
-                        peer.writeFully(lent.unguarded(), ioDeadline)
+                    .read(policy(if (ioDeadline.isInfinite()) ioDeadline else ioDeadline * 20)) {
+                        peer.writeFully(unguarded(), ioDeadline)
                     }.fold({ }, { break })
             }
         } catch (_: Exception) {

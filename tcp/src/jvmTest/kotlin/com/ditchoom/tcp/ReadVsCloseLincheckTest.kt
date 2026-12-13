@@ -78,7 +78,7 @@ abstract class ReadVsCloseModel(
     fun read(): String =
         runBlocking {
             try {
-                client.read(Deadline.Within(READ_DEADLINE)) { "Data:" + it.readString() }.fold({ it }, { why ->
+                client.read(Deadline.Within(READ_DEADLINE)) { "Data:" + readString() }.fold({ it }, { why ->
                     when (why) {
                         End.PeerFinished -> "End"
                         is End.PeerReset -> "Reset"

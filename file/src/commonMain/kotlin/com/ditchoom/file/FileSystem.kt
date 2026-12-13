@@ -13,7 +13,7 @@ import kotlin.time.Instant
  * blocks the caller's thread, so it is safe from an Android main thread. A call a platform cannot do answers
  * [FileFailure.Unsupported], never an exception.
  *
- * What a file is opened for is in the type of what the open returns ([ReadFile], [WriteFile], [AppendFile]): writing a
+ * What a file is opened for is in the type of what the open returns ([ReadScope], [WriteScope], [AppendScope]): writing a
  * handle opened to read does not compile. Close what you open, or use [read], [write] and [append], which close for you.
  *
  * Implemented by this library's engines and fakes; there is no `System` here yet, and none will exist on a platform whose
@@ -22,19 +22,19 @@ import kotlin.time.Instant
 @ExperimentalIoApi
 interface FileSystem {
     /** Opens the file at [path] to read. */
-    suspend fun openRead(path: FilePath): Outcome<ReadFile>
+    suspend fun openRead(path: FilePath): Outcome<ReadScope>
 
     /** Opens the file at [path] to read and to write at positions of the caller's choosing. */
     suspend fun openWrite(
         path: FilePath,
         create: Create = Create.IfMissing,
-    ): Outcome<WriteFile>
+    ): Outcome<WriteScope>
 
-    /** Opens the file at [path] to add to its end, atomically for each [AppendFile.append]. */
+    /** Opens the file at [path] to add to its end, atomically for each [AppendScope.append]. */
     suspend fun openAppend(
         path: FilePath,
         create: Create = Create.IfMissing,
-    ): Outcome<AppendFile>
+    ): Outcome<AppendScope>
 
     /** What is at [path]. */
     suspend fun metadata(path: FilePath): Outcome<FileMetadata>
@@ -73,7 +73,7 @@ interface FileSystem {
     suspend fun <R> replace(
         path: FilePath,
         durability: Durability,
-        block: suspend (WriteFile) -> Outcome<R>,
+        block: suspend (WriteScope) -> Outcome<R>,
     ): Outcome<R> {
         val parent = path.parent
         val beside =
@@ -145,7 +145,7 @@ private const val REPLACING = ".replacing"
 @ExperimentalIoApi
 suspend inline fun <R> FileSystem.read(
     path: FilePath,
-    block: (ReadFile) -> R,
+    block: (ReadScope) -> R,
 ): Outcome<R> {
     val file = openRead(path).fold({ it }, { return Outcome.failed(it) })
     try {
@@ -160,7 +160,7 @@ suspend inline fun <R> FileSystem.read(
 suspend inline fun <R> FileSystem.write(
     path: FilePath,
     create: Create = Create.IfMissing,
-    block: (WriteFile) -> R,
+    block: (WriteScope) -> R,
 ): Outcome<R> {
     val file = openWrite(path, create).fold({ it }, { return Outcome.failed(it) })
     try {
@@ -175,7 +175,7 @@ suspend inline fun <R> FileSystem.write(
 suspend inline fun <R> FileSystem.append(
     path: FilePath,
     create: Create = Create.IfMissing,
-    block: (AppendFile) -> R,
+    block: (AppendScope) -> R,
 ): Outcome<R> {
     val file = openAppend(path, create).fold({ it }, { return Outcome.failed(it) })
     try {
@@ -187,4 +187,4 @@ suspend inline fun <R> FileSystem.append(
 
 /** An outcome of an outcome, as a block form of a call that itself answers one, made one. */
 @ExperimentalIoApi
-fun <R> Outcome<Outcome<R>>.flatten(): Outcome<R> = fold({ it }, { Outcome.failed(it) })
+fun <R> Outcome<Outcome<R>>: Outcome<R> = fold({ it }, { Outcome.failed(it) })

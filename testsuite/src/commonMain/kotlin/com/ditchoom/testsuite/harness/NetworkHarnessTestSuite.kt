@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.testsuite.harness
 
 import com.ditchoom.buffer.Charset
@@ -48,6 +50,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
+import com.ditchoom.transport.InternalSocketApi
 
 /**
  * W6 validation of the consumer-facing harness control plane: `withNetworkHarness`
@@ -228,7 +231,7 @@ abstract class NetworkHarnessTestSuite {
                         ) {
                             val connection = this
                             connection
-                                .openStream { (send, receive) ->
+                                .openStream { 
                                     val sendBuf = connection.bufferFactory.allocate(payload.length.bytes)
                                     try {
                                         sendBuf.writeText(payload, Utf8.Strict)

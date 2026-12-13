@@ -61,8 +61,8 @@ class OneRingForTcpAndUdpTests {
                             try {
                                 while (true) {
                                     peer
-                                        .read(Deadline.Within(30.seconds)) { lent ->
-                                            peer.writeFully(lent.unguarded(), 30.seconds)
+                                        .read(Deadline.Within(30.seconds)) {
+                                            peer.writeFully(unguarded(), 30.seconds)
                                         }.fold({ }, { break })
                                 }
                             } finally {
@@ -93,8 +93,8 @@ class OneRingForTcpAndUdpTests {
                             tcpRead +=
                                 tcpClient
                                     .read(Deadline.Within(10.seconds)) {
-                                        val n = it.remaining
-                                        it.skip()
+                                        val n = remaining
+                                        skip()
                                         n
                                     }.fold({ it }, { error("tcp read: $it") })
                         }

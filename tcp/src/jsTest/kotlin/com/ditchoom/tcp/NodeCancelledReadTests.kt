@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.io.read
@@ -10,6 +12,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.ditchoom.transport.InternalSocketApi
 
 /** A read cancelled between its bytes' arrival and its resumption leaves them to the next read. */
 class NodeCancelledReadTests {
@@ -28,8 +31,8 @@ class NodeCancelledReadTests {
                 client.received(client.netSocket!!, bytesOf("def"), 3)
                 reader.cancel()
                 reader.join()
-                assertEquals("abc", client.read { it.readString(3) }.orReturn { error("$it") })
-                assertEquals("def", client.read { it.readString(3) }.orReturn { error("$it") })
+                assertEquals("abc", client.read { readString(3) }.orReturn { error("$it") })
+                assertEquals("def", client.read { readString(3) }.orReturn { error("$it") })
             } finally {
                 client.close()
                 server.close {}

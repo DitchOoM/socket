@@ -13,7 +13,7 @@ import kotlin.time.Duration
  * [SocketClosedException] a peer finish or reset is, so a loop ends the way it did on the owned read.
  */
 suspend fun ClientSocket.readText(deadline: Duration): String =
-    read(Deadline.Within(deadline)) { it.readString() }.orReturn { why ->
+    read(Deadline.Within(deadline)) { readString() }.orReturn { why ->
         throw when (why) {
             End.PeerFinished -> SocketClosedException.EndOfStream()
             is End.PeerReset -> SocketClosedException.ConnectionReset("The peer reset the connection.")

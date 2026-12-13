@@ -52,7 +52,7 @@ class FinBeforeCloseVirtualTests {
             // The handler holds its stream open while the test reads it: a handler that returns completes its stream.
             launch {
                 server.handleStreams {
-                    incoming.complete(it)
+                    incoming.complete(this)
                     release.await()
                 }
             }
@@ -107,7 +107,7 @@ class FinBeforeCloseVirtualTests {
             val release = CompletableDeferred<Unit>()
             launch {
                 server.handleStreams {
-                    incoming.complete(it)
+                    incoming.complete(this)
                     release.await()
                 }
             }

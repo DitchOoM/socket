@@ -145,8 +145,8 @@ class CoreConnectionEndContractTests {
                             val connection = this
                             val replied = CompletableDeferred<Unit>()
                             launch {
-                                connection.handleStreams { incoming ->
-                                    val stream = incoming as QuicStream
+                                connection.handleStreams {
+                                    val stream = this as QuicStream
                                     stream.receive.seam.readEach { }
                                     stream.send.seam.write(text(REPLY), SendEnd.Finish)
                                     replied.complete(Unit)

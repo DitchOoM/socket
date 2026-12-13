@@ -40,7 +40,7 @@ internal suspend fun echoAcrossAMove(
     val client = connectCoreClient(host, port, "localhost", options, CONNECT)
     return client.connection.public().asBlock { connection ->
         connection
-            .openStream { (send, receive) ->
+            .openStream { 
                 val before = echoOnce(connection, send, receive, "before")
                 val outcome = moveOnce(client, bind(client))
                 MoveEcho(before, outcome, echoOnce(connection, send, receive, "after"))
