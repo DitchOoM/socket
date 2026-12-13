@@ -90,6 +90,26 @@ sealed interface com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.H3Spec.toString|toString(){}[0]
     }
 
+    final class HpackStory : com.ditchoom.sansio.testkit.conformance/CaseId.External { // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory|null[0]
+        constructor <init>(kotlin/String, kotlin/Int) // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.<init>|<init>(kotlin.String;kotlin.Int){}[0]
+
+        final val encoder // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.encoder|{}encoder[0]
+            final fun <get-encoder>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.encoder.<get-encoder>|<get-encoder>(){}[0]
+        final val source // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.source|{}source[0]
+            final fun <get-source>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.source.<get-source>|<get-source>(){}[0]
+        final val story // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.story|{}story[0]
+            final fun <get-story>(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.story.<get-story>|<get-story>(){}[0]
+        final val suite // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.suite|{}suite[0]
+            final fun <get-suite>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.suite.<get-suite>|<get-suite>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/Int = ...): com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.copy|copy(kotlin.String;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.HpackStory.toString|toString(){}[0]
+    }
+
     final class Interop : com.ditchoom.sansio.testkit.conformance/CaseId.External { // com.ditchoom.sansio.testkit.conformance/CaseId.Interop|null[0]
         constructor <init>(kotlin/String, kotlin/Int) // com.ditchoom.sansio.testkit.conformance/CaseId.Interop.<init>|<init>(kotlin.String;kotlin.Int){}[0]
 
@@ -350,6 +370,7 @@ abstract class <#A: kotlin/Any> com.ditchoom.sansio.testkit.conformance/Conforma
     final fun everyCaseHoldsAtEverySplit() // com.ditchoom.sansio.testkit.conformance/ConformanceTable.everyCaseHoldsAtEverySplit|everyCaseHoldsAtEverySplit(){}[0]
     final fun replay(com.ditchoom.sansio.testkit.conformance/CaseId, com.ditchoom.sansio.testkit.conformance/Split) // com.ditchoom.sansio.testkit.conformance/ConformanceTable.replay|replay(com.ditchoom.sansio.testkit.conformance.CaseId;com.ditchoom.sansio.testkit.conformance.Split){}[0]
     final fun replay(com.ditchoom.sansio.testkit.conformance/Replay) // com.ditchoom.sansio.testkit.conformance/ConformanceTable.replay|replay(com.ditchoom.sansio.testkit.conformance.Replay){}[0]
+    open fun splitsOf(com.ditchoom.sansio.testkit.conformance/Case<#A>): kotlin.collections/List<com.ditchoom.sansio.testkit.conformance/Split> // com.ditchoom.sansio.testkit.conformance/ConformanceTable.splitsOf|splitsOf(com.ditchoom.sansio.testkit.conformance.Case<1:0>){}[0]
 }
 
 abstract class com.ditchoom.sansio.testkit.conformance/LedgerSuite { // com.ditchoom.sansio.testkit.conformance/LedgerSuite|null[0]
