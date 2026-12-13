@@ -1630,6 +1630,10 @@ sealed interface com.ditchoom.transport/ConnectPacing { // com.ditchoom.transpor
         final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPacing.Staggered.toString|toString(){}[0]
 
         final object Companion { // com.ditchoom.transport/ConnectPacing.Staggered.Companion|null[0]
+            final val MAX // com.ditchoom.transport/ConnectPacing.Staggered.Companion.MAX|{}MAX[0]
+                final fun <get-MAX>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPacing.Staggered.Companion.MAX.<get-MAX>|<get-MAX>(){}[0]
+            final val MIN // com.ditchoom.transport/ConnectPacing.Staggered.Companion.MIN|{}MIN[0]
+                final fun <get-MIN>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPacing.Staggered.Companion.MIN.<get-MIN>|<get-MIN>(){}[0]
             final val RECOMMENDED // com.ditchoom.transport/ConnectPacing.Staggered.Companion.RECOMMENDED|{}RECOMMENDED[0]
                 final fun <get-RECOMMENDED>(): com.ditchoom.transport/ConnectPacing.Staggered // com.ditchoom.transport/ConnectPacing.Staggered.Companion.RECOMMENDED.<get-RECOMMENDED>|<get-RECOMMENDED>(){}[0]
         }

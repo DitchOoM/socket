@@ -306,8 +306,9 @@ class ConnectRaceTests {
         }
 
     @Test
-    fun anAttemptDelayMustBePositive() {
+    fun anAttemptDelayIsWithinTheRfcBounds() {
         assertFailsWith<IllegalArgumentException> { ConnectPacing.Staggered(Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { ConnectPacing.Staggered(ConnectPacing.Staggered.MAX + 1.milliseconds) }
         assertSame(ConnectPacing.Staggered.RECOMMENDED, ConnectPacing.Staggered.RECOMMENDED)
     }
 }

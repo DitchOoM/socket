@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** How a connect paces its attempts across the addresses a name resolved to. */
 sealed interface ConnectPacing {
@@ -33,15 +34,28 @@ sealed interface ConnectPacing {
      * RFC 8305 §5. The next attempt starts [attemptDelay] after the previous one unless that one has
      * already completed, a failure starts the next at once, the first success wins, and every other
      * attempt is cancelled. One that completes after losing is closed, never leaked.
+     *
+     * The delay is within RFC 8305 section 5's bounds, [MIN] (10 ms) to [MAX] (2 s): below the lower bound the stagger
+     * becomes a flood, above the upper one the fallback never comes in time. A value outside them is refused here, not
+     * adjusted. [Simultaneous] is the one pacing outside the RFC.
      */
     data class Staggered(
         val attemptDelay: Duration,
     ) : ConnectPacing {
         init {
-            require(attemptDelay > Duration.ZERO) { "an attempt delay is positive; Sequential waits for a failure instead" }
+            require(attemptDelay in MIN..MAX) {
+                "an attempt delay is within RFC 8305 section 5's $MIN to $MAX, was $attemptDelay; " +
+                    "Sequential waits for a failure instead, Simultaneous starts every attempt at once"
+            }
         }
 
         companion object {
+            /** RFC 8305 section 5's Minimum Connection Attempt Delay. */
+            val MIN: Duration = 10.milliseconds
+
+            /** RFC 8305 section 5's Maximum Connection Attempt Delay. */
+            val MAX: Duration = 2.seconds
+
             /** The RFC's recommended Connection Attempt Delay. */
             val RECOMMENDED: Staggered = Staggered(250.milliseconds)
         }
