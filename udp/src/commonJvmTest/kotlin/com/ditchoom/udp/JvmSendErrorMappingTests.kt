@@ -28,6 +28,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import java.nio.channels.DatagramChannel as NioChannel
 
@@ -216,6 +217,8 @@ class JvmSendErrorMappingTests {
  */
 @OptIn(ExperimentalDatagramApi::class)
 class JvmSendErrorRealSocketTests {
+    private val isWindows = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
+
     private fun payload(size: Int = 64): ReadBuffer =
         BufferFactory.deterministic().allocate(size.bytes).also { buffer ->
             repeat(size) { buffer.writeByte(0x41) }
@@ -364,6 +367,18 @@ class JvmSendErrorRealSocketTests {
                         // Both v6-loopback rungs are driven so the two native paths are each proven; the
                         // 240.0.0.1 fallbacks only have to work if neither of them could run.
                         if (++reached == 2) return@withTimeout
+                    } catch (e: UdpConnectException) {
+                        // The refusal came from connect(), before any send. Not the send mapping, but still the
+                        // library's verdict on an unroutable peer, so it must be the typed Unreachable.
+                        val error = assertIs<UdpConnectError.Unreachable>(e.error, "$name: connect refused the route")
+                        outcomes += "$name: connect refused $error before the send"
+                        // Windows resolves the route of a connected UDP socket in connect() (WSAENETUNREACH 10051,
+                        // WSAEHOSTUNREACH 10065), so write0 never meets an unroutable peer there: the connected
+                        // path's refusal IS this one, and the send0 rung supplies the other path.
+                        if (isWindows) {
+                            assertTrue(error.errno == 10051 || error.errno == 10065, "$name: Windows errno was ${error.errno}")
+                            if (++reached == 2) return@withTimeout
+                        }
                     } catch (e: IOException) {
                         // connect()/bind() refused before any send happened — not this library's send path.
                         outcomes += "$name: ${e::class.simpleName}(${e.message}) before the send"
