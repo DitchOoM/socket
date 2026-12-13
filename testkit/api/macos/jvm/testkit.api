@@ -172,15 +172,23 @@ public final class com/ditchoom/testkit/fault/FaultSchedule$Companion {
 
 public final class com/ditchoom/testkit/fault/FaultScheduleBuilder {
 	public final fun blackholeFrom (I)V
+	public final fun corrupt (DII)V
 	public final fun corrupt (III)V
+	public static synthetic fun corrupt$default (Lcom/ditchoom/testkit/fault/FaultScheduleBuilder;DIIILjava/lang/Object;)V
 	public static synthetic fun corrupt$default (Lcom/ditchoom/testkit/fault/FaultScheduleBuilder;IIIILjava/lang/Object;)V
+	public final fun corruptEvery (IIII)V
+	public static synthetic fun corruptEvery$default (Lcom/ditchoom/testkit/fault/FaultScheduleBuilder;IIIIILjava/lang/Object;)V
+	public final fun delay-HG0u8IE (DJ)V
 	public final fun delay-QTBD994 (JJ)V
 	public static synthetic fun delay-QTBD994$default (Lcom/ditchoom/testkit/fault/FaultScheduleBuilder;JJILjava/lang/Object;)V
 	public final fun drop (D)V
 	public final fun drop (I)V
+	public final fun dropBurst (DI)V
 	public final fun dropEvery (II)V
 	public static synthetic fun dropEvery$default (Lcom/ditchoom/testkit/fault/FaultScheduleBuilder;IIILjava/lang/Object;)V
+	public final fun duplicate-HG0u8IE (DJ)V
 	public final fun duplicate-HG0u8IE (IJ)V
+	public static synthetic fun duplicate-HG0u8IE$default (Lcom/ditchoom/testkit/fault/FaultScheduleBuilder;DJILjava/lang/Object;)V
 	public static synthetic fun duplicate-HG0u8IE$default (Lcom/ditchoom/testkit/fault/FaultScheduleBuilder;IJILjava/lang/Object;)V
 	public final fun reorder (I)V
 	public final fun resetAfter (I)V
@@ -260,6 +268,19 @@ public abstract interface class com/ditchoom/testkit/fault/UnitSelector {
 public final class com/ditchoom/testkit/fault/UnitSelector$All : com/ditchoom/testkit/fault/UnitSelector {
 	public static final field INSTANCE Lcom/ditchoom/testkit/fault/UnitSelector$All;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/fault/UnitSelector$Burst : com/ditchoom/testkit/fault/UnitSelector {
+	public fun <init> (DI)V
+	public final fun component1 ()D
+	public final fun component2 ()I
+	public final fun copy (DI)Lcom/ditchoom/testkit/fault/UnitSelector$Burst;
+	public static synthetic fun copy$default (Lcom/ditchoom/testkit/fault/UnitSelector$Burst;DIILjava/lang/Object;)Lcom/ditchoom/testkit/fault/UnitSelector$Burst;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLength ()I
+	public final fun getProbability ()D
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -351,6 +372,10 @@ public final class com/ditchoom/testkit/flight/Captured$Taken : com/ditchoom/tes
 	public final fun getEvidence ()Lcom/ditchoom/testkit/flight/EvidenceWritten;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/CaseEvidenceKt {
+	public static final fun noteCase (Lcom/ditchoom/sansio/testkit/conformance/CaseId;J)V
 }
 
 public abstract interface class com/ditchoom/testkit/flight/EvidenceWritten {

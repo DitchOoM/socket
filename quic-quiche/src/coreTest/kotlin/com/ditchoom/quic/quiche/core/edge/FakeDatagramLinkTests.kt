@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.testkit.fault.FaultSchedule
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -48,8 +49,8 @@ class FakeDatagramLinkTests {
     @Test
     fun theDelayEachWayIsItsOwn() {
         val link = link()
-        link.impairment(End.Server).oneWay = 10.milliseconds
-        link.impairment(End.Client).oneWay = 50.milliseconds
+        link.oneWay(End.Server, 10.milliseconds)
+        link.oneWay(End.Client, 50.milliseconds)
         link.sendNumbered(1, from = End.Client)
         link.sendNumbered(1, from = End.Server)
         assertEquals(10_000_000L, link.nextArrival())
@@ -60,8 +61,10 @@ class FakeDatagramLinkTests {
     @Test
     fun scriptedLossTakesExactlyTheDatagramsNamed() {
         val link = link()
-        link.dropNth(End.Server, 2)
-        link.dropNth(End.Server, 4)
+        link.impair(End.Server) {
+            drop(nth = 1)
+            drop(nth = 3)
+        }
         link.sendNumbered(5)
         assertEquals(listOf(0, 2, 4), link.arrivedBy(0))
         assertEquals(2L, link.counts.lost)
@@ -74,10 +77,7 @@ class FakeDatagramLinkTests {
     fun randomLossComesInBurstsAndReplaysFromItsSeed() {
         fun fates(seed: Long): List<Boolean> {
             val link = link(seed)
-            link.impairment(End.Server).apply {
-                lossPerMille = 200
-                lossBurst = 3
-            }
+            link.impair(End.Server) { dropBurst(0.2, 3) }
             return List(500) { link.admit(End.Client, 1) }
         }
         val first = fates(7)
@@ -101,10 +101,8 @@ class FakeDatagramLinkTests {
     @Test
     fun jitterAloneReordersWhatWasSentInOrder() {
         val link = link(3)
-        link.impairment(End.Server).apply {
-            oneWay = 10.milliseconds
-            jitter = 40.milliseconds
-        }
+        link.oneWay(End.Server, 10.milliseconds)
+        link.impair(End.Server) { delay(0.milliseconds, jitter = 40.milliseconds) }
         link.sendNumbered(64)
         val arrived = link.arrivedBy(60_000_000L)
         assertEquals(64, arrived.size, "nothing is lost")
@@ -115,13 +113,10 @@ class FakeDatagramLinkTests {
     @Test
     fun aReorderedDatagramIsPassedByTheOnesAfterIt() {
         val link = link(5)
-        link.impairment(End.Server).apply {
-            oneWay = 10.milliseconds
-            reorderPerMille = 1000
-            reorderBy = 25.milliseconds
-        }
+        link.oneWay(End.Server, 10.milliseconds)
+        link.impair(End.Server) { delay(probability = 1.0, by = 25.milliseconds) }
         link.sendNumbered(1, first = 0)
-        link.impairment(End.Server).reorderPerMille = 0
+        link.impair(End.Server, FaultSchedule.CLEAN)
         now += 1_000_000L
         link.sendNumbered(1, first = 1)
         assertEquals(listOf(1, 0), link.arrivedBy(40_000_000L), "the second, sent later, arrives first")
@@ -131,11 +126,8 @@ class FakeDatagramLinkTests {
     @Test
     fun aDuplicatedDatagramArrivesTwiceTheSecondAfterItsGap() {
         val link = link()
-        link.impairment(End.Server).apply {
-            oneWay = 5.milliseconds
-            duplicatePerMille = 1000
-            duplicateGap = 2.milliseconds
-        }
+        link.oneWay(End.Server, 5.milliseconds)
+        link.impair(End.Server) { duplicate(probability = 1.0, spacing = 2.milliseconds) }
         link.sendNumbered(1)
         assertEquals(listOf(0), link.arrivedBy(5_000_000L))
         assertEquals(emptyList(), link.arrivedBy(6_999_999L))
@@ -194,5 +186,41 @@ class FakeDatagramLinkTests {
         assertEquals(3, link.loseInFlight(End.Client))
         assertEquals(0, link.inFlightToward(End.Server))
         assertEquals(2, link.inFlightToward(End.Client))
+    }
+}
+
+/** The link's fault vocabulary is the testkit's: corruption, which the old link had no word for, and a blackhole. */
+class FakeDatagramLinkFaultTests {
+    private var now = 0L
+    private val client = PathKey(4, 5000, 0L, 0x7F000001L)
+
+    @Test
+    fun aCorruptedDatagramArrivesWithTheByteFlippedAndTheOriginalIsUntouched() {
+        val link = FakeDatagramLink({ now })
+        link.impair(End.Server) {
+            corrupt(nth = 1, offset = 2, flipMask = 0x0F)
+        }
+        val sent = ByteArray(4) { 0x10 }
+        repeat(3) {
+            assertTrue(link.admit(End.Client, sent.size))
+            link.carry(End.Client, sent, client.port, client)
+        }
+        val arrived = generateSequence { link.takeDue(0) }.map { it.bytes.toList() }.toList()
+        assertEquals(
+            listOf(listOf(0x10, 0x10, 0x10, 0x10), listOf(0x10, 0x10, 0x1F, 0x10), listOf(0x10, 0x10, 0x10, 0x10)),
+            arrived.map { b ->
+                b.map { it.toInt() }
+            },
+        )
+        assertEquals(1L, link.counts.corrupted)
+        assertEquals(listOf<Byte>(0x10, 0x10, 0x10, 0x10), sent.toList(), "the sender's array is never edited")
+    }
+
+    @Test
+    fun aBlackholeTakesEveryDatagramFromTheOneNamed() {
+        val link = FakeDatagramLink({ now })
+        link.impair(End.Server) { blackholeFrom(2) }
+        val carried = List(5) { link.admit(End.Client, 1) }
+        assertEquals(listOf(true, true, false, false, false), carried)
     }
 }

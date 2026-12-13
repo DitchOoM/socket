@@ -64,6 +64,9 @@ class ImpairmentEngine(
     private val schedule: FaultSchedule,
 ) {
     private val rng = Random(schedule.seed)
+
+    /** Units still to be taken by the burst each scheduled fault last started, by the fault's place in the schedule. */
+    private val burstLeft = IntArray(schedule.faults.size)
     private var nextIndex = 0
 
     /**
@@ -79,8 +82,8 @@ class ImpairmentEngine(
         var duplicate: Fault.Duplicate? = null
         val edits = mutableListOf<ByteEdit>()
 
-        for (scheduled in schedule.faults) {
-            if (!matches(scheduled.selector, index)) continue
+        for ((place, scheduled) in schedule.faults.withIndex()) {
+            if (!matches(scheduled.selector, index, place)) continue
             when (val fault = scheduled.fault) {
                 is Fault.Drop -> dropped = true
                 is Fault.Delay -> {
@@ -122,6 +125,7 @@ class ImpairmentEngine(
     private fun matches(
         selector: UnitSelector,
         index: Int,
+        place: Int,
     ): Boolean =
         when (selector) {
             is UnitSelector.Index -> index == selector.nth
@@ -130,6 +134,20 @@ class ImpairmentEngine(
             is UnitSelector.From -> index >= selector.fromInclusive
             // Draws exactly once per unit, in schedule-list order — the deterministic-in-distribution path.
             is UnitSelector.Probabilistic -> rng.nextDouble() < selector.probability
+            is UnitSelector.Burst -> {
+                val drawn = rng.nextDouble() < selector.probability
+                when {
+                    burstLeft[place] > 0 -> {
+                        burstLeft[place]--
+                        true
+                    }
+                    drawn -> {
+                        burstLeft[place] = selector.length - 1
+                        true
+                    }
+                    else -> false
+                }
+            }
             is UnitSelector.All -> true
         }
 }

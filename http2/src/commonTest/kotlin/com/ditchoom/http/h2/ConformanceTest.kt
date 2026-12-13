@@ -3,37 +3,59 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.Method
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.testkit.conformance.Case
+import com.ditchoom.sansio.testkit.conformance.CaseId
+import com.ditchoom.sansio.testkit.conformance.ConformanceTable
+import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.script
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+
+/** How the client ends a row: fail the connection (RFC 9113 5.4.1), reset the stream (5.4.2), carry on, or [Odd] (observed only). */
+internal sealed interface Outcome
+
+internal data class Connection(
+    val code: H2Code,
+    val rule: H2Violation,
+) : Outcome
+
+internal data class Stream(
+    val code: H2Code,
+    val rule: H2Violation,
+) : Outcome
+
+internal data object Ignored : Outcome
+
+/** What a run showed that no row may expect: a GOAWAY with the wrong verdict, a link that ended. */
+internal data class Odd(
+    val what: String,
+) : Outcome
 
 /**
  * RFC 9113 and RFC 7541 rule by rule: one row per rule, the bytes a server sends after its preface with stream 1 open
  * (a GET), and what the client must do: fail the connection with a GOAWAY code (§5.4.1), reset the stream with a code
  * (§5.4.2), or carry on. Each row is also checked at every split of its bytes.
  */
-class ConformanceTest {
-    private sealed interface Outcome
-
-    private class Connection(
-        val code: H2Code,
-        val rule: H2Violation,
-    ) : Outcome
-
-    private class Stream(
-        val code: H2Code,
-        val rule: H2Violation,
-    ) : Outcome
-
-    private object Ignored : Outcome
-
+internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
     private class Row(
         val section: String,
         val bytes: ByteArray,
         val outcome: Outcome,
         val hello: ByteArray = serverHello,
-    )
+    ) {
+        /** "6.1 DATA on stream 0" is RFC 9113 section 6.1; "7541 2.3.3 index 0" is RFC 7541 section 2.3.3. */
+        val id: CaseId.Rfc =
+            section.split(" ", limit = 3).let { parts ->
+                if (parts[0] == "7541") {
+                    val rest = section.removePrefix("7541 ").split(" ", limit = 2)
+                    CaseId.Rfc(7541, rest[0], rest[1])
+                } else {
+                    CaseId.Rfc(9113, parts[0], section.removePrefix(parts[0] + " "))
+                }
+            }
+    }
 
     private val rows =
         listOf(
@@ -355,56 +377,59 @@ class ConformanceTest {
             Row("7541 4.2 table size update at the start", headers(1, END_STREAM, bytes(0x20) + status200), Ignored),
         )
 
-    @Test
-    fun everyRowEndsAsItsRuleSays() {
-        val failures = ArrayList<String>()
-        for (row in rows) {
-            val whole = run(row) { rig -> rig.feed(row.bytes) }
-            val oneByOne = run(row) { rig -> for (b in row.bytes) rig.feed(byteArrayOf(b)) }
-            for ((how, result) in listOf("whole" to whole, "byte by byte" to oneByOne)) {
-                if (result != null) failures += "${row.section} ($how): $result"
-            }
-        }
-        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
-    }
+    override val cases: List<Case<Outcome>> =
+        rows.map { row -> Case(row.id, script { peer(buffer(row.bytes)) }, row.outcome) }
 
-    // Null when the row held; else what happened instead.
-    private fun run(
-        row: Row,
-        feed: (Rig) -> Unit,
-    ): String? {
-        val rig = Rig(hello = row.hello)
+    private val helloOf: Map<CaseId, ByteArray> = rows.associate { it.id to it.hello }
+
+    /** What the client did with the row's bytes: failed the connection, reset the stream, carried on, or something else. */
+    override fun observe(
+        case: Case<Outcome>,
+        steps: List<Step>,
+    ): Outcome {
+        val rig = Rig(hello = helloOf.getValue(case.id))
         val (_, events) = rig.open(request(Method.Get, "/", "host" to "h"))
         rig.frames()
-        feed(rig)
+        for (step in steps) if (step is Step.Peer && !rig.h.isEnded) rig.h.feed(step.bytes)
         val frames = if (rig.h.isEnded) emptyList() else rig.frames()
         val goAway = rig.goAwayCode(frames)
         val reset = rig.resetCode(frames, 1)
-        return when (val o = row.outcome) {
-            is Connection -> {
+        return when {
+            goAway >= 0 -> {
                 val verdict = rig.client.verdict(End.WeFinished)
-                when {
-                    goAway != o.code.wire -> "expected GOAWAY ${o.code}, got ${if (goAway < 0) "none" else H2Code.decode(goAway)}; $frames"
-                    verdict != o.rule || o.rule.code != o.code -> "verdict $verdict"
-                    events.end !is End.Violated -> "the stream ended ${events.end}"
-                    else -> null
-                }
-            }
-            is Stream -> {
                 val end = events.end
                 when {
-                    goAway >= 0 -> "the connection failed (GOAWAY ${H2Code.decode(goAway)}) for a stream error; $frames"
-                    reset != o.code.wire -> "expected RST_STREAM ${o.code}, got ${if (reset < 0) "none" else H2Code.decode(reset)}; $frames"
-                    end != o.rule || o.rule.code != o.code -> "the stream ended $end"
-                    else -> null
+                    verdict !is H2Violation || verdict.code.wire != goAway ->
+                        Odd(
+                            "GOAWAY ${H2Code.decode(goAway)}, verdict $verdict; $frames",
+                        )
+                    end !is End.Violated -> Odd("GOAWAY ${verdict.code}, the stream ended $end")
+                    else -> Connection(verdict.code, verdict)
                 }
             }
-            Ignored ->
-                when {
-                    goAway >= 0 || reset >= 0 -> "expected nothing, got $frames"
-                    rig.h.isEnded -> "the link ended"
-                    else -> null
+            reset >= 0 -> {
+                val end = events.end
+                if (end is H2Violation &&
+                    end.code.wire == reset
+                ) {
+                    Stream(end.code, end)
+                } else {
+                    Odd("RST_STREAM ${H2Code.decode(reset)}, the stream ended $end")
                 }
+            }
+            rig.h.isEnded -> Odd("the link ended")
+            else -> Ignored
+        }
+    }
+
+    @Test
+    fun everyRowIsConsistentWithItsOwnRule() {
+        for (row in rows) {
+            when (val o = row.outcome) {
+                is Connection -> assertEquals(o.code, o.rule.code, row.section)
+                is Stream -> assertEquals(o.code, o.rule.code, row.section)
+                else -> Unit
+            }
         }
     }
 
