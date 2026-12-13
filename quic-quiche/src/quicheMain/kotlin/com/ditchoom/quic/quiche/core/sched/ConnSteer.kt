@@ -36,8 +36,14 @@ internal class ConnSteer(
         }
     }
 
-    /** Where a new stream of the connection starts. */
-    fun side(): StreamSide = side(load.window())
+    /** Where a new stream of the connection starts, from a step of it that ended at [at] on the loop's clock. */
+    fun side(at: Long): StreamSide = side(load.window(at))
+
+    /**
+     * Where a new stream of the connection starts when no time is at hand: the side its streams' last steps left them on.
+     * It reads no window, so a loop's stale one cannot move them.
+     */
+    fun settled(): StreamSide = now().side
 
     /** Any thread, reading no window: the side and the count of outings now, both from one word. */
     fun now(): CrowdWord = CrowdWord(word.load())

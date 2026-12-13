@@ -29,6 +29,7 @@ jvmRuntimeElements trace
 jvmRuntimeElements transport
 jvmRuntimeElements transport-network
 jvmRuntimeElements udp
+jvmRuntimeElements udp-natives
 linuxArm64ApiElements com.ditchoom.boringssl:boringssl-canonical
 linuxArm64ApiElements com.ditchoom:buffer-crypto
 linuxArm64ApiElements io-loop
@@ -69,6 +70,7 @@ releaseRuntimeElements trace
 releaseRuntimeElements transport
 releaseRuntimeElements transport-network
 releaseRuntimeElements udp
+releaseRuntimeElements udp-natives
 tvosArm64ApiElements com.ditchoom:buffer-crypto
 tvosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 tvosArm64ApiElements quic

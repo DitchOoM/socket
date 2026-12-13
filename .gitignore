@@ -33,6 +33,8 @@ libs/
 # Android JNI shims (built by buildAndroidNativeLibs task)
 quic-quiche/src/androidMain/jniLibs/*/*.so
 quic-quiche/src/androidMain/jniLibs/*/.built-*
+udp-natives/src/androidMain/jniLibs/*/*.so
+udp-natives/src/androidMain/jniLibs/*/.built-*
 
 # Docusaurus
 docs/node_modules/

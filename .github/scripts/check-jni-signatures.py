@@ -17,7 +17,13 @@ Double jdouble, Float jfloat, Unit void, String jstring, LongArray jlongArray, I
 ByteArray jbyteArray. Any other type is reported rather than guessed.
 
   check-jni-signatures.py [--kotlin <JniQuicheApi.kt>] [--c <quiche_jni.c>] [--macro <JNI_FN>]
-  check-jni-signatures.py --kotlin <JniNetShim.kt> --c <qnet_jni.c> --macro QN_JNI
+  check-jni-signatures.py --registered --kotlin <JniQnet.kt> --c <qnet_jni.c> --macro QN_JNI
+
+--registered is for a library that binds its natives with RegisterNatives (qnet_jni.c) and not by short name: the C
+functions are plain `static` ones, and a table of QN_ENTRY(name, "descriptor") rows binds them. The check then also needs
+every Kotlin `external fun` to have a row, every row's descriptor to be the one the Kotlin signature spells, and the
+class the library registers against (QN_JNI_CLASS) to be the Kotlin class. The load makes the same comparison at run
+time and names what disagrees; this makes it fail the build.
 """
 import argparse
 import os
@@ -30,6 +36,21 @@ DEFAULT_KOTLIN = os.path.join(
     ROOT, "quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt"
 )
 DEFAULT_C = os.path.join(ROOT, "quic-quiche/src/jni/quiche_jni.c")
+
+DESCRIPTORS = {
+    "Long": "J",
+    "Int": "I",
+    "Boolean": "Z",
+    "Short": "S",
+    "Byte": "B",
+    "Double": "D",
+    "Float": "F",
+    "Unit": "V",
+    "String": "Ljava/lang/String;",
+    "LongArray": "[J",
+    "IntArray": "[I",
+    "ByteArray": "[B",
+}
 
 JNI_TYPES = {
     "Long": "jlong",
@@ -95,25 +116,58 @@ def parse_c(path, macro_name="JNI_FN"):
     return prefix, funs
 
 
+def parse_registered(path, macro_name):
+    """The functions and the QN_ENTRY table of a RegisterNatives library: (class path, functions, {name: descriptor})."""
+    src = strip_comments(open(path, encoding="utf-8").read())
+    cls = re.search(r'#define\s+QN_JNI_CLASS\s+"([^"]+)"', src)
+    funs = {}
+    pattern = re.compile(r"static\s+(\w+)\s+" + macro_name + r"\(\s*(\w+)\s*\)\s*\(([^)]*)\)", re.S)
+    for m in pattern.finditer(src):
+        ret, name, params = m.group(1), m.group(2), split_params(m.group(3))
+        funs[name] = {"ret": ret, "params": [re.sub(r"\s*\b\w+$", "", p).strip() for p in params]}
+    table = dict(re.findall(r'QN_ENTRY\(\s*(\w+)\s*,\s*"([^"]*)"\s*\)', src))
+    return (cls.group(1) if cls else None), funs, table
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kotlin", default=DEFAULT_KOTLIN)
     ap.add_argument("--c", default=DEFAULT_C)
     ap.add_argument("--macro", default="JNI_FN", help="the C macro that spells the class prefix (qnet_jni.c: QN_JNI)")
+    ap.add_argument("--registered", action="store_true", help="the library binds with RegisterNatives and a QN_ENTRY table")
     args = ap.parse_args()
 
     package, cls, kt, problems = parse_kotlin(args.kotlin)
-    prefix, c = parse_c(args.c, args.macro)
     errors = list(problems)
+    if args.registered:
+        c_class, c, table = parse_registered(args.c, args.macro)
+        want_class = (package + "." + cls).replace(".", "/")
+        if c_class != want_class:
+            errors.append(f"QN_JNI_CLASS is {c_class!r}, but the Kotlin class is {want_class!r}")
+        for name in sorted(kt.keys() - table.keys()):
+            errors.append(f"{name}: an `external fun` in Kotlin with no QN_ENTRY({name}, ...) row (the load reports it as not bound)")
+        for name in sorted(table.keys() - kt.keys()):
+            errors.append(f"{name}: a QN_ENTRY row with no `external fun` in Kotlin (dead, or the Kotlin side was renamed)")
+        for name in sorted(table.keys() - c.keys()):
+            errors.append(f"{name}: a QN_ENTRY row with no {args.macro}({name}) function in C")
+        for name in sorted(c.keys() - table.keys()):
+            errors.append(f"{name}: a {args.macro}({name}) function in C that no QN_ENTRY row binds")
+        for name in sorted(kt.keys() & table.keys()):
+            k = kt[name]
+            if all(t in DESCRIPTORS for t in k["params"] + [k["ret"]]):
+                want = "(" + "".join(DESCRIPTORS[t] for t in k["params"]) + ")" + DESCRIPTORS[k["ret"]]
+                if table[name] != want:
+                    errors.append(f"{name}: the QN_ENTRY descriptor is {table[name]!r} but the Kotlin signature spells {want!r}")
+    else:
+        prefix, c = parse_c(args.c, args.macro)
+        want_prefix = "Java_" + mangle(package + "." + cls) + "_"
+        if prefix != want_prefix:
+            errors.append(f"JNI_FN prefix is {prefix!r}, but the Kotlin class {package}.{cls} needs {want_prefix!r}")
 
-    want_prefix = "Java_" + mangle(package + "." + cls) + "_"
-    if prefix != want_prefix:
-        errors.append(f"JNI_FN prefix is {prefix!r}, but the Kotlin class {package}.{cls} needs {want_prefix!r}")
-
-    for name in sorted(kt.keys() - c.keys()):
-        errors.append(f"{name}: an `external fun` in Kotlin with no JNI_FN({name}) in C (fails with UnsatisfiedLinkError on first call)")
-    for name in sorted(c.keys() - kt.keys()):
-        errors.append(f"{name}: a JNI_FN in C with no `external fun` in Kotlin (dead, or the Kotlin side was renamed)")
+        for name in sorted(kt.keys() - c.keys()):
+            errors.append(f"{name}: an `external fun` in Kotlin with no JNI_FN({name}) in C (fails with UnsatisfiedLinkError on first call)")
+        for name in sorted(c.keys() - kt.keys()):
+            errors.append(f"{name}: a JNI_FN in C with no `external fun` in Kotlin (dead, or the Kotlin side was renamed)")
 
     for name in sorted(kt.keys() & c.keys()):
         k, cc = kt[name], c[name]

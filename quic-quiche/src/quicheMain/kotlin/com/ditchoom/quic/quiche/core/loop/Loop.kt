@@ -105,7 +105,7 @@ internal class Loop(
                 when (val now = run) {
                     is Run.Running -> {
                         began = sleep(next, ended)
-                        counts.timedWait(began.value - ended.value)
+                        counts.timedWait(began.value - ended.value, began.value)
                     }
                     is Run.Closing -> {
                         val stopped = stop(LoopEnd.Closed)

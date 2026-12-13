@@ -292,6 +292,38 @@ runs:
         run-id: ${{ inputs.natives-run-id }}
         github-token: ${{ inputs.github-token }}
 
+    # The datagram engine's library of :udp-natives (udp-natives/libs/qnet/<platform>/lib/), which the natives job
+    # uploads on its own: it has its own sources and no cargo build, so it is not part of the quiche caches or artifact.
+    - name: Download prebuilt Linux qnet natives (this run)
+      id: qnet-download
+      if: inputs.natives-run-id == ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: qnet-linux-natives
+        path: udp-natives/libs/qnet
+
+    - name: Download prebuilt Linux qnet natives (another run)
+      id: qnet-download-run
+      if: inputs.natives-run-id != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: qnet-linux-natives
+        path: udp-natives/libs/qnet
+        run-id: ${{ inputs.natives-run-id }}
+        github-token: ${{ inputs.github-token }}
+
+    - name: Retry the qnet natives download
+      if: steps.qnet-download.outcome == 'failure' || steps.qnet-download-run.outcome == 'failure'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token || github.token }}
+        ARTIFACT_RUN_ID: ${{ inputs.natives-run-id }}
+      run: |
+        "$GITHUB_WORKSPACE/.github/scripts/artifact-download-retry.sh" \
+          qnet-linux-natives udp-natives/libs/qnet
+
     # The action treats an edge 403 as non-retryable and gives up in ~400ms, which deletes the whole
     # job. Retried here, and a persistent failure prints which kind of 403 it was.
     - name: Retry the natives download
@@ -364,8 +396,8 @@ runs:
     #   - libquiche.a  — the K/N link gates -force_load on it at CONFIGURATION time, so its absence
     #                    surfaces as a confusing unresolved-symbol link error many minutes later.
     #   - libquiche.so — NativeLibLoader extracts it beside the shim; DT_NEEDED resolves via $ORIGIN.
-    #   - libditchoom_qnet.so — the network I/O library, a library of its own; the jar and the FFM and JNI loaders
-    #                    take it from beside libquiche.
+    #   - libditchoom_qnet.so — the network I/O library of :udp-natives, a library of its own (udp-natives/libs/qnet); the
+    #                    jar and the FFM and JNI loaders take it from the classpath, next to quiche's.
     #   - libquiche_jni.so — :quic-quiche-natives publishes a platform's artifact only where its libraries
     #                    are. Miss one and `publish` emits a maven-local-linux without that artifact, and
     #                    only validate-artifacts.yaml, much later, says so.
@@ -375,10 +407,12 @@ runs:
         set -euo pipefail
         missing=0
         for d in linux-x64 linux-arm64; do
-          for f in libquiche.a libquiche.so libquiche_jni.so libditchoom_qnet.so; do
+          for f in libquiche.a libquiche.so libquiche_jni.so; do
             p="quic-quiche/libs/quiche/$d/lib/$f"
             if [ ! -f "$p" ]; then echo "::error::missing $p"; missing=1; else echo "ok: $p"; fi
           done
+          p="udp-natives/libs/qnet/$d/lib/libditchoom_qnet.so"
+          if [ ! -f "$p" ]; then echo "::error::missing $p"; missing=1; else echo "ok: $p"; fi
         done
         [ "$missing" = 0 ] || {
           echo "::error::Linux quiche natives missing from the artifact. The natives job asserts these exact files"

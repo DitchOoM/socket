@@ -86,12 +86,3 @@ internal fun extractFfmNative(
     stream.use { input -> tempFile.outputStream().use { output -> input.copyTo(output) } }
     return tempFile.absolutePath
 }
-
-/**
- * The path of `libditchoom_qnet` in [ffmNativeDir]. It links neither quiche nor the JNI shim, so nothing is loaded first
- * and it needs no sibling beside it. Not on Windows: the native stack has no poller there.
- */
-internal fun extractedQnet(): String {
-    val qnet = HostNatives.ofThisJvm().qnetOnClasspath()
-    return extractFfmNative(qnet, qnet.substringAfterLast('/'))
-}

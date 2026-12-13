@@ -6,8 +6,8 @@ import com.ditchoom.quic.QuicRefusedException
 
 /**
  * A host quiche is built for: its libraries as classpath resources, which the artifact [missing] names brings. Windows
- * has one library, the shim, with quiche linked into it. Beside quiche's, a Linux or macOS host carries [qnet], the
- * network I/O library of its own (Windows runs the JDK stack and has none).
+ * has one library, the shim, with quiche linked into it. The network I/O library (`qnet`) is not quiche's: `:udp-natives` ships
+ * it, and `quic-quiche-natives-<host>` brings that artifact.
  */
 internal enum class HostNatives(
     private val directory: String,
@@ -32,15 +32,8 @@ internal enum class HostNatives(
     /** The JNI shim, which finds [engine] beside itself. */
     val shim: String get() = resource(QuicheNativeNames.shim())
 
-    /** The network I/O library (`qnet`): the one file, which links neither quiche nor BoringSSL. Not built for Windows. */
-    val qnet: String get() = resource(QNET_LIBRARY)
-
-    /** [qnet], or the refusal that names the artifact to add when it is not on the classpath. */
-    fun qnetOnClasspath(): String {
-        val resource = qnet
-        if (HostNatives::class.java.classLoader?.getResource(resource) == null) throw QuicRefusedException(missing)
-        return resource
-    }
+    /** The refusal that names the artifact to add, for a host whose libraries are not on the classpath. */
+    val missingNatives: NativesMissing get() = missing
 
     /** This host, its libraries on the classpath; or the refusal that names the artifact to add. */
     fun onClasspath(): HostNatives {
@@ -61,9 +54,6 @@ internal enum class HostNatives(
     }
 
     companion object {
-        /** The file-name stem of the network I/O library, on a JVM and in an Android APK. The simulation does not rename it. */
-        const val QNET_LIBRARY = "ditchoom_qnet"
-
         /** The host this JVM runs on, or [QuicRefusal.Platform.NoQuic] where quiche is not built for it. */
         fun ofThisJvm(): HostNatives = of(System.getProperty("os.name"), System.getProperty("os.arch"))
 

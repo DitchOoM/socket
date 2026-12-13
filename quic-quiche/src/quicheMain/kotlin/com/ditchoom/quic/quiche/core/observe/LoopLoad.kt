@@ -61,18 +61,79 @@ internal value class LoopWindow(
 
 /**
  * How busy a loop is: its last closed window (see [LoopCounts]). The loop's thread publishes it; any thread reads it, to
- * place a connection or a stream's handler. A loop parked since its last window keeps that window until its next wake
- * closes one.
+ * place a connection or a stream's handler. A loop closes a window only when it wakes, so one parked since its last window
+ * has none to close: a reader that knows the time ([window] with `at`) takes a window closed [STALE_NANOS] ago or more as
+ * the idle one or ones the loop's wake would have closed over the gap.
  */
 @Published
 internal class LoopLoad {
     private val last = AtomicLong(LoopWindow.NONE.packed)
 
-    fun publish(window: LoopWindow) = last.store(window.packed)
+    /** When [last] closed, on the loop's clock; stored before the window, so a reader of a window reads its time or a later one. */
+    private val closedAt = AtomicLong(0L)
 
-    /** Any thread: the last window the loop closed. */
-    fun window(): LoopWindow = LoopWindow(last.load())
+    /** Loop thread: [window] closed at [at], on the loop's clock. The time first, the window after: see [window]. */
+    fun publish(
+        window: LoopWindow,
+        at: Long,
+    ) {
+        storeClosedAt(at)
+        storeWindow(window)
+    }
+
+    /** One of [publish]'s two stores, apart so the order of them can be forced (and its reverse shown to break a reader). */
+    internal fun storeClosedAt(at: Long) = closedAt.store(at)
+
+    /** The other of [publish]'s two stores. */
+    internal fun storeWindow(window: LoopWindow) = last.store(window.packed)
+
+    /** One of [window]'s two loads, apart as the stores are. */
+    internal fun loadWindow(): LoopWindow = LoopWindow(last.load())
+
+    /** The other of [window]'s two loads. */
+    internal fun loadClosedAt(): Long = closedAt.load()
+
+    /**
+     * Any thread: the last window the loop closed, whatever the time since. For a reader that has no time of its step, or
+     * whose own thread is the loop's, inside the pass that closes the next ([windowAsClosed]).
+     */
+    fun window(): LoopWindow = loadWindow()
+
+    /** The loop's thread, inside a pass: the window the loop last closed, which no gap has aged. */
+    fun windowAsClosed(): LoopWindow = loadWindow()
+
+    /**
+     * Any thread, at [at] on the loop's clock: the last window the loop closed, or when it closed [STALE_NANOS] or more
+     * before [at], the idle window the gap since made, numbered as the windows the gap spans: the loop was parked, or inside
+     * one pass longer than that, and either way it was not busy in the time since. The window is loaded before its time, and
+     * [publish] stores the time before the window, so the time read is the window's or a later one's: a reader never takes a
+     * window just closed for one closed long ago (a later time only reads an older window as the window it was).
+     */
+    fun window(at: Long): LoopWindow {
+        val window = loadWindow()
+        return aged(window, loadClosedAt(), at)
+    }
 
     /** Any thread: the share of the last window the loop spent in passes. */
     fun busyPermille(): Int = window().busyPermille
+
+    companion object {
+        /**
+         * A window closed this long ago is stale: a running loop closes one within a window and the pass it ended in, so two
+         * windows without one is a loop that was parked (or held by one long pass), and a reader in the pass that is
+         * closing one is not taken for a reader after a gap.
+         */
+        const val STALE_NANOS = 2 * LoopCounts.LOAD_WINDOW_NANOS
+
+        /** [window] closed at [closedAt], as read at [at]: itself, or the idle window of the gap since. */
+        fun aged(
+            window: LoopWindow,
+            closedAt: Long,
+            at: Long,
+        ): LoopWindow {
+            if (window.number == 0L) return window
+            val since = at - closedAt
+            return if (since < STALE_NANOS) window else LoopWindow.of(window.number + since / LoopCounts.LOAD_WINDOW_NANOS, 0, 0)
+        }
+    }
 }
