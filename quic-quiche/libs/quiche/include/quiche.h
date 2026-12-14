@@ -1337,6 +1337,14 @@ void quiche_conn_peer_cert_chain_at(const quiche_conn *conn, size_t index, const
 // marker-guarded source patch in quic-quiche/build.gradle.kts (patchQuicheHandshakeConfirmedFfi).
 bool quiche_conn_is_handshake_confirmed(const quiche_conn *conn);
 
+// socket-key-update: start a key update now (RFC 9001 section 6.1); false while one may not be started. quiche
+// also starts one itself before a key reaches its AEAD limit. Added by the marker-guarded source patch in
+// quic-quiche/build.gradle.kts (patchQuicheKeyUpdate).
+bool quiche_conn_initiate_key_update(quiche_conn *conn);
+
+// socket-key-update: how many key updates the connection went through, started by either side.
+uint64_t quiche_conn_key_updates(const quiche_conn *conn);
+
 // socket-peer-close-frame-type: the frame type the peer's transport CONNECTION_CLOSE (0x1c) blamed, into *out;
 // false for an application close (0x1d) and while the peer has not closed. Added by the marker-guarded source
 // patch in quic-quiche/build.gradle.kts (patchQuichePeerCloseFrameTypeFfi).

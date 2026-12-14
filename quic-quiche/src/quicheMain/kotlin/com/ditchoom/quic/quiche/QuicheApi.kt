@@ -359,6 +359,16 @@ internal interface QuicheApi {
     fun connIsHandshakeConfirmed(conn: QuicheConn): Boolean
 
     /**
+     * Starts a key update now (RFC 9001 §6.1; `quiche_conn_initiate_key_update`, a patched-in export). False while one
+     * may not start: the handshake is unconfirmed, an update is still being answered, or no packet sealed with the
+     * current key has been acknowledged. quiche starts updates itself before a key reaches its AEAD limit.
+     */
+    fun connInitiateKeyUpdate(conn: QuicheConn): Boolean
+
+    /** The key updates the connection went through, started by either side (`quiche_conn_key_updates`, a patched-in export). */
+    fun connKeyUpdates(conn: QuicheConn): Long
+
+    /**
      * Caps every PTO interval at [ceiling] and re-arms the loss-detection timer (`quiche_conn_set_handshake_pto_ceiling`,
      * a patched-in export). quiche's own smaller PTO still wins. Each path holds the ceiling until its first RTT sample
      * in the application space after confirmation releases it; a released path ignores later ceilings.

@@ -411,6 +411,10 @@ internal object JniQuicheApi : QuicheApi {
 
     override fun connIsHandshakeConfirmed(conn: QuicheConn): Boolean = nConnIsHandshakeConfirmed(conn.handle)
 
+    override fun connInitiateKeyUpdate(conn: QuicheConn): Boolean = nConnInitiateKeyUpdate(conn.handle)
+
+    override fun connKeyUpdates(conn: QuicheConn): Long = nConnKeyUpdates(conn.handle)
+
     override fun connIsClosed(conn: QuicheConn): Boolean = nConnIsClosed(conn.handle)
 
     override fun connIsDraining(conn: QuicheConn): Boolean = nConnIsDraining(conn.handle)
@@ -1329,6 +1333,10 @@ internal object JniQuicheApi : QuicheApi {
     @JvmStatic private external fun nConnRecvGaps(conn: Long): Long
 
     @JvmStatic private external fun nConnIsHandshakeConfirmed(conn: Long): Boolean
+
+    @JvmStatic private external fun nConnInitiateKeyUpdate(conn: Long): Boolean
+
+    @JvmStatic private external fun nConnKeyUpdates(conn: Long): Long
 
     @JvmStatic private external fun nConnTimeoutAsNanos(conn: Long): Long
 

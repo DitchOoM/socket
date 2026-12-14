@@ -56,7 +56,8 @@ import kotlin.time.TimeSource
  *    advertises one is reported as a failure, which is accurate: it does not move to it.
  *  - `chacha20`, `ecn`, `v2`: quiche exposes no per-connection control for them.
  *  - `keyupdate`: served as `transfer` (the peer's client starts the updates and quiche follows them); as a
- *    client this endpoint answers [UNSUPPORTED], because quiche never starts a key update.
+ *    client this endpoint answers [UNSUPPORTED]: quiche starts an update itself only after 2^22 packets of one key (the
+ *    runner's transfer is a few thousand), and the endpoint's client has no handle on the connection to start one.
  *  - `http3`: http3 can serve it; wiring it in here is a follow-up.
  *
  * The client's tests and its `CLIENT_PARAMS` (`migrate=active`) are described at [runInteropClient]; the

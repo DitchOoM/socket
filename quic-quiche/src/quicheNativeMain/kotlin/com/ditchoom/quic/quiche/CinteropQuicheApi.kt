@@ -58,6 +58,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_dgram_send_queue_len
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_early_data_reason
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_free
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_handshake_pto_ceiling_held
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_initiate_key_update
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_closed
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_draining
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_established
@@ -65,6 +66,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_handshake_confirm
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_in_early_data
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_resumed
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_is_timed_out
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_key_updates
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_local_error
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_migrate
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_migrate_source
@@ -806,6 +808,10 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
     override fun connIsEstablished(conn: QuicheConn): Boolean = quiche_conn_is_established(conn.handle.toCPointer()!!)
 
     override fun connIsHandshakeConfirmed(conn: QuicheConn): Boolean = quiche_conn_is_handshake_confirmed(conn.handle.toCPointer()!!)
+
+    override fun connInitiateKeyUpdate(conn: QuicheConn): Boolean = quiche_conn_initiate_key_update(conn.handle.toCPointer()!!)
+
+    override fun connKeyUpdates(conn: QuicheConn): Long = quiche_conn_key_updates(conn.handle.toCPointer()!!).toLong()
 
     override fun connIsClosed(conn: QuicheConn): Boolean = quiche_conn_is_closed(conn.handle.toCPointer()!!)
 
