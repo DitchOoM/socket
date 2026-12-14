@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core.patch
 
+import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
 import com.ditchoom.quic.quiche.NssKeyLog
-import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
+import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener
 import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener.Located
-import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.quic.quiche.hexToBytes
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.testkit.flight.recordedTest
@@ -45,7 +45,12 @@ class QuichePatchPtoBackoffTests {
             val pair = QuichePairByHand.open(env)
             try {
                 val hello = pair.sends(pair.client)
-                val initial = QuicPacketOpener.locate(hello.first().bytes, 0).first() as com.ditchoom.quic.quiche.core.inject.QuicPacketOpener.Located.Long
+                val initial =
+                    QuicPacketOpener
+                        .locate(
+                            hello.first().bytes,
+                            0,
+                        ).first() as com.ditchoom.quic.quiche.core.inject.QuicPacketOpener.Located.Long
                 val serverKeys = QuicPacketOpener.initialKeys(initial.dcid).second
                 val serverId = ByteArray(SERVER_ID_LENGTH) { (it + 1).toByte() }
                 var sent = hello.size
