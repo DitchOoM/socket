@@ -192,13 +192,14 @@ class LinuxClientSocket internal constructor(
                         racing.cancel()
                     }
                 try {
-                    connected =
+                    val won: Int =
                         connectRace(
                             candidates = config.nameResolution.candidatesFor(host),
                             pacing = config.connectPacing,
                             verdict = AttemptVerdict::of,
                             close = { closeSocket(it) },
                         ) { candidate -> connectCandidate(candidate, port, timeout) }
+                    connected = won
                 } finally {
                     watch.cancel()
                 }
