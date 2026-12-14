@@ -1,0 +1,457 @@
+@file:OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
+
+package com.ditchoom.io.chunk
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.encodeIfFits
+import com.ditchoom.buffer.codec.encodeOwned
+import com.ditchoom.buffer.codec.shouldEncodeOffThread
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LinkFailures
+import com.ditchoom.io.ThrownFailures
+import com.ditchoom.outcome.Failure
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * How much a link may hold unsent for codec writes ([PendingRuns]): a writer that would take the bytes owed to [highBytes] or
+ * more waits until the link has sent them down to [lowBytes] (the gap stops a writer waking on every message). The check is
+ * made before a message is encoded, so one message may carry the total past the high mark, never further.
+ */
+@InternalIoApi
+class SendBudget(
+    val highBytes: Int,
+    val lowBytes: Int,
+    /** The size of one run of memory taken from the link's buffer factory; a message that needs more than a whole run goes the owned way. */
+    val runBytes: Int = RUN_BYTES,
+) {
+    init {
+        require(runBytes > 0 && lowBytes in 0 until highBytes && highBytes >= runBytes) {
+            "a send budget needs 0 <= low < high and high >= run, got low=$lowBytes high=$highBytes run=$runBytes"
+        }
+    }
+
+    companion object {
+        /** One run: 16 KiB, a quarter of the pooled link, so a burst of small messages seals a run every few hundred. */
+        const val RUN_BYTES: Int = 16 * 1024
+
+        /** 256 KiB high, 64 KiB low: sixteen runs in flight at most, roughly the socket send buffer, resumed at a quarter. */
+        val Default = SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024)
+    }
+}
+
+/**
+ * The bytes a link owes the peer from codec writes, held as runs of the link's own buffer factory: a small message is
+ * encoded straight into the open run ([appendNow]: no handle, no chain, no thread hop), and every run that has filled, with
+ * the open one, leaves in ONE gather when the writer's dispatcher has run what it held ([flushTask]), so a burst is one
+ * operating-system call and nothing waits on a timer. A value too large for a run is encoded on [worker] into an owned chain and
+ * written whole after what was queued before it.
+ *
+ * - **Order**: runs leave oldest first and one flush is in flight at a time; a plain send waits for [drained] first.
+ * - **Backpressure**: [budget] bounds the bytes owed (queued and in flight); [awaitRoom] parks a writer past the high mark
+ *   until completions bring it to the low mark.
+ * - **Failure**: a flush that fails is sticky: the next write or [drained] answers it, and nothing more is written.
+ *
+ * Shared state is under [lock], a spin lock held for a few instructions plus one encode.
+ */
+@InternalIoApi
+internal class PendingRuns(
+    private val factory: BufferFactory,
+    private val budget: SendBudget,
+    private val route: WriteRoute,
+    private val failures: ThrownFailures,
+    private val worker: CoroutineDispatcher,
+    private val handedOver: (ReadBuffer) -> Unit,
+) {
+    private val lock = AtomicBoolean(false)
+
+    // Under lock.
+    private var open: PlatformBuffer? = null
+    private val sealed = ArrayList<PlatformBuffer>(INITIAL_RUNS)
+    private val writing = ArrayList<PlatformBuffer>(INITIAL_RUNS)
+    private val spare = ArrayList<PlatformBuffer>(INITIAL_RUNS)
+    private var inFlight = false
+    private var writingBytes = 0L
+    private val roomWaiters = ArrayList<CancellableContinuation<Unit>>(0)
+    private val drainWaiters = ArrayList<CancellableContinuation<Unit>>(0)
+
+    /** Bytes appended and not yet written, including the batch in flight. */
+    private val owed = AtomicLong(0L)
+    private val armed = AtomicBoolean(false)
+    private val stuck = AtomicReference<Failure?>(null)
+
+    private var armedContext: CoroutineContext? = null
+    private var armedDispatcher: CoroutineDispatcher? = null
+    private var scope: CoroutineScope? = null
+
+    fun owes(): Boolean = owed.load() != 0L
+
+    private fun acquire() {
+        while (!lock.compareAndSet(expectedValue = false, newValue = true)) { /* spin: held for an encode at most */ }
+    }
+
+    private fun release() = lock.store(false)
+
+    // ---- the small path -------------------------------------------------------------------------------------------
+
+    /**
+     * Encodes [value] into the open run when it fits what is left of it and a flush is (or can be) scheduled on the caller's
+     * dispatcher. [Unit] once appended, the sticky [Failure], or [NotNow] with nothing appended: wait for room, a fresh run, an
+     * owned encode or a dispatcher, in [appendWaiting].
+     */
+    fun <T> appendNow(
+        codec: Codec<T>,
+        value: T,
+        context: CoroutineContext,
+    ): Any {
+        stuck.load()?.let { return it }
+        if (owed.load() >= budget.highBytes) return NotNow
+        val dispatcher = if (armed.load()) null else dispatcherOf(context) ?: return NotNow
+        if (codec.wireSize(value).shouldEncodeOffThread()) return NotNow
+        if (!lock.compareAndSet(expectedValue = false, newValue = true)) return NotNow
+        val written: Long
+        try {
+            val run = open ?: takeRun().also { open = it }
+            written = encodeInto(run, codec, value)
+            if (written < 0) return NotNow
+        } finally {
+            release()
+        }
+        owed.addAndFetch(written)
+        if (dispatcher != null) arm(context, dispatcher)
+        return Unit
+    }
+
+    /** [value]'s bytes in [run], or -1 when it does not fit what is left (nothing is left of it in [run]). */
+    private fun <T> encodeInto(
+        run: PlatformBuffer,
+        codec: Codec<T>,
+        value: T,
+    ): Long {
+        val start = run.position()
+        try {
+            return codec.encodeIfFits(run, value).fold(written = { it.inWholeBytes }, tooLarge = { _, _ -> -1L })
+        } catch (thrown: Throwable) {
+            run.position(start)
+            throw thrown
+        }
+    }
+
+    private fun dispatcherOf(context: CoroutineContext): CoroutineDispatcher? {
+        val dispatcher = context[ContinuationInterceptor] as? CoroutineDispatcher ?: return null
+        return if (dispatcher.isDispatchNeeded(context)) dispatcher else null
+    }
+
+    private fun arm(
+        context: CoroutineContext,
+        dispatcher: CoroutineDispatcher,
+    ) {
+        if (!armed.compareAndSet(expectedValue = false, newValue = true)) return
+        armedContext = context
+        armedDispatcher = dispatcher
+        dispatcher.dispatch(context, flushTask)
+    }
+
+    /** What the dispatcher runs once its turn comes: take everything owed and write it as one gather. */
+    private val flushTask =
+        Runnable {
+            armed.store(false)
+            val batch = take()
+            if (batch > 0) startWriting()
+        }
+
+    /** The slow path of a write: waits for room, then appends, continues in a fresh run, or encodes off the caller's thread. */
+    suspend fun <T> appendWaiting(
+        codec: Codec<T>,
+        value: T,
+        deadline: Deadline,
+        context: CoroutineContext,
+    ): Any {
+        awaitRoom(deadline)?.let { return it }
+        val dispatcher = dispatcherOf(context)
+        val offThread = codec.wireSize(value).shouldEncodeOffThread()
+        if (!offThread) {
+            var tries = 0
+            while (tries++ < 2) {
+                acquire()
+                val written: Long
+                try {
+                    stuck.load()?.let { return it }
+                    val run = open ?: takeRun().also { open = it }
+                    written = encodeInto(run, codec, value)
+                    if (written < 0) {
+                        // It does not fit what is left: this run is sealed and the value continues in a fresh one.
+                        if (run.position() > 0) sealed.add(run.also { it.resetForRead() }) else spare.add(run)
+                        open = null
+                    }
+                } finally {
+                    release()
+                }
+                if (written >= 0) {
+                    owed.addAndFetch(written)
+                    if (dispatcher != null) arm(context, dispatcher) else return flushNow(deadline) ?: Unit
+                    return Unit
+                }
+            }
+        }
+        return appendOwned(codec, value, deadline)
+    }
+
+    /** A value too large for a run: encoded on the worker, then written whole after everything queued before it. */
+    private suspend fun <T> appendOwned(
+        codec: Codec<T>,
+        value: T,
+        deadline: Deadline,
+    ): Any {
+        val encoded = withContext(worker) { codec.encodeOwned(value) }
+        try {
+            drained(deadline)?.let { return it }
+            while (true) {
+                acquire()
+                val mine =
+                    try {
+                        stuck.load()?.let { return it }
+                        if (!inFlight && sealed.isEmpty() && open.untouched) {
+                            inFlight = true
+                            true
+                        } else {
+                            false
+                        }
+                    } finally {
+                        release()
+                    }
+                if (mine) break
+                drained(deadline)?.let { return it }
+            }
+            val size = encoded.size.inWholeBytes
+            owed.addAndFetch(size)
+            encoded.handOff()
+            val links = ArrayList<ReadBuffer>(encoded.linkCount())
+            encoded.forEachLink { links.add(it) }
+            val failed =
+                try {
+                    for (link in links) handedOver(link)
+                    if (links.size == 1) route.write(links[0], deadline.toDuration()) else route.writeGroup(links, deadline.toDuration())
+                    null
+                } catch (thrown: Throwable) {
+                    failures.failure(thrown)
+                }
+            completed(size, failed, emptyList())
+            return failed ?: Unit
+        } finally {
+            encoded.close()
+        }
+    }
+
+    private val PlatformBuffer?.untouched: Boolean get() = this == null || position() == 0
+
+    // ---- backpressure ---------------------------------------------------------------------------------------------
+
+    /** Waits while the link owes the high mark or more, until it owes the low mark or less; the sticky or deadline [Failure] if it comes to that. */
+    suspend fun awaitRoom(deadline: Deadline): Failure? {
+        while (true) {
+            stuck.load()?.let { return it }
+            if (owed.load() < budget.highBytes) return null
+            val parked = waitFor(deadline, roomWaiters) { owed.load() < budget.highBytes || stuck.load() != null }
+            if (!parked) return LinkFailures.deadline
+        }
+    }
+
+    /** Waits until nothing is owed and nothing is in flight, flushing on the caller's own turn when no dispatcher flushes. The sticky or deadline [Failure], or null. */
+    suspend fun drained(deadline: Deadline): Failure? {
+        while (true) {
+            stuck.load()?.let { return it }
+            if (isDrained()) return null
+            flushNow(deadline)?.let { return it }
+            val parked = waitFor(deadline, drainWaiters) { isDrained() || stuck.load() != null }
+            if (!parked) return LinkFailures.deadline
+        }
+    }
+
+    private fun isDrained(): Boolean = owed.load() == 0L
+
+    /** Takes what is owed now and writes it, in this coroutine if no flush is in flight; null when written, queued behind the flush in flight, or nothing owed. */
+    private suspend fun flushNow(deadline: Deadline): Failure? {
+        val batch = take()
+        if (batch == 0) return stuck.load()
+        startWriting()
+        return stuck.load()
+    }
+
+    private suspend fun waitFor(
+        deadline: Deadline,
+        waiters: ArrayList<CancellableContinuation<Unit>>,
+        done: () -> Boolean,
+    ): Boolean {
+        suspend fun park() {
+            suspendCancellableCoroutine<Unit> { cont ->
+                acquire()
+                val ready =
+                    try {
+                        if (done()) true else waiters.add(cont).let { false }
+                    } finally {
+                        release()
+                    }
+                if (ready) {
+                    cont.resumeWith(Result.success(Unit))
+                } else {
+                    cont.invokeOnCancellation {
+                        acquire()
+                        try {
+                            waiters.remove(cont)
+                        } finally {
+                            release()
+                        }
+                    }
+                }
+            }
+        }
+        if (deadline == Deadline.UntilClosed) {
+            park()
+            return true
+        }
+        return withTimeoutOrNull(deadline.toDuration()) { park() } != null
+    }
+
+    private fun wake(waiters: ArrayList<CancellableContinuation<Unit>>) {
+        acquire()
+        val woken: Array<CancellableContinuation<Unit>>
+        try {
+            if (waiters.isEmpty()) return
+            woken = waiters.toTypedArray()
+            waiters.clear()
+        } finally {
+            release()
+        }
+        for (cont in woken) cont.resumeWith(Result.success(Unit))
+    }
+
+    // ---- writing ----------------------------------------------------------------------------------------------------
+
+    /** Moves every sealed run, and the open one, into the batch to write, unless a batch is in flight. How many runs; 0 for none. */
+    private fun take(): Int {
+        acquire()
+        try {
+            if (inFlight || stuck.load() != null) return 0
+            val run = open
+            if (run != null && run.position() > 0) {
+                run.resetForRead()
+                sealed.add(run)
+                open = null
+            }
+            if (sealed.isEmpty()) return 0
+            var bytes = 0L
+            for (i in 0 until sealed.size) {
+                val r = sealed[i]
+                bytes += r.remaining()
+                writing.add(r)
+            }
+            sealed.clear()
+            writingBytes = bytes
+            inFlight = true
+            return writing.size
+        } finally {
+            release()
+        }
+    }
+
+    // The batch is `writing`, owned by whoever set inFlight until completed().
+    private fun startWriting() {
+        for (i in 0 until writing.size) handedOver(writing[i])
+        val answer =
+            try {
+                if (writing.size == 1) route.now(writing[0]) else route.nowGroup(writing)
+            } catch (thrown: Throwable) {
+                thrown
+            }
+        when (answer) {
+            Unit -> completed(writingBytes, null, writing)
+            is Throwable -> completed(writingBytes, failures.failureOrNull(answer), writing)
+            is NowWrite -> launchWriting { answer.await() }
+            else ->
+                launchWriting {
+                    if (writing.size == 1) route.write(writing[0], FOREVER) else route.writeGroup(writing, FOREVER)
+                }
+        }
+    }
+
+    private fun launchWriting(wait: suspend () -> Unit) {
+        val owner =
+            scope
+                ?: CoroutineScope(armedDispatcher ?: worker).also { scope = it }
+        owner.launch {
+            val failed =
+                try {
+                    wait()
+                    null
+                } catch (thrown: Throwable) {
+                    failures.failureOrNull(thrown)
+                }
+            completed(writingBytes, failed, writing)
+        }
+    }
+
+    private fun ThrownFailures.failureOrNull(thrown: Throwable): Failure = failure(thrown)
+
+    /** The batch is over (any thread): its runs are free again, its bytes no longer owed, and what queued meanwhile is flushed next. */
+    private fun completed(
+        bytes: Long,
+        failed: Failure?,
+        batch: List<PlatformBuffer>,
+    ) {
+        var more = false
+        acquire()
+        try {
+            if (failed != null) stuck.store(failed)
+            for (i in 0 until batch.size) {
+                val run = batch[i]
+                run.resetForWrite()
+                if (spare.size < MAX_SPARE) spare.add(run)
+            }
+            if (batch === writing) writing.clear()
+            inFlight = false
+            more = sealed.isNotEmpty() || (open != null && open!!.position() > 0)
+        } finally {
+            release()
+        }
+        val left = owed.addAndFetch(-bytes)
+        if (failed != null || left <= budget.lowBytes) wake(roomWaiters)
+        if (failed != null || left == 0L) wake(drainWaiters)
+        if (more && failed == null) {
+            val context = armedContext
+            val dispatcher = armedDispatcher
+            if (context != null && dispatcher != null) {
+                arm(context, dispatcher)
+            } else if (take() > 0) {
+                startWriting()
+            }
+        } else if (more) {
+            wake(drainWaiters)
+        }
+    }
+
+    private fun takeRun(): PlatformBuffer = spare.removeLastOrNull() ?: factory.allocate(budget.runBytes.bytes)
+
+    private companion object {
+        const val INITIAL_RUNS = 16
+        const val MAX_SPARE = 16
+        val FOREVER = kotlin.time.Duration.INFINITE
+    }
+}

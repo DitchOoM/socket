@@ -2,8 +2,11 @@ package com.ditchoom.io
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.Failure
+import kotlin.coroutines.CoroutineContext
 
 /**
  * A link's scoped sends: what the [ByteOut] verbs are inlined over. As [ScopedReads], a send the link takes at once makes
@@ -42,4 +45,35 @@ abstract class ScopedSends protected constructor() {
 
     /** The send of [bytes] answered [Unit]: nothing reads them any more. After any other answer the link may still, so they are left to the collector. */
     abstract fun sendDone(bytes: PlatformBuffer)
+
+    /**
+     * Appends [value] as [codec] encodes it to what the link owes the peer, to leave with the rest in one gather when the
+     * caller's dispatcher has run what it held: [Unit] once appended, the [Failure] why not, or [NotNow] with nothing taken
+     * (then [appendWaiting]). A link that does not batch always answers [NotNow].
+     */
+    open fun <T> appendNow(
+        codec: Codec<T>,
+        value: T,
+        context: CoroutineContext,
+    ): Any = NotNow
+
+    /** After [appendNow] answered [NotNow]: the write as [valueNow] and the sends do it, one message at a time, for a link that does not batch. */
+    open suspend fun <T> appendWaiting(
+        codec: Codec<T>,
+        value: T,
+        policy: Deadline,
+        context: CoroutineContext,
+    ): Any {
+        val bytes = valueNow(value, codec)
+        if (bytes is PlatformBuffer) {
+            var sent = sendNow(bytes, policy)
+            if (sent !== Unit && sent !is Failure) sent = sendWaiting(sent, bytes, policy)
+            if (sent === Unit) sendDone(bytes)
+            return sent
+        }
+        return if (bytes === Unit || bytes is Failure) bytes else valueWaiting(value, codec, policy)
+    }
+
+    /** Waits until every appended message has left, or the [Failure] one met; [Unit] at once for a link that does not batch. */
+    open suspend fun flushed(policy: Deadline): Any = Unit
 }

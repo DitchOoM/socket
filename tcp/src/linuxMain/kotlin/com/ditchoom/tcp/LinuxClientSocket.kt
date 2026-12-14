@@ -612,7 +612,7 @@ class LinuxClientSocket internal constructor(
 
     @InternalSocketApi
     override val scopedSends: ScopedSends =
-        ScopedSends(LinuxWrites(::write) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls }, linkReads)
+        ScopedSends(LinuxWrites(::write) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls }, linkReads) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
