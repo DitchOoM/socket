@@ -37,10 +37,10 @@ class IdleReadRetentionTests {
     @Test
     fun manyConnectionsThatFinishedAStreamLeaveAtMostTheBanksSlots() {
         val counting = Counting(BufferFactory.deterministic())
-        val bank = IdleReadBank(slotCount = 8)
+        val bank = IdleReadBank(slotBits = 3)
         repeat(5_000) {
             // One connection's stream read a buffer and ended without handing it to its caller.
-            val answer = bank.claim(2_048) ?: counting.answer(2_048)
+            val answer = bank.claimData(2_048) ?: counting.answer(2_048)
             if (!bank.park(answer)) answer.buffer.freeNativeMemory()
         }
         // Sequentially one buffer goes round: the bank never needed a second.
@@ -53,8 +53,8 @@ class IdleReadRetentionTests {
     @Test
     fun readsAllInFlightTogetherLeaveOnlyTheSlotsOnceTheyEnd() {
         val counting = Counting(BufferFactory.deterministic())
-        val bank = IdleReadBank(slotCount = 8)
-        val inFlight = List(5_000) { bank.claim(2_048) ?: counting.answer(2_048) }
+        val bank = IdleReadBank(slotBits = 3)
+        val inFlight = List(5_000) { bank.claimData(2_048) ?: counting.answer(2_048) }
         assertEquals(5_000, counting.live)
         inFlight.forEach { if (!bank.park(it)) it.buffer.freeNativeMemory() }
         assertEquals(8, counting.live, "5,000 reads ended; the bank keeps its 8 slots and frees the rest")
@@ -65,23 +65,25 @@ class IdleReadRetentionTests {
     @Test
     fun aKeptBufferTooSmallForTheNextReadIsFreedAndNeverHandedOut() {
         val counting = Counting(BufferFactory.deterministic())
-        val bank = IdleReadBank(slotCount = 2)
+        val bank = IdleReadBank(slotBits = 1)
         val small = counting.answer(1_024)
         assertTrue(bank.park(small))
-        assertNull(bank.claim(4_096))
+        assertNull(bank.claimData(4_096))
         assertEquals(0, counting.live, "the small buffer was freed when a larger one was asked for")
     }
 
     @Test
     fun aBufferKeptIsTheOneTheNextReadTakes() {
         val counting = Counting(BufferFactory.deterministic())
-        val bank = IdleReadBank(slotCount = 2)
+        val bank = IdleReadBank(slotBits = 1)
         val kept = counting.answer(4_096)
         assertTrue(bank.park(kept))
-        assertSame(kept, assertNotNull(bank.claim(2_048)))
-        assertNull(bank.claim(2_048))
+        assertSame(kept, assertNotNull(bank.claimData(2_048)))
+        assertNull(bank.claimData(2_048))
     }
 }
+
+private fun IdleReadBank.claimData(capacity: Int): ReadAnswer.Data? = claim(capacity) as? ReadAnswer.Data
 
 /** A buffer that reports its free once. */
 @OptIn(InternalBufferApi::class)
