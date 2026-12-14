@@ -1898,3 +1898,16 @@ Rig: Mac Studio, JDK 25 (Zulu), JMH jars of each tree, loopback, `-f 1 -wi 3 -i 
 | loop B/stream (gate 40) | 34 | 34 |
 
 **Round trip.** The same tests' wall time for 7,000 streams each (open, write 1 B, close, handler returns), old / new: reads once 1,948 ms / 1,928, 1,721, 1,891, 1,872 ms; closes 1,022 ms / 1,237, 777, 1,081, 860 ms. Within the run-to-run spread; a shared instance is a load where an allocation was.
+
+## 2026-12-14: the io_uring submit takes its clock from the caller (`a7/clock-injected-everywhere`)
+
+`IoUringManager.submitAndWait(timeout, marks, ...)` replaces the manager's own `Clocks.System.marks`; TCP and UDP pass their config's marks. An unbounded submit takes no clock (its own overload). The poller now sleeps in the kernel one second at most at a time, because the kernel's timer does not follow a clock a simulation drives; the 1 s slice was already what an idle loop slept.
+
+Rig: alien (Linux x86-64, K/N linuxX64), `IoUringSubmitCostMeasure` (scratch test, not committed): 100,000 sequential `nop` submits per round, 7 rounds, bounded and unbounded interleaved in one process, base `5f6c31dd7`. ns per submit, median of 7 (min-max):
+
+| | base | new |
+|---|---|---|
+| bounded (10 s) | 41,938 (34,256-57,184) | 38,371 (35,104-48,227) |
+| unbounded | 43,592 (34,000-50,809) | 35,147 (33,702-42,939) |
+
+Within the spread on both. A submit is a cross-thread hand-off and an eventfd wake; the added work is one argument and, for TCP, one lambda call that reads `config.clocks`.
