@@ -327,7 +327,7 @@ jobs:
     # inside the step, and ran out of time while its tests were still passing.
     needs: [version, natives, kotlin-build]
     # An integration branch is assembled without a pull request, so its pushes run the emulator too.
-    if: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/') }}
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/integrate/') }}
     # 25, unchanged: before `run tests` a lane spends ~2.5 min (setup, SDK install) and ~1.5 min after it,
     # so the step below gets RUN_TESTS_MINUTES = 19 of it.
     timeout-minutes: 25
