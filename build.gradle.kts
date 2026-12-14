@@ -976,6 +976,8 @@ project(":quic-quiche") {
     val seededTests =
         listOf(
             "com.ditchoom.quic.quiche.SimLibrarySeedsQuicheTests",
+            "com.ditchoom.quic.quiche.SimKeyUpdateTests",
+            "com.ditchoom.quic.quiche.SimKeyUpdateEngineTests",
             "com.ditchoom.quic.quiche.replay.conditions.*",
         )
     // Tests that need a real qlog (a file quiche wrote, its budget, its rotation, the qlog directory door) need the diagnostic

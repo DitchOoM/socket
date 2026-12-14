@@ -493,6 +493,11 @@ internal class StubQuicheApi(
     // A stub's handshake confirms the moment it completes, as a server's does.
     override fun connIsHandshakeConfirmed(conn: QuicheConn) = established && !withholdConfirmation
 
+    // A stub never rekeys.
+    override fun connInitiateKeyUpdate(conn: QuicheConn) = false
+
+    override fun connKeyUpdates(conn: QuicheConn) = 0L
+
     /** When true, an established stub is never confirmed: the peer's HANDSHAKE_DONE does not arrive. */
     var withholdConfirmation = false
 

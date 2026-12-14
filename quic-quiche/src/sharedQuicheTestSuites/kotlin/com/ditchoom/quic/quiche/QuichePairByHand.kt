@@ -553,6 +553,12 @@ internal class QuichePairByHand private constructor(
         }
     }
 
+    /** Start a key update on [conn] now (RFC 9001 section 6.1); false while quiche does not allow one. */
+    fun initiateKeyUpdate(conn: QuicheConn): Boolean = at(lead(conn)) { api.connInitiateKeyUpdate(conn) }
+
+    /** The key updates [conn] went through, started by either side. */
+    fun keyUpdates(conn: QuicheConn): Long = at(lead(conn)) { api.connKeyUpdates(conn) }
+
     /** Source connection IDs [conn] may still issue to its peer. */
     fun scidsLeft(conn: QuicheConn): Long = at(lead(conn)) { api.connScidsLeft(conn) }
 

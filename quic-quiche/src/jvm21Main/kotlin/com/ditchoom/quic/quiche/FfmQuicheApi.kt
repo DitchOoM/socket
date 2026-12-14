@@ -752,6 +752,10 @@ internal class FfmQuicheApi private constructor(
 
     override fun connIsHandshakeConfirmed(conn: QuicheConn): Boolean = HotCalls.hIsHandshakeConfirmed.invokeExact(conn.handle) as Boolean
 
+    override fun connInitiateKeyUpdate(conn: QuicheConn): Boolean = HotCalls.hInitiateKeyUpdate.invokeExact(conn.handle) as Boolean
+
+    override fun connKeyUpdates(conn: QuicheConn): Long = HotCalls.hKeyUpdates.invokeExact(conn.handle) as Long
+
     override fun connIsClosed(conn: QuicheConn): Boolean = HotCalls.hIsClosed.invokeExact(conn.handle) as Boolean
 
     override fun connIsDraining(conn: QuicheConn): Boolean = HotCalls.hIsDraining.invokeExact(conn.handle) as Boolean

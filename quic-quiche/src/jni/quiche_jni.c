@@ -824,6 +824,14 @@ JNIEXPORT jboolean JNICALL JNI_FN(nConnIsHandshakeConfirmed)(JNIEnv *env, jclass
     return (jboolean)quiche_conn_is_handshake_confirmed((const quiche_conn *)(uintptr_t)conn);
 }
 
+JNIEXPORT jboolean JNICALL JNI_FN(nConnInitiateKeyUpdate)(JNIEnv *env, jclass cls, jlong conn) {
+    return (jboolean)quiche_conn_initiate_key_update((quiche_conn *)(uintptr_t)conn);
+}
+
+JNIEXPORT jlong JNICALL JNI_FN(nConnKeyUpdates)(JNIEnv *env, jclass cls, jlong conn) {
+    return (jlong)quiche_conn_key_updates((const quiche_conn *)(uintptr_t)conn);
+}
+
 JNIEXPORT jboolean JNICALL JNI_FN(nConnStreamDataUnacknowledged)(JNIEnv *env, jclass cls, jlong conn) {
     return (jboolean)quiche_conn_stream_data_unacknowledged((const quiche_conn *)(uintptr_t)conn);
 }

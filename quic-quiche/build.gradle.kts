@@ -687,6 +687,12 @@ fun downloadQuicheSource(
     patchQuicheTruncatedFrameIsFrameEncodingError(sourceDir)
     patchQuicheReservedBitsMustBeZero(sourceDir)
 
+    // RFC 9001 section 6: this endpoint starts key updates and keeps to the AEAD's confidentiality and integrity limits.
+    // Applied last: it edits the send and receive paths the patches above leave alone. Idempotent, fails loudly on
+    // drift. See the KDoc.
+    patchQuicheKeyUpdate(sourceDir)
+    if (flavour is QuicheFlavour.Sim) patchQuicheKeyUpdateSimHooks(sourceDir)
+
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
     // than trusting whatever a restore left behind.
@@ -1781,11 +1787,9 @@ fun patchQuichePtoWaitsForConfirmation(sourceDir: File) {
  * A packet that decrypts under the derived keys proves the peer holds them, so reading it before
  * confirmation weakens nothing.
  *
- * No unit test can guard this: quiche never starts a key update, so no pair of our own can send a packet in
- * the flipped phase. The only guards are the interop gate's non-gating cells of our client against quinn,
- * `handshakeloss` and `handshakecorruption` (test-harness/quic-interop/expectations.json); the gate's
- * `keyupdate` cell runs the other direction (a peer's client updating against our server) and does not
- * exercise this read.
+ * The read after confirmation is `KeyUpdateTestSuite`'s; the read before it, the one this patch changes, is guarded only by
+ * the interop gate's non-gating cells of our client against quinn, `handshakeloss` and
+ * `handshakecorruption` (test-harness/quic-interop/expectations.json).
  *
  * **Idempotent and loud in both directions** (the [patchQuicheForCallerClock] discipline).
  */
@@ -1815,6 +1819,528 @@ fun patchQuichePeerKeyUpdateReadBeforeConfirmation(sourceDir: File) {
         ),
     )
     logger.lifecycle("Patched quiche source: a peer's key update is read once the handshake is complete")
+}
+
+/**
+ * RFC 9001 section 6: start key updates, and keep to the AEAD's confidentiality and integrity limits.
+ *
+ * **Why.** quiche answers a peer's key update and never starts one, and it never counts what a key has
+ * protected, so a connection that sends more than 2^23 packets with AES-GCM exceeds the limit RFC 9001 section
+ * 6.6 sets (confidentiality: 2^23 packets sealed per key; integrity: 2^52 forged packets read, 2^36 for
+ * ChaCha20-Poly1305). With this patch:
+ *  - a 1-RTT key that has sealed 2^22 packets (half of AES-GCM's limit) is replaced by the next generation when
+ *    section 6.1 allows it: the handshake is confirmed, no update is being answered and a packet of the current
+ *    key was acknowledged. The previous key reads the peer's old-phase packets until the peer answers, then for
+ *    three PTOs, as for an update the peer starts;
+ *  - a key at its confidentiality limit that cannot be replaced closes the connection with AEAD_LIMIT_REACHED
+ *    (0xf), as do forged packets (every packet that fails authentication, under any key) reaching the integrity
+ *    limit;
+ *  - `quiche_conn_initiate_key_update` starts an update on request (false while one may not start) and
+ *    `quiche_conn_key_updates` counts the updates of either side.
+ * A peer's update stays quiche's own code (a second one before the first is acknowledged is KEY_UPDATE_ERROR).
+ *
+ * Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws.
+ */
+fun patchQuicheKeyUpdate(sourceDir: File) {
+    val marker = "socket-key-update"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    val ffiRs = sourceDir.resolve("quiche/src/ffi.rs")
+    if (!libRs.exists() || !ffiRs.exists()) return
+    var text = libRs.readText()
+    if (text.contains(marker)) return
+
+    fun edit(
+        what: String,
+        anchor: String,
+        replacement: String,
+    ) {
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: the $what anchor was not found exactly once in quiche's lib.rs; a quiche bump moved it. " +
+                    "Re-fit patchQuicheKeyUpdate.",
+            )
+        }
+        text = text.replace(anchor, replacement)
+    }
+
+    edit(
+        "connection fields",
+        listOf(
+            "    /// Key phase bit used for outgoing protected packets.",
+            "    key_phase: bool,",
+            "",
+        ).joinToString("\n"),
+        listOf(
+            "    /// Key phase bit used for outgoing protected packets.",
+            "    key_phase: bool,",
+            "",
+            "    // socket-key-update: 1-RTT packets sealed with the current key (RFC 9001 section 6.6).",
+            "    socket_key_sealed: u64,",
+            "",
+            "    // socket-key-update: the first packet number sealed with the current key.",
+            "    socket_key_first_pn: u64,",
+            "",
+            "    // socket-key-update: packets received that failed authentication, across every key (RFC 9001 section 6.6).",
+            "    socket_aead_failures: u64,",
+            "",
+            "    // socket-key-update: this endpoint updated its keys and the peer has not yet sent in the new phase.",
+            "    socket_key_self_update_pending: bool,",
+            "",
+            "    // socket-key-update: key updates this connection went through, started by either side.",
+            "    socket_key_updates: u64,",
+            "",
+        ).joinToString("\n"),
+    )
+    edit(
+        "connection initialiser",
+        listOf(
+            "            key_phase: false,",
+            "",
+            "            ack_eliciting_sent: false,",
+            "",
+        ).joinToString("\n"),
+        listOf(
+            "            key_phase: false,",
+            "",
+            "            socket_key_sealed: 0,",
+            "",
+            "            socket_key_first_pn: 0,",
+            "",
+            "            socket_aead_failures: 0,",
+            "",
+            "            socket_key_self_update_pending: false,",
+            "",
+            "            socket_key_updates: 0,",
+            "",
+            "            ack_eliciting_sent: false,",
+            "",
+        ).joinToString("\n"),
+    )
+    edit(
+        "before sealing",
+        listOf(
+            "        let pkt_type = self.write_pkt_type(send_pid)?;",
+            "",
+            "        let max_dgram_len",
+        ).joinToString("\n"),
+        listOf(
+            "        let pkt_type = self.write_pkt_type(send_pid)?;",
+            "",
+            "        // socket-key-update: before a 1-RTT packet is sealed, keep to the AEAD's confidentiality limit.",
+            "        if pkt_type == Type::Short && !is_closing {",
+            "            self.socket_key_update_before_seal(send_pid, now);",
+            "        }",
+            "",
+            "        let max_dgram_len",
+        ).joinToString("\n"),
+    )
+    edit(
+        "after sealing",
+        listOf(
+            "            None,",
+            "            aead,",
+            "        )?;",
+            "",
+            "        let sent_pkt_has_data",
+        ).joinToString("\n"),
+        listOf(
+            "            None,",
+            "            aead,",
+            "        )?;",
+            "",
+            "        if hdr_ty == Type::Short {",
+            "            self.socket_key_sealed += 1;",
+            "        }",
+            "",
+            "        let sent_pkt_has_data",
+        ).joinToString("\n"),
+    )
+    edit(
+        "decrypt",
+        listOf(
+            "        let mut payload = packet::decrypt_pkt(",
+            "            &mut b,",
+            "            pn,",
+            "            pn_len,",
+            "            payload_len,",
+            "            aead,",
+            "        )",
+            "        .map_err(|e| {",
+            "            drop_pkt_on_err(e, self.recv_count, self.is_server, &self.trace_id)",
+            "        })?;",
+            "",
+        ).joinToString("\n"),
+        listOf(
+            "        let aead_alg = aead.alg();",
+            "",
+            "        let decrypted =",
+            "            packet::decrypt_pkt(&mut b, pn, pn_len, payload_len, aead);",
+            "",
+            "        // socket-key-update: a packet that fails authentication counts against the AEAD's integrity limit. Zero",
+            "        // padding after a datagram's last packet has no fixed bit (RFC 9000 section 17.2) and is no attempt at a packet.",
+            "        if matches!(decrypted, Err(Error::CryptoFail)) && first_byte & 0x40 != 0 {",
+            "            self.socket_note_forged_packet(aead_alg);",
+            "        }",
+            "",
+            "        let mut payload = decrypted.map_err(|e| {",
+            "            drop_pkt_on_err(e, self.recv_count, self.is_server, &self.trace_id)",
+            "        })?;",
+            "",
+        ).joinToString("\n"),
+    )
+    edit(
+        "peer update flips the phase",
+        listOf(
+            "            self.key_phase = !self.key_phase;",
+            "",
+        ).joinToString("\n"),
+        listOf(
+            "            self.key_phase = !self.key_phase;",
+            "",
+            "            // socket-key-update: the new key starts its own packet count.",
+            "            self.socket_key_sealed = 0;",
+            "            self.socket_key_first_pn = self.next_pkt_num;",
+            "            self.socket_key_updates += 1;",
+            "",
+        ).joinToString("\n"),
+    )
+    edit(
+        "peer answers our update",
+        listOf(
+            "        if !self.is_server && !self.got_peer_conn_id {",
+            "            if self.odcid.is_none() {",
+        ).joinToString("\n"),
+        listOf(
+            "        // socket-key-update: the peer's first packet in the phase this endpoint started shows it has the new keys.",
+            "        if self.socket_key_self_update_pending &&",
+            "            hdr.ty == Type::Short &&",
+            "            hdr.key_phase == self.key_phase",
+            "        {",
+            "            let retain = self.paths.get(recv_pid)?.recovery.pto() * 3;",
+            "",
+            "            if let Some(key_update) =",
+            "                self.crypto_ctx[epoch].key_update.as_mut()",
+            "            {",
+            "                key_update.pn_on_update = pn;",
+            "                key_update.update_acked = true;",
+            "                key_update.timer = now + retain;",
+            "            }",
+            "",
+            "            self.socket_key_self_update_pending = false;",
+            "        }",
+            "",
+            "        if !self.is_server && !self.got_peer_conn_id {",
+            "            if self.odcid.is_none() {",
+        ).joinToString("\n"),
+    )
+    edit(
+        "previous key retention",
+        listOf(
+            "            if timer <= now {",
+            "                // Discard previous key once key update timer expired.",
+            "                let _ = self.crypto_ctx[packet::Epoch::Application]",
+            "                    .key_update",
+            "                    .take();",
+            "            }",
+            "",
+        ).joinToString("\n"),
+        listOf(
+            "            if timer <= now {",
+            "                if self.socket_key_self_update_pending {",
+            "                    // socket-key-update: the peer has not answered this endpoint's update, so its packets",
+            "                    // still arrive in the old phase and the previous key stays.",
+            "                    if let Some(retain) = self",
+            "                        .paths",
+            "                        .iter()",
+            "                        .map(|(_, p)| p.recovery.pto() * 3)",
+            "                        .max()",
+            "                    {",
+            "                        if let Some(key_update) = self.crypto_ctx",
+            "                            [packet::Epoch::Application]",
+            "                            .key_update",
+            "                            .as_mut()",
+            "                        {",
+            "                            key_update.timer = now + retain;",
+            "                        }",
+            "                    }",
+            "                } else {",
+            "                    // Discard previous key once key update timer expired.",
+            "                    let _ = self.crypto_ctx[packet::Epoch::Application]",
+            "                        .key_update",
+            "                        .take();",
+            "                }",
+            "            }",
+            "",
+        ).joinToString("\n"),
+    )
+
+    text +=
+        listOf(
+            "",
+            "",
+            "// socket-key-update: RFC 9001 section 6. quiche answers a peer's key update and never starts one, and it",
+            "// never counts what an AEAD key has protected. This endpoint starts an update before the key reaches half",
+            "// of its confidentiality limit, and closes with AEAD_LIMIT_REACHED at the limit or when forged packets",
+            "// reach the integrity limit.",
+            "const SOCKET_AEAD_LIMIT_REACHED: u64 = 0xf;",
+            "",
+            "/// The most 1-RTT packets one key seals before an update is started, whatever the AEAD allows.",
+            "const SOCKET_KEY_UPDATE_AFTER: u64 = 1 << 22;",
+            "",
+            "/// (confidentiality limit in packets, integrity limit in packets), RFC 9001 section 6.6 and appendix B.",
+            "fn socket_aead_limits(alg: crypto::Algorithm) -> (u64, u64) {",
+            "    match alg {",
+            "        crypto::Algorithm::AES128_GCM | crypto::Algorithm::AES256_GCM =>",
+            "            (1 << 23, 1 << 52),",
+            "        crypto::Algorithm::ChaCha20_Poly1305 => (1 << 62, 1 << 36),",
+            "    }",
+            "}",
+            "",
+            "impl<F: BufFactory> Connection<F> {",
+            "    /// Whether this endpoint may start a key update now (RFC 9001 section 6.1): its handshake is confirmed,",
+            "    /// no update of either side is still being answered, and a packet sealed with the current key has been",
+            "    /// acknowledged.",
+            "    fn socket_key_update_allowed(&self) -> bool {",
+            "        let epoch = packet::Epoch::Application;",
+            "",
+            "        if !self.handshake_confirmed ||",
+            "            self.crypto_ctx[epoch].crypto_seal.is_none() ||",
+            "            self.crypto_ctx[epoch].crypto_open.is_none() ||",
+            "            self.socket_key_self_update_pending",
+            "        {",
+            "            return false;",
+            "        }",
+            "",
+            "        if self.crypto_ctx[epoch]",
+            "            .key_update",
+            "            .as_ref()",
+            "            .is_some_and(|key_update| !key_update.update_acked)",
+            "        {",
+            "            return false;",
+            "        }",
+            "",
+            "        self.paths",
+            "            .iter()",
+            "            .filter_map(|(_, p)| p.recovery.get_largest_acked_on_epoch(epoch))",
+            "            .max()",
+            "            .is_some_and(|acked| acked >= self.socket_key_first_pn)",
+            "    }",
+            "",
+            "    /// Switches this endpoint's 1-RTT keys to the next generation and flips the key phase. The previous",
+            "    /// key reads the peer's packets until the peer answers in the new phase.",
+            "    fn socket_start_key_update(&mut self, now: Instant) -> Result<()> {",
+            "        let epoch = packet::Epoch::Application;",
+            "",
+            "        let open_next = self.crypto_ctx[epoch]",
+            "            .crypto_open",
+            "            .as_ref()",
+            "            .ok_or(Error::InvalidState)?",
+            "            .derive_next_packet_key()?;",
+            "",
+            "        let seal_next = self.crypto_ctx[epoch]",
+            "            .crypto_seal",
+            "            .as_ref()",
+            "            .ok_or(Error::InvalidState)?",
+            "            .derive_next_packet_key()?;",
+            "",
+            "        let retain = self",
+            "            .paths",
+            "            .iter()",
+            "            .map(|(_, p)| p.recovery.pto() * 3)",
+            "            .max()",
+            "            .ok_or(Error::InvalidState)?;",
+            "",
+            "        let open_prev = self.crypto_ctx[epoch]",
+            "            .crypto_open",
+            "            .replace(open_next)",
+            "            .ok_or(Error::InvalidState)?;",
+            "",
+            "        let _ = self.crypto_ctx[epoch].crypto_seal.replace(seal_next);",
+            "",
+            "        // Every packet number the peer sends before it answers is in the old phase.",
+            "        self.crypto_ctx[epoch].key_update = Some(packet::KeyUpdate {",
+            "            crypto_open: open_prev,",
+            "            pn_on_update: u64::MAX,",
+            "            update_acked: false,",
+            "            timer: now + retain,",
+            "        });",
+            "",
+            "        self.key_phase = !self.key_phase;",
+            "        self.socket_key_sealed = 0;",
+            "        self.socket_key_first_pn = self.next_pkt_num;",
+            "        self.socket_key_self_update_pending = true;",
+            "        self.socket_key_updates += 1;",
+            "",
+            "        trace!(\"{} key update started\", self.trace_id);",
+            "",
+            "        Ok(())",
+            "    }",
+            "",
+            "    /// Before each 1-RTT packet is sealed: start an update once the key has sealed its share, and close",
+            "    /// with AEAD_LIMIT_REACHED when the key reaches its confidentiality limit with no update possible.",
+            "    fn socket_key_update_before_seal(&mut self, send_pid: usize, now: Instant) {",
+            "        let alg = match self.crypto_ctx[packet::Epoch::Application]",
+            "            .crypto_seal",
+            "            .as_ref()",
+            "        {",
+            "            Some(seal) => seal.alg(),",
+            "            None => return,",
+            "        };",
+            "",
+            "        let (confidentiality, _) = socket_aead_limits(alg);",
+            "        let update_after = cmp::min(confidentiality / 2, SOCKET_KEY_UPDATE_AFTER);",
+            "",
+            "        if self.socket_key_sealed >= update_after &&",
+            "            self.socket_key_update_allowed()",
+            "        {",
+            "            if let Err(e) = self.socket_start_key_update(now) {",
+            "                trace!(\"{} key update failed: {:?}\", self.trace_id, e);",
+            "            }",
+            "        }",
+            "",
+            "        if self.socket_key_sealed >= confidentiality {",
+            "            trace!(",
+            "                \"{} AEAD confidentiality limit reached on path {}\",",
+            "                self.trace_id,",
+            "                send_pid",
+            "            );",
+            "",
+            "            let _ = self.close(",
+            "                false,",
+            "                SOCKET_AEAD_LIMIT_REACHED,",
+            "                b\"AEAD confidentiality limit\",",
+            "            );",
+            "        }",
+            "    }",
+            "",
+            "    /// A packet failed authentication: count it, and close when the count reaches the AEAD's integrity limit.",
+            "    fn socket_note_forged_packet(&mut self, alg: crypto::Algorithm) {",
+            "        let (_, integrity) = socket_aead_limits(alg);",
+            "",
+            "        self.socket_aead_failures += 1;",
+            "",
+            "        if self.socket_aead_failures >= integrity {",
+            "            let _ = self.close(",
+            "                false,",
+            "                SOCKET_AEAD_LIMIT_REACHED,",
+            "                b\"AEAD integrity limit\",",
+            "            );",
+            "        }",
+            "    }",
+            "}",
+            "",
+        ).joinToString("\n")
+    libRs.writeText(text)
+    ffiRs.appendText(
+        listOf(
+            "",
+            "// socket-key-update: start a key update now (RFC 9001 section 6.1). False while one may not be started.",
+            "#[no_mangle]",
+            "pub extern \"C\" fn quiche_conn_initiate_key_update(conn: &mut Connection) -> bool {",
+            "    conn.socket_key_update_allowed() &&",
+            "        conn.socket_start_key_update(crate::now()).is_ok()",
+            "}",
+            "",
+            "// socket-key-update: how many key updates this connection went through, started by either side.",
+            "#[no_mangle]",
+            "pub extern \"C\" fn quiche_conn_key_updates(conn: &Connection) -> u64 {",
+            "    conn.socket_key_updates",
+            "}",
+            "",
+        ).joinToString("\n"),
+    )
+    logger.lifecycle("Patched quiche source: key updates started, AEAD limits enforced")
+}
+
+/**
+ * The simulation library's key-update hooks (see [patchQuicheKeyUpdate]): the AEAD limits a test sets for the
+ * process, so the limit paths run in a few packets, and a key update started whether or not section 6.1 allows
+ * one yet, so a test can play a peer that updates twice. Applied to a [QuicheFlavour.Sim] tree only, after
+ * [patchQuicheKeyUpdate]; compiled only under `--cfg socket_sim`.
+ */
+fun patchQuicheKeyUpdateSimHooks(sourceDir: File) {
+    val marker = "socket-key-update-sim"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    val ffiRs = sourceDir.resolve("quiche/src/ffi.rs")
+    if (!libRs.exists() || !ffiRs.exists()) return
+    if (ffiRs.readText().contains(marker)) return
+    val anchor =
+        listOf(
+            "fn socket_aead_limits(alg: crypto::Algorithm) -> (u64, u64) {",
+            "    match alg {",
+        ).joinToString("\n")
+    val text = libRs.readText()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: socket_aead_limits was not found exactly once in quiche's lib.rs; patchQuicheKeyUpdate moved. " +
+                "Re-fit patchQuicheKeyUpdateSimHooks.",
+        )
+    }
+    libRs.writeText(
+        text.replace(
+            anchor,
+            listOf(
+                "#[cfg(socket_sim)]",
+                "static SOCKET_SIM_CONFIDENTIALITY: std::sync::atomic::AtomicU64 =",
+                "    std::sync::atomic::AtomicU64::new(0);",
+                "",
+                "#[cfg(socket_sim)]",
+                "static SOCKET_SIM_INTEGRITY: std::sync::atomic::AtomicU64 =",
+                "    std::sync::atomic::AtomicU64::new(0);",
+                "",
+                "#[cfg(socket_sim)]",
+                "pub(crate) fn set_sim_aead_limits(limits: Option<(u64, u64)>) {",
+                "    let (confidentiality, integrity) = limits.unwrap_or((0, 0));",
+                "",
+                "    SOCKET_SIM_CONFIDENTIALITY",
+                "        .store(confidentiality, std::sync::atomic::Ordering::Relaxed);",
+                "    SOCKET_SIM_INTEGRITY.store(integrity, std::sync::atomic::Ordering::Relaxed);",
+                "}",
+                "",
+                "fn socket_aead_limits(alg: crypto::Algorithm) -> (u64, u64) {",
+                "    #[cfg(socket_sim)]",
+                "    {",
+                "        let confidentiality =",
+                "            SOCKET_SIM_CONFIDENTIALITY.load(std::sync::atomic::Ordering::Relaxed);",
+                "",
+                "        if confidentiality != 0 {",
+                "            return (",
+                "                confidentiality,",
+                "                SOCKET_SIM_INTEGRITY.load(std::sync::atomic::Ordering::Relaxed),",
+                "            );",
+                "        }",
+                "    }",
+                "",
+                "    match alg {",
+            ).joinToString("\n"),
+        ),
+    )
+    ffiRs.appendText(
+        listOf(
+            "",
+            "// socket-key-update-sim: the simulation library's key-update hooks. The limits are the process's.",
+            "#[cfg(socket_sim)]",
+            "#[no_mangle]",
+            "pub extern \"C\" fn quiche_sim_set_aead_limits(confidentiality: u64, integrity: u64) {",
+            "    crate::set_sim_aead_limits(Some((confidentiality, integrity)));",
+            "}",
+            "",
+            "#[cfg(socket_sim)]",
+            "#[no_mangle]",
+            "pub extern \"C\" fn quiche_sim_clear_aead_limits() {",
+            "    crate::set_sim_aead_limits(None);",
+            "}",
+            "",
+            "// Starts a key update whether or not RFC 9001 section 6.1 allows one yet, so a test can play a peer that updates twice.",
+            "#[cfg(socket_sim)]",
+            "#[no_mangle]",
+            "pub extern \"C\" fn quiche_sim_force_key_update(conn: &mut Connection) -> bool {",
+            "    conn.socket_start_key_update(crate::now()).is_ok()",
+            "}",
+            "",
+        ).joinToString("\n"),
+    )
+    logger.lifecycle("Patched quiche source: simulation key-update hooks behind cfg(socket_sim)")
 }
 
 /**

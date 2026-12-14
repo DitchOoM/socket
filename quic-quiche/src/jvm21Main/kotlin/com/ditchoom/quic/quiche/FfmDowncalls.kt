@@ -115,6 +115,16 @@ internal object HotCalls {
         FfmLibrary.downcall("quiche_conn_is_handshake_confirmed", FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG))
 
     @JvmField
+    val hInitiateKeyUpdate: MethodHandle =
+        // bool quiche_conn_initiate_key_update(quiche_conn *conn) — patched-in export
+        FfmLibrary.downcall("quiche_conn_initiate_key_update", FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG))
+
+    @JvmField
+    val hKeyUpdates: MethodHandle =
+        // uint64_t quiche_conn_key_updates(const quiche_conn *conn) — patched-in export
+        FfmLibrary.downcall("quiche_conn_key_updates", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))
+
+    @JvmField
     val hStreamDataUnacknowledged: MethodHandle =
         // bool quiche_conn_stream_data_unacknowledged(const quiche_conn *conn) — patched-in export
         FfmLibrary.downcall("quiche_conn_stream_data_unacknowledged", FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG))

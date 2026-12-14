@@ -64,11 +64,27 @@ object QuicheSimLibrary {
             is Bound.Absent -> throw SimLibraryAbsentException(b.absence)
         }
 
+    /** The key-update hooks, or [SimLibraryAbsentException] in a JVM that runs the production library. */
+    fun keyUpdateHooks(): QuicheKeyUpdateHooks =
+        when (val b = bound) {
+            is Bound.Pin -> b
+            is Bound.Absent -> throw SimLibraryAbsentException(b.absence)
+        }
+
     private sealed interface Bound {
-        object Pin : Bound, QuicheRandomPin {
+        object Pin : Bound, QuicheRandomPin, QuicheKeyUpdateHooks {
             override fun setThreadRandomState(state: Long) = nSetThreadRandomState(state)
 
             override fun clearThreadRandomState() = nClearThreadRandomState()
+
+            override fun setAeadLimits(
+                confidentiality: Long,
+                integrity: Long,
+            ) = nSetAeadLimits(confidentiality, integrity)
+
+            override fun clearAeadLimits() = nClearAeadLimits()
+
+            override fun forceKeyUpdate(conn: Long): Boolean = nForceKeyUpdate(conn)
         }
 
         class Absent(
@@ -114,4 +130,13 @@ object QuicheSimLibrary {
     @JvmStatic private external fun nClearThreadRandomState()
 
     @JvmStatic private external fun nSimBuild(): Int
+
+    @JvmStatic private external fun nSetAeadLimits(
+        confidentiality: Long,
+        integrity: Long,
+    )
+
+    @JvmStatic private external fun nClearAeadLimits()
+
+    @JvmStatic private external fun nForceKeyUpdate(conn: Long): Boolean
 }
