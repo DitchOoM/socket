@@ -69,6 +69,7 @@ private fun chunkedRow(
 ): LineRow {
     val buffer = wire(text)
     val decoder = ChunkedDecoder(HeadLimits.Default)
+
     fun drain() {
         while (true) {
             val step = decoder.decode(buffer, { n -> buffer.position(buffer.position() + n).let { 1 } }, { 0 }, { 2 }, { 3 })
