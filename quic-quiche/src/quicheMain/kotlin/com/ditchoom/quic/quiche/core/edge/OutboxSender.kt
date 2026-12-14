@@ -58,14 +58,15 @@ internal sealed interface OutboxSender {
     ) : Held {
         /** The move off the gate was this wait's: [caller] takes [room], and its job is watched no more. */
         fun answered(room: StreamRoom) {
-            caller.resume(room)
+            // The watch goes before the caller runs, so a watch it makes next is never this one's successor in the job's list.
             watch.dispose()
+            caller.resume(room)
         }
 
         /** The move off the gate was this wait's, by the caller's job: [caller] is cancelled out of it. */
         fun cancelled() {
-            caller.resumeCancelled()
             watch.dispose()
+            caller.resumeCancelled()
         }
 
         /** The wait answered without parking: its job is watched no more. */

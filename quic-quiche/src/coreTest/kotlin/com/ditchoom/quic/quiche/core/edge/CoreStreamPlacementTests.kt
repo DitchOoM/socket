@@ -13,6 +13,7 @@ import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
+import com.ditchoom.quic.quiche.core.observe.MoveWhy
 import com.ditchoom.quic.quiche.core.observe.OpKind
 import com.ditchoom.quic.quiche.core.observe.OpStage
 import com.ditchoom.quic.quiche.core.observe.StreamSide
@@ -315,12 +316,66 @@ class CoreStreamPlacementTests {
                 s.trip(21, SPIN)
                 // Back to back: a stream on the workers returns after calm windows, and paced echoes are calm ones.
                 repeat(20) { s.trip(22 + it) }
-                val seen = servedNow()
-                onlyTheTwoSpinsRanLong(s)
-                assertEquals("L".repeat(22), seen.take(22), "the long steps themselves ran where the stream was: $seen")
-                assertEquals("W".repeat(20), seen.drop(22), "every step after the second ran on the workers: $seen")
+                theStepsAfterTheSpinsRanOnTheWorkersUntilTheStreamCameBack(s)
             }
         }
+
+    /**
+     * The same stream with its echoes after the move a window apart, which are the calm windows a stream returns after: the
+     * workers keep its steps in order until the steer brings it back, and then the loop does. The first claim's echoes go back to back, and
+     * on a runner slow enough to spread twenty of them over four windows (an iOS simulator at 5 ms an echo, CI 49362577386) it
+     * returns before the last of them, which is the steer doing as it is meant to.
+     */
+    @Test
+    fun aStreamOnTheWorkersComesBackToTheLoopAfterItsCalmWindowsAndKeepsItsOrder() =
+        run(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = StreamSteer.LONG_STEP_NANOS.nanoseconds)) { c ->
+            onACalmLoop(c) {
+                val s = c.open()
+                repeat(20) {
+                    s.trip(it)
+                    paced()
+                }
+                s.trip(20, SPIN)
+                s.trip(21, SPIN)
+                repeat(20) {
+                    s.trip(22 + it)
+                    paced()
+                }
+                theStepsAfterTheSpinsRanOnTheWorkersUntilTheStreamCameBack(s)
+            }
+        }
+
+    /**
+     * After the two long steps (the 22 first, on the loop) every step ran on the workers until the steer returned the stream
+     * to the loop, and every one after the return ran on the loop. The return is the steer's own rule: it needs [StreamSteer.FIRST_NEED]
+     * calm windows, one counted for each step that finds a window closed since the last, so how many of twenty back-to-back
+     * steps run before it is how fast the runner runs them. The trail says which happened, and a stream that never returned
+     * ran all twenty on the workers.
+     */
+    private suspend fun theStepsAfterTheSpinsRanOnTheWorkersUntilTheStreamCameBack(stream: QuicStream) {
+        val seen = servedNow()
+        onlyTheTwoSpinsRanLong(stream)
+        assertEquals("L".repeat(22), seen.take(22), "the long steps themselves ran where the stream was: $seen")
+        val after = seen.drop(22)
+        val moved =
+            serverSide
+                .await()
+                .ops.trail
+                .records()
+                .filter { it.mark.kind == OpKind.Handler && it.stream == stream.id.id }
+                .mapNotNull { it.stage as? OpStage.Moved }
+        assertEquals(StreamSide.Workers, moved.firstOrNull()?.to, "the long steps moved the stream to the workers: $moved")
+        val returned = moved.drop(1)
+        if (returned.isEmpty()) {
+            val message = "no return was recorded, so every step after the second ran on the workers: $seen"
+            assertEquals("W".repeat(after.length), after, message)
+        } else {
+            assertEquals(listOf(StreamSide.Loop), returned.map { it.to }, "the stream returned once: $moved")
+            val why = returned.single().why
+            assertTrue(why is MoveWhy.Return && why.calmWindows >= why.need, "the return waited for its calm windows: $why")
+            assertTrue(Regex("W+L*").matches(after), "the steps ran on the workers until the return and on the loop after it: $seen")
+        }
+    }
 
     /**
      * The median round trip of [ECHOES] paced echoes: what a step costs on this runner, from above. A claim that a quiet

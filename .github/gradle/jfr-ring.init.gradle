@@ -51,6 +51,10 @@ allprojects { proj ->
 
     proj.tasks.withType(Test).configureEach { t ->
         if (t.name == 'lincheckTest') return
+        // An allocation gate asserts exact bytes in a JVM that runs as production does: no recording on it. CI 49362577386's
+        // coreAllocationTest worker carried this ring (its exit dump is in the job's artifacts), which the isolation of the
+        // gates into their own tasks (9f1d51c53) was meant to prevent and the -PjfrEvidence rule already honours.
+        if (t.name.contains('Allocation')) return
         def tag = (proj.path == ':' ? 'root' : proj.path.substring(1).replace(':', '_')) + '-' + t.name
         t.jvmArgumentProviders.add(new JfrRingArgs(jvmFlags: [
             // disk=true: the ring lives in chunk files, so memory stays flat; maxage/maxsize bound

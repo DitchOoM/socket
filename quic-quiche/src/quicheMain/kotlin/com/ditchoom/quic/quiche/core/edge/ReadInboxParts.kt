@@ -112,10 +112,14 @@ internal sealed interface ReadHold {
         /** The read's mark, made where a stage is written. */
         val mark: OpMark get() = id.of(OpKind.ScopedRead)
 
-        /** The move off the hold was this read's: [caller] takes [next], and its job is watched no more. */
+        /**
+         * The move off the hold was this read's: [caller] takes [next], and its job is watched no more. The watch goes first:
+         * the caller runs at once, and a watch it makes for its next read before this one left the job's list is this one's
+         * successor, whose removal makes kotlinx's removal marker for it, a 16 B allocation on the loop for each read.
+         */
         fun answered(next: ReadNext) {
-            caller.resume(next)
             watch.dispose()
+            caller.resume(next)
         }
     }
 
