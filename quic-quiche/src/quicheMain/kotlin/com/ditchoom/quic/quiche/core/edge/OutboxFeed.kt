@@ -40,11 +40,20 @@ internal class OutboxFeed(
 
     override fun run(inside: Inside) {
         outbox.fed()
-        when (drain(inside.streams)) {
-            Retry.Again -> inside.streams.entry(stream).parkWriter(this)
-            Retry.Settled -> Unit
-        }
+        drainAndPark(inside.streams)
         reconcile { bound -> host.armWait(this, bound, inside) }
+    }
+
+    /**
+     * Inside: drains, then leaves this feed parked as the stream's writer only while it still waits for quiche. A run that
+     * settles clears a park an earlier run left (the FIN taken after a blocked write), as nothing wakes it after that: quiche
+     * reports no writable event for a stream whose send side is over, and the entry would stay for good.
+     */
+    internal fun drainAndPark(table: StreamTable) {
+        when (drain(table)) {
+            Retry.Again -> table.entry(stream).parkWriter(this)
+            Retry.Settled -> table.writerSettled(stream, this)
+        }
     }
 
     override fun retry(table: StreamTable): Retry = drain(table).also { leaseSettled() }
