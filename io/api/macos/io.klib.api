@@ -348,6 +348,12 @@ sealed interface com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.d
 
             final val cause // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.cause|{}cause[0]
                 final fun <get-cause>(): com.ditchoom.io.datagram/DatagramRefusal // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.cause.<get-cause>|<get-cause>(){}[0]
+
+            final fun component1(): com.ditchoom.io.datagram/DatagramRefusal // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.component1|component1(){}[0]
+            final fun copy(com.ditchoom.io.datagram/DatagramRefusal = ...): com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.copy|copy(com.ditchoom.io.datagram.DatagramRefusal){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramRefusal.Pin.Refused.toString|toString(){}[0]
         }
 
         final object Unpinnable : com.ditchoom.io.datagram/DatagramRefusal.Pin { // com.ditchoom.io.datagram/DatagramRefusal.Pin.Unpinnable|null[0]
@@ -363,6 +369,12 @@ sealed interface com.ditchoom.io.datagram/DatagramRefusal { // com.ditchoom.io.d
 
             final val limit // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.limit|{}limit[0]
                 final fun <get-limit>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.limit.<get-limit>|<get-limit>(){}[0]
+
+            final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.component1|component1(){}[0]
+            final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.Over.toString|toString(){}[0]
         }
 
         final object LimitUnknown : com.ditchoom.io.datagram/DatagramRefusal.TooLarge { // com.ditchoom.io.datagram/DatagramRefusal.TooLarge.LimitUnknown|null[0]
@@ -746,6 +758,8 @@ sealed interface com.ditchoom.io/Extent { // com.ditchoom.io/Extent|null[0]
         final val count // com.ditchoom.io/Extent.Bytes.count|{}count[0]
             final fun <get-count>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io/Extent.Bytes.count.<get-count>|<get-count>(){}[0]
 
+        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.io/Extent.Bytes.component1|component1(){}[0]
+        final fun copy(com.ditchoom.buffer/ByteCount = ...): com.ditchoom.io/Extent.Bytes // com.ditchoom.io/Extent.Bytes.copy|copy(com.ditchoom.buffer.ByteCount){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/Extent.Bytes.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io/Extent.Bytes.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io/Extent.Bytes.toString|toString(){}[0]

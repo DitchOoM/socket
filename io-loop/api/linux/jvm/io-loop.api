@@ -519,7 +519,7 @@ public abstract interface class com/ditchoom/io/loop/Slept {
 
 public final class com/ditchoom/io/loop/Slept$Looked : com/ditchoom/io/loop/Slept {
 	public static final field Companion Lcom/ditchoom/io/loop/Slept$Looked$Companion;
-	public final fun getCause ()Lcom/ditchoom/io/loop/WakeCause;
+	public final fun getWake ()Lcom/ditchoom/io/loop/WakeCause;
 }
 
 public final class com/ditchoom/io/loop/Slept$Looked$Companion {
@@ -535,7 +535,7 @@ public final class com/ditchoom/io/loop/Slept$Skipped : com/ditchoom/io/loop/Sle
 
 public final class com/ditchoom/io/loop/Slept$Waited : com/ditchoom/io/loop/Slept {
 	public static final field Companion Lcom/ditchoom/io/loop/Slept$Waited$Companion;
-	public final fun getCause ()Lcom/ditchoom/io/loop/WakeCause;
+	public final fun getWake ()Lcom/ditchoom/io/loop/WakeCause;
 }
 
 public final class com/ditchoom/io/loop/Slept$Waited$Companion {

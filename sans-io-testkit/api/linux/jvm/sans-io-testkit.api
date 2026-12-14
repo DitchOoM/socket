@@ -176,11 +176,6 @@ public abstract interface class com/ditchoom/sansio/testkit/conformance/CaseId {
 
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$Autobahn : com/ditchoom/sansio/testkit/conformance/CaseId$External {
 	public fun <init> (III)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun copy (III)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Autobahn;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$Autobahn;IIIILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Autobahn;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCase ()I
 	public final fun getSection ()I
@@ -193,11 +188,6 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$Autobahn : com
 
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$Draft : com/ditchoom/sansio/testkit/conformance/CaseId {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Draft;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$Draft;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Draft;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getName ()Ljava/lang/String;
 	public final fun getRule ()Ljava/lang/String;
@@ -213,11 +203,6 @@ public abstract interface class com/ditchoom/sansio/testkit/conformance/CaseId$E
 
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$H2Spec : com/ditchoom/sansio/testkit/conformance/CaseId$External {
 	public fun <init> (Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;Ljava/lang/String;I)V
-	public final fun component1 ()Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()I
-	public final fun copy (Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;Ljava/lang/String;I)Lcom/ditchoom/sansio/testkit/conformance/CaseId$H2Spec;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$H2Spec;Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$H2Spec;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getGroup ()Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;
 	public final fun getNumber ()I
@@ -230,9 +215,6 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$H2Spec : com/d
 
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$H3Spec : com/ditchoom/sansio/testkit/conformance/CaseId$External {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$H3Spec;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$H3Spec;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$H3Spec;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDescription ()Ljava/lang/String;
 	public fun getSource ()Ljava/lang/String;
@@ -243,10 +225,6 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$H3Spec : com/d
 
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$HpackStory : com/ditchoom/sansio/testkit/conformance/CaseId$External {
 	public fun <init> (Ljava/lang/String;I)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()I
-	public final fun copy (Ljava/lang/String;I)Lcom/ditchoom/sansio/testkit/conformance/CaseId$HpackStory;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$HpackStory;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$HpackStory;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEncoder ()Ljava/lang/String;
 	public fun getSource ()Ljava/lang/String;
@@ -258,10 +236,6 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$HpackStory : c
 
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$Interop : com/ditchoom/sansio/testkit/conformance/CaseId$External {
 	public fun <init> (Ljava/lang/String;I)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()I
-	public final fun copy (Ljava/lang/String;I)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Interop;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$Interop;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Interop;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getScenario ()I
 	public fun getSource ()Ljava/lang/String;
@@ -273,10 +247,6 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$Interop : com/
 
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$Llhttp : com/ditchoom/sansio/testkit/conformance/CaseId$External {
 	public fun <init> (Ljava/lang/String;I)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()I
-	public final fun copy (Ljava/lang/String;I)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Llhttp;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$Llhttp;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Llhttp;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFile ()Ljava/lang/String;
 	public final fun getNumber ()I
@@ -288,11 +258,6 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$Llhttp : com/d
 
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$Qif : com/ditchoom/sansio/testkit/conformance/CaseId$External {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Qif;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$Qif;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Qif;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDraft ()Ljava/lang/String;
 	public final fun getEncoder ()Ljava/lang/String;
@@ -305,11 +270,6 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$Qif : com/ditc
 
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$Rfc : com/ditchoom/sansio/testkit/conformance/CaseId {
 	public fun <init> (ILjava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()I
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (ILjava/lang/String;Ljava/lang/String;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Rfc;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/CaseId$Rfc;ILjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/CaseId$Rfc;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRfc ()I
 	public final fun getRule ()Ljava/lang/String;
@@ -335,11 +295,6 @@ public abstract class com/ditchoom/sansio/testkit/conformance/ConformanceTable {
 
 public final class com/ditchoom/sansio/testkit/conformance/Deviation {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/sansio/testkit/conformance/Deviation;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/Deviation;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/Deviation;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getObserved ()Ljava/lang/String;
 	public final fun getRequired ()Ljava/lang/String;
@@ -353,11 +308,6 @@ public abstract interface class com/ditchoom/sansio/testkit/conformance/Disposit
 
 public final class com/ditchoom/sansio/testkit/conformance/Disposition$Deviates : com/ditchoom/sansio/testkit/conformance/Disposition {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/sansio/testkit/conformance/CaseId;Lcom/ditchoom/sansio/testkit/conformance/Deviation;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/sansio/testkit/conformance/CaseId;
-	public final fun component3 ()Lcom/ditchoom/sansio/testkit/conformance/Deviation;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/sansio/testkit/conformance/CaseId;Lcom/ditchoom/sansio/testkit/conformance/Deviation;)Lcom/ditchoom/sansio/testkit/conformance/Disposition$Deviates;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/Disposition$Deviates;Ljava/lang/String;Lcom/ditchoom/sansio/testkit/conformance/CaseId;Lcom/ditchoom/sansio/testkit/conformance/Deviation;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/Disposition$Deviates;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDeviation ()Lcom/ditchoom/sansio/testkit/conformance/Deviation;
 	public final fun getRow ()Lcom/ditchoom/sansio/testkit/conformance/CaseId;
@@ -368,9 +318,6 @@ public final class com/ditchoom/sansio/testkit/conformance/Disposition$Deviates 
 
 public final class com/ditchoom/sansio/testkit/conformance/Disposition$ExternalOnly : com/ditchoom/sansio/testkit/conformance/Disposition {
 	public fun <init> (Lcom/ditchoom/sansio/testkit/conformance/ExternalReason;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/testkit/conformance/ExternalReason;
-	public final fun copy (Lcom/ditchoom/sansio/testkit/conformance/ExternalReason;)Lcom/ditchoom/sansio/testkit/conformance/Disposition$ExternalOnly;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/Disposition$ExternalOnly;Lcom/ditchoom/sansio/testkit/conformance/ExternalReason;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/Disposition$ExternalOnly;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReason ()Lcom/ditchoom/sansio/testkit/conformance/ExternalReason;
 	public fun hashCode ()I
@@ -379,10 +326,6 @@ public final class com/ditchoom/sansio/testkit/conformance/Disposition$ExternalO
 
 public final class com/ditchoom/sansio/testkit/conformance/Disposition$InProcess : com/ditchoom/sansio/testkit/conformance/Disposition {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/sansio/testkit/conformance/CaseId;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/sansio/testkit/conformance/CaseId;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/sansio/testkit/conformance/CaseId;)Lcom/ditchoom/sansio/testkit/conformance/Disposition$InProcess;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/Disposition$InProcess;Ljava/lang/String;Lcom/ditchoom/sansio/testkit/conformance/CaseId;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/Disposition$InProcess;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRow ()Lcom/ditchoom/sansio/testkit/conformance/CaseId;
 	public final fun getTable ()Ljava/lang/String;
@@ -392,9 +335,6 @@ public final class com/ditchoom/sansio/testkit/conformance/Disposition$InProcess
 
 public final class com/ditchoom/sansio/testkit/conformance/Disposition$InTests : com/ditchoom/sansio/testkit/conformance/Disposition {
 	public fun <init> (Ljava/util/List;)V
-	public final fun component1 ()Ljava/util/List;
-	public final fun copy (Ljava/util/List;)Lcom/ditchoom/sansio/testkit/conformance/Disposition$InTests;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/Disposition$InTests;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/Disposition$InTests;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getTests ()Ljava/util/List;
 	public fun hashCode ()I
@@ -403,9 +343,6 @@ public final class com/ditchoom/sansio/testkit/conformance/Disposition$InTests :
 
 public final class com/ditchoom/sansio/testkit/conformance/Disposition$NotApplicable : com/ditchoom/sansio/testkit/conformance/Disposition {
 	public fun <init> (Lcom/ditchoom/sansio/testkit/conformance/NaReason;)V
-	public final fun component1 ()Lcom/ditchoom/sansio/testkit/conformance/NaReason;
-	public final fun copy (Lcom/ditchoom/sansio/testkit/conformance/NaReason;)Lcom/ditchoom/sansio/testkit/conformance/Disposition$NotApplicable;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/Disposition$NotApplicable;Lcom/ditchoom/sansio/testkit/conformance/NaReason;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/Disposition$NotApplicable;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReason ()Lcom/ditchoom/sansio/testkit/conformance/NaReason;
 	public fun hashCode ()I
@@ -417,50 +354,36 @@ public abstract interface class com/ditchoom/sansio/testkit/conformance/External
 
 public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$Performance : com/ditchoom/sansio/testkit/conformance/ExternalReason {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$Performance;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$RealKernel : com/ditchoom/sansio/testkit/conformance/ExternalReason {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$RealKernel;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$RealPeer : com/ditchoom/sansio/testkit/conformance/ExternalReason {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$RealPeer;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$RealTcpTiming : com/ditchoom/sansio/testkit/conformance/ExternalReason {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$RealTcpTiming;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$TlsAlertOwnedByBoringSsl : com/ditchoom/sansio/testkit/conformance/ExternalReason {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$TlsAlertOwnedByBoringSsl;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$TransportOwnedByQuiche : com/ditchoom/sansio/testkit/conformance/ExternalReason {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$TransportOwnedByQuiche;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/testkit/conformance/ExternalReason$ZeroRttNotOffered : com/ditchoom/sansio/testkit/conformance/ExternalReason {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/ExternalReason$ZeroRttNotOffered;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -509,15 +432,11 @@ public abstract interface class com/ditchoom/sansio/testkit/conformance/NaReason
 
 public final class com/ditchoom/sansio/testkit/conformance/NaReason$FeatureNotOffered : com/ditchoom/sansio/testkit/conformance/NaReason {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/NaReason$FeatureNotOffered;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/testkit/conformance/NaReason$RoleNotPlayed : com/ditchoom/sansio/testkit/conformance/NaReason {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/NaReason$RoleNotPlayed;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -555,9 +474,6 @@ public abstract interface class com/ditchoom/sansio/testkit/conformance/Split {
 
 public final class com/ditchoom/sansio/testkit/conformance/Split$At : com/ditchoom/sansio/testkit/conformance/Split {
 	public fun <init> (I)V
-	public final fun component1 ()I
-	public final fun copy (I)Lcom/ditchoom/sansio/testkit/conformance/Split$At;
-	public static synthetic fun copy$default (Lcom/ditchoom/sansio/testkit/conformance/Split$At;IILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/Split$At;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOffset ()I
 	public fun getSource ()Ljava/lang/String;
@@ -567,9 +483,7 @@ public final class com/ditchoom/sansio/testkit/conformance/Split$At : com/ditcho
 
 public final class com/ditchoom/sansio/testkit/conformance/Split$ByteByByte : com/ditchoom/sansio/testkit/conformance/Split {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/Split$ByteByByte;
-	public fun equals (Ljava/lang/Object;)Z
 	public fun getSource ()Ljava/lang/String;
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -579,9 +493,7 @@ public final class com/ditchoom/sansio/testkit/conformance/Split$DefaultImpls {
 
 public final class com/ditchoom/sansio/testkit/conformance/Split$Whole : com/ditchoom/sansio/testkit/conformance/Split {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/Split$Whole;
-	public fun equals (Ljava/lang/Object;)Z
 	public fun getSource ()Ljava/lang/String;
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -590,9 +502,6 @@ public abstract interface class com/ditchoom/sansio/testkit/conformance/Step {
 
 public final class com/ditchoom/sansio/testkit/conformance/Step$Advance : com/ditchoom/sansio/testkit/conformance/Step {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lcom/ditchoom/sansio/testkit/conformance/Step$Advance;
-	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/sansio/testkit/conformance/Step$Advance;JILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/conformance/Step$Advance;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBy-UwyO8pc ()J
 	public fun hashCode ()I
@@ -601,8 +510,6 @@ public final class com/ditchoom/sansio/testkit/conformance/Step$Advance : com/di
 
 public final class com/ditchoom/sansio/testkit/conformance/Step$LinkLost : com/ditchoom/sansio/testkit/conformance/Step {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/Step$LinkLost;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -614,8 +521,6 @@ public final class com/ditchoom/sansio/testkit/conformance/Step$Peer : com/ditch
 
 public final class com/ditchoom/sansio/testkit/conformance/Step$PeerFinishes : com/ditchoom/sansio/testkit/conformance/Step {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/Step$PeerFinishes;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 

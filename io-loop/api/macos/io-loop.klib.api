@@ -235,8 +235,8 @@ sealed interface com.ditchoom.io.loop/PostLink { // com.ditchoom.io.loop/PostLin
 
 sealed interface com.ditchoom.io.loop/Slept { // com.ditchoom.io.loop/Slept|null[0]
     final class Looked : com.ditchoom.io.loop/Slept { // com.ditchoom.io.loop/Slept.Looked|null[0]
-        final val cause // com.ditchoom.io.loop/Slept.Looked.cause|{}cause[0]
-            final fun <get-cause>(): com.ditchoom.io.loop/WakeCause // com.ditchoom.io.loop/Slept.Looked.cause.<get-cause>|<get-cause>(){}[0]
+        final val wake // com.ditchoom.io.loop/Slept.Looked.wake|{}wake[0]
+            final fun <get-wake>(): com.ditchoom.io.loop/WakeCause // com.ditchoom.io.loop/Slept.Looked.wake.<get-wake>|<get-wake>(){}[0]
 
         final object Companion { // com.ditchoom.io.loop/Slept.Looked.Companion|null[0]
             final fun of(com.ditchoom.io.loop/WakeCause): com.ditchoom.io.loop/Slept.Looked // com.ditchoom.io.loop/Slept.Looked.Companion.of|of(com.ditchoom.io.loop.WakeCause){}[0]
@@ -244,8 +244,8 @@ sealed interface com.ditchoom.io.loop/Slept { // com.ditchoom.io.loop/Slept|null
     }
 
     final class Waited : com.ditchoom.io.loop/Slept { // com.ditchoom.io.loop/Slept.Waited|null[0]
-        final val cause // com.ditchoom.io.loop/Slept.Waited.cause|{}cause[0]
-            final fun <get-cause>(): com.ditchoom.io.loop/WakeCause // com.ditchoom.io.loop/Slept.Waited.cause.<get-cause>|<get-cause>(){}[0]
+        final val wake // com.ditchoom.io.loop/Slept.Waited.wake|{}wake[0]
+            final fun <get-wake>(): com.ditchoom.io.loop/WakeCause // com.ditchoom.io.loop/Slept.Waited.wake.<get-wake>|<get-wake>(){}[0]
 
         final object Companion { // com.ditchoom.io.loop/Slept.Waited.Companion|null[0]
             final fun of(com.ditchoom.io.loop/WakeCause): com.ditchoom.io.loop/Slept.Waited // com.ditchoom.io.loop/Slept.Waited.Companion.of|of(com.ditchoom.io.loop.WakeCause){}[0]
