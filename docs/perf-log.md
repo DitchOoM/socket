@@ -1048,6 +1048,25 @@ Base v5.0.0-alpha05, new 066b676bc. A Linux machine, JDK 25, loopback, client an
 | HTTP/3 single / 64 streams / bulk | same (noise) | +0.9% / +1.7% / -0.3% (noise) | +3.9% / +4.2% / +4.5% (clear) |
 
 Nothing in this table is slower (raw QUIC streams were measured later: a new stream per request is 18% slower, p50 191 -> 225 us, CPU +24%, cause being traced). The two leanings seen on the older build (HTTP/1.1 TLS bulk -6% rate, TLS round trip +7% p50) are gone. Allocation of the deprecated read() path is higher; the new read{} allocates 45% less per plain round trip (722 B) and 99% less on bulk up. Not measured: macOS, Android, native Linux, connect-heavy cases; the last 32 B a round trip came with the native Linux fixes (e3960fda1).
+## 2026-12-08: a client keeps its PTO backoff until the server validated its address (RFC 9002 §6.2.1)
+
+Base 9ec4e9b83. Deterministic handshake replays (core client and server, virtual time, 15 ms each way, `HandshakePacing.Adaptive`), 200 seeds
+a case, time to the client's handshake completing. No network, so no throughput or CPU figure.
+
+| Loss (to server / from server) | Completed | p50 / p90 / p99 / max (ms), old = new |
+|---|---|---|
+| 10 / 10 % | 200 / 200 | 45 / 285 / 765 / 1734 |
+| 20 / 20 % | 200 / 200 | 120 / 765 / 1725 / 2724 |
+| 30 / 30 % | 200 / 200 | 285 / 840 / 2724 / 3645 |
+| 10, 20, 30 / 0 % | 200 / 200 each | old = new in every column |
+| 0 / 10, 20, 30 % | 200 / 200 each | old = new in every column |
+| 10 / 10 %, `Rfc9002` prior | 200 / 200 | max 3282 -> 3387, others equal (one seed, +105 ms) |
+
+A server that acknowledges every Initial and never answers: 80 packets in 20 s at a steady 241 ms before, a doubling gap after
+(20 s of the kwik `handshakecorruption` shape, sealed acknowledgements). Outcome: no change to any lossy handshake measured; the one
+seed that moved is within what an `Rfc9002` prior changes. Not measured: a real peer that acknowledges Initials slowly, and loss above 30 %.
+A client that has taken n PTO expiries without a Handshake or 1-RTT acknowledgement now waits 2^n of its PTO, where it waited one;
+the 10 s handshake bound still ends it.
 
 ## 2026-12-08: an encoder's skipped bytes are zeroed on TCP/TLS (security fix)
 
