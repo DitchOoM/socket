@@ -43,11 +43,13 @@ public class ExaminedBuffer(
         return inner.getLongUnchecked(index)
     }
 
+    @Suppress("NoByteArrayInProd") // ReadBuffer.readByteArray's own signature: this counts a read, it allocates nothing of its own
     override fun readByteArray(size: Int): ByteArray {
         examined += size
         return inner.readByteArray(size)
     }
 
+    @Suppress("NoByteArrayInProd") // ReadBuffer.readInto's own signature: the caller's array, counted
     override fun readInto(
         dest: ByteArray,
         offset: Int,
