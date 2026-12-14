@@ -46,6 +46,7 @@ import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.ProtocolNegotiation
+import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
@@ -67,7 +68,6 @@ import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.connectRace
-import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.noneAgreed
 import com.ditchoom.transport.tlsServerName
 import kotlinx.cinterop.*
