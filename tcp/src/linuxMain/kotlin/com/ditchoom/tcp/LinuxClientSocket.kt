@@ -62,9 +62,9 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.candidatesFor
+import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.noneAgreed
-import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.tlsServerName
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred
