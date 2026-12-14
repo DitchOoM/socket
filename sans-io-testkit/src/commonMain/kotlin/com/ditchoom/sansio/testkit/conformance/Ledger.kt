@@ -14,6 +14,22 @@ public sealed interface Disposition {
         override fun toString(): String = "InProcess($table, ${row.source})"
     }
 
+    /** Several rows of the table named [table] stand for it together (one per packet type, per version, per cut of a rule). */
+    public class InRows(
+        public val table: String,
+        public val rows: List<CaseId>,
+    ) : Disposition {
+        init {
+            require(rows.size > 1) { "InRows names several rows; one row is InProcess" }
+        }
+
+        override fun equals(other: Any?): Boolean = other is InRows && other.table == table && other.rows == rows
+
+        override fun hashCode(): Int = 31 * table.hashCode() + rows.hashCode()
+
+        override fun toString(): String = "InRows($table, ${rows.joinToString { it.source }})"
+    }
+
     /**
      * A row of [table] runs the case and pins what our stack does today, which is not what the RFC requires: [deviation]
      * says both. The row holds the stack to today's behaviour, so a fix (ours, or a patched dependency) flips it
@@ -159,7 +175,7 @@ public class Ledger internal constructor(
 ) {
     /** One line per disposition kind, for a report. */
     public fun summary(): String {
-        val inProcess = entries.values.count { it is Disposition.InProcess }
+        val inProcess = entries.values.count { it is Disposition.InProcess || it is Disposition.InRows }
         val deviating = entries.values.count { it is Disposition.Deviates }
         val tests = entries.values.count { it is Disposition.InTests }
         val external = entries.values.count { it is Disposition.ExternalOnly }
@@ -184,6 +200,18 @@ public class Ledger internal constructor(
                     row.verdict.toString() != disposition.deviation.observed ->
                         problems +=
                             "${id.source}: the deviation says the stack does ${disposition.deviation.observed}, the row pins ${row.verdict}"
+                }
+            }
+            if (disposition is Disposition.InRows) {
+                val table = tables.firstOrNull { it.name == disposition.table }
+                if (table == null) {
+                    problems += "${id.source}: no table named ${disposition.table}"
+                } else {
+                    for (row in disposition.rows) {
+                        if (table.cases.none { it.id == row }) {
+                            problems += "${id.source}: table ${disposition.table} has no row ${row.source} (removed or renamed)"
+                        }
+                    }
                 }
             }
             if (disposition is Disposition.InProcess) {
@@ -228,6 +256,15 @@ public class LedgerBuilder internal constructor(
         row: CaseId,
     ) {
         put(id, Disposition.InProcess(table, row))
+    }
+
+    /** [id] is covered together by [rows] of [table]. */
+    public fun inRows(
+        table: String,
+        id: CaseId,
+        rows: List<CaseId>,
+    ) {
+        put(id, Disposition.InRows(table, rows))
     }
 
     /** [id] is covered by the row [row] of [table], which pins today's behaviour against the RFC's: [deviation]. */
