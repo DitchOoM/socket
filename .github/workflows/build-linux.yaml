@@ -2715,7 +2715,7 @@ jobs:
             exit 1
           fi
           "$JAVA25" scripts/LinkCheck.java \
-            --require=quic-jvm \
+            --require=quic-quiche-jvm \
             --require=network-monitor-jvm \
             "${JARS[@]}"
 
