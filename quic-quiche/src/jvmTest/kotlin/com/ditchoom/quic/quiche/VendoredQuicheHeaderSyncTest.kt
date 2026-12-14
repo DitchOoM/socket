@@ -42,7 +42,7 @@ class VendoredQuicheHeaderSyncTest {
     }
 
     private fun repoFile(relative: String): File =
-        listOf(File(relative), File("quic/$relative"))
+        listOf(File(relative), File("quic-quiche/$relative"))
             .firstOrNull { it.isFile }
             ?: error("Cannot find $relative from ${File(".").absolutePath} — has the file moved?")
 
@@ -87,7 +87,7 @@ class VendoredQuicheHeaderSyncTest {
         val sources =
             listOf("quicheMain", "commonJvmMain", "jvm21Main", "quicheNativeMain", "quicheAppleMain", "linuxMain", "jni")
                 .map { "src/$it" }
-                .mapNotNull { runCatching { repoFile(it) }.getOrNull() ?: File("quic/$it").takeIf { d -> d.isDirectory } }
+                .mapNotNull { runCatching { repoFile(it) }.getOrNull() ?: File("quic-quiche/$it").takeIf { d -> d.isDirectory } }
                 .flatMap { it.walkTopDown().filter { f -> f.isFile && (f.extension == "kt" || f.extension == "c") }.toList() }
 
         // Names our bindings actually reference, minus the ones that are ours rather than quiche's:
