@@ -3363,8 +3363,7 @@ final class com.ditchoom.transport/LinkTotals { // com.ditchoom.transport/LinkTo
 }
 
 final class com.ditchoom.transport/MemoryLink { // com.ditchoom.transport/MemoryLink|null[0]
-    constructor <init>(com.ditchoom.buffer/ByteCount = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit> = ...) // com.ditchoom.transport/MemoryLink.<init>|<init>(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
-    constructor <init>(com.ditchoom.buffer/ByteCount, kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>, com.ditchoom.sansio/Clock) // com.ditchoom.transport/MemoryLink.<init>|<init>(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>;com.ditchoom.sansio.Clock){}[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit> = ..., com.ditchoom.sansio/Clock = ...) // com.ditchoom.transport/MemoryLink.<init>|<init>(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>;com.ditchoom.sansio.Clock){}[0]
 
     final val linkReads // com.ditchoom.transport/MemoryLink.linkReads|{}linkReads[0]
         final fun <get-linkReads>(): com.ditchoom.transport/SocketReads // com.ditchoom.transport/MemoryLink.linkReads.<get-linkReads>|<get-linkReads>(){}[0]
@@ -3533,8 +3532,7 @@ final class com.ditchoom.transport/SocketIOException : com.ditchoom.transport/So
 }
 
 final class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads { // com.ditchoom.transport/SocketReads|null[0]
-    constructor <init>(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.transport/SocketReads.<init>|<init>(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount){}[0]
-    constructor <init>(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable, com.ditchoom.buffer/ByteCount, com.ditchoom.sansio/Clock) // com.ditchoom.transport/SocketReads.<init>|<init>(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock){}[0]
+    constructor <init>(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.sansio/Clock = ...) // com.ditchoom.transport/SocketReads.<init>|<init>(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock){}[0]
 
     final fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport/SocketReads.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun observe(com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link) // com.ditchoom.transport/SocketReads.observe|observe(com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]

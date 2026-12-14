@@ -3109,7 +3109,8 @@ public final class com/ditchoom/quic/QuicStreamSide$Write : com/ditchoom/quic/Qu
 }
 
 public final class com/ditchoom/quic/QuicStreamTransportKt {
-	public static final fun streamTransport (Lcom/ditchoom/quic/QuicConnection;)Lcom/ditchoom/sansio/Transport;
+	public static final fun streamTransport (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/sansio/Clock;)Lcom/ditchoom/sansio/Transport;
+	public static synthetic fun streamTransport$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/sansio/Clock;ILjava/lang/Object;)Lcom/ditchoom/sansio/Transport;
 }
 
 public final class com/ditchoom/quic/QuicStreamsAlreadyHandledException : java/lang/IllegalStateException {
@@ -3869,9 +3870,8 @@ public final class com/ditchoom/quic/session/QuicSessionKey$Companion {
 public final class com/ditchoom/quic/session/QuicSessionMemory : com/ditchoom/quic/session/QuicSessionCache {
 	public static final field Companion Lcom/ditchoom/quic/session/QuicSessionMemory$Companion;
 	public static final field SERVERS I
-	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/io/Clocks;)V
 	public fun <init> (Lkotlin/time/TimeSource;)V
-	public synthetic fun <init> (Lkotlin/time/TimeSource;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun keep (Lcom/ditchoom/quic/session/QuicSessionKey;Lcom/ditchoom/quic/session/QuicSessionTicket;)V
 	public fun restore (Lcom/ditchoom/quic/session/QuicSessionKey;Lcom/ditchoom/quic/session/QuicSessionTicket;)V
 	public fun take (Lcom/ditchoom/quic/session/QuicSessionKey;)Lcom/ditchoom/quic/session/QuicSessionTicketState;
@@ -4611,9 +4611,9 @@ public abstract interface class com/ditchoom/quic/trust/PeerCertificateSupport {
 }
 
 public final class com/ditchoom/quic/trust/PeerCertificateSupport$Available : com/ditchoom/quic/trust/PeerCertificateSupport {
-	public fun <init> (Lcom/ditchoom/quic/PeerCertificateBackend;)V
-	public final fun copy (Lcom/ditchoom/quic/PeerCertificateBackend;)Lcom/ditchoom/quic/trust/PeerCertificateSupport$Available;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateSupport$Available;Lcom/ditchoom/quic/PeerCertificateBackend;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateSupport$Available;
+	public fun <init> (Lcom/ditchoom/quic/PeerCertificateBackend;Lcom/ditchoom/io/Clocks;)V
+	public final fun copy (Lcom/ditchoom/quic/PeerCertificateBackend;Lcom/ditchoom/io/Clocks;)Lcom/ditchoom/quic/trust/PeerCertificateSupport$Available;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/trust/PeerCertificateSupport$Available;Lcom/ditchoom/quic/PeerCertificateBackend;Lcom/ditchoom/io/Clocks;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificateSupport$Available;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public final fun mint (Lcom/ditchoom/quic/trust/PeerCertificateValidity;Lkotlin/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
