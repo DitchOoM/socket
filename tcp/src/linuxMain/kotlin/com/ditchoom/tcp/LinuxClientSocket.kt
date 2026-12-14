@@ -64,6 +64,7 @@ import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.noneAgreed
+import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.tlsServerName
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred
@@ -289,7 +290,9 @@ class LinuxClientSocket internal constructor(
         // probing with inet_pton; see LinuxSockets.def.
         val certificateCheck = currentTlsConfig.certificateCheck
         if (certificateCheck is CertificateCheck.Required && certificateCheck.hostname == HostnameCheck.Required) {
-            if (ssl_set_verify_host(ssl, hostname) != 1) {
+            // The host as a certificate names it (certificateHost): an address without its brackets and zone, a name in A-labels
+            // without its root dot. The C wrapper tells an address from a name by inet_pton, which parses neither "[::1]" nor "fe80::1%en0".
+            if (ssl_set_verify_host(ssl, certificateHost(hostname)) != 1) {
                 throw SSLProtocolException(
                     "Failed to configure hostname verification for '$hostname'",
                 )
