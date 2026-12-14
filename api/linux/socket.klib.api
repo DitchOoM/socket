@@ -3238,7 +3238,7 @@ final class com.ditchoom.transport/Defect : com.ditchoom.transport/SocketObserve
 final class com.ditchoom.transport/DescriptorBudget { // com.ditchoom.transport/DescriptorBudget|null[0]
     constructor <init>() // com.ditchoom.transport/DescriptorBudget.<init>|<init>(){}[0]
 
-    final fun onServerBind(com.ditchoom.transport/DescriptorLimitPolicy, com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Server) // com.ditchoom.transport/DescriptorBudget.onServerBind|onServerBind(com.ditchoom.transport.DescriptorLimitPolicy;com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Server){}[0]
+    final suspend fun onServerBind(com.ditchoom.transport/DescriptorLimitPolicy, com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Server) // com.ditchoom.transport/DescriptorBudget.onServerBind|onServerBind(com.ditchoom.transport.DescriptorLimitPolicy;com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Server){}[0]
 
     final object Companion { // com.ditchoom.transport/DescriptorBudget.Companion|null[0]
         final val Process // com.ditchoom.transport/DescriptorBudget.Companion.Process|{}Process[0]

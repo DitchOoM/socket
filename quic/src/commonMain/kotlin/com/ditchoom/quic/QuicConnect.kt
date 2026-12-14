@@ -178,11 +178,11 @@ suspend fun <R> QuicListener.Companion.bind(
 ): Outcome<R> = engine.serve(port, host, tls, options.offering(alpn)) { it.observedBy(config).block() }.answer(port)
 
 /** This listener, telling [config]'s observer, when it has one, of each connection it accepts and how each ended. */
-private fun Outcome<QuicListener>.observedBy(config: TransportConfig): Outcome<QuicListener> =
+private suspend fun Outcome<QuicListener>.observedBy(config: TransportConfig): Outcome<QuicListener> =
     fold({ Outcome.ok(it.observedBy(config)) }, { Outcome.failed(it) })
 
 /** A bound listener: the process's descriptor limit is raised and checked ([DescriptorBudget]), then [config]'s watch applies. */
-private fun QuicListener.observedBy(config: TransportConfig): QuicListener {
+private suspend fun QuicListener.observedBy(config: TransportConfig): QuicListener {
     DescriptorBudget.Process.onServerBind(config.descriptorLimit, config.watch, Where.Server(port))
     return when (val watch = config.watch) {
         Watch.Off -> this

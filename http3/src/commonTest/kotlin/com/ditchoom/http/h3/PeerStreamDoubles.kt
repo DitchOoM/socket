@@ -220,6 +220,12 @@ internal class CountedPool(
 ) {
     /** Buffers this pool has handed out that no one has given back. */
     fun outstanding(): Int = buffers.outstandingIn(pool)
+
+    /** The pool emptied and every buffer still out given back: the end of a test that owns this pool. */
+    fun release() {
+        pool.clear()
+        buffers.releaseAll()
+    }
 }
 
 /** Buffers of this factory that were allocated for [pool] and are neither freed nor resting in it. */

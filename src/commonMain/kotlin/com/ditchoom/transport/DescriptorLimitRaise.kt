@@ -15,6 +15,8 @@ import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -73,12 +75,30 @@ class DescriptorBudget
     constructor() {
         private val raised = AtomicReference<DescriptorRaise?>(null)
 
+        /** True once a bind has read the limits: the first read may load a native library, the ones after it only call `getrlimit`. */
+        private val warm = AtomicReference(false)
+
         /**
          * Called by a bind that succeeded on [at]: raises the soft limit as [policy] says, then tells [watch] when what is
          * left is below [LOW_DESCRIPTOR_LIMIT]. Cheap after the first call: one read of the limits. A
          * [DescriptorLimitPolicy.LeaveAsIs] bind does not use up the one raise.
+         *
+         * The first read of the limits may block (the JVM loads its `management` library), so the first call does it on
+         * [blockingWork] and never on the caller's thread, which may be a main thread; every call after it runs in place,
+         * so a bind pays one atomic load more and no thread hop. The hop is [NonCancellable]: the server is already bound,
+         * and a cancellation thrown here would leave it with no owner.
          */
-        fun onServerBind(
+        suspend fun onServerBind(
+            policy: DescriptorLimitPolicy,
+            watch: Watch,
+            at: Where.Server,
+        ) {
+            if (warm.load()) return report(policy, watch, at)
+            withContext(blockingWork + NonCancellable) { report(policy, watch, at) }
+            warm.store(true)
+        }
+
+        private fun report(
             policy: DescriptorLimitPolicy,
             watch: Watch,
             at: Where.Server,
