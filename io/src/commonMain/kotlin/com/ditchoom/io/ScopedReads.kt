@@ -26,11 +26,27 @@ abstract class ScopedReads
         /** Takes the turn and at least [atLeast] bytes: this, with them [lent]; the [Failure] why not; or [isNotNow]. */
         abstract fun takeNow(atLeast: Int): Any
 
-        /** After [takeNow] answered [isNotNow]: the same, waiting as [policy] allows. Never [isNotNow]. */
+        /**
+         * After [takeNow] answered [isNotNow]: the same, waiting as [policy] allows. Never [isNotNow]. The answer goes through
+         * [landed] before it is used, so a link may hand back what its wait got and leave the landing to the caller: its
+         * wait is then one tail call, which has no continuation of its own.
+         */
         abstract suspend fun takeWaiting(
             policy: Deadline,
             atLeast: Int,
         ): Any
+
+        /**
+         * What the read does with [answer], which [takeWaiting] returned: this, the [Failure], or [isNotNow] when it must wait
+         * again. Answers as it was given for a link whose [takeWaiting] answers in full.
+         */
+        open fun landed(
+            answer: Any,
+            atLeast: Int,
+        ): Any = answer
+
+        /** [takeWaiting] threw [thrown]: the answer to [landed] it as, or it is thrown on. */
+        open fun waitThrew(thrown: Throwable): Any = throw thrown
 
         /** The read's block threw; [readDone] follows. */
         abstract fun blockThrew()

@@ -15,7 +15,6 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.LeaseTable
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.Outcome
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -98,7 +97,7 @@ class ScopedReadsModel : TurnModel() {
                 given += Chunk(it)
             }
 
-        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> = error("a chunk is always there")
+        override suspend fun next(deadline: Duration): Any = error("a chunk is always there")
 
         override fun giveBack(bytes: ReadBuffer) {
             given.single { it.bytes === bytes }.returns.incrementAndGet()
@@ -204,7 +203,7 @@ class ScopedBoundaryModel : BoundaryModel() {
                 it.resetForRead()
             }
 
-        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> = error("a chunk is always there")
+        override suspend fun next(deadline: Duration): Any = error("a chunk is always there")
 
         override fun giveBack(bytes: ReadBuffer) = Unit
     }

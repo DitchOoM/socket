@@ -23,7 +23,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.time.Duration
 
@@ -84,8 +83,7 @@ class Http3Response internal constructor(
     val body: ByteIn = H3Body(BodyChunks())
 
     private inner class BodyChunks : ChunkReads {
-        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> =
-            pullChunk()?.let { Outcome.ok(it) } ?: Outcome.failed(End.PeerFinished)
+        override suspend fun next(deadline: Duration): Any = pullChunk() ?: End.PeerFinished
 
         // The payload is the reader's, not ours to free.
         override fun giveBack(bytes: ReadBuffer) = Unit

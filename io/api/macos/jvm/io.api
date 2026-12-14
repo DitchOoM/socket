@@ -122,11 +122,13 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	protected final fun getOurSide ()Lcom/ditchoom/io/OurSide;
 	public final fun keep (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun kept ()Lcom/ditchoom/io/ChunkedReads$Kept;
+	public final fun landed (Ljava/lang/Object;I)Ljava/lang/Object;
 	public final fun owned-ogkYw7w (Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readDone ()V
 	public final fun setMostUnused-LRkh7Os (J)V
 	public final fun takeNow (I)Ljava/lang/Object;
 	public final fun takeWaiting (Lcom/ditchoom/io/Deadline;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun waitThrew (Ljava/lang/Throwable;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/io/ChunkedReads$Kept {
@@ -617,9 +619,11 @@ public abstract class com/ditchoom/io/ScopedReads {
 	public abstract fun getDecoded ()Ljava/lang/Object;
 	public abstract fun getLent-Qf91F-g ()J
 	public final fun isNotNow (Ljava/lang/Object;)Z
+	public fun landed (Ljava/lang/Object;I)Ljava/lang/Object;
 	public abstract fun readDone ()V
 	public abstract fun takeNow (I)Ljava/lang/Object;
 	public abstract fun takeWaiting (Lcom/ditchoom/io/Deadline;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun waitThrew (Ljava/lang/Throwable;)Ljava/lang/Object;
 }
 
 public abstract class com/ditchoom/io/ScopedSends {
@@ -710,7 +714,7 @@ public final class com/ditchoom/io/chunk/CancelledCaller : java/lang/Enum {
 public abstract interface class com/ditchoom/io/chunk/ChunkReads {
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public fun late ()Lcom/ditchoom/buffer/ReadBuffer;
-	public abstract fun next-gZ3qkiY (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
 }
 
@@ -718,6 +722,11 @@ public final class com/ditchoom/io/chunk/ChunkReads$DefaultImpls {
 	public static fun giveBack (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public static fun late (Lcom/ditchoom/io/chunk/ChunkReads;)Lcom/ditchoom/buffer/ReadBuffer;
 	public static fun now (Lcom/ditchoom/io/chunk/ChunkReads;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/chunk/ChunkReadsKt {
+	public static final fun erased-jybwUwo (Ljava/lang/Object;)Ljava/lang/Object;
+	public static final fun outcomeOf (Ljava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/chunk/CountingTally : com/ditchoom/io/chunk/WriteTally {
@@ -825,7 +834,7 @@ public final class com/ditchoom/io/chunk/OwnedChunks : com/ditchoom/io/chunk/Chu
 	public fun <init> (Lkotlin/jvm/functions/Function2;)V
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public fun late ()Lcom/ditchoom/buffer/ReadBuffer;
-	public fun next-gZ3qkiY (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
 }
 

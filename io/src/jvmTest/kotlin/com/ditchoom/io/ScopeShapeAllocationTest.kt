@@ -8,7 +8,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
-import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.contracts.InvocationKind
@@ -45,7 +44,7 @@ class ScopeShapeAllocationTest {
             return bytes
         }
 
-        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> = error("the bytes are always there")
+        override suspend fun next(deadline: Duration): Any = error("the bytes are always there")
 
         override fun giveBack(bytes: ReadBuffer) = Unit
     }
@@ -64,9 +63,9 @@ class ScopeShapeAllocationTest {
     ) : ChunkReads {
         override fun now(): Any = com.ditchoom.io.chunk.NotNow
 
-        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> {
+        override suspend fun next(deadline: Duration): Any {
             bytes.position(0)
-            return Outcome.ok(bytes)
+            return bytes
         }
 
         override fun giveBack(bytes: ReadBuffer) = Unit

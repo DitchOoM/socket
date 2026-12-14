@@ -20,6 +20,8 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.io.chunk.erased
+import com.ditchoom.io.chunk.outcomeOf
 import com.ditchoom.io.receive
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
@@ -199,7 +201,7 @@ class MemoryLink(
     suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
         linkReads.owned {
             try {
-                reads.next(deadline).also { read -> read.fold({ linkReads.counted(it) }, {}) }
+                outcomeOf(reads.next(deadline)).also { read -> read.fold({ linkReads.counted(it) }, {}) }
             } catch (cancelled: CancellationException) {
                 val late = reads.late()
                 if (late.hasRemaining()) linkReads.keep(late)
@@ -237,7 +239,7 @@ class MemoryLink(
             }
         }
 
-        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> {
+        override suspend fun next(deadline: Duration): Any {
             val got =
                 withTimeoutOrNull<ChannelResult<Step>>(deadline) {
                     while (true) {
@@ -254,11 +256,11 @@ class MemoryLink(
                 }
             val late = if (got == null) late() else ReadBuffer.EMPTY_BUFFER
             return when {
-                late.hasRemaining() -> Outcome.ok(late)
+                late.hasRemaining() -> late
                 got == null -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
                 got.exceptionOrNull() is SocketException -> throw got.exceptionOrNull()!!
-                got.isClosed -> ends.receive().also { ends.trySend(it) }
-                else -> Outcome.ok((got.getOrThrow() as Step.Chunk).bytes)
+                got.isClosed -> ends.receive().also { ends.trySend(it) }.erased()
+                else -> (got.getOrThrow() as Step.Chunk).bytes
             }
         }
 
