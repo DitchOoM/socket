@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -76,6 +77,7 @@ internal fun boundLoopbackIoUringChannel(
             fd = fd,
             localAddress = boundLocal,
             ipv6 = false,
+            clocks = Clocks.System,
             beforeSubmit = beforeSubmit,
             beforeSendSubmit = beforeSendSubmit,
         )

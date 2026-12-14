@@ -46,18 +46,12 @@ import kotlin.time.Duration
 @OptIn(ExperimentalAtomicApi::class)
 class MemoryLink(
     /** The most unread bytes a read keeps, and the largest message `receive` takes by default. */
-    val maxFrameBytes: ByteCount,
+    val maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     /** Told of each send as it is made, in order: a copy the callee keeps, which is how a test network carries bytes to a peer. */
-    private val onSent: (ReadBuffer) -> Unit,
+    private val onSent: (ReadBuffer) -> Unit = {},
     /** The clock a read's deadline is measured on: the process's, unless a test's virtual time drives it. */
-    clock: Clock,
+    clock: Clock = MonotonicClock,
 ) {
-    /** A link whose read deadlines are measured on the process's monotonic clock. */
-    constructor(
-        maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
-        onSent: (ReadBuffer) -> Unit = {},
-    ) : this(maxFrameBytes, onSent, MonotonicClock)
-
     /** What the peer's side does, in the order the test scripted it. */
     private sealed interface Step {
         class Chunk(

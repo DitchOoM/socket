@@ -59,7 +59,12 @@ internal sealed interface Expiry {
     ) : Expiry
 }
 
-/** The expiry of an operation that may wait [timeout]; an infinite one never expires. */
+/**
+ * The expiry of an operation that may wait [timeout], measured on [marks]: the clock its caller's configuration holds, so a
+ * simulation that drives it drives the bound. An infinite [timeout] never expires and reads no clock. The kernel does not
+ * read [marks]: the poller sleeps in the kernel one second at most at a time and judges every pending bound on its own
+ * clock each time it wakes, so a bound a virtual clock has passed is noticed within one such slice of real time.
+ */
 internal fun expiryAfter(
     timeout: Duration,
     marks: TimeSource,

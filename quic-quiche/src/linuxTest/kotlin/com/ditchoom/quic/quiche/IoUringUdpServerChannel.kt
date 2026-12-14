@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import kotlin.time.TimeSource
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -151,7 +152,7 @@ internal class IoUringUdpServerChannel(
         platform.posix.memset(recvAddr.ptr, 0, sizeOf<sockaddr_storage>().convert())
 
         val bytesReceived =
-            IoUringManager.submitAndWait(1.seconds) { sqe, _ ->
+            IoUringManager.submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
                 io_uring_prep_recvmsg(sqe, fd, recvMsg.ptr, 0u)
             }
         if (bytesReceived <= 0) {
@@ -208,7 +209,7 @@ internal class IoUringUdpServerChannel(
             msg.msg_control = null
             msg.msg_controllen = 0u.convert()
 
-            IoUringManager.submitAndWait(1.seconds) { sqe, _ ->
+            IoUringManager.submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
                 io_uring_prep_sendmsg(sqe, fd, msg.ptr, 0u)
             }
         } finally {

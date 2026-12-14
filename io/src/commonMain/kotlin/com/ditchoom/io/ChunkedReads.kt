@@ -44,20 +44,13 @@ import kotlin.time.Duration.Companion.nanoseconds
 @InternalIoApi
 open class ChunkedReads(
     private val source: ChunkReads,
-    private val leases: LeaseTable,
+    private val leases: LeaseTable = Leases,
     /** The most bytes held for a block that uses none of them. */
-    var mostUnused: ByteCount,
+    var mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     /** The clock a bounded wait is measured on: the process's monotonic clock unless a simulation drives its own. */
-    private val clock: Clock,
+    private val clock: Clock = MonotonicClock,
 ) : ScopedReads(),
     ThrownFailures {
-    /** Reads on the process's monotonic clock. */
-    constructor(
-        source: ChunkReads,
-        leases: LeaseTable = Leases,
-        mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
-    ) : this(source, leases, mostUnused, MonotonicClock)
-
     private val stripe = leases.stripe()
 
     // Everything below belongs to whoever has the turn.

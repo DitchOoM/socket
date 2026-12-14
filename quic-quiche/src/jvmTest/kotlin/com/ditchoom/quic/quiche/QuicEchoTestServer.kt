@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -92,11 +93,12 @@ internal fun startLine(requestedPort: Int): String {
     return when (val dir = qlogDir()) {
         null -> "START ${revision.line} port=$requestedPort qlog=off"
         else -> {
-            val directory = QlogEnvironment.directory(dir)
+            val directory = QlogEnvironment.directory(dir, Clocks.System.wall)
             "START ${revision.line} port=$requestedPort qlog=${directory.path} ${directory.budget.line}".also {
                 QlogEnvironment.appendNote(
                     dir,
                     it,
+                    Clocks.System.wall,
                 )
             }
         }

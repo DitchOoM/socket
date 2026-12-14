@@ -33,13 +33,10 @@ import kotlin.time.Duration.Companion.nanoseconds
 @InternalIoApi
 abstract class InPlaceReads<A : Any> protected constructor(
     /** The most bytes kept for a block that uses none of them. */
-    private val mostUnused: ByteCount,
+    private val mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     /** The clock a bounded wait is measured on: the process's monotonic clock unless a simulation drives its own. */
-    private val clock: Clock,
+    private val clock: Clock = MonotonicClock,
 ) : ScopedReads() {
-    /** Reads on the process's monotonic clock. */
-    protected constructor(mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES) : this(mostUnused, MonotonicClock)
-
     /** Waits at most [wait] until the link has [atLeast] bytes in one piece, or as many as its buffer holds; [settle] reads what this answers. */
     protected abstract suspend fun ask(
         atLeast: Int,

@@ -8,7 +8,6 @@ import com.ditchoom.io.ByteLink
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkReads
 import com.ditchoom.io.LinkWrites
-import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
@@ -62,7 +61,7 @@ private class SocketTransport(
     private val port: Int,
     private val config: TransportConfig,
 ) : Transport {
-    override val clock: Clock get() = MonotonicClock
+    override val clock: Clock get() = config.clocks.monotonic
 
     override suspend fun run(session: Driven): Failure {
         val socket = config.allocateClient()

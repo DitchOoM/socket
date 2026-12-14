@@ -173,7 +173,7 @@ internal class ClientParts(
             memory = ConnMemory(w.running.shared, w.memory.factory(), alpn),
             flight = w.flight,
             capture = capture,
-            qlog = w.api.nameQlog(w.handle, capture, QuicRole.Client, w.session),
+            qlog = w.api.nameQlog(w.handle, capture, QuicRole.Client, w.session, w.clocks.wall),
             port = loop.port,
             socket = socket,
             clock = w.clock,

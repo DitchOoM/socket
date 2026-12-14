@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.io.Clocks
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trace.QlogBudget
@@ -33,18 +32,23 @@ internal object QlogEnvironment {
     fun target(
         path: String,
         name: String,
-    ): QlogTarget = QlogTarget.Budgeted(directory(path), name)
+        wall: kotlin.time.Clock,
+    ): QlogTarget = QlogTarget.Budgeted(directory(path, wall), name)
 
-    fun directory(path: String): QlogDirectory {
+    /** The directory at [path]; its notes are stamped on [wall] of the connection that opened it. */
+    fun directory(
+        path: String,
+        wall: kotlin.time.Clock,
+    ): QlogDirectory {
         while (true) {
             val current = directories.load()
             val known = current[path]
             if (known != null) return known
             val settings = WalkSettings.read()
-            val created = QlogDirectory(path, settings.budget) { event -> note(path, event.line) }
+            val created = QlogDirectory(path, settings.budget) { event -> note(path, event.line, wall) }
             if (directories.compareAndSet(current, current + (path to created))) {
-                note(path, settings.budget.line)
-                settings.ignored.forEach { note(path, it) }
+                note(path, settings.budget.line, wall)
+                settings.ignored.forEach { note(path, it, wall) }
                 created.adopt(listQlogFiles(path))
                 return created
             }
@@ -55,17 +59,19 @@ internal object QlogEnvironment {
     fun note(
         path: String,
         line: String,
+        wall: kotlin.time.Clock,
     ) {
         println("[qlog] $line")
-        appendNote(path, line)
+        appendNote(path, line, wall)
     }
 
     /** One line to the directory's [NOTES] only, stamped with the wall clock. */
     fun appendNote(
         path: String,
         line: String,
+        wall: kotlin.time.Clock,
     ) {
-        appendQlogNote("${path.trimEnd('/')}/$NOTES", "${Clocks.System.wall.now()} $line")
+        appendQlogNote("${path.trimEnd('/')}/$NOTES", "${wall.now()} $line")
     }
 
     /** The walk a directory's budget is derived for, and every setting that could not be read as one. */

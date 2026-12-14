@@ -122,7 +122,7 @@ class LinuxClientSocket internal constructor(
     /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
     private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
 
-    private val descriptor = SocketDescriptor(teardown = { freeTls() })
+    private val descriptor = SocketDescriptor(clocks = { config.clocks }, teardown = { freeTls() })
 
     /**
      * Completed by [closeInternal]. Until the connect race hands a descriptor to [descriptor], the attempts
@@ -253,7 +253,7 @@ class LinuxClientSocket internal constructor(
         timeout: Duration,
     ) {
         val result =
-            submitOnRing(timeout) { sqe, _ ->
+            submitOnRing(timeout, config.clocks.marks) { sqe, _ ->
                 io_uring_prep_connect(sqe, fd, addr, addrLen)
             }
 

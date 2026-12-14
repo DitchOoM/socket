@@ -68,7 +68,7 @@ class LinuxServerSocket internal constructor(
     TlsTerminatingServer {
     constructor(config: TransportConfig = TransportConfig.Default) : this(config, Dispatchers.Default)
 
-    private val descriptor = SocketDescriptor(releaseContext = releaseContext)
+    private val descriptor = SocketDescriptor(clocks = { config.clocks }, releaseContext = releaseContext)
     private var boundPort: Int = -1
 
     // Atomic flag for thread-safe listening state checks across coroutines

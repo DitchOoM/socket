@@ -2,6 +2,7 @@
 
 package com.ditchoom.io.loop.uring
 
+import kotlin.time.TimeSource
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_poll_add
 import kotlinx.cinterop.ByteVar
@@ -62,7 +63,7 @@ class IoUringIdleReleaseTests {
                     // UNDISPATCHED: the poll is queued and the poller started before async returns.
                     val poll =
                         async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
-                            IoUringManager.submitAndWait(10.seconds) { sqe, _ ->
+                            IoUringManager.submitAndWait(10.seconds, TimeSource.Monotonic) { sqe, _ ->
                                 io_uring_prep_poll_add(sqe, readFd, POLLIN.toUInt())
                             }
                         }

@@ -148,8 +148,11 @@ class QuicSessionKey private constructor(
  */
 @OptIn(InternalIoApi::class)
 class QuicSessionMemory(
-    private val timeSource: TimeSource = Clocks.System.marks,
+    private val timeSource: TimeSource,
 ) : QuicSessionCache {
+    /** A memory whose tickets age on [clocks]: the configuration's, so a simulation that drives them ages the tickets. */
+    constructor(clocks: Clocks) : this(clocks.marks)
+
     /** A server's ticket: [Held] to be taken, or [Lent] to a connection, which may hand it back unsent. */
     private sealed interface Entry {
         val ticket: QuicSessionTicket
@@ -228,6 +231,6 @@ class QuicSessionMemory(
         const val SERVERS = 64
 
         /** This process's memory: [QuicSessionStore.Default]. */
-        val Process = QuicSessionMemory()
+        val Process = QuicSessionMemory(clocks = Clocks.System)
     }
 }

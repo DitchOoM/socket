@@ -46,12 +46,6 @@ private const val IO_URING_MODULE = ":io-loop"
 @InternalIoApi
 @OptIn(ExperimentalForeignApi::class)
 object IoUringManager {
-    /**
-     * The time the process's one ring measures operation deadlines on: the system's, as the ring serves real descriptors
-     * and its kernel waits cannot be moved by a simulation's clock.
-     */
-    private val marks: TimeSource = com.ditchoom.io.Clocks.System.marks
-
     internal val ringRef = AtomicReference<RingHandle>(RingHandle.None)
 
     /** Process-wide ring depth. */
@@ -265,13 +259,31 @@ object IoUringManager {
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun submitAndWait(
-        timeout: Duration = Duration.INFINITE,
         abandoned: (result: Int) -> Unit = {},
+        prepareOp: SqePreparer,
+    ): Int = submit(Expiry.Never, abandoned, prepareOp)
+
+    /**
+     * As [submitAndWait] with no bound, but the operation is cancelled once [timeout] has passed on [marks]: the clock the
+     * caller's configuration holds, which the kernel does not read (see [expiryAfter]).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun submitAndWait(
+        timeout: Duration,
+        marks: TimeSource,
+        abandoned: (result: Int) -> Unit = {},
+        prepareOp: SqePreparer,
+    ): Int = submit(expiryAfter(timeout, marks), abandoned, prepareOp)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun submit(
+        expiry: Expiry,
+        abandoned: (result: Int) -> Unit,
         prepareOp: SqePreparer,
     ): Int {
         val userData = nextUserData()
         val deferred = CompletableDeferred<Int>()
-        enqueue(SubmissionRequest(userData, deferred, expiryAfter(timeout, marks), SubmissionKind.Awaited, prepareOp))
+        enqueue(SubmissionRequest(userData, deferred, expiry, SubmissionKind.Awaited, prepareOp))
         return awaitCompletion(userData, deferred, abandoned)
     }
 
@@ -289,7 +301,8 @@ object IoUringManager {
     suspend fun submitRegistered(
         userData: Long,
         deferred: CompletableDeferred<Int>,
-        timeout: Duration = Duration.INFINITE,
+        timeout: Duration,
+        marks: TimeSource,
         prepareOp: (sqe: CPointer<io_uring_sqe>) -> Unit,
     ): Int {
         enqueue(

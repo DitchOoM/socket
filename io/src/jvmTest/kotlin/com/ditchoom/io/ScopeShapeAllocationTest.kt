@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, kotlin.contracts.ExperimentalContracts::class)
+@file:OptIn(InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, kotlin.contracts.ExperimentalContracts::class)
 
 package com.ditchoom.io
 

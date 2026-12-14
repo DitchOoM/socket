@@ -2,6 +2,7 @@
 
 package com.ditchoom.io.loop.uring
 
+import kotlin.time.TimeSource
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_poll_add
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -46,7 +47,7 @@ class IoUringCancelledSubmitTests {
                     val holding = CompletableDeferred<Unit>()
                     val hold =
                         async(Dispatchers.Default) {
-                            IoUringManager.submitAndWait(HOLD_TIMEOUT) { sqe, _ ->
+                            IoUringManager.submitAndWait(HOLD_TIMEOUT, TimeSource.Monotonic) { sqe, _ ->
                                 holding.complete(Unit)
                                 usleep(HOLD_MICROS.convert())
                                 io_uring_prep_nop(sqe)

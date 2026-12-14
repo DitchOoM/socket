@@ -47,13 +47,15 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * FIN, `Want.stop(code)` is STOP_SENDING and `Next.abort(code)` resets both directions with `code`.
  */
 @ExperimentalSansIoApi
-fun QuicConnection.streamTransport(): Transport = QuicStreamTransport(this)
+fun QuicConnection.streamTransport(
+    /** The clock the session's deadlines run on: the process's monotonic clock unless a simulation drives its own. */
+    clock: Clock = MonotonicClock,
+): Transport = QuicStreamTransport(this, clock)
 
 private class QuicStreamTransport(
     private val connection: QuicConnection,
+    override val clock: Clock,
 ) : Transport {
-    override val clock: Clock get() = MonotonicClock
-
     override suspend fun run(session: Driven): Failure =
         connection.openStream().fold(
             { stream -> drive(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES.bytes) },

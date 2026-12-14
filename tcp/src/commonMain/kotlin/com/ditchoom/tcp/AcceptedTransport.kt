@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.drive
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Unavailable
@@ -44,7 +43,7 @@ private class AcceptedTransport(
 ) : Transport {
     private val runs = AtomicInt(0)
 
-    override val clock: Clock get() = MonotonicClock
+    override val clock: Clock get() = config.clocks.monotonic
 
     override suspend fun run(session: Driven): Failure {
         if (!runs.compareAndSet(0, 1)) return AcceptedOnce

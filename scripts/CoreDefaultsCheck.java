@@ -2337,7 +2337,19 @@ public class CoreDefaultsCheck {
         "\\bTimeSource\\s*\\.\\s*Monotonic\\b|\\bClock\\s*\\.\\s*System\\b|\\bSystem\\s*\\.\\s*(?:nanoTime|currentTimeMillis)\\b"
             + "|\\bNSDate\\b|\\bDate\\s*\\.\\s*now\\b|\\bperformance\\s*\\.\\s*now\\b|\\bprocess\\s*\\.\\s*hrtime\\b"
             + "|\\bclock_gettime\\w*\\b|\\bmach_absolute_time\\b|\\bgetTimeMillis\\b|\\bgetTimeNanos\\b|\\bInstant\\s*\\.\\s*now\\b"
-            + "|\\bSystemClock\\s*\\.|\\bgettimeofday\\b|\\bCLOCK_(?:MONOTONIC|REALTIME|UPTIME_RAW)\\b");
+            + "|\\bSystemClock\\s*\\.|\\bgettimeofday\\b|\\bCLOCK_(?:MONOTONIC|REALTIME|UPTIME_RAW)\\b"
+            // The process's own bundle and the process's monotonic clock: a component takes the clocks it is handed.
+            + "|\\bClocks\\s*\\.\\s*System\\b|\\bMonotonicClock\\b");
+
+    /**
+     * The one place the process's clocks may be named outside the providers: the DEFAULT value of a configuration's clocks
+     * (`clocks: Clocks = Clocks.System`, `clocks = Clocks.System`, `clock: Clock = MonotonicClock`), where the user's default
+     * configuration is built. Anything else that reaches the global (`Clocks.System.marks`, `MonotonicClock.now()`, a getter or
+     * a secondary constructor that supplies it) is a component choosing its own clock instead of taking its parent's.
+     */
+    static final Pattern CLOCK_DEFAULT = Pattern.compile(
+        "\\b\\w*[cC]locks\\s*(?::\\s*[\\w.<>?]+)?\\s*=\\s*Clocks\\s*\\.\\s*System\\b(?!\\s*\\.)"
+            + "|\\b\\w*[cC]locks?\\s*(?::\\s*[\\w.<>?]+)?\\s*=\\s*MonotonicClock\\b(?!\\s*\\.)");
 
     /** Test support published as libraries: it measures real time for the tests that use it, and is not the library's logic. */
     static final Set<String> TIME_TEST_SUPPORT = Set.of("testkit", "testsuite", "io-testkit", "io-loop-testkit", "sans-io-testkit");
@@ -2349,7 +2361,7 @@ public class CoreDefaultsCheck {
     static boolean isTimeProvider(String path) {
         String name = path.substring(path.lastIndexOf('/') + 1);
         return name.equals("SystemClocks.kt") || name.startsWith("MonotonicNanos") || name.startsWith("ChannelLoopSeam")
-            || name.equals("AppleDeadlineTimer.kt");
+            || name.equals("AppleDeadlineTimer.kt") || name.equals("MonotonicClock.kt") || name.equals("JsseClock.kt");
     }
 
     /** Whether [path] (relative to the repository root, `/`-separated) is a production source rule T reads. */
@@ -2396,9 +2408,15 @@ public class CoreDefaultsCheck {
         String[] code = strip(source).split("\n", -1);
         for (int i = 0; i < code.length; i++) {
             if (code[i].stripLeading().startsWith("import ")) continue;
+            if (CLOCK_DEFAULT.matcher(code[i]).find() && !hasOtherDirectTime(code[i])) continue;
             if (DIRECT_TIME.matcher(code[i]).find()) out.add(new Finding(path, i + 1, "T", raw[i]));
         }
         return out;
+    }
+
+    /** Whether [line] reads time directly besides the config-default form [CLOCK_DEFAULT] allows. */
+    static boolean hasOtherDirectTime(String line) {
+        return DIRECT_TIME.matcher(CLOCK_DEFAULT.matcher(line).replaceAll(" ")).find();
     }
 
     /** T's planted and clean cases. */
@@ -2416,7 +2434,16 @@ public class CoreDefaultsCheck {
             Map.entry("clock_gettime(CLOCK_MONOTONIC, ts.ptr)", "tcp/src/linuxMain/kotlin/G.kt"),
             Map.entry("val t = mach_absolute_time()", "udp/src/appleMain/kotlin/H.kt"),
             Map.entry("val t = Instant.now()", "src/commonMain/kotlin/I.kt"),
-            Map.entry("val t = getTimeMillis()", "file/src/commonMain/kotlin/J.kt"));
+            Map.entry("val t = getTimeMillis()", "file/src/commonMain/kotlin/J.kt"),
+            // The process's bundle reached from inside a component, not handed down: not injection.
+            Map.entry("private val marks: TimeSource = Clocks.System.marks", "io-loop/src/linuxMain/kotlin/K.kt"),
+            Map.entry("notBefore: Instant = Clocks.System.wall.now() - skew,", "quic/src/commonMain/kotlin/L.kt"),
+            Map.entry("val began = com.ditchoom.io.Clocks.System.wall.now()", "tcp/src/commonJvmMain/kotlin/M.kt"),
+            Map.entry("class Memory(private val timeSource: TimeSource = Clocks.System.marks)", "quic/src/commonMain/kotlin/N.kt"),
+            Map.entry("override val clock: Clock get() = MonotonicClock", "tcp/src/commonMain/kotlin/O.kt"),
+            Map.entry(") : this(source, leases, bound, MonotonicClock)", "src/commonMain/kotlin/P.kt"),
+            Map.entry("val at = MonotonicClock.now()", "quic-quiche/src/quicheMain/kotlin/Q.kt"),
+            Map.entry("val c = Clocks.System", "src/commonMain/kotlin/R.kt"));
         for (var entry : planted.entrySet()) {
             if (ruleTime(entry.getValue(), entry.getKey() + "\n").isEmpty()) {
                 System.err.println("SELFTEST: a planted T case was not caught: " + entry.getValue() + "\n" + entry.getKey());
@@ -2433,7 +2460,15 @@ public class CoreDefaultsCheck {
             Map.entry("actual fun monotonicNanos(): Long = System.nanoTime() // seam", "io-loop/src/commonJvmMain/kotlin/com/ditchoom/io/loop/ChannelLoopSeam.jvm.kt"),
             Map.entry("val t = System.nanoTime() // bench", "benchmarks/jvm/src/main/kotlin/Bench.kt"),
             Map.entry("val t = System.nanoTime() // jmh", "http2/src/jvmBenchmark/kotlin/Bench.kt"),
-            Map.entry("import platform.posix.CLOCK_MONOTONIC", "tcp/src/appleLoopTimer/kotlin/I.kt"));
+            Map.entry("import platform.posix.CLOCK_MONOTONIC", "tcp/src/appleLoopTimer/kotlin/I.kt"),
+            // Where a user's default configuration is built, the process's clocks are the default value.
+            Map.entry("    val clocks: Clocks = Clocks.System,", "quic-quiche/src/quicheMain/kotlin/S.kt"),
+            Map.entry("fun build(clocks: Clocks = Clocks.System) {}", "quic/src/commonMain/kotlin/T.kt"),
+            Map.entry("val config = Config(clocks = Clocks.System)", "src/commonMain/kotlin/U.kt"),
+            Map.entry("private val datagramClocks: Clocks = Clocks.System", "udp/src/linuxMain/kotlin/V.kt"),
+            Map.entry("    private val clock: Clock = MonotonicClock,", "io/src/commonMain/kotlin/W.kt"),
+            Map.entry("internal object MonotonicClock : LoopClock {", "quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/time/MonotonicClock.kt"),
+            Map.entry("internal fun providerWallMillis(): Long = System.currentTimeMillis()", "tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/JsseClock.kt"));
         for (var entry : clean.entrySet()) {
             List<Finding> found = ruleTime(entry.getValue(), entry.getKey() + "\n");
             if (!found.isEmpty()) {

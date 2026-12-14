@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -49,7 +50,7 @@ class CoreResetOnAReusedAddressTests {
     @Test
     fun aConnectionOnTheAddressOfOneJustClosedHandshakesThoughItsLatePacketDrewAReset() =
         recordedBlocking {
-            val store = QuicSessionStore.InMemory(QuicSessionMemory())
+            val store = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System))
             val ended = CompletableDeferred<CoreConnection>()
             withCoreEchoServer(onAccepted = { ended.complete(it) }) { server ->
                 val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)

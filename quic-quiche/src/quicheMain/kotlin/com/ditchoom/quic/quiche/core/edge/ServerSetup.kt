@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.pool.FixedPool
@@ -209,7 +208,7 @@ internal class ServerSetup(
         val sendPort = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
         val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
         val handlers = ServerHandlers(config.handlers, driver, loop, config.handlerStallBound)
-        val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, handlers.seats, Clocks.System.marks)
+        val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, handlers.seats, config.clocks.marks)
         val parts =
             ServerParts(
                 SlotRules.forWaits(
@@ -234,6 +233,7 @@ internal class ServerSetup(
                 quicheConfig,
                 local,
                 localKey,
+                config.clocks,
             )
         val admission =
             Admission(api, config.admission, backlog, EarlyHold { chunkOf(EarlyHold.BYTES) }, parts, edge.hooks, hold, ids, resets, counts)

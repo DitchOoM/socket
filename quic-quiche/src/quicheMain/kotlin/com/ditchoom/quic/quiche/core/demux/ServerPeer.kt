@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -84,6 +85,8 @@ internal class ServerParts(
     /** The socket's bound address as quiche reads it, and as a key. */
     val local: EncodedSockAddr,
     val localKey: PathKey,
+    /** The clocks the server's connections read: their ages, traces and notes. */
+    val clocks: Clocks,
 )
 
 /**
@@ -124,7 +127,7 @@ internal class ConnBuild(
             memory = ConnMemory(parts.shared, parts.factory, memory.alpn),
             flight = parts.flight,
             capture = capture,
-            qlog = q.api.nameQlog(q.handle, capture, QuicRole.Server, session),
+            qlog = q.api.nameQlog(q.handle, capture, QuicRole.Server, session, parts.clocks.wall),
             port = parts.port,
             socket = parts.socket,
             clock = parts.clock,

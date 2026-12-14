@@ -10,7 +10,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
-import com.ditchoom.io.Clocks
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.CertificateCheck
@@ -102,10 +101,7 @@ internal class JvmTlsHandler(
         // managers), the entropy source is read to seed the engine's SecureRandom, and beginHandshake
         // builds the ClientHello (random, session id, key share).
         // JSSE stamps a session with the JVM's own wall clock, so a resumption is judged against that clock, not a simulation's.
-        val began =
-            Clocks.System.wall
-                .now()
-                .toEpochMilliseconds()
+        val began = providerWallMillis()
         engine =
             withContext(Dispatchers.IO) {
                 engineFor(

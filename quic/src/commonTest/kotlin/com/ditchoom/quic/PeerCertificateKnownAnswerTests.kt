@@ -1,4 +1,4 @@
-@file:OptIn(kotlin.time.ExperimentalTime::class)
+@file:OptIn(kotlin.time.ExperimentalTime::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.quic
 
@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toHexString
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.trust.PeerCertificateException
 import com.ditchoom.quic.trust.PeerCertificateFailure
 import com.ditchoom.quic.trust.PeerCertificateSupport
@@ -31,7 +32,7 @@ class PeerCertificateKnownAnswerTests {
     @Test
     fun certificateDer() =
         recordedTest {
-            val certificate = PeerCertificateSupport.Available(FixedBackend()).mint(PeerCertificateValidity.Maximum, notBefore)
+            val certificate = PeerCertificateSupport.Available(FixedBackend(), Clocks.System).mint(PeerCertificateValidity.Maximum, notBefore)
             assertEquals(CERTIFICATE_DER, certificate.der().toHexString())
             assertEquals(notBefore + 14.days, certificate.notAfter)
             assertEquals(FIXED_DIGEST_HEX, certificate.hash.value.toHexString())
@@ -41,7 +42,7 @@ class PeerCertificateKnownAnswerTests {
     fun pemFilesCarryTheCertificateAndPkcs8Key() =
         recordedTest {
             val backend = FixedBackend()
-            val certificate = PeerCertificateSupport.Available(backend).mint(PeerCertificateValidity.Maximum, notBefore)
+            val certificate = PeerCertificateSupport.Available(backend, Clocks.System).mint(PeerCertificateValidity.Maximum, notBefore)
             val paths = certificate.withPemFiles { it }
             assertEquals(QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem"), paths)
             assertEquals(CERTIFICATE_PEM, backend.presentedCertificatePem)
@@ -51,7 +52,7 @@ class PeerCertificateKnownAnswerTests {
     @Test
     fun closedCertificateRefusesToPresentItsKey() =
         recordedTest {
-            val certificate = PeerCertificateSupport.Available(FixedBackend()).mint(PeerCertificateValidity.Maximum, notBefore)
+            val certificate = PeerCertificateSupport.Available(FixedBackend(), Clocks.System).mint(PeerCertificateValidity.Maximum, notBefore)
             certificate.close()
             certificate.close()
             val failure = assertFailsWith<PeerCertificateException> { certificate.withPemFiles { it } }.failure
@@ -65,7 +66,7 @@ class PeerCertificateKnownAnswerTests {
     fun closeDuringABindWipesOnlyAfterTheBindReturns() =
         recordedTest {
             val backend = FixedBackend()
-            val certificate = PeerCertificateSupport.Available(backend).mint(PeerCertificateValidity.Maximum, notBefore)
+            val certificate = PeerCertificateSupport.Available(backend, Clocks.System).mint(PeerCertificateValidity.Maximum, notBefore)
             certificate.withPemFiles { certificate.close() }
             // The backend read the key after close() was called inside its bind: still intact.
             assertEquals(PRIVATE_KEY_PEM, backend.presentedPrivateKeyPem)
@@ -77,7 +78,7 @@ class PeerCertificateKnownAnswerTests {
         recordedTest {
             val failure =
                 assertFailsWith<PeerCertificateException> {
-                    PeerCertificateSupport.Available(FixedBackend(publicKeyBytes = 64)).mint(PeerCertificateValidity.Maximum, notBefore)
+                    PeerCertificateSupport.Available(FixedBackend(publicKeyBytes = 64), Clocks.System).mint(PeerCertificateValidity.Maximum, notBefore)
                 }.failure
             val malformed = assertIs<PeerCertificateFailure.MalformedKeyMaterial>(failure)
             assertEquals(KeyMaterialPart.PublicKey, malformed.part)
@@ -85,7 +86,7 @@ class PeerCertificateKnownAnswerTests {
         }
 
     /** Deterministic stand-in for platform crypto: a fixed real P-256 key pair, a fixed DER "signature", a fixed "digest". */
-    private class FixedBackend(
+    internal class FixedBackend(
         private val publicKeyBytes: Int = 65,
     ) : PeerCertificateBackend {
         var presentedCertificatePem = ""

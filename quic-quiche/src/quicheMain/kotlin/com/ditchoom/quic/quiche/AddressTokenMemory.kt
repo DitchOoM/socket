@@ -29,8 +29,11 @@ internal sealed interface KeptToken {
  * newer one replaces it, so [restore] can hand back one no datagram carried. Lock-free, like [QuicSessionMemory].
  */
 internal class AddressTokenMemory(
-    private val timeSource: TimeSource = Clocks.System.marks,
+    private val timeSource: TimeSource,
 ) {
+    /** A memory whose tokens age on [clocks]: the configuration's. */
+    constructor(clocks: Clocks) : this(clocks.marks)
+
     /** A server's token: [Held] to be taken, or [Lent] to a connection, which may hand it back unsent. */
     private sealed interface Entry {
         val token: ReadBuffer
@@ -109,6 +112,6 @@ internal class AddressTokenMemory(
         const val SERVERS = 64
 
         /** Beside [QuicSessionMemory.Process]: the process's tokens, for a client that asks to keep them. */
-        val Process = AddressTokenMemory()
+        val Process = AddressTokenMemory(clocks = Clocks.System)
     }
 }

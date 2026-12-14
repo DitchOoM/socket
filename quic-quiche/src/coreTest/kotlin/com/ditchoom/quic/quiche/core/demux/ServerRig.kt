@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.loop.Nanos
@@ -194,6 +195,7 @@ internal class ServerRig(
             QuicheConfig(1L),
             local,
             LOCAL,
+            Clocks.System,
         )
     private val hooks =
         ServerHooks(

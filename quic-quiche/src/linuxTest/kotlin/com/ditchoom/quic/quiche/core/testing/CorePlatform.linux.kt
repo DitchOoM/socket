@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.BoringSslPeerCertificateBackend
 import com.ditchoom.quic.trust.PeerCertificateSupport
@@ -18,6 +19,6 @@ private fun certPath(name: String): String {
     return candidates.firstOrNull { access(it, F_OK) == 0 } ?: throw AssertionError("test cert not found: $name (tried $candidates)")
 }
 
-internal actual fun platformPeerCertificates(): PeerCertificateSupport = PeerCertificateSupport.Available(BoringSslPeerCertificateBackend)
+internal actual fun platformPeerCertificates(): PeerCertificateSupport = PeerCertificateSupport.Available(BoringSslPeerCertificateBackend, clocks = Clocks.System)
 
 internal actual fun nativeSockAddrCodec(): SocketAddressCodec = SocketAddressCodec(linuxSockAddrLayout)

@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_cancel64
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
@@ -173,6 +174,8 @@ internal abstract class IoUringDatagramChannelCore(
     /** The bound local port, stamped onto an `IP_PKTINFO`-derived [Datagram.localAddress]. */
     private val localPort: Int,
     private val ipv6: Boolean,
+    /** The clocks the re-arm slice of a parked receive or a blocked send is measured on. */
+    private val clocks: Clocks,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     private val bufferFactory: BufferFactory = BufferFactory.deterministic(),
     /**
@@ -413,7 +416,7 @@ internal abstract class IoUringDatagramChannelCore(
                             val n =
                                 when (val queued = receiveNow(msg.ptr)) {
                                     -EAGAIN ->
-                                        submitOnRing(1.seconds) { sqe, userData ->
+                                        submitOnRing(1.seconds, clocks.marks) { sqe, userData ->
                                             // Runs on the poller thread — see [close] for why that is what makes
                                             // this safe. Naming the descriptor is conditional on the close not
                                             // having happened yet; a nop wakes this receiver at once instead.
@@ -588,7 +591,7 @@ internal abstract class IoUringDatagramChannelCore(
                 val res =
                     when (val sent = sendNow(msg.ptr)) {
                         -EAGAIN ->
-                            submitOnRing(1.seconds) { sqe, userData ->
+                            submitOnRing(1.seconds, clocks.marks) { sqe, userData ->
                                 // On the poller thread, exactly like receive's: a close that got here first means
                                 // this send must not name the descriptor, and a nop retires the submission instead.
                                 if (handoff.closed) {
@@ -1028,9 +1031,10 @@ internal class ConnectedIoUringDatagramChannel(
     peer: LinuxSocketAddress,
     override val localAddress: LocalAddress,
     ipv6: Boolean,
+    clocks: Clocks,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = BufferFactory.deterministic(),
-) : IoUringDatagramChannelCore(fd, peer, localAddress.orNull()?.port ?: 0, ipv6, receiveBufferSize, bufferFactory),
+) : IoUringDatagramChannelCore(fd, peer, localAddress.orNull()?.port ?: 0, ipv6, clocks, receiveBufferSize, bufferFactory),
     ConnectedDatagramChannel {
     override val peer: SocketAddress = peer
 
@@ -1050,11 +1054,12 @@ internal class AddressedIoUringDatagramChannel(
     fd: Int,
     override val localAddress: SocketAddress,
     ipv6: Boolean,
+    clocks: Clocks,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
     bufferFactory: BufferFactory = BufferFactory.deterministic(),
     beforeSubmit: suspend () -> Unit = {},
     beforeSendSubmit: suspend () -> Unit = {},
-) : IoUringDatagramChannelCore(fd, null, localAddress.port, ipv6, receiveBufferSize, bufferFactory, beforeSubmit, beforeSendSubmit),
+) : IoUringDatagramChannelCore(fd, null, localAddress.port, ipv6, clocks, receiveBufferSize, bufferFactory, beforeSubmit, beforeSendSubmit),
     AddressedDatagramChannel {
     override suspend fun send(
         payload: ReadBuffer,

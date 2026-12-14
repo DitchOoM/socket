@@ -25,17 +25,10 @@ import kotlin.concurrent.atomics.AtomicLong
 @InternalSocketApi
 class SocketReads(
     source: ChunkReads,
-    leases: LeaseTable,
-    unreadBound: ByteCount,
-    clock: Clock,
+    leases: LeaseTable = Leases,
+    unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,
+    clock: Clock = MonotonicClock,
 ) : ChunkedReads(source, leases, unreadBound, clock) {
-    /** Reads on the process's monotonic clock. */
-    constructor(
-        source: ChunkReads,
-        leases: LeaseTable = Leases,
-        unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,
-    ) : this(source, leases, unreadBound, MonotonicClock)
-
     private val marks = clock.asTimeSource()
 
     /** What this link counts for its observer: [LinkTally.Off] unless one watches. Set once, before the link is handed out. */

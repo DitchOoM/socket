@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.network.NetworkId
@@ -762,7 +763,7 @@ internal class VirtualPair private constructor(
     }
 
     /** Tickets this pair's clients keep and offer: the pair's own, so none from another test's server on a reused port. */
-    private val sessions = QuicSessionMemory()
+    private val sessions = QuicSessionMemory(Clocks.System)
 
     /** [options] with the process's default session store made this pair's own; a test's own store stays. */
     fun isolated(options: QuicOptions): QuicOptions =

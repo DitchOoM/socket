@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
@@ -82,7 +83,7 @@ class CoreClientServerTests {
     fun aSecondConnectToTheSameServerResumesWithNoTicketFromTheCaller() =
         recordedBlocking {
             withCoreEchoServer { server ->
-                val options = coreTestOptions.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory()))
+                val options = coreTestOptions.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
                 val first = connectCore(server.port, loops = loops, options = options)
                 assertEquals(QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered), first.connection.resumption)
                 withTimeout(10.seconds) { first.connection.sessionTicket.first { it is QuicSessionTicketState.Issued } }

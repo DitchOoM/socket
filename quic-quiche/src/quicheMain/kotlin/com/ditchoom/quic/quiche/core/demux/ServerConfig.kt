@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.quiche.core.conn.AckRule
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
@@ -79,4 +80,6 @@ internal class ServerConfig(
     val sockets: SocketChoice = SocketChoice.Platform,
     /** How many sockets beside the listener, and how long each lives. */
     val socketBounds: SocketBounds = SocketBounds.Default,
+    /** The clocks every accepted connection's ages, traces and notes read: the process's unless a simulation drives its own. */
+    val clocks: Clocks = Clocks.System,
 )

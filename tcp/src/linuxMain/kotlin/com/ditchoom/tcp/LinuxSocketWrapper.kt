@@ -71,7 +71,7 @@ open class LinuxSocketWrapper : ClientSocket {
     /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
     private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
 
-    private val descriptor = SocketDescriptor(teardown = { salvage.discard() })
+    private val descriptor = SocketDescriptor(clocks = { config.clocks }, teardown = { salvage.discard() })
 
     /** Makes an accepted connection's descriptor this socket's. */
     internal fun adopt(fd: Int) {

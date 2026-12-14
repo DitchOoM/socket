@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_sqe
@@ -36,8 +38,10 @@ import kotlin.time.Duration
  * [adopt] counts the socket in [IoUringManager]'s count of open sockets in the same step its descriptor
  * becomes the socket's, so the count moves by exactly one each way.
  */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, InternalIoApi::class)
 internal class SocketDescriptor(
+    /** The clocks a bounded operation's timeout is measured on: the configuration its socket holds, read when the operation is submitted. */
+    private val clocks: () -> Clocks,
     /** What must happen while the descriptor is still open and nobody else is using it, such as a TLS close_notify. */
     private val teardown: () -> Unit = {},
     /**
@@ -141,7 +145,8 @@ internal class SocketDescriptor(
         val result =
             try {
                 submitOnRing(
-                    timeout,
+                    timeout ?: Duration.INFINITE,
+                    clocks().marks,
                     // A refused operation's 0 is the no-op's, not a result of the operation.
                     abandoned = { result -> if (refused.value == 0) abandoned(result) },
                 ) { sqe, userData ->

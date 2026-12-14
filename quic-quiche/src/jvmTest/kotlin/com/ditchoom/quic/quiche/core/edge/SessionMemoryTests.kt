@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -29,7 +30,7 @@ class SessionMemoryTests {
 
     @Test
     fun aTicketIsTakenOnceAndTheNewestReplacesTheOlder() {
-        val memory = QuicSessionMemory()
+        val memory = QuicSessionMemory(Clocks.System)
         memory.keep(key, ticket(1))
         memory.keep(key, ticket(2))
         assertEquals(QuicSessionTicketState.Issued(ticket(2)), memory.take(key))
@@ -53,7 +54,7 @@ class SessionMemoryTests {
 
     @Test
     fun aTicketHandedBackAfterANewerWasKeptIsDropped() {
-        val memory = QuicSessionMemory()
+        val memory = QuicSessionMemory(Clocks.System)
         val first = ticket(1)
         memory.keep(key, first)
         memory.take(key)
@@ -83,14 +84,14 @@ class SessionMemoryTests {
         assertNotEquals(key, QuicSessionKey.of("example.test", 443, options.copy(applicationProtocols = listOf(ApplicationProtocol.Http3))))
         // Resuming skips the certificate: a ticket from an unchecked connection is not one a checked connection offers.
         assertNotEquals(key, QuicSessionKey.of("example.test", 443, options.copy(peerVerification = PeerVerification.Skipped)))
-        val memory = QuicSessionMemory()
+        val memory = QuicSessionMemory(Clocks.System)
         memory.keep(QuicSessionKey.of("example.test", 443, options.copy(peerVerification = PeerVerification.Skipped)), ticket(1))
         assertEquals(QuicSessionTicketState.NotIssued, memory.take(key))
     }
 
     @Test
     fun theLeastRecentlyKeptServerLeavesWhenTheMemoryIsFull() {
-        val memory = QuicSessionMemory()
+        val memory = QuicSessionMemory(Clocks.System)
         val keys = List(QuicSessionMemory.SERVERS + 1) { QuicSessionKey.of("s$it.test", 443, options) }
         keys.forEachIndexed { i, k -> memory.keep(k, ticket(i)) }
         assertEquals(QuicSessionTicketState.NotIssued, memory.take(keys.first()))
@@ -102,7 +103,7 @@ class SessionMemoryTests {
         val pool = Executors.newFixedThreadPool(THREADS)
         try {
             repeat(ROUNDS) { round ->
-                val memory = QuicSessionMemory()
+                val memory = QuicSessionMemory(Clocks.System)
                 memory.keep(key, ticket(round))
                 val start = CountDownLatch(1)
                 val done = CountDownLatch(THREADS)

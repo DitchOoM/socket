@@ -87,6 +87,8 @@ sealed interface PeerCertificateSupport {
         @InternalQuicApi
         constructor(
             private val backend: PeerCertificateBackend,
+            /** The clocks a certificate's start is read on when [mint] is given none. */
+            private val clocks: Clocks,
         ) : PeerCertificateSupport {
             /**
              * Mint a fresh self-signed ECDSA P-256 X.509 v3 certificate valid from [notBefore] (truncated to
@@ -100,7 +102,7 @@ sealed interface PeerCertificateSupport {
             @OptIn(InternalIoApi::class)
             suspend fun mint(
                 validity: PeerCertificateValidity = PeerCertificateValidity.Maximum,
-                notBefore: Instant = Clocks.System.wall.now() - PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE,
+                notBefore: Instant = clocks.wall.now() - PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE,
             ): PeerCertificate {
                 val start = Instant.fromEpochSeconds(notBefore.epochSeconds)
                 return buildOffTheCallersThread(onAbandoned = { it.close() }) { generatePeerCertificate(backend, validity, start) }
