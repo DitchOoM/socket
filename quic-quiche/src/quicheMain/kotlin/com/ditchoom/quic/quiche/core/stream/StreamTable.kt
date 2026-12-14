@@ -119,6 +119,18 @@ internal class StreamTable(
     /** The writer parked on [id], without making an entry for a stream that has none. */
     fun writerOf(id: QuicStreamId): Waiter = entries.getOrDefault(id.id, absent).writer
 
+    /** [waiter] no longer waits to write [id]: its park, if it left one, is let go, and a spent stream with it. */
+    fun writerSettled(
+        id: QuicStreamId,
+        waiter: Waiter,
+    ) {
+        val entry = entries.getOrDefault(id.id, absent)
+        if (entry === absent) return
+        if (entry.writer === waiter) entry.unpark(waiter)
+        writeWaiters.remove(id.id)
+        collect(entry)
+    }
+
     /** [collect] for [id]'s entry, if the stream still has one. */
     fun collect(id: QuicStreamId) = collect(entries.getOrDefault(id.id, absent))
 
