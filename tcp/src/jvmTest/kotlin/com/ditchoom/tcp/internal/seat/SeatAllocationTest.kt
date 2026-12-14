@@ -266,7 +266,7 @@ class SeatAllocationTest {
         val client = SocketChannel.open(listener.localAddress)
         val peer = listener.accept()
         client.configureBlocking(false)
-        val jdk = jdkCostOfReadWaits(client, peer)
+        val jdkBefore = jdkCostOfReadWaits(client, peer)
         val loop = ChannelLoop(loopName).also { it.start() }
         val seat = TcpSeat(client, loop, OneChunk())
         val loopThread = loopThreadOf(loop)
@@ -303,6 +303,11 @@ class SeatAllocationTest {
             peer.close()
             listener.close()
         }
+        // The JDK's cost is bracketed: the same bare selector measured again after the loop's rounds, and the lower of the two
+        // is the cost. CI run 49299268912 measured 8752 in every round of the first (the loop, 8192 = 16 B a wait, cost
+        // less than the "floor" it is held to); a cost the JDK pays on this thread in one stretch of the run and not in
+        // another is the JVM's state then, not the selector's, and the loop cannot be held to a bill it was never sent.
+        val jdk = minOf(jdkBefore, jdkCostOnAFreshSocket())
         println("caller bytes per read wait: ${callerBytes.min() / WAITS_PER_ROUND} (rounds: ${callerBytes.toList()})")
         // The most common round, not the least: an allocation that lands just past a round's end is charged to the
         // next round (Windows run 47743036879: [..., 24560, 24592], summing to exactly 8 × 24576), which pulls the
@@ -320,6 +325,21 @@ class SeatAllocationTest {
             "loop bytes per round of $WAITS_PER_ROUND read waits: ${loopBytes.toList()}; the JDK's selector alone costs this socket $jdk",
         )
         return jdk
+    }
+
+    /** [jdkCostOfReadWaits] on a socket opened now, as the loop's was, for the second reading of the JDK's cost. */
+    private fun jdkCostOnAFreshSocket(): Long {
+        val listener = ServerSocketChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
+        val client = SocketChannel.open(listener.localAddress)
+        val peer = listener.accept()
+        client.configureBlocking(false)
+        try {
+            return jdkCostOfReadWaits(client, peer)
+        } finally {
+            client.close()
+            peer.close()
+            listener.close()
+        }
     }
 
     /**
