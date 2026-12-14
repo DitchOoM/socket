@@ -116,6 +116,10 @@ public class Session internal constructor(
     /** The number this session's events name it by. */
     private val serial = SessionNumbers.fetchAndIncrement()
 
+    /** The [PeerRules] a machine of this session asks: [tolerance] from the app's settings, facts to this session's observer. */
+    public fun <V : Violation> rules(tolerance: Tolerance<V>): PeerRules<V> =
+        PeerRules(tolerance, watch, Where.Session("session#$serial"))
+
     internal val table: InFlightTable = InFlightTable(limits.maxInFlightOps, pause)
     private val life = AtomicReference<Life>(Life.Running)
     private val runs = AtomicInt(0)
