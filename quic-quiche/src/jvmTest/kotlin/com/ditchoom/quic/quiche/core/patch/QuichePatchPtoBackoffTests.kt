@@ -4,7 +4,7 @@ import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
 import com.ditchoom.quic.quiche.NssKeyLog
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener
-import com.ditchoom.quic.quiche.com.ditchoom.quic.quiche.core.inject.QuicPacketOpener.Located
+import com.ditchoom.quic.quiche.core.inject.QuicPacketOpener.Located
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuichePairByHand
 import com.ditchoom.quic.quiche.hexToBytes

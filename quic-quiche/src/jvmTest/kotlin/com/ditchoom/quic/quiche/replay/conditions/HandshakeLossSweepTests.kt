@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
-import com.ditchoom.quic.quiche.HandshakePacing
+import com.ditchoom.quic.tuning.HandshakePacing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
