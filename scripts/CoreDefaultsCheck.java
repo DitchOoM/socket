@@ -193,7 +193,8 @@ public class CoreDefaultsCheck {
             }
         }
         for (Path file : loopFiles) {
-            // loop/edge/ is the loop's caller side (a suspending wait for readiness), as core/edge/ is the QUIC core's.
+            // loop/edge/ is the loop's caller side (a suspending wait for readiness), as core/edge/ is the QUIC core's; loop/uring/ is
+            // Linux's coroutine engine, whose verbs suspend their caller and raise the typed ring failure, so it is an edge too.
             findings.addAll(checkLoopFile(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
         }
         // The TCP seat (the owned loop's TCP side, in :tcp) is held to L: the logic shared with Linux, and the JVM's side.
@@ -557,6 +558,10 @@ public class CoreDefaultsCheck {
         SEAMS.put("SiblingHome", "udp");
         SEAMS.put("HostAddresses", "udp");
         // Where a placed stream's steps should run, which a model checker drives with a steer that wants a move every step.
+        // The slots of the process's idle read buffers, which a test drives with a pause between a thread's load and its swap.
+        SEAMS.put("IdleCells", "edge");
+        // A factory that counts what its buffers are for, which only a test's counting factory is: the connection takes its send chunks from it.
+        SEAMS.put("PurposeFactory", "edge");
         SEAMS.put("Steer", "sched");
         // What a stream's seat tells of its handler: the connection's trail in production, a list in the steer's tests.
         SEAMS.put("SeatReport", "sched");
@@ -1275,7 +1280,7 @@ public class CoreDefaultsCheck {
 
     /** The owned loop's line rules (the seven defaults, loop/edge/ as the edge) and L. */
     static List<Finding> checkLoopFile(String path, String text) {
-        String piece = path.contains("/loop/edge/") ? "edge" : "";
+        String piece = path.contains("/loop/edge/") || path.contains("/loop/uring/") ? "edge" : "";
         List<Finding> out = new ArrayList<>(check(path, piece, text));
         out.addAll(sizeFindings(path, text));
         return out;
@@ -1303,7 +1308,15 @@ public class CoreDefaultsCheck {
             System.err.println("SELFTEST: rule L does not hold the TCP seat to the limit");
             failures++;
         }
-        if (failures == 0) System.out.println("  rule L (owned loop and TCP seat): planted 3/3, clean 3/3");
+        // The Linux engine's verbs suspend and throw by design (an edge); its text is held to every other default.
+        String uring = "io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/uring/Engine.kt";
+        if (!checkLoopFile(uring, "suspend fun submit(): Int = 0\nfun f() { throw IllegalStateException() }\n").isEmpty()
+            || checkLoopFile(uring, "fun f(deadline: Long?) = deadline\n").stream().noneMatch(f -> f.rule().equals("nullable"))
+            || checkLoopFile("io-loop/src/linuxMain/kotlin/com/ditchoom/io/loop/Loop.kt", "suspend fun submit(): Int = 0\n").isEmpty()) {
+            System.err.println("SELFTEST: the Linux engine is not held as an edge, or the loop around it is");
+            failures++;
+        }
+        if (failures == 0) System.out.println("  rule L (owned loop and TCP seat): planted 3/3, clean 3/3; Linux engine edge: 3/3");
         return failures;
     }
 
