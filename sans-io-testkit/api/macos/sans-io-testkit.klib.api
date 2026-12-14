@@ -19,6 +19,17 @@ final enum class com.ditchoom.sansio.testkit.conformance/H2SpecGroup : kotlin/En
     final fun values(): kotlin/Array<com.ditchoom.sansio.testkit.conformance/H2SpecGroup> // com.ditchoom.sansio.testkit.conformance/H2SpecGroup.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.sansio.testkit.conformance/Metering : kotlin/Enum<com.ditchoom.sansio.testkit.conformance/Metering> { // com.ditchoom.sansio.testkit.conformance/Metering|null[0]
+    enum entry Examined // com.ditchoom.sansio.testkit.conformance/Metering.Examined|null[0]
+    enum entry Shown // com.ditchoom.sansio.testkit.conformance/Metering.Shown|null[0]
+
+    final val entries // com.ditchoom.sansio.testkit.conformance/Metering.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.sansio.testkit.conformance/Metering> // com.ditchoom.sansio.testkit.conformance/Metering.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.sansio.testkit.conformance/Metering // com.ditchoom.sansio.testkit.conformance/Metering.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.sansio.testkit.conformance/Metering> // com.ditchoom.sansio.testkit.conformance/Metering.values|values#static(){}[0]
+}
+
 sealed interface com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoom.sansio.testkit.conformance/CaseId|null[0]
     abstract val source // com.ditchoom.sansio.testkit.conformance/CaseId.source|{}source[0]
         abstract fun <get-source>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.source.<get-source>|<get-source>(){}[0]
@@ -429,6 +440,48 @@ final class com.ditchoom.sansio.testkit.conformance/Deviation { // com.ditchoom.
     final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/Deviation.toString|toString(){}[0]
 }
 
+final class com.ditchoom.sansio.testkit.conformance/ExaminedBuffer : com.ditchoom.buffer/ReadBuffer { // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer|null[0]
+    constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
+
+    final val byteOrder // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.byteOrder|{}byteOrder[0]
+        final fun <get-byteOrder>(): com.ditchoom.buffer/ByteOrder // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.byteOrder.<get-byteOrder>|<get-byteOrder>(){}[0]
+    final val generation // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.generation|{}generation[0]
+        final fun <get-generation>(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.generation.<get-generation>|<get-generation>(){}[0]
+
+    final var examined // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.examined|{}examined[0]
+        final fun <get-examined>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.examined.<get-examined>|<get-examined>(){}[0]
+
+    final fun contentEquals(com.ditchoom.buffer/ReadBuffer): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.contentEquals|contentEquals(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun get(kotlin/Int): kotlin/Byte // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.get|get(kotlin.Int){}[0]
+    final fun getDouble(kotlin/Int): kotlin/Double // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.getDouble|getDouble(kotlin.Int){}[0]
+    final fun getFloat(kotlin/Int): kotlin/Float // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.getFloat|getFloat(kotlin.Int){}[0]
+    final fun getInt(kotlin/Int): kotlin/Int // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.getInt|getInt(kotlin.Int){}[0]
+    final fun getLong(kotlin/Int): kotlin/Long // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.getLong|getLong(kotlin.Int){}[0]
+    final fun getLongUnchecked(kotlin/Int): kotlin/Long // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.getLongUnchecked|getLongUnchecked(kotlin.Int){}[0]
+    final fun getShort(kotlin/Int): kotlin/Short // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.getShort|getShort(kotlin.Int){}[0]
+    final fun getUnchecked(kotlin/Int): kotlin/Byte // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.getUnchecked|getUnchecked(kotlin.Int){}[0]
+    final fun hasRemaining(): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.hasRemaining|hasRemaining(){}[0]
+    final fun indexOf(kotlin/Byte): kotlin/Int // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.indexOf|indexOf(kotlin.Byte){}[0]
+    final fun limit(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.limit|limit(){}[0]
+    final fun mismatch(com.ditchoom.buffer/ReadBuffer): kotlin/Int // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.mismatch|mismatch(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun position(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.position|position(){}[0]
+    final fun position(kotlin/Int) // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.position|position(kotlin.Int){}[0]
+    final fun readByte(): kotlin/Byte // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.readByte|readByte(){}[0]
+    final fun readByteArray(kotlin/Int): kotlin/ByteArray // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.readByteArray|readByteArray(kotlin.Int){}[0]
+    final fun readDouble(): kotlin/Double // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.readDouble|readDouble(){}[0]
+    final fun readFloat(): kotlin/Float // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.readFloat|readFloat(){}[0]
+    final fun readInt(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.readInt|readInt(){}[0]
+    final fun readInto(kotlin/ByteArray, kotlin/Int, kotlin/Int) // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.readInto|readInto(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+    final fun readLong(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.readLong|readLong(){}[0]
+    final fun readShort(): kotlin/Short // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.readShort|readShort(){}[0]
+    final fun remaining(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.remaining|remaining(){}[0]
+    final fun resetForRead() // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.resetForRead|resetForRead(){}[0]
+    final fun setLimit(kotlin/Int) // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.setLimit|setLimit(kotlin.Int){}[0]
+    final fun slice(com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.slice|slice(com.ditchoom.buffer.ByteOrder){}[0]
+    final fun slice(kotlin/Int, kotlin/Int, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.slice|slice(kotlin.Int;kotlin.Int;com.ditchoom.buffer.ByteOrder){}[0]
+    final fun take(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.take|take(){}[0]
+}
+
 final class com.ditchoom.sansio.testkit.conformance/Ledger { // com.ditchoom.sansio.testkit.conformance/Ledger|null[0]
     final val entries // com.ditchoom.sansio.testkit.conformance/Ledger.entries|{}entries[0]
         final fun <get-entries>(): kotlin.collections/Map<com.ditchoom.sansio.testkit.conformance/CaseId, com.ditchoom.sansio.testkit.conformance/Disposition> // com.ditchoom.sansio.testkit.conformance/Ledger.entries.<get-entries>|<get-entries>(){}[0]
@@ -492,6 +545,8 @@ final class com.ditchoom.sansio.testkit.conformance/Work { // com.ditchoom.sansi
         final fun <get-bytesFed>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.bytesFed.<get-bytesFed>|<get-bytesFed>(){}[0]
     final var charged // com.ditchoom.sansio.testkit.conformance/Work.charged|{}charged[0]
         final fun <get-charged>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.charged.<get-charged>|<get-charged>(){}[0]
+    final var examinedBytes // com.ditchoom.sansio.testkit.conformance/Work.examinedBytes|{}examinedBytes[0]
+        final fun <get-examinedBytes>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.examinedBytes.<get-examinedBytes>|<get-examinedBytes>(){}[0]
     final var flushes // com.ditchoom.sansio.testkit.conformance/Work.flushes|{}flushes[0]
         final fun <get-flushes>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.flushes.<get-flushes>|<get-flushes>(){}[0]
     final var offeredBytes // com.ditchoom.sansio.testkit.conformance/Work.offeredBytes|{}offeredBytes[0]
@@ -582,6 +637,9 @@ final class com.ditchoom.sansio.testkit/MachineHarness { // com.ditchoom.sansio.
         final fun <get-heldHighWater>(): kotlin/Int // com.ditchoom.sansio.testkit/MachineHarness.heldHighWater.<get-heldHighWater>|<get-heldHighWater>(){}[0]
     final var lastNext // com.ditchoom.sansio.testkit/MachineHarness.lastNext|{}lastNext[0]
         final fun <get-lastNext>(): com.ditchoom.sansio/Next // com.ditchoom.sansio.testkit/MachineHarness.lastNext.<get-lastNext>|<get-lastNext>(){}[0]
+    final var metering // com.ditchoom.sansio.testkit/MachineHarness.metering|{}metering[0]
+        final fun <get-metering>(): com.ditchoom.sansio.testkit.conformance/Metering // com.ditchoom.sansio.testkit/MachineHarness.metering.<get-metering>|<get-metering>(){}[0]
+        final fun <set-metering>(com.ditchoom.sansio.testkit.conformance/Metering) // com.ditchoom.sansio.testkit/MachineHarness.metering.<set-metering>|<set-metering>(com.ditchoom.sansio.testkit.conformance.Metering){}[0]
     final var offers // com.ditchoom.sansio.testkit/MachineHarness.offers|{}offers[0]
         final fun <get-offers>(): kotlin/Long // com.ditchoom.sansio.testkit/MachineHarness.offers.<get-offers>|<get-offers>(){}[0]
 

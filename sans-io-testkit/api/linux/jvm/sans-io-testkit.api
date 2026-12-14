@@ -100,12 +100,14 @@ public final class com/ditchoom/sansio/testkit/MachineHarness {
 	public final fun getKeptOutstanding ()I
 	public final fun getLastNext--kZ-g1s ()J
 	public final fun getLastWant-sCIvC_I ()J
+	public final fun getMetering ()Lcom/ditchoom/sansio/testkit/conformance/Metering;
 	public final fun getOffers ()J
 	public final fun getWake ()Lcom/ditchoom/sansio/LaneWake;
 	public final fun isEnded ()Z
 	public final fun lose ()V
 	public final fun probe ()V
 	public final fun room (I)V
+	public final fun setMetering (Lcom/ditchoom/sansio/testkit/conformance/Metering;)V
 	public final fun written ()Ljava/lang/String;
 	public final fun writtenBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun writtenHex ()Ljava/lang/String;
@@ -349,6 +351,42 @@ public final class com/ditchoom/sansio/testkit/conformance/Disposition$NotApplic
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/testkit/conformance/ExaminedBuffer : com/ditchoom/buffer/ReadBuffer {
+	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public fun contentEquals (Lcom/ditchoom/buffer/ReadBuffer;)Z
+	public fun get (I)B
+	public fun getByteOrder ()Lcom/ditchoom/buffer/ByteOrder;
+	public fun getDouble (I)D
+	public final fun getExamined ()J
+	public fun getFloat (I)F
+	public fun getGeneration ()I
+	public fun getInt (I)I
+	public fun getLong (I)J
+	public fun getLongUnchecked (I)J
+	public fun getShort (I)S
+	public fun getUnchecked (I)B
+	public fun hasRemaining ()Z
+	public fun indexOf (B)I
+	public fun limit ()I
+	public fun mismatch (Lcom/ditchoom/buffer/ReadBuffer;)I
+	public fun position ()I
+	public fun position (I)V
+	public fun readByte ()B
+	public fun readByteArray (I)[B
+	public fun readDouble ()D
+	public fun readFloat ()F
+	public fun readInt ()I
+	public fun readInto ([BII)V
+	public fun readLong ()J
+	public fun readShort ()S
+	public fun remaining ()I
+	public fun resetForRead ()V
+	public fun setLimit (I)V
+	public fun slice (IILcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/ReadBuffer;
+	public fun slice (Lcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun take ()J
+}
+
 public abstract interface class com/ditchoom/sansio/testkit/conformance/ExternalReason {
 }
 
@@ -425,6 +463,14 @@ public abstract class com/ditchoom/sansio/testkit/conformance/LedgerSuite {
 	public final fun everyExternalCaseIsAccountedForAndEveryInProcessRowExists ()V
 	public abstract fun getLedger ()Lcom/ditchoom/sansio/testkit/conformance/Ledger;
 	public abstract fun getTables ()Ljava/util/List;
+}
+
+public final class com/ditchoom/sansio/testkit/conformance/Metering : java/lang/Enum {
+	public static final field Examined Lcom/ditchoom/sansio/testkit/conformance/Metering;
+	public static final field Shown Lcom/ditchoom/sansio/testkit/conformance/Metering;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/sansio/testkit/conformance/Metering;
+	public static fun values ()[Lcom/ditchoom/sansio/testkit/conformance/Metering;
 }
 
 public abstract interface class com/ditchoom/sansio/testkit/conformance/NaReason {
@@ -527,6 +573,7 @@ public final class com/ditchoom/sansio/testkit/conformance/Step$PeerFinishes : c
 public final class com/ditchoom/sansio/testkit/conformance/Work {
 	public final fun getBytesFed ()J
 	public final fun getCharged ()J
+	public final fun getExaminedBytes ()J
 	public final fun getFlushes ()J
 	public final fun getOfferedBytes ()J
 	public final fun getOffers ()J
