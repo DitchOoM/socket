@@ -105,7 +105,7 @@ class IoUringIdleReleaseTests {
             val late = CompletableDeferred<Int>()
             IoUringManager.idleReleaseGranted.value = { life ->
                 life.queue.trySend(
-                    SubmissionRequest(IoUringManager.nextUserData(), late, null, SubmissionKind.Awaited) { sqe, _ ->
+                    SubmissionRequest(IoUringManager.nextUserData(), late, Expiry.Never, SubmissionKind.Awaited) { sqe, _ ->
                         io_uring_prep_nop(sqe)
                     },
                 )
@@ -156,7 +156,7 @@ class IoUringIdleReleaseTests {
                     val parkedUserData = IoUringManager.nextUserData()
                     IoUringManager.idleReleaseGranted.value = { life ->
                         life.queue.trySend(
-                            SubmissionRequest(parkedUserData, parked, null, SubmissionKind.Awaited) { sqe, _ ->
+                            SubmissionRequest(parkedUserData, parked, Expiry.Never, SubmissionKind.Awaited) { sqe, _ ->
                                 io_uring_prep_poll_add(sqe, readFd, POLLIN.toUInt())
                             },
                         )
