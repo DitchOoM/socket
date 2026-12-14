@@ -62,9 +62,9 @@ enum class SkippedSleep {
 /** How the time between two passes went. Every value is made once: a pass allocates nothing to report it. */
 @InternalIoApi
 sealed interface Slept {
-    /** The driver blocked in its poller, and [cause] ended the wait. */
+    /** The driver blocked in its poller, and [wake] ended the wait. */
     class Waited private constructor(
-        val cause: WakeCause,
+        val wake: WakeCause,
     ) : Slept {
         companion object {
             private val all = WakeCause.entries.map(::Waited)
@@ -73,9 +73,9 @@ sealed interface Slept {
         }
     }
 
-    /** News arrived before the sleep; the driver looked at the sockets without waiting, and found [cause]. */
+    /** News arrived before the sleep; the driver looked at the sockets without waiting, and found [wake]. */
     class Looked private constructor(
-        val cause: WakeCause,
+        val wake: WakeCause,
     ) : Slept {
         companion object {
             private val all = WakeCause.entries.map(::Looked)

@@ -147,10 +147,10 @@ internal class Loop(
         when (sleep) {
             is Slept.Waited -> {
                 endWaitTrace()
-                counts.woke(sleep.cause)
-                flight.ring.wake(woke.value, sleep.cause.ordinal, from.value)
+                counts.woke(sleep.wake)
+                flight.ring.wake(woke.value, sleep.wake.ordinal, from.value)
             }
-            is Slept.Looked -> counts.woke(sleep.cause)
+            is Slept.Looked -> counts.woke(sleep.wake)
             Slept.Skipped -> Unit
         }
         counts.timedWait(woke.value - from.value, woke.value)

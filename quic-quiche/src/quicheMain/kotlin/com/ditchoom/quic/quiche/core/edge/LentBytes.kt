@@ -130,7 +130,7 @@ internal class LentBytes(
 
     private fun release(gone: ReadStorage) =
         when (gone) {
-            is ReadStorage.Pooled -> connection.edge.reads.keep(gone.data, connection.edge.reads.isShared(connection.bufferFactory))
+            is ReadStorage.Pooled -> connection.edge.reads.keep(gone.data, connection.edge.reads.homeOf(connection.bufferFactory))
             is ReadStorage.Grown -> gone.buffer.freeNativeMemory()
         }
 

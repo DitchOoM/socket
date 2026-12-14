@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Confined
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.EnvironmentSetting
 import com.ditchoom.quic.quiche.QlogDeletion
 import com.ditchoom.quic.quiche.QlogEnvironment
@@ -20,7 +21,7 @@ import com.ditchoom.quic.trace.QlogRecord
 import com.ditchoom.quic.trace.QlogSegment
 import com.ditchoom.quic.trace.QlogStep
 import com.ditchoom.quic.trace.QlogTarget
-import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** What a connection does about its qlog after quiche was told where to write it. */
@@ -210,10 +211,17 @@ private fun QuicheApi.refusedOrUnavailable(
 
 /** The console line for an unavailable qlog is printed once per process: it would otherwise repeat for every connection. */
 @OptIn(ExperimentalAtomicApi::class)
+@Published
 private object QlogUnavailableNotice {
-    private val said = AtomicBoolean(false)
+    private val said = AtomicReference<Notice>(Notice.Unsaid)
 
-    fun first(): Boolean = said.compareAndSet(false, true)
+    fun first(): Boolean = said.compareAndSet(Notice.Unsaid, Notice.Said)
+
+    private sealed interface Notice {
+        data object Unsaid : Notice
+
+        data object Said : Notice
+    }
 }
 
 private fun refused(

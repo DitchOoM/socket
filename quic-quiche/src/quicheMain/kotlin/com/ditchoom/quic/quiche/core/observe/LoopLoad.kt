@@ -59,6 +59,18 @@ internal value class LoopWindow(
     }
 }
 
+/** One word its writer publishes and any thread reads. */
+@Published
+private class PublishedLong(
+    initial: Long,
+) {
+    private val word = AtomicLong(initial)
+
+    fun publish(value: Long) = word.store(value)
+
+    fun read(): Long = word.load()
+}
+
 /**
  * How busy a loop is: its last closed window (see [LoopCounts]). The loop's thread publishes it; any thread reads it, to
  * place a connection or a stream's handler. A loop closes a window only when it wakes, so one parked since its last window
@@ -67,10 +79,10 @@ internal value class LoopWindow(
  */
 @Published
 internal class LoopLoad {
-    private val last = AtomicLong(LoopWindow.NONE.packed)
+    private val last = PublishedLong(LoopWindow.NONE.packed)
 
     /** When [last] closed, on the loop's clock; stored before the window, so a reader of a window reads its time or a later one. */
-    private val closedAt = AtomicLong(0L)
+    private val closedAt = PublishedLong(0L)
 
     /** Loop thread: [window] closed at [at], on the loop's clock. The time first, the window after: see [window]. */
     fun publish(
@@ -82,16 +94,16 @@ internal class LoopLoad {
     }
 
     /** One of [publish]'s two stores, apart so the order of them can be forced (and its reverse shown to break a reader). */
-    internal fun storeClosedAt(at: Long) = closedAt.store(at)
+    internal fun storeClosedAt(at: Long) = closedAt.publish(at)
 
     /** The other of [publish]'s two stores. */
-    internal fun storeWindow(window: LoopWindow) = last.store(window.packed)
+    internal fun storeWindow(window: LoopWindow) = last.publish(window.packed)
 
     /** One of [window]'s two loads, apart as the stores are. */
-    internal fun loadWindow(): LoopWindow = LoopWindow(last.load())
+    internal fun loadWindow(): LoopWindow = LoopWindow(last.read())
 
     /** The other of [window]'s two loads. */
-    internal fun loadClosedAt(): Long = closedAt.load()
+    internal fun loadClosedAt(): Long = closedAt.read()
 
     /**
      * Any thread: the last window the loop closed, whatever the time since. For a reader that has no time of its step, or
