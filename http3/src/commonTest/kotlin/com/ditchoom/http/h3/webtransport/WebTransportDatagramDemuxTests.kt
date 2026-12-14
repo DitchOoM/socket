@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -21,9 +20,11 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -32,11 +33,15 @@ import kotlin.test.assertTrue
 
 /** Layer 1: the connection's datagram demux routes by Quarter Stream ID on the fakes (RFC 9297 §2.1, draft-17 §4.5). */
 class WebTransportDatagramDemuxTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val ended = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
     private val table = testSessions(limit = WebTransportSessionLimit(8u))
 
     private fun datagram(vararg bytes: Int): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buffer = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buffer.writeByte(b.toByte())
         buffer.resetForRead()
         return buffer
@@ -58,7 +63,7 @@ class WebTransportDatagramDemuxTests {
 
     private fun rig(datagrams: FakeDatagrams = FakeDatagrams()): Rig {
         val link = QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig.Default)
-        return Rig(datagrams, WebTransportDatagramDemux(link, BufferFactory.Default))
+        return Rig(datagrams, WebTransportDatagramDemux(link, FixtureBuffers))
     }
 
     @Test
@@ -256,7 +261,7 @@ class WebTransportDatagramDemuxTests {
             val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
             rig.demux.registerQueued(core)
             assertEquals(1, rig.demux.registered)
-            core.notEstablished(H3Stream.both(FakeStream(0, ConnectStreamPeer()), BufferFactory.Default, TransportConfig.Default))
+            core.notEstablished(H3Stream.both(FakeStream(0, ConnectStreamPeer()), FixtureBuffers, TransportConfig.Default))
             assertEquals(0, rig.demux.registered, "a refused session never ends, so its refusal removes it")
         }
 }

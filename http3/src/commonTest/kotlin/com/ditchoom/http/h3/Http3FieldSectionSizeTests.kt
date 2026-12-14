@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
@@ -12,6 +11,7 @@ import com.ditchoom.io.read
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
@@ -46,7 +46,7 @@ class Http3FieldSectionSizeTests {
 
     private fun settingsIn(written: List<Int>): Http3Frame.Settings {
         // The stream-type prefix (one byte), then the SETTINGS frame.
-        val buf = BufferFactory.Default.allocate(written.size.bytes)
+        val buf = FixtureBuffers.allocate(written.size.bytes)
         for (b in written.drop(1)) buf.writeByte(b.toByte())
         buf.resetForRead()
         return assertIs<Http3Frame.Settings>(HandwrittenHttp3FrameCodec.decode(buf, DecodeContext.Empty))

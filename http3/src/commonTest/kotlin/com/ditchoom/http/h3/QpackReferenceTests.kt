@@ -1,7 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -19,6 +17,7 @@ import com.ditchoom.http.h3.reference.ReferenceQpackDecoderStream
 import com.ditchoom.http.h3.reference.ReferenceQpackEncoder
 import com.ditchoom.http.h3.reference.RfcChanges
 import com.ditchoom.http.h3.reference.bytes
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -28,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -38,10 +38,14 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class QpackReferenceTests {
-    private val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.Default)
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
+    private val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = FixtureBuffers)
 
     private fun bytesOf(instruction: QpackEncoderInstruction): List<Byte> {
-        val buffer = BufferFactory.Default.allocate((64 * 1024).bytes)
+        val buffer = FixtureBuffers.allocate((64 * 1024).bytes)
         QpackEncoderInstructionCodec.encode(buffer, instruction)
         buffer.resetForRead()
         return buffer.taken()
@@ -292,7 +296,7 @@ class QpackReferenceTests {
     }
 
     private fun bufferOf(bytes: List<Byte>): PlatformBuffer {
-        val buffer = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buffer = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buffer.writeByte(b)
         buffer.resetForRead()
         return buffer

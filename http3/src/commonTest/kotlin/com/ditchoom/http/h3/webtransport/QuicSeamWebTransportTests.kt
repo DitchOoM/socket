@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -25,9 +24,11 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.readKeeping
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -36,10 +37,14 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The WebTransport seam: a data stream handed past HTTP/3's framing untouched, and the connection's datagrams. */
 class QuicSeamWebTransportTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val config = TransportConfig.Default
 
     private fun chunk(vararg bytes: Int): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate(bytes.size.bytes)
+        val buffer = FixtureBuffers.allocate(bytes.size.bytes)
         for (b in bytes) buffer.writeByte(b.toByte())
         buffer.resetForRead()
         return buffer
@@ -49,7 +54,7 @@ class QuicSeamWebTransportTests {
 
     private fun uniStream(vararg wire: Int): Pair<H3Stream, StalledStream> {
         val peer = StalledStream(prefix = wire.toList())
-        return H3Stream.incoming(peerStream(WT_UNI_ID, peer) as QuicIncomingStream, BufferFactory.Default, config) to peer
+        return H3Stream.incoming(peerStream(WT_UNI_ID, peer) as QuicIncomingStream, FixtureBuffers, config) to peer
     }
 
     @Test
@@ -90,7 +95,7 @@ class QuicSeamWebTransportTests {
     fun aBidirectionalStreamIsHandedOverAsBothDirectionsAndHTTP3NoLongerClosesIt() =
         recordedTest {
             val peer = StalledStream(prefix = listOf(0x40, 0x41, 0x04, 9))
-            val stream = H3Stream.incoming(peerStream(SERVER_BIDI_ID, peer) as QuicIncomingStream, BufferFactory.Default, config)
+            val stream = H3Stream.incoming(peerStream(SERVER_BIDI_ID, peer) as QuicIncomingStream, FixtureBuffers, config)
             val reader = Http3StreamReader(stream)
             reader.nextVarInt(5.seconds)
             reader.nextVarInt(5.seconds)

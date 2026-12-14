@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -29,6 +28,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -50,7 +50,7 @@ internal fun testSessions(
 
 /** The wire bytes of [frame]. */
 internal fun wireOf(frame: Http3Frame): List<Int> {
-    val buf = BufferFactory.Default.allocate(256.bytes)
+    val buf = FixtureBuffers.allocate(256.bytes)
     HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
     buf.resetForRead()
     return List(buf.remaining()) { buf.readByte().toInt() and 0xFF }
@@ -60,7 +60,7 @@ internal fun wireOf(frame: Http3Frame): List<Int> {
 internal fun headersOf(vararg fields: Pair<String, String>): Http3Frame.Headers {
     val list = fields.map { QpackHeaderField(it.first, it.second) }
     val size = QpackFieldSectionCodec.wireSize(list, EncodeContext.Empty).min
-    val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1.bytes))
+    val buf = FixtureBuffers.allocate(size.coerceAtLeast(1.bytes))
     QpackFieldSectionCodec.encode(buf, list, EncodeContext.Empty)
     buf.resetForRead()
     return Http3Frame.Headers(buf)

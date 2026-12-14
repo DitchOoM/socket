@@ -1,13 +1,13 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.http.h3.Http3FuzzGenerators.runDecoderEntryPoints
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.CancellationException
 import kotlin.random.Random
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.fail
 
@@ -33,6 +33,10 @@ import kotlin.test.fail
  * [Http3StreamException]; any other throwable is a finding. All run on jvm/js/linuxX64/linuxArm64/apple.
  */
 class Http3DecoderCorpusFuzzTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun hex(s: String): ByteArray =
         ByteArray(s.length / 2) { ((s[it * 2].digitToInt(16) shl 4) or s[it * 2 + 1].digitToInt(16)).toByte() }
 
@@ -121,7 +125,7 @@ class Http3DecoderCorpusFuzzTests {
         rng: Random,
         value: Long,
     ): ByteArray {
-        val buf = BufferFactory.Default.allocate(8.bytes)
+        val buf = FixtureBuffers.allocate(8.bytes)
         VarIntCodec.encode(buf, value and ((1L shl 62) - 1), EncodeContext.Empty)
         buf.resetForRead()
         return ByteArray(buf.remaining()) { buf.readByte() }

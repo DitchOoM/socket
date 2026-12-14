@@ -1,11 +1,10 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.testshared.FixtureBuffers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -38,7 +37,7 @@ class QpackConformanceCodecTest {
     fun theFieldSectionPrefixIsEncodedAsTheRfcSaysItIs() {
         for ((args, expected, why) in prefixes) {
             val (ric, base, maxEntries) = args
-            val out = BufferFactory.Default.allocate(16.bytes)
+            val out = FixtureBuffers.allocate(16.bytes)
             QpackFieldSectionPrefix.encode(out, InsertCount(ric), base, maxEntries)
             out.resetForRead()
             assertEquals(expected, hexOfBytes(out.drainBytes()), why)
@@ -49,7 +48,7 @@ class QpackConformanceCodecTest {
     @Test
     fun huffmanStringsAreEncodedAsRfc7541AppendixCSaysTheyAre() {
         for ((text, coded) in huffmanVectorsOfRfc7541) {
-            val out = BufferFactory.Default.allocate(64.bytes)
+            val out = FixtureBuffers.allocate(64.bytes)
             QpackHuffman.encode(out, text)
             out.resetForRead()
             assertEquals(coded, hexOfBytes(out.drainBytes()), text)
@@ -84,7 +83,7 @@ class QpackConformanceCodecTest {
     fun ourEncoderOutputDecodesOnOurDecoderAtEveryConfiguration() {
         val lists = parseQif(qifSources.getValue("netbsd")) + parseQif(qifSources.getValue("draft-examples"))
         assertTrue(lists.size > 10)
-        val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.Default)
+        val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = FixtureBuffers)
         var configurations = 0
         for (capacity in listOf(0L, 256L, 512L, 4096L)) {
             for (blocked in listOf(0L, 100L)) {
@@ -99,7 +98,7 @@ class QpackConformanceCodecTest {
                     fun deliverDecoderStream() {
                         for (instruction in toEncoder.written.drop(owed.size)) owed += instruction
                         for (instruction in owed) {
-                            val wire = BufferFactory.Default.allocate(16.bytes)
+                            val wire = FixtureBuffers.allocate(16.bytes)
                             QpackDecoderInstructionCodec.encode(wire, instruction)
                             wire.resetForRead()
                             encoder.receive(QpackDecoderInstructionCodec.decode(wire))
@@ -111,7 +110,7 @@ class QpackConformanceCodecTest {
 
                     fun flush() =
                         encoder.sendInstructions { instruction ->
-                            val wire = BufferFactory.Default.allocate(512.bytes)
+                            val wire = FixtureBuffers.allocate(512.bytes)
                             QpackEncoderInstructionCodec.encode(wire, instruction)
                             wire.resetForRead()
                             decoder.receive(QpackEncoderInstructionCodec.decode(wire, null))

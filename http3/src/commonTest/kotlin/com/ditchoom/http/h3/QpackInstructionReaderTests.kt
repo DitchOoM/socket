@@ -1,7 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -12,6 +10,8 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -21,6 +21,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /** [QpackInstructionReader] reassembles instructions across arbitrary read boundaries (1 byte at a time). */
 class QpackInstructionReaderTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     /** A ByteStream that replays [bytes] one byte per read() — the worst case for instruction splitting. */
     private class DripStream(
         private val bytes: List<Int>,
@@ -32,7 +36,7 @@ class QpackInstructionReaderTests {
 
         override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
             if (i >= bytes.size) return Outcome.failed(End.PeerFinished)
-            val buf = BufferFactory.Default.allocate(1.bytes)
+            val buf = FixtureBuffers.allocate(1.bytes)
             buf.writeByte(bytes[i++].toByte())
             buf.resetForRead()
             return Outcome.ok(buf)
@@ -47,7 +51,7 @@ class QpackInstructionReaderTests {
     }
 
     private fun encodedBytes(instructions: List<QpackEncoderInstruction>): List<Int> {
-        val buf = BufferFactory.Default.allocate(512.bytes)
+        val buf = FixtureBuffers.allocate(512.bytes)
         instructions.forEach { QpackEncoderInstructionCodec.encode(buf, it) }
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -63,7 +67,7 @@ class QpackInstructionReaderTests {
                     QpackEncoderInstruction.InsertWithNameRef(0, isStatic = true, value = "example.com"),
                     QpackEncoderInstruction.Duplicate(0),
                 )
-            val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.Default)
+            val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = FixtureBuffers)
             val reader = encoderInstructionsOver(DripStream(encodedBytes(instructions)), pool)
 
             val decoded =
@@ -78,7 +82,7 @@ class QpackInstructionReaderTests {
     @Test
     fun cleanEndReturnsNull() =
         recordedTest {
-            val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.Default)
+            val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = FixtureBuffers)
             val reader = decoderInstructionsOver(DripStream(emptyList()))
             assertEquals(null, reader.next())
         }
@@ -86,7 +90,7 @@ class QpackInstructionReaderTests {
     /** What [next] threw for [wire] dripped a byte at a time, or a failure when it threw nothing. */
     private suspend fun violationOf(wire: List<Int>): Http3Violation =
         try {
-            val reader = encoderInstructionsOver(DripStream(wire), BufferPool(factory = BufferFactory.Default))
+            val reader = encoderInstructionsOver(DripStream(wire), BufferPool(factory = FixtureBuffers))
             while (reader.next() != null) Unit
             fail("no violation for ${wire.size} bytes")
         } catch (e: Http3StreamException) {
@@ -100,7 +104,7 @@ class QpackInstructionReaderTests {
         prefixBits: Int,
         flags: Int = 0,
     ): List<Int> {
-        val buf = BufferFactory.Default.allocate(16.bytes)
+        val buf = FixtureBuffers.allocate(16.bytes)
         HandwrittenQpack.integer(buf, declared, prefixBits, flags)
         buf.resetForRead()
         return lead + (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }

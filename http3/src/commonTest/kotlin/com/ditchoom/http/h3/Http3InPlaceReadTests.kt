@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -28,7 +27,9 @@ import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -40,6 +41,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /** HTTP/3 frames read off a QUIC stream through the production seam, wherever the stream's reads cut them. */
 class Http3InPlaceReadTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     @Test
     fun framesCutAtEveryByteReadTheSame() =
         recordedTest {
@@ -311,7 +316,7 @@ class Http3InPlaceReadTests {
 
         fun peerReset() = Http3Violation.StreamResetByPeer(PEER_CODE)
 
-        val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
+        val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = FixtureBuffers)
 
         fun readerOver(peer: ByteStream): Http3StreamReader = readerOver(FakeReceive(3, peer))
 
@@ -321,7 +326,7 @@ class Http3InPlaceReadTests {
         fun frameReaderOf(stream: H3Stream): Http3StreamReader = Http3StreamReader(stream)
 
         fun bufferOf(bytes: List<Int>): ReadBuffer {
-            val buffer = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+            val buffer = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
             for (b in bytes) buffer.writeByte(b.toByte())
             buffer.resetForRead()
             return buffer
@@ -330,7 +335,7 @@ class Http3InPlaceReadTests {
         fun ReadBuffer.toIntList(): List<Int> = (0 until remaining()).map { get(position() + it).toInt() and 0xFF }
 
         fun frameBytes(frame: Http3Frame): List<Int> {
-            val buffer = BufferFactory.Default.allocate((64 * 1024).bytes)
+            val buffer = FixtureBuffers.allocate((64 * 1024).bytes)
             HandwrittenHttp3FrameCodec.encode(buffer, frame, EncodeContext.Empty)
             buffer.resetForRead()
             return buffer.toIntList()

@@ -1,9 +1,9 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.http.h3.CountedPool
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.StalledStream
+import com.ditchoom.http.h3.countedPool
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
@@ -46,7 +46,7 @@ class WebTransportServerStallTests {
     @Test
     fun webTransport_bidiStreamStallingInsideItsSessionId_isResetAndReleasesItsProcessor() =
         recordedTest {
-            val chunks = CountedPool()
+            val chunks = countedPool()
             val rig = serverRig()
             // Signal 0x41 (varint 0x40 0x41), then 0x40: the first byte of a two-byte session id, then silence.
             val stalled = StalledStream(listOf(0x40, 0x41, 0x40), chunks = chunks.pool)
@@ -62,7 +62,7 @@ class WebTransportServerStallTests {
     @Test
     fun webTransport_uniStreamStallingInsideItsSessionId_isResetAndReleasesItsProcessor() =
         recordedTest {
-            val chunks = CountedPool()
+            val chunks = countedPool()
             val rig = serverRig()
             // Type 0x54 (varint 0x40 0x54), then 0x40: the first byte of a two-byte session id, then silence.
             val stalled = StalledStream(listOf(0x40, 0x54, 0x40), chunks = chunks.pool)

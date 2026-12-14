@@ -22,12 +22,14 @@ import com.ditchoom.http.h3.serverUniIds
 import com.ditchoom.http.h3.uniSinks
 import com.ditchoom.io.readEach
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlin.reflect.KClass
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -42,6 +44,10 @@ import kotlin.test.fail
  * this server serves, malformed or not.
  */
 class Http3PushAndConnectTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun response(vararg fields: Pair<String, String>) = H3Wire.headers(*fields)
 
     private class Row(

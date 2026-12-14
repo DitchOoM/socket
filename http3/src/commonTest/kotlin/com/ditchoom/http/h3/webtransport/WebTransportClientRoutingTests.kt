@@ -1,9 +1,7 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.h3.ConnectStreamPeer
-import com.ditchoom.http.h3.CountedPool
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Stream
@@ -15,8 +13,10 @@ import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.OpenCriticalStream
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.ThenPeer
+import com.ditchoom.http.h3.countedPool
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceTimeBy
@@ -56,7 +56,7 @@ class WebTransportClientRoutingTests {
     @Test
     fun aWebTransportBidiStreamStallingInsideItsSessionIdReleasesTheProcessor() =
         recordedTest {
-            val chunks = CountedPool()
+            val chunks = countedPool()
             val (rig, client) = clientRig()
             // Signal 0x41 (varint 0x40 0x41), then 0x40: the first byte of a two-byte session id, then silence.
             val stalled = StalledStream(listOf(0x40, 0x41, 0x40), chunks = chunks.pool)
@@ -73,7 +73,7 @@ class WebTransportClientRoutingTests {
     @Test
     fun aPeerResettingAWebTransportBidiStreamMidSessionIdReleasesTheProcessor() =
         recordedTest {
-            val chunks = CountedPool()
+            val chunks = countedPool()
             val (rig, client) = clientRig()
             val reset = StalledStream(listOf(0x40, 0x41, 0x40), chunks = chunks.pool, then = ThenPeer.Resets)
             rig.arrive(peerStream(1, reset))
@@ -135,7 +135,7 @@ class WebTransportClientRoutingTests {
             rig.arrive(peerStream(3, early))
             runCurrent()
 
-            session.notEstablished(H3Stream.both(FakeStream(0, ConnectStreamPeer()), BufferFactory.Default, TransportConfig.Default))
+            session.notEstablished(H3Stream.both(FakeStream(0, ConnectStreamPeer()), FixtureBuffers, TransportConfig.Default))
             runCurrent()
             assertEquals(Disposition.Reset(buffered), early.disposition)
             assertEquals(0, rig.sessions.size)

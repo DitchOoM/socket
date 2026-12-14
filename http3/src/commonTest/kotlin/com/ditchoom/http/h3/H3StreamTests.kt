@@ -1,12 +1,12 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,7 +19,7 @@ class H3StreamTests {
     @Test
     fun aReadAfterThisSideStoppedReadingIsATypedTransportFailure() =
         recordedTest {
-            val stream = H3Stream.both(FakeStream(0, StalledStream(prefix = listOf(1, 2))), BufferFactory.Default, TransportConfig.Default)
+            val stream = H3Stream.both(FakeStream(0, StalledStream(prefix = listOf(1, 2))), FixtureBuffers, TransportConfig.Default)
             stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
             val failure = assertFailsWith<Http3TransportException> { stream.reading { stream.readNextKeeping(ReadAtLeast.Any, 5.seconds) } }
             assertEquals(0L, assertIs<Http3TransportFailure.Gone.ReadingStopped>(failure.failure).streamId.id)
@@ -30,8 +30,8 @@ class H3StreamTests {
         recordedTest {
             val quic = FakeStream(4, StalledStream(prefix = listOf(1, 2)))
             quic.send.refuseWith = NotNow.SenderBusy
-            val stream = H3Stream.both(quic, BufferFactory.Default, TransportConfig.Default)
-            val bytes = BufferFactory.Default.allocate(3.bytes).also { it.resetForRead() }
+            val stream = H3Stream.both(quic, FixtureBuffers, TransportConfig.Default)
+            val bytes = FixtureBuffers.allocate(3.bytes).also { it.resetForRead() }
             val failure = assertFailsWith<Http3TransportException> { stream.send(bytes, Bytes) }
             assertEquals(4L, assertIs<Http3TransportFailure.NotNow.SenderBusy>(failure.failure).streamId.id)
         }
@@ -41,7 +41,7 @@ class H3StreamTests {
         recordedTest {
             val quic = FakeStream(4, StalledStream(prefix = listOf(1, 2)))
             quic.send.finishRefusal = NotNow.SenderBusy
-            val stream = H3Stream.both(quic, BufferFactory.Default, TransportConfig.Default)
+            val stream = H3Stream.both(quic, FixtureBuffers, TransportConfig.Default)
             val failure = assertFailsWith<Http3TransportException> { stream.finish() }
             assertIs<Http3TransportFailure.NotNow.SenderBusy>(failure.failure)
             quic.send.finishRefusal = null

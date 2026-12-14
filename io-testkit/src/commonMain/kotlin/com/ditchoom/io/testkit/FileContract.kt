@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.file.Create
@@ -73,7 +74,8 @@ abstract class FileContract {
             at += got.count.bytes
         }
         into.resetForRead()
-        return into.readString(into.remaining())
+        // The buffer is this check's own: wasm's linear memory is not garbage collected.
+        return into.readString(into.remaining()).also { into.freeIfNeeded() }
     }
 
     private suspend fun FileRig.seed(
@@ -149,6 +151,8 @@ abstract class FileContract {
                     val past = BufferFactory.Default.allocate(3.bytes)
                     assertTrue(read(FilePosition.Start + 6.bytes, past).fold({ it }, { error("$it") }).isEnd)
                     assertEquals(0, past.position(), "nothing was written into the buffer at the end")
+                    into.freeIfNeeded()
+                    past.freeIfNeeded()
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
         }
@@ -443,7 +447,14 @@ abstract class FileContract {
             val limited =
                 rig.fs
                     .read(source) {
-                        rig.fs.write(rig.path("part"), Create.New) { copy(this@read.reader(), writer(), Extent.Bytes(7.bytes)) }
+                        rig.fs.write(rig.path("part"), Create.New) {
+                            val from = this@read.reader()
+                            copy(from, writer(), Extent.Bytes(7.bytes)).also {
+                                // The rest of the chunk the copy stopped inside is the reader's, kept for its next read: read
+                                // it out, or its memory is never given back (wasm's linear memory is not garbage collected).
+                                from.readEach { readString() }
+                            }
+                        }
                     }.fold({ it }, { error("$it") })
             assertEquals(7.bytes, limited)
             assertEquals("the qui", rig.contentOf("part"))

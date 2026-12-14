@@ -1,6 +1,8 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /**
@@ -14,6 +16,10 @@ import kotlin.test.Test
  * QPACK table regime). When the fuzzer discovers a crasher, append its hex here with a descriptive name.
  */
 class Http3RoundTripCorpusReplayTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun hex(s: String): ByteArray =
         ByteArray(s.length / 2) { ((s[it * 2].digitToInt(16) shl 4) or s[it * 2 + 1].digitToInt(16)).toByte() }
 

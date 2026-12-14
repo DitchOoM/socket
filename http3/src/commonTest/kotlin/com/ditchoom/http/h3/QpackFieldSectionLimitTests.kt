@@ -1,10 +1,10 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -16,6 +16,10 @@ import kotlin.test.assertTrue
  * few encoded bytes cannot be made to expand far past it; and the refusal leaves QPACK consistent (RFC 9204 §4.4.2).
  */
 class QpackFieldSectionLimitTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val emitted = mutableListOf<QpackDecoderInstruction>()
 
     private fun decoder(limit: Long) = QpackDecoderDriver(QpackDecoder(4096, limit), RecordingQpackDecoderStream { emitted += it })
@@ -27,7 +31,7 @@ class QpackFieldSectionLimitTests {
         base: Long,
         writeLines: PlatformBuffer.() -> Unit,
     ): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate(4096.bytes)
+        val buf = FixtureBuffers.allocate(4096.bytes)
         HandwrittenQpack.prefix(buf, requiredInsertCount, base)
         buf.writeLines()
         buf.resetForRead()
@@ -85,7 +89,7 @@ class QpackFieldSectionLimitTests {
         recordedTest {
             val d = decoder(limit = 100)
             // RIC 0: a literal-name field whose 3-bit length prefix says 7 + continuation = 2000 name bytes, all present.
-            val buf = BufferFactory.Default.allocate(4096.bytes)
+            val buf = FixtureBuffers.allocate(4096.bytes)
             HandwrittenQpack.prefix(buf, 0, 0)
             HandwrittenQpack.integer(buf, 2000, prefixBits = 3, flags = 0x20)
             repeat(2000) { buf.writeByte('n'.code.toByte()) }

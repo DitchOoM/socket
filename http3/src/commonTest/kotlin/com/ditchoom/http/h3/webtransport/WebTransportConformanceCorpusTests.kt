@@ -12,6 +12,8 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.VarIntCodec
+import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -31,6 +33,10 @@ import kotlin.test.assertTrue
  * plus the §4.1/§4.2 stream framing and §4.4 datagram Quarter-Stream-ID mapping. All pure, no I/O.
  */
 class WebTransportConformanceCorpusTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun buffer(capacity: Int): PlatformBuffer = BufferFactory.deterministic().allocate((capacity.coerceAtLeast(1)).bytes)
 
     // ---- WT_CLOSE_SESSION value: malformed-length boundary sweep -------------------------------------

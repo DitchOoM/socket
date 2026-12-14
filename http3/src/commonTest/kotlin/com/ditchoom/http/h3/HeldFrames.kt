@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -13,6 +12,7 @@ import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.ByteStream
 import com.ditchoom.quic.QuicFrameFailure
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 
 // What a receive makes of the bytes a test double holds, as the core's receive does: the doubles that stand for a QUIC
@@ -148,7 +148,7 @@ internal class HeldView(
     override fun release() = Unit
 }
 
-private val readerPool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
+private val readerPool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = FixtureBuffers)
 
 /** The peer side of a stream, scripted by [double], as the seam's receive-only [H3Stream] a reader reads. */
 internal fun h3StreamOver(

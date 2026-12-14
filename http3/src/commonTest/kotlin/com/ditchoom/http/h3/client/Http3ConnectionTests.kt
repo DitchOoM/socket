@@ -57,6 +57,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
@@ -69,6 +70,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -89,10 +91,14 @@ import kotlin.time.Duration.Companion.seconds
  * [coroutineScope] joins it — no manual teardown. Live H3 is covered by a gated interop test.
  */
 class Http3ConnectionTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     // --- bytes helpers ------------------------------------------------------
 
     private fun frameBytes(frame: Http3Frame): List<Int> {
-        val buf = BufferFactory.Default.allocate(256.bytes)
+        val buf = FixtureBuffers.allocate(256.bytes)
         HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -107,7 +113,7 @@ class Http3ConnectionTests {
         )
 
     private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer> {
-        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return Outcome.ok(buf)
@@ -325,7 +331,7 @@ class Http3ConnectionTests {
 
     /** Encodes one QPACK encoder instruction to the bytes a peer would put on the wire. */
     private fun encoderBytes(instruction: QpackEncoderInstruction): List<Int> {
-        val buf = BufferFactory.Default.allocate(256.bytes)
+        val buf = FixtureBuffers.allocate(256.bytes)
         QpackEncoderInstructionCodec.encode(buf, instruction)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -921,7 +927,7 @@ class Http3ConnectionTests {
 
     /** Encodes one QPACK decoder instruction to the bytes a peer would put on the wire. */
     private fun decoderBytes(instruction: QpackDecoderInstruction): List<Int> {
-        val buf = BufferFactory.Default.allocate(256.bytes)
+        val buf = FixtureBuffers.allocate(256.bytes)
         QpackDecoderInstructionCodec.encode(buf, instruction)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -1158,7 +1164,7 @@ class Http3ConnectionTests {
                 // Control stream whose first frame is DATA — a protocol violation.
                 val data =
                     Http3Frame.Data(
-                        BufferFactory.Default.allocate(1.bytes).also {
+                        FixtureBuffers.allocate(1.bytes).also {
                             it.writeByte(0x41)
                             it.resetForRead()
                         },
@@ -1205,7 +1211,7 @@ class Http3ConnectionTests {
 
     /** Encode one QPACK encoder-stream instruction (RFC 9204 §4.3) to its wire bytes. */
     private fun encoderInstructionBytes(instruction: QpackEncoderInstruction): List<Int> {
-        val buf = BufferFactory.Default.allocate(64.bytes)
+        val buf = FixtureBuffers.allocate(64.bytes)
         QpackEncoderInstructionCodec.encode(buf, instruction)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -1423,21 +1429,21 @@ class Http3ConnectionTests {
 
     private fun encodedFieldSection(fields: List<QpackHeaderField>): ReadBuffer {
         val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
-        val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1.bytes))
+        val buf = FixtureBuffers.allocate(size.coerceAtLeast(1.bytes))
         QpackFieldSectionCodec.encode(buf, fields, EncodeContext.Empty)
         buf.resetForRead()
         return buf
     }
 
     private fun asciiBuffer(text: String): ReadBuffer {
-        val buf = BufferFactory.Default.allocate((text.length.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((text.length.coerceAtLeast(1)).bytes)
         buf.writeString(text)
         buf.resetForRead()
         return buf
     }
 
     private fun bufferOf(bytes: List<Int>): ReadBuffer {
-        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return buf
@@ -1836,7 +1842,7 @@ class Http3ConnectionTests {
     private fun responseHeadStream(): RecordingByteStream {
         val fields = listOf(QpackHeaderField(":status", "200"))
         val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
-        val section = BufferFactory.Default.allocate(size)
+        val section = FixtureBuffers.allocate(size)
         QpackFieldSectionCodec.encode(section, fields, EncodeContext.Empty)
         section.resetForRead()
         return RecordingByteStream(listOf(dataChunk(frameBytes(Http3Frame.Headers(section)))))
@@ -1872,7 +1878,7 @@ class Http3ConnectionTests {
                     bidi = ArrayDeque(listOf(FakeStream(0, requestStream))),
                 )
             val connection = bootstrapClient(this, scope, TransportConfig.Default)
-            val body = BufferFactory.Default.allocate(5.bytes)
+            val body = FixtureBuffers.allocate(5.bytes)
             repeat(5) { body.writeByte(7) }
             body.resetForRead()
 

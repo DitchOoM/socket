@@ -6,9 +6,11 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.testshared.FixtureBuffers
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -22,8 +24,12 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalAtomicApi::class)
 class ReadBufferSourceReuseTest {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private class CountingFactory(
-        private val delegate: BufferFactory = BufferFactory.Default,
+        private val delegate: BufferFactory = FixtureBuffers,
     ) : BufferFactory by delegate {
         val allocations = AtomicInt(0)
 

@@ -1,7 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -13,7 +11,9 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import kotlin.random.Random
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration
@@ -35,16 +35,20 @@ import kotlin.time.Duration.Companion.seconds
  * Seeds are fixed; a regression is pinned by copying the printed hex into [Http3ConformanceCorpusTests].
  */
 class Http3DecoderInvariantFuzzTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun pool() =
         BufferPool(
             threadingMode = ThreadingMode.SingleThreaded,
             maxPoolSize = 8,
             defaultBufferSize = 256.bytes,
-            factory = BufferFactory.Default,
+            factory = FixtureBuffers,
         )
 
     private fun bufferOf(bytes: ByteArray): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b)
         buf.resetForRead()
         return buf
@@ -72,7 +76,7 @@ class Http3DecoderInvariantFuzzTests {
     }
 
     private fun streamOf(bytes: ByteArray): ByteStream {
-        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b)
         buf.resetForRead()
         return ScriptedByteStream(listOf(Outcome.ok(buf), Outcome.failed(End.PeerFinished)))

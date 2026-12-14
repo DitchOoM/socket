@@ -17,11 +17,13 @@ import com.ditchoom.http.h3.peerStream
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -32,6 +34,10 @@ import kotlin.test.assertTrue
  * again once every session this connection ended has put its end on the wire, up to a cap; any other answer is final.
  */
 class WebTransportConnectRetryTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val ok = wireOf(headersOf(":status" to "200"))
     private val rejected = Http3ErrorCode.REQUEST_REJECTED
 

@@ -3,8 +3,8 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.http.h3.CountedPool
 import com.ditchoom.http.h3.closeCapsule
+import com.ditchoom.http.h3.countedPool
 import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.runSession
 import com.ditchoom.http.h3.utf8
@@ -23,7 +23,7 @@ class OutstandingCounterTests {
     @Test
     fun aMaximalCloseFedByteByByteLeavesNoBufferOut() =
         recordedTest {
-            val counted = CountedPool()
+            val counted = countedPool()
             val running = runSession(counted = counted)
             for (byte in maxClose) running.peer.send(listOf(byte))
             running.end.await()
@@ -35,7 +35,7 @@ class OutstandingCounterTests {
     @Test
     fun aBufferHeldBackIsExactlyOneOut() =
         recordedTest {
-            val counted = CountedPool()
+            val counted = countedPool()
             val running = runSession(counted = counted)
             val held = counted.pool.allocate(16.bytes)
             for (byte in maxClose) running.peer.send(listOf(byte))
@@ -43,7 +43,5 @@ class OutstandingCounterTests {
             assertEquals(1, counted.outstanding())
             held.freeIfNeeded()
             assertEquals(0, counted.outstanding())
-            counted.release()
-            counted.release()
         }
 }

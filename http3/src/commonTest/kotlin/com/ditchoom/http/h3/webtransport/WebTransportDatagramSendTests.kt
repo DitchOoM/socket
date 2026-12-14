@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -19,7 +18,9 @@ import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -27,16 +28,20 @@ import kotlin.test.assertSame
 
 /** Layer 1: a session's datagram send puts its Quarter Stream ID in front, and learns its largest payload from refusals. */
 class WebTransportDatagramSendTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val table = testSessions(limit = WebTransportSessionLimit(8u))
     private val datagrams = FakeDatagrams()
     private val demux =
         WebTransportDatagramDemux(
             QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig.Default),
-            BufferFactory.Default,
+            FixtureBuffers,
         )
 
     private fun payload(vararg bytes: Int): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate(bytes.size.bytes)
+        val buffer = FixtureBuffers.allocate(bytes.size.bytes)
         for (b in bytes) buffer.writeByte(b.toByte())
         buffer.resetForRead()
         return buffer
@@ -121,7 +126,7 @@ class WebTransportDatagramSendTests {
 
             val refused = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session
             val refusedSend = demux.registerQueued(refused)
-            refused.notEstablished(H3Stream.both(FakeStream(4, ConnectStreamPeer()), BufferFactory.Default, TransportConfig.Default))
+            refused.notEstablished(H3Stream.both(FakeStream(4, ConnectStreamPeer()), FixtureBuffers, TransportConfig.Default))
             assertSame(WebTransportGone.SessionNotEstablished, refusedSend.send(payload(1)))
             assertEquals(emptyList(), datagrams.sent)
         }

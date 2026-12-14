@@ -1,7 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
@@ -14,6 +12,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -23,26 +23,30 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 class Http3StreamReaderTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun pool() =
         BufferPool(
             threadingMode = ThreadingMode.SingleThreaded,
             maxPoolSize = 8,
             defaultBufferSize = 256.bytes,
-            factory = BufferFactory.Default,
+            factory = FixtureBuffers,
         )
 
     private fun reader(stream: ByteStream) = frameReaderOver(stream)
 
     /** Serializes [frame] to its RFC 9114 §7.1 bytes. */
     private fun frameBytes(frame: Http3Frame): List<Int> {
-        val buf = BufferFactory.Default.allocate(256.bytes)
+        val buf = FixtureBuffers.allocate(256.bytes)
         HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
     }
 
     private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer> {
-        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return Outcome.ok(buf)
@@ -59,7 +63,7 @@ class Http3StreamReaderTests {
         )
 
     private fun dataFrame(vararg payload: Int): Http3Frame.Data {
-        val buf = BufferFactory.Default.allocate((payload.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((payload.size.coerceAtLeast(1)).bytes)
         for (b in payload) buf.writeByte(b.toByte())
         buf.resetForRead()
         return Http3Frame.Data(buf)

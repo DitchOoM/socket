@@ -21,10 +21,12 @@ import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
+import kotlin.test.AfterTest
 
 // RFC 9114 §7.1, §7.2 and draft-ietf-webtrans-http3-17 §4.3: a frame that has no place on a session's CONNECT stream, or is
 // malformed, is a connection error; a capsule that breaks the Capsule Protocol is the session's alone. Two sessions share a
@@ -160,6 +162,10 @@ private fun rows(): List<EscalationRow> {
 }
 
 internal class WebTransportEscalationConformanceTest : ConformanceTable<EscalationVerdict>("webtransport-escalation") {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     override val workBudget get() = WorkBudget(base = 16, perByte = 3)
 
     private val table = rows()

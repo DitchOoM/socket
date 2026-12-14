@@ -29,6 +29,8 @@ class PoolHitSizesTests {
             val stats = pool.stats()
             assertEquals(1L, stats.poolMisses, "a request of $size bytes allocated once")
             assertEquals(1L, stats.poolHits, "the second request of $size bytes was found in the pool")
+            // wasm's linear memory is not garbage collected: the pool's one buffer goes back before the next size takes its own.
+            pool.clear()
         }
     }
 }

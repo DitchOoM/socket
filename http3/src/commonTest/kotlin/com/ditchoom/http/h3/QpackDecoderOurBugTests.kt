@@ -1,9 +1,8 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.testshared.FixtureBuffers
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -29,7 +28,7 @@ class QpackDecoderOurBugTests {
     }
 
     private fun bytes(vararg b: Int): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate(b.size.bytes)
+        val buffer = FixtureBuffers.allocate(b.size.bytes)
         for (x in b) buffer.writeByte(x.toByte())
         buffer.resetForRead()
         return buffer

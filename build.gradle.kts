@@ -604,6 +604,36 @@ allprojects {
     }
 }
 
+// Every module's wasmJs tests run under the linear-memory guard (test-shared/wasm-memory-guard): wasm's linear memory is
+// not garbage collected, so a test class that keeps its buffers fails. Test sources only, so nothing of it is published.
+// :outcome and :network-monitor have no buffer on their classpath, which the guard reads the allocator of.
+allprojects {
+    if (name == "outcome" || name == "network-monitor") return@allprojects
+    // A module with no tests of its own would be left with the guard as its only test source, and a Gradle test task
+    // with sources and no tests fails.
+    if (!file("src/commonTest").exists() && !file("src/wasmJsTest").exists()) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "wasmJsTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/wasm-memory-guard/kotlin"))
+            }
+        }
+    }
+}
+
+// The buffers a test fixture takes, remembered so the test gives them back (see FixtureBuffers); compiled into the tests of
+// the modules whose wasmJs fixtures allocate.
+allprojects {
+    if (name !in setOf("socket", "io", "file", "http3")) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "commonTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/fixture-buffers/kotlin"))
+            }
+        }
+    }
+}
+
 ktlint {
     verbose.set(true)
     outputToConsole.set(true)

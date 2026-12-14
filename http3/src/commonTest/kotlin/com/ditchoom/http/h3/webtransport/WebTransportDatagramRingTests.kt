@@ -1,14 +1,14 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.DatagramQueueBound
 import com.ditchoom.http.h3.DatagramQueueBoundOf
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -19,14 +19,18 @@ import kotlin.test.assertTrue
  * only once nobody is inside. The interleavings are forced: the producer and the close run inside the reader's block.
  */
 class WebTransportDatagramRingTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun ring(bound: Int): SessionDatagramRing =
-        SessionDatagramRing((DatagramQueueBound.of(bound) as DatagramQueueBoundOf.Made).bound, BufferFactory.Default)
+        SessionDatagramRing((DatagramQueueBound.of(bound) as DatagramQueueBoundOf.Made).bound, FixtureBuffers)
 
     private fun datagram(
         value: Int,
         length: Int = 3,
     ): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate(length.bytes)
+        val buffer = FixtureBuffers.allocate(length.bytes)
         repeat(length) { buffer.writeByte(value.toByte()) }
         buffer.resetForRead()
         return buffer
