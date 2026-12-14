@@ -72,7 +72,8 @@ class ChunkedReadsArtAllocationTest {
                 }
             val counted = countOnArt(rig)
             val perRead = counted.caller.min / READS
-            val line = "[chunked reads ART] bounded waiting read: caller ${counted.caller.min} B per $READS reads = $perRead B/read (sum $sum)"
+            val line =
+                "[chunked reads ART] bounded waiting read: caller ${counted.caller.min} B per $READS reads = $perRead B/read (sum $sum)"
             Log.i("ChunkedReadsArt", line)
             println(line)
             assertTrue(perRead < 1.0, line)
