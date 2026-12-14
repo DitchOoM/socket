@@ -850,8 +850,10 @@ sealed interface com.ditchoom.io/WriteResult { // com.ditchoom.io/WriteResult|nu
 }
 
 abstract class <#A: kotlin/Any> com.ditchoom.io/InPlaceReads : com.ditchoom.io/ScopedReads { // com.ditchoom.io/InPlaceReads|null[0]
-    constructor <init>(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.sansio/Clock = ...) // com.ditchoom.io/InPlaceReads.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock){}[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.io/InPlaceReads.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
 
+    abstract val clock // com.ditchoom.io/InPlaceReads.clock|{}clock[0]
+        abstract fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.io/InPlaceReads.clock.<get-clock>|<get-clock>(){}[0]
     abstract val mostBytes // com.ditchoom.io/InPlaceReads.mostBytes|{}mostBytes[0]
         abstract fun <get-mostBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io/InPlaceReads.mostBytes.<get-mostBytes>|<get-mostBytes>(){}[0]
     final val decoded // com.ditchoom.io/InPlaceReads.decoded|{}decoded[0]

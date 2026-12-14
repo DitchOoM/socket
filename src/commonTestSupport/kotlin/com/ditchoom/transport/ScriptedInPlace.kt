@@ -18,9 +18,11 @@ import kotlin.time.Duration
 @OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 internal class ScriptedInPlace(
     override val mostBytes: ByteCount = (1 shl 16).bytes,
-    clock: Clock = MonotonicClock,
+    private val onClock: Clock = MonotonicClock,
     private val delivery: Delivery = Delivery.Whole,
-) : InPlaceReads<Any>(DEFAULT_MAX_FRAME_BYTES, clock) {
+) : InPlaceReads<Any>(DEFAULT_MAX_FRAME_BYTES) {
+    override val clock: Clock get() = onClock
+
     /** How a wait answers: once the bytes asked for are there, or with whatever has arrived since the last answer, as a datagram link does. */
     sealed interface Delivery {
         data object Whole : Delivery

@@ -224,6 +224,7 @@ internal class ClientParts(
             w.socket.hold(),
             standby,
             w.maxFrameBytes,
+            w.clocks,
         )
 
     private val route = Route.Fixed(conn, SharedBatch(w.running.out), carried)

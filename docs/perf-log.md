@@ -1911,3 +1911,26 @@ Rig: alien (Linux x86-64, K/N linuxX64), `IoUringSubmitCostMeasure` (scratch tes
 | unbounded | 43,592 (34,000-50,809) | 35,147 (33,702-42,939) |
 
 Within the spread on both. A submit is a cross-thread hand-off and an eventfd wake; the added work is one argument and, for TCP, one lambda call that reads `config.clocks`.
+
+## 2026-12-14: the clock work's per-stream and per-read bytes are gone (`a7/clock-alloc`; base `cb290ca38`)
+
+Perf: `ReadDeadlineMeasure` (`ChunkedReads`, untouched in this change) 30s 47.8 -> 49.9 ns, unbounded 26.0 -> 26.0 ns, 88 B/op both (6 interleaved rounds; the spread of both sides overlaps); the QUIC stream read and a new stream are measured below by the allocation gates' exact counters
+Rig: Mac Studio, JDK 25 (Zulu), JMH jars of `cb290ca38` and the branch, `-f 1 -wi 3 -i 5 -r 1s -prof gc`, rounds alternating old/new and new/old, load 4 to 6; allocation rows from `:quic-quiche:coreAllocationTest` on the same machine (the gates are unchanged)
+
+`ReceiverAllocationTests` (1,600 B against a gate of 1,596) and `PublicPathAllocationTests` (536 B against 535) failed on `a7/deadline-clock` and everything above it; alpha06 (`bcd810616`) passes both on the same machine. Both gates are as they were.
+
+**Cause.** Two additions of `5f6c31dd7`, each a few bytes on a path every read or stream takes, in objects that exist per stream:
+
+- `InPlaceReads.takeWaiting` and `frameWaiting` named `bound` (a `Duration`) and `began` (a `Long`) as locals before `ask(...)`. A local passed to a suspend call is spilled into that call's continuation, which every read allocates: `J$0` appeared in `InPlaceReads$takeWaiting$1` (`javap`), +16 B on every suspend read, bounded or not (368.5 -> 386.5 B per echo, 272 -> 288 B per download read, 504 -> 536 B for two keeping reads).
+- `InPlaceReads` took the clock as a constructor property: a reference in every stream's reader, 4 B that the 8 B object alignment made 8 B per stream (1,592 -> 1,600 B per stream with a receiver).
+
+**Fix.** The clock is a `protected abstract val` the reader answers from what it already holds (a QUIC stream reads its connection's `Clocks.monotonic`, `CoreConnection.clocks`, one reference per connection and none per stream; `ScriptedInPlace` holds its own), the bound is not named across the first wait (`policy.toDuration()` is read where it is used), and the reading a bounded wait began at is kept in the reader's `Scope`, not in the continuation. `ChunkedReads` is unchanged: its instance is per connection and its bounded-read gate is 0 B.
+
+| row (exact thread counters) | alpha06 `bcd810616` | `cb290ca38` | now | gate |
+|---|---|---|---|---|
+| receiver, new stream, caller B | 1,591.7 | 1,599.2 to 1,600.0 | 1,591.5 | 1,596 |
+| echo, keeping reads, caller B | 504.3 | 536.0 | 504.3 | 535 |
+| echo, suspend read, caller B | 368.6 | 386.5 | 368.5 | 410 |
+| download, per read, caller B | 272.0 | 288.0 | 272.0 | 290 |
+| new stream, suspend reads, caller B | 2,088.0 | 2,127.6 | 2,095.9 (+8: the `Scope`'s one `Long`) | 2,170 |
+| new stream, keeping reads, caller B | 2,111.9 | 2,151.8 | 2,119.9 (+8) | 2,190 |

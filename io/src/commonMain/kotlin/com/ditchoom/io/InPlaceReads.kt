@@ -34,9 +34,14 @@ import kotlin.time.Duration.Companion.nanoseconds
 abstract class InPlaceReads<A : Any> protected constructor(
     /** The most bytes kept for a block that uses none of them. */
     private val mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
-    /** The clock a bounded wait is measured on: the process's monotonic clock unless a simulation drives its own. */
-    private val clock: Clock = MonotonicClock,
 ) : ScopedReads() {
+    /**
+     * The clock a bounded wait is measured on: the one its connection was configured with, so a simulation's virtual time
+     * moves it. A property the link answers from what it already holds, not a constructor parameter: a link is made per
+     * stream, and a reference held in every one is bytes in every stream.
+     */
+    protected abstract val clock: Clock
+
     /** Waits at most [wait] until the link has [atLeast] bytes in one piece, or as many as its buffer holds; [settle] reads what this answers. */
     protected abstract suspend fun ask(
         atLeast: Int,
@@ -103,6 +108,12 @@ abstract class InPlaceReads<A : Any> protected constructor(
             return unusedBytes
         }
 
+        /**
+         * The clock's reading as the read in flight began its wait: kept here, not in the read's own frame, which would
+         * carry it through the suspension in every read's continuation, bounded or not. A link has one reader at a time.
+         */
+        var began: Long = 0L
+
         /** A block runs on [bytes] bytes. */
         fun lend(bytes: Int) {
             lent = bytes
@@ -156,13 +167,13 @@ abstract class InPlaceReads<A : Any> protected constructor(
         }
         // A wait at the end was cancelled part way: the rest is still to come.
         if (scope.rest.hasRemaining()) return restOf(atLeast)
-        val bound = policy.toDuration()
-        val began = beganOf(bound)
-        val got = settle(ask(need, bound))
+        scope.began = beganOf(policy.toDuration())
+        // No local holds the bound: one named here is spilled into this call's continuation across the wait, in every read.
+        val got = settle(ask(need, policy.toDuration()))
         return when {
             got is ReadBuffer && got.remaining() >= need -> lendMore(got)
             got is Failure -> ended(got)
-            else -> takeMore(got, atLeast, need, bound, began)
+            else -> takeMore(got, atLeast, need, policy)
         }
     }
 
@@ -171,8 +182,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
         first: Any,
         atLeast: Int,
         need: Int,
-        bound: Duration,
-        began: Long,
+        policy: Deadline,
     ): Any {
         var got = first
         while (true) {
@@ -181,7 +191,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
                 got === Short -> return restOf(atLeast)
                 else -> return ended(got as Failure)
             }
-            got = settle(ask(need, leftOf(bound, began)))
+            got = settle(ask(need, leftOf(policy.toDuration(), scope.began)))
         }
     }
 
@@ -230,14 +240,13 @@ abstract class InPlaceReads<A : Any> protected constructor(
         policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector {
         if (scoped().rest.hasRemaining()) return restOfFrames(decoder, maxFrameBytes)
-        val bound = policy.toDuration()
-        val began = beganOf(bound)
-        var got = settle(ask(1, bound))
+        scope.began = beganOf(policy.toDuration())
+        var got = settle(ask(1, policy.toDuration()))
         if (got is ReadBuffer) {
             got = frameIn(got, decoder, maxFrameBytes)
             if (got !== NotNow) return got
         }
-        return if (got is Failure) ended(got) else frameMore(got, decoder, maxFrameBytes, bound, began)
+        return if (got is Failure) ended(got) else frameMore(got, decoder, maxFrameBytes, policy)
     }
 
     /** [frameWaiting], whose first look was not enough: part of a frame is kept, or [first] says the link ended. */
@@ -245,12 +254,11 @@ abstract class InPlaceReads<A : Any> protected constructor(
         first: Any,
         decoder: D,
         maxFrameBytes: ByteCount,
-        bound: Duration,
-        began: Long,
+        policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector {
         var got = first
         while (true) {
-            if (got === NotNow) got = settle(ask(scope.frames().size, leftOf(bound, began)))
+            if (got === NotNow) got = settle(ask(scope.frames().size, leftOf(policy.toDuration(), scope.began)))
             when (got) {
                 is ReadBuffer -> {
                     got = frameIn(got, decoder, maxFrameBytes)
@@ -402,5 +410,9 @@ abstract class InPlaceReads<A : Any> protected constructor(
     private fun leftOf(
         bound: Duration,
         began: Long,
-    ): Duration = if (bound.isInfinite()) bound else maxOf(bound - (clock.now().raw - began).nanoseconds, Duration.ZERO)
+    ): Duration {
+        if (bound.isInfinite()) return bound
+        val left = bound - (clock.now().raw - began).nanoseconds
+        return if (left.isNegative()) Duration.ZERO else left
+    }
 }

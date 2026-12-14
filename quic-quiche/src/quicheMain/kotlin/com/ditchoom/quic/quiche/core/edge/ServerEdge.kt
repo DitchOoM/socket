@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicOptions
@@ -46,9 +47,11 @@ internal class ServerEdge(
     private val accepted: SendChannel<CoreConnection>,
     /** Where accepted connections run application code: the offer, and their handlers. */
     private val seats: HandlerSeats,
-    /** The time the connections it accepts are traced and watched on. */
-    private val marks: TimeSource,
+    /** The clocks the connections it accepts are traced, watched and read on. */
+    private val clocks: Clocks,
 ) {
+    private val marks: TimeSource get() = clocks.marks
+
     /** The key log directory the environment names, read once when the server is set up. */
     private val keyLogDirectory: EnvironmentSetting = keyLogDirectory()
 
@@ -84,6 +87,7 @@ internal class ServerEdge(
                 scope,
                 seat,
                 options.abortCodes,
+                clocks = clocks,
             )
         // Offered once established, or once its 0-RTT is accepted; a connection that ends first, or in the serve that
         // completed its handshake, is never offered. The decision is seen on the loop, with no hop; only then does the

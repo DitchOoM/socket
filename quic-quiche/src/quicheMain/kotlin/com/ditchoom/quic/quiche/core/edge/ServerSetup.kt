@@ -208,7 +208,7 @@ internal class ServerSetup(
         val sendPort = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
         val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
         val handlers = ServerHandlers(config.handlers, driver, loop, config.handlerStallBound)
-        val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, handlers.seats, config.clocks.marks)
+        val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, handlers.seats, config.clocks)
         val parts =
             ServerParts(
                 SlotRules.forWaits(

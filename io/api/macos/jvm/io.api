@@ -425,14 +425,15 @@ public final class com/ditchoom/io/HalfCloseable$DefaultImpls {
 
 public abstract class com/ditchoom/io/InPlaceReads : com/ditchoom/io/ScopedReads {
 	protected fun <init> ()V
-	public synthetic fun <init> (JLcom/ditchoom/sansio/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLcom/ditchoom/sansio/Clock;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	protected abstract fun ask-8Mi8wO0 (IJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun blockThrew ()V
 	protected final fun endedByUs (Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/outcome/End;
 	public final fun frameDone ()V
 	public final fun frameNow-IKPSbEI (Lcom/ditchoom/buffer/codec/Decoder;J)Ljava/lang/Object;
 	public final fun frameWaiting-bf4m0lg (Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected abstract fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public final fun getDecoded ()Ljava/lang/Object;
 	public final fun getLent-Qf91F-g ()J
 	protected abstract fun getMostBytes-6dmygjs ()J

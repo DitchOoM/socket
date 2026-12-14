@@ -314,6 +314,7 @@ internal class ScriptedStream : QuicStream {
             override val scopedReads: ScopedReads get() = this
             override val seam: QuicReadSeam get() = throw UnsupportedOperationException()
             override val mostBytes: ByteCount get() = (1 shl 16).bytes
+            override val clock: com.ditchoom.sansio.Clock get() = com.ditchoom.io.MonotonicClock
 
             override fun markReplaySafe() = Unit
 
