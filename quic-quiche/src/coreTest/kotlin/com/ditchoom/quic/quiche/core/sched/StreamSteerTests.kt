@@ -150,6 +150,25 @@ class StreamSteerTests {
     }
 
     @Test
+    fun aFirstLongStepReadingAWindowOtherStreamsFilledMovesAtOnceUnlessALoopGapPassedFirst() {
+        // The numbers of an API 36 emulator run: the stream's first step, 3104 us, read a window of busy 720, handler 389,
+        // all of it other streams' (the stream's own 0). Right after their echoes that is a hog at the first long step; a
+        // stale bound of quiet before it is not.
+        close(busy = 720, handler = 389)
+        val hurried = steer()
+        assertEquals(StreamSide.Workers, hurried.stepped(3_104_000L))
+        assertEquals(listOf<MoveWhy>(MoveWhy.Hog(3_104, 720, 389, 0)), whys)
+
+        moves.clear()
+        whys.clear()
+        close(busy = 720, handler = 389)
+        val paced = steer()
+        idleFor(2)
+        assertEquals(StreamSide.Loop, paced.stepped(3_104_000L), "a window between the echoes and the step left the loop calm")
+        assertEquals(emptyList(), moves)
+    }
+
+    @Test
     fun aGapUnderTheStaleBoundKeepsTheWindowBeforeIt() {
         // The control: a window a running loop closed is not read as idle when it has not yet had the time to close the next.
         val steer = steer()
