@@ -40,6 +40,29 @@ modules_with_instrumented_tests() {
     sed -E 's#src/androidInstrumentedTest/.*##; s#/$##; s#^$#.#' | sort -u
 }
 
+# The one module the `quic` shard of a lane runs; the `rest` shard runs every other, and `all` (a developer's run) all of them.
+ANDROID_QUIC_SHARD_MODULE="quic-quiche"
+
+# The modules on stdin that shard $1 runs: `quic` the quiche module alone, `rest` every other, `all` every one.
+modules_of_shard() {
+  case "$1" in
+    quic) grep -Fx "$ANDROID_QUIC_SHARD_MODULE" || true ;;
+    rest) grep -Fxv "$ANDROID_QUIC_SHARD_MODULE" || true ;;
+    all) cat ;;
+    *) echo "unknown shard '$1': quic, rest or all" >&2; return 2 ;;
+  esac
+}
+
+# The Gradle tasks shard $1 runs, one word each: its connected-test tasks, less the quiche module's for `rest`.
+shard_gradle_tasks() {
+  case "$1" in
+    quic) echo ":quic-quiche:connectedAndroidTest" ;;
+    rest) echo "connectedAndroidTest -x :quic-quiche:connectedAndroidTest -x :quic-quiche:connectedDebugAndroidTest" ;;
+    all) echo "connectedAndroidTest :quic-quiche:connectedAndroidTest" ;;
+    *) echo "unknown shard '$1': quic, rest or all" >&2; return 2 ;;
+  esac
+}
+
 # The journal's failed adb commands, less the two that end non-zero when nothing is wrong: the test
 # engine's `test -d` probe for an additional-test-output directory that does not exist (exit 1), and a
 # `logcat` capture the engine ends itself (exit 143, SIGTERM).

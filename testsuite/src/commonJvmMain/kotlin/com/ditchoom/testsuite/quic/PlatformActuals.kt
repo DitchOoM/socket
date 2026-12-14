@@ -1,6 +1,8 @@
 package com.ditchoom.testsuite.quic
 
 import com.ditchoom.quic.forEach
+import com.ditchoom.testkit.skip.SkipGate
+import com.ditchoom.testkit.skip.SkipReason
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
@@ -20,7 +22,22 @@ internal actual fun traceRingRequested(): Boolean = System.getenv("QUIC_TEST_TRA
 
 actual fun isKotlinNative(): Boolean = false
 
-actual fun quicHarnessAvailability(): QuicHarnessAvailability = QuicHarnessAvailability.Available
+// A device is not the host the harness's peer publishes on: its loopback is its own. An emulator reaches the peer at
+// 10.0.2.2 and a phone through the network, which the Android instrumented classes resolve from the lane's arguments
+// (HarnessEndpoints); this suite names the host's own loopback, so an attempt from a device waits out its whole connect
+// (10 s a test) to learn what the platform already says. The skip is the same, recorded as the harness's reach, at once.
+actual fun quicHarnessAvailability(): QuicHarnessAvailability =
+    if (System.getProperty("java.vendor") == "The Android Project") {
+        QuicHarnessAvailability.Unavailable(
+            SkipReason.HarnessUnreachableFromDevice(
+                "127.0.0.1 on a device is the device itself, not the host the quic-echo peer publishes on; the Android " +
+                    "instrumented classes reach the peer through HarnessEndpoints (10.0.2.2 on an emulator)",
+            ),
+            SkipGate.HostCannotProvideIt("a route from the device to the harness's loopback"),
+        )
+    } else {
+        QuicHarnessAvailability.Available
+    }
 
 actual fun armStallDump(
     after: Duration,

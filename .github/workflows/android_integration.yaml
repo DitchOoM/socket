@@ -371,6 +371,13 @@ jobs:
         # No arm64 lane: GitHub's arm64 runners offer no KVM, and an unaccelerated emulator cannot
         # finish this suite inside the job's budget. The arm64 JNI build is covered by build-linux.
         api-level: [29, 35, 36]
+        # Two emulators of each level, because the suite no longer fits one inside the step's RUN_TESTS_MINUTES: every
+        # module's commonTest runs on the device since 12-13 (4,123 tests on API 35, where the lane had :quic-quiche's 609 on
+        # 12-11), and a lane that took 8.5-10.8 min of script time then took more than 16 on API 29 and 36 (runs 49187690922 to
+        # 49220457338). `quic` is :quic-quiche's instrumented tests (about 550 s of tests) and `rest` is every other module's
+        # (about 270 s, most of it the APK install of each of the 23); each pays the same ~3 min of setup and lane inputs.
+        shard: [quic, rest]
+    name: android-emulator (${{ matrix.api-level }}, ${{ matrix.shard }})
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -496,6 +503,7 @@ jobs:
           # Traced: 29 and 35. UNTRACED: 36 (an instrument has hidden the race it was built to catch
           # on this project, so the matrix always has an uninstrumented lane).
           PERFETTO_RING: ${{ contains(fromJSON('[29, 35]'), matrix.api-level) && '1' || '0' }}
+          ANDROID_SHARD: ${{ matrix.shard }}
         with:
           api-level: ${{ matrix.api-level }}
           target: default
@@ -540,7 +548,8 @@ jobs:
       # it fails, the upload below carries the XML and per-test logcat it read, plus the quic-echo
       # container's own log and state.
       - name: Audit QUIC harness coverage on Android
-        if: always()
+        # The quiche module's results: the `rest` shard runs none.
+        if: ${{ always() && matrix.shard == 'quic' }}
         env:
           JOB_STATUS: ${{ job.status }}
         run: |
@@ -564,7 +573,7 @@ jobs:
             (cd test-harness && docker compose logs --no-color --tail 500 quic-echo) 2>&1 || true
             echo "--- host UDP sockets on 14433 ---"
             ss -uanp 2>/dev/null | grep -E ':14433\b' || echo "(none)"
-          } > emulator-diagnostics/quic-echo-api${{ matrix.api-level }}.txt
+          } > emulator-diagnostics/quic-echo-api${{ matrix.api-level }}-${{ matrix.shard }}.txt
 
       # The instrumented-test record itself. Without this a failure left ONLY the Gradle console
       # stack (run 31027926910): no per-test HTML/XML report, and no logcat — where the Android
@@ -580,7 +589,7 @@ jobs:
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:
-          name: android-test-reports-${{ matrix.api-level }}
+          name: android-test-reports-${{ matrix.api-level }}-${{ matrix.shard }}
           path: |
             **/build/reports/androidTests/**
             **/build/outputs/androidTest-results/**
@@ -595,7 +604,7 @@ jobs:
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:
-          name: perfetto-ring-api${{ matrix.api-level }}
+          name: perfetto-ring-api${{ matrix.api-level }}-${{ matrix.shard }}
           path: perfetto-ring/
           if-no-files-found: ignore
           retention-days: 14
@@ -610,7 +619,7 @@ jobs:
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:
-          name: core-flight-android-api${{ matrix.api-level }}
+          name: core-flight-android-api${{ matrix.api-level }}-${{ matrix.shard }}
           path: core-flight/
           if-no-files-found: ignore
           retention-days: 14
@@ -625,7 +634,7 @@ jobs:
         continue-on-error: true # an upload hiccup must not mask the capture's ::warning::
         uses: actions/upload-artifact@v7
         with:
-          name: install-stall-${{ matrix.api-level }}
+          name: install-stall-${{ matrix.api-level }}-${{ matrix.shard }}
           path: |
             emulator-diagnostics/install-stall-*.txt
             emulator-diagnostics/logcat-api*.txt
@@ -637,7 +646,7 @@ jobs:
         continue-on-error: true # an upload hiccup must not mask the capture's ::warning::
         uses: actions/upload-artifact@v7
         with:
-          name: emulator-shutdown-wedge-${{ matrix.api-level }}
+          name: emulator-shutdown-wedge-${{ matrix.api-level }}-${{ matrix.shard }}
           path: emulator-diagnostics/emulator-shutdown-wedge-*.txt
           if-no-files-found: error
           retention-days: 7
@@ -650,7 +659,7 @@ jobs:
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:
-          name: quiche-build-logs-android-${{ matrix.api-level }}
+          name: quiche-build-logs-android-${{ matrix.api-level }}-${{ matrix.shard }}
           path: '**/build/quiche-build-logs/'
           if-no-files-found: ignore
           retention-days: 7
@@ -673,8 +682,8 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/test-summary
         with:
-          title: "Android emulator API ${{ matrix.api-level }}"
-          artifact: android-test-reports-${{ matrix.api-level }}
+          title: "Android emulator API ${{ matrix.api-level }} (${{ matrix.shard }})"
+          artifact: android-test-reports-${{ matrix.api-level }}-${{ matrix.shard }}
           status: ${{ job.status }}
           skip-inventory: "false"
 
