@@ -63,6 +63,95 @@ Rig: Linux x86-64 desktop (24 cores, other tenants' CI idle, load 0.3-10), Docke
 
 What the default change touches. Default `maxUdpPayloadSize` 1350 -> 1452 (the payload a 1500 MTU carries over IPv6, quic-go's value). The core never sends it unprobed: `DatagramSize.Probed` (what every production connect and serve uses) starts every path at 1200 and probes toward the options' size once it has sent twenty probes' worth (29040 bytes now, 27000 before), so a path that carries less settles lower: the new `theDefaultSizeNeverSendsDataLargerThanTheLinkCarriesAndTheTransferCompletes` runs a 4 MiB transfer both ways over a link that carries 1350 and checks that only probes (three a size) exceed it, that probing starts after twenty 1200-byte datagrams, and that datagrams above 1200 that the link carries follow. `DatagramSize.Configured` sends at the options' size from the start; no production path uses it (tests and the replay of recordings do), and it is documented as such. Receive buffers: `DatagramClass.Standard` is 1500 bytes, `DATAGRAM_ROOM` (a received DATAGRAM frame's room) was 1350 and is 1500, a DATAGRAM frame within a 1452-byte datagram is at most about 1420 bytes. The first congestion window stays 12 x 1200 = 14400 bytes (quiche's ten datagrams of 1452 are 14520 under Configured sizing); its KDoc no longer claims "no less than ten datagrams". Not measured: Apple native and Android.
 
+## 2026-12-13: adaptive read size over the wire (TB5, Mac to Mac) and under Linux TLS (a6/tb5-rest; base `6f637b9b8`, new `baa9da618`; nothing in the library changed)
+
+**Question.** The adaptive read size (64 KiB floor, 128 KiB ceiling on plain JVM/Android reads, io_uring and Apple NW; JVM TLS kept at the floor) merged after `6f637b9b8`. Does it show over a real link between two Macs, and does the native Linux TLS path, which adapts too, lose anything?
+
+**Method.** `knbench` wire harness (`scripts/udp-baseline/run.py`, plus the TLS rows of `a6/tls-bench`, applied uncommitted to both trees) built from each commit: JVM (FFM, JDK 25) and Kotlin/Native macOS arm64. The laptop and the Studio over the Thunderbolt 5 bridge, both directions; rows JVM to JVM, Kotlin/Native to Kotlin/Native, and Kotlin/Native client to JVM server (the `tb5x` rows of the earlier entry, now with TLS as well). 7 rounds; per round the 6 rows rotated, old and new of one row back to back, the first side alternating by round; one fresh server per row per round, one client process per benchmark, 2 s warm-up then 5 x 1 s (bulk 2 s). Cells are the median over rounds of the iteration medians with [min..max] over rounds; the verdict is the range rule (a win or a loss only when the ranges do not overlap). Every run's route was `bridge0` and its interface byte counters moved by about the transferred bytes. Nobody waited for an idle machine: client 1-minute load was 1.8 to 10.1 on the laptop and 3.8 to 84.3 on the Studio (Studio server 1.9 to 58.4), other agents' builds; every cell has loaded runs on both sides, so spread is wide (a p50 up to 10x).
+
+| row | benchmark | metric | 6f637b9b8 median [min..max] | baa9da618 median [min..max] | delta | verdict |
+|---|---|---|---|---|---|---|
+| laptop-to-studio-jvm-jvm | wireQuicBulk | MiB/s | 970.5 [779.8..1,156.7] | 935.3 [354.9..1,094.3] | -3.6% | inconclusive |
+| laptop-to-studio-jvm-jvm | wireQuicHandshake1 | handshakes/s | 829 [716..905] | 823 [654..947] | -0.6% | inconclusive |
+| laptop-to-studio-jvm-jvm | wireQuicRtt64 | p50 us | 136.0 [112.6..170.0] | 140.2 [118.7..372.3] | +3.1% | inconclusive |
+| laptop-to-studio-jvm-jvm | wireTcpBulk | MiB/s | 7,677.7 [6,971.7..7,829.4] | 7,119.5 [5,396.3..7,475.1] | -7.3% | inconclusive |
+| laptop-to-studio-jvm-jvm | wireTcpRtt64 | p50 us | 76.2 [71.5..103.6] | 74.6 [69.5..117.5] | -2.0% | inconclusive |
+| laptop-to-studio-jvm-jvm | wireTlsBulk | MiB/s | 1,780.3 [1,537.6..1,811.7] | 1,695.6 [1,278.5..1,919.0] | -4.8% | inconclusive |
+| laptop-to-studio-jvm-jvm | wireTlsHandshake1 | handshakes/s | 663 [468..724] | 662 [614..738] | -0.1% | inconclusive |
+| laptop-to-studio-jvm-jvm | wireTlsRtt1024 | p50 us | 86.1 [78.2..106.9] | 87.7 [79.9..117.1] | +1.8% | inconclusive |
+| laptop-to-studio-jvm-jvm | wireTlsRtt64 | p50 us | 82.4 [76.2..106.5] | 84.1 [77.7..128.3] | +2.0% | inconclusive |
+| laptop-to-studio-jvm-jvm | wireUdpEcho64 | p50 us | 121.3 [93.3..137.4] | 122.4 [99.3..213.1] | +0.9% | inconclusive |
+| laptop-to-studio-kn-jvm | wireQuicBulk | MiB/s | 973.1 [478.4..1,167.2] | 746.9 [413.3..1,184.7] | -23.2% | inconclusive |
+| laptop-to-studio-kn-jvm | wireQuicHandshake1 | handshakes/s | 443 [393..490] | 416 [386..519] | -6.0% | inconclusive |
+| laptop-to-studio-kn-jvm | wireQuicRtt64 | p50 us | 164.1 [139.5..318.9] | 192.2 [140.9..289.2] | +17.2% | inconclusive |
+| laptop-to-studio-kn-jvm | wireTcpBulk | MiB/s | 4,906.9 [4,643.1..5,120.2] | 4,963.5 [4,694.0..5,213.2] | +1.2% | inconclusive |
+| laptop-to-studio-kn-jvm | wireTcpRtt64 | p50 us | 97.2 [90.7..139.8] | 106.7 [92.2..130.2] | +9.8% | inconclusive |
+| laptop-to-studio-kn-jvm | wireTlsBulk | MiB/s | 2,218.0 [1,953.8..2,458.2] | 2,149.0 [1,206.4..2,427.3] | -3.1% | inconclusive |
+| laptop-to-studio-kn-jvm | wireTlsHandshake1 | handshakes/s | 299 [266..379] | 278 [243..360] | -6.9% | inconclusive |
+| laptop-to-studio-kn-jvm | wireTlsRtt1024 | p50 us | 107.5 [99.5..129.9] | 119.9 [93.2..132.8] | +11.6% | inconclusive |
+| laptop-to-studio-kn-jvm | wireTlsRtt64 | p50 us | 104.3 [98.2..126.0] | 114.1 [97.0..131.9] | +9.3% | inconclusive |
+| laptop-to-studio-kn-jvm | wireUdpEcho64 | p50 us | 111.0 [99.2..147.2] | 133.2 [100.1..161.5] | +20.0% | inconclusive |
+| laptop-to-studio-kn-kn | wireQuicBulk | MiB/s | 911.6 [314.4..1,116.8] | 932.3 [334.6..1,070.1] | +2.3% | inconclusive |
+| laptop-to-studio-kn-kn | wireQuicHandshake1 | handshakes/s | 476 [371..495] | 444 [415..525] | -6.8% | inconclusive |
+| laptop-to-studio-kn-kn | wireQuicRtt64 | p50 us | 171.2 [163.3..252.0] | 163.8 [145.1..232.1] | -4.4% | inconclusive |
+| laptop-to-studio-kn-kn | wireTcpBulk | MiB/s | 2,835.5 [2,271.7..3,321.3] | 4,758.9 [3,505.1..5,058.4] | +67.8% | win |
+| laptop-to-studio-kn-kn | wireTcpRtt64 | p50 us | 113.4 [101.5..130.0] | 108.2 [100.1..126.0] | -4.6% | inconclusive |
+| laptop-to-studio-kn-kn | wireUdpEcho64 | p50 us | 112.1 [101.0..142.8] | 122.0 [100.9..182.1] | +8.8% | inconclusive |
+| studio-to-laptop-jvm-jvm | wireQuicBulk | MiB/s | 410.9 [154.5..500.5] | 469.4 [113.4..615.9] | +14.2% | inconclusive |
+| studio-to-laptop-jvm-jvm | wireQuicHandshake1 | handshakes/s | 255 [203..333] | 239 [139..404] | -6.5% | inconclusive |
+| studio-to-laptop-jvm-jvm | wireQuicRtt64 | p50 us | 207.2 [187.5..889.8] | 208.2 [182.7..2,083.7] | +0.5% | inconclusive |
+| studio-to-laptop-jvm-jvm | wireTcpBulk | MiB/s | 4,151.5 [3,546.2..6,254.4] | 5,589.2 [3,088.5..7,865.6] | +34.6% | inconclusive |
+| studio-to-laptop-jvm-jvm | wireTcpRtt64 | p50 us | 96.8 [80.9..173.6] | 98.2 [87.7..145.3] | +1.5% | inconclusive |
+| studio-to-laptop-jvm-jvm | wireTlsBulk | MiB/s | 885.4 [445.3..1,573.7] | 920.5 [744.4..997.3] | +4.0% | inconclusive |
+| studio-to-laptop-jvm-jvm | wireTlsHandshake1 | handshakes/s | 323 [255..439] | 306 [211..369] | -5.2% | inconclusive |
+| studio-to-laptop-jvm-jvm | wireTlsRtt1024 | p50 us | 102.2 [83.0..197.9] | 108.5 [80.5..155.0] | +6.1% | inconclusive |
+| studio-to-laptop-jvm-jvm | wireTlsRtt64 | p50 us | 97.9 [79.9..152.4] | 108.8 [80.6..163.0] | +11.2% | inconclusive |
+| studio-to-laptop-jvm-jvm | wireUdpEcho64 | p50 us | 113.6 [99.1..156.3] | 129.8 [91.4..158.5] | +14.2% | inconclusive |
+| studio-to-laptop-kn-jvm | wireQuicBulk | MiB/s | 431.3 [157.5..493.1] | 497.6 [165.1..521.1] | +15.4% | inconclusive |
+| studio-to-laptop-kn-jvm | wireQuicHandshake1 | handshakes/s | 260 [203..312] | 257 [162..293] | -0.9% | inconclusive |
+| studio-to-laptop-kn-jvm | wireQuicRtt64 | p50 us | 256.5 [198.0..614.1] | 321.6 [209.9..603.2] | +25.4% | inconclusive |
+| studio-to-laptop-kn-jvm | wireTcpBulk | MiB/s | 2,715.1 [1,133.0..4,805.1] | 3,076.4 [1,452.0..4,643.5] | +13.3% | inconclusive |
+| studio-to-laptop-kn-jvm | wireTcpRtt64 | p50 us | 101.2 [88.0..127.0] | 96.3 [87.6..188.4] | -4.8% | inconclusive |
+| studio-to-laptop-kn-jvm | wireTlsBulk | MiB/s | 2,088.5 [812.2..2,318.6] | 2,019.8 [1,067.9..2,263.8] | -3.3% | inconclusive |
+| studio-to-laptop-kn-jvm | wireTlsHandshake1 | handshakes/s | 249 [184..275] | 212 [163..281] | -14.8% | inconclusive |
+| studio-to-laptop-kn-jvm | wireTlsRtt1024 | p50 us | 111.5 [94.2..155.1] | 104.7 [94.6..165.8] | -6.1% | inconclusive |
+| studio-to-laptop-kn-jvm | wireTlsRtt64 | p50 us | 102.4 [95.3..166.3] | 103.3 [93.7..142.5] | +0.9% | inconclusive |
+| studio-to-laptop-kn-jvm | wireUdpEcho64 | p50 us | 122.2 [96.3..192.1] | 116.8 [107.2..231.6] | -4.4% | inconclusive |
+| studio-to-laptop-kn-kn | wireQuicBulk | MiB/s | 331.6 [118.4..528.8] | 345.6 [165.5..572.9] | +4.2% | inconclusive |
+| studio-to-laptop-kn-kn | wireQuicHandshake1 | handshakes/s | 236 [205..279] | 229 [186..322] | -3.3% | inconclusive |
+| studio-to-laptop-kn-kn | wireQuicRtt64 | p50 us | 588.4 [259.8..910.0] | 607.2 [449.7..1,287.7] | +3.2% | inconclusive |
+| studio-to-laptop-kn-kn | wireTcpBulk | MiB/s | 2,843.6 [1,203.2..3,336.7] | 2,381.4 [1,355.7..4,847.1] | -16.3% | inconclusive |
+| studio-to-laptop-kn-kn | wireTcpRtt64 | p50 us | 127.2 [97.0..177.5] | 115.8 [95.7..187.0] | -9.0% | inconclusive |
+| studio-to-laptop-kn-kn | wireUdpEcho64 | p50 us | 115.6 [101.1..252.0] | 118.0 [102.0..154.1] | +2.1% | inconclusive |
+
+**Linux TLS, loopback, `knbench` linuxX64 release on the Linux box (cores 4 to 11, 9 interleaved rounds, 3 s warm-up, 5 x 1 s, load 0.1 to 5.1), TLS server and client both this library:** `tlsGathered<N>` is a 64 B header and an N-byte body in one gathered write, echoed; `tlsRoundTrip65600` is one 65,600 B write; `tcpGathered65536` is the plain control.
+
+| benchmark | metric | old median [min..max] | new median [min..max] | delta | verdict |
+|---|---|---|---|---|---|
+| tcpGathered65536 | gc collections | 506 [487-532] | 662 [615-671] | +30.8% | (info) |
+| tcpGathered65536 | objects/op | 148.7 [147.5-153] | 127.6 [123.9-130.9] | -14.2% | improvement |
+| tcpGathered65536 | p50 us | 278.3 [266.6-287.2] | 274.2 [258.6-287.2] | -1.5% | neutral |
+| tlsGathered1024 | gc collections | 865 [823-921] | 871 [811-1019] | +0.7% | (info) |
+| tlsGathered1024 | objects/op | 221 [220-221.7] | 220.8 [219.9-221.7] | -0.1% | neutral (<1%) |
+| tlsGathered1024 | p50 us | 298.9 [277.8-316.9] | 299.3 [252.5-326.5] | +0.1% | neutral |
+| tlsGathered262144 | gc collections | 4125 [3905-4389] | 4142 [3986-4318] | +0.4% | (info) |
+| tlsGathered262144 | p50 us | 555.8 [513.5-574.5] | 541.2 [521.8-572.7] | -2.6% | neutral |
+| tlsGathered65536 | gc collections | 1753 [1468-1804] | 1695 [1106-1828] | -3.3% | (info) |
+| tlsGathered65536 | objects/op | 338.1 [334.7-347.7] | 338.4 [332.8-350] | +0.1% | neutral (<1%) |
+| tlsGathered65536 | p50 us | 378.6 [365.4-439.8] | 388.5 [360.1-585.6] | +2.6% | neutral |
+| tlsRoundTrip64 | gc collections | 802 [732-854] | 771 [716-849] | -3.9% | (info) |
+| tlsRoundTrip64 | objects/op | 105 [104.9-105.1] | 105 [104.9-105.2] | +0.0% | neutral (<1%) |
+| tlsRoundTrip64 | p50 us | 159 [140.2-174.3] | 166.2 [147.7-177.3] | +4.6% | neutral |
+| tlsRoundTrip65600 | gc collections | 80 [59-201] | 77 [46-426] | -3.8% | (info) |
+| tlsRoundTrip65600 | objects/op | 316.5 [308.6-327.6] | 318.9 [305.7-334] | +0.7% | neutral (<1%) |
+| tlsRoundTrip65600 | p50 us | 661.1 [530.9-901.7] | 549.7 [428.4-915.8] | -16.9% | neutral |
+
+**Findings.**
+- Wire, TB5: one win, laptop to Studio Kotlin/Native TCP bulk 2,836 -> 4,759 MiB/s (+68%, ranges 2,272..3,321 and 3,505..5,058). Every other cell, 51 of 52, overlaps; no loss clears the range rule. Several medians lean one way (JVM TCP bulk laptop to Studio -7%, Kotlin/Native client to JVM server QUIC round trip +17 to +25%, TLS handshake -15% studio to laptop), but each sits inside spreads that the rig load explains (a handshake or round trip on a loaded Studio spans 2x to 10x). Not a regression to chase; not a proven neutral either: more rounds on a quiet rig would be needed to narrow the +-10% round trips.
+- Linux TLS: neutral on every row. No row's ranges separate; the 65,600 B write is 661 -> 550 us p50 (-17%) but its ranges overlap widely (531..902, 428..916). Objects per op equal (105, 221, 338, 317 to 319). This is expected: `SSL_read` hands back at most one TLS record (16 KiB) a call, so a read never fills a 64 KiB room and the policy never grows; the Linux TLS path stays at the floor in practice and `AdaptiveReadSize(floor, floor)` would change nothing measurable. No code change made; the branch `a6/linux-tls-read-floor` was not created. The plain control moved as the adaptive change intends: 65,600 B gathered objects per op 148.7 -> 127.6 (-14%, ranges disjoint), p50 278 -> 274 us (neutral).
+
+**Not measured:** a quiet-rig pass (the Studio was never below load 3.8 as a client and reached 84; there was no idle window and none was waited for); `wireQuicHandshake8`, `wireQuicPeers256`, `wireUdpWindow64`; Linux or Windows machines over the wire (Linux TLS over the wire is blocked as in the earlier entry: the K/N Linux client could not use an IP literal host; only the loopback rows above); the adaptive growth itself over TB5 on JVM bulk (the JVM wire client writes 64 KiB blocks; the Kotlin/Native TCP bulk gain is the one cell that shows it); Android and iOS devices. The earlier alpha05 against alpha06 TB5 entry lives on `a6/tls-bench` (4ea44360d), not in this base.
+
 ## 2026-12-13: a QUIC client given an IP address sends no SNI and verifies against IP SANs (a6/quic-sni; base `3866e736c`)
 
 Not an I/O-path change, so no A/B was run: the patch is in quiche's `set_host_name`, which runs once per connection while the client's
