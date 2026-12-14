@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -18,13 +18,13 @@ class CopyBufferOwnedTests {
     fun aPastEndWriterPlacesHeapBytesAtItsPositionWhereverTheMemoryWasLeft() = pastEnd(BufferFactory.managed())
 
     @Test
-    fun aPastEndWriterPlacesNativeBytesAtItsPositionWhereverTheMemoryWasLeft() = pastEnd(BufferFactory.network())
+    fun aPastEndWriterPlacesNativeBytesAtItsPositionWhereverTheMemoryWasLeft() = pastEnd(BufferPool.io)
 
     @Test
     fun aSlotCopyPlacesHeapBytesAtTheOffsetWhateverEarlierEncodingLeft() = slotCopy(BufferFactory.managed())
 
     @Test
-    fun aSlotCopyPlacesNativeBytesAtTheOffsetWhateverEarlierEncodingLeft() = slotCopy(BufferFactory.network())
+    fun aSlotCopyPlacesNativeBytesAtTheOffsetWhateverEarlierEncodingLeft() = slotCopy(BufferPool.io)
 
     private fun pastEnd(sourceMemory: BufferFactory) {
         val source = sourceOf(sourceMemory)
@@ -75,7 +75,7 @@ class CopyBufferOwnedTests {
         }
     }
 
-    private fun ownerOf() = BufferFactory.network().allocate(SIZE.bytes).also { for (i in 0 until SIZE) it[i] = SENTINEL }
+    private fun ownerOf() = BufferPool.io.allocate(SIZE.bytes).also { for (i in 0 until SIZE) it[i] = SENTINEL }
 
     private fun sourceOf(memory: BufferFactory): ReadBuffer =
         memory.allocate((FROM + LENGTH).bytes).apply {

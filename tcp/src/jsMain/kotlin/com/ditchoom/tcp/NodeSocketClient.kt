@@ -170,13 +170,14 @@ open class NodeSocket(
 
     override suspend fun remotePort() = netSocket?.remotePort ?: -1
 
-    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic)
+    private val linkReads =
+        ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
 
     @InternalSocketApi
-    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads)
+    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads, config.bufferFactory)
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }

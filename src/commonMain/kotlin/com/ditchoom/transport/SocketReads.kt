@@ -2,9 +2,11 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.asTimeSource
@@ -28,7 +30,8 @@ class SocketReads(
     leases: LeaseTable = Leases,
     unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     clock: Clock = MonotonicClock,
-) : ChunkedReads(source, leases, unreadBound, clock) {
+    memory: BufferFactory = BufferPool.io,
+) : ChunkedReads(source, leases, unreadBound, clock, memory) {
     private val marks = clock.asTimeSource()
 
     /** What this link counts for its observer: [LinkTally.Off] unless one watches. Set once, before the link is handed out. */
@@ -99,4 +102,5 @@ fun ScopedReads(
     leases: LeaseTable,
     unreadBound: ByteCount,
     clock: Clock,
-): SocketReads = SocketReads(source, leases, unreadBound, clock)
+    memory: BufferFactory = BufferPool.io,
+): SocketReads = SocketReads(source, leases, unreadBound, clock, memory)

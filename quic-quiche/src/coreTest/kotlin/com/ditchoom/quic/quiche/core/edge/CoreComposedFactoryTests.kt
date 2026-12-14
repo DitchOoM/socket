@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.CountingBufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.counting
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.withSizeLimit
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -33,7 +32,7 @@ class CoreComposedFactoryTests {
     @Test
     fun aCountedNetworkFactoryCarriesEchoesAndCloses() =
         recordedBlocking {
-            val counted = BufferFactory.network().counting()
+            val counted = BufferPool.io.counting()
             echoRounds(counted)
             assertAllocatedFrom(counted)
         }
@@ -41,7 +40,7 @@ class CoreComposedFactoryTests {
     @Test
     fun aSizeLimitedCountedNetworkFactoryCarriesEchoesAndCloses() =
         recordedBlocking {
-            val counted = BufferFactory.network().withSizeLimit(SIZE_LIMIT.bytes).counting()
+            val counted = BufferPool.io.withSizeLimit(SIZE_LIMIT.bytes).counting()
             echoRounds(counted)
             assertAllocatedFrom(counted)
         }

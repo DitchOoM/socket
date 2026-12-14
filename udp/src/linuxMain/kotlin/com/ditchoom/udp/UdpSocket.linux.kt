@@ -5,6 +5,7 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.transport.AddressFamily
@@ -41,7 +42,7 @@ import platform.posix.socklen_tVar
  * `recvmsg` writes into the payload's raw native memory, so — unlike the JVM — `BufferFactory.Default`
  * (a GC `ByteArrayBuffer` with no native address) is *not* usable here.
  */
-internal actual val defaultDatagramBufferFactory: BufferFactory = BufferFactory.deterministic()
+internal actual val defaultDatagramBufferFactory: BufferFactory = BufferPool.io
 
 /**
  * The clocks a datagram channel's ring waits are measured on. [UdpSocket] takes no configuration yet, so this is its

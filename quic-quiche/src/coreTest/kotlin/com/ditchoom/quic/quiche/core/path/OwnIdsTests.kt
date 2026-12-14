@@ -1,8 +1,7 @@
 package com.ditchoom.quic.quiche.core.path
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.UnsafeMemory
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quiche.OwnIdFacts
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -24,9 +23,9 @@ class OwnIdsTests {
     private val own =
         OwnIds(
             QuicheConnRef(quiche, QuicheConn(1L)),
-            IdIssuer(BufferFactory.network(), testDriverActions()),
+            IdIssuer(BufferPool.io, testDriverActions()),
             SystemEntropy.shared,
-            BufferFactory.network(),
+            BufferPool.io,
         )
 
     @AfterTest

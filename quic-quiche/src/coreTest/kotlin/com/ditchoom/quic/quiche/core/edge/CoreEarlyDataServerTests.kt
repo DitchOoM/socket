@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.Deadline
@@ -24,7 +25,6 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.HandshakeHold
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.QuicByteStream
@@ -355,7 +355,7 @@ class CoreEarlyDataServerTests {
                 bind = loopbackV4(),
                 tls = platformTlsConfig(),
                 options = options,
-                factory = BufferFactory.network(),
+                factory = BufferPool.io,
                 api = api,
                 readPolicy = Deadline.Within(DEADLINE),
                 writePolicy = Deadline.Within(DEADLINE),

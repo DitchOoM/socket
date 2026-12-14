@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -14,7 +14,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicUnreadAtClose
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -161,8 +160,7 @@ class CoreEndedAtConnectVirtualTests {
             launch {
                 val server = pair.accept()
                 server.openStream().writeFully(
-                    BufferFactory
-                        .network()
+                    BufferPool.io
                         .allocate(HELD.bytes)
                         .also { it.position(HELD) }
                         .also { it.resetForRead() },

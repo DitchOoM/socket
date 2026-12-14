@@ -1,7 +1,9 @@
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
@@ -26,9 +28,9 @@ import kotlin.test.assertIs
  */
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun assertSendReturnsPooledChunkToPool() {
-    // Seeded from the module's own per-platform factory, so the pool hands out native memory and the send
-    // path stays the no-copy one this test is about (pool accounting, not buffer provenance).
-    val pool = BufferPool(maxPoolSize = 16, defaultBufferSize = (8 * 1024).bytes, factory = defaultDatagramBufferFactory)
+    // Seeded from native memory (not the module's default factory: that is itself a pool, and a pool built over a pool is that
+    // pool), so the pool hands out native memory and the send path stays the no-copy one this test is about.
+    val pool = BufferPool(maxPoolSize = 16, defaultBufferSize = (8 * 1024).bytes, factory = BufferFactory.deterministic())
 
     // Control: acquire and release WITHOUT sending. Establishes that this pool recycles at all, so a
     // failure below is attributable to the send and not to the pool or the release call.

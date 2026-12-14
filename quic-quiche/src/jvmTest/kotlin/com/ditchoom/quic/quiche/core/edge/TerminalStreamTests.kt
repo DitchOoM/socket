@@ -1,16 +1,15 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -121,7 +120,7 @@ class TerminalStreamTests {
     }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+        BufferPool.io.allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }
@@ -144,7 +143,7 @@ class TerminalStreamTests {
     ) = recordedBlocking {
         skipOnMissingNativeLib(TerminalStreamTests::class) {
             withCoreStreamServer(onStream = { stream -> runCatching { handle(stream) } }) { server ->
-                val client = connectCore(server.port, factory = BufferFactory.network())
+                val client = connectCore(server.port, factory = BufferPool.io)
                 body(client)
                 client.connection.close(QuicError.NoError)
             }

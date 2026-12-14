@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.DatagramQueueBound
 import com.ditchoom.http.h3.DatagramQueueBoundOf
 import com.ditchoom.http.h3.FakeQuicConnection
@@ -29,7 +30,6 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
@@ -184,7 +184,7 @@ class WebTransportDatagramAllocationTest {
                                 val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
                                 val core = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session.also { it.opened() }
                                 val session = demux.registerQueued(core)
-                                val payload = BufferFactory.network().allocate(SENT_PAYLOAD.bytes)
+                                val payload = BufferPool.io.allocate(SENT_PAYLOAD.bytes)
                                 repeat(SENT_PAYLOAD) { payload.writeByte(it.toByte()) }
                                 payload.resetForRead()
                                 val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean

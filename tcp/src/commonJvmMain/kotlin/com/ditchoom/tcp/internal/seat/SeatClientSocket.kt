@@ -3,7 +3,6 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.BaseJvmBuffer
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -38,6 +37,7 @@ import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.io.notTaken
+import com.ditchoom.transport.pooledReadSize
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -82,9 +82,9 @@ internal abstract class SeatClientSocket(
     /** Where a plain seat's reads take a buffer (see [tlsChunks]). */
     protected fun plainChunks(): ChunkSource = PlainChunks(seatReads(), readSizing())
 
-    private fun readSizing() = if (adaptiveReads) AdaptiveReadSize(readChunk.bytes) else AdaptiveReadSize(readChunk.bytes, readChunk.bytes)
+    private fun readSizing() = if (adaptiveReads) pooledReadSize(readChunk.bytes) else AdaptiveReadSize(readChunk.bytes, readChunk.bytes)
 
-    private fun seatReads() = if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
+    private fun seatReads() = if (config.bufferFactory === TransportConfig.Default.bufferFactory) sharedSeatReads else readBufferSource
 
     protected fun seated(seat: TcpSeat) {
         this.socket = seat.nio
@@ -93,9 +93,9 @@ internal abstract class SeatClientSocket(
 
     override suspend fun remotePort() = (socket.remoteAddressOrNull() as? InetSocketAddress)?.port ?: -1
 
-    final override val scopedReads = ScopedReads(SeatChunks(), Leases, config.maxFrameBytes, config.clocks.monotonic)
+    final override val scopedReads = ScopedReads(SeatChunks(), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
-    final override val scopedSends = ScopedSends(SeatWrites(), scopedReads)
+    final override val scopedSends = ScopedSends(SeatWrites(), scopedReads, config.bufferFactory)
 
     private val endOfStream = ::eof
 

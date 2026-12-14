@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
@@ -12,7 +12,6 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -74,7 +73,7 @@ class CoreOptionRefusalTests {
             port = 9,
             serverName = "localhost",
             options = options,
-            factory = BufferFactory.network(),
+            factory = BufferPool.io,
             api = platformQuicheApi(),
             deadline = ConnectDeadline.after(2.seconds),
             readPolicy = Deadline.Within(2.seconds),
@@ -91,7 +90,7 @@ class CoreOptionRefusalTests {
             bind = loopbackV4(),
             tls = platformTlsConfig(),
             options = options,
-            factory = BufferFactory.network(),
+            factory = BufferPool.io,
             api = platformQuicheApi(),
             readPolicy = Deadline.Within(2.seconds),
             writePolicy = Deadline.Within(2.seconds),

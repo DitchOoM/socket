@@ -1,10 +1,9 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -15,9 +14,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** What `BufferFactory.network()` promises its callers: the requested limit, native memory, reuse, any-thread free. */
+/** What `BufferPool.io` promises its callers: the requested limit, native memory, reuse, any-thread free. */
 class NetworkBufferFactoryTests {
-    private val factory = BufferFactory.network()
+    private val factory = BufferPool.io
 
     @Test
     fun aBufferHasTheRequestedLimitAndNativeMemory() {

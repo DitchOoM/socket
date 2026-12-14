@@ -1,11 +1,10 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PtoCeiling
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.QuicheApi
@@ -45,7 +44,7 @@ class HandshakeTests {
     private fun handshake(
         rule: HandshakeRule = wifi,
         startedNanos: Long = 0L,
-    ) = Handshake(q, rule, startedNanos, nativeBytes(255), ChainSource.NotAsked, BufferFactory.network())
+    ) = Handshake(q, rule, startedNanos, nativeBytes(255), ChainSource.NotAsked, BufferPool.io)
 
     /** Each ceiling quiche was given, as (first, growth, max) nanoseconds. */
     private fun ceilings(): List<Triple<Long, Int, Long>> =

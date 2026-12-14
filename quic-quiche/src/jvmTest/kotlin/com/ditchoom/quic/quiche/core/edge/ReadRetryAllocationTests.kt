@@ -1,9 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
@@ -30,7 +29,7 @@ class ReadRetryAllocationTests {
         recordedBlocking {
             skipOnMissingNativeLib(ReadRetryAllocationTests::class) {
                 withEchoServer { port ->
-                    val client = connectCore(port, factory = BufferFactory.network())
+                    val client = connectCore(port, factory = BufferPool.io)
                     val stream = client.connection.openStream()
                     val parked = async(Dispatchers.Default) { runCatching { stream.read(60.seconds) } }
                     var perRetry = Double.NaN

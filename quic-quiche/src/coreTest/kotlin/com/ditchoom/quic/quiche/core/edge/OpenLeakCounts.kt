@@ -11,9 +11,9 @@ import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.leaseSlotCount
 import com.ditchoom.io.openLeaseCount
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
@@ -64,7 +64,7 @@ internal class OpenLiveFactory : PurposeFactory {
     /** Buffers ever made. */
     fun made(kind: OpenBufferKind): Int = made[kind.ordinal].load()
 
-    override val allocatesNativeMemory: Boolean get() = BufferFactory.network().allocatesNativeMemory
+    override val allocatesNativeMemory: Boolean get() = BufferPool.io.allocatesNativeMemory
 
     /** Every buffer the connection's send queues make, whatever its size: a read of the same size is not one. */
     override val chunks: BufferFactory =
@@ -87,7 +87,7 @@ internal class OpenLiveFactory : PurposeFactory {
     ): PlatformBuffer {
         made[kind.ordinal].fetchAndAdd(1)
         if (kind == OpenBufferKind.Other) sized(size.toIntClamped(), 1)
-        return OpenKindCountedBuffer(BufferFactory.network().allocate(size, byteOrder)) {
+        return OpenKindCountedBuffer(BufferPool.io.allocate(size, byteOrder)) {
             freed[kind.ordinal].fetchAndAdd(1)
             if (kind == OpenBufferKind.Other) sized(size.toIntClamped(), -1)
         }
@@ -96,7 +96,7 @@ internal class OpenLiveFactory : PurposeFactory {
     override fun wrap(
         array: ByteArray,
         byteOrder: ByteOrder,
-    ): PlatformBuffer = BufferFactory.network().wrap(array, byteOrder)
+    ): PlatformBuffer = BufferPool.io.wrap(array, byteOrder)
 
     private companion object {
         val KINDS = OpenBufferKind.entries.size

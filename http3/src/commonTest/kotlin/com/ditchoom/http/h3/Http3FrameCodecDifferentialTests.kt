@@ -253,7 +253,7 @@ class Http3FrameCodecDifferentialTests {
                 }
             } finally {
                 stream.release()
-                pool.clear()
+                pool.trim()
             }
         }
     }

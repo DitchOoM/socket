@@ -17,7 +17,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
  */
 internal class LoopBuffers(
     private val owner: ThreadMark,
-    factory: BufferFactory,
+    private val factory: BufferFactory,
     chunk: Int,
     maxOut: Int = DEFAULT_MAX_OUT,
 ) {
@@ -53,7 +53,8 @@ internal class LoopBuffers(
     /** Owner thread: frees what the pool caches. Buffers still out stay out (their holders give them back). */
     fun clear() {
         onOwner()
-        pool.clear()
+        // A factory that is itself a pool IS this pool (a pool never nests): the process's memory is not this loop's to trim.
+        if (pool !== factory) pool.trim()
     }
 
     private fun indexOf(buffer: PlatformBuffer): Int {

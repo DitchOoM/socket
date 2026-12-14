@@ -2,13 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveWantedWork
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -46,7 +45,7 @@ class CoreSharedPortMoveTests {
             val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
-            val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
+            val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
             val loops = LoopSet(1, stack = testNetStack)
             try {
                 val client =
@@ -55,7 +54,7 @@ class CoreSharedPortMoveTests {
                         port = listener.port,
                         serverName = "localhost",
                         options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
-                        factory = BufferFactory.network(),
+                        factory = BufferPool.io,
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(WAIT),
                         readPolicy = Deadline.Within(WAIT),

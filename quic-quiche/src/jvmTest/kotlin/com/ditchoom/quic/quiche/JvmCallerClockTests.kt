@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
-import com.ditchoom.quic.network
 import com.ditchoom.testsuite.quic.recordMissingNativeLib
 import com.ditchoom.transport.ApplicationProtocol
 import java.net.InetSocketAddress
@@ -49,7 +48,7 @@ class JvmCallerClockTests {
 
     private fun drive() {
         val api = loadQuicheApi()
-        val bufferFactory = BufferFactory.network()
+        val bufferFactory = BufferPool.io
 
         // Fake-but-valid sockaddrs: quiche only seeds its path state with these; no OS socket exists.
         val peerAddr = InetSocketAddress("127.0.0.1", 4433)

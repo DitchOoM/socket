@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
@@ -38,10 +37,10 @@ class LoopRunOpsAllocationTests {
         recordedBlocking {
             skipOnMissingNativeLib(LoopRunOpsAllocationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferFactory.network())
+                    val client = connectCore(port, factory = BufferPool.io)
                     val main = ArrayQueueMain()
                     val payload =
-                        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+                        BufferPool.io.allocate(PAYLOAD.bytes).apply {
                             repeat(PAYLOAD) { writeByte(it.toByte()) }
                             resetForRead()
                         }

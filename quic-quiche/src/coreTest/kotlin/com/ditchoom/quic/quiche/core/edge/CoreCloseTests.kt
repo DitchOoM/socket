@@ -1,13 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
@@ -47,8 +46,7 @@ class CoreCloseTests {
                 val connection = client.connection
                 val stream = connection.openStream()
                 stream.writeFully(
-                    BufferFactory
-                        .network()
+                    BufferPool.io
                         .allocate(1.bytes)
                         .apply { writeByte(1) }
                         .also { it.resetForRead() },
@@ -87,7 +85,7 @@ class CoreCloseTests {
                 val write =
                     async {
                         failureOf(client.connection, "a parked write") {
-                            stream.writeFully(BufferFactory.network().allocate(BEYOND_WINDOW.bytes), 10.seconds)
+                            stream.writeFully(BufferPool.io.allocate(BEYOND_WINDOW.bytes), 10.seconds)
                         }
                     }
                 serverRead.await()
@@ -116,8 +114,7 @@ class CoreCloseTests {
         val tracked = TrackedFactory()
         withCoreServer(onConnection = { connection ->
             connection.openStream().writeFully(
-                BufferFactory
-                    .network()
+                BufferPool.io
                     .allocate(HELD.bytes)
                     .also { it.position(HELD) }
                     .also { it.resetForRead() },
@@ -187,8 +184,7 @@ class CoreCloseTests {
                 val client = connectCore(server.port, loops = loops)
                 val stream = client.connection.openStream()
                 stream.writeFully(
-                    BufferFactory
-                        .network()
+                    BufferPool.io
                         .allocate(1.bytes)
                         .apply { writeByte(1) }
                         .also { it.resetForRead() },

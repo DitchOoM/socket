@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -23,7 +23,6 @@ import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quicError
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
@@ -712,7 +711,7 @@ class LeverMeasurement {
         values: LongArray,
     ) {
         val buffer =
-            BufferFactory.network().allocate((values.size * Long.SIZE_BYTES).bytes)
+            BufferPool.io.allocate((values.size * Long.SIZE_BYTES).bytes)
         try {
             values.forEach { buffer.writeLong(it) }
             buffer.resetForRead()
@@ -746,7 +745,7 @@ class LeverMeasurement {
     private val chunks = ConcurrentLinkedQueue<PlatformBuffer>()
 
     private fun filledChunk(): PlatformBuffer {
-        val chunk = BufferFactory.network().allocate(CHUNK.bytes)
+        val chunk = BufferPool.io.allocate(CHUNK.bytes)
         repeat(CHUNK / Long.SIZE_BYTES) { chunk.writeLong(it * 0x0101_0101_0101_0101L) }
         return chunk
     }

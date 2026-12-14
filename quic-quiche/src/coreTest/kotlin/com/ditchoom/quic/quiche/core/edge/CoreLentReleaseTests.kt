@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
@@ -13,7 +13,6 @@ import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketDrops
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
@@ -39,7 +38,7 @@ class CoreLentReleaseTests {
     fun aConnectRightAfterTheCloseOfTheLastOneOnTheSameChannelSucceeds() =
         recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
             try {
                 repeat(ROUNDS) { round ->
                     val connection = dial(shared.quic, listener.port)
@@ -57,7 +56,7 @@ class CoreLentReleaseTests {
     @Test
     fun aServeRightAfterTheCloseOfTheLastListenerOnTheSameChannelSucceeds() =
         recordedBlocking {
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
             // The listener's last sends, its CONNECTION_CLOSEs, never return: its pump lets go only at its drain bound.
             val hanging = AtomicInt(0)
             val faulty = FaultyChannel(shared.quic) { _, _ -> if (hanging.load() == 1) SendFault.Hangs else SendFault.Passes }

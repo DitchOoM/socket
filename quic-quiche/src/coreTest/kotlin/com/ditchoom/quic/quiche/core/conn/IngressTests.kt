@@ -2,8 +2,8 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -29,7 +29,7 @@ class IngressTests {
     @Test
     fun aCopyTakesTheLoopsSlotThenOneMadeOnUseThatIsTakenAgainOnceGivenBack() {
         val shared = testLoopMemory(copies = 1)
-        val ingress = Ingress(q, shared, BufferFactory.network(), counts, { Nanos(0) })
+        val ingress = Ingress(q, shared, BufferPool.io, counts, { Nanos(0) })
 
         val first = assertIs<SlotRecv>(ingress.copy(datagram, 16, FROM, SocketTicket.FIRST))
         val loops = assertIs<CopySlot>(shared.slots[LoopMemory.COPY_CAP - 1])
@@ -50,8 +50,8 @@ class IngressTests {
     @Test
     fun connectionsOnOneLoopShareItsCopySlots() {
         val shared = testLoopMemory(copies = 1)
-        val one = Ingress(q, shared, BufferFactory.network(), counts, { Nanos(0) })
-        val other = Ingress(QuicheConnRef(StubQuicheApi(), QuicheConn(2L)), shared, BufferFactory.network(), ConnCounts(), { Nanos(0) })
+        val one = Ingress(q, shared, BufferPool.io, counts, { Nanos(0) })
+        val other = Ingress(QuicheConnRef(StubQuicheApi(), QuicheConn(2L)), shared, BufferPool.io, ConnCounts(), { Nanos(0) })
 
         val held = assertIs<CopiedWork>(one.copy(datagram, 16, FROM, SocketTicket.FIRST))
         assertEquals(LoopMemory.COPY_CAP - 1, shared.slots.available(), "one connection's copy holds one of the loop's slots")
@@ -64,7 +64,7 @@ class IngressTests {
     @Test
     fun pastTheCapACopyTakesMemoryOfItsOwn() {
         val shared = testLoopMemory(copies = 0)
-        val ingress = Ingress(q, shared, BufferFactory.network(), counts, { Nanos(0) })
+        val ingress = Ingress(q, shared, BufferPool.io, counts, { Nanos(0) })
         val held = List(LoopMemory.COPY_CAP) { assertIs<SlotRecv>(ingress.copy(datagram, 16, FROM, SocketTicket.FIRST)) }
         assertEquals(LoopMemory.COPY_CAP, shared.slots.madeOnUse())
 
@@ -80,7 +80,7 @@ class IngressTests {
     @Test
     fun aSlotWhoseMemoryCannotBeMadeGoesBackAndTheCopyTakesMemoryOfItsOwn() {
         val shared = testLoopMemory(copies = 0, more = { MadeMemory.Failed(MemoryNotAddressable()) })
-        val ingress = Ingress(q, shared, BufferFactory.network(), counts, { Nanos(0) })
+        val ingress = Ingress(q, shared, BufferPool.io, counts, { Nanos(0) })
         val copy = assertIs<CopiedWork>(ingress.copy(datagram, 16, FROM, SocketTicket.FIRST))
         assertTrue(copy !is SlotRecv)
         assertEquals(LoopMemory.COPY_CAP, shared.slots.available(), "the slot went back")

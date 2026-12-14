@@ -101,7 +101,7 @@ Each `QuicStream` has independent send/receive sides: `send.send(…)` / `receiv
 
 Buffer ownership is asymmetric, and the scoped `read { … }` above exists so you do not have to hold it in your head: **`send` copies out of your buffer and takes no ownership** (you still own and free what you sent), while **`read` lends you the stream's own buffer for the block** and releases it on every exit path, exception and cancellation included. The read answers an `Outcome`: your block's value, or the `Failure` why it did not run (`End.PeerFinished`, `End.PeerReset`, how the connection ended, `DeadlinePassed`). Unreliable datagrams (RFC 9221) are available via `connection.datagrams` when `QuicOptions.datagrams` is `DatagramSupport.Enabled`.
 
-Allocate send buffers from the connection's `bufferFactory` (defaults to `BufferFactory.network()` — the native-memory factory QUIC needs on every backend) and pair them with `use { }`; the connection reclaims streams on exit, but buffers are yours to free. A datagram handed a heap buffer (`BufferFactory.Default` on Linux native, `BufferFactory.managed()` anywhere) is rejected with a typed `QuicNativeMemoryRequiredException` before anything is sent.
+Allocate send buffers from the connection's `bufferFactory` (defaults to `BufferPool.io` — the native-memory factory QUIC needs on every backend) and pair them with `use { }`; the connection reclaims streams on exit, but buffers are yours to free. A datagram handed a heap buffer (`BufferFactory.Default` on Linux native, `BufferFactory.managed()` anywhere) is rejected with a typed `QuicNativeMemoryRequiredException` before anything is sent.
 
 #### Trace capture & retrace
 

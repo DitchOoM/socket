@@ -7,13 +7,13 @@ import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.StreamRoom
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.testing.ByteSink
@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /** A connection as a send queue sees it, for tests: native pool memory, never ended, and a loop the test plays. */
 internal class TestOutboxHost(
-    override val bufferFactory: BufferFactory = BufferFactory.network(),
+    override val bufferFactory: BufferFactory = BufferPool.io,
     override val firstCopyChunk: Int = OUTBOX_FIRST_COPY_CHUNK,
 ) : OutboxHost {
     val handed = ArrayList<ConnWork>()
@@ -252,7 +252,7 @@ abstract class SendOutboxContract {
     private fun heap(of: ByteArray): PlatformBuffer = BufferFactory.managed().wrap(of)
 
     private fun native(of: ByteArray): PlatformBuffer =
-        BufferFactory.network().allocate(of.size.bytes).apply {
+        BufferPool.io.allocate(of.size.bytes).apply {
             writeBytes(of)
             resetForRead()
         }

@@ -10,6 +10,7 @@ import com.ditchoom.io.InternalIoApi
  */
 @InternalIoApi class HeldChunk(
     private val source: ChunkReads,
+    private val staging: Staging,
 ) {
     private var held: Held = Held.Nothing
 
@@ -65,7 +66,7 @@ import com.ditchoom.io.InternalIoApi
         }
         // Doubled, so a frame in many pieces is copied a bounded number of times, and sized by what arrived, never by what
         // a peer says is coming.
-        val larger = Staging.take(maxOf(needed, remaining * 2))
+        val larger = staging.take(maxOf(needed, remaining * 2))
         larger.write(now.bytes)
         larger.write(chunk)
         larger.resetForRead()
@@ -79,7 +80,7 @@ import com.ditchoom.io.InternalIoApi
         held = Held.Nothing
         when (was) {
             Held.Nothing -> Unit
-            is Held.Staged -> Staging.giveBack(was.bytes)
+            is Held.Staged -> staging.giveBack(was.bytes)
             is Held.FromLink -> {
                 val chunk = was.bytes
                 was.bytes = ReadBuffer.EMPTY_BUFFER

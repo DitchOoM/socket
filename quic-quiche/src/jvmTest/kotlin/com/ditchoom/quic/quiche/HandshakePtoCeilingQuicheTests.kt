@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
-import com.ditchoom.quic.network
 import com.ditchoom.transport.ApplicationProtocol
 import java.net.InetSocketAddress
 import kotlin.random.Random
@@ -23,7 +22,7 @@ import kotlin.test.assertTrue
 class HandshakePtoCeilingQuicheTests {
     private val ms = 1_000_000L
     private val api = loadQuicheApi()
-    private val factory = BufferFactory.network()
+    private val factory = BufferPool.io
 
     /** A client connection whose first flight left at virtual time [T0], with quiche's PTO armed. */
     private fun firstFlight(initialRttNanos: Long?): QuicheConn {

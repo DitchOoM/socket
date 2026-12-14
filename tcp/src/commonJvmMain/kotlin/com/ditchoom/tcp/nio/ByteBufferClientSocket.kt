@@ -1,7 +1,6 @@
 package com.ditchoom.tcp.nio
 
 import com.ditchoom.buffer.BaseJvmBuffer
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -54,7 +53,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      * connection holds no plaintext between reads; else this connection's own.
      */
     protected fun tlsPlaintexts(): ReadBufferSource =
-        if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
+        if (config.bufferFactory === TransportConfig.Default.bufferFactory) sharedSeatReads else readBufferSource
 
     /** Read buffers this connection's own pool allocated: what it keeps once its reads are done. */
     internal val ownReadBuffersAllocated: Long get() = readBufferSource.allocated

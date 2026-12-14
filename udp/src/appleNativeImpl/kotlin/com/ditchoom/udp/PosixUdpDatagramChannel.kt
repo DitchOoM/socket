@@ -121,7 +121,7 @@ internal class PosixUdpDatagramChannel(
     private val fd: Int,
     override val localAddress: SocketAddress,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
-    private val bufferFactory: BufferFactory = BufferFactory.deterministic(),
+    private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     private val beforeDispatch: suspend () -> Unit = {},
 ) : AddressedDatagramChannel {
     /** Who releases the descriptors and the dispatcher — the last party out — in one CAS; see [LastOutHandoff]. */

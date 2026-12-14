@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.Deadline
@@ -23,7 +24,6 @@ import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -147,7 +147,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                             options(alpn = listOf(OTHER_PROTOCOL)).copy(
                                 resumption = QuicResumption.ResumeWithEarlyData(ticket) { },
                             ),
-                        factory = BufferFactory.network(),
+                        factory = BufferPool.io,
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(2.seconds),
                         readPolicy = Deadline.Within(2.seconds),

@@ -5,7 +5,6 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -154,7 +153,7 @@ internal class LoopFailed(
 internal abstract class NioDatagramChannelCore(
     protected val channel: NioChannel,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
-    private val bufferFactory: BufferFactory = BufferFactory.Default,
+    private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
 ) : DatagramChannel {
     /** Open, or closed and why: [DatagramCloseReason.Normal] by [close], [LoopFailed] when the loop died under it. */
     private val life = AtomicReference<Life>(Life.Open)
@@ -432,7 +431,7 @@ internal class ConnectedNioDatagramChannel(
     override val peer: SocketAddress,
     override val localAddress: LocalAddress,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
-    bufferFactory: BufferFactory = BufferFactory.Default,
+    bufferFactory: BufferFactory = defaultDatagramBufferFactory,
 ) : NioDatagramChannelCore(channel, receiveBufferSize, bufferFactory),
     ConnectedDatagramChannel,
     NonSuspendingConnectedSend {
@@ -459,7 +458,7 @@ internal class AddressedNioDatagramChannel(
     channel: NioChannel,
     override val localAddress: SocketAddress,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
-    bufferFactory: BufferFactory = BufferFactory.Default,
+    bufferFactory: BufferFactory = defaultDatagramBufferFactory,
 ) : NioDatagramChannelCore(channel, receiveBufferSize, bufferFactory),
     AddressedDatagramChannel,
     NonSuspendingAddressedSend {
