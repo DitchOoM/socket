@@ -1,0 +1,175 @@
+@file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.FrameSize
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.decode.DecodePolicy
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.network
+import com.ditchoom.quic.receive
+import com.ditchoom.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** A 64-byte frame: its length, then filler. A fixed size, so the loop decodes it on its own thread. */
+private class Beat(
+    val spinNanos: Long,
+)
+
+private class BeatCodec(
+    private val spinNanos: () -> Long,
+) : Codec<Beat>,
+    FrameDetector {
+    override val wireSize: WireSize = WireSize.exact(64.bytes)
+
+    override fun encode(
+        buffer: WriteBuffer,
+        value: Beat,
+        context: EncodeContext,
+    ) {
+        buffer.writeInt(64)
+        repeat(60) { buffer.writeByte(0) }
+    }
+
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): Beat {
+        buffer.position(buffer.position() + buffer.readInt() - 4)
+        val until = TimeSource.Monotonic.markNow()
+        val nanos = spinNanos()
+        while (until.elapsedNow().inWholeNanoseconds < nanos) Unit
+        return Beat(nanos)
+    }
+
+    override fun frameSize(
+        stream: StreamProcessor,
+        baseOffset: Int,
+    ): FrameSize =
+        if (stream.available() < baseOffset + 4) FrameSize.NeedsMoreData else FrameSize.declared(0, stream.peekInt(baseOffset).toLong())
+}
+
+/**
+ * Measures the loop's turn budget ([DecodePolicy.turnBudgetNanos]): how long one decode may hold a loop before the
+ * connections that share it notice. One loop serves a ping-pong connection A and a connection B whose frames decode on the
+ * loop for X microseconds each, every millisecond; the table is A's round-trip p50, p99 and p99.9 against X. The budget is the
+ * largest X whose A p99 is within 1.5 times A's p99 with X = 0 (docs/perf-log.md). Prints `LOOP-TURN X p50 p99 p999` rows; it
+ * asserts only that A kept running, because the numbers are the machine's.
+ */
+class LoopTurnBudgetMeasureTests {
+    private val loops = LoopSet(1, stack = testNetStack)
+
+    @AfterTest
+    fun closeLoops() = loops.close()
+
+    @Test
+    fun theLoopTurnTableIsMeasured() =
+        recordedBlocking {
+            var spin = 0L
+            // A's frames and the server's decode for nothing; only B's frames, decoded by the client's loop, spin.
+            val codec = BeatCodec { 0L }
+            val spinning = BeatCodec { spin }
+            val connections = AtomicInt(0)
+            withCoreServer(onConnection = { core ->
+                if (connections.incrementAndFetch() == 1) {
+                    core.public().handleStreams {
+                        val stream = this as QuicStream
+                        while (true) {
+                            val more =
+                                stream.receive.seam
+                                    .receive(codec, codec, MAX) { it }
+                                    .fold({ true }, { false })
+                            if (!more) break
+                            if (stream.send.seam.write(frame()) !is StreamWrite.Written) break
+                        }
+                    }
+                } else {
+                    core.public().handleStreams {
+                        val stream = this as QuicStream
+                        // B's stream: the client's first frame opens it; then a frame every millisecond.
+                        stream.receive.seam.receive(codec, codec, MAX) { it }
+                        while (stream.send.seam.write(frame()) is StreamWrite.Written) delay(1.milliseconds)
+                    }
+                }
+            }) { server ->
+                // The server treats its first connection as A's: A connects first.
+                val a = connectCore(server.port, loops = loops).connection.public()
+                val bCore = connectCore(server.port, loops = loops)
+                val b = bCore.connection.public()
+                val (aSend, aReceive) = a.openStream().getOrElse { error("no stream") }
+                val (bSend, bReceive) = b.openStream().getOrElse { error("no stream") }
+                val bReading: Job =
+                    launch {
+                        bSend.seam.write(frame())
+                        while (true) bReceive.seam.receive(spinning, spinning, MAX) { it }.getOrElse { return@launch }
+                    }
+                suspend fun roundTrip() {
+                    aSend.seam.write(frame())
+                    aReceive.seam.receive(codec, codec, MAX) { it }.getOrElse { error("A's reply") }
+                }
+                println("LOOP-TURN-HEADER spinMicros p50us p99us p999us rounds")
+                for (repeat in 1..REPEATS) for (micros in if (repeat % 2 == 1) SPINS.toList() else SPINS.reversed()) {
+                    spin = micros * 1_000L
+                    delay(200.milliseconds)
+                    repeat(WARM_UP) { roundTrip() }
+                    val taken = LongArray(ROUNDS)
+                    withTimeout(120.seconds) {
+                        for (i in 0 until ROUNDS) {
+                            val from = TimeSource.Monotonic.markNow()
+                            roundTrip()
+                            taken[i] = from.elapsedNow().inWholeNanoseconds
+                        }
+                    }
+                    taken.sort()
+                    fun at(q: Double) = taken[minOf(ROUNDS - 1, (ROUNDS * q).toInt())] / 1000.0
+                    println("LOOP-TURN $micros ${at(0.5)} ${at(0.99)} ${at(0.999)} $ROUNDS repeat=$repeat")
+                }
+                println("LOOP-TURN B decoded inside=${bCore.connection.counts.framesDecodedInside} by reader=${bCore.connection.counts.framesDecodedByReader}")
+                bReading.cancel()
+                assertTrue(true)
+                a.close()
+                b.close()
+            }
+        }
+
+    private fun frame(): ReadBuffer =
+        BufferFactory.network().allocate(64.bytes).apply {
+            writeInt(64)
+            repeat(60) { writeByte(0) }
+            resetForRead()
+        }
+
+    private companion object {
+        val MAX: ByteCount = 64.bytes * 1024
+        val SPINS = longArrayOf(0, 10, 25, 50, 100, 200, 400)
+        const val WARM_UP = 2_000
+        const val ROUNDS = 20_000
+        const val REPEATS = 3
+    }
+}

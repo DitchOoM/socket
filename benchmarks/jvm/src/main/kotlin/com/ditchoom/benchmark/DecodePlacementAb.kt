@@ -1,0 +1,319 @@
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class, InternalQuicApi::class)
+
+package com.ditchoom.benchmark
+
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.FrameSize
+import com.ditchoom.buffer.codec.ViewCodec
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.receive
+import com.ditchoom.io.send
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicListener
+import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.bind
+import com.ditchoom.quic.connect
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.receiveFrames
+import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.bind
+import com.ditchoom.tcp.connect
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import java.lang.management.ManagementFactory
+import java.net.InetAddress
+import kotlin.concurrent.thread
+
+// The decode-placement A/B (docs/perf-log.md, 2026-12-14): a fixed-size 64-byte codec echoed over TCP and QUIC, with
+//   tcp-recv   the server handler is a suspend receive(codec) loop (the old path decodes on the reader; the new one on the loop)
+//   quic-recv  the same over one QUIC stream
+//   quic-cb    the server's frames arrive in receiveFrames(ViewCodec) { value, reply -> reply.trySend }, in the loop's own pass
+// The client is the same suspend round trip for every arm. Server ports: P (control), P+1 (echo). The client prints
+// "R arm cell p50us p99us cpuClientUsPerOp cpuServerUsPerOp" lines; CPU is the whole process's, JIT and GC included.
+// Run it twice, once from a build of the commit before placement and once after, and interleave the runs.
+
+/** Sixty-four bytes: its length, a sequence number, then filler. The decoded value is what a handler would see. */
+private class Ping(
+    var seq: Long,
+)
+
+private open class PingCodec :
+    Codec<Ping>,
+    FrameDetector {
+    override val wireSize: WireSize = WireSize.exact(64.bytes)
+
+    override fun encode(
+        buffer: WriteBuffer,
+        value: Ping,
+        context: EncodeContext,
+    ) {
+        buffer.writeInt(64)
+        buffer.writeLong(value.seq)
+        repeat(13) { buffer.writeInt(0) }
+    }
+
+    override fun wireSize(
+        value: Ping,
+        context: EncodeContext,
+    ): WireSize = WireSize.exact(64.bytes)
+
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): Ping {
+        buffer.readInt()
+        val seq = buffer.readLong()
+        buffer.position(buffer.position() + 52)
+        return Ping(seq)
+    }
+
+    override fun frameSize(
+        stream: StreamProcessor,
+        baseOffset: Int,
+    ): FrameSize =
+        if (stream.available() < baseOffset + 4) FrameSize.NeedsMoreData else FrameSize.declared(0, stream.peekInt(baseOffset).toLong())
+}
+
+/** The same frames decoded to one view the codec reuses, for the callback arm: borrowed for the callback, copied by nobody. */
+private class PingViewCodec :
+    PingCodec(),
+    ViewCodec<Ping> {
+    private val view = Ping(0)
+
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): Ping {
+        buffer.readInt()
+        view.seq = buffer.readLong()
+        buffer.position(buffer.position() + 52)
+        return view
+    }
+}
+
+private fun cpuNs(): Long = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).processCpuTime
+
+private fun controlServer(
+    host: String,
+    port: Int,
+) {
+    val ss = java.net.ServerSocket(port, 50, InetAddress.getByName(host))
+    thread(isDaemon = true, name = "ctl") {
+        while (true) {
+            val s = ss.accept()
+            thread(isDaemon = true) {
+                s.use {
+                    val r = it.getInputStream().bufferedReader()
+                    val w = it.getOutputStream().bufferedWriter()
+                    while (true) {
+                        val line = r.readLine() ?: break
+                        w.write(if (line == "CPU") "${cpuNs()}\n" else "?\n")
+                        w.flush()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun ctl(
+    host: String,
+    port: Int,
+): Long =
+    java.net.Socket(InetAddress.getByName(host), port).use {
+        it.getOutputStream().write("CPU\n".toByteArray())
+        it.getOutputStream().flush()
+        it.getInputStream().bufferedReader().readLine().toLong()
+    }
+
+private fun pct(
+    sorted: LongArray,
+    p: Double,
+): Double = sorted[minOf(sorted.size - 1, (sorted.size * p).toInt())] / 1000.0
+
+fun main(args: Array<String>) {
+    val role = args[0]
+    val arm = args[1]
+    val host = args[2]
+    val port = args[3].toInt()
+    if (role == "server") {
+        controlServer(host, port)
+        when (arm) {
+            "tcp-recv" -> tcpServer(host, port + 1)
+            "quic-recv" -> quicServer(host, port + 1, callback = false)
+            "quic-cb" -> quicServer(host, port + 1, callback = true)
+            else -> error("arm $arm")
+        }
+    } else {
+        val warm = args[4].toInt()
+        val trips = args[5].toInt()
+        println("# arm=$arm host=$host jdk=${System.getProperty("java.version")} cpus=${Runtime.getRuntime().availableProcessors()}")
+        when (arm) {
+            "tcp-recv" -> tcpClient(host, port, warm, trips)
+            "quic-recv", "quic-cb" -> quicClient(arm, host, port, warm, trips)
+            else -> error("arm $arm")
+        }
+    }
+    System.out.flush()
+    Runtime.getRuntime().halt(0)
+}
+
+private fun report(
+    arm: String,
+    lat: LongArray,
+    cpuC: Long,
+    cpuS: Long,
+) {
+    lat.sort()
+    println(
+        "R\t$arm\techo64\tp50us=${"%.1f".format(pct(lat, 0.5))}\tp99us=${"%.1f".format(pct(lat, 0.99))}" +
+            "\tcpuClientUsPerOp=${"%.1f".format(cpuC / 1000.0 / lat.size)}\tcpuServerUsPerOp=${"%.1f".format(cpuS / 1000.0 / lat.size)}",
+    )
+}
+
+private fun tcpServer(
+    host: String,
+    port: Int,
+) = runBlocking<Unit> {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val echo = ServerSocket.bind(port, host = host).orReturn { error("echo bind: $it") }
+    val codec = PingCodec()
+    scope.launch {
+        echo.serve {
+            val peer = this
+            try {
+                while (true) {
+                    val seq = peer.receive(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@serve })
+                    peer.send(Ping(seq), codec).fold({ }, { return@serve })
+                }
+            } catch (_: Exception) {
+            } finally {
+                peer.close()
+            }
+        }
+    }
+    println("READY")
+    System.out.flush()
+    awaitCancellation()
+}
+
+private fun tcpClient(
+    host: String,
+    port: Int,
+    warm: Int,
+    trips: Int,
+) = runBlocking<Unit> {
+    val codec = PingCodec()
+    val c = ClientSocket.connect(host, port + 1).orReturn { error("connect: $it") }
+    val ping = Ping(1)
+
+    suspend fun trip() {
+        c.send(ping, codec).fold({ }, { error("send: $it") })
+        c.receive(codec) { echoed: Ping -> echoed.seq }.fold({ }, { error("echo ended: $it") })
+    }
+    repeat(warm) { trip() }
+    val lat = LongArray(trips)
+    val c0 = cpuNs()
+    val s0 = ctl(host, port)
+    for (i in 0 until trips) {
+        val t = System.nanoTime()
+        trip()
+        lat[i] = System.nanoTime() - t
+    }
+    report("tcp-recv", lat, cpuNs() - c0, ctl(host, port) - s0)
+    c.close()
+}
+
+private fun quicServer(
+    host: String,
+    udpPort: Int,
+    callback: Boolean,
+) = runBlocking<Unit>(Dispatchers.IO) {
+    val codec = PingCodec()
+    val viewCodec = PingViewCodec()
+    QuicListener
+        .bind(Quiche, udpPort, QuicLoopback.ALPN, QuicLoopback.tlsConfig(), QuicLoopback.OPTIONS, host) {
+            val listener = this
+            launch {
+                listener.serve {
+                    handleStreams {
+                        val stream = this as com.ditchoom.quic.QuicStream
+                        if (callback) {
+                            stream.receiveFrames(viewCodec) { ping: Ping, reply: QuicSendStream -> reply.trySend(ping, viewCodec) }
+                            awaitCancellation()
+                        } else {
+                            while (true) {
+                                val seq = stream.receive.receive(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@handleStreams })
+                                stream.send.send(Ping(seq), codec).fold({ }, { return@handleStreams })
+                            }
+                        }
+                    }
+                }
+            }
+            println("READY")
+            System.out.flush()
+            kotlinx.coroutines.delay(Long.MAX_VALUE)
+        }.getOrElse { error("quic server: $it") }
+}
+
+private fun quicClient(
+    arm: String,
+    host: String,
+    port: Int,
+    warm: Int,
+    trips: Int,
+) = runBlocking<Unit>(Dispatchers.IO) {
+    assertQuicheBackend()
+    val codec = PingCodec()
+    QuicConnection
+        .connect(
+            Quiche,
+            host,
+            port + 1,
+            QuicLoopback.ALPN,
+            QuicLoopback.OPTIONS,
+            TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),
+        ) {
+            val conn = this
+            val stream = conn.openBenchStream()
+            val ping = Ping(1)
+
+            suspend fun trip() {
+                stream.send.send(ping, codec).fold({ }, { error("send: $it") })
+                stream.receive.receive(codec) { echoed: Ping -> echoed.seq }.fold({ }, { error("echo ended: $it") })
+            }
+            repeat(warm) { trip() }
+            val lat = LongArray(trips)
+            val c0 = cpuNs()
+            val s0 = ctl(host, port)
+            for (i in 0 until trips) {
+                val t = System.nanoTime()
+                trip()
+                lat[i] = System.nanoTime() - t
+            }
+            report(arm, lat, cpuNs() - c0, ctl(host, port) - s0)
+            stream.send.finish()
+        }.getOrElse { error("quic client: $it") }
+}
