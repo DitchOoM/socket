@@ -116,7 +116,11 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	public final fun frameDone ()V
 	public final fun frameNow-IKPSbEI (Lcom/ditchoom/buffer/codec/Decoder;J)Ljava/lang/Object;
 	public final fun frameWaiting-bf4m0lg (Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getArrivalDecodesOverran ()J
 	public final fun getDecoded ()Ljava/lang/Object;
+	public final fun getDecodersDemoted ()J
+	public final fun getFramesDecodedAtArrival ()J
+	public final fun getFramesDecodedByReader ()J
 	public final fun getLent-Qf91F-g ()J
 	public final fun getMostUnused-6dmygjs ()J
 	protected final fun getOurSide ()Lcom/ditchoom/io/OurSide;
@@ -827,7 +831,10 @@ public final class com/ditchoom/io/chunk/NowWrite : com/ditchoom/io/chunk/Pendin
 }
 
 public final class com/ditchoom/io/chunk/OwnedChunks : com/ditchoom/io/chunk/ChunkReads {
-	public fun <init> (Lkotlin/jvm/functions/Function2;)V
+	public fun <init> (Lkotlin/jvm/functions/Function2;Z)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function2;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun arrived (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun arrivedIn (Lcom/ditchoom/buffer/ReadBuffer;I)V
 	public fun getPlacesFrames ()Z
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public fun late ()Lcom/ditchoom/buffer/ReadBuffer;
@@ -1424,6 +1431,11 @@ public final class com/ditchoom/io/decode/FrameLook {
 public final class com/ditchoom/io/decode/FrameLook$Companion {
 }
 
+public final class com/ditchoom/io/decode/FrameLookKt {
+	public static final fun decodedAs (Lcom/ditchoom/buffer/codec/Decoder;Ljava/lang/Object;)Ljava/lang/Object;
+	public static final fun keptAcross (Lcom/ditchoom/buffer/codec/Decoder;Ljava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/io/decode/LoopFrameAsk {
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/io/decode/DecodePolicy;Lcom/ditchoom/sansio/Clock;)V
@@ -1433,6 +1445,7 @@ public final class com/ditchoom/io/decode/LoopFrameAsk {
 	public final fun getAnswer ()Lcom/ditchoom/io/decode/LoopFrameAsk$Answer;
 	public final fun getArmed ()Z
 	public final fun getDecodedHere ()J
+	public final fun getDemotions ()J
 	public final fun getFrameBytes ()I
 	public final fun getOverruns ()J
 	public final fun offer (Lcom/ditchoom/buffer/ReadBuffer;)Z

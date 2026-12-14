@@ -138,7 +138,7 @@ internal class SocketDescriptor(
         lane: Lane,
         timeout: Duration?,
         abandoned: (result: Int) -> Unit = {},
-        onCompleted: ((result: Int) -> Unit)? = null,
+        onCompleted: (result: Int) -> Unit = {},
         prepare: (sqe: CPointer<io_uring_sqe>, fd: Int) -> Unit,
     ): Int {
         val slot = inFlight[lane.ordinal]

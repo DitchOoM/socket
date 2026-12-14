@@ -46,17 +46,19 @@ Rig: Studio JVM (Apple M-series, JDK 25) loaded by other work (load 5 to 14, so 
 
 **What the table is for.** `DecodePolicy.Measured` was a guess (50 us turn, 1 ns/B parse and copy, 10 ns/B transform). Every number below is a decode of N bytes timed alone on a warm JIT (JVM) or a release binary (K/N), ns per byte.
 
-| class and shape | Studio JVM 1 KiB / 64 KiB | Linux JVM 1 KiB / 64 KiB | macOS K/N release 1 KiB / 64 KiB |
-|---|---|---|---|
-| Parse: read fields (int, int, long) | 0.35 / 0.35 | 0.18 / 0.18 | 1.66 / 1.60 |
-| Copy: payload into an owned buffer | 0.54 / 0.035 | 133 (the direct allocation, not the copy) / 0.091 | 0.20 / 0.022 |
-| Copy: payload to a UTF-8 string | 0.26 / 0.25 | 0.36 / 0.35 | 0.84 / 0.41 |
-| Transform: AES-GCM open | 1.06 / 0.25 | 1.75 / 0.31 | 2.0 / 0.22 |
-| Transform: inflate (text, per output byte) | 2.3 / 0.72 | 1.9 / 1.03 | not measured |
+| class and shape | Studio JVM 1 KiB / 64 KiB | Linux JVM 1 KiB / 64 KiB | macOS K/N release 1 KiB / 64 KiB | Linux K/N release 1 KiB / 64 KiB |
+|---|---|---|---|---|
+| Parse: read fields (int, int, long) | 0.35 / 0.35 | 0.18 / 0.18 | 1.66 / 1.60 | 0.99 / 0.91 |
+| Copy: payload into an owned buffer | 0.54 / 0.035 | 133 (the direct allocation, not the copy) / 0.091 | 0.20 / 0.022 | 0.10 / 0.067 |
+| Copy: payload to a UTF-8 string | 0.26 / 0.25 | 0.36 / 0.35 | 0.84 / 0.41 | 0.98 / 0.89 |
+| Transform: AES-GCM open | 1.06 / 0.25 | 1.75 / 0.31 | 2.0 / 0.22 | 0.56 / 0.14 |
+| Transform: inflate (text, per output byte) | 2.3 / 0.72 | 1.9 / 1.03 | not measured | not measured |
 
-At 64 B a frame's fixed cost dominates (AES-GCM 17 to 25 ns/B, about 1.1 to 1.6 us a frame; owned copy 2.5 to 3 ns/B), which a per-byte line cannot show and the budget swallows. A debug Kotlin/Native test binary reads fields at 50 ns/B, 30x the release's: `DecodeRateMeasureTests` prints its own platform's rates on every core target, but the policy's source is `benchmarks/native` (`--bench decodeParse1024,decodeParse65536,decodeCopy*,decodeString*,decodeAesGcm*`), a release binary. Linux K/N release was compiled, not run.
+At 64 B a frame's fixed cost dominates (AES-GCM 17 to 25 ns/B, about 1.1 to 1.6 us a frame; owned copy 2.5 to 3 ns/B), which a per-byte line cannot show and the budget swallows. A debug Kotlin/Native test binary reads fields at 50 ns/B, 30x the release's: `DecodeRateMeasureTests` prints its own platform's rates on every core target, but the policy's source is `benchmarks/native` (`--bench decodeParse1024,decodeParse65536,decodeCopy*,decodeString*,decodeAesGcm*`), a release binary. Linux K/N release (knbench linuxX64, cores 4 to 11, load 3 to 6, median of 5 x 0.5 s) was run after the table was first written: every rate is at or under the macOS one, so the rates set from macOS stand (Parse 2 ns/B is 2x the Linux reading).
 
 Set in `DecodePolicy.Measured`: Parse 2 ns/B (was 1; K/N release reads 1.6, so 1 under-estimated it 1.6x), Copy 1 ns/B (stands; the slowest real copy is the K/N string at 0.84), Transform 10 ns/B (stands; the slowest measured at 1 KiB and up is 2.3, and the rest is headroom for the small-frame fixed cost). `overran` stays at 4x the estimate plus 20 us: on Linux 21 of 462k 64 B decodes the loop-turn run watched overran it (0.005%), each a scheduler preemption inside a 64 B parse, which is what the 20 us floor is for.
+
+**Native TCP places frames too, and a decoder that keeps overrunning is demoted.** The Apple `NWConnection` receive callback and the io_uring completion (`SubmissionRequest.onCompleted`, run by `IoUringPoller` before the reader resumes) offer the read's bytes to the parked receive's `LoopFrameAsk` through `OwnedChunks.arrived`, in common code; Node stays off (one thread). `TcpFramePlacementTests` is common now and counts frames decoded at arrival versus by the reader: green on JVM, macosArm64 and linuxX64 (alien), compiled for JS. `LoopFrameAsk` demotes a decoder to the reader after three overruns in a row (a good decode clears the count; one slow decode is a cold class). QUIC does not demote: `ReadInbox.decodeOnLoop` counts overruns and records flight evidence only. The 18 `CoreDefaultsCheck` violations were this branch's own first commit; the core's ask is now `FrameAsk` (a `@CallerSide` class armed per receive, clocks injected) and the check reports 0.
 
 **The loop's turn budget.** `LoopTurnBudgetMeasureTests`: one client loop carries a closed-loop 64 B ping-pong (connection A) and a second connection (B) the server pushes a 64 B frame to every millisecond, whose codec spins X us per decode ON the loop (none by the reader: 83k decoded inside, 0 by the reader on macOS). A's p99 per round trip, median of 3 repeats of 20k round trips, order alternating:
 

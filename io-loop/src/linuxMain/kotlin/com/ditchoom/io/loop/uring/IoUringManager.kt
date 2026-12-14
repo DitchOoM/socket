@@ -261,7 +261,7 @@ object IoUringManager {
     suspend fun submitAndWait(
         abandoned: (result: Int) -> Unit = {},
         prepareOp: SqePreparer,
-    ): Int = submit(Expiry.Never, abandoned, null, prepareOp)
+    ): Int = submit(Expiry.Never, abandoned, NoCompletion, prepareOp)
 
     /**
      * As [submitAndWait] with no bound, but the operation is cancelled once [timeout] has passed on [marks]: the clock the
@@ -273,7 +273,7 @@ object IoUringManager {
         timeout: Duration,
         marks: TimeSource,
         abandoned: (result: Int) -> Unit = {},
-        onCompleted: ((result: Int) -> Unit)? = null,
+        onCompleted: (result: Int) -> Unit = NoCompletion,
         prepareOp: SqePreparer,
     ): Int = submit(expiryAfter(timeout, marks), abandoned, onCompleted, prepareOp)
 
@@ -281,7 +281,7 @@ object IoUringManager {
     private suspend fun submit(
         expiry: Expiry,
         abandoned: (result: Int) -> Unit,
-        onCompleted: ((result: Int) -> Unit)?,
+        onCompleted: (result: Int) -> Unit,
         prepareOp: SqePreparer,
     ): Int {
         val userData = nextUserData()

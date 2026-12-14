@@ -39,7 +39,7 @@ internal class PendingOperation(
     val userData: Long,
     val deferred: CompletableDeferred<Int>,
     val expiry: Expiry,
-    val onCompleted: ((result: Int) -> Unit)? = null,
+    val onCompleted: (result: Int) -> Unit = NoCompletion,
 ) {
     var cancel: CancelState = CancelState.NotRequested
 }
@@ -109,7 +109,7 @@ internal class SubmissionRequest(
     val deferred: CompletableDeferred<Int>,
     val expiry: Expiry,
     val kind: SubmissionKind,
-    val onCompleted: ((result: Int) -> Unit)? = null,
+    val onCompleted: (result: Int) -> Unit = NoCompletion,
     val prepareOp: SqePreparer,
 )
 
@@ -194,3 +194,6 @@ fun interface SqePreparer {
         userData: Long,
     )
 }
+
+/** The completion hook of an operation that has none. */
+internal val NoCompletion: (result: Int) -> Unit = {}

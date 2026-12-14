@@ -258,7 +258,7 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
                     // cancel landed (result >= 0). The deferred completes only now, on the CQE,
                     // so the caller frees its buffer only after the kernel is done with it.
                     val toComplete = if (op.cancel is CancelState.Requested && result < 0) -ETIMEDOUT else result
-                    if (toComplete > 0) op.onCompleted?.invoke(toComplete)
+                    if (toComplete > 0) op.onCompleted(toComplete)
                     op.deferred.complete(toComplete)
                 }
             } while (io_uring_peek_cqe(ring, cqePtr.ptr) >= 0)

@@ -32,7 +32,7 @@ internal suspend inline fun submitOnRing(
     timeout: Duration,
     marks: TimeSource,
     noinline abandoned: (result: Int) -> Unit = {},
-    noinline onCompleted: ((result: Int) -> Unit)? = null,
+    noinline onCompleted: (result: Int) -> Unit = {},
     prepareOp: SqePreparer,
 ): Int =
     try {
