@@ -204,11 +204,7 @@ internal class StreamInbox(
         val measure = threadAllocationMeasured && ++called % LoopCallbackWatch.sampleEvery() == 0
         val began = clock.now().raw
         val allocatedBefore = if (measure) threadAllocatedBytes() else 0L
-        try {
-            deliverOnLane()
-        } catch (thrown: Exception) {
-            reportOnThisThread(thrown)
-        }
+        userCode(failed = { thrown -> reportOnThisThread(thrown) }) { deliverOnLane() }
         val allocated = if (measure) threadAllocatedBytes() - allocatedBefore else 0L
         val took = clock.now().raw - began
         if (measure) allocationOf(allocated)

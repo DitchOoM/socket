@@ -113,7 +113,7 @@ internal class CoreConnection(
      * Where a received frame is decoded: on the loop in the pass that read it, or by the reader, as its size and its codec's
      * cost class say. Fixed for the connection; a test sets another to place frames by other rates.
      */
-    override var decodePolicy: DecodePolicy = DecodePolicy.Measured
+    override val decodePolicy: DecodePolicy = DecodePolicy.Measured
 
     /** The deadlines of this connection's operations that park with a bound, lent from inside. */
     internal val deadlines = OpDeadlines(conn)

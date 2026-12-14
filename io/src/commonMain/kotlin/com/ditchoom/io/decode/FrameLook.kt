@@ -1,6 +1,7 @@
 package com.ditchoom.io.decode
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.HeldBytes
@@ -46,3 +47,18 @@ class FrameLook {
         const val NOT_DECLARED: Long = -1L
     }
 }
+
+/**
+ * The value a decoder returned, kept as an [Any] while it crossed from the thread that decoded it to the one that asked: handed
+ * back at the decoder's own type. Only a value this [Decoder] returned is ever passed.
+ */
+@InternalIoApi
+@Suppress("UNCHECKED_CAST")
+fun <T> Decoder<T>.decodedAs(decoded: Any): T = if (decoded === NullDecoded) null as T else decoded as T
+
+/** What a decoder that returned null is kept as while it crosses threads: see [decodedAs] and [keptAcross]. */
+private object NullDecoded
+
+/** [decoded], as the one non-null object [decodedAs] turns back into it. */
+@InternalIoApi
+fun Decoder<*>.keptAcross(decoded: Any?): Any = decoded ?: NullDecoded

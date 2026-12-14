@@ -112,13 +112,8 @@ internal fun frameless(
 
 /** The bytes a receive holds, as the [StreamProcessor] a [FrameDetector] peeks; reads move [bytes]. */
 internal class HeldBytes(
-    private var bytes: ReadBuffer,
+    private val bytes: ReadBuffer,
 ) : StreamProcessor {
-    /** Looks at [other] from now on: the loop's one detector view of a stream's buffer, made once. */
-    fun rebind(other: ReadBuffer) {
-        bytes = other
-    }
-
     // Frame detection only peeks: a receive's held bytes take no more through the detector.
     override fun append(chunk: ReadBuffer) = Unit
 

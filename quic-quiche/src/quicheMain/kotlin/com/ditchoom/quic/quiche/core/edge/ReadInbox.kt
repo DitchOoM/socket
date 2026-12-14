@@ -5,9 +5,11 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.decode.DecodePlace
 import com.ditchoom.io.decode.decodeCost
+import com.ditchoom.io.decode.keptAcross
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ReceivedFrame
@@ -244,10 +246,21 @@ internal class ReadInbox(
     }
 
     /** The receive the parked read belongs to, if it is one: made by the stream's first receive. */
-    private var asking: FrameAsk? = null
+    private var asking: AskHold = NoAsk
 
-    /** The reader's: the receive this stream's loop may serve for the read about to park. */
-    fun asks(): FrameAsk = asking ?: FrameAsk().also { asking = it }
+    /** The reader's: the receive this stream's loop may serve for the read about to park, armed for [decoder]'s next frame. */
+    fun ask(
+        decoder: Decoder<*>,
+        framing: FrameDetector,
+        bound: Int,
+    ): AskHold =
+        when (val made = asking) {
+            is Asking -> made.also { it.ask.arm(decoder, framing, bound) }
+            is NoAsk -> Asking(FrameAsk(decoder, framing, bound)).also { asking = it }
+        }
+
+    /** The reader's: what the loop did for the read that just came back. */
+    fun asked(): AskHold = asking
 
     /**
      * Inside: the parked read is a receive and the frame at the start of what is held is whole and small enough for the
@@ -259,7 +272,11 @@ internal class ReadInbox(
         from: Int,
         until: Int,
     ): Boolean {
-        val ask = asking ?: return false
+        val ask =
+            when (val made = asking) {
+                is Asking -> made.ask
+                is NoAsk -> return false
+            }
         if (!ask.armed) return false
         val view = buffer.bytes.answer.bytes
         buffer.bytes.shows(from, until)
@@ -279,7 +296,7 @@ internal class ReadInbox(
         connection.counts.frameDecodedInside()
         val cost = decoder.decodeCost()
         if (policy.overran(cost, total, took)) overran(decoder, cost, total, took)
-        ask.decoded(value)
+        ask.decoded(decoder.keptAcross(value))
         return true
     }
 
