@@ -344,7 +344,7 @@ open class ChunkedReads(
         return within {
             var got: Any = NotNow
             while (got === NotNow) {
-                val left = if (deadline.isInfinite()) deadline else maxOf(deadline - (clock.now().raw - began).nanoseconds, Duration.ZERO)
+                val left = if (deadline.isInfinite()) deadline else leftOf(deadline, began)
                 got =
                     try {
                         arrived(source.next(left))
@@ -358,6 +358,15 @@ open class ChunkedReads(
             }
             got
         }
+    }
+
+    /** What is left of [bound], which began at [began], now. Not `maxOf`: its generic form boxes both durations until C2 compiles it. */
+    private fun leftOf(
+        bound: Duration,
+        began: Long,
+    ): Duration {
+        val left = bound - (clock.now().raw - began).nanoseconds
+        return if (left.isNegative()) Duration.ZERO else left
     }
 
     private fun arrived(read: Outcome<ReadBuffer>): Any =
