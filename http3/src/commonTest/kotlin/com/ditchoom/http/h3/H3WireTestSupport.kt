@@ -1,7 +1,6 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -14,6 +13,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.testshared.FixtureBuffers
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -24,7 +24,7 @@ internal object H3Wire {
     fun frame(frame: Http3Frame): List<Int> {
         // Sized to the frame (a wasm linear buffer is never garbage collected, so a fixed 1 MiB each call exhausts it), then freed.
         val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty).min
-        val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1.bytes))
+        val buf = FixtureBuffers.allocate(size.coerceAtLeast(1.bytes))
         try {
             HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
             buf.resetForRead()
@@ -36,7 +36,7 @@ internal object H3Wire {
 
     fun section(fields: List<QpackHeaderField>): PlatformBuffer {
         val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
-        val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1.bytes))
+        val buf = FixtureBuffers.allocate(size.coerceAtLeast(1.bytes))
         QpackFieldSectionCodec.encode(buf, fields, EncodeContext.Empty)
         buf.resetForRead()
         return buf
@@ -54,7 +54,7 @@ internal object H3Wire {
     }
 
     fun data(text: String): List<Int> {
-        val buf = BufferFactory.Default.allocate((text.length.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((text.length.coerceAtLeast(1)).bytes)
         try {
             buf.writeString(text)
             buf.resetForRead()
@@ -72,7 +72,7 @@ internal object H3Wire {
 
     fun chunk(
         bytes: List<Int>,
-        from: BufferFactory = BufferFactory.Default,
+        from: BufferFactory = FixtureBuffers,
     ): Outcome<ReadBuffer> {
         val buf = from.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
@@ -84,7 +84,7 @@ internal object H3Wire {
     fun control(
         id: Long,
         vararg settings: Http3Setting,
-    ): QuicIncomingStream = control(id, BufferFactory.Default, *settings)
+    ): QuicIncomingStream = control(id, FixtureBuffers, *settings)
 
     /** [control], its bytes allocated from [chunks]. */
     fun control(
@@ -112,7 +112,7 @@ internal class ScriptedPeer(
     pieces: List<List<Int>>,
     private val end: PeerEnd = PeerEnd.Fin,
     /** Where the chunks the peer delivers come from: the stream owns each one it is handed. */
-    private val chunks: BufferFactory = BufferFactory.Default,
+    private val chunks: BufferFactory = FixtureBuffers,
 ) : ByteStream,
     PeerSees {
     private val script = ArrayDeque(pieces.filter { it.isNotEmpty() })

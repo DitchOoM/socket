@@ -1,8 +1,6 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -11,6 +9,8 @@ import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -40,8 +40,12 @@ import kotlin.test.assertIs
  * connection error of type H3_FRAME_ERROR").
  */
 class Http3FrameCodecDifferentialTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun buffer(bytes: ByteArray): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b)
         buf.resetForRead()
         return buf
@@ -56,7 +60,7 @@ class Http3FrameCodecDifferentialTests {
     }
 
     private fun varint(value: Long): ByteArray {
-        val buf = BufferFactory.Default.allocate(8.bytes)
+        val buf = FixtureBuffers.allocate(8.bytes)
         VarIntCodec.encode(buf, value, EncodeContext.Empty)
         buf.resetForRead()
         return buf.toBytes()
@@ -66,14 +70,13 @@ class Http3FrameCodecDifferentialTests {
 
     private fun handwrittenEncode(frame: Http3Frame): ByteArray {
         val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty).min
-        val buf = BufferFactory.Default.allocate(size)
+        val buf = FixtureBuffers.allocate(size)
         HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
         buf.resetForRead()
         return buf.toBytes()
     }
 
-    private fun generatedEncode(frame: Http3Frame): ByteArray =
-        Http3FrameCodec.encode(frame, EncodeContext.Empty, BufferFactory.Default).toBytes()
+    private fun generatedEncode(frame: Http3Frame): ByteArray = Http3FrameCodec.encode(frame, EncodeContext.Empty, FixtureBuffers).toBytes()
 
     /** Field-level equality with payload [ReadBuffer]s compared by content. */
     private fun assertFramesEqual(
@@ -228,11 +231,11 @@ class Http3FrameCodecDifferentialTests {
                 varint(0x1000) + varint(6) + payloadBytes(6), // unknown, 2-byte type
             )
         for (wire in images) {
-            val pool = BufferPool()
+            val pool = BufferPool(factory = FixtureBuffers)
             val stream = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
             try {
                 for (i in wire.indices) {
-                    val one: PlatformBuffer = BufferFactory.Default.allocate(1.bytes)
+                    val one: PlatformBuffer = FixtureBuffers.allocate(1.bytes)
                     one.writeByte(wire[i])
                     one.resetForRead()
                     stream.append(one)

@@ -1,7 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
@@ -12,6 +10,7 @@ import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicDatagramBatch
 import com.ditchoom.quic.QuicDatagrams
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ChannelResult
 import kotlin.concurrent.atomics.AtomicInt
@@ -56,7 +55,7 @@ internal class FakeDatagrams(
         value: T,
         encoder: Encoder<T>,
     ): DatagramSend {
-        val encoded = BufferFactory.Default.allocate(ENCODE_ROOM.bytes)
+        val encoded = FixtureBuffers.allocate(ENCODE_ROOM.bytes)
         encoder.encode(encoded, value, EncodeContext.Empty)
         encoded.resetForRead()
         return send(encoded)

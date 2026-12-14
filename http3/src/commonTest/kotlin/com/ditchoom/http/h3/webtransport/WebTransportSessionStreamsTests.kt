@@ -1,8 +1,6 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -42,8 +40,10 @@ import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamRoomWait
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runCurrent
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -57,6 +57,10 @@ import kotlin.time.Duration.Companion.seconds
  * how the application's 32-bit codes map, and that the session's end reaches every stream as `WT_SESSION_GONE`.
  */
 class WebTransportSessionStreamsTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val gone = WebTransportWire.WT_SESSION_GONE
     private val code0x1e7 = WebTransportWire.toHttp3ErrorCode(0x1e7)
 
@@ -403,7 +407,7 @@ class WebTransportSessionStreamsTests {
         }
 
     private fun buffer(vararg bytes: Int): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate(bytes.size.bytes)
+        val buffer = FixtureBuffers.allocate(bytes.size.bytes)
         for (b in bytes) buffer.writeByte(b.toByte())
         buffer.resetForRead()
         return buffer

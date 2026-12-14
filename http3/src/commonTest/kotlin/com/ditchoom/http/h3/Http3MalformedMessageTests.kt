@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -11,9 +10,11 @@ import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerRequest
 import com.ditchoom.io.read
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.coroutineScope
 import kotlin.reflect.KClass
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -27,6 +28,10 @@ import kotlin.test.fail
  * byte, read both by [Http3Response.readFullBody] / [Http3ServerRequest.readFullBody] and by `nextBodyChunk` to its end.
  */
 class Http3MalformedMessageTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun frame(frame: Http3Frame) = H3Wire.frame(frame)
 
     private fun headers(vararg fields: Pair<String, String>) = H3Wire.headers(*fields)
@@ -655,7 +660,7 @@ class Http3MalformedMessageTests {
     // --- the head rules alone, which name the violation the exchange tests can only see as a reset ------------------
 
     private fun firstSectionOf(bytes: List<Int>): List<QpackHeaderField> {
-        val buf = BufferFactory.Default.allocate(bytes.size.bytes)
+        val buf = FixtureBuffers.allocate(bytes.size.bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         val head = HandwrittenHttp3FrameCodec.decode(buf, com.ditchoom.buffer.codec.DecodeContext.Empty) as Http3Frame.Headers

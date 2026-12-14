@@ -3,10 +3,12 @@ package com.ditchoom.file
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.Extent
 import com.ditchoom.io.OsCode
 import com.ditchoom.io.copy
+import com.ditchoom.io.readEach
 import com.ditchoom.io.send
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.testkit.FileCall
@@ -57,7 +59,12 @@ class FakeFileSystemFaultTests {
                         fs.write(path("/dst"), Create.New) {
                             // The second copy of 1000 bytes is the one that does not fit.
                             copy(this@read.reader(), writer()).fold({ }, { error("the first fits: $it") })
-                            Outcome.ok(copy(this@read.reader(), writer(FilePosition.Start + 1000.bytes)).fold({ error("it fit") }, { it }))
+                            val rest = this@read.reader()
+                            val failed = copy(rest, writer(FilePosition.Start + 1000.bytes)).fold({ error("it fit") }, { it })
+                            // What the failed send left of the chunk is the reader's: read it out, or its memory is never given back
+                            // (wasm's linear memory is not garbage collected).
+                            rest.readEach { readString() }
+                            Outcome.ok(failed)
                         }
                     }.fold({ it }, { error("$it") })
             assertIs<FileFailure.NoSpace>(why)

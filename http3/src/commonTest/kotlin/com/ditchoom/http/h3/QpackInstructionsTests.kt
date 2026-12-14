@@ -1,22 +1,26 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** Round-trips for the QPACK encoder-stream (§4.3) and decoder-stream (§4.4) instruction codecs. */
 class QpackInstructionsTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun encoderRoundTrip(instruction: QpackEncoderInstruction): QpackEncoderInstruction {
-        val buf = BufferFactory.Default.allocate(256.bytes)
+        val buf = FixtureBuffers.allocate(256.bytes)
         QpackEncoderInstructionCodec.encode(buf, instruction)
         buf.resetForRead()
         return QpackEncoderInstructionCodec.decode(buf, scratchPool = null)
     }
 
     private fun decoderRoundTrip(instruction: QpackDecoderInstruction): QpackDecoderInstruction {
-        val buf = BufferFactory.Default.allocate(64.bytes)
+        val buf = FixtureBuffers.allocate(64.bytes)
         QpackDecoderInstructionCodec.encode(buf, instruction)
         buf.resetForRead()
         return QpackDecoderInstructionCodec.decode(buf)
@@ -68,7 +72,7 @@ class QpackInstructionsTests {
     @Test
     fun multipleEncoderInstructionsDecodeBackToBack() {
         // The encoder stream packs instructions with no outer delimiter; decode reads them in order.
-        val buf = BufferFactory.Default.allocate(256.bytes)
+        val buf = FixtureBuffers.allocate(256.bytes)
         val sequence =
             listOf(
                 QpackEncoderInstruction.SetCapacity(4096),

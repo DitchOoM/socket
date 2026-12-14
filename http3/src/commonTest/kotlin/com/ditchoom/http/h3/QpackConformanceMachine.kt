@@ -1,7 +1,6 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -15,6 +14,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.QuicFrameFailure
+import com.ditchoom.testshared.FixtureBuffers
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
@@ -47,7 +47,7 @@ internal fun ReadBuffer.drainBytes(): ByteArray = readByteArray(remaining())
 
 /** The hex of what [encode] writes. */
 internal fun hexOf(encode: (PlatformBuffer) -> Unit): String {
-    val buffer = BufferFactory.Default.allocate(64.bytes)
+    val buffer = FixtureBuffers.allocate(64.bytes)
     encode(buffer)
     buffer.resetForRead()
     return buffer.drainBytes().joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
@@ -420,7 +420,7 @@ internal class QpackEncoderMachine(
 ) {
     val events = ArrayList<QpackEvent>()
     private val encoder = QpackEncoder(peerMaxCapacity.bytes, peerMaxBlockedStreams)
-    private val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.Default)
+    private val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = FixtureBuffers)
     private val decoderStream =
         InstructionStream(
             QpackStream.DECODER,

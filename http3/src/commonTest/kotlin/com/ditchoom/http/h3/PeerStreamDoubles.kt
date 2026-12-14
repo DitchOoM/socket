@@ -1,7 +1,6 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -16,8 +15,11 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
+import com.ditchoom.testshared.FixtureBuffers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -66,7 +68,7 @@ internal sealed interface ThenPeer {
  */
 internal class StalledStream(
     prefix: List<Int>,
-    chunks: BufferFactory = BufferFactory.Default,
+    chunks: BufferFactory = FixtureBuffers,
     private val then: ThenPeer = ThenPeer.StaysSilent,
 ) : ByteStream,
     PeerSees {
@@ -160,7 +162,7 @@ internal sealed interface StreamEnding {
 internal class OpenCriticalStream(
     prefix: List<Int>,
     private val openFor: Duration = CONNECTION_LIFETIME,
-    chunks: BufferFactory = BufferFactory.Default,
+    chunks: BufferFactory = FixtureBuffers,
     private val endsWith: StreamEnding = StreamEnding.ConnectionGone(),
 ) : ByteStream {
     private val script = ArrayDeque<Outcome<ReadBuffer>>()
@@ -228,6 +230,16 @@ internal class CountedPool(
     }
 }
 
+/**
+ * A [CountedPool] the end of the test gives back: wasm's linear memory is not garbage collected, and the pool keeps the
+ * buffers it was given until it is cleared. The background scope is cancelled after the test body and every child of it have
+ * finished.
+ */
+internal fun TestScope.countedPool(counted: CountedPool = CountedPool()): CountedPool {
+    backgroundScope.coroutineContext[Job]!!.invokeOnCompletion { counted.release() }
+    return counted
+}
+
 /** Buffers of this factory that were allocated for [pool] and are neither freed nor resting in it. */
 internal fun TrackingBuffers.outstandingIn(pool: BufferPool): Int = live.size - pool.stats().currentPoolSize
 
@@ -284,7 +296,7 @@ internal class SilentThenSpeakingStream(
         }
 
     private fun chunk(bytes: List<Int>): Outcome<ReadBuffer> {
-        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return Outcome.ok(buf)

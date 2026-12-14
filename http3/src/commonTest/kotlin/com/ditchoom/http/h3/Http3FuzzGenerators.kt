@@ -1,7 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -15,6 +13,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.testshared.FixtureBuffers
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -126,7 +125,7 @@ object Http3FuzzGenerators {
     ): ByteArray = ByteArray(e.int(maxLen + 1)) { e.int(256).toByte() }
 
     private fun buffer(source: ByteArray): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate((source.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((source.size.coerceAtLeast(1)).bytes)
         for (b in source) buf.writeByte(b)
         buf.resetForRead()
         return buf
@@ -208,7 +207,7 @@ object Http3FuzzGenerators {
         frame: Http3Frame,
         label: String = frame.toString(),
     ) {
-        val encoded = Http3FrameCodec.encode(frame, EncodeContext.Empty, BufferFactory.Default)
+        val encoded = Http3FrameCodec.encode(frame, EncodeContext.Empty, FixtureBuffers)
         val decoded = Http3FrameCodec.decode(encoded, DecodeContext.Empty)
         assertFramesEqual(frame, decoded, label)
     }
@@ -320,7 +319,7 @@ object Http3FuzzGenerators {
                         threadingMode = ThreadingMode.SingleThreaded,
                         maxPoolSize = 8,
                         defaultBufferSize = 256.bytes,
-                        factory = BufferFactory.Default,
+                        factory = FixtureBuffers,
                     )
                 // Vary the table regime from the input so the dynamic insert/evict accounting is reachable.
                 val capacity = longArrayOf(0L, 256L, 4096L)[e.int(3)]
@@ -360,7 +359,7 @@ object Http3FuzzGenerators {
             threadingMode = ThreadingMode.SingleThreaded,
             maxPoolSize = 8,
             defaultBufferSize = 256.bytes,
-            factory = BufferFactory.Default,
+            factory = FixtureBuffers,
         )
 
     /** A typed [Http3StreamException] is the expected outcome for malformed input; everything else propagates. */

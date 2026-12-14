@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -14,9 +13,11 @@ import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.drainCapsule
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -24,14 +25,18 @@ import kotlin.test.assertSame
 
 /** Layer 1: a connection's session table, its limit (draft-17 §5.1), and capsules a client sends before the 2xx (§3.2). */
 class WebTransportSessionTableTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val config = TransportConfig.Default
 
     private fun connectStream(
         id: Long,
         peer: ConnectStreamPeer,
-    ) = H3Stream.both(FakeStream(id, peer), BufferFactory.Default, config)
+    ) = H3Stream.both(FakeStream(id, peer), FixtureBuffers, config)
 
-    private fun pool() = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
+    private fun pool() = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = FixtureBuffers)
 
     @Test
     fun aConnectOverTheOneSessionLimitIsResetWithRequestRejectedAndTheTableFreesOnceTheSessionEnds() =

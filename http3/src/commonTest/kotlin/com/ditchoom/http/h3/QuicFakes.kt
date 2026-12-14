@@ -59,6 +59,7 @@ import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -228,7 +229,7 @@ internal class FakeReceive(
         when (have) {
             Kept.Nothing -> more
             is Kept.Bytes -> {
-                val both = BufferFactory.Default.allocate((have.bytes.remaining() + more.remaining()).bytes)
+                val both = FixtureBuffers.allocate((have.bytes.remaining() + more.remaining()).bytes)
                 both.write(have.bytes)
                 both.write(more)
                 both.resetForRead()
@@ -394,7 +395,7 @@ internal class FakeSend(
         encoder: Encoder<T>,
         end: SendEnd,
     ): StreamSend {
-        val encoded = BufferFactory.Default.allocate((encoder.sizeHint(value, EncodeContext.Empty)).bytes)
+        val encoded = FixtureBuffers.allocate((encoder.sizeHint(value, EncodeContext.Empty)).bytes)
         encoder.encode(encoded, value, EncodeContext.Empty)
         encoded.resetForRead()
         return when (val taken = take(encoded, fin = end == SendEnd.Finish)) {
@@ -417,7 +418,7 @@ internal class FakeSend(
     ): StreamWrite {
         refuseWith?.let { return it }
         val size = encoder.wireSize(value, EncodeContext.Empty).min
-        val encoded = BufferFactory.Default.allocate(size)
+        val encoded = FixtureBuffers.allocate(size)
         encoder.encode(encoded, value, EncodeContext.Empty)
         check(encoded.position() == size.toIntOrThrow()) { "the encoder stated $size bytes and wrote ${encoded.position()}" }
         encoded.resetForRead()

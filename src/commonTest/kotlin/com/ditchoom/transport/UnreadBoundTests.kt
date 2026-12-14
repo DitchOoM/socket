@@ -13,6 +13,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.ByteIn
@@ -93,8 +94,10 @@ internal class UnreadBoundTests {
             val chunk = BufferFactory.Default.allocate(part.bytes)
             chunk.write(wire.readBytes(part))
             chunk.resetForRead()
-            memory.enqueue(chunk)
+            memory.enqueue(chunk) // copies: the chunk is this fixture's, and goes back
+            chunk.freeIfNeeded()
         }
+        wire.freeIfNeeded()
         return Linked(memory)
     }
 

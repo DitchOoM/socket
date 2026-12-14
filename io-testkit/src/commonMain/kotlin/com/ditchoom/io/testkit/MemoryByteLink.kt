@@ -3,10 +3,10 @@
 package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.ByteLink
@@ -62,7 +62,7 @@ class MemoryByteLink : ByteLink {
 
     /** What the peer sends next, as one chunk (copied: the caller keeps [bytes]). */
     fun peerSends(bytes: ReadBuffer) {
-        val copy = BufferFactory.Default.allocate(bytes.remaining().bytes)
+        val copy = BufferFactory.managed().allocate(bytes.remaining().bytes)
         val at = bytes.position()
         copy.write(bytes)
         bytes.position(at)
@@ -72,7 +72,7 @@ class MemoryByteLink : ByteLink {
 
     /** What the peer sends next, as one chunk: [text] in UTF-8. */
     fun peerSends(text: String) {
-        val bytes = BufferFactory.Default.allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
+        val bytes = BufferFactory.managed().allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
         bytes.writeString(text)
         bytes.resetForRead()
         arrivals.trySend(Step.Chunk(bytes))
@@ -108,7 +108,7 @@ class MemoryByteLink : ByteLink {
     /** Everything written so far, as UTF-8 text. */
     fun received(): String {
         val total = written.sumOf { it.remaining() }
-        val all = BufferFactory.Default.allocate(total.bytes)
+        val all = BufferFactory.managed().allocate(total.bytes)
         for (chunk in written) {
             val at = chunk.position()
             all.write(chunk)
@@ -151,7 +151,7 @@ class MemoryByteLink : ByteLink {
         gate?.await()
         (writesEnd ?: (if (closed) End.WeClosed(EndCode.None) else null))?.let { return to.ended(it) }
         for (segment in segments) {
-            val copy = BufferFactory.Default.allocate(segment.remaining().bytes)
+            val copy = BufferFactory.managed().allocate(segment.remaining().bytes)
             copy.write(segment)
             copy.resetForRead()
             written += copy

@@ -4,11 +4,11 @@ package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
 import com.ditchoom.file.AppendScope
@@ -105,7 +105,7 @@ class FakeFileSystem(
         class Data(
             modified: Instant,
         ) : Node(modified) {
-            var bytes: PlatformBuffer = BufferFactory.Default.allocate(MINIMUM.bytes)
+            var bytes: PlatformBuffer = BufferFactory.managed().allocate(MINIMUM.bytes)
             var size: Int = 0
         }
     }
@@ -170,7 +170,7 @@ class FakeFileSystem(
         path: String,
         text: String,
     ) {
-        val bytes = BufferFactory.Default.allocate((text.length * 3).bytes)
+        val bytes = BufferFactory.managed().allocate((text.length * 3).bytes)
         bytes.writeString(text)
         bytes.resetForRead()
         put(path, bytes)
@@ -427,7 +427,7 @@ class FakeFileSystem(
         size: Int,
     ) {
         if (size <= file.bytes.capacity) return
-        val bigger = BufferFactory.Default.allocate(maxOf(size, file.bytes.capacity * 2).bytes)
+        val bigger = BufferFactory.managed().allocate(maxOf(size, file.bytes.capacity * 2).bytes)
         bigger.position(0)
         bigger.fill(0.toByte())
         bigger.position(0)

@@ -1,10 +1,10 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.testshared.FixtureBuffers
 import kotlin.random.Random
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -17,6 +17,10 @@ import kotlin.test.assertTrue
  * window: the entries a section may reference are those from the oldest live to the Required Insert Count.
  */
 class QpackDecoderRfcTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val maxCapacity = 4096L
 
     private fun decoderWith(
@@ -112,7 +116,7 @@ class QpackDecoderRfcTests {
                 }
             }
         }
-        val buffer = BufferFactory.Default.allocate(out.size.bytes)
+        val buffer = FixtureBuffers.allocate(out.size.bytes)
         for (b in out) buffer.writeByte(b)
         buffer.resetForRead()
         return buffer

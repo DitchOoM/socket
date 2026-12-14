@@ -1,8 +1,6 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -21,6 +19,8 @@ import com.ditchoom.http.h3.webtransport.ReliableReset
 import com.ditchoom.http.h3.webtransport.SettingsSender
 import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
 import com.ditchoom.http.h3.webtransport.WebTransportVersion
+import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -28,8 +28,12 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class Http3FrameCodecTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun bufferOf(vararg bytes: Int): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return buf
@@ -41,7 +45,7 @@ class Http3FrameCodecTests {
                 threadingMode = ThreadingMode.SingleThreaded,
                 maxPoolSize = 4,
                 defaultBufferSize = 64.bytes,
-                factory = BufferFactory.Default,
+                factory = FixtureBuffers,
             )
         val stream = StreamProcessor.create(pool, ByteOrder.BIG_ENDIAN)
         stream.append(bufferOf(*bytes))
@@ -53,7 +57,7 @@ class Http3FrameCodecTests {
     private fun decodeFrame(vararg bytes: Int): Http3Frame = HandwrittenHttp3FrameCodec.decode(bufferOf(*bytes), DecodeContext.Empty)
 
     private fun encodeFrame(frame: Http3Frame): List<Int> {
-        val buf = BufferFactory.Default.allocate(64.bytes)
+        val buf = FixtureBuffers.allocate(64.bytes)
         HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
         buf.resetForRead()
         return buf.toIntList()
@@ -338,7 +342,7 @@ class Http3FrameCodecTests {
     fun controlFrames_decodeSequentiallyFromOneBuffer() {
         // Control-stream tail: GOAWAY then MAX_PUSH_ID, back to back — the decoder must leave
         // the buffer aligned after each single-varint frame.
-        val buf = BufferFactory.Default.allocate(32.bytes)
+        val buf = FixtureBuffers.allocate(32.bytes)
         HandwrittenHttp3FrameCodec.encode(buf, Http3Frame.GoAway(4), EncodeContext.Empty)
         HandwrittenHttp3FrameCodec.encode(buf, Http3Frame.MaxPushId(100), EncodeContext.Empty)
         buf.resetForRead()

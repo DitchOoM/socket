@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeException
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.Huffman
 
@@ -28,7 +29,7 @@ internal object QpackHuffman {
      * @param scratchPool optional pool the transient decode buffer is acquired from
      * and released back to; when null a one-shot buffer is allocated instead. The
      * scratch buffer never escapes (its octets are copied into the returned String),
-     * so it is always released before returning — including on a decode error.
+     * so it is always released before returning (back to the pool, or freed when there is none) — including on a decode error.
      */
     fun decode(
         buffer: ReadBuffer,
@@ -55,7 +56,8 @@ internal object QpackHuffman {
             out.resetForRead()
             return out.readQpackText(outLength, fieldPath)
         } finally {
-            scratchPool?.release(out)
+            // The one-shot buffer is ours to give back: wasm's linear memory is not garbage collected.
+            if (scratchPool != null) scratchPool.release(out) else out.freeIfNeeded()
         }
     }
 

@@ -1,7 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
@@ -9,21 +7,27 @@ import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class QpackFieldSectionCodecTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun bufferOf(vararg bytes: Int): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return buf
     }
 
     private fun encode(fields: List<QpackHeaderField>): List<Int> {
-        val buf = BufferFactory.Default.allocate(256.bytes)
+        val buf = FixtureBuffers.allocate(256.bytes)
         QpackFieldSectionCodec.encode(buf, fields, EncodeContext.Empty)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -33,7 +37,7 @@ class QpackFieldSectionCodecTests {
 
     /** Encode → decode through one PlatformBuffer. */
     private fun roundTrip(fields: List<QpackHeaderField>): List<QpackHeaderField> {
-        val buf = BufferFactory.Default.allocate(256.bytes)
+        val buf = FixtureBuffers.allocate(256.bytes)
         QpackFieldSectionCodec.encode(buf, fields, EncodeContext.Empty)
         buf.resetForRead()
         return QpackFieldSectionCodec.decode(buf, DecodeContext.Empty)
@@ -279,7 +283,7 @@ class QpackFieldSectionCodecTests {
     fun decode_huffmanValue_withScratchPoolFromContext() {
         // A pool supplied via DecodeContext is used for the transient Huffman buffer;
         // the decoded result is identical and the buffer is reused across two sections.
-        val pool = BufferPool(ThreadingMode.SingleThreaded, maxPoolSize = 4, defaultBufferSize = 64.bytes, BufferFactory.Default)
+        val pool = BufferPool(ThreadingMode.SingleThreaded, maxPoolSize = 4, defaultBufferSize = 64.bytes, FixtureBuffers)
         val context = DecodeContext.Empty.with(QpackScratchPoolKey, pool)
         val huffman = listOf(0xf1, 0xe3, 0xc2, 0xe5, 0xf2, 0x3a, 0x6b, 0xa0, 0xab, 0x90, 0xf4, 0xff)
         val bytes = listOf(0x00, 0x00, 0x50, 0x8c) + huffman

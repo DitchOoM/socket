@@ -1,7 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
@@ -11,6 +9,7 @@ import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.testshared.FixtureBuffers
 
 /**
  * A WebTransport stream's sending direction over [peer], for the stream surface's own tests: a value is encoded as the
@@ -86,7 +85,7 @@ internal class ValueSend(
         val stated = encoder.wireSize(value, EncodeContext.Empty).let { if (it.isExact) it.min.toIntClamped() else -1 }
         if (stated > valueMaxBytes) return null
         val room = if (stated >= 0) stated else maxOf(encoder.sizeHint(value, EncodeContext.Empty), 4096)
-        val encoded = BufferFactory.Default.allocate(room.bytes)
+        val encoded = FixtureBuffers.allocate(room.bytes)
         encoder.encode(encoded, value, EncodeContext.Empty)
         if (stated >= 0) {
             check(encoded.position() == stated) { "stated $stated bytes, wrote ${encoded.position()}" }

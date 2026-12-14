@@ -14,6 +14,7 @@ import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.copy
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
+import com.ditchoom.io.readEach
 import com.ditchoom.io.send
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.testkit.MemoryByteIn
@@ -193,8 +194,9 @@ class SamplesOverFakeFileSystemTests {
                 fs
                     .read(path("/cache/entry")) {
                         // The headers: found in the lent chunk, never copied out of it.
+                        val head = reader()
                         val headLength =
-                            reader()
+                            head
                                 .read(atLeast = 4) {
                                     var end = -1
                                     for (i in 0..remaining - 4) {
@@ -210,6 +212,9 @@ class SamplesOverFakeFileSystemTests {
                                     val text = readString(end)
                                     text.length
                                 }.fold({ it }, { error("$it") })
+                        // The rest of the chunk the headers were read from is the reader's: read it out, or its memory is never
+                        // given back (wasm's linear memory is not garbage collected).
+                        head.readEach { readString() }
                         // The body: from where the headers end, straight to the response.
                         copy(reader(from = FilePosition.Start + headLength.bytes), response)
                     }.fold({ it }, { error("$it") })

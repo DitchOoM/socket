@@ -1,7 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
@@ -15,9 +13,11 @@ import com.ditchoom.http.h3.Http3FuzzGenerators.assertQpackRoundTrips
 import com.ditchoom.http.h3.Http3FuzzGenerators.frame
 import com.ditchoom.http.h3.Http3FuzzGenerators.headerFields
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -46,12 +46,16 @@ import kotlin.test.assertTrue
  * repro — by adding it to [Http3RoundTripCorpusReplayTests] (which replays raw bytes on every platform).
  */
 class Http3RoundTripFuzzTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun pool() =
         BufferPool(
             threadingMode = ThreadingMode.SingleThreaded,
             maxPoolSize = 8,
             defaultBufferSize = 256.bytes,
-            factory = BufferFactory.Default,
+            factory = FixtureBuffers,
         )
 
     @Test
@@ -158,7 +162,7 @@ class Http3RoundTripFuzzTests {
                 val section = pair.encoder.encodeSection(fields, streamId = Http3StreamId(0L), pool = pool)
                 pair.pump()
                 val frame = Http3Frame.Headers(encodedFieldSection = section)
-                val wire = Http3FrameCodec.encode(frame, EncodeContext.Empty, BufferFactory.Default)
+                val wire = Http3FrameCodec.encode(frame, EncodeContext.Empty, FixtureBuffers)
                 val decodedFrame = Http3FrameCodec.decode(wire, DecodeContext.Empty)
                 val recovered = (decodedFrame as Http3Frame.Headers).encodedFieldSection
                 val decoded = pair.decoder.decodeSection(recovered, streamId = Http3StreamId(0L), scratchPool = null)

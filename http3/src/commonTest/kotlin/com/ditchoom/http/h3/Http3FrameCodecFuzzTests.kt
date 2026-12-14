@@ -1,7 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -9,7 +7,9 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.quic.QuicVarInt
+import com.ditchoom.testshared.FixtureBuffers
 import kotlin.random.Random
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -37,8 +37,12 @@ import kotlin.test.fail
  * the exact-case pin lives in [Http3FrameCodecDifferentialTests].
  */
 class Http3FrameCodecFuzzTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun buffer(bytes: ByteArray): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b)
         buf.resetForRead()
         return buf
@@ -56,14 +60,13 @@ class Http3FrameCodecFuzzTests {
 
     private fun handwrittenEncode(frame: Http3Frame): ByteArray {
         val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty).min
-        val buf = BufferFactory.Default.allocate(size)
+        val buf = FixtureBuffers.allocate(size)
         HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
         buf.resetForRead()
         return buf.toBytes()
     }
 
-    private fun generatedEncode(frame: Http3Frame): ByteArray =
-        Http3FrameCodec.encode(frame, EncodeContext.Empty, BufferFactory.Default).toBytes()
+    private fun generatedEncode(frame: Http3Frame): ByteArray = Http3FrameCodec.encode(frame, EncodeContext.Empty, FixtureBuffers).toBytes()
 
     private fun assertFramesEqual(
         expected: Http3Frame,

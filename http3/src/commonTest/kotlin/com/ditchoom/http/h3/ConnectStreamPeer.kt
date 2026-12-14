@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -22,6 +21,7 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -151,7 +151,7 @@ internal class ConnectStreamPeer :
     }
 
     private fun buffer(bytes: List<Int>): ReadBuffer {
-        val buffer = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buffer = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buffer.writeByte(b.toByte())
         buffer.resetForRead()
         return buffer
@@ -208,6 +208,7 @@ internal fun TestScope.runSession(
     counted: CountedPool = CountedPool(),
     block: suspend (WebTransportSessionControl) -> Unit = { it.awaitEnd() },
 ): RunningSession {
+    countedPool(counted)
     val table = testSessions()
     val session = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
     val stream = FakeStream(0, peer)

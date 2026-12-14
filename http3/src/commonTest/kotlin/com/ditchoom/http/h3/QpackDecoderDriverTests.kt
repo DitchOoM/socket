@@ -1,7 +1,6 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -9,6 +8,7 @@ import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.receive
 import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -50,7 +50,7 @@ class QpackDecoderDriverTests {
 
     /** A section whose one field is the first insertion (Required Insert Count 1). */
     private fun waiting(): ReadBuffer {
-        val section = BufferFactory.Default.allocate(16.bytes)
+        val section = FixtureBuffers.allocate(16.bytes)
         HandwrittenQpack.prefix(section, requiredInsertCount = 1, base = 1)
         HandwrittenQpack.integer(section, 0, prefixBits = 6, flags = 0x80)
         section.resetForRead()
@@ -133,7 +133,7 @@ class QpackDecoderDriverTests {
 
     private suspend fun TestScope.insertBeforeTheWait(driver: DecodeSections) {
         // Between the decoder's answer, blocked, and the wait for what it needs.
-        val stream = Stream(BufferFactory.Default) { launch(start = CoroutineStart.UNDISPATCHED) { driver.insert(insert) } }
+        val stream = Stream(FixtureBuffers) { launch(start = CoroutineStart.UNDISPATCHED) { driver.insert(insert) } }
         val decoding = async(start = CoroutineStart.UNDISPATCHED) { driver.decode(waiting(), Http3StreamId(0), stream) }
         runCurrent()
         val woke = decoding.isCompleted
@@ -157,7 +157,7 @@ class QpackDecoderDriverTests {
         val decoding =
             List(3) {
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    driver.decode(waiting(), Http3StreamId(4L * it), Stream(BufferFactory.Default))
+                    driver.decode(waiting(), Http3StreamId(4L * it), Stream(FixtureBuffers))
                 }
             }
         runCurrent()

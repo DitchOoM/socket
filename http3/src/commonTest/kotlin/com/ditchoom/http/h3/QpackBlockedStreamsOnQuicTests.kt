@@ -1,11 +1,10 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -35,7 +34,7 @@ class QpackBlockedStreamsOnQuicTests {
 
     /** A section with Required Insert Count [ric] whose one field line is the dynamic entry [ric] - 1 (post-base against Base 0). */
     private fun waitingFor(ric: Long): ReadBuffer {
-        val buf: PlatformBuffer = BufferFactory.Default.allocate(64.bytes)
+        val buf: PlatformBuffer = FixtureBuffers.allocate(64.bytes)
         HandwrittenQpack.prefix(buf, ric, 0)
         HandwrittenQpack.integer(buf, ric - 1, prefixBits = 4, flags = 0x10) // post-base index
         buf.resetForRead()

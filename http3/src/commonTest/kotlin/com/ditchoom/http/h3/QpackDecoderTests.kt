@@ -1,12 +1,12 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -14,6 +14,10 @@ import kotlin.test.assertTrue
 
 /** Stateful [QpackDecoderDriver]: instruction application, dynamic/post-base decode, blocking, acks. */
 class QpackDecoderTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private val emitted = mutableListOf<QpackDecoderInstruction>()
 
     private fun decoder(maxCapacity: Long = 4096) =
@@ -31,7 +35,7 @@ class QpackDecoderTests {
         base: Long,
         writeLines: PlatformBuffer.() -> Unit,
     ): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate(256.bytes)
+        val buf = FixtureBuffers.allocate(256.bytes)
         HandwrittenQpack.prefix(buf, requiredInsertCount, base)
         buf.writeLines()
         buf.resetForRead()

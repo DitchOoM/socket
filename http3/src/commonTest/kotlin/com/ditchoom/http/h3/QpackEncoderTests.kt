@@ -1,12 +1,11 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -14,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.yield
 import kotlin.random.Random
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -28,6 +28,10 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class QpackEncoderTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     /**
      * Yields standing in for the suspensions of a real decoder-stream write. Enough to let a parked
      * section decode resume, decode, and reach its acknowledgment while the increment is still in its
@@ -40,11 +44,7 @@ class QpackEncoderTests {
     /** Seeds for the interleaving property test; each picks its own write-suspension and section count. */
     private val interleavingSeeds = 64
 
-    private val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.Default)
-
-    /** The pool's rooms back to the allocator: wasm's linear memory is not garbage collected. */
-    @kotlin.test.AfterTest
-    fun releasePool() = pool.clear()
+    private val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = FixtureBuffers)
 
     /**
      * A wired encoder+decoder. Instructions are *queued* rather than delivered synchronously — in a

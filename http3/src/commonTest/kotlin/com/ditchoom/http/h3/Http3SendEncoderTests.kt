@@ -1,7 +1,6 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
@@ -11,6 +10,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.Http3FrameCodec
 import com.ditchoom.http.h3.Http3FuzzGenerators.SeededEntropy
+import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -19,10 +20,14 @@ import kotlin.test.assertEquals
  * reads: the generated `Http3FrameCodec` and the QPACK instruction codecs.
  */
 class Http3SendEncoderTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     @Test
     fun everyFrameIsTheGeneratedCodecsBytesAtItsStatedSize() {
         val e = SeededEntropy(0x0A7_0001)
-        val pool = BufferPool(factory = BufferFactory.Default)
+        val pool = BufferPool(factory = FixtureBuffers)
         repeat(3000) { i ->
             val frame = Http3FuzzGenerators.frame(e)
             val expected = Http3FrameCodec.encode(frame, EncodeContext.Empty, pool).bytesAndFree()
@@ -33,7 +38,7 @@ class Http3SendEncoderTests {
 
     @Test
     fun aDataPieceIsADataFrameOfItsRangeAndLeavesTheBodyUnmoved() {
-        for (factory in listOf(BufferFactory.Default, BufferFactory.managed())) {
+        for (factory in listOf(FixtureBuffers, BufferFactory.managed())) {
             val body = factory.allocate(100.bytes)
             repeat(100) { body.writeByte(it.toByte()) }
             body.resetForRead()
@@ -50,7 +55,7 @@ class Http3SendEncoderTests {
     @Test
     fun aPushStreamHeaderIsItsTypeThenThePushId() {
         for (pushId in listOf(0L, 63L, 64L, 16_383L, 16_384L, 1L shl 30, VarIntCodec.MAX_VALUE)) {
-            val expected = BufferFactory.Default.allocate(16.bytes)
+            val expected = FixtureBuffers.allocate(16.bytes)
             VarIntCodec.encode(expected, Http3StreamType.PUSH, EncodeContext.Empty)
             VarIntCodec.encode(expected, pushId, EncodeContext.Empty)
             expected.resetForRead()
@@ -71,7 +76,7 @@ class Http3SendEncoderTests {
                 for (name in strings) for (value in strings) add(QpackEncoderInstruction.InsertWithLiteralName(name, value))
             }
         for (instruction in instructions) {
-            val expected = BufferFactory.Default.allocate(1024.bytes)
+            val expected = FixtureBuffers.allocate(1024.bytes)
             QpackEncoderInstructionCodec.encode(expected, instruction)
             expected.resetForRead()
             assertEquals(expected.bytesAndFree(), encoded(instruction, QpackEncoderInstructionEncoder), "$instruction")
@@ -89,7 +94,7 @@ class Http3SendEncoderTests {
                 }
             }
         for (instruction in instructions) {
-            val expected = BufferFactory.Default.allocate(32.bytes)
+            val expected = FixtureBuffers.allocate(32.bytes)
             QpackDecoderInstructionCodec.encode(expected, instruction)
             expected.resetForRead()
             assertEquals(expected.bytesAndFree(), encoded(instruction, QpackDecoderInstructionEncoder), "$instruction")
@@ -102,7 +107,7 @@ class Http3SendEncoderTests {
         encoder: Encoder<T>,
     ): List<Byte> {
         val stated = encoder.wireSize(value, EncodeContext.Empty).min
-        val buffer = BufferFactory.Default.allocate(stated + 64.bytes)
+        val buffer = FixtureBuffers.allocate(stated + 64.bytes)
         encoder.encode(buffer, value, EncodeContext.Empty)
         assertEquals(stated.toIntOrThrow(), buffer.position(), "the size $encoder states for $value")
         buffer.resetForRead()

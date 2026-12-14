@@ -4,9 +4,9 @@ package com.ditchoom.io.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.ByteIn
@@ -63,7 +63,7 @@ class MemoryByteIn(
 
     /** The next chunk of the stream. [bytes] are copied: the caller keeps them. */
     fun sends(bytes: ReadBuffer) {
-        val copy = BufferFactory.Default.allocate(bytes.remaining().bytes)
+        val copy = BufferFactory.managed().allocate(bytes.remaining().bytes)
         val at = bytes.position()
         copy.write(bytes)
         bytes.position(at)
@@ -73,7 +73,7 @@ class MemoryByteIn(
 
     /** The next chunk of the stream: [text] in UTF-8. */
     fun sends(text: String) {
-        val bytes = BufferFactory.Default.allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
+        val bytes = BufferFactory.managed().allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
         bytes.writeString(text)
         bytes.resetForRead()
         arrivals.trySend(Step.Chunk(bytes))
@@ -110,7 +110,7 @@ class MemoryByteOut(
         ScopedSends { bytes, _ ->
             val taking = minOf(bytes.remaining().toLong(), budget).toInt()
             if (taking > 0) {
-                val copy = BufferFactory.Default.allocate(taking.bytes)
+                val copy = BufferFactory.managed().allocate(taking.bytes)
                 val limit = bytes.limit()
                 bytes.setLimit(bytes.position() + taking)
                 copy.write(bytes)
@@ -143,7 +143,7 @@ class MemoryByteOut(
     val received: ReadBuffer
         get() {
             val total = chunks.sumOf { it.remaining() }
-            val all = BufferFactory.Default.allocate(total.bytes)
+            val all = BufferFactory.managed().allocate(total.bytes)
             for (chunk in chunks) {
                 val at = chunk.position()
                 all.write(chunk)

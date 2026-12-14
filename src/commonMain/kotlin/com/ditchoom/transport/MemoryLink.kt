@@ -2,11 +2,11 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.LocalStall
@@ -90,9 +90,12 @@ class MemoryLink(
 
     val scopedSends: ScopedSends = ScopedSends(writes, linkReads)
 
+    // The chunks are heap memory: a test double has no use for native memory, and wasm's linear memory (which a native buffer
+    // takes there) is not garbage collected, so nothing here would ever give it back.
+
     /** What the peer sends next, as one chunk. [bytes] are copied: the caller keeps them. */
     fun enqueue(bytes: ReadBuffer) {
-        val copy = BufferFactory.Default.allocate(bytes.remaining().bytes)
+        val copy = BufferFactory.managed().allocate(bytes.remaining().bytes)
         val at = bytes.position()
         copy.write(bytes)
         bytes.position(at)
@@ -102,7 +105,7 @@ class MemoryLink(
 
     /** What the peer sends next, as one chunk: [text] in UTF-8. */
     fun enqueue(text: String) {
-        val bytes = BufferFactory.Default.allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
+        val bytes = BufferFactory.managed().allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
         bytes.writeString(text)
         bytes.resetForRead()
         arrivals.trySend(Step.Chunk(bytes))
@@ -149,7 +152,7 @@ class MemoryLink(
     val sent: ReadBuffer
         get() {
             val chunks = outgoing.load()
-            val all = BufferFactory.Default.allocate((chunks.sumOf { it.remaining() }).bytes)
+            val all = BufferFactory.managed().allocate((chunks.sumOf { it.remaining() }).bytes)
             for (chunk in chunks) {
                 val at = chunk.position()
                 all.write(chunk)
@@ -302,7 +305,7 @@ class MemoryLink(
     }
 
     private fun record(bytes: ReadBuffer) {
-        val copy: PlatformBuffer = BufferFactory.Default.allocate(bytes.remaining().bytes)
+        val copy: PlatformBuffer = BufferFactory.managed().allocate(bytes.remaining().bytes)
         copy.write(bytes)
         copy.resetForRead()
         while (true) {

@@ -1,17 +1,21 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeException
+import com.ditchoom.testshared.FixtureBuffers
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class QpackPrefixedIntegerTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun bufferOf(vararg bytes: Int): PlatformBuffer {
-        val buf = BufferFactory.Default.allocate((bytes.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((bytes.size.coerceAtLeast(1)).bytes)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
         return buf
@@ -22,7 +26,7 @@ class QpackPrefixedIntegerTests {
         prefixBits: Int,
         firstByteFlags: Int = 0,
     ): List<Int> {
-        val buf = BufferFactory.Default.allocate(16.bytes)
+        val buf = FixtureBuffers.allocate(16.bytes)
         QpackPrefixedInteger.encode(buf, value, prefixBits, firstByteFlags)
         buf.resetForRead()
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
@@ -86,7 +90,7 @@ class QpackPrefixedIntegerTests {
         // 0xff with a 6-bit prefix: prefix saturates (63), continuation 0x00 -> 63.
         assertEquals(63L, QpackPrefixedInteger.decodeFromFirstByte(bufferOf(0x00), 0xff, prefixBits = 6))
         // multi-byte: name index 1337 with 4-bit prefix and flags 0b0101 0000.
-        val buf = BufferFactory.Default.allocate(16.bytes)
+        val buf = FixtureBuffers.allocate(16.bytes)
         QpackPrefixedInteger.encode(buf, 1337, prefixBits = 4, firstByteFlags = 0x50)
         buf.resetForRead()
         val first = buf.readByte().toInt() and 0xFF
@@ -101,7 +105,7 @@ class QpackPrefixedIntegerTests {
         for (prefixBits in intArrayOf(4, 5, 6, 7, 8)) {
             for (value in values) {
                 // Encode and decode through a single PlatformBuffer — no array round-trip.
-                val buf = BufferFactory.Default.allocate(16.bytes)
+                val buf = FixtureBuffers.allocate(16.bytes)
                 QpackPrefixedInteger.encode(buf, value, prefixBits)
                 assertEquals(
                     QpackPrefixedInteger.encodedLength(value, prefixBits),
@@ -121,7 +125,7 @@ class QpackPrefixedIntegerTests {
     @Test
     fun maxValue_roundTrips() {
         for (prefixBits in intArrayOf(4, 5, 6, 7, 8)) {
-            val buf = BufferFactory.Default.allocate(16.bytes)
+            val buf = FixtureBuffers.allocate(16.bytes)
             QpackPrefixedInteger.encode(buf, QpackPrefixedInteger.MAX_VALUE, prefixBits)
             buf.resetForRead()
             assertEquals(
@@ -141,7 +145,7 @@ class QpackPrefixedIntegerTests {
         // rejected rather than overflowing Long into a negative result. The overflow
         // is wire-driven, so it is a DecodeException (a malformed field section), which
         // the QPACK decode boundary maps to QPACK_DECOMPRESSION_FAILED (RFC 9204 §2.2).
-        val buf = BufferFactory.Default.allocate(10.bytes)
+        val buf = FixtureBuffers.allocate(10.bytes)
         buf.fill(0xff.toByte())
         buf.resetForRead()
         assertFailsWith<DecodeException> {
@@ -151,13 +155,13 @@ class QpackPrefixedIntegerTests {
 
     @Test
     fun encode_negative_throws() {
-        val buf = BufferFactory.Default.allocate(16.bytes)
+        val buf = FixtureBuffers.allocate(16.bytes)
         assertFailsWith<IllegalArgumentException> { QpackPrefixedInteger.encode(buf, -1, prefixBits = 5) }
     }
 
     @Test
     fun encode_flagsOverlappingPrefix_throws() {
-        val buf = BufferFactory.Default.allocate(16.bytes)
+        val buf = FixtureBuffers.allocate(16.bytes)
         // 0x01 collides with a 5-bit prefix (low 5 bits).
         assertFailsWith<IllegalArgumentException> {
             QpackPrefixedInteger.encode(buf, 3, prefixBits = 5, firstByteFlags = 0x01)
@@ -166,7 +170,7 @@ class QpackPrefixedIntegerTests {
 
     @Test
     fun encode_invalidPrefixBits_throws() {
-        val buf = BufferFactory.Default.allocate(16.bytes)
+        val buf = FixtureBuffers.allocate(16.bytes)
         assertFailsWith<IllegalArgumentException> { QpackPrefixedInteger.encode(buf, 1, prefixBits = 0) }
         assertFailsWith<IllegalArgumentException> { QpackPrefixedInteger.encode(buf, 1, prefixBits = 9) }
     }

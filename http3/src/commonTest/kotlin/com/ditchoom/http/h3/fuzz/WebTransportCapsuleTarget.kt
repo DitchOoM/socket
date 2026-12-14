@@ -1,8 +1,6 @@
 package com.ditchoom.http.h3.fuzz
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -10,6 +8,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.webtransport.CapsuleParse
 import com.ditchoom.http.h3.webtransport.WebTransportWire
+import com.ditchoom.testshared.FixtureBuffers
 
 /**
  * Coverage-guided **Jazzer** fuzz target over the WebTransport-over-HTTP/3 **Capsule Protocol** parser
@@ -37,7 +36,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportWire
  */
 object WebTransportCapsuleTarget {
     private const val INPUT_CAP = 4096
-    private val factory = BufferFactory.Default
+    private val factory = FixtureBuffers
 
     private fun pool() =
         BufferPool(

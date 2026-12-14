@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -10,10 +9,12 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -27,8 +28,12 @@ import kotlin.time.Duration.Companion.seconds
  * section is cancelled.
  */
 class Http3BlockedSectionTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     private fun encoderBytes(instruction: QpackEncoderInstruction): List<Int> {
-        val buf = BufferFactory.Default.allocate(256.bytes)
+        val buf = FixtureBuffers.allocate(256.bytes)
         QpackEncoderInstructionCodec.encode(buf, instruction)
         buf.resetForRead()
         return H3Wire.ints(buf)
@@ -36,7 +41,7 @@ class Http3BlockedSectionTests {
 
     /** HEADERS whose one field is dynamic entry 0, which the peer's encoder stream has yet to insert (Required Insert Count 1). */
     private fun blockedHeaders(): List<Int> {
-        val section: PlatformBuffer = BufferFactory.Default.allocate(32.bytes)
+        val section: PlatformBuffer = FixtureBuffers.allocate(32.bytes)
         HandwrittenQpack.prefix(section, 1, 0)
         HandwrittenQpack.integer(section, 0, prefixBits = 4, flags = 0x10) // post-base index 0
         section.resetForRead()
@@ -44,7 +49,7 @@ class Http3BlockedSectionTests {
     }
 
     private fun decoderInstructions(written: List<Int>): List<QpackDecoderInstruction> {
-        val buf = BufferFactory.Default.allocate((written.size.coerceAtLeast(1)).bytes)
+        val buf = FixtureBuffers.allocate((written.size.coerceAtLeast(1)).bytes)
         for (b in written.drop(1)) buf.writeByte(b.toByte())
         buf.resetForRead()
         return buildList { while (buf.remaining() > 0) add(QpackDecoderInstructionCodec.decode(buf)) }

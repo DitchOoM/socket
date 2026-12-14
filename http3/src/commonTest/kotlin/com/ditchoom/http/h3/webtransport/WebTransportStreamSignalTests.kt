@@ -1,6 +1,5 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -10,6 +9,7 @@ import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,7 +25,7 @@ class WebTransportStreamSignalTests {
     fun wtStreamAsAFrameTypeIsRefusedOnItsTypeAloneBeforeALengthArrives() =
         recordedTest {
             // The 2-byte 0x41 and nothing after it: a reader that wanted a length would wait out its deadline instead.
-            val stream = H3Stream.incoming(peerStream(0, StalledStream(listOf(0x40, 0x41))), BufferFactory.Default, TransportConfig.Default)
+            val stream = H3Stream.incoming(peerStream(0, StalledStream(listOf(0x40, 0x41))), FixtureBuffers, TransportConfig.Default)
             val refused = assertFailsWith<Http3StreamException> { Http3StreamReader(stream).nextFrame(5.seconds) }
 
             assertEquals(Http3Violation.WebTransportStreamSignalOutOfPlace, refused.violation)
@@ -39,7 +39,7 @@ class WebTransportStreamSignalTests {
             val stream =
                 H3Stream.incoming(
                     peerStream(0, StalledStream(listOf(0x80, 0x00, 0x00, 0x41))),
-                    BufferFactory.Default,
+                    FixtureBuffers,
                     TransportConfig.Default,
                 )
             val refused = assertFailsWith<Http3StreamException> { Http3StreamReader(stream).nextFrame(5.seconds) }

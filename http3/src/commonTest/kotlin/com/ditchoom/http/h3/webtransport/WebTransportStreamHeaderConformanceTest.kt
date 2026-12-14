@@ -16,11 +16,13 @@ import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
+import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlin.test.AfterTest
 import kotlin.time.Duration.Companion.seconds
 
 // A WebTransport data stream's header (draft-ietf-webtrans-http3-17 §4.2, §4.3, §4.6, §6): the stream type or signal, then
@@ -210,6 +212,10 @@ private data class Quad(
 )
 
 internal class WebTransportStreamHeaderConformanceTest : ConformanceTable<StreamVerdict>("webtransport-stream-header") {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     override val workBudget get() = WorkBudget(base = 16, perByte = 3)
 
     private val table = rows()

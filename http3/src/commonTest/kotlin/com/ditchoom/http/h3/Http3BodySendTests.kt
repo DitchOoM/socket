@@ -16,7 +16,9 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
@@ -24,11 +26,15 @@ import kotlin.time.Duration.Companion.seconds
 
 /** A body goes to QUIC as DATA frames of at most 16 KiB, encoded from the caller's memory with no staging copy. */
 class Http3BodySendTests {
+    /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
+    @AfterTest
+    fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
+
     @Test
     fun aLargeBodyGoesAsDataFramesOfAtMost16KiB() =
         recordedTest {
             val wire = WireRecorder()
-            val response = response(wire, BufferFactory.Default)
+            val response = response(wire, FixtureBuffers)
             val body = bodyOf(BODY)
             response.sendHeaders(200)
             response.writeBody(body)
@@ -44,7 +50,7 @@ class Http3BodySendTests {
     fun aBufferedBodyEndsTheStreamWithItsLastPiece() =
         recordedTest {
             val wire = WireRecorder()
-            val response = response(wire, BufferFactory.Default)
+            val response = response(wire, FixtureBuffers)
             response.send(200, body = bodyOf(BODY))
 
             assertEquals(listOf(16_384, 16_384, BODY - 32_768), wire.frames().drop(1).map { it.payload.size })
@@ -126,24 +132,24 @@ class Http3BodySendTests {
         }
     }
 
-    /** [BufferFactory.Default], counting the bytes it was asked for. */
+    /** [FixtureBuffers], counting the bytes it was asked for. */
     private class CountingFactory : BufferFactory {
         var allocatedBytes = 0L
 
-        override val allocatesNativeMemory: Boolean get() = BufferFactory.Default.allocatesNativeMemory
+        override val allocatesNativeMemory: Boolean get() = FixtureBuffers.allocatesNativeMemory
 
         override fun allocate(
             size: ByteCount,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
             allocatedBytes += size.toIntClamped()
-            return BufferFactory.Default.allocate(size, byteOrder)
+            return FixtureBuffers.allocate(size, byteOrder)
         }
 
         override fun wrap(
             array: ByteArray,
             byteOrder: ByteOrder,
-        ): PlatformBuffer = BufferFactory.Default.wrap(array, byteOrder)
+        ): PlatformBuffer = FixtureBuffers.wrap(array, byteOrder)
     }
 
     private fun response(
@@ -159,14 +165,14 @@ class Http3BodySendTests {
             ),
         ) { fields ->
             val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
-            BufferFactory.Default.allocate(size).also {
+            FixtureBuffers.allocate(size).also {
                 QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
                 it.resetForRead()
             }
         }
 
     private fun bodyOf(size: Int): PlatformBuffer {
-        val body = BufferFactory.Default.allocate(size.bytes)
+        val body = FixtureBuffers.allocate(size.bytes)
         repeat(size) { body.writeByte((it % 251).toByte()) }
         body.resetForRead()
         return body
