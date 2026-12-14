@@ -158,6 +158,25 @@ public sealed interface CaseId {
     }
 
     /**
+     * One of our own rows for a rule of an OASIS specification that carries no statement id of its own: a requirement of
+     * [spec] clause [clause] (`3.3.2.3.4`), and [rule] naming the row within it. No external twin, so never pinned.
+     */
+    public class OasisClause(
+        public val spec: String,
+        public val clause: String,
+        public val rule: String,
+    ) : CaseId {
+        override val suite: String get() = spec
+        override val source: String = "CaseId.OasisClause(${quoted(spec)}, ${quoted(clause)}, ${quoted(rule)})"
+
+        override fun equals(other: Any?): Boolean = other is OasisClause && other.source == source
+
+        override fun hashCode(): Int = source.hashCode()
+
+        override fun toString(): String = source
+    }
+
+    /**
      * A rule of an Internet-Draft that has no RFC number yet: the draft's [name] with its version
      * (`draft-ietf-webtrans-http3-17`), the [section] and the [rule] naming the row. No external twin, so never pinned.
      */

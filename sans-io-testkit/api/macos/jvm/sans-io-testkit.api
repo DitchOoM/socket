@@ -256,6 +256,29 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$Llhttp : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/testkit/conformance/CaseId$Oasis : com/ditchoom/sansio/testkit/conformance/CaseId$External {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getSource ()Ljava/lang/String;
+	public final fun getSpec ()Ljava/lang/String;
+	public final fun getStatement ()Ljava/lang/String;
+	public fun getSuite ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/conformance/CaseId$OasisClause : com/ditchoom/sansio/testkit/conformance/CaseId {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClause ()Ljava/lang/String;
+	public final fun getRule ()Ljava/lang/String;
+	public fun getSource ()Ljava/lang/String;
+	public final fun getSpec ()Ljava/lang/String;
+	public fun getSuite ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$Qif : com/ditchoom/sansio/testkit/conformance/CaseId$External {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -328,6 +351,15 @@ public final class com/ditchoom/sansio/testkit/conformance/Disposition$InProcess
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/sansio/testkit/conformance/CaseId;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRow ()Lcom/ditchoom/sansio/testkit/conformance/CaseId;
+	public final fun getTable ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/conformance/Disposition$InRows : com/ditchoom/sansio/testkit/conformance/Disposition {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRows ()Ljava/util/List;
 	public final fun getTable ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -411,6 +443,7 @@ public final class com/ditchoom/sansio/testkit/conformance/LedgerBuilder {
 	public final fun externalOnly (Lcom/ditchoom/sansio/testkit/conformance/CaseId;Lcom/ditchoom/sansio/testkit/conformance/ExternalReason;)V
 	public final fun inProcess (Ljava/lang/String;Lcom/ditchoom/sansio/testkit/conformance/CaseId;)V
 	public final fun inProcess (Ljava/lang/String;Lcom/ditchoom/sansio/testkit/conformance/CaseId;Lcom/ditchoom/sansio/testkit/conformance/CaseId;)V
+	public final fun inRows (Ljava/lang/String;Lcom/ditchoom/sansio/testkit/conformance/CaseId;Ljava/util/List;)V
 	public final fun inTests (Lcom/ditchoom/sansio/testkit/conformance/CaseId;[Ljava/lang/String;)V
 	public final fun notApplicable (Lcom/ditchoom/sansio/testkit/conformance/CaseId;Lcom/ditchoom/sansio/testkit/conformance/NaReason;)V
 }
