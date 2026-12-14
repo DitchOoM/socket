@@ -96,7 +96,8 @@ PLAIN="$(sed $'s/\x1b\\[[0-9;]*m//g' "$OUT")"
 printf '%s\n' "$PLAIN" >"$OUT"
 grep -qE '^[0-9]+ examples, ' "$OUT" || { echo "ERROR: h3spec did not finish (no summary line)" >&2; exit 1; }
 ACTUAL="$(sed -nE 's/^ +[0-9]+\) (.*)$/\1/p' "$OUT" | sort)"
-EXPECTED="$(grep -v '^#' "$DIR/expected-failures.txt" | cut -f1 | sort)"
+# An empty list (every line a comment) makes grep exit 1, which pipefail + set -e turn into a silent exit 1 here.
+EXPECTED="$({ grep -v '^#' "$DIR/expected-failures.txt" || true; } | cut -f1 | sort)"
 if [ "$ACTUAL" = "$EXPECTED" ]; then
   echo "[h3spec] OK: exactly the $(printf '%s\n' "$EXPECTED" | grep -c .) known failures (expected-failures.txt) and nothing else"
   exit 0
