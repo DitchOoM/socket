@@ -3,6 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import kotlin.test.Test
@@ -41,6 +42,7 @@ class QpackConformanceCodecTest {
             QpackFieldSectionPrefix.encode(out, InsertCount(ric), base, maxEntries)
             out.resetForRead()
             assertEquals(expected, hexOfBytes(out.drainBytes()), why)
+            out.freeIfNeeded()
         }
     }
 
@@ -52,6 +54,7 @@ class QpackConformanceCodecTest {
             out.resetForRead()
             assertEquals(coded, hexOfBytes(out.drainBytes()), text)
             assertEquals(coded.length / 2, QpackHuffman.huffmanByteLength(text), text)
+            out.freeIfNeeded()
         }
     }
 
@@ -100,6 +103,7 @@ class QpackConformanceCodecTest {
                             QpackDecoderInstructionCodec.encode(wire, instruction)
                             wire.resetForRead()
                             encoder.receive(QpackDecoderInstructionCodec.decode(wire))
+                            wire.freeIfNeeded()
                         }
                         owed.clear()
                         toEncoder.written.clear()
@@ -111,6 +115,7 @@ class QpackConformanceCodecTest {
                             QpackEncoderInstructionCodec.encode(wire, instruction)
                             wire.resetForRead()
                             decoder.receive(QpackEncoderInstructionCodec.decode(wire, null))
+                            wire.freeIfNeeded()
                             inserted = decoder.insertCount.value
                         }
 
@@ -122,6 +127,7 @@ class QpackConformanceCodecTest {
                         flush()
                         immediate { toEncoder.reportInsertsUpTo(decoder.insertCount) }
                         val read = decoder.read(section.payload, null)
+                        section.payload.freeIfNeeded()
                         val got =
                             when (read) {
                                 is QpackSectionRead.Fields -> read.fields
@@ -141,6 +147,7 @@ class QpackConformanceCodecTest {
             }
         }
         assertEquals(16, configurations)
+        pool.clear()
     }
 }
 

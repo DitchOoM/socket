@@ -43,5 +43,7 @@ class OutstandingCounterTests {
             assertEquals(1, counted.outstanding())
             held.freeIfNeeded()
             assertEquals(0, counted.outstanding())
+            counted.release()
+            counted.release()
         }
 }

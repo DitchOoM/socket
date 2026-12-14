@@ -28,6 +28,9 @@ internal class TrackingBuffers(
         val size: Int,
         val site: Throwable,
     ) {
+        /** The buffer this entry counts, so [releaseAll] can give back what a test left out. */
+        var buffer: PlatformBuffer? = null
+
         private val freedFlag = AtomicInt(0)
         val freed: Boolean get() = freedFlag.load() != 0
 
@@ -43,7 +46,16 @@ internal class TrackingBuffers(
     ): PlatformBuffer {
         val entry = Entry(size.toIntClamped(), Throwable("allocated $size.toIntClamped()"))
         entries.addLast(entry)
-        return Tracked(delegate.allocate(size, byteOrder), entry)
+        return Tracked(delegate.allocate(size, byteOrder), entry).also { entry.buffer = it }
+    }
+
+    /**
+     * Gives back every buffer still out, so a test that ends with some in hand (a session cut off mid-read, a pool's room)
+     * leaves no linear memory behind: wasm's is not garbage collected, and one pool of 256 MB is shared by every test.
+     */
+    fun releaseAll() {
+        for (entry in entries) if (!entry.freed) entry.buffer?.freeNativeMemory()
+        entries.clear()
     }
 
     override fun wrap(

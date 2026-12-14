@@ -508,6 +508,7 @@ internal class WebTransportConnectStreamConformanceTest : ConformanceTable<Conne
                 escalated,
             )
         scope.cancel()
+        running.counted.release()
         return verdict
     }
 

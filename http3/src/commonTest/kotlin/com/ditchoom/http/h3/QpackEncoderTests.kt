@@ -3,6 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.testkit.flight.recordedTest
@@ -40,6 +41,10 @@ class QpackEncoderTests {
     private val interleavingSeeds = 64
 
     private val pool = BufferPool(threadingMode = ThreadingMode.SingleThreaded, factory = BufferFactory.Default)
+
+    /** The pool's rooms back to the allocator: wasm's linear memory is not garbage collected. */
+    @kotlin.test.AfterTest
+    fun releasePool() = pool.clear()
 
     /**
      * A wired encoder+decoder. Instructions are *queued* rather than delivered synchronously — in a
@@ -93,6 +98,7 @@ class QpackEncoderTests {
         val section = p.encoder.encodeSection(fields, Http3StreamId(streamId), pool)
         p.pump() // deliver the encoder's inserts to the decoder (and the increments back) before decoding
         val decoded = p.decoder.decodeSection(section, Http3StreamId(streamId), scratchPool = null)
+        section.freeIfNeeded()
         p.pump() // deliver the decoder's Section Ack back to the encoder
         return decoded
     }
@@ -193,6 +199,7 @@ class QpackEncoderTests {
                 }
             decode.join()
             apply.join()
+            section.freeIfNeeded()
 
             assertTrue(
                 decoderStream.any { it is QpackDecoderInstruction.SectionAck },
@@ -262,6 +269,7 @@ class QpackEncoderTests {
                     }
                 decodes.forEach { it.join() }
                 apply.join()
+                sections.forEach { (_, section) -> section.freeIfNeeded() }
 
                 assertTrue(
                     decoderStream.any { it is QpackDecoderInstruction.SectionAck },
