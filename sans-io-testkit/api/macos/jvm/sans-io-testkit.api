@@ -543,6 +543,10 @@ public final class com/ditchoom/sansio/testkit/conformance/Step$PeerFinishes : c
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/testkit/conformance/ToleranceLedgerKt {
+	public static final fun checkToleranceLedger (Lcom/ditchoom/sansio/Conformance;Ljava/util/Collection;Lcom/ditchoom/sansio/Tolerance;)V
+}
+
 public final class com/ditchoom/sansio/testkit/conformance/Work {
 	public final fun getBytesFed ()J
 	public final fun getCharged ()J

@@ -120,13 +120,16 @@ sealed interface com.ditchoom.testsuite.quic/ImpairAction { // com.ditchoom.test
 
 sealed interface com.ditchoom.testsuite.quic/QuicHarnessAvailability { // com.ditchoom.testsuite.quic/QuicHarnessAvailability|null[0]
     final class Unavailable : com.ditchoom.testsuite.quic/QuicHarnessAvailability { // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable|null[0]
-        constructor <init>(com.ditchoom.testkit.skip/SkipReason) // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.<init>|<init>(com.ditchoom.testkit.skip.SkipReason){}[0]
+        constructor <init>(com.ditchoom.testkit.skip/SkipReason, com.ditchoom.testkit.skip/SkipGate = ...) // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.<init>|<init>(com.ditchoom.testkit.skip.SkipReason;com.ditchoom.testkit.skip.SkipGate){}[0]
 
+        final val gate // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.gate|{}gate[0]
+            final fun <get-gate>(): com.ditchoom.testkit.skip/SkipGate // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.gate.<get-gate>|<get-gate>(){}[0]
         final val reason // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.reason|{}reason[0]
             final fun <get-reason>(): com.ditchoom.testkit.skip/SkipReason // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.reason.<get-reason>|<get-reason>(){}[0]
 
         final fun component1(): com.ditchoom.testkit.skip/SkipReason // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.component1|component1(){}[0]
-        final fun copy(com.ditchoom.testkit.skip/SkipReason = ...): com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.copy|copy(com.ditchoom.testkit.skip.SkipReason){}[0]
+        final fun component2(): com.ditchoom.testkit.skip/SkipGate // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.component2|component2(){}[0]
+        final fun copy(com.ditchoom.testkit.skip/SkipReason = ..., com.ditchoom.testkit.skip/SkipGate = ...): com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.copy|copy(com.ditchoom.testkit.skip.SkipReason;com.ditchoom.testkit.skip.SkipGate){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.toString|toString(){}[0]

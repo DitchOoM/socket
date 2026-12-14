@@ -1204,6 +1204,15 @@ public final class com/ditchoom/quic/QuicCloseOutcome$LimitReached : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/quic/QuicConformance : com/ditchoom/sansio/Conformance {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicConformance;
+	public fun getLeaves ()Ljava/util/List;
+	public fun getProtocol ()Ljava/lang/String;
+	public fun getTolerable ()Ljava/util/List;
+	public fun provoke (Lcom/ditchoom/quic/QuicViolation;)Lcom/ditchoom/buffer/ReadBuffer;
+	public synthetic fun provoke (Lcom/ditchoom/sansio/Violation;)Lcom/ditchoom/buffer/ReadBuffer;
+}
+
 public abstract interface class com/ditchoom/quic/QuicConnect {
 }
 
@@ -2303,6 +2312,20 @@ public final class com/ditchoom/quic/QuicPeerLeaf$Presented : com/ditchoom/quic/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/quic/QuicPeerViolated : com/ditchoom/quic/QuicObserved {
+	public fun <init> (Lcom/ditchoom/quic/QuicViolation;Lcom/ditchoom/sansio/Where;)V
+	public final fun component1 ()Lcom/ditchoom/quic/QuicViolation;
+	public final fun component2 ()Lcom/ditchoom/sansio/Where;
+	public final fun copy (Lcom/ditchoom/quic/QuicViolation;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/quic/QuicPeerViolated;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicPeerViolated;Lcom/ditchoom/quic/QuicViolation;Lcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicPeerViolated;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getViolation ()Lcom/ditchoom/quic/QuicViolation;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/quic/QuicPreSendHold {
 }
 
@@ -3186,6 +3209,27 @@ public final class com/ditchoom/quic/QuicVarInt {
 public final class com/ditchoom/quic/QuicVarIntOutOfRange : java/lang/IllegalArgumentException {
 	public fun <init> (J)V
 	public final fun getValue ()J
+}
+
+public abstract interface class com/ditchoom/quic/QuicViolation : com/ditchoom/sansio/Violation {
+	public fun getAt-Sj986dQ ()I
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+}
+
+public final class com/ditchoom/quic/QuicViolation$DefaultImpls {
+	public static fun getAt-Sj986dQ (Lcom/ditchoom/quic/QuicViolation;)I
+	public static fun getEvidence (Lcom/ditchoom/quic/QuicViolation;)Lcom/ditchoom/outcome/Evidence;
+}
+
+public final class com/ditchoom/quic/QuicViolation$EngineClosed : com/ditchoom/quic/QuicViolation {
+	public fun <init> (J)V
+	public fun getAt-Sj986dQ ()I
+	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public fun getPath ()Ljava/lang/String;
+	public fun getSpec-DIBllUo ()Ljava/lang/String;
+	public final fun getTransportErrorCode ()J
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/quic/QuicWireConnectionId {

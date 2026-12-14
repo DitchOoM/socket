@@ -1367,6 +1367,17 @@ final class com.ditchoom.testkit.net/FakeNetwork : com.ditchoom.transport/Socket
     final fun untrusted(kotlin/String) // com.ditchoom.testkit.net/FakeNetwork.untrusted|untrusted(kotlin.String){}[0]
 }
 
+final class com.ditchoom.testkit.net/RecordingObserver : com.ditchoom.sansio/Observer { // com.ditchoom.testkit.net/RecordingObserver|null[0]
+    constructor <init>() // com.ditchoom.testkit.net/RecordingObserver.<init>|<init>(){}[0]
+
+    final val events // com.ditchoom.testkit.net/RecordingObserver.events|{}events[0]
+        final fun <get-events>(): kotlin.collections/List<com.ditchoom.sansio/Observed> // com.ditchoom.testkit.net/RecordingObserver.events.<get-events>|<get-events>(){}[0]
+    final val tolerated // com.ditchoom.testkit.net/RecordingObserver.tolerated|{}tolerated[0]
+        final fun <get-tolerated>(): kotlin.collections/List<com.ditchoom.sansio/PeerRuleTolerated> // com.ditchoom.testkit.net/RecordingObserver.tolerated.<get-tolerated>|<get-tolerated>(){}[0]
+
+    final fun seen(com.ditchoom.sansio/Observed) // com.ditchoom.testkit.net/RecordingObserver.seen|seen(com.ditchoom.sansio.Observed){}[0]
+}
+
 final class com.ditchoom.testkit.osnet/NetworkLabel { // com.ditchoom.testkit.osnet/NetworkLabel|null[0]
     constructor <init>(kotlin/String) // com.ditchoom.testkit.osnet/NetworkLabel.<init>|<init>(kotlin.String){}[0]
 
@@ -1779,6 +1790,8 @@ final val com.ditchoom.testkit/scaled // com.ditchoom.testkit/scaled|@kotlin.tim
 
 final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.testkit.migration/forConnection(com.ditchoom.io.testkit.echo/EchoLivenessVerdict): com.ditchoom.testkit.migration/ConnectionVerdict // com.ditchoom.testkit.migration/forConnection|forConnection@com.ditchoom.testkit.migration.PoolRecoveryVerdict(com.ditchoom.io.testkit.echo.EchoLivenessVerdict){}[0]
 final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.testkit.migration/forRun(kotlin/Int, com.ditchoom.io.testkit.echo/RunLiveness): com.ditchoom.testkit.migration/RunVerdict // com.ditchoom.testkit.migration/forRun|forRun@com.ditchoom.testkit.migration.PoolRecoveryVerdict(kotlin.Int;com.ditchoom.io.testkit.echo.RunLiveness){}[0]
+final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/answers(kotlin/String, kotlin/Int, com.ditchoom.transport/TransportConfig, kotlin.collections/List<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>>) // com.ditchoom.testkit.net/answers|answers@com.ditchoom.testkit.net.FakeNetwork(kotlin.String;kotlin.Int;com.ditchoom.transport.TransportConfig;kotlin.collections.List<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>>){}[0]
+final fun <#A: com.ditchoom.sansio/Violation> (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/violatingServer(kotlin/String, kotlin/Int, com.ditchoom.transport/TransportConfig, com.ditchoom.sansio/Conformance<#A>, #A, kotlin.collections/List<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>> = ...) // com.ditchoom.testkit.net/violatingServer|violatingServer@com.ditchoom.testkit.net.FakeNetwork(kotlin.String;kotlin.Int;com.ditchoom.transport.TransportConfig;com.ditchoom.sansio.Conformance<0:0>;0:0;kotlin.collections.List<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>>){0§<com.ditchoom.sansio.Violation>}[0]
 final fun com.ditchoom.testkit.flight/captureNow(kotlin/String): com.ditchoom.testkit.flight/Captured // com.ditchoom.testkit.flight/captureNow|captureNow(kotlin.String){}[0]
 final fun com.ditchoom.testkit.flight/noteCase(com.ditchoom.sansio.testkit.conformance/CaseId, kotlin/Long) // com.ditchoom.testkit.flight/noteCase|noteCase(com.ditchoom.sansio.testkit.conformance.CaseId;kotlin.Long){}[0]
 final fun com.ditchoom.testkit.skip/recordSkip(kotlin.reflect/KClass<*>, com.ditchoom.testkit.skip/SkipReason, com.ditchoom.testkit.skip/SkipGate = ...) // com.ditchoom.testkit.skip/recordSkip|recordSkip(kotlin.reflect.KClass<*>;com.ditchoom.testkit.skip.SkipReason;com.ditchoom.testkit.skip.SkipGate){}[0]

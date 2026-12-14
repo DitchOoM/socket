@@ -3700,6 +3700,28 @@ sealed interface com.ditchoom.quic/QuicUnreadAtClose { // com.ditchoom.quic/Quic
     }
 }
 
+sealed interface com.ditchoom.quic/QuicViolation : com.ditchoom.sansio/Violation { // com.ditchoom.quic/QuicViolation|null[0]
+    open val at // com.ditchoom.quic/QuicViolation.at|{}at[0]
+        open fun <get-at>(): com.ditchoom.outcome/FrameKind // com.ditchoom.quic/QuicViolation.at.<get-at>|<get-at>(){}[0]
+    open val evidence // com.ditchoom.quic/QuicViolation.evidence|{}evidence[0]
+        open fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.quic/QuicViolation.evidence.<get-evidence>|<get-evidence>(){}[0]
+
+    final class EngineClosed : com.ditchoom.quic/QuicViolation { // com.ditchoom.quic/QuicViolation.EngineClosed|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.quic/QuicViolation.EngineClosed.<init>|<init>(kotlin.Long){}[0]
+
+        final val code // com.ditchoom.quic/QuicViolation.EngineClosed.code|{}code[0]
+            final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.quic/QuicViolation.EngineClosed.code.<get-code>|<get-code>(){}[0]
+        final val path // com.ditchoom.quic/QuicViolation.EngineClosed.path|{}path[0]
+            final fun <get-path>(): kotlin/String // com.ditchoom.quic/QuicViolation.EngineClosed.path.<get-path>|<get-path>(){}[0]
+        final val spec // com.ditchoom.quic/QuicViolation.EngineClosed.spec|{}spec[0]
+            final fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.quic/QuicViolation.EngineClosed.spec.<get-spec>|<get-spec>(){}[0]
+        final val transportErrorCode // com.ditchoom.quic/QuicViolation.EngineClosed.transportErrorCode|{}transportErrorCode[0]
+            final fun <get-transportErrorCode>(): kotlin/Long // com.ditchoom.quic/QuicViolation.EngineClosed.transportErrorCode.<get-transportErrorCode>|<get-transportErrorCode>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.quic/QuicViolation.EngineClosed.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.quic/QuicWireConnectionId { // com.ditchoom.quic/QuicWireConnectionId|null[0]
     final class Known : com.ditchoom.quic/QuicWireConnectionId { // com.ditchoom.quic/QuicWireConnectionId.Known|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.quic/QuicWireConnectionId.Known.<init>|<init>(kotlin.String){}[0]
@@ -4721,6 +4743,24 @@ final class com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOptions|nul
     }
 }
 
+final class com.ditchoom.quic/QuicPeerViolated : com.ditchoom.quic/QuicObserved { // com.ditchoom.quic/QuicPeerViolated|null[0]
+    constructor <init>(com.ditchoom.quic/QuicViolation, com.ditchoom.sansio/Where) // com.ditchoom.quic/QuicPeerViolated.<init>|<init>(com.ditchoom.quic.QuicViolation;com.ditchoom.sansio.Where){}[0]
+
+    final val at // com.ditchoom.quic/QuicPeerViolated.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.quic/QuicPeerViolated.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.quic/QuicPeerViolated.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/QuicPeerViolated.level.<get-level>|<get-level>(){}[0]
+    final val violation // com.ditchoom.quic/QuicPeerViolated.violation|{}violation[0]
+        final fun <get-violation>(): com.ditchoom.quic/QuicViolation // com.ditchoom.quic/QuicPeerViolated.violation.<get-violation>|<get-violation>(){}[0]
+
+    final fun component1(): com.ditchoom.quic/QuicViolation // com.ditchoom.quic/QuicPeerViolated.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.sansio/Where // com.ditchoom.quic/QuicPeerViolated.component2|component2(){}[0]
+    final fun copy(com.ditchoom.quic/QuicViolation = ..., com.ditchoom.sansio/Where = ...): com.ditchoom.quic/QuicPeerViolated // com.ditchoom.quic/QuicPeerViolated.copy|copy(com.ditchoom.quic.QuicViolation;com.ditchoom.sansio.Where){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicPeerViolated.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicPeerViolated.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.quic/QuicPeerViolated.toString|toString(){}[0]
+}
+
 final class com.ditchoom.quic/QuicRefusedException : kotlin/UnsupportedOperationException { // com.ditchoom.quic/QuicRefusedException|null[0]
     constructor <init>(com.ditchoom.quic/QuicRefusal) // com.ditchoom.quic/QuicRefusedException.<init>|<init>(com.ditchoom.quic.QuicRefusal){}[0]
 
@@ -5082,6 +5122,13 @@ final object com.ditchoom.quic/Bytes : com.ditchoom.quic/SizedEncoder<com.ditcho
     final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.quic/Bytes.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.EncodeContext){}[0]
     final fun encodedBytes(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/EncodeContext): kotlin/Int // com.ditchoom.quic/Bytes.encodedBytes|encodedBytes(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.EncodeContext){}[0]
     final fun sizeHint(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/EncodeContext): kotlin/Int // com.ditchoom.quic/Bytes.sizeHint|sizeHint(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.EncodeContext){}[0]
+}
+
+final object com.ditchoom.quic/QuicConformance : com.ditchoom.sansio/Conformance<com.ditchoom.quic/QuicViolation> { // com.ditchoom.quic/QuicConformance|null[0]
+    final val leaves // com.ditchoom.quic/QuicConformance.leaves|{}leaves[0]
+        final fun <get-leaves>(): kotlin.collections/List<com.ditchoom.quic/QuicViolation> // com.ditchoom.quic/QuicConformance.leaves.<get-leaves>|<get-leaves>(){}[0]
+    final val protocol // com.ditchoom.quic/QuicConformance.protocol|{}protocol[0]
+        final fun <get-protocol>(): kotlin/String // com.ditchoom.quic/QuicConformance.protocol.<get-protocol>|<get-protocol>(){}[0]
 }
 
 final object com.ditchoom.quic/QuicLoss { // com.ditchoom.quic/QuicLoss|null[0]

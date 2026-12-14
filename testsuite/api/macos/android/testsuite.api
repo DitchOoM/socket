@@ -310,11 +310,14 @@ public final class com/ditchoom/testsuite/quic/QuicHarnessAvailability$Available
 }
 
 public final class com/ditchoom/testsuite/quic/QuicHarnessAvailability$Unavailable : com/ditchoom/testsuite/quic/QuicHarnessAvailability {
-	public fun <init> (Lcom/ditchoom/testkit/skip/SkipReason;)V
+	public fun <init> (Lcom/ditchoom/testkit/skip/SkipReason;Lcom/ditchoom/testkit/skip/SkipGate;)V
+	public synthetic fun <init> (Lcom/ditchoom/testkit/skip/SkipReason;Lcom/ditchoom/testkit/skip/SkipGate;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lcom/ditchoom/testkit/skip/SkipReason;
-	public final fun copy (Lcom/ditchoom/testkit/skip/SkipReason;)Lcom/ditchoom/testsuite/quic/QuicHarnessAvailability$Unavailable;
-	public static synthetic fun copy$default (Lcom/ditchoom/testsuite/quic/QuicHarnessAvailability$Unavailable;Lcom/ditchoom/testkit/skip/SkipReason;ILjava/lang/Object;)Lcom/ditchoom/testsuite/quic/QuicHarnessAvailability$Unavailable;
+	public final fun component2 ()Lcom/ditchoom/testkit/skip/SkipGate;
+	public final fun copy (Lcom/ditchoom/testkit/skip/SkipReason;Lcom/ditchoom/testkit/skip/SkipGate;)Lcom/ditchoom/testsuite/quic/QuicHarnessAvailability$Unavailable;
+	public static synthetic fun copy$default (Lcom/ditchoom/testsuite/quic/QuicHarnessAvailability$Unavailable;Lcom/ditchoom/testkit/skip/SkipReason;Lcom/ditchoom/testkit/skip/SkipGate;ILjava/lang/Object;)Lcom/ditchoom/testsuite/quic/QuicHarnessAvailability$Unavailable;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGate ()Lcom/ditchoom/testkit/skip/SkipGate;
 	public final fun getReason ()Lcom/ditchoom/testkit/skip/SkipReason;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
