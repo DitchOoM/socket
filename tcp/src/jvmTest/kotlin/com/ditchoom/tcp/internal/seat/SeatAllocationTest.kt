@@ -266,7 +266,7 @@ class SeatAllocationTest {
         val client = SocketChannel.open(listener.localAddress)
         val peer = listener.accept()
         client.configureBlocking(false)
-        val jdkBefore = jdkCostOfReadWaits(client, peer)
+        val jdk = jdkCostOfReadWaits(client, peer)
         val loop = ChannelLoop(loopName).also { it.start() }
         val seat = TcpSeat(client, loop, OneChunk())
         val loopThread = loopThreadOf(loop)
@@ -303,11 +303,6 @@ class SeatAllocationTest {
             peer.close()
             listener.close()
         }
-        // The JDK's cost is bracketed: the same bare selector measured again after the loop's rounds, and the lower of the two
-        // is the cost. CI run 49299268912 measured 8752 in every round of the first (the loop, 8192 = 16 B a wait, cost
-        // less than the "floor" it is held to); a cost the JDK pays on this thread in one stretch of the run and not in
-        // another is the JVM's state then, not the selector's, and the loop cannot be held to a bill it was never sent.
-        val jdk = minOf(jdkBefore, jdkCostOnAFreshSocket())
         println("caller bytes per read wait: ${callerBytes.min() / WAITS_PER_ROUND} (rounds: ${callerBytes.toList()})")
         // The most common round, not the least: an allocation that lands just past a round's end is charged to the
         // next round (Windows run 47743036879: [..., 24560, 24592], summing to exactly 8 × 24576), which pulls the
@@ -325,21 +320,6 @@ class SeatAllocationTest {
             "loop bytes per round of $WAITS_PER_ROUND read waits: ${loopBytes.toList()}; the JDK's selector alone costs this socket $jdk",
         )
         return jdk
-    }
-
-    /** [jdkCostOfReadWaits] on a socket opened now, as the loop's was, for the second reading of the JDK's cost. */
-    private fun jdkCostOnAFreshSocket(): Long {
-        val listener = ServerSocketChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
-        val client = SocketChannel.open(listener.localAddress)
-        val peer = listener.accept()
-        client.configureBlocking(false)
-        try {
-            return jdkCostOfReadWaits(client, peer)
-        } finally {
-            client.close()
-            peer.close()
-            listener.close()
-        }
     }
 
     /**
@@ -361,25 +341,44 @@ class SeatAllocationTest {
         val ignored = Consumer<SelectionKey> {}
         val id = Thread.currentThread().threadId()
 
-        fun round() =
-            repeat(WAITS_PER_ROUND) {
+        fun waits(count: Int) =
+            repeat(count) {
                 peer.write(one.clear())
                 check(selector.select(ignored) == 1)
                 check(client.read(into.clear()) == 1)
             }
         try {
-            repeat(WARM_UP_WAITS) { round() }
-            val perRound = LongArray(ROUNDS)
-            for (i in 0 until ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
-                round()
-                perRound[i] = threads.getThreadAllocatedBytes(id) - before
-            }
-            return perRound.min()
+            return bytesPerRoundOfWaits(id, ::waits)
         } finally {
             key.cancel()
             selector.close()
         }
+    }
+
+    /**
+     * What [WAITS_PER_ROUND] waits cost on this thread, by the slope between rounds of [WAITS_PER_ROUND] and of twice that:
+     * what a round pays once, however many waits it holds, is in both and cancels. That is the instrument's own cost (the
+     * two `ThreadMXBean` reads that bracket a round, which a small runner leaves in an interpreter or C1 frame that does not
+     * elide their allocation: CI run 49319127710 read 112 B in every round of two readings) and any other fixed cost of
+     * the measuring thread. The loop's rounds are read from the caller's thread and carry none of it, so one size of round
+     * held the loop to a bill it was never sent.
+     */
+    private fun bytesPerRoundOfWaits(
+        id: Long,
+        waits: (Int) -> Unit,
+    ): Long {
+        repeat(WARM_UP_WAITS) { waits(WAITS_PER_ROUND) }
+        val small = LongArray(ROUNDS)
+        val large = LongArray(ROUNDS)
+        for (i in 0 until ROUNDS) {
+            var before = threads.getThreadAllocatedBytes(id)
+            waits(WAITS_PER_ROUND)
+            small[i] = threads.getThreadAllocatedBytes(id) - before
+            before = threads.getThreadAllocatedBytes(id)
+            waits(2 * WAITS_PER_ROUND)
+            large[i] = threads.getThreadAllocatedBytes(id) - before
+        }
+        return large.min() - small.min()
     }
 
     /**
@@ -470,23 +469,16 @@ class SeatAllocationTest {
         val ignored = Consumer<SelectionKey> {}
         val id = Thread.currentThread().threadId()
 
-        fun round() =
-            repeat(WAITS_PER_ROUND) {
+        fun readies(count: Int) =
+            repeat(count) {
                 key.interestOps(SelectionKey.OP_WRITE)
                 check(selector.select(ignored) == 1)
                 key.interestOps(0)
             }
         try {
-            repeat(WARM_UP_WAITS) { round() }
-            val perRound = LongArray(ROUNDS)
-            for (i in 0 until ROUNDS) {
-                val before = threads.getThreadAllocatedBytes(id)
-                round()
-                perRound[i] = threads.getThreadAllocatedBytes(id) - before
-            }
-            val least = perRound.min()
-            check(least % WAITS_PER_ROUND == 0L) { "the JDK's bytes per round of readies: ${perRound.toList()}" }
-            return least / WAITS_PER_ROUND
+            val round = bytesPerRoundOfWaits(id, ::readies)
+            check(round % WAITS_PER_ROUND == 0L) { "the JDK's bytes per round of readies: $round" }
+            return round / WAITS_PER_ROUND
         } finally {
             key.cancel()
             selector.close()
