@@ -43,6 +43,7 @@ import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.noneAgreed
+import com.ditchoom.transport.tlsServerName
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlin.time.Duration
@@ -383,14 +384,14 @@ class NodeClientSocket internal constructor(
                 verdict = AttemptVerdict::of,
                 close = { it.destroy() },
             ) { endpoint ->
-                // servername carries the name for SNI whichever endpoint the bytes go to.
+                // servername carries the name for SNI whichever endpoint the bytes go to; an IP literal carries none (RFC 6066 3).
                 val options =
                     Options(
                         port = port,
                         host = endpoint.host,
                         onread = null,
                         rejectUnauthorized = rejectUnauthorized,
-                        servername = hostname,
+                        servername = hostname?.let(::tlsServerName),
                         alpnProtocols =
                             tls?.applicationProtocols?.takeIf { it.isNotEmpty() }?.let { offer ->
                                 Array(offer.size) { offer[it].name }
