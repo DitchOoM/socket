@@ -98,7 +98,14 @@ open class LinuxSocketWrapper : ClientSocket {
 
     override suspend fun remotePort(): Int = descriptor.withOpenNowOr(-1, ::getRemotePort)
 
-    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
+    private val linkReads =
+        ScopedReads(
+            OwnedChunks(::readForScopes),
+            Leases,
+            config.maxFrameBytes,
+            config.clocks.monotonic,
+            config.bufferFactory,
+        )
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

@@ -67,6 +67,7 @@ import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.connectRace
+import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.noneAgreed
 import com.ditchoom.transport.tlsServerName
 import kotlinx.cinterop.*
@@ -122,6 +123,9 @@ class LinuxClientSocket internal constructor(
 
     /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
     private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
+
+    /** Where a read takes its buffer: the injected factory, through its pool. */
+    private val readBufferSource: ReadBufferSource by lazy { ReadBufferSource(config) }
 
     private val descriptor = SocketDescriptor(clocks = { config.clocks }, teardown = { freeTls() })
 
@@ -605,7 +609,14 @@ class LinuxClientSocket internal constructor(
         throw SSLHandshakeFailedException(Exception("Poll failed: ${strerror(errorCode)?.toKString()}"))
     }
 
-    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
+    private val linkReads =
+        ScopedReads(
+            OwnedChunks(::readForScopes),
+            Leases,
+            config.maxFrameBytes,
+            config.clocks.monotonic,
+            config.bufferFactory,
+        )
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
