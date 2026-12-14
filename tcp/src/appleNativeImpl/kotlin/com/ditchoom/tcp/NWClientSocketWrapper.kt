@@ -30,6 +30,7 @@ import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.candidatesFor
+import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.noneAgreed
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -139,7 +140,9 @@ class NWClientSocketWrapper internal constructor(
             nw_helper_create_tcp_connection(
                 host = endpoint,
                 port = port.toUShort(),
-                server_name = hostname,
+                // The host as a certificate names it: an address without its brackets and zone (the SSL policy's host must parse as
+                // one, or it is matched as a DNS name and an IP SAN never covers it), a name in A-labels without its root dot.
+                server_name = certificateHost(hostname),
                 security = connectionSecurity(tlsConfig),
                 anchor_certificates =
                     when (anchors) {
