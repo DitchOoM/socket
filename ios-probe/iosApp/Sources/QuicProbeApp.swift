@@ -16,8 +16,10 @@ import probe
 ///    probe so the recording itself carries the proof (`KEEPALIVE-STATUS … locUpdates=N`); if that
 ///    count is stuck at zero after the screen locks, every gap in the log below it is an artefact of
 ///    suspension rather than a network event.
-/// 2. **Shows the lines an operator mid-walk can act on**, one per lane — has each family's connection
-///    migrated, and has the new path carried enough traffic to be worth anything.
+/// 2. **Shows what an operator mid-walk can act on, live**: the network the phone is on and how long ago
+///    that changed, and per lane the ok / late / fail echo counts, the last round trip, the time since
+///    the last answered echo and the path state. Refreshed by the 1 s ticker, so a frozen screen means a
+///    frozen app, not a quiet network.
 ///
 /// Location data itself is never read, stored, or logged: only the number of updates.
 @main
@@ -111,13 +113,13 @@ final class ProbeRunner: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var locUpdates: Int = 0
     @Published var authorization: String = "not requested"
     @Published var started: Bool = false
+    @Published var confirmingStop: Bool = false
 
     private let manager = CLLocationManager()
     private var ticker: Timer?
     private var walk: WalkRecord?
     private var lastWatchdogAt: Double = 0
     private let activity = CMMotionActivityManager()
-    private var moving = false
 
     // The server is set per launch without a rebuild: `devicectl device process launch … -- -host
     // <addr> -port <n>` lands in UserDefaults' argument domain (launch.sh does this from
@@ -150,6 +152,11 @@ final class ProbeRunner: NSObject, ObservableObject, CLLocationManagerDelegate {
                 IosHandoffProbe.shared.noteRun(line: "APP-STATE \(label)")
             }
         }
+        // The one end of the walk that can be caught from inside: iOS announcing it will terminate the app.
+        // A kill from outside (jetsam, devicectl) cannot be, and leaves no STOP line, which is its own record.
+        NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+            IosHandoffProbe.shared.noteTerminating()
+        }
     }
 
     /// Every launch: `-autostart` (launch.sh's WALK_AUTOSTART) begins a new walk; otherwise a walk the
@@ -180,6 +187,19 @@ final class ProbeRunner: NSObject, ObservableObject, CLLocationManagerDelegate {
             pinned: pinned
         )
         keepResident()
+    }
+
+    /// The operator ends the walk: the probe writes `STOP reason=user-stop`, and the walk is forgotten so a
+    /// relaunch does not resume it.
+    func stop() {
+        guard started else { return }
+        IosHandoffProbe.shared.stop()
+        UserDefaults.standard.set(0.0, forKey: WalkRecord.endsAtKey)
+        walk = nil
+        ticker?.invalidate()
+        ticker = nil
+        started = false
+        status = "stopped by the operator"
     }
 
     private func resume(_ record: WalkRecord, reason: String, now: Double) {
@@ -214,7 +234,7 @@ final class ProbeRunner: NSObject, ObservableObject, CLLocationManagerDelegate {
             Task { @MainActor in
                 self?.status = IosHandoffProbe.shared.status()
                 self?.feedWatchdog()
-                if self?.moving == true { IosHandoffProbe.shared.noteMovement() }
+                IosHandoffProbe.shared.tickMotion()
             }
         }
     }
@@ -249,11 +269,9 @@ final class ProbeRunner: NSObject, ObservableObject, CLLocationManagerDelegate {
         IosHandoffProbe.shared.noteRun(line: "MOTION-SOURCE core-motion-activity")
         activity.startActivityUpdates(to: .main) { [weak self] a in
             guard let self, let a else { return }
-            let now = a.confidence != .low && (a.walking || a.running || a.cycling || a.automotive)
-            if now != self.moving {
-                self.moving = now
-                IosHandoffProbe.shared.noteRun(line: "MOTION \(now ? "moving" : "still") \(ProbeRunner.describe(a))")
-            }
+            // Every report goes to the probe, which debounces them: the classifier flaps while a phone drives.
+            let moving = a.confidence != .low && (a.walking || a.running || a.cycling || a.automotive)
+            IosHandoffProbe.shared.noteMotion(moving: moving, activity: ProbeRunner.describe(a))
         }
     }
 
@@ -330,9 +348,9 @@ struct ProbeView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("QUIC handoff probe").font(.title2).bold()
 
-            // The walk's own state, then one line per lane (`v4: …`, `v6: …`).
+            // The walk's own state, the network, then per lane its live counts and path (`v4: …`, `v6: …`).
             Text(runner.status)
-                .font(.system(.body, design: .monospaced))
+                .font(.system(.footnote, design: .monospaced))
                 .fixedSize(horizontal: false, vertical: true)
 
             Divider()
@@ -354,6 +372,11 @@ struct ProbeView: View {
             } else {
                 Text("recording — keep the app running, screen may lock")
                     .font(.footnote).foregroundStyle(.secondary)
+                Button("Stop walk", role: .destructive) { runner.confirmingStop = true }
+                    .buttonStyle(.bordered)
+                    .confirmationDialog("End the walk now?", isPresented: $runner.confirmingStop, titleVisibility: .visible) {
+                        Button("Stop walk", role: .destructive) { runner.stop() }
+                    }
             }
 
             Spacer()

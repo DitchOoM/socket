@@ -51,6 +51,10 @@ public class OsNetWatch(
     private val emit: (String) -> Unit,
     private val sink: TraceSink,
     private val signals: DeviceSignals = DeviceSignals(),
+    /** Names each network in the `OS-NET` line (`net=`), or leaves the line as the core renders it when null. */
+    private val label: NetworkLabel? = null,
+    /** Told of every recorded change, with its label: how a screen learns the network without reading the log. */
+    private val onChange: (OsNetworkFacts, NetworkLabel.Label?) -> Unit = { _, _ -> },
 ) {
     /**
      * What has been recorded so far. Sealed, so "nothing yet" is a case rather than a null that
@@ -86,7 +90,9 @@ public class OsNetWatch(
             val previous = recorded.value
             if (previous is Recorded.Last && previous.facts == facts) return
             if (recorded.compareAndSet(previous, Recorded.Last(facts))) {
-                emit("OS-NET ${facts.line}")
+                val named = label?.of(facts)
+                emit(if (named == null) "OS-NET ${facts.line}" else "OS-NET net=${named.text} fam=${named.families} ${facts.line}")
+                onChange(facts, named)
                 sink.emit(TraceEvent.OsNet(clock(), facts))
                 // Pace reacts to the device's network itself changing — the active link, its
                 // internet verdict — not to an address list the OS re-reports every few seconds.

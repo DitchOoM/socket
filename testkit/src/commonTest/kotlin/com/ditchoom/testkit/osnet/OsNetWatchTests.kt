@@ -127,6 +127,30 @@ class OsNetWatchTests {
     }
 
     @Test
+    fun aLabelledWatchNamesTheNetworkOnEveryLineAndTellsTheListener() {
+        val recording = Recording()
+        val told = mutableListOf<String>()
+        val source = FakeSource(readingOf(OsNetworkFixtures.wifiNoGlobalV6))
+        val watch =
+            OsNetWatch(
+                source,
+                { Duration.ZERO },
+                { recording.lines += it },
+                recording.sink,
+                label = NetworkLabel("s"),
+                onChange = { _, label -> told += label!!.text },
+            )
+
+        watch.sample(OsNetworkFixtures.wifiNoGlobalV6.state.toNetworkState())
+
+        val line = recording.lines.single()
+        assertTrue(line.startsWith("OS-NET net=wifi/private/"), line)
+        assertTrue(line.endsWith(OsNetworkFixtures.wifiNoGlobalV6.line), line)
+        assertEquals(1, told.size)
+        assertTrue(line.contains("net=${told.single()} "), line)
+    }
+
+    @Test
     fun aSampleThatFindsNothingChangedWritesNothingAtAll() {
         val recording = Recording()
         val source = FakeSource(readingOf(OsNetworkFixtures.wifiNoGlobalV6))

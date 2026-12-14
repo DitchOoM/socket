@@ -15,7 +15,7 @@ case "$cmd" in
   build)
     export JAVA_HOME="${JAVA_HOME:-$(find ~/.gradle/jdks/eclipse_adoptium-21-aarch64-os_x.2 -name Home -type d | head -1)}"
     # -PquicheQlog=true: as device/build-install.sh, the probe's own library carries qlog.
-    (cd "$ROOT" && ./gradlew :ios-probe:linkDebugFrameworkIosSimulatorArm64 -PquicheQlog=true --no-configuration-cache -q)
+    (cd "$ROOT" && ./gradlew :ios-probe:linkDebugFrameworkIosSimulatorArm64 -PquicheQlog=true --no-configuration-cache -q ${GRADLE_FLAGS:-})
     # The generated project lives beside Sources (its framework path is relative to it); build-install.sh regenerates the device one.
     sed 's#iosArm64#iosSimulatorArm64#g' "$ROOT/ios-probe/iosApp/project.yml" > "$ROOT/ios-probe/iosApp/project-sim.yml"
     (cd "$ROOT/ios-probe/iosApp" && xcodegen generate --spec project-sim.yml >/dev/null && rm -f project-sim.yml)

@@ -21,6 +21,9 @@ import com.ditchoom.io.testkit.echo.EchoLoopEvent
 import com.ditchoom.io.testkit.echo.EchoPace
 import com.ditchoom.io.testkit.echo.EchoStream
 import com.ditchoom.io.testkit.echo.EchoWrite
+import com.ditchoom.io.testkit.echo.LaneGauge
+import com.ditchoom.io.testkit.echo.MotionDebounce
+import com.ditchoom.io.testkit.echo.ago
 import com.ditchoom.io.testkit.echo.RunLiveness
 import com.ditchoom.io.testkit.echo.SessionEnd
 import com.ditchoom.io.testkit.echo.StreamReply
@@ -61,6 +64,7 @@ import com.ditchoom.quic.trace.TrafficSecretsLog
 import com.ditchoom.testkit.migration.PoolProbeHistory
 import com.ditchoom.testkit.migration.forConnection
 import com.ditchoom.testkit.migration.forRun
+import com.ditchoom.testkit.osnet.NetworkLabel
 import com.ditchoom.testkit.osnet.OsNetWatch
 import com.ditchoom.testkit.trace.TraceBudget
 import com.ditchoom.testkit.walk.AttemptOutcome
@@ -97,6 +101,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -107,6 +112,8 @@ import platform.Foundation.NSFileSystemFreeSize
 import platform.Foundation.NSLibraryDirectory
 import platform.Foundation.NSLog
 import platform.Foundation.NSNumber
+import platform.Foundation.NSUUID
+import platform.Foundation.NSUserDefaults
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.timeIntervalSince1970
@@ -126,6 +133,7 @@ import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicLong
 import kotlin.concurrent.AtomicReference
 import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -186,12 +194,36 @@ object IosHandoffProbe {
     }
 
     /**
-     * Called by the host app while Core Motion says the phone is moving (walking, running, cycling,
-     * driving). Not location fixes: at the 3 km accuracy residency runs on, a still phone gets fixes too.
+     * Called by the host app on every Core Motion activity report, with whether it reads as moving
+     * (walking, running, cycling, driving) and its own description. Not location fixes: at the 3 km
+     * accuracy residency runs on, a still phone gets fixes too. The classifier flaps, so the walk acts
+     * on [MotionDebounce]'s steadier answer, which [tickMotion] delivers.
      */
-    fun noteMovement() {
-        signals.moved(now())
+    fun noteMotion(
+        moving: Boolean,
+        activity: String,
+    ) {
+        motion.report(moving, now())
+        motionActivity = activity
     }
+
+    /**
+     * Called by the host app about once a second: judges the classifier's standing answer, logs a `MOTION`
+     * line only when the debounced answer changes, and keeps the pace fast while the device is moving.
+     */
+    fun tickMotion() {
+        when (val step = motion.settle(now())) {
+            MotionDebounce.Step.Same -> Unit
+            is MotionDebounce.Step.Changed ->
+                runEmit("MOTION ${if (step.moving) "moving" else "still"} $motionActivity folded=${step.rawReports}")
+        }
+        if (motion.moving) signals.moved(now())
+    }
+
+    private val motion = MotionDebounce()
+
+    @Volatile
+    private var motionActivity: String = "activity=unknown"
 
     /** The device's network changes and movement, which every lane's echo pace reads. */
     private val signals = DeviceSignals()
@@ -217,8 +249,30 @@ object IosHandoffProbe {
     /** Directory quiche appends each connection's TLS secrets to: they decrypt the traces, so not Documents. */
     fun keysDir(): String = "${library()}/keys"
 
-    /** For the UI: the walk's own state, then one line per lane saying what its connection is doing. */
-    fun status(): String = (listOf(statusLine) + probeLanes.map { "${it.lane.label}: ${it.status}" }).joinToString("\n")
+    /**
+     * For the UI, read on the main thread while the walk writes on [Dispatchers.Default]: the walk's own
+     * state, the network it is on and how long ago that last changed, then per lane its live counts and
+     * path and what its connection is doing. Every figure is read from a volatile immutable value (a
+     * [LaneGauge] reading, a string, a clock reading), so this allocates only its own text and takes no lock.
+     */
+    fun status(): String {
+        val at = now()
+        val changedAt = signals.networkChangedAt
+        val changed = if (!changedAt.isFinite()) "no change yet" else "changed ${ago(at - changedAt)} ago"
+        val network = netNow.ifEmpty { "(not read yet)" }
+        val lines = ArrayList<String>(2 + probeLanes.size * 3)
+        lines += statusLine
+        lines += "net: $network | $changed"
+        for (lane in probeLanes) {
+            lines += "${lane.lane.label}: ${lane.gauge.read().line(at)}"
+            lines += "   path ${lane.path} | ${lane.status}"
+        }
+        return lines.joinToString("\n")
+    }
+
+    /** What [status] shows for the network: `Wi-Fi wifi/private/3fa91c v4+v6`; set when the OS facts change. */
+    @Volatile
+    private var netNow: String = ""
 
     fun isRunning(): Boolean = running
 
@@ -274,14 +328,57 @@ object IosHandoffProbe {
     ) {
         if (running) return
         running = true
-        GlobalScope.launch(Dispatchers.Default) {
-            try {
-                walk(hosts, port, minutes, echoIntervalMs, pinned, begin)
-            } finally {
-                runEmit = {}
-                running = false
+        stopReason = "time-up"
+        stopEmitted.value = 0
+        plannedMinutes = minutes
+        walkJob =
+            GlobalScope.launch(Dispatchers.Default) {
+                try {
+                    walk(hosts, port, minutes, echoIntervalMs, pinned, begin)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    stopReason = "error:${e::class.simpleName}"
+                    throw e
+                } finally {
+                    emitStop(stopReason)
+                    runEmit = {}
+                    running = false
+                }
             }
-        }
+    }
+
+    private var walkJob: Job? = null
+
+    /** Why the walk ended, for the `STOP` line: the deadline unless something said otherwise. */
+    @Volatile
+    private var stopReason: String = "time-up"
+
+    private val stopEmitted = AtomicInt(0)
+
+    @Volatile
+    private var plannedMinutes: Int = 0
+
+    /**
+     * End the walk now, at the operator's request. The walk's scope is cancelled, its `STOP reason=user-stop`
+     * line written, and it is not resumed: the host app forgets the walk's record.
+     */
+    fun stop() {
+        stopReason = "user-stop"
+        walkJob?.cancel()
+    }
+
+    /**
+     * The host app was told iOS is about to terminate it (`willTerminate`): the one end of a walk that
+     * can be caught from inside. A kill from outside (jetsam, a debugger, `devicectl`'s SIGKILL) leaves
+     * no `STOP` line at all, which is itself the record that the process did not end by itself.
+     */
+    fun noteTerminating() = emitStop("terminated")
+
+    private fun emitStop(reason: String) {
+        if (!stopEmitted.compareAndSet(0, 1)) return
+        // The line's own `t=` is how long into the walk it ended; `minutes` is what this run was planned for.
+        runEmit("STOP reason=$reason minutes=$plannedMinutes")
     }
 
     private suspend fun walk(
@@ -371,6 +468,7 @@ object IosHandoffProbe {
             }
 
         val deadline = startedAt + minutes * 60.0
+        log.emit("MOTION-DEBOUNCE ${motion.line}")
 
         // One lane per target, all at once (see [WalkTargets]). Everything a lane counts is its own —
         // attempts, sessions, migration ledgers, backoff, watchdog, stall ring — so one lane's trouble
@@ -386,7 +484,18 @@ object IosHandoffProbe {
         // trace gets a copy, so an offline replay of any one connection carries the network it was on.
         val monitor = NetworkMonitor.shared()
         val osSource = IosOsNetworkSource()
-        val osNet = OsNetWatch(osSource, ::now, log::emit, TraceSink { event -> lanes.forEach { it.trace.value.emit(event) } }, signals)
+        // The network is named in each OS-NET line (`net=`) and on the screen: its kind, its IPv4 class and, for
+        // a Wi-Fi, a token hashed from the interface and subnet under this install's own salt (see [NetworkLabel]).
+        val osNet =
+            OsNetWatch(
+                osSource,
+                ::now,
+                log::emit,
+                TraceSink { event -> lanes.forEach { it.trace.value.emit(event) } },
+                signals,
+                label = NetworkLabel(networkSalt()),
+                onChange = { _, named -> if (named != null) netNow = "${kindName(named.kind)} ${named.text} ${named.families}" },
+            )
         osSource.register { osNet.sample(monitor.state.value) }
 
         // A heartbeat once a minute whatever the connections are doing: residency (locUpdates), the
@@ -424,18 +533,22 @@ object IosHandoffProbe {
         // Every platform observation is a sample, including the ones NetworkMonitor.state de-dupes
         // away — a link flapping while the rung folds back to itself is when the OS has most to say.
         val osFollow = GlobalScope.launch(Dispatchers.Default) { osNet.follow(monitor) }
-        coroutineScope {
-            lanes
-                .map { probe ->
-                    launch {
-                        delay(probe.startsAfter)
-                        runLane(probe, traceFiles, osNet, minutes, echoIntervalMs, deadline)
-                    }
-                }.joinAll()
+        try {
+            coroutineScope {
+                lanes
+                    .map { probe ->
+                        launch {
+                            delay(probe.startsAfter)
+                            runLane(probe, traceFiles, osNet, minutes, echoIntervalMs, deadline)
+                        }
+                    }.joinAll()
+            }
+        } finally {
+            // Also when the operator stops the walk: these are not children of the lanes' scope.
+            osFollow.cancel()
+            heartbeat.cancel()
+            osSource.unregister()
         }
-        osFollow.cancel()
-        heartbeat.cancel()
-        osSource.unregister()
 
         // Each lane's totals and verdicts are its own; the run's line is their sum.
         val run = MigrationTotals()
@@ -500,6 +613,7 @@ object IosHandoffProbe {
             val attempt = probe.watch.nextAttempt()
             val attemptStarted = NSDate().timeIntervalSince1970
             emit("CONNECT-ATTEMPT n=$attempt ${target.line}")
+            probe.path = "-"
             // Per CONNECTION, not per walk: a reconnect negotiates a brand-new CID pool, so a pool
             // exhausted on the previous connection says nothing about this one.
             val ledger = MigrationLedger(emit)
@@ -529,6 +643,7 @@ object IosHandoffProbe {
 
                             val stream = connection.openStream().getOrElse { error("no stream was opened: $it") }
                             probe.watch.connected()
+                            probe.status = "echoing"
                             val pace = EchoPace.Adaptive(signals, fast = echoIntervalMs.milliseconds)
 
                             // A DEDICATED collector, not a poll: an unanswered path probe is bounded at ~3s
@@ -544,6 +659,7 @@ object IosHandoffProbe {
                                             emit("PATH $path")
                                             pace.pathChanged(now())
                                             ledger.onPath(path)
+                                            probe.path = path.toString()
                                             probe.status = ledger.oneLine(path.toString())
                                         }
                                     }
@@ -571,7 +687,9 @@ object IosHandoffProbe {
                                                 probe.status = "⚠ STREAM INTEGRITY BROKEN at byte ${event.atByte}"
                                             }
                                             is EchoLoopEvent.Progress -> probe.watch.progressed(event.exchanges)
-                                            is EchoLoopEvent.Read, is EchoLoopEvent.WriteTimedOut, is EchoLoopEvent.Overdue, is EchoLoopEvent.Failed -> Unit
+                                            is EchoLoopEvent.Read -> probe.gauge.answered(event.read.outcomes, now())
+                                            is EchoLoopEvent.WriteTimedOut, is EchoLoopEvent.Failed -> probe.gauge.failed()
+                                            is EchoLoopEvent.Overdue -> Unit
                                         }
                                     }
                                 when (val end = loop.run(until = deadline.seconds)) {
@@ -673,6 +791,13 @@ private class ProbeLane(
     /** The lane's line in the app: what its connection is doing right now. */
     @Volatile
     var status: String = "connecting"
+
+    /** The lane's live echo counts, which the app reads every second. */
+    val gauge = LaneGauge()
+
+    /** The last path state the core reported on the lane's connection (`Migrated`, `Probing(mark=Moved)`, ...). */
+    @Volatile
+    var path: String = "-"
 }
 
 /**
@@ -1237,3 +1362,22 @@ private val LaneRadio.migration: MigrationPolicy
             LaneRadio.Default -> MigrationPolicy.Automatic
             is LaneRadio.Pinned -> MigrationPolicy.Pinned(radio)
         }
+
+/** The screen's name for a [NetworkLabel] kind. */
+private fun kindName(kind: String): String =
+    when (kind) {
+        "wifi" -> "Wi-Fi"
+        "cell" -> "Cellular"
+        "eth" -> "Ethernet"
+        else -> kind
+    }
+
+/** This install's secret for hashing a network's subnet into a token: made once, kept, never logged. */
+private fun networkSalt(): String {
+    val defaults = NSUserDefaults.standardUserDefaults
+    val kept = defaults.stringForKey("net.salt")
+    if (kept != null) return kept
+    val made = NSUUID().UUIDString()
+    defaults.setObject(made, "net.salt")
+    return made
+}
