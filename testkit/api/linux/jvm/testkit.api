@@ -787,9 +787,32 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/transport
 	public final fun untrusted (Ljava/lang/String;)V
 }
 
+public final class com/ditchoom/testkit/osnet/NetworkLabel {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun of (Lcom/ditchoom/transport/trace/osnet/OsNetworkFacts;)Lcom/ditchoom/testkit/osnet/NetworkLabel$Label;
+}
+
+public final class com/ditchoom/testkit/osnet/NetworkLabel$Label {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/testkit/osnet/NetworkLabel$Label;
+	public static synthetic fun copy$default (Lcom/ditchoom/testkit/osnet/NetworkLabel$Label;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/testkit/osnet/NetworkLabel$Label;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFamilies ()Ljava/lang/String;
+	public final fun getIpv4 ()Ljava/lang/String;
+	public final fun getKind ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public final fun getToken ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/testkit/osnet/OsNetWatch {
-	public fun <init> (Lcom/ditchoom/transport/trace/osnet/OsNetworkSource;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/transport/trace/TraceSink;Lcom/ditchoom/io/testkit/echo/DeviceSignals;)V
-	public synthetic fun <init> (Lcom/ditchoom/transport/trace/osnet/OsNetworkSource;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/transport/trace/TraceSink;Lcom/ditchoom/io/testkit/echo/DeviceSignals;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/transport/trace/osnet/OsNetworkSource;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/transport/trace/TraceSink;Lcom/ditchoom/io/testkit/echo/DeviceSignals;Lcom/ditchoom/testkit/osnet/NetworkLabel;Lkotlin/jvm/functions/Function2;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/trace/osnet/OsNetworkSource;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/transport/trace/TraceSink;Lcom/ditchoom/io/testkit/echo/DeviceSignals;Lcom/ditchoom/testkit/osnet/NetworkLabel;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun declare (Lcom/ditchoom/network/MonitorCapability;)V
 	public final fun follow (Lcom/ditchoom/network/NetworkMonitor;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun sample (Lcom/ditchoom/network/NetworkState;)V
