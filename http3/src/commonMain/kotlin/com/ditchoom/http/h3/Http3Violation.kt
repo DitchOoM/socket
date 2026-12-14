@@ -5,6 +5,12 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.MalformedTextException
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.http.InternalHttpApi
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.FrameKind
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.SpecRef
+import com.ditchoom.outcome.WireCode
 import kotlin.time.Duration
 
 /**
@@ -15,12 +21,25 @@ import kotlin.time.Duration
  * variant, and [describe] renders the human-readable diagnostic from the typed fields. Errors stay typed,
  * never stringly — mirroring the transport layer's sealed error convention.
  */
-public sealed interface Http3Violation {
+public sealed interface Http3Violation : End.Violated {
     /** The RFC 9114 §8.1 / RFC 9204 §8.3 application error code for a CONNECTION_CLOSE or stream reset. */
     public val errorCode: Long
 
     /** A human-readable diagnostic built from this violation's typed fields (used as the exception message). */
     public fun describe(): String
+
+    /** What the link was closed with: [errorCode] as a number, so a log line and an observer name it like any other protocol's. */
+    override val code: WireCode get() = RawCode(errorCode)
+
+    /** The part of RFC 9114 / RFC 9204 that defines the rule; the section of one leaf is in its own documentation. */
+    override val spec: SpecRef get() = SpecRef("RFC 9114 section 8.1")
+
+    override val at: FrameKind get() = FrameKind.None
+
+    override val evidence: Evidence get() = Evidence.None
+
+    /** `Http3/Violation/Leaf`, the leaf's class name. */
+    override val path: String get() = "Http3/Violation/" + (this::class.simpleName ?: "Leaf")
 
     // --- Frame layer (RFC 9114 §7.1) — H3_FRAME_ERROR ---------------------------------------------
 
@@ -70,7 +89,7 @@ public sealed interface Http3Violation {
 
     /** The peer reset the stream with [code] while it was being read. */
     public data class StreamResetByPeer(
-        val code: Long,
+        val resetCode: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.GENERAL_PROTOCOL_ERROR
 
@@ -207,7 +226,7 @@ public sealed interface Http3Violation {
 
     /** A QPACK encoder/decoder stream (a critical stream) was reset by the peer with [code] (RFC 9204 §4.2). */
     public data class QpackStreamReset(
-        val code: Long,
+        val resetCode: Long,
     ) : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
 

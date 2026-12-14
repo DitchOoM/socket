@@ -121,6 +121,14 @@ public final class com/ditchoom/sansio/testkit/NoLinkOpened : java/lang/IllegalS
 	public fun <init> ()V
 }
 
+public final class com/ditchoom/sansio/testkit/RecordingObserver : com/ditchoom/sansio/Observer {
+	public fun <init> ()V
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getTolerated ()Ljava/util/List;
+	public fun plus (Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/sansio/Observer;
+	public fun seen (Lcom/ditchoom/sansio/Observed;)V
+}
+
 public final class com/ditchoom/sansio/testkit/SessionStillRunning : java/lang/IllegalStateException {
 	public fun <init> ()V
 }
@@ -598,6 +606,10 @@ public final class com/ditchoom/sansio/testkit/conformance/Step$Peer : com/ditch
 public final class com/ditchoom/sansio/testkit/conformance/Step$PeerFinishes : com/ditchoom/sansio/testkit/conformance/Step {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/Step$PeerFinishes;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/conformance/ToleranceLedgerKt {
+	public static final fun checkToleranceLedger (Lcom/ditchoom/sansio/Conformance;Ljava/util/Collection;Lcom/ditchoom/sansio/PeerPolicy;)V
 }
 
 public final class com/ditchoom/sansio/testkit/conformance/Work {

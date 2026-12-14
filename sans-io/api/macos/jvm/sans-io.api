@@ -31,6 +31,18 @@ public abstract interface class com/ditchoom/sansio/Clock {
 	public abstract fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface class com/ditchoom/sansio/Conformance {
+	public abstract fun getLeaves ()Ljava/util/List;
+	public abstract fun getProtocol ()Ljava/lang/String;
+	public fun getTolerable ()Ljava/util/List;
+	public fun provoke (Lcom/ditchoom/sansio/Violation;)Lcom/ditchoom/sansio/Provocation;
+}
+
+public final class com/ditchoom/sansio/Conformance$DefaultImpls {
+	public static fun getTolerable (Lcom/ditchoom/sansio/Conformance;)Ljava/util/List;
+	public static fun provoke (Lcom/ditchoom/sansio/Conformance;Lcom/ditchoom/sansio/Violation;)Lcom/ditchoom/sansio/Provocation;
+}
+
 public final class com/ditchoom/sansio/Credit {
 	public fun <init> ()V
 	public final fun released-pBctZPI (JLcom/ditchoom/sansio/LaneWake;)V
@@ -406,6 +418,46 @@ public final class com/ditchoom/sansio/Overflow$Companion {
 	public final fun getStore-aY4oTm8 ()I
 }
 
+public final class com/ditchoom/sansio/PeerPolicy {
+	public static final field Companion Lcom/ditchoom/sansio/PeerPolicy$Companion;
+	public fun <init> (Lcom/ditchoom/sansio/Tolerance;Lcom/ditchoom/sansio/Observer;)V
+	public final fun getObserver ()Lcom/ditchoom/sansio/Observer;
+	public final fun getTolerance ()Lcom/ditchoom/sansio/Tolerance;
+	public final fun rules (Lcom/ditchoom/sansio/Where;Lcom/ditchoom/sansio/DrainStart;)Lcom/ditchoom/sansio/PeerRules;
+	public fun toString ()Ljava/lang/String;
+	public final fun tolerate (Lcom/ditchoom/sansio/Tolerable;)Lcom/ditchoom/sansio/PeerPolicy;
+	public final fun withObserver (Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/sansio/PeerPolicy;
+}
+
+public final class com/ditchoom/sansio/PeerPolicy$Companion {
+	public final fun strict ()Lcom/ditchoom/sansio/PeerPolicy;
+}
+
+public final class com/ditchoom/sansio/PeerRuleTolerated : com/ditchoom/sansio/Observed {
+	public fun <init> (Lcom/ditchoom/sansio/Violation;Lcom/ditchoom/sansio/Where;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getDetail ()Ljava/lang/String;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getRule ()Lcom/ditchoom/sansio/Violation;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/PeerRules {
+	public static final field Companion Lcom/ditchoom/sansio/PeerRules$Companion;
+	public fun <init> (Lcom/ditchoom/sansio/Tolerance;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where;)V
+	public final fun getTolerance ()Lcom/ditchoom/sansio/Tolerance;
+	public final fun getWatch ()Lcom/ditchoom/sansio/Watch;
+	public final fun getWhere ()Lcom/ditchoom/sansio/Where;
+	public final fun tolerated (Lcom/ditchoom/sansio/Tolerable;)Z
+	public final fun tolerated (Lcom/ditchoom/sansio/Tolerable;Lkotlin/jvm/functions/Function0;)Z
+}
+
+public final class com/ditchoom/sansio/PeerRules$Companion {
+	public final fun strict ()Lcom/ditchoom/sansio/PeerRules;
+}
+
 public final class com/ditchoom/sansio/PlaceNotRun : java/lang/IllegalStateException {
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getSeq-0BWygUw ()J
@@ -413,6 +465,19 @@ public final class com/ditchoom/sansio/PlaceNotRun : java/lang/IllegalStateExcep
 
 public abstract interface class com/ditchoom/sansio/Probe {
 	public abstract fun probe-H1eA7l0 (J)V
+}
+
+public abstract interface class com/ditchoom/sansio/Provocation {
+}
+
+public final class com/ditchoom/sansio/Provocation$Bytes : com/ditchoom/sansio/Provocation {
+	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
+}
+
+public final class com/ditchoom/sansio/Provocation$NotByBytes : com/ditchoom/sansio/Provocation {
+	public static final field INSTANCE Lcom/ditchoom/sansio/Provocation$NotByBytes;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/Put {
@@ -677,6 +742,22 @@ public final class com/ditchoom/sansio/Submit$Companion {
 	public final fun getQueued-ecC5bCs ()I
 }
 
+public abstract interface class com/ditchoom/sansio/Tolerable {
+}
+
+public final class com/ditchoom/sansio/Tolerance {
+	public static final field Companion Lcom/ditchoom/sansio/Tolerance$Companion;
+	public final fun allows (Lcom/ditchoom/sansio/Violation;)Z
+	public final fun getLeaves ()Ljava/util/List;
+	public final fun plus (Lcom/ditchoom/sansio/Tolerance;)Lcom/ditchoom/sansio/Tolerance;
+	public fun toString ()Ljava/lang/String;
+	public final fun tolerate (Lcom/ditchoom/sansio/Tolerable;)Lcom/ditchoom/sansio/Tolerance;
+}
+
+public final class com/ditchoom/sansio/Tolerance$Companion {
+	public final fun none ()Lcom/ditchoom/sansio/Tolerance;
+}
+
 public abstract interface class com/ditchoom/sansio/Transport {
 	public abstract fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -705,6 +786,9 @@ public final class com/ditchoom/sansio/Unretired$Companion {
 	public final fun getAbandoned-n2naghs ()I
 	public final fun getDone-n2naghs ()I
 	public final fun getOpen-n2naghs ()I
+}
+
+public abstract interface class com/ditchoom/sansio/Violation : com/ditchoom/outcome/End$Violated {
 }
 
 public final class com/ditchoom/sansio/Want {

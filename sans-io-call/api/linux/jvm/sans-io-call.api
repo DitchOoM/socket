@@ -76,6 +76,7 @@ public final class com/ditchoom/sansio/call/ObservedSessionKt {
 	public static final fun Session (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/sansio/Session;
 	public static final fun Session (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/call/SessionStates;Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/sansio/Session;
 	public static synthetic fun Session$default (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/call/SessionStates;Lcom/ditchoom/sansio/Observer;ILjava/lang/Object;)Lcom/ditchoom/sansio/Session;
+	public static final fun rules (Lcom/ditchoom/sansio/PeerPolicy;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/PeerRules;
 }
 
 public abstract interface class com/ditchoom/sansio/call/ReceiveStream {

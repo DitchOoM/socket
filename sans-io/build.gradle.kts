@@ -90,6 +90,10 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.test)
         }
+        // The compiler itself, to prove that tolerating a rule with no Tolerable leaf does not compile (NotTolerableDoesNotCompileTest).
+        jvmTest.dependencies {
+            implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:${libs.versions.kotlin.get()}")
+        }
     }
 }
 

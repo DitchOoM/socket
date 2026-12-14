@@ -712,6 +712,17 @@ final class com.ditchoom.sansio.testkit/NoLinkOpened : kotlin/IllegalStateExcept
     constructor <init>() // com.ditchoom.sansio.testkit/NoLinkOpened.<init>|<init>(){}[0]
 }
 
+final class com.ditchoom.sansio.testkit/RecordingObserver : com.ditchoom.sansio/Observer { // com.ditchoom.sansio.testkit/RecordingObserver|null[0]
+    constructor <init>() // com.ditchoom.sansio.testkit/RecordingObserver.<init>|<init>(){}[0]
+
+    final val events // com.ditchoom.sansio.testkit/RecordingObserver.events|{}events[0]
+        final fun <get-events>(): kotlin.collections/List<com.ditchoom.sansio/Observed> // com.ditchoom.sansio.testkit/RecordingObserver.events.<get-events>|<get-events>(){}[0]
+    final val tolerated // com.ditchoom.sansio.testkit/RecordingObserver.tolerated|{}tolerated[0]
+        final fun <get-tolerated>(): kotlin.collections/List<com.ditchoom.sansio/PeerRuleTolerated> // com.ditchoom.sansio.testkit/RecordingObserver.tolerated.<get-tolerated>|<get-tolerated>(){}[0]
+
+    final fun seen(com.ditchoom.sansio/Observed) // com.ditchoom.sansio.testkit/RecordingObserver.seen|seen(com.ditchoom.sansio.Observed){}[0]
+}
+
 final class com.ditchoom.sansio.testkit/SessionStillRunning : kotlin/IllegalStateException { // com.ditchoom.sansio.testkit/SessionStillRunning|null[0]
     constructor <init>() // com.ditchoom.sansio.testkit/SessionStillRunning.<init>|<init>(){}[0]
 }
@@ -810,5 +821,6 @@ final object com.ditchoom.sansio.testkit.conformance/WorkMeter { // com.ditchoom
 }
 
 final fun (com.ditchoom.sansio/Session).com.ditchoom.sansio.testkit/startOn(com.ditchoom.sansio.testkit/VirtualTransport): com.ditchoom.sansio.testkit/VirtualRun // com.ditchoom.sansio.testkit/startOn|startOn@com.ditchoom.sansio.Session(com.ditchoom.sansio.testkit.VirtualTransport){}[0]
+final fun <#A: com.ditchoom.sansio/Violation> com.ditchoom.sansio.testkit.conformance/checkToleranceLedger(com.ditchoom.sansio/Conformance<#A>, kotlin.collections/Collection<com.ditchoom.sansio/Violation>, com.ditchoom.sansio/PeerPolicy<#A>) // com.ditchoom.sansio.testkit.conformance/checkToleranceLedger|checkToleranceLedger(com.ditchoom.sansio.Conformance<0:0>;kotlin.collections.Collection<com.ditchoom.sansio.Violation>;com.ditchoom.sansio.PeerPolicy<0:0>){0§<com.ditchoom.sansio.Violation>}[0]
 final fun com.ditchoom.sansio.testkit.conformance/ledger(kotlin/String, kotlin.collections/List<com.ditchoom.sansio.testkit.conformance/CaseId.External> = ..., kotlin/Function1<com.ditchoom.sansio.testkit.conformance/LedgerBuilder, kotlin/Unit>): com.ditchoom.sansio.testkit.conformance/Ledger // com.ditchoom.sansio.testkit.conformance/ledger|ledger(kotlin.String;kotlin.collections.List<com.ditchoom.sansio.testkit.conformance.CaseId.External>;kotlin.Function1<com.ditchoom.sansio.testkit.conformance.LedgerBuilder,kotlin.Unit>){}[0]
 final fun com.ditchoom.sansio.testkit.conformance/script(kotlin/Function1<com.ditchoom.sansio.testkit.conformance/ScriptBuilder, kotlin/Unit>): com.ditchoom.sansio.testkit.conformance/Script // com.ditchoom.sansio.testkit.conformance/script|script(kotlin.Function1<com.ditchoom.sansio.testkit.conformance.ScriptBuilder,kotlin.Unit>){}[0]

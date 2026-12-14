@@ -45,6 +45,19 @@ abstract fun interface com.ditchoom.sansio/SessionStateSink { // com.ditchoom.sa
     }
 }
 
+abstract interface <#A: com.ditchoom.sansio/Violation> com.ditchoom.sansio/Conformance { // com.ditchoom.sansio/Conformance|null[0]
+    abstract val leaves // com.ditchoom.sansio/Conformance.leaves|{}leaves[0]
+        abstract fun <get-leaves>(): kotlin.collections/List<#A> // com.ditchoom.sansio/Conformance.leaves.<get-leaves>|<get-leaves>(){}[0]
+    abstract val protocol // com.ditchoom.sansio/Conformance.protocol|{}protocol[0]
+        abstract fun <get-protocol>(): kotlin/String // com.ditchoom.sansio/Conformance.protocol.<get-protocol>|<get-protocol>(){}[0]
+    open val tolerable // com.ditchoom.sansio/Conformance.tolerable|{}tolerable[0]
+        open fun <get-tolerable>(): kotlin.collections/List<#A> // com.ditchoom.sansio/Conformance.tolerable.<get-tolerable>|<get-tolerable>(){}[0]
+
+    open fun provoke(#A): com.ditchoom.sansio/Provocation // com.ditchoom.sansio/Conformance.provoke|provoke(1:0){}[0]
+}
+
+abstract interface <#A: com.ditchoom.sansio/Violation> com.ditchoom.sansio/Tolerable // com.ditchoom.sansio/Tolerable|null[0]
+
 abstract interface com.ditchoom.sansio/Clock { // com.ditchoom.sansio/Clock|null[0]
     abstract fun now(): com.ditchoom.sansio/Nanos // com.ditchoom.sansio/Clock.now|now(){}[0]
     abstract suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio/Clock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
@@ -119,6 +132,8 @@ abstract interface com.ditchoom.sansio/Transport { // com.ditchoom.sansio/Transp
     open suspend fun idle(com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial) // com.ditchoom.sansio/Transport.idle|idle(com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial){}[0]
 }
 
+abstract interface com.ditchoom.sansio/Violation : com.ditchoom.outcome/End.Violated // com.ditchoom.sansio/Violation|null[0]
+
 sealed interface com.ditchoom.sansio/LinkAttempt { // com.ditchoom.sansio/LinkAttempt|null[0]
     final class After : com.ditchoom.sansio/LinkAttempt { // com.ditchoom.sansio/LinkAttempt.After|null[0]
         constructor <init>(kotlin/Int, com.ditchoom.outcome/Failure) // com.ditchoom.sansio/LinkAttempt.After.<init>|<init>(kotlin.Int;com.ditchoom.outcome.Failure){}[0]
@@ -133,6 +148,19 @@ sealed interface com.ditchoom.sansio/LinkAttempt { // com.ditchoom.sansio/LinkAt
 
     final object First : com.ditchoom.sansio/LinkAttempt { // com.ditchoom.sansio/LinkAttempt.First|null[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio/LinkAttempt.First.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.sansio/Provocation { // com.ditchoom.sansio/Provocation|null[0]
+    final class Bytes : com.ditchoom.sansio/Provocation { // com.ditchoom.sansio/Provocation.Bytes|null[0]
+        constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.sansio/Provocation.Bytes.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
+
+        final val bytes // com.ditchoom.sansio/Provocation.Bytes.bytes|{}bytes[0]
+            final fun <get-bytes>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio/Provocation.Bytes.bytes.<get-bytes>|<get-bytes>(){}[0]
+    }
+
+    final object NotByBytes : com.ditchoom.sansio/Provocation { // com.ditchoom.sansio/Provocation.NotByBytes|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/Provocation.NotByBytes.toString|toString(){}[0]
     }
 }
 
@@ -273,6 +301,56 @@ abstract class com.ditchoom.sansio/Op { // com.ditchoom.sansio/Op|null[0]
     abstract fun run(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio/Op.run|run(com.ditchoom.sansio.Nanos){}[0]
     abstract fun settled(com.ditchoom.sansio/OpResult) // com.ditchoom.sansio/Op.settled|settled(com.ditchoom.sansio.OpResult){}[0]
     open fun reached(com.ditchoom.sansio/OpResult) // com.ditchoom.sansio/Op.reached|reached(com.ditchoom.sansio.OpResult){}[0]
+}
+
+final class <#A: com.ditchoom.sansio/Violation> com.ditchoom.sansio/PeerPolicy { // com.ditchoom.sansio/PeerPolicy|null[0]
+    constructor <init>(com.ditchoom.sansio/Tolerance<#A>, com.ditchoom.sansio/Observer) // com.ditchoom.sansio/PeerPolicy.<init>|<init>(com.ditchoom.sansio.Tolerance<1:0>;com.ditchoom.sansio.Observer){}[0]
+
+    final val observer // com.ditchoom.sansio/PeerPolicy.observer|{}observer[0]
+        final fun <get-observer>(): com.ditchoom.sansio/Observer // com.ditchoom.sansio/PeerPolicy.observer.<get-observer>|<get-observer>(){}[0]
+    final val tolerance // com.ditchoom.sansio/PeerPolicy.tolerance|{}tolerance[0]
+        final fun <get-tolerance>(): com.ditchoom.sansio/Tolerance<#A> // com.ditchoom.sansio/PeerPolicy.tolerance.<get-tolerance>|<get-tolerance>(){}[0]
+
+    final fun <#A1: com.ditchoom.sansio/Tolerable<#A> & com.ditchoom.sansio/Violation> tolerate(#A1): com.ditchoom.sansio/PeerPolicy<#A> // com.ditchoom.sansio/PeerPolicy.tolerate|tolerate(0:0){0§<com.ditchoom.sansio.Tolerable<1:0>&com.ditchoom.sansio.Violation>}[0]
+    final fun rules(com.ditchoom.sansio/Where, com.ditchoom.sansio/DrainStart): com.ditchoom.sansio/PeerRules<#A> // com.ditchoom.sansio/PeerPolicy.rules|rules(com.ditchoom.sansio.Where;com.ditchoom.sansio.DrainStart){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio/PeerPolicy.toString|toString(){}[0]
+    final fun withObserver(com.ditchoom.sansio/Observer): com.ditchoom.sansio/PeerPolicy<#A> // com.ditchoom.sansio/PeerPolicy.withObserver|withObserver(com.ditchoom.sansio.Observer){}[0]
+
+    final object Companion { // com.ditchoom.sansio/PeerPolicy.Companion|null[0]
+        final fun <#A2: com.ditchoom.sansio/Violation> strict(): com.ditchoom.sansio/PeerPolicy<#A2> // com.ditchoom.sansio/PeerPolicy.Companion.strict|strict(){0§<com.ditchoom.sansio.Violation>}[0]
+    }
+}
+
+final class <#A: com.ditchoom.sansio/Violation> com.ditchoom.sansio/PeerRules { // com.ditchoom.sansio/PeerRules|null[0]
+    constructor <init>(com.ditchoom.sansio/Tolerance<#A>, com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where) // com.ditchoom.sansio/PeerRules.<init>|<init>(com.ditchoom.sansio.Tolerance<1:0>;com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where){}[0]
+
+    final val tolerance // com.ditchoom.sansio/PeerRules.tolerance|{}tolerance[0]
+        final fun <get-tolerance>(): com.ditchoom.sansio/Tolerance<#A> // com.ditchoom.sansio/PeerRules.tolerance.<get-tolerance>|<get-tolerance>(){}[0]
+    final val watch // com.ditchoom.sansio/PeerRules.watch|{}watch[0]
+        final fun <get-watch>(): com.ditchoom.sansio/Watch // com.ditchoom.sansio/PeerRules.watch.<get-watch>|<get-watch>(){}[0]
+    final val where // com.ditchoom.sansio/PeerRules.where|{}where[0]
+        final fun <get-where>(): com.ditchoom.sansio/Where // com.ditchoom.sansio/PeerRules.where.<get-where>|<get-where>(){}[0]
+
+    final fun <#A1: com.ditchoom.sansio/Tolerable<#A> & com.ditchoom.sansio/Violation> tolerated(#A1): kotlin/Boolean // com.ditchoom.sansio/PeerRules.tolerated|tolerated(0:0){0§<com.ditchoom.sansio.Tolerable<1:0>&com.ditchoom.sansio.Violation>}[0]
+    final inline fun <#A1: com.ditchoom.sansio/Tolerable<#A> & com.ditchoom.sansio/Violation> tolerated(#A1, kotlin/Function0<kotlin/String>): kotlin/Boolean // com.ditchoom.sansio/PeerRules.tolerated|tolerated(0:0;kotlin.Function0<kotlin.String>){0§<com.ditchoom.sansio.Tolerable<1:0>&com.ditchoom.sansio.Violation>}[0]
+
+    final object Companion { // com.ditchoom.sansio/PeerRules.Companion|null[0]
+        final fun <#A2: com.ditchoom.sansio/Violation> strict(): com.ditchoom.sansio/PeerRules<#A2> // com.ditchoom.sansio/PeerRules.Companion.strict|strict(){0§<com.ditchoom.sansio.Violation>}[0]
+    }
+}
+
+final class <#A: com.ditchoom.sansio/Violation> com.ditchoom.sansio/Tolerance { // com.ditchoom.sansio/Tolerance|null[0]
+    final val leaves // com.ditchoom.sansio/Tolerance.leaves|{}leaves[0]
+        final fun <get-leaves>(): kotlin.collections/List<com.ditchoom.sansio/Violation> // com.ditchoom.sansio/Tolerance.leaves.<get-leaves>|<get-leaves>(){}[0]
+
+    final fun <#A1: com.ditchoom.sansio/Tolerable<#A> & com.ditchoom.sansio/Violation> tolerate(#A1): com.ditchoom.sansio/Tolerance<#A> // com.ditchoom.sansio/Tolerance.tolerate|tolerate(0:0){0§<com.ditchoom.sansio.Tolerable<1:0>&com.ditchoom.sansio.Violation>}[0]
+    final fun allows(com.ditchoom.sansio/Violation): kotlin/Boolean // com.ditchoom.sansio/Tolerance.allows|allows(com.ditchoom.sansio.Violation){}[0]
+    final fun plus(com.ditchoom.sansio/Tolerance<#A>): com.ditchoom.sansio/Tolerance<#A> // com.ditchoom.sansio/Tolerance.plus|plus(com.ditchoom.sansio.Tolerance<1:0>){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio/Tolerance.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.sansio/Tolerance.Companion|null[0]
+        final fun <#A2: com.ditchoom.sansio/Violation> none(): com.ditchoom.sansio/Tolerance<#A2> // com.ditchoom.sansio/Tolerance.Companion.none|none(){0§<com.ditchoom.sansio.Violation>}[0]
+    }
 }
 
 final class com.ditchoom.sansio/BudgetOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.sansio/BudgetOutOfRange|null[0]
@@ -462,6 +540,23 @@ final class com.ditchoom.sansio/OrderedRing { // com.ditchoom.sansio/OrderedRing
         final const val MAX_CAPACITY // com.ditchoom.sansio/OrderedRing.Companion.MAX_CAPACITY|{}MAX_CAPACITY[0]
             final fun <get-MAX_CAPACITY>(): kotlin/Int // com.ditchoom.sansio/OrderedRing.Companion.MAX_CAPACITY.<get-MAX_CAPACITY>|<get-MAX_CAPACITY>(){}[0]
     }
+}
+
+final class com.ditchoom.sansio/PeerRuleTolerated : com.ditchoom.sansio/Observed { // com.ditchoom.sansio/PeerRuleTolerated|null[0]
+    constructor <init>(com.ditchoom.sansio/Violation, com.ditchoom.sansio/Where, kotlin/String) // com.ditchoom.sansio/PeerRuleTolerated.<init>|<init>(com.ditchoom.sansio.Violation;com.ditchoom.sansio.Where;kotlin.String){}[0]
+
+    final val at // com.ditchoom.sansio/PeerRuleTolerated.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.sansio/PeerRuleTolerated.at.<get-at>|<get-at>(){}[0]
+    final val detail // com.ditchoom.sansio/PeerRuleTolerated.detail|{}detail[0]
+        final fun <get-detail>(): kotlin/String // com.ditchoom.sansio/PeerRuleTolerated.detail.<get-detail>|<get-detail>(){}[0]
+    final val level // com.ditchoom.sansio/PeerRuleTolerated.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.sansio/PeerRuleTolerated.level.<get-level>|<get-level>(){}[0]
+    final val rule // com.ditchoom.sansio/PeerRuleTolerated.rule|{}rule[0]
+        final fun <get-rule>(): com.ditchoom.sansio/Violation // com.ditchoom.sansio/PeerRuleTolerated.rule.<get-rule>|<get-rule>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/PeerRuleTolerated.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.sansio/PeerRuleTolerated.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio/PeerRuleTolerated.toString|toString(){}[0]
 }
 
 final class com.ditchoom.sansio/PlaceNotRun : kotlin/IllegalStateException { // com.ditchoom.sansio/PlaceNotRun|null[0]

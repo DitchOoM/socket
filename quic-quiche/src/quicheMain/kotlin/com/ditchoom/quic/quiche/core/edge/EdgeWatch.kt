@@ -8,6 +8,8 @@ import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathChanged
 import com.ditchoom.quic.PathFailed
 import com.ditchoom.quic.PathFailure
+import com.ditchoom.quic.QuicPeerViolated
+import com.ditchoom.quic.QuicViolation
 import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -55,6 +57,12 @@ internal class EdgeWatch(
     fun pathFailed(why: PathFailure) {
         val now = state.load()
         if (now is Watched.On) now.lane.offer(PathFailed(why, now.at))
+    }
+
+    /** Inside: quiche closed the connection itself over the peer, with transport error [code]: told once, as a violation. */
+    fun violated(code: Long) {
+        val now = state.load()
+        if (now is Watched.On) now.lane.offer(QuicPeerViolated(QuicViolation.EngineClosed(code), now.at))
     }
 
     /** Inside: the connection ended with [end], told with the totals read just before. */
