@@ -280,6 +280,7 @@ internal class PendingRuns(
             stuck.load()?.let { return it }
             if (isDrained()) return null
             flushNow(deadline)?.let { return it }
+            if (isDrained()) return null // the link took it at once: nothing to wait for, so no continuation
             val parked = waitFor(deadline, drainWaiters) { isDrained() || stuck.load() != null }
             if (!parked) return LinkFailures.deadline
         }
