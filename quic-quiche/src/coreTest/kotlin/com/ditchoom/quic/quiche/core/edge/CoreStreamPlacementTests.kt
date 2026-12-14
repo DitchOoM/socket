@@ -419,9 +419,16 @@ class CoreStreamPlacementTests {
         run(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = 1.milliseconds)) { c ->
             onACalmLoop(c) {
                 val s = c.open()
-                s.trip(0, SPIN)
+                // A window between the echoes before the spins, as the other claims about long steps: the stream's first step
+                // reads the window the loop closed last, and right after the settling's and the warm-up's echoes that window
+                // is busy with other streams' handler steps (the bundle of a run on an API 36 emulator: busy 720, handler 389,
+                // the stream's own 0), where a first 3 ms step is a hog and moves the stream at once, not after the second.
+                s.trip(0)
+                paced()
                 s.trip(1, SPIN)
-                s.trip(2)
+                s.trip(2, SPIN)
+                s.trip(3)
+                onlyTheTwoSpinsRanLong(s)
                 val stages =
                     serverSide
                         .await()
