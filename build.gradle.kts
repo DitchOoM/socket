@@ -1550,8 +1550,11 @@ subprojects {
                     CommandLineArgumentProvider {
                         jvmTestTask.jvmArgs.orEmpty() +
                             jvmTestTask.systemProperties
-                                .filterKeys { !it.startsWith("core.flight.") && it != "core.coroutines.dump" && it != "kotlinx.coroutines.debug" }
-                                .map { (key, value) -> "-D$key=$value" }
+                                .filterKeys {
+                                    !it.startsWith("core.flight.") &&
+                                        it != "core.coroutines.dump" &&
+                                        it != "kotlinx.coroutines.debug"
+                                }.map { (key, value) -> "-D$key=$value" }
                     },
                 )
                 doFirst { environment(jvmTestTask.environment) }
