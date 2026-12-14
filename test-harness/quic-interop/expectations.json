@@ -250,7 +250,7 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "peer: kwik re-sends a lost response 10 s and then 21 s later; our client, nothing in flight, idles out first (run 43569919260); or it acknowledges our Initials until the 300 s time limit (2578 acknowledgements, answered by our probes) or until our 60 s handshake timeout closes the connection (610 acknowledgements, our client's qlog has no CRYPTO from it in either space) but stops re-sending the lost ServerHello: kwik sent it 8 times in the first 1.8 s, our client's qlog read none of the 8, and every Initial of kwik's after that carried only acknowledgements (runs 43769452583 and 48104379075); or kwik completes its handshake on our Finished (it answers our request at once, that answer is corrupted), then neither acknowledges a Handshake packet of ours nor sends HANDSHAKE_DONE for 28 s (RFC 9001 §4.1.2) and never re-sends the answer, while our client re-sends its Finished on every PTO, on time, until its idle timeout (run 44690803861)",
+          "why": "peer: kwik re-sends a lost response 10 s and then 21 s later; our client, nothing in flight, idles out first (run 43569919260); or it acknowledges our Initials until the 300 s time limit (2578 acknowledgements, answered by our probes) or until our 60 s handshake timeout closes the connection (610 and 497 acknowledgements, our client's qlog has no CRYPTO from it in either space) but stops re-sending the lost ServerHello: kwik sent it 8 times in the first 1.8 s, our client's qlog read none of the 8, and every Initial of kwik's after that carried only acknowledgements (runs 43769452583, 48104379075 and 49347207127); or kwik completes its handshake on our Finished (it answers our request at once, that answer is corrupted), then neither acknowledges a Handshake packet of ours nor sends HANDSHAKE_DONE for 28 s (RFC 9001 §4.1.2) and never re-sends the answer, while our client re-sends its Finished on every PTO, on time, until its idle timeout (run 44690803861)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -261,7 +261,7 @@
               },
               {
                 "kind": "peer-acked-initials-without-server-hello",
-                "min_acks": 500,
+                "min_acks": 300,
                 "min_wait_s": 59
               },
               {
@@ -273,7 +273,26 @@
           }
         }
       },
-      "handshakeloss": "pass",
+      "handshakeloss": {
+        "flaky": {
+          "why": "peer and simulator: kwik stops re-sending a lost ServerHello. Its first ServerHello Initials (3 of them in the first 0.3 s in run 49347207127, pn 0, 2 and 4) were all lost by the simulator's 30 % drop and 3-packet bursts, our client's qlog read none; from then on every Initial of kwik's carried only an acknowledgement (497 of them over 60 s, answering our probes) and its Handshake re-sends we could not read, until our 60 s handshake timeout closed the connection with NO_ERROR; or, on the attempt after it, 9 ClientHellos of ours (PTO backoff 1, 2, 4, 8 s) reached kwik 3 times, kwik answered each with a ServerHello and the simulator dropped all 6 Initial datagrams of those answers (7 of its 12 datagrams lost), so nothing readable reached our client before its 30 s idle timeout (run 49347207127, both attempts of the same cell)",
+          "signature": {
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-acked-initials-without-server-hello",
+                "min_acks": 300,
+                "min_wait_s": 59
+              },
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
+              }
+            ]
+          }
+        }
+      },
       "ipv6": "pass",
       "keyupdate": "unsupported",
       "longrtt": "pass",
