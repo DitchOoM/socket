@@ -92,8 +92,10 @@ internal class Leg(
                     }
             }
             val due = maxOf(arrivedAt, crossing.sentAt + path.oneWay + extra)
-            val wait = due - net.now()
-            if (wait > Duration.ZERO) delay(wait)
+            val now = net.now()
+            // Compared before subtracted: a real-time wait lets the test scheduler run a far timer, the virtual clock reads
+            // INFINITE, and INFINITE minus INFINITE is undefined. A crossing due at or before now, however far, has no wait.
+            if (due > now) delay(due - now)
             net.awaitConnected()
             arrivedAt = maxOf(due, net.now())
             when (crossing) {
