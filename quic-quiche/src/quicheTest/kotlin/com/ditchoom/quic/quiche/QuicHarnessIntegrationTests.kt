@@ -218,7 +218,7 @@ class QuicHarnessIntegrationTests {
         // outside launchd_sim's network services. Not a flaky timeout; macOS K/N always runs it.
         when (val availability = quicHarnessAvailability()) {
             is QuicHarnessAvailability.Unavailable ->
-                return recordSkip(QuicHarnessIntegrationTests::class, availability.reason)
+                return recordSkip(QuicHarnessIntegrationTests::class, availability.reason, availability.gate)
             QuicHarnessAvailability.Available -> Unit
         }
         val peer = QuicPeer.Named(harnessHost, QuicHarnessConfig.quicEchoPort)

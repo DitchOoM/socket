@@ -23,6 +23,10 @@
 set -euo pipefail
 
 API_LEVEL="${1:?usage: android-emulator-tests.sh <api-level>}"
+# The part of the suite this run is: `quic` (the quiche module's instrumented tests) or `rest` (every other module's), which
+# the workflow runs on two emulators of each API level at once because one cannot hold both inside the step's budget; `all`
+# (the default, a developer's run) is both.
+ANDROID_SHARD="${ANDROID_SHARD:-all}"
 
 # A workflow-command message is one line; encode the rest (GitHub renders %0A as a newline).
 gh_escape() {
@@ -556,8 +560,10 @@ if [ "$NETWORK_READY" = "1" ]; then
   fi
 
   set +e
-  # shellcheck disable=SC2046  # alpn_host_args prints separate -P words
-  ./gradlew connectedAndroidTest :quic-quiche:connectedAndroidTest \
+  SHARD_TASKS=$(shard_gradle_tasks "$ANDROID_SHARD") || exit 2
+  echo "shard '${ANDROID_SHARD}' runs: ${SHARD_TASKS}"
+  # shellcheck disable=SC2046,SC2086  # alpn_host_args prints separate -P words; SHARD_TASKS is separate tasks and options
+  ./gradlew $SHARD_TASKS \
     $(alpn_host_args) \
     -Pandroid.testInstrumentationRunnerArguments.deviceKind=emulator \
     -Pandroid.testInstrumentationRunnerArguments.netCtrlHost=127.0.0.1 \
@@ -595,7 +601,7 @@ if [ "$NETWORK_READY" = "1" ]; then
         RAN_NONE*) RAN_NOTHING="${RAN_NOTHING}${module} (tests=${outcome#RAN_NONE })"$'\n' ;;
       esac
     done < <(git ls-files -- 'src/androidInstrumentedTest/*' '*/src/androidInstrumentedTest/*' |
-      modules_with_instrumented_tests)
+      modules_with_instrumented_tests | modules_of_shard "$ANDROID_SHARD")
     # A module that was never started, or started and reported nothing, fails the lane even when
     # Gradle exited 0.
     if [ -n "$RAN_NOTHING" ] || [ -n "$NOT_STARTED" ]; then

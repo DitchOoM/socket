@@ -80,6 +80,16 @@ check "modules with test sources are listed, the root as '.', a resources-only s
   ". quic-quiche socket-legacy" \
   "$(modules_with_instrumented_tests <<<"$tracked" | tr '\n' ' ' | sed 's/ $//')"
 
+modules=$'.\nhttp3\nquic-quiche\nwebtransport'
+check "the quic shard runs the quiche module alone" "quic-quiche" "$(modules_of_shard quic <<<"$modules" | tr '\n' ' ' | sed 's/ $//')"
+check "the rest shard runs every other module" ". http3 webtransport" "$(modules_of_shard rest <<<"$modules" | tr '\n' ' ' | sed 's/ $//')"
+check "the two shards together are every module" "$modules" "$( { modules_of_shard quic <<<"$modules"; modules_of_shard rest <<<"$modules"; } | sort)"
+check "a lane that is not sharded runs every module" "$modules" "$(modules_of_shard all <<<"$modules")"
+check "an unknown shard is refused" "2" "$(modules_of_shard sideways <<<"$modules" 2>/dev/null; echo $?)"
+check "the rest shard's tasks leave the quiche module's out" \
+  "connectedAndroidTest -x :quic-quiche:connectedAndroidTest -x :quic-quiche:connectedDebugAndroidTest" "$(shard_gradle_tasks rest)"
+check "the quic shard's tasks are the quiche module's" ":quic-quiche:connectedAndroidTest" "$(shard_gradle_tasks quic)"
+
 echo "---"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

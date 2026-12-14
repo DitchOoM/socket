@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trySend
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.Unreachable
@@ -328,8 +329,12 @@ sealed interface QuicHarnessAvailability {
     /** The network services a QUIC connection needs are reachable from this lane. */
     data object Available : QuicHarnessAvailability
 
-    /** This lane cannot open a QUIC connection at all, for [reason]. */
+    /**
+     * This lane cannot open a QUIC connection to the harness, for [reason]. [gate] says whether a lane that must run every
+     * test fails on it: the default does, as a lane that provisions the harness has no reason to skip.
+     */
     data class Unavailable(
         val reason: SkipReason,
+        val gate: SkipGate = SkipGate.LaneMustRunEveryTest,
     ) : QuicHarnessAvailability
 }
