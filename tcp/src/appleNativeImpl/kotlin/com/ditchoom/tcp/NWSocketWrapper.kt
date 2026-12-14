@@ -139,7 +139,8 @@ open class NWSocketWrapper(
             nw_helper_remote_port(it).toInt()
         } ?: -1
 
-    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
+    private val linkReads =
+        ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

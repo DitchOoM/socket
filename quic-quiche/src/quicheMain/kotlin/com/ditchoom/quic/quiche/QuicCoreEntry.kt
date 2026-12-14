@@ -24,12 +24,12 @@ import com.ditchoom.quic.quiche.core.edge.connectOverLent
 import com.ditchoom.quic.quiche.core.edge.serveOnTheCore
 import com.ditchoom.quic.quiche.core.edge.serveOverLent
 import com.ditchoom.quic.quiche.core.edge.setupLane
-import com.ditchoom.quic.requireNativeMemory
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.AddressedDatagramChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
@@ -180,7 +180,7 @@ internal suspend fun connectQuicOnCore(
     memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
 ): QuicConnect<QuicConnection> =
     answered {
-        connectOverLent(channel, peer, serverName, options, ConnectDeadline.after(timeout, clocks), memory.requireNativeMemory())
+        connectOverLent(channel, peer, serverName, options, ConnectDeadline.after(timeout, clocks), memory.stagedIfManaged())
     }
 
 /**
@@ -196,7 +196,7 @@ internal suspend fun serveQuicOnCore(
     memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
 ): QuicServe<QuicListener> =
     try {
-        serveOverLent(channel, tls, options, memory.requireNativeMemory())
+        serveOverLent(channel, tls, options, memory.stagedIfManaged())
     } catch (refused: QuicRefusedException) {
         QuicServe.Refused(refused.refusal)
     }

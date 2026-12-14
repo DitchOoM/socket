@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quiche.ApplePosixUdp

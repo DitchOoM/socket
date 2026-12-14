@@ -4,7 +4,6 @@ package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.chunk.FactoryChunkMemory
@@ -79,8 +78,8 @@ private class Driver(
     private val memory = FactoryChunkMemory(factory)
     private val starved = StarveLatch(signal)
     private val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory, starved::recycled)
-    private val stagingA = BufferFactory.Default.allocate(bounds.stagingBytes.bytes)
-    private val stagingB = BufferFactory.Default.allocate(bounds.stagingBytes.bytes)
+    private val stagingA = factory.allocate(bounds.stagingBytes.bytes)
+    private val stagingB = factory.allocate(bounds.stagingBytes.bytes)
     private val wake = LaneWake { signal.post(DriverLane.WAKE) }
     private val lane = DriverLane(session, link, pool, memory, bounds, stagingA, stagingB, wake)
 

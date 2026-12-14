@@ -4,8 +4,8 @@ package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferOverflowException
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.KiB
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder

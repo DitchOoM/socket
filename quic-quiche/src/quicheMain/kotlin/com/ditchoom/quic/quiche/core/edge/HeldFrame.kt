@@ -5,8 +5,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.FrameSlot
 import com.ditchoom.quic.QuicFrameFailure
