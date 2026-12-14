@@ -41,6 +41,9 @@ private fun text(bytes: ReadBuffer): String {
     return sb.toString()
 }
 
+/** Fewer bytes than any request message takes (the shortest, `GET / HTTP/1.1` and its line ends, is 18). */
+private const val MIN_REQUEST = 8
+
 /** The bytes of [steps] as the cuts [runServerCase] and [runCase] take, with the full text. */
 internal fun textOf(steps: List<Step>): String {
     val sb = StringBuilder()
@@ -76,10 +79,14 @@ internal fun serverTrace(steps: List<Step>): WireTrace {
             messages += m
             m.events()
         }
-    val server = H1Server(fuzzSettings, requests)
+    val text = textOf(steps)
+    // This server answers nothing, so the in-flight bound is reached by pipelining alone, and no message is shorter than
+    // MIN_REQUEST bytes: a bound of text / MIN_REQUEST + 1 is never reached, and a server's tables are sized by it (4096
+    // slots built for each of the tens of thousands of runs of a table cost more than the parsing).
+    val server = H1Server(H1ServerSettings.Default.withMaxInFlight(text.length / MIN_REQUEST + 1), requests)
     val h = MachineHarness(LoggedServer(server, log))
     h.room(Int.MAX_VALUE)
-    val bytes = wire(textOf(steps))
+    val bytes = wire(text)
     var from = 0
     for (to in cutsOf(steps)) {
         if (h.isEnded || h.hasRefused) break

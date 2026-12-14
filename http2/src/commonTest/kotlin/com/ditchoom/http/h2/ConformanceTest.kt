@@ -387,7 +387,10 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
         case: Case<Outcome>,
         steps: List<Step>,
     ): Outcome {
-        val rig = Rig(hello = helloOf.getValue(case.id))
+        // A harness zero-fills two buffers of its bound, and this table builds one per row and split: the bound is the row's own
+        // bytes with room for what the client writes back, not the 1 MiB every other test gets.
+        val bound = (steps.sumOf { if (it is Step.Peer) it.bytes.remaining() else 0 } + serverHello.size) * 2 + (64 shl 10)
+        val rig = Rig(hello = helloOf.getValue(case.id), bound = bound)
         val (_, events) = rig.open(request(methodOf.getValue(case.id), "/", "host" to "h"))
         rig.frames()
         for (step in steps) if (step is Step.Peer && !rig.h.isEnded) rig.h.feed(step.bytes)

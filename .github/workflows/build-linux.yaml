@@ -3588,13 +3588,18 @@ jobs:
           set -euo pipefail
           jar=test-harness/quic-echo/quic-echo.jar
           listing=$(unzip -l "$jar")
-          for lib in libquiche.so libquiche_jni.so libditchoom_qnet.so; do
+          # The echo jar is the interop endpoint: it carries the DIAGNOSTIC natives (qlog), never the shipped ones.
+          for lib in libquiche_diag.so libquiche_diag_jni.so libditchoom_qnet.so; do
             if ! grep -q "META-INF/native/linux-arm64/$lib" <<<"$listing"; then
               echo "::error::$jar has no META-INF/native/linux-arm64/$lib"
               grep "META-INF/native" <<<"$listing" || echo "(no natives at all)"
               exit 1
             fi
           done
+          if grep -qE "META-INF/native/linux-arm64/libquiche(_jni)?\.so" <<<"$listing"; then
+            echo "::error::$jar carries the shipped quiche natives, which the echo jar must leave out"
+            exit 1
+          fi
           grep "META-INF/native" <<<"$listing"
-          unzip -p "$jar" META-INF/native/linux-arm64/libquiche.so > /tmp/libquiche.so
-          file /tmp/libquiche.so | tee /dev/stderr | grep -q "ARM aarch64"
+          unzip -p "$jar" META-INF/native/linux-arm64/libquiche_diag.so > /tmp/libquiche_diag.so
+          file /tmp/libquiche_diag.so | tee /dev/stderr | grep -q "ARM aarch64"

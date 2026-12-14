@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.readString
@@ -29,9 +30,12 @@ internal fun hexBytes(hex: String): ByteArray {
     return ByteArray(clean.length / 2) { clean.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 }
 
+// Heap buffers, as the other protocols' tables use: the machine is sans-io and takes any buffer, and on Apple the platform
+// buffer reads a string through a per-byte cinterop copy (buffer's MutableDataBuffer.readUtf8String), which was most of what a
+// table of this many string-literal instructions cost there.
 internal fun bufferOf(bytes: ByteArray): PlatformBuffer {
-    val buffer = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1).bytes)
-    for (b in bytes) buffer.writeByte(b)
+    val buffer = BufferFactory.managed().allocate(bytes.size.coerceAtLeast(1).bytes)
+    buffer.writeBytes(bytes, 0, bytes.size)
     buffer.resetForRead()
     if (bytes.isEmpty()) buffer.setLimit(0)
     return buffer
@@ -39,11 +43,7 @@ internal fun bufferOf(bytes: ByteArray): PlatformBuffer {
 
 internal fun hexBuffer(hex: String): PlatformBuffer = bufferOf(hexBytes(hex))
 
-internal fun ReadBuffer.drainBytes(): ByteArray {
-    val out = ByteArray(remaining())
-    for (i in out.indices) out[i] = readByte()
-    return out
-}
+internal fun ReadBuffer.drainBytes(): ByteArray = readByteArray(remaining())
 
 /** The hex of what [encode] writes. */
 internal fun hexOf(encode: (PlatformBuffer) -> Unit): String {
