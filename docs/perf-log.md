@@ -1721,6 +1721,17 @@ Mac JVM `:benchmark-jvm:multiConnectionLoad` (FFM, 64 and 256 connections, 7 int
 
 Every difference is inside the run-to-run spread; the first 5-round JVM pass (RT 64 -11%, SPR 64 -13% at 4 new rounds) closed to -5.8% and +1.8% with 7 rounds, so those were noise. Rejected: a sentinel time (`JUST_RAN`) for the loop's own thread (an impossible-state value; the loop thread has `windowAsClosed()` and `Steer.steppedInPass`); reading the loop's clock for a new stream's start (a new clock site, which `CoreWorkCountAllocationTests` pins), the accept step's own reading is passed instead, and a start with no reading takes the crowd's settled side and reads no window.
 
+## 2026-12-14: HTTP/1 line scans resume; the conformance tables lose their n^2 term (base `85db9526f`, new `8287404e5`)
+
+Perf: 4000 B chunk extension, byte at a time 1 593 423 -> 24 100 ns/msg (-98.5%, clear: ranges 1 267 982..3 368 428 vs 20 453..28 714; `ChunkedDecoder.sizeLine` searched the size line from its first byte on every arrival); head whole (11 fields, 380 B) 566 -> 592 ns (+4.8%, noise); head byte at a time 2 582 -> 2 604 ns (+0.9%, noise); 8000 B field line byte at a time 41 985 -> 42 200 ns (+0.5%, noise); chunked whole (16 x 256 B) 240 -> 234 ns (-2.1%, noise); chunked byte at a time 15 033 -> 15 927 ns (+5.9%, noise: ranges 12 492..18 384 vs 13 425..18 818); clear on the one row the change targets, within noise on the rest
+Rig: Linux x86-64 box, JDK 25, parsers only (no network), `LineResumeBench` pinned to 6 cores, 12 rounds of one fresh JVM per side with 700 ms warm-up and 700 ms measured per row, old and new interleaved with the order flipped each round; box load 7 to 13 during the rounds (other work ran on it); base `85db9526f` plus the bench file, new `8287404e5`
+
+What it found, and what it did not. The request, response and trailer scans (`HeadScanner`) already remembered how far they had searched: an 8 000-byte header line fed a byte at a time costs 5 ns a byte (42 us), the same old and new, and `LineResumeTest` (bytes the parser looked at, counted by `ExaminedBuffer`) holds all of them to twice the whole-offer count. The chunk-size line was the one scan that started over: 4 000 extension bytes fed one at a time made the decoder look at 505 531 bytes (n^2 / 2) against 2 021 whole; it now looks at each once.
+
+The conformance tables' squared term was not that scan. The harness shows a machine every byte it left unread again with each arrival (rule 1) and charged it each time (`offeredBytes`), so a scanner that resumes was charged n^2 / 2 for a line fed a byte at a time all the same. `Metering.Examined` charges the bytes the machine looked at instead; the six h1 tables with a `squaredPermille` (450 to 720 per 1000 per byte^2) are now `base + 7/byte` with the smallest base each allows (11 to 39 units), measured over 44 214 runs at every split. A planted machine that starts every arrival over still fails an examined budget (`WorkBudgetTest`).
+
+Not measured: Kotlin/Native and JS throughput (the change is one counter in common code; the tables hold on both), and the client and server machines end to end (they call these parsers).
+
 ## 2026-12-12: a flight ring grows from 2 KiB as it records (base `bec3352f3`)
 
 An idle QUIC client connection held a 64 KiB `FlightRing` (2048 records x 32 B, a heap `LongArray`; the server's 256 records were 8 KiB), the largest per-connection holder left after the finished-stream work. The ring is `@Confined` to the connection's loop, so the fix needs no cross-thread publication.

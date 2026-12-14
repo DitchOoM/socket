@@ -9,14 +9,14 @@ import com.ditchoom.sansio.testkit.conformance.ledger
 
 /** llhttp's request cases against our server: every one that runs llhttp's strict parser, at every split. */
 internal class LlhttpRequestTest : LlhttpTable("llhttp-request", "request") {
-    override val workBudget get() = WorkBudget(base = 24, perByte = 6, squaredPermille = 700)
+    override val workBudget get() = WorkBudget(base = 13, perByte = 7)
 
     override fun run(steps: List<com.ditchoom.sansio.testkit.conformance.Step>): WireTrace = serverTrace(steps)
 }
 
 /** llhttp's response cases against our client, at every split. */
 internal class LlhttpResponseTest : LlhttpTable("llhttp-response", "response") {
-    override val workBudget get() = WorkBudget(base = 24, perByte = 5, squaredPermille = 720)
+    override val workBudget get() = WorkBudget(base = 11, perByte = 7)
 
     override fun run(steps: List<com.ditchoom.sansio.testkit.conformance.Step>): WireTrace = clientTrace(steps)
 }

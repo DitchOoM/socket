@@ -29,7 +29,7 @@ internal const val PEER_FINISHED = "PeerFinished"
  * vectors (a server reading requests) are [SmugglingTable]'s, on the request parser.
  */
 internal class ClientSmugglingTable : ConformanceTable<ClientRefusal>("h1-client-smuggling") {
-    override val workBudget get() = WorkBudget(base = 24, perByte = 16, squaredPermille = 500)
+    override val workBudget get() = WorkBudget(base = 13, perByte = 7)
 
     private class Row(
         val name: String,

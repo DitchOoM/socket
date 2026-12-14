@@ -26,7 +26,7 @@ internal data class ServerRefusal(
  * [SmugglingTable]'s.
  */
 internal class ServerSmugglingTable : ConformanceTable<ServerRefusal>("h1-server-smuggling") {
-    override val workBudget get() = WorkBudget(base = 24, perByte = 4, squaredPermille = 700)
+    override val workBudget get() = WorkBudget(base = 39, perByte = 7)
 
     private class Row(
         val name: String,

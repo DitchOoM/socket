@@ -17,6 +17,7 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.sansio.testkit.conformance.Metering
 
 /** A response head with [fields] as `name: value` pairs, in order. */
 fun responseHead(
@@ -109,6 +110,7 @@ class ServerRig(
     val h = MachineHarness(LoggedServer(server, log))
 
     init {
+        h.metering = Metering.Examined
         h.room(Int.MAX_VALUE)
     }
 }
