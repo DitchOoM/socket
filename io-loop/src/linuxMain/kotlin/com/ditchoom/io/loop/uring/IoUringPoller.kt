@@ -309,7 +309,7 @@ internal fun IoUringManager.calculateNextTimeout(pendingOps: HashMap<Long, Pendi
             }
         // Already cancel-requested: only its CQE is awaited. Counting it would peg the wait at
         // zero and spin until that CQE lands.
-        if (op.cancelRequested) continue
+        if (op.cancel is CancelState.Requested) continue
         val remaining = -deadline.elapsedNow()
         if (remaining < earliest) earliest = remaining
     }
@@ -340,14 +340,14 @@ internal fun IoUringManager.processExpiredOperations(
                 is Expiry.At -> expiry.mark
                 is Expiry.Never -> continue
             }
-        if (op.cancelRequested || op.deferred.isCompleted) continue
+        if (op.cancel is CancelState.Requested || op.deferred.isCompleted) continue
         if (!deadline.hasPassedNow()) continue
         val sqe = io_uring_get_sqe(ring) ?: break // ring full — retry next iteration
         io_uring_prep_cancel64(sqe, userData.toULong(), 0)
         // The cancel's own CQE carries a fresh userData, which no pending op claims; the original
         // op's CQE completes the deferred.
         io_uring_sqe_set_data64(sqe, nextUserData().toULong())
-        op.cancelRequested = true
+        op.cancel = CancelState.Requested
         timeoutCancelSubmitCount.incrementAndGet()
         submittedCancel = true
     }

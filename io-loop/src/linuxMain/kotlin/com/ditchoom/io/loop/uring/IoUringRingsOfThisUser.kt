@@ -107,8 +107,7 @@ private fun lines(path: String): List<String> {
     return out
 }
 
-private fun firstLine(path: String): String =
-    lines(path).let { if (it.isEmpty()) "?" else it.first() }
+private fun firstLine(path: String): String = lines(path).let { if (it.isEmpty()) "?" else it.first() }
 
 private const val LINK_CAPACITY = 256
 private const val LINE_CAPACITY = 512
