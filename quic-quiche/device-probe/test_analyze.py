@@ -375,5 +375,45 @@ class NeverEstablishedTests(unittest.TestCase):
         self.assertIn("run: CONNECT-TOTALS attempts=7 established=2", out)
 
 
+class NetworkNamingTests(unittest.TestCase):
+    """RTT and handoffs are read against the network they happened on, named by the probe or derived from the links."""
+
+    def named(self):
+        """The two-lane walk, from a build that names networks (`net=`) and writes STOP."""
+        text, _ = two_lane_log()
+        text = text.replace(f"OS-NET {WIFI_OS_NET}", f"OS-NET net=wifi/private/3fa91c fam=v4+v6 {WIFI_OS_NET}")
+        text = text.replace(f"OS-NET {CELL_OS_NET}", f"OS-NET net=cell/cgnat/- fam=v4+v6 {CELL_OS_NET}")
+        return text.replace("DONE attempts", "MOTION-DEBOUNCE toMoving=5s toStill=5s\nt=120602ms lane=run STOP reason=time-up minutes=2\nt=120601ms lane=run DONE attempts")
+
+    def test_rtt_is_reported_per_network_with_the_time_spent_on_each(self):
+        out = analyze(self.named())
+
+        v4 = section(out, "v4")
+        self.assertIn("rtt per network", v4)
+        self.assertRegex(v4, r"wifi/private/3fa91c\s+n=\d+\s+p50=44ms")
+        self.assertRegex(v4, r"cell/cgnat/-\s+n=\d+\s+p50=44ms")
+
+    def test_the_transitions_table_names_both_networks_and_each_lanes_outcome(self):
+        out = analyze(self.named())
+
+        rows = [l for l in out.splitlines() if "wifi/private/3fa91c -> cell/cgnat/-" in l and "| v4:" in l]
+        self.assertEqual(1, len(rows), out)
+        self.assertIn("v4: Succeeded 46ms", rows[0])
+        self.assertIn("v6: PathNotValidated×4 → Succeeded 764ms", rows[0])
+        self.assertIn("cell/cgnat/- -> wifi/private/3fa91c", out)
+
+    def test_a_log_without_net_tokens_gets_networks_derived_from_its_links_and_no_address(self):
+        out = analyze(two_lane_log()[0])
+
+        self.assertIn("wifi/private/#1 -> cell/cgnat/-", out)
+        self.assertNotIn("192.168", out[out.index("network transitions"):])
+
+    def test_stop_is_reported_when_written_and_its_absence_is_a_finding_only_for_a_build_that_writes_it(self):
+        self.assertIn("STOP: t+121s STOP reason=time-up minutes=2", analyze(self.named()))
+        killed = self.named().replace("STOP reason=time-up", "NOTE")
+        self.assertIn("STOP: none", analyze(killed))
+        self.assertNotIn("STOP:", analyze(two_lane_log()[0]), "a build before STOP cannot write one")
+
+
 if __name__ == "__main__":
     unittest.main()

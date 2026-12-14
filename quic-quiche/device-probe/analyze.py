@@ -99,6 +99,148 @@ def print_os_network(events):
         print(f"  … {len(changes) - OS_NET_MAX_SHOWN} more change(s) not shown")
 
 
+# --- Which network ---------------------------------------------------------------------------
+#
+# A walk crosses networks, and a round trip or a stall only means something against the one it
+# happened on. A build that names its networks writes `net=<kind>/<ipv4 class>/<token>` on every OS-NET
+# line (`wifi/private/3fa91c`, `cell/cgnat/-`; the token is a salted hash, never an address or an SSID).
+# An older log has no such field, so the same naming is derived from the line's own state and links:
+# the kind from the ladder's `Link:<kind>`, the class from the carrying interface's IPv4 address, and an
+# ordinal (`wifi/cgnat/#2`) where one class holds more than one subnet. The ordinals are this analysis's
+# own, in order of first appearance, and no address is printed.
+NET_KIND = re.compile(r"(?:Link|KindOnly):(\w+)")
+NET_CARRIER = {"wifi": ("en", "wlan", "wifi"), "cell": ("pdp_ip", "rmnet", "ccmni", "wwan"), "eth": ("eth", "en")}
+NET_KINDS = {"Wifi": "wifi", "Cellular": "cell", "Ethernet": "eth", "Vpn": "vpn"}
+
+
+def ipv4_class(address):
+    octets = address.split(".")
+    if len(octets) != 4 or not all(o.isdigit() for o in octets):
+        return None
+    a, b = int(octets[0]), int(octets[1])
+    if a == 169 and b == 254:
+        return None
+    if a == 100 and 64 <= b <= 127:
+        return "cgnat"
+    if a == 10 or (a == 192 and b == 168) or (a == 172 and 16 <= b <= 31):
+        return "private"
+    return "global"
+
+
+class Networks:
+    """The device's network over the run, from its OS-NET lines: `at(t)` is the label in force at t (ms)."""
+
+    def __init__(self, events):
+        self.changes = []  # (t, label)
+        subnets = {}  # (kind, class) -> {subnet: ordinal}
+        for t, body in events:
+            if not body.startswith(OS_NET) or body.startswith(OS_NET_SOURCE):
+                continue
+            fields = os_net_fields(body[len(OS_NET):])
+            label = fields.get("net") or self._derive(fields, subnets)
+            # A link with no address yet, or no state yet, is the OS part-way through a change, not a network:
+            # the label in force stays until the next one that is.
+            if label == "unknown" or "/none/" in label:
+                continue
+            if not self.changes or self.changes[-1][1] != label:
+                self.changes.append((t, label))
+        self.times = [t for t, _ in self.changes]
+
+    @staticmethod
+    def _derive(fields, subnets):
+        state = fields.get("state", "")
+        if state.startswith("Offline"):
+            return "offline"
+        m = NET_KIND.search(state)
+        if not m:
+            return "unknown"
+        kind = NET_KINDS.get(m.group(1), m.group(1).lower())
+        links = {}
+        for entry in fields.get("links", "").split(";"):
+            name, _, addresses = entry.partition("=")
+            links[name] = [a for a in addresses.split(",") if a and a != "-"]
+        carriers = [n for n in links if n.startswith(NET_CARRIER.get(kind, ()))]
+        v4 = next((a for n in carriers for a in links[n] if ipv4_class(a)), None)
+        cls = ipv4_class(v4) if v4 else "none"
+        token = "-"
+        if kind == "wifi" and v4:
+            ordinals = subnets.setdefault((kind, cls), {})
+            token = "#%d" % ordinals.setdefault(v4.rsplit(".", 1)[0], len(ordinals) + 1)
+        return f"{kind}/{cls}/{token}"
+
+    def at(self, t):
+        i = bisect.bisect_right(self.times, t) - 1
+        return self.changes[i][1] if i >= 0 else "before-first-OS-NET"
+
+    def spans(self, end):
+        """[(label, ms)] — how long the run spent on each network, in order of first appearance."""
+        total = {}
+        for i, (t, label) in enumerate(self.changes):
+            nxt = self.changes[i + 1][0] if i + 1 < len(self.changes) else end
+            total[label] = total.get(label, 0) + max(nxt - t, 0)
+        return list(total.items())
+
+
+def percentile(sorted_values, p):
+    return sorted_values[min(int(len(sorted_values) * p), len(sorted_values) - 1)]
+
+
+def print_rtt_per_network(events, networks, last_t):
+    """Round trips of the answered echoes (on time and late) against the network each was answered on."""
+    if not networks.changes:
+        return
+    by_net = {}
+    for t, b in events:
+        if b.startswith(("ECHO-OK", "ECHO-LATE")):
+            m = re.search(r"rtt=(\d+)ms", b)
+            if m:
+                by_net.setdefault(networks.at(t), []).append(int(m.group(1)))
+    if not by_net:
+        return
+    print("  rtt per network (answered echoes, by the network in force when each was answered):")
+    spent = dict(networks.spans(last_t))
+    for label, rtts in sorted(by_net.items(), key=lambda kv: -len(kv[1])):
+        rtts.sort()
+        print(f"    {label:<22} n={len(rtts):<6} p50={percentile(rtts, .5)}ms p90={percentile(rtts, .9)}ms"
+              f" p99={percentile(rtts, .99)}ms max={rtts[-1]}ms  ({spent.get(label, 0) / 60000:.0f} min on it)")
+
+
+def print_network_transitions(run_events, lanes, last_t):
+    """Every change of network, from -> to, with what each lane's path did within the next 30 s."""
+    networks = Networks(run_events)
+    if len(networks.changes) < 2:
+        return
+    print("\nnetwork transitions (OS-NET `net=`, or derived from its links on a log that predates it):")
+    outcome = re.compile(r"MIGRATION-ATTEMPT n=\d+ outcome=(\w+) tookMs=(\d+)")
+    for (t, label), (_, previous) in zip(networks.changes[1:], networks.changes):
+        cells = []
+        for name, events in lanes.items():
+            took = [m.group(1) + (f" {m.group(2)}ms" if m.group(1) == "Succeeded" else "")
+                    for et, b in events if t <= et <= t + 30_000 for m in [outcome.match(b)] if m]
+            runs = []
+            for o in took:
+                if runs and runs[-1][0] == o and not o.startswith("Succeeded"):
+                    runs[-1][1] += 1
+                else:
+                    runs.append([o, 1])
+            summary = " → ".join(o if c == 1 else f"{o}×{c}" for o, c in runs)
+            cells.append(f"{name}: {summary or 'no migration attempt'}")
+        print(f"  t+{t / 1000:.0f}s {previous} -> {label} | " + " | ".join(cells))
+
+
+def print_stop(events):
+    """How the run ended, from the probe's own STOP line, or the absence of one. Silent on a build that cannot write it."""
+    stops = [(t, b) for t, b in events if b.startswith("STOP ")]
+    # MOTION-DEBOUNCE is written in the same build as STOP: its presence says the missing line is a finding.
+    writes_stop = stops or any(b.startswith("MOTION-DEBOUNCE") for _, b in events)
+    if stops:
+        t, b = stops[-1]
+        print(f"\nSTOP: t+{t / 1000:.0f}s {b}")
+    elif writes_stop:
+        print("\nSTOP: none — this build writes one when it ends by itself or is told to, so the process was killed from "
+              "outside (jetsam, a debugger, devicectl), crashed, or the log was pulled while it was still running.")
+
+
 # --- Stall watchdog ------------------------------------------------------------------------------
 #
 # `STALL-SUSPECTED phase=<P> attempt=<N> [loopTicks=<K>] waited=<W>s bound=<B>s — …` names the lane
@@ -211,6 +353,8 @@ def analyze(path, lines, lane=None):
     # laned log has it printed once by main(), above the lanes, rather than repeated per lane.
     if lane is None:
         print_os_network(events)
+        print_network_transitions(events, {"": events}, last_t)
+        print_stop(events)
 
     # connections — a connection ends at the first of: the stream going (peer FIN/RESET, writes stalled),
     # the connection dying, or the scope exiting; the stream lines come first, so they name the real end.
@@ -340,6 +484,7 @@ def analyze(path, lines, lane=None):
               f" path, and LATE/OVERDUE are skewed with them. rtt below is from the {len(timed)} in-sync (pending=0B) echoes only.")
     if rtts:
         print(f"  rtt{' (in-sync only)' if rtt_unreliable else ''} p50={rtts[len(rtts) // 2]}ms p95={rtts[int(len(rtts) * 0.95)]}ms max={rtts[-1]}ms")
+    print_rtt_per_network(events, Networks(events), last_t)
     if lateness:
         print(f"  late by p50=+{lateness[len(lateness) // 2]}ms p95=+{lateness[int(len(lateness) * 0.95)]}ms max=+{lateness[-1]}ms")
     print("  longest gaps between answered echoes:", ", ".join(f"{g / 1000:.1f}s at t+{at / 1000:.0f}s" for g, at in worst))
@@ -724,6 +869,8 @@ def main():
             print(f"  run: {b[:200]}")
     # The device's own timeline, once: it is the run's, not any lane's.
     print_os_network(run)
+    print_network_transitions(run, {n: lanes[n] for n in names}, max((t for t, _ in run), default=0))
+    print_stop(run)
     shared = [(t, b) for t, b in run if b.startswith(SHARED_RUN_LINES)]
     for n in names:
         print(f"\n=================== lane {n} ===================")

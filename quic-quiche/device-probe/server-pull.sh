@@ -12,10 +12,16 @@
 # server keeps them under its budget and names everything it dropped in qlog-budget.log, which is
 # pulled too, together with the server's own START line (its build and capture config).
 #
-#   ./server-pull.sh <tag> [<device-qlog-dir> …]
+#   ./server-pull.sh <tag> [--since <iso|epoch>] [--until <iso|epoch>] [<device-qlog-dir> …]
 #
 # Given the device pulls' qlog directories (lane-named conn-v6-0007.sqlog …), it pairs every device
-# connection with its server record by original destination CID (qlog-pair.py -> PAIRS.tsv).
+# connection with its server record by the client's source CID (qlog-pair.py -> PAIRS.tsv).
+#
+# The server keeps every walk's records (a 4 h walk's pull was 3.3 GB of history, 2 files of it the
+# walk's own), so only the connections whose time overlaps the walk are pulled: the window comes from
+# the device directories (qlog-window.py), or from --since/--until, which win. A connection overlaps when
+# it started before the window ends (its first record's wall clock) and was last written after it
+# begins, give or take WINDOW_MARGIN_SECONDS. With neither a window nor a directory, everything is pulled.
 #
 # Read-only against the server: it deletes nothing there. What the server keeps is its budget's
 # decision, not this script's.
@@ -30,8 +36,23 @@ SERVER_CONTAINER="${SERVER_CONTAINER:-quic-echo-test}"
 # A file modified more recently than this may still be appended to, so it is snapshotted rather than
 # copied whole.
 SETTLED_AGE_SECONDS=60
+# Slack on each side of the walk's window: the device's last record is not the server's last, and the two clocks differ.
+WINDOW_MARGIN_SECONDS="${WINDOW_MARGIN_SECONDS:-120}"
 
-TAG="${1:?usage: server-pull.sh <tag> [<device-qlog-dir> …]}"
+TAG="${1:?usage: server-pull.sh <tag> [--since <iso|epoch>] [--until <iso|epoch>] [<device-qlog-dir> …]}"
+shift
+window_args=(); device_dirs=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --since|--until) window_args+=("$1" "${2:?$1 needs a value}"); shift 2 ;;
+    *) window_args+=("$1"); device_dirs+=("$1"); shift ;;
+  esac
+done
+window_since=""; window_until=""
+if [ "${#window_args[@]}" -gt 0 ]; then
+  read -r window_since window_until < <(python3 "$(dirname "$0")/qlog-window.py" "${window_args[@]}")
+  echo "walk window: $window_since .. $window_until (epoch s, +-${WINDOW_MARGIN_SECONDS}s); pulling only connections that overlap it"
+fi
 mkdir -p "$(dirname "$0")/logs"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 out="$(dirname "$0")/logs/$stamp-$TAG-server-qlog"
@@ -68,13 +89,50 @@ PY
 # One round trip: the server's own clock, then every top-level qlog file and the notes, with size and
 # mtime, so "still being written" is judged by the server's clock rather than this machine's.
 # -maxdepth 1: an archive-*/ subdirectory holds an already-archived older walk.
-listing="$(ssh "$SERVER_SSH" bash -s -- "$SERVER_QLOG_DIR" <<-'REMOTE'
+if [ -n "$window_since" ]; then
+  # Python on the server, where the records are: a connection is every file of one stem (`<name>.sqlog`,
+  # `<name>_segNNNN.sqlog`); it overlaps the window when its earliest file's first record (the header's wall
+  # clock) is before the window's end and its latest file was last written after the window's start.
+  listing="$(ssh "$SERVER_SSH" python3 - "$SERVER_QLOG_DIR" "$window_since" "$window_until" "$WINDOW_MARGIN_SECONDS" <<-'REMOTE'
+	import datetime, os, re, sys, time
+	directory, since, until, margin = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])
+	WALL = re.compile(rb'"wall_clock_time":"([^"]+)"')
+	def started(path):
+	    with open(path, "rb") as f:
+	        m = WALL.search(f.read(8192))
+	    if not m:
+	        return None
+	    text = re.sub(r"(\.\d{6})\d+", r"\1", m.group(1).decode().replace("Z", "+00:00"))
+	    return datetime.datetime.fromisoformat(text).timestamp()
+	print(int(time.time()))
+	stems = {}
+	for name in sorted(os.listdir(directory)):
+	    path = os.path.join(directory, name)
+	    if not os.path.isfile(path):
+	        continue
+	    if name == "qlog-budget.log":
+	        print("%s\t%d\t%f" % (name, os.path.getsize(path), os.path.getmtime(path)))
+	    elif name.endswith(".sqlog"):
+	        stems.setdefault(re.sub(r"_seg\d+$", "", name[:-len(".sqlog")]), []).append(name)
+	for stem, names in sorted(stems.items()):
+	    last = max(os.path.getmtime(os.path.join(directory, n)) for n in names)
+	    first = started(os.path.join(directory, names[0]))
+	    if last < since - margin or (first is not None and first > until + margin):
+	        continue
+	    for n in names:
+	        p = os.path.join(directory, n)
+	        print("%s\t%d\t%f" % (n, os.path.getsize(p), os.path.getmtime(p)))
+REMOTE
+)"
+else
+	listing="$(ssh "$SERVER_SSH" bash -s -- "$SERVER_QLOG_DIR" <<-'REMOTE'
 	set -euo pipefail
 	dir="$1"
 	date +%s
 	find "$dir" -maxdepth 1 -type f \( -name '*.sqlog' -o -name 'qlog-budget.log' \) -printf '%f\t%s\t%T@\n'
 REMOTE
 )"
+fi
 now_epoch="$(printf '%s\n' "$listing" | head -1)"
 files_raw="$(printf '%s\n' "$listing" | tail -n +2)"
 
@@ -195,7 +253,7 @@ provenance_file="$out/provenance.txt"
 echo "provenance -> $provenance_file"
 
 # Which server record is which device connection: by original destination CID, the one id both heads
-# carry. A device connection with no server record is a capture gap, and says so.
-if [ "$#" -gt 1 ]; then
-  python3 "$(dirname "$0")/qlog-pair.py" "$out" "${@:2}"
+# carry (the client's source CID). A device connection with no server record is a capture gap, and says so.
+if [ "${#device_dirs[@]}" -gt 0 ]; then
+  python3 "$(dirname "$0")/qlog-pair.py" "$out" "${device_dirs[@]}"
 fi
