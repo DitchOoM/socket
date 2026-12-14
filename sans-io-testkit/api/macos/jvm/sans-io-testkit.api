@@ -256,29 +256,6 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$Llhttp : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/sansio/testkit/conformance/CaseId$Oasis : com/ditchoom/sansio/testkit/conformance/CaseId$External {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getSource ()Ljava/lang/String;
-	public final fun getSpec ()Ljava/lang/String;
-	public final fun getStatement ()Ljava/lang/String;
-	public fun getSuite ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/sansio/testkit/conformance/CaseId$OasisClause : com/ditchoom/sansio/testkit/conformance/CaseId {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getClause ()Ljava/lang/String;
-	public final fun getRule ()Ljava/lang/String;
-	public fun getSource ()Ljava/lang/String;
-	public final fun getSpec ()Ljava/lang/String;
-	public fun getSuite ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/sansio/testkit/conformance/CaseId$Qif : com/ditchoom/sansio/testkit/conformance/CaseId$External {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -499,6 +476,15 @@ public final class com/ditchoom/sansio/testkit/conformance/ScriptBuilder {
 
 public final class com/ditchoom/sansio/testkit/conformance/ScriptKt {
 	public static final fun script (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/sansio/testkit/conformance/Script;
+}
+
+public abstract class com/ditchoom/sansio/testkit/conformance/SourceId : com/ditchoom/sansio/testkit/conformance/CaseId {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun equals (Ljava/lang/Object;)Z
+	public fun getSource ()Ljava/lang/String;
+	public fun getSuite ()Ljava/lang/String;
+	public final fun hashCode ()I
+	public final fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/sansio/testkit/conformance/Split {
