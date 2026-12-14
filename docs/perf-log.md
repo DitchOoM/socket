@@ -2052,3 +2052,37 @@ within 16 B (Staging pools over the injected factory with acquireRaw/releaseRaw;
 TcpGathered 64 KiB +31% p50 / +36% B/op gone (128 KiB class; `pooledReadSize` cap removed). Managed factories are staged
 through `BufferPool.io` at the native boundary, counted, reported once per connection (`ManagedMemoryStaged`), and
 testkit `strictNoManagedCopies()` fails on the first copy.
+
+## 2026-12-14: the 4 extra objects of knbench `udpEcho64` (+4 an echo), the TB5 UDP rows, and a TLS send's continuation — branch `a7/pool-io3` on `a7/pool-io2` (14209331a)
+
+**The 4 objects.** `udpEcho64` linuxX64 108.4 (673c35daa) -> 112.4 (branch) objects/op: an echo is two receives (the server's and the client's), and each receive
+allocates its 64 KiB payload from the channel's factory, which is now `BufferPool.io` (it was `BufferFactory.deterministic()`). Isolated with four knbench
+cases that do nothing but allocate 65,536 B and give it back (linuxX64 release, alien, cores 4-11, one process each, objects/op median):
+`deterministic().allocate` + free 1.03; `BufferPool.io.allocate` + `freeNativeMemory` 3.03; `BufferPool.io.acquire` + free 3.03; `acquireRaw` + `releaseRaw` 0.03.
+So a pooled allocation is +2 objects (the `PooledBuffer` handle plus its two `AtomicInt`s, a heap object each on Kotlin/Native) and a raw run is none; 2 receives x 2 = 4.
+Not changed in the socket: the datagram payload is handed to the caller, who frees it with `freeNativeMemory()`, and a raw run refuses that call (it throws), while
+a lighter handle of our own would lose `PooledBuffer`'s guard (use after free) and its slice reference counting. The cost is the buffer library's: `PooledBuffer` allocates
+both its atomic counters on every acquire (its source says so), and one packed counter would be one object less a receive. In exchange a receive no longer allocates 64 KiB
+of native memory (GC collections 257 -> 13 and 469 -> 9 in the earlier rows). TB5 wire rows below carry the same change and are neutral.
+
+**TB5 wire, laptop client -> Studio server over `bridge0`, Kotlin/Native macOS arm64, `scripts/udp-baseline/run.py`**, old = 673c35daa, new = 14209331a (knbench
+harness dropped in uncommitted on both; the new one also holds the four unused allocation cases above), 3 rounds, the order alternating each round, one fresh server per
+row per round, 2 s warm-up then 5 x 1 s; median [min..max] over rounds; client load 2.4-2.9, server load 2.8-4.1:
+
+| benchmark | metric | old | new | verdict |
+|---|---|---|---|---|
+| wireUdpEcho64 | ops/s | 8,830 [8,670..9,976] | 8,879 [8,386..8,965] | neutral (ranges overlap) |
+| wireUdpEcho64 | p50 us | 112.7 [98.9..115.2] | 110.5 [102.8..118.7] | neutral |
+| wireUdpEcho64 | p99 us | 146.2 [127.0..146.2] | 145.7 [144.0..216.0] | neutral |
+| wireUdpEcho64 | client CPU us/op | 53.16 [53.07..53.48] | 52.04 [51.77..52.15] | -2.1%, ranges apart (only the client's objects: 54 -> 52 an op) |
+| wireUdpWindow64 | pkts/s | 26,303 [24,948..26,453] | 26,391 [26,258..26,451] | neutral |
+| wireUdpWindow64 | p50 us | 1,207 [1,203..1,278] | 1,196 [1,195..1,202] | neutral |
+| wireUdpWindow64 | client CPU us/pkt | 48.45 [47.60..50.89] | 47.62 [47.36..47.75] | neutral |
+
+JVM rows over the wire not run (the JVM harness is not built for this branch).
+
+**A TLS send's continuation.** `:tcp:jvmAllocationC1Test` (C2 off) failed `TlsRecordsAllocationTest.aSingleWritersSealAndSendStaysUnderItsCeiling`: 264 B a one-record
+write against the 256 B ceiling (256 on 673c35daa). `sendRecord` held both the pool lease and the storage it names across `rawWrite`'s suspension, two references in the
+continuation of every send. It keeps the lease only and names the storage where it is used: 256 B again, the ceiling untouched. The same lane's
+`ScopeShapeAllocationTest.aBoundedReadThatWaitsAllocatesNothingOnTheProcessClock` (88 B a wait) also fails in `:io:jvmAllocationC1Test`, and fails identically on 673c35daa:
+not this branch's.
