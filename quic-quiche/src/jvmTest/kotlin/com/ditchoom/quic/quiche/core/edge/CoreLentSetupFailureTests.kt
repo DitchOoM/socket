@@ -8,9 +8,9 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
 class CoreLentSetupFailureTests {
     /** The network's memory, except a datagram slot's, which has no address. */
     private class NoSlotMemory(
-        private val real: BufferFactory = BufferFactory.network(),
+        private val real: BufferFactory = BufferPool.io,
     ) : BufferFactory by real {
         override fun allocate(
             size: ByteCount,
@@ -48,7 +48,7 @@ class CoreLentSetupFailureTests {
     fun aLentConnectWhoseSlotsCannotBeMadeFailsAloneAndLeavesItsChannelFree() =
         recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
             val loops = LoopSet(1, stack = testNetStack)
             try {
                 // Both on one loop: the owned connection started it, so only the lent io's slots need the failing memory.

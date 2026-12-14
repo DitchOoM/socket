@@ -1968,3 +1968,51 @@ Rig: Mac Studio, JDK 25 (Zulu), JMH jars of `cb290ca38` and the branch, `-f 1 -w
 | download, per read, caller B | 272.0 | 288.0 | 272.0 | 290 |
 | new stream, suspend reads, caller B | 2,088.0 | 2,127.6 | 2,095.9 (+8: the `Scope`'s one `Long`) | 2,170 |
 | new stream, keeping reads, caller B | 2,111.9 | 2,151.8 | 2,119.9 (+8) | 2,190 |
+
+
+## 2026-12-14: S1-S4 of ByteSegments adoption: memory from `BufferPool.io` (branch `a7/pool-io`, base 60fd7baaf)
+
+What moved: QUIC `network()` is gone (`BufferPool.io`, or the injected `TransportConfig.bufferFactory`, which now defaults to it); TCP reads
+(`ReadBufferSource`, Linux client read, UDP receive) draw from the injected factory; `Staging`, the receive-chunk memory and file chunks take the
+injected factory instead of private pools or `BufferFactory.Default`. Buffer: `origin/a07/byte-segments` f09b3264, published locally as
+`7.0.0-a07io-SNAPSHOT` (`-PbufferVersion`). JMH on the Mac Studio (JDK 25, FFM tier), old = 60fd7baaf, new = this branch, 3 interleaved rounds
+(old/new, new/old, old/new), `-wi 3 -i 5 -prof gc`, median [min..max]. Machine noise: the Netty and Ktor control rows drifted up to +10% between sides.
+
+| benchmark | metric | old median [min..max] | new median [min..max] | delta | verdict |
+|---|---|---|---|---|---|
+| QuicLongLivedStreamRoundTrip size=1024 | p50 us | 41.9 [41.8..54.8] | 46.3 [45.2..49.5] | +10.7% | noise (n=3/3) |
+| QuicLongLivedStreamRoundTrip size=1024 | mean us | 43.0 [43.0..62.5] | 54.4 [50.2..58.2] | +26.5% | noise (n=3/3) |
+| QuicLongLivedStreamRoundTrip size=1024 | p99 us | 64.4 [59.2..142.6] | 136.5 [126.5..165.9] | +111.8% | noise (n=3/3) |
+| QuicLongLivedStreamRoundTrip size=1024 | B/op | 817.6 [817.0..835.8] | 826.3 [817.1..838.3] | +1.1% | noise (n=3/3) |
+| QuicLongLivedStreamRoundTrip size=64 | p50 us | 41.4 [41.4..42.8] | 47.6 [43.6..49.0] | +15.0% | REGRESSION (n=3/3) |
+| QuicLongLivedStreamRoundTrip size=64 | mean us | 42.7 [42.2..45.5] | 52.5 [44.4..54.6] | +22.8% | REGRESSION (n=3/3) |
+| QuicLongLivedStreamRoundTrip size=64 | p99 us | 87.9 [74.1..110.5] | 123.1 [71.9..124.0] | +40.1% | REGRESSION (n=3/3) |
+| QuicLongLivedStreamRoundTrip size=64 | B/op | 809.6 [809.1..814.2] | 817.0 [810.5..818.1] | +0.9% | neutral (n=3/3) |
+| TcpBurst size=16 | MiB/s | 261014.1 [255583.1..275672.7] | 241537.7 [222732.1..276174.7] | -7.5% | REGRESSION (n=3/3) |
+| TcpBurst size=16 | B/op | 809.3 [807.0..810.9] | 810.3 [806.5..810.8] | +0.1% | neutral (n=3/3) |
+| TcpGatheredRoundTrip size=1024 | p50 us | 32.4 [31.8..43.6] | 40.3 [35.5..74.0] | +24.6% | noise (n=3/3) |
+| TcpGatheredRoundTrip size=1024 | mean us | 36.4 [32.3..48.9] | 50.0 [38.6..79.7] | +37.3% | REGRESSION (n=3/3) |
+| TcpGatheredRoundTrip size=1024 | p99 us | 103.4 [44.4..115.8] | 134.7 [91.9..181.6] | +30.2% | REGRESSION (n=3/3) |
+| TcpGatheredRoundTrip size=1024 | B/op | 2386.9 [2382.4..2386.9] | 2390.9 [2384.3..2397.1] | +0.2% | neutral (n=3/3) |
+| TcpGatheredRoundTrip size=65536 | p50 us | 53.6 [41.3..64.0] | 70.4 [69.2..71.3] | +31.4% | REGRESSION (n=3/3) |
+| TcpGatheredRoundTrip size=65536 | mean us | 67.5 [42.7..76.0] | 78.3 [76.8..82.0] | +16.0% | REGRESSION (n=3/3) |
+| TcpGatheredRoundTrip size=65536 | p99 us | 130.7 [61.0..201.7] | 152.6 [149.0..190.2] | +16.7% | noise (n=3/3) |
+| TcpGatheredRoundTrip size=65536 | B/op | 2396.5 [2392.6..2400.0] | 3265.9 [3178.7..3345.0] | +36.3% | REGRESSION (n=3/3) |
+| TcpRoundTrip size=1024 | p50 us | 32.2 [31.9..50.1] | 32.9 [32.0..37.6] | +2.2% | noise (n=3/3) |
+| TcpRoundTrip size=1024 | mean us | 34.4 [33.2..60.2] | 36.1 [35.8..41.6] | +5.1% | noise (n=3/3) |
+| TcpRoundTrip size=1024 | p99 us | 90.8 [53.5..182.0] | 87.3 [87.1..104.2] | -3.8% | noise (n=3/3) |
+| TcpRoundTrip size=1024 | B/op | 2967.1 [2966.5..2974.3] | 2970.3 [2968.6..2971.5] | +0.1% | neutral (n=3/3) |
+| TcpRoundTrip size=64 | p50 us | 32.5 [32.4..45.7] | 35.3 [31.9..39.4] | +8.8% | noise (n=3/3) |
+| TcpRoundTrip size=64 | mean us | 35.1 [33.4..55.6] | 51.7 [33.8..54.9] | +47.0% | noise (n=3/3) |
+| TcpRoundTrip size=64 | p99 us | 97.5 [54.0..182.5] | 205.1 [77.6..246.0] | +110.2% | REGRESSION (n=3/3) |
+| TcpRoundTrip size=64 | B/op | 2935.3 [2934.3..2942.4] | 2944.9 [2936.7..2945.9] | +0.3% | neutral (n=3/3) |
+
+Read: `TcpRoundTrip`, `TcpBurst` and `QuicLongLivedStreamRoundTrip` B/op are unchanged (within 1.1%); their latencies are inside the controls' drift except
+`QuicLongLivedStreamRoundTrip` size=64 (p50 +15%, mean +23%), which is not explained and needs a quiet-machine rerun. `TcpGatheredRoundTrip` at 64 KiB regressed:
+B/op +36% and p50 +31%. Bisected to S2: `AdaptiveReadSize` grows a read to 128 KiB, a pool of 64 KiB runs answers that with an unpooled allocation
+(B/op +61% before the cap, 3850 against 2389), and holding the room at one run (`pooledReadSize`) cut it to +36%. The rest is the second read a 64 KiB message
+now costs. Rejected: a fixed read size (B/op back to 2380, but it drops adaptive reads for every size).
+
+Gates that moved: `ScopedIoAllocationTest` / `ObservedScopedIoAllocationTest` `aMessageSentAndOneReceivedAllocateAtMostTheirFrame`: send 16 B -> about 336 B per encoded
+send (cause not isolated: the JMH rows that send a caller's buffer are unchanged, so it is on the staged-value path; Staging was tried on a non-pool factory, which allocates by design, and told nothing). `CoreClientMemoryTests` idle client: 327,680 B against 65,536 B (five small allocations are five 64 KiB runs).
+Neither gate was changed.

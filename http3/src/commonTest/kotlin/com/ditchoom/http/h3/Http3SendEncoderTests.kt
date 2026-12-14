@@ -33,7 +33,7 @@ class Http3SendEncoderTests {
             val expected = Http3FrameCodec.encode(frame, EncodeContext.Empty, pool).bytesAndFree()
             assertEquals(expected, encoded(frame, Http3FrameEncoder), "frame#$i $frame")
         }
-        pool.clear()
+        pool.trim()
     }
 
     @Test

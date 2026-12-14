@@ -2,9 +2,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -34,7 +34,7 @@ class CoreClientMemoryTests {
     fun anIdleClientConnectionHoldsUnderItsBudgetOfNativeMemory() =
         recordedBlocking {
             withCoreEchoServer { server ->
-                val factory = FreeCountingFactory(BufferFactory.network(), setOf(FreeCountingFactory.Site.Core))
+                val factory = FreeCountingFactory(BufferPool.io, setOf(FreeCountingFactory.Site.Core))
                 val clients = ArrayList<CoreClient>()
                 try {
                     repeat(LOOPS) { clients += connectedAndEchoed(server.port, factory) }
@@ -70,7 +70,7 @@ class CoreClientMemoryTests {
         val client = connectCore(port, loops = loops, factory = factory)
         val stream = client.connection.openStream()
         val payload =
-            BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+            BufferPool.io.allocate(PAYLOAD.bytes).apply {
                 repeat(PAYLOAD) { writeByte(it.toByte()) }
                 resetForRead()
             }

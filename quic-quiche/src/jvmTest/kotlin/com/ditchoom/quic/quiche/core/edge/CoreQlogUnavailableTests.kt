@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.qlogInThisBuild
 import com.ditchoom.quic.trace.QlogDeclaration
@@ -57,7 +56,7 @@ class CoreQlogUnavailableTests {
                 withCoreEchoServer { server ->
                     val client = connectCore(server.port, options = coreTestOptions.copy(trace = Tracing.Captured(capture)))
                     val stream = client.connection.openStream()
-                    val payload = BufferFactory.network().allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
+                    val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
                     payload.resetForRead()
                     stream.write(payload, 10.seconds)
                     val reply = stream.read(10.seconds)

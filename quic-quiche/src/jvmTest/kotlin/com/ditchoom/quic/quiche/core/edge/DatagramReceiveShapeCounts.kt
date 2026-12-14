@@ -2,17 +2,16 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnWork
@@ -118,7 +117,7 @@ class DatagramReceiveShapeCounts {
                     withCoreServer(options = ON, onConnection = { echo(it.coreDatagrams, losing = LOST_ECHO) }) { server ->
                         val payload = payloadOf(ECHO_BYTES)
                         for (make in listOf<(CoreConnection) -> Shape>({ Suspending(it.coreDatagrams) }, { Batched(BatchReceiver(it)) })) {
-                            val client = connectCore(server.port, loops = loops, factory = BufferFactory.network(), options = ON)
+                            val client = connectCore(server.port, loops = loops, factory = BufferPool.io, options = ON)
                             val shape = make(client.connection)
                             val dispatcher = CountingDispatcher("dgram-shape-echo")
                             val before = statsOf(client.connection)
@@ -165,7 +164,7 @@ class DatagramReceiveShapeCounts {
                             { c: CoreConnection -> Batched(BatchReceiver(c)) } to Placement.OwnThread,
                             { c: CoreConnection -> Suspending(c.coreDatagrams) } to Placement.Unconfined,
                         )) {
-                            val client = connectCore(server.port, loops = loops, factory = BufferFactory.network(), options = ON)
+                            val client = connectCore(server.port, loops = loops, factory = BufferPool.io, options = ON)
                             val sending = client.connection.coreDatagrams
                             // The first datagram makes the server's connection; the receiver starts once it is handed over.
                             payload.position(0)
@@ -396,7 +395,7 @@ class DatagramReceiveShapeCounts {
     private suspend fun statsOf(connection: CoreConnection): QuicConnectionStats = assertIs<QuicStatsRead.Read>(connection.stats()).stats
 
     private fun payloadOf(size: Int) =
-        BufferFactory.network().allocate(size.bytes).apply {
+        BufferPool.io.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }
@@ -459,7 +458,7 @@ private class BatchReceiver(
     connection: CoreConnection,
 ) {
     private val conn = CONN_FIELD.get(connection) as Conn
-    private val memory = BufferFactory.network().allocate((SLOTS * DATAGRAM_ROOM).bytes)
+    private val memory = BufferPool.io.allocate((SLOTS * DATAGRAM_ROOM).bytes)
     private val base =
         when (val at = NativeBytes.addressOf(memory)) {
             is ReadAddress.At -> at.address

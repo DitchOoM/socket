@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -23,7 +23,6 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -124,7 +123,7 @@ class CoreSharedPortTests {
     }
 
     private suspend fun CoroutineScope.sharedPort(): SharedPort {
-        val socket = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
+        val socket = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
         val stun = Channel<MultiplexedDatagram>(Channel.UNLIMITED)
         launch { socket.datagrams.collect { stun.send(it) } }
         return SharedPort(socket, stun)
@@ -207,7 +206,7 @@ internal suspend fun sharedPortEcho(incoming: QuicIncomingStream) {
 }
 
 private fun bytes(content: ByteArray): ReadBuffer =
-    BufferFactory.network().allocate(content.size.bytes).apply {
+    BufferPool.io.allocate(content.size.bytes).apply {
         writeBytes(content)
         resetForRead()
     }

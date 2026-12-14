@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.testkit.bufferOrNull
@@ -14,7 +14,6 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.read
@@ -146,8 +145,7 @@ class CoreLeftDrainVirtualTests {
         suspend fun all(pair: VirtualPair) {
             val stream = pair.client.connection.openStream()
             stream.write(
-                BufferFactory
-                    .network()
+                BufferPool.io
                     .allocate(1.bytes)
                     .apply { writeByte(1) }
                     .also { it.resetForRead() },
@@ -184,7 +182,7 @@ class CoreLeftDrainVirtualTests {
         var sent = 0
         while (sent < DOWNLOAD) {
             val chunk = minOf(CHUNK, DOWNLOAD - sent)
-            val buffer = BufferFactory.network().allocate(chunk.bytes)
+            val buffer = BufferPool.io.allocate(chunk.bytes)
             for (i in 0 until chunk) buffer.writeByte(((sent + i) % PATTERN).toByte())
             buffer.resetForRead()
             while (buffer.remaining() > 0) stream.write(buffer, 5.seconds)
@@ -224,7 +222,7 @@ class CoreLeftDrainVirtualTests {
     }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.network().allocate(ECHO.bytes).apply {
+        BufferPool.io.allocate(ECHO.bytes).apply {
             repeat(ECHO) { writeByte(it.toByte()) }
             resetForRead()
         }

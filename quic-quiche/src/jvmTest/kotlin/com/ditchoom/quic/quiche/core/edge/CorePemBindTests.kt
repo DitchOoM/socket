@@ -1,14 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicServe
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.assertOwnerOnly
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
@@ -32,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
 class CorePemBindTests {
     private fun pem(path: String): ReadBuffer {
         val bytes = File(path).readBytes()
-        val out = BufferFactory.network().allocate(bytes.size.bytes)
+        val out = BufferPool.io.allocate(bytes.size.bytes)
         out.writeBytes(bytes)
         out.resetForRead()
         return out
@@ -68,7 +67,7 @@ class CorePemBindTests {
                         bind = loopbackV4(),
                         tls = files,
                         options = coreTestOptions,
-                        factory = BufferFactory.network(),
+                        factory = BufferPool.io,
                         api = platformQuicheApi(),
                         readPolicy = Deadline.Within(10.seconds),
                         writePolicy = Deadline.Within(10.seconds),
@@ -90,7 +89,7 @@ class CorePemBindTests {
     fun theEntryServesFromInMemoryPemAndLeavesNoFileBehind() =
         recordedBlocking {
             val before = leftovers()
-            val served = serveOnTheCore(0, "127.0.0.1", identity(), coreTestOptions, BufferFactory.network())
+            val served = serveOnTheCore(0, "127.0.0.1", identity(), coreTestOptions, BufferPool.io)
             val serving = assertIs<QuicServe.Serving<CoreListener>>(served)
             try {
                 assertEquals(before, leftovers(), "the bind deleted its files")

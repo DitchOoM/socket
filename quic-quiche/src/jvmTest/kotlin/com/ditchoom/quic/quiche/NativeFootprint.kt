@@ -204,7 +204,7 @@ internal fun sampleFootprint(
  *
  * This is deliberately more than a courtesy: on the JDK 21+ tier `BufferFactory.Default`'s memory really
  * is collector-owned, so if a leak were merely un-collected garbage this loop would erase it. It does
- * not, and that is the point — the QUIC read path allocates from `BufferFactory.network()`
+ * not, and that is the point — the QUIC read path allocates from `BufferPool.io`
  * (`deterministic()`, an `Arena.ofShared()` on this tier), whose memory is released by an explicit
  * `freeNativeMemory()` and by nothing else. A buffer the caller never releases is unreachable *and*
  * still mapped, forever.

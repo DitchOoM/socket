@@ -177,7 +177,7 @@ internal abstract class IoUringDatagramChannelCore(
     /** The clocks the re-arm slice of a parked receive or a blocked send is measured on. */
     private val clocks: Clocks,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
-    private val bufferFactory: BufferFactory = BufferFactory.deterministic(),
+    private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     /**
      * Test seam: runs inside [receive]'s admission, *after* this receiver is counted in and before its
      * submission is handed to the poller. That is the window in which a descriptor number read on
@@ -1033,7 +1033,7 @@ internal class ConnectedIoUringDatagramChannel(
     ipv6: Boolean,
     clocks: Clocks,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
-    bufferFactory: BufferFactory = BufferFactory.deterministic(),
+    bufferFactory: BufferFactory = defaultDatagramBufferFactory,
 ) : IoUringDatagramChannelCore(fd, peer, localAddress.orNull()?.port ?: 0, ipv6, clocks, receiveBufferSize, bufferFactory),
     ConnectedDatagramChannel {
     override val peer: SocketAddress = peer
@@ -1056,7 +1056,7 @@ internal class AddressedIoUringDatagramChannel(
     ipv6: Boolean,
     clocks: Clocks,
     receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
-    bufferFactory: BufferFactory = BufferFactory.deterministic(),
+    bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     beforeSubmit: suspend () -> Unit = {},
     beforeSendSubmit: suspend () -> Unit = {},
 ) : IoUringDatagramChannelCore(fd, null, localAddress.port, ipv6, clocks, receiveBufferSize, bufferFactory, beforeSubmit, beforeSendSubmit),

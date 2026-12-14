@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.Gone
@@ -24,7 +24,6 @@ import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
@@ -149,7 +148,7 @@ class CoreReceiverTests {
                 val (send, receive) = client.openStream().orFail()
                 coroutineScope {
                     launch {
-                        val chunk = BufferFactory.network().allocate(LARGE_CHUNK.bytes)
+                        val chunk = BufferPool.io.allocate(LARGE_CHUNK.bytes)
                         var at = 0
                         while (at < LARGE) {
                             chunk.resetForWrite()
@@ -233,7 +232,7 @@ class CoreReceiverTests {
                 val (send, receive) = client.openStream().orFail()
                 coroutineScope {
                     launch {
-                        val chunk = BufferFactory.network().allocate(LARGE_CHUNK.bytes)
+                        val chunk = BufferPool.io.allocate(LARGE_CHUNK.bytes)
                         var at = 0
                         while (at < LARGE) {
                             chunk.resetForWrite()
@@ -442,7 +441,7 @@ class CoreReceiverTests {
     }
 
     private fun bytes(content: ByteArray): ReadBuffer =
-        BufferFactory.network().allocate(content.size.bytes).apply {
+        BufferPool.io.allocate(content.size.bytes).apply {
             writeBytes(content)
             resetForRead()
         }

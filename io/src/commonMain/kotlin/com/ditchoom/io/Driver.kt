@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.chunk.FactoryChunkMemory
 import com.ditchoom.io.chunk.ReceiveChunkPool
 import com.ditchoom.outcome.End
@@ -46,6 +47,7 @@ suspend fun drive(
     clock: Clock,
     limits: Limits,
     chunkBytes: ByteCount,
+    memory: BufferFactory = BufferPool.io,
 ): End {
     val chunk = chunkBytes.toIntOrThrow()
     val bounds =
@@ -56,7 +58,7 @@ suspend fun drive(
             stagingBytes = STAGING_BYTES,
             maxQueuedSendBytes = limits.maxQueuedSendBytes.inWholeBytes,
         )
-    return Driver(link, session, clock, bounds).run()
+    return Driver(link, session, clock, bounds, memory).run()
 }
 
 /** One staging buffer: small output of one flush; a larger body is linked by reference instead. */
@@ -68,12 +70,13 @@ private class Driver(
     private val session: Driven,
     private val clock: Clock,
     private val bounds: DriveBounds,
+    private val factory: BufferFactory,
 ) {
     private val signal = LaneSignal()
     private val laneWait = SignalWait(signal)
     private val readGo = LaneSignal()
     private val writeGo = LaneSignal()
-    private val memory = FactoryChunkMemory(BufferFactory.Default)
+    private val memory = FactoryChunkMemory(factory)
     private val starved = StarveLatch(signal)
     private val pool = ReceiveChunkPool(bounds.chunkBytes, bounds.chunks, memory, starved::recycled)
     private val stagingA = BufferFactory.Default.allocate(bounds.stagingBytes.bytes)

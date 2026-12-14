@@ -1,8 +1,7 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
 import com.ditchoom.quic.quiche.core.edge.CoreClient
@@ -38,7 +37,7 @@ internal suspend fun connectCoreClient(
         port = port,
         serverName = serverName,
         options = options,
-        factory = BufferFactory.network(),
+        factory = BufferPool.io,
         api = OnSetupLane.run { quicheApi },
         deadline = ConnectDeadline.after(timeout),
         readPolicy = resolveStreamReadPolicy(options),

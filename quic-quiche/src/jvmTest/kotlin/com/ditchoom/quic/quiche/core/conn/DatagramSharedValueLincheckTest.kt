@@ -7,9 +7,9 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.Bytes
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.LincheckBudget
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
@@ -29,7 +29,7 @@ import kotlin.test.Test
  */
 class DatagramSharedValueLincheckTest {
     private val counts = ConnCounts()
-    private val queue = DatagramQueue(BOUND, Overflow.RefuseNew, BufferFactory.network(), VirtualClock(), counts, SLACK)
+    private val queue = DatagramQueue(BOUND, Overflow.RefuseNew, BufferPool.io, VirtualClock(), counts, SLACK)
     private val value = FieldPositioned(heap(VALUE))
     private val queued = AtomicInteger()
     private val violations = AtomicInteger()

@@ -8,10 +8,10 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.Bytes
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.edge.StreamOutboxEncodeContract.Companion.FEW
 import com.ditchoom.quic.quiche.core.edge.StreamOutboxEncodeContract.Companion.FILL
 import com.ditchoom.quic.quiche.core.edge.StreamOutboxEncodeContract.Companion.TEXT
@@ -68,7 +68,7 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
     @Test
     fun aBufferWrittenAcrossTheChunksEndArrivesByteExactFromHeapOrNativeMemory() {
         val payload = ByteArray(3 * FEW) { (it * 7).toByte() }
-        for (source in listOf(BufferFactory.managed(), BufferFactory.network())) {
+        for (source in listOf(BufferFactory.managed(), BufferPool.io)) {
             for (left in 0 until payload.size + 2) {
                 withOutbox { outbox ->
                     val before = filledTo(outbox, left)
@@ -102,7 +102,7 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
         for (left in listOf(0, 1, FEW, payload.size, payload.size + 1)) {
             withOutbox { outbox ->
                 val before = filledTo(outbox, left)
-                val source = BufferFactory.network().allocate((payload.size + 2).bytes)
+                val source = BufferPool.io.allocate((payload.size + 2).bytes)
                 source.writeBytes(byteArrayOf(9) + payload + byteArrayOf(9))
                 source.position(1)
                 source.setLimit(1 + payload.size)

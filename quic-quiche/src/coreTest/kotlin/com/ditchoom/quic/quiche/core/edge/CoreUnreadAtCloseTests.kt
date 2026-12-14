@@ -1,13 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicUnreadAtClose
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -64,8 +63,7 @@ class CoreUnreadAtCloseTests {
             withCoreServer(onConnection = { connection ->
                 val stream = connection.openStream()
                 stream.writeFully(
-                    BufferFactory
-                        .network()
+                    BufferPool.io
                         .allocate(1.bytes)
                         .apply { writeByte(REPLY) }
                         .also { it.resetForRead() },

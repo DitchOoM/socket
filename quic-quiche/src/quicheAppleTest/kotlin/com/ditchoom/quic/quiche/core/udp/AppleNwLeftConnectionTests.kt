@@ -4,8 +4,8 @@ package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.pool.FixedPool
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.ApplePosixUdp
 import com.ditchoom.quic.quiche.NwTeardown
 import com.ditchoom.quic.quiche.PathKey
@@ -39,7 +39,7 @@ class AppleNwLeftConnectionTests {
             val owned = ArrayList<NativeBytes>()
 
             fun native(size: Int) =
-                assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(size.bytes))).bytes.also {
+                assertIs<Addressed.Native>(NativeBytes.of(BufferPool.io.allocate(size.bytes))).bytes.also {
                     owned +=
                         it
                 }

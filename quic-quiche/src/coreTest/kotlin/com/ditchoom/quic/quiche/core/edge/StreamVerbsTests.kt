@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.DecodeRejected
 import com.ditchoom.io.Lent
@@ -24,7 +24,6 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.network
 import com.ditchoom.quic.send
 import com.ditchoom.quic.trySend
 import com.ditchoom.transport.TextCodec
@@ -288,7 +287,7 @@ class StreamVerbsTests {
     }
 
     private fun big(size: Int): PlatformBuffer =
-        BufferFactory.network().allocate(size.bytes).also {
+        BufferPool.io.allocate(size.bytes).also {
             it.position(size)
             it.resetForRead()
         }

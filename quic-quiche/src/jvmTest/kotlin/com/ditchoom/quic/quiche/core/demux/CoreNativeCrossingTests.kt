@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
@@ -17,7 +17,6 @@ import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.DatagramRule
 import com.ditchoom.quic.quiche.core.conn.quicheHandOff
@@ -87,7 +86,7 @@ class CoreNativeCrossingTests {
     fun aClientsTimerFiringReadsItsActivePathOnce() =
         recordedBlocking {
             val count = CrossingCount(platformQuicheApi())
-            withCoreEchoServer(factory = BufferFactory.network()) { server ->
+            withCoreEchoServer(factory = BufferPool.io) { server ->
                 val client =
                     connectCore(
                         server.port,
@@ -212,9 +211,9 @@ class CoreNativeCrossingTests {
     ) = recordedBlocking {
         withDescriptorsAbove127 {
             val count = CrossingCount(platformQuicheApi())
-            withCoreEchoServer(api = count.api, factory = BufferFactory.network()) { server ->
+            withCoreEchoServer(api = count.api, factory = BufferPool.io) { server ->
                 val clients =
-                    List(connections) { connectCore(server.port, loops = loops, api = count.api, factory = BufferFactory.network()) }
+                    List(connections) { connectCore(server.port, loops = loops, api = count.api, factory = BufferPool.io) }
                 val streams = clients.map { it.connection.openStream() }
                 val payloads = List(connections) { payload() }
                 echoes(streams, payloads, WARM_UP)
@@ -249,7 +248,7 @@ class CoreNativeCrossingTests {
     }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+        BufferPool.io.allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

@@ -2,12 +2,11 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathDelayRelay
 import com.ditchoom.quic.quiche.QuicDatagramTooLarge
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -46,7 +45,7 @@ class CoreDatagramRoomTests {
                     try {
                         val channel = client.connection.datagramChannel()
                         val max = channel.maxWritableSize.toIntOrThrow()
-                        val tooBig = BufferFactory.network().allocate((max + 1).bytes)
+                        val tooBig = BufferPool.io.allocate((max + 1).bytes)
                         repeat(max + 1) { tooBig.writeByte(0) }
                         tooBig.resetForRead()
                         val refusal =

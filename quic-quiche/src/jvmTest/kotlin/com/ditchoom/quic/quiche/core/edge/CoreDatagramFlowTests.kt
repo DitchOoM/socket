@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
@@ -11,7 +11,6 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.CrossingCount
@@ -107,7 +106,7 @@ class CoreDatagramFlowTests {
                     val client = connectCore(server.port, loops = loops, api = api, options = options)
                     val channel = client.connection.coreDatagrams
                     val payload =
-                        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+                        BufferPool.io.allocate(PAYLOAD.bytes).apply {
                             repeat(PAYLOAD) { writeByte(it.toByte()) }
                             resetForRead()
                         }

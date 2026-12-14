@@ -10,9 +10,9 @@ import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
 import com.ditchoom.quic.quiche.core.conn.ConnWork
@@ -134,11 +134,11 @@ internal fun onTheLoop(): Boolean = currentThreadName().startsWith(LOOP_THREAD)
 /** Answers every allocation with a real buffer whose limit throws what it was given: a read's attempt throws inside the connection. */
 internal class ThrowingFactory(
     private val planted: Exception,
-) : BufferFactory by BufferFactory.network() {
+) : BufferFactory by BufferPool.io {
     override fun allocate(
         size: ByteCount,
         byteOrder: ByteOrder,
-    ): PlatformBuffer = ThrowingBuffer(planted, BufferFactory.network().allocate(size, byteOrder))
+    ): PlatformBuffer = ThrowingBuffer(planted, BufferPool.io.allocate(size, byteOrder))
 }
 
 @OptIn(InternalBufferApi::class)

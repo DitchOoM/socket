@@ -2,15 +2,14 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.session.QuicSessionMemory
@@ -53,7 +52,7 @@ class CoreResetOnAReusedAddressTests {
             val store = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System))
             val ended = CompletableDeferred<CoreConnection>()
             withCoreEchoServer(onAccepted = { ended.complete(it) }) { server ->
-                val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
+                val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
                 val channel = LastShortHeader(shared.quic)
                 try {
                     val first = connectOn(channel, server.port, store)
@@ -95,7 +94,7 @@ class CoreResetOnAReusedAddressTests {
             port = port,
             serverName = "localhost",
             options = coreTestOptions.copy(sessionStore = store),
-            factory = BufferFactory.network(),
+            factory = BufferPool.io,
             api = platformQuicheApi(),
             deadline = ConnectDeadline.after(LENT_WAIT),
             readPolicy = Deadline.Within(LENT_WAIT),
@@ -127,7 +126,7 @@ class CoreResetOnAReusedAddressTests {
 
         suspend fun sendLastAgain() {
             val destination = checkNotNull(to) { "no short-header datagram was sent" }
-            val again = BufferFactory.network().allocate(last.size.bytes)
+            val again = BufferPool.io.allocate(last.size.bytes)
             again.writeBytes(last)
             again.resetForRead()
             inner.send(again, destination, DatagramSendOptions.Default)

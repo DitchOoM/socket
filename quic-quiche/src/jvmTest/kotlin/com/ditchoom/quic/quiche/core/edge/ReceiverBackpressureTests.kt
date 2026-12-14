@@ -1,15 +1,14 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
@@ -95,18 +94,18 @@ class ReceiverBackpressureTests {
                         upload.end.await()
                     }
                 }) { server ->
-                    val slow = connectCore(server.port, loops = loops, factory = BufferFactory.network()).connection.public()
-                    val fast = connectCore(server.port, loops = loops, factory = BufferFactory.network()).connection.public()
+                    val slow = connectCore(server.port, loops = loops, factory = BufferPool.io).connection.public()
+                    val fast = connectCore(server.port, loops = loops, factory = BufferPool.io).connection.public()
                     val slowStream = slow.openStream().getOrElse { fail("not opened: $it") }
                     val fastStream = fast.openStream().getOrElse { fail("not opened: $it") }
                     val slowQueued = AtomicLong()
-                    val chunk = BufferFactory.network().allocate(CHUNK.bytes)
+                    val chunk = BufferPool.io.allocate(CHUNK.bytes)
                     val slowWriter =
                         launch(Dispatchers.Default) {
                             // The marker goes alone, acknowledged by the server's first read, so the pattern starts after it.
                             slowStream.send.seam.write(byteOf(SLOW))
                             kotlinx.coroutines.delay(MARKER_ALONE_MS)
-                            val mine = BufferFactory.network().allocate(CHUNK.bytes)
+                            val mine = BufferPool.io.allocate(CHUNK.bytes)
                             while (slowQueued.get() < SLOW_TOTAL) {
                                 pattern(mine, slowQueued.get())
                                 if (slowStream.send.seam.write(mine) !== StreamWrite.Written) return@launch
@@ -179,7 +178,7 @@ class ReceiverBackpressureTests {
         }
 
         fun byteOf(value: Byte) =
-            BufferFactory.network().allocate(1.bytes).apply {
+            BufferPool.io.allocate(1.bytes).apply {
                 writeByte(value)
                 resetForRead()
             }

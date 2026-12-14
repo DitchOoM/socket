@@ -1,14 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.SERVER_LOOP_THREAD
@@ -148,10 +147,10 @@ class HandlerAllocationTests {
                         stream.close()
                     }
                 }) { server ->
-                    val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
+                    val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
                     val stream = client.connection.openStream()
                     val payload =
-                        BufferFactory.network().allocate(ECHO_BYTES.bytes).apply {
+                        BufferPool.io.allocate(ECHO_BYTES.bytes).apply {
                             repeat(ECHO_BYTES) { writeByte(it.toByte()) }
                             resetForRead()
                         }
@@ -205,8 +204,8 @@ class HandlerAllocationTests {
         skipOnMissingNativeLib(HandlerAllocationTests::class) {
             val handled = AtomicLong()
             withCoreServer(config = workers, onConnection = { connection -> onConnection(connection, handled) }) { server ->
-                val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
-                val payload = BufferFactory.network().allocate(1.bytes).apply { writeByte(1) }
+                val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
+                val payload = BufferPool.io.allocate(1.bytes).apply { writeByte(1) }
 
                 suspend fun oneStream() {
                     val target = handled.get() + 1

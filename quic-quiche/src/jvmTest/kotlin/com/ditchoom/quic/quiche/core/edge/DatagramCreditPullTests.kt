@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
@@ -19,7 +19,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.forEach
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.BatchLease
 import com.ditchoom.quic.quiche.core.conn.BatchWaiter
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -225,7 +224,7 @@ class DatagramCreditPullTests {
     }
 
     private fun payloadOf(n: Int): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+        BufferPool.io.allocate(PAYLOAD.bytes).apply {
             writeShort(n.toShort())
             repeat(PAYLOAD - 2) { writeByte(0) }
             resetForRead()

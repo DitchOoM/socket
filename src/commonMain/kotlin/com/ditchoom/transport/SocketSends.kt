@@ -2,7 +2,9 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.chunk.WriteRoute
 
@@ -11,7 +13,8 @@ import com.ditchoom.io.chunk.WriteRoute
 class SocketSends(
     route: WriteRoute,
     private val reads: SocketReads,
-) : ChunkedSends(route, reads) {
+    memory: BufferFactory = BufferPool.io,
+) : ChunkedSends(route, reads, memory) {
     override fun counted(bytes: ReadBuffer) {
         val counted = reads.tally
         if (counted is LinkTally.On) counted.bytesOut.addAndFetch(bytes.remaining().toLong())
@@ -24,4 +27,5 @@ class SocketSends(
 fun ScopedSends(
     route: WriteRoute,
     reads: SocketReads,
-): SocketSends = SocketSends(route, reads)
+    memory: BufferFactory = BufferPool.io,
+): SocketSends = SocketSends(route, reads, memory)

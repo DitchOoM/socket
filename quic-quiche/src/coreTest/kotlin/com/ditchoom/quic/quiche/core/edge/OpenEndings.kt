@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.HalfCloseable
@@ -21,7 +21,6 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.network
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.send
@@ -136,7 +135,7 @@ internal object OpenEndings {
         )
 
     private suspend fun OpenRun.legacy(stream: QuicByteStream) {
-        val request = BufferFactory.network().allocate(TEXT.length.bytes)
+        val request = BufferPool.io.allocate(TEXT.length.bytes)
         request.writeString(TEXT)
         request.resetForRead()
         stream.write(request, 10.seconds)
@@ -267,7 +266,7 @@ internal object OpenEndings {
                 coroutineScope {
                     val sending =
                         launch(start = CoroutineStart.UNDISPATCHED) {
-                            val big = BufferFactory.network().allocate(BIG.bytes)
+                            val big = BufferPool.io.allocate(BIG.bytes)
                             big.position(BIG)
                             big.resetForRead()
                             try {

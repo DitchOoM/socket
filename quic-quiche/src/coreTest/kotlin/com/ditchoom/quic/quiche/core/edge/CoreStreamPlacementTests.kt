@@ -2,14 +2,13 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
@@ -85,7 +84,7 @@ class CoreStreamPlacementTests {
             },
         ) { server ->
             withTimeout(60.seconds) {
-                val connection = connectCore(server.port, loops = loops, factory = BufferFactory.network()).connection.public()
+                val connection = connectCore(server.port, loops = loops, factory = BufferPool.io).connection.public()
                 warmUp(connection)
                 body(connection)
             }
@@ -132,7 +131,7 @@ class CoreStreamPlacementTests {
         first: (Int) -> Unit = { },
     ) {
         var firstSeen = false
-        val message = BufferFactory.network().allocate(MESSAGE.bytes)
+        val message = BufferPool.io.allocate(MESSAGE.bytes)
         while (true) {
             message.resetForWrite()
             while (message.position() < MESSAGE) {
@@ -174,12 +173,12 @@ class CoreStreamPlacementTests {
         command: Int = ECHO,
     ) {
         val out =
-            BufferFactory.network().allocate(MESSAGE.bytes).apply {
+            BufferPool.io.allocate(MESSAGE.bytes).apply {
                 writeLong(message(seq, command))
                 resetForRead()
             }
         send.seam.write(out, policy = WRITE)
-        val back = BufferFactory.network().allocate(MESSAGE.bytes)
+        val back = BufferPool.io.allocate(MESSAGE.bytes)
         while (back.position() < MESSAGE) {
             receive.seam.read(READ) { back.write(it) }.fold({ }, { fail("the stream ended: $it") })
         }

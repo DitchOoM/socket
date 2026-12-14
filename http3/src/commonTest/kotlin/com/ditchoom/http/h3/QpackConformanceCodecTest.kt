@@ -146,7 +146,7 @@ class QpackConformanceCodecTest {
             }
         }
         assertEquals(16, configurations)
-        pool.clear()
+        pool.trim()
     }
 }
 

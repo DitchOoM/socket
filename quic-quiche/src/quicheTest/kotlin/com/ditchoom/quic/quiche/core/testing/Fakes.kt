@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.testing
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
@@ -11,7 +12,6 @@ import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -214,11 +214,11 @@ internal class RecordingWork : LoopWork() {
 
 internal val Limits = BatchLimits(maxDatagrams = 8, maxDatagramSize = 1200)
 
-/** Native memory for [bytes] bytes, zeroed: the network factory pools, so a buffer can hold an earlier test's bytes. */
+/** Native memory for exactly [bytes] bytes, zeroed (a pool answers a whole run, whose size is not the test's). */
 internal fun nativeBytes(bytes: Int): NativeBytes =
-    when (val a = NativeBytes.of(BufferFactory.network().allocate(bytes.bytes))) {
+    when (val a = NativeBytes.of(BufferFactory.deterministic().allocate(bytes.bytes))) {
         is Addressed.Native -> a.bytes.also { UnsafeMemory.setMemory(it.address, bytes.toLong(), 0) }
-        is Addressed.NotAddressable -> error("the network factory makes native memory")
+        is Addressed.NotAddressable -> error("the deterministic factory makes native memory")
     }
 
 /** A batch with [datagrams] datagrams of 100 bytes already committed, written at [writtenNanos]. */

@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.ConnWork
@@ -177,12 +176,12 @@ class WriteCancellationTests {
     private fun withClient(body: suspend (CoreClient) -> Unit) =
         recordedBlocking {
             skipOnMissingNativeLib(WriteCancellationTests::class) {
-                withEchoServer { port -> body(connectCore(port, factory = BufferFactory.network())) }
+                withEchoServer { port -> body(connectCore(port, factory = BufferPool.io)) }
             }
         }
 
     private fun buffer(size: Int): PlatformBuffer =
-        BufferFactory.network().allocate(size.bytes).apply {
+        BufferPool.io.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

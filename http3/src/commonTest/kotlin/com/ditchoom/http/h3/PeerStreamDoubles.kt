@@ -225,7 +225,7 @@ internal class CountedPool(
 
     /** The pool emptied and every buffer still out given back: the end of a test that owns this pool. */
     fun release() {
-        pool.clear()
+        pool.trim()
         buffers.releaseAll()
     }
 }

@@ -5,6 +5,7 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
@@ -49,7 +50,7 @@ import platform.posix.socket
  * NWConnection receive callback and POSIX `recvfrom` copy into the payload's raw native memory, so
  * `BufferFactory.Default` on native (a non-native GC buffer) is unusable.
  */
-internal actual val defaultDatagramBufferFactory: BufferFactory = BufferFactory.deterministic()
+internal actual val defaultDatagramBufferFactory: BufferFactory = BufferPool.io
 
 /**
  * Apple/K-N [UdpSocket]. `connect()` opens an `nw_connection_t` (NWConnection UDP mode) — the connected,

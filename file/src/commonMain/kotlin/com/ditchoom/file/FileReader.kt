@@ -4,12 +4,12 @@ package com.ditchoom.file
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
@@ -43,13 +43,14 @@ class FileReader internal constructor(
     file: ReadScope,
     from: FilePosition,
     extent: Extent,
+    memory: BufferFactory,
 ) : ByteIn {
-    private val chunks = FileChunks(file, from, extent)
+    private val chunks = FileChunks(file, from, extent, memory)
 
     override val readPolicy: Deadline = Deadline.UntilClosed
 
     @InternalIoApi
-    override val scopedReads: ScopedReads = ChunkedReads(chunks)
+    override val scopedReads: ScopedReads = ChunkedReads(chunks, memory = memory)
 
     /** Where the next chunk will be read from: after everything the verbs have taken from the file, and the bytes they hold. */
     val position: FilePosition get() = chunks.at
@@ -63,13 +64,15 @@ class FileReader internal constructor(
 fun ReadScope.reader(
     from: FilePosition = FilePosition.Start,
     extent: Extent = Extent.ToEnd,
-): FileReader = FileReader(this, from, extent)
+    memory: BufferFactory = BufferPool.io,
+): FileReader = FileReader(this, from, extent, memory)
 
 /** The chunks of a file range, one read each. */
 internal class FileChunks(
     private val file: ReadScope,
     start: FilePosition,
     extent: Extent,
+    private val memory: BufferFactory,
 ) : ChunkReads {
     var at: FilePosition = start
         private set
@@ -77,7 +80,10 @@ internal class FileChunks(
 
     override suspend fun next(deadline: Duration): Outcome<ReadBuffer> {
         if (left <= 0) return Outcome.failed(End.PeerFinished)
-        val chunk = BufferFactory.Default.allocate(minOf(left, ReadChunk.inWholeBytes).toInt().bytes)
+        val want = minOf(left, ReadChunk.inWholeBytes).toInt()
+        val chunk = memory.allocate(want.bytes)
+        // A pool answers at least its own size: the read is bounded by what was asked, not by what the buffer could hold.
+        chunk.setLimit(want)
         val read = file.read(at, chunk)
         val got =
             read.fold({ it }, {
@@ -107,11 +113,12 @@ internal class FileChunks(
 suspend inline fun <R> ReadScope.read(
     at: FilePosition,
     length: ByteCount,
+    memory: BufferFactory = BufferPool.io,
     block: Lent.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val want = length.toIntOrThrow()
-    val chunk = ScratchChunks.take(want)
+    val chunk = ScratchChunks.take(want, memory)
     try {
         val got = read(at, chunk).fold({ it }, { return Outcome.failed(it) })
         if (got.isEnd) return Outcome.failed(End.PeerFinished)
@@ -139,10 +146,13 @@ internal object ScratchChunks {
     private val slot = AtomicReference<PlatformBuffer?>(null)
 
     /** A chunk with room for [length] bytes, empty and ready to be written. */
-    fun take(length: Int): PlatformBuffer {
+    fun take(
+        length: Int,
+        memory: BufferFactory,
+    ): PlatformBuffer {
         val reusable = length <= SCRATCH_BYTES
         val chunk =
-            (if (reusable) slot.exchange(null) else null) ?: BufferFactory.Default.allocate((if (reusable) SCRATCH_BYTES else length).bytes)
+            (if (reusable) slot.exchange(null) else null) ?: memory.allocate((if (reusable) SCRATCH_BYTES else length).bytes)
         chunk.resetForWrite()
         chunk.setLimit(length)
         return chunk

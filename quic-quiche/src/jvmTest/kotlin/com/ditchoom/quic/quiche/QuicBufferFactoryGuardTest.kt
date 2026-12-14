@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quicBufferFactory
 import com.ditchoom.quic.requireNativeMemory
 import com.ditchoom.transport.TransportConfig
@@ -26,7 +26,7 @@ class QuicBufferFactoryGuardTest {
     fun defaultResolvesToNativeNetworkFactory() {
         // The untouched default must keep working — it resolves the Default sentinel to network().
         val resolved = TransportConfig.Default.quicBufferFactory()
-        assertSame(BufferFactory.network(), resolved, "Default must resolve to the native network() factory")
+        assertSame(BufferPool.io, resolved, "Default must resolve to the native network() factory")
     }
 
     @Test
@@ -43,7 +43,7 @@ class QuicBufferFactoryGuardTest {
             }
         assertTrue(
             ex.message!!.contains("native-memory", ignoreCase = true) &&
-                ex.message!!.contains("network()"),
+                ex.message!!.contains("BufferPool.io"),
             "guard message should name the constraint and the fix: ${ex.message}",
         )
     }
@@ -57,6 +57,6 @@ class QuicBufferFactoryGuardTest {
     @Test
     fun networkFactoryIsItselfNative() {
         // Sanity: the QUIC default must satisfy its own guard.
-        assertEquals(BufferFactory.network(), BufferFactory.network().requireNativeMemory())
+        assertEquals(BufferPool.io, BufferPool.io.requireNativeMemory())
     }
 }

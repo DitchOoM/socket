@@ -1,13 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -42,9 +41,9 @@ internal object DatagramFloodChild {
         val port = args.single().toInt()
         recordedBlocking {
             val loops = LoopSet(1, stack = testNetStack)
-            val client = connectCore(port, loops = loops, factory = BufferFactory.network(), options = OPTIONS)
+            val client = connectCore(port, loops = loops, factory = BufferPool.io, options = OPTIONS)
             val payload =
-                BufferFactory.network().allocate(FLOOD_BYTES.bytes).apply {
+                BufferPool.io.allocate(FLOOD_BYTES.bytes).apply {
                     repeat(FLOOD_BYTES) { writeByte(it.toByte()) }
                     resetForRead()
                 }

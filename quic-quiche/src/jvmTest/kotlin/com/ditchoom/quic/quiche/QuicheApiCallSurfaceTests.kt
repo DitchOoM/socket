@@ -1,14 +1,13 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.testing.qlogInThisBuild
 import com.ditchoom.testkit.flight.recordedTest
 import java.io.ByteArrayInputStream
@@ -31,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
 class QuicheApiCallSurfaceTests {
     private val env = jvmMigrationSimEnv()
     private val api = env.api
-    private val factory = BufferFactory.network()
+    private val factory = BufferPool.io
 
     // Not the 120 s default: the assertion cannot pass against a zeroed struct.
     private val options = migrationSimOptions(idleTimeout = IdleTimeout.After(77.seconds))

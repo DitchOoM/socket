@@ -34,6 +34,7 @@ import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.io.OrderedWrites
+import com.ditchoom.transport.pooledReadSize
 import kotlinx.cinterop.*
 import kotlinx.coroutines.yield
 import platform.posix.close
@@ -69,7 +70,7 @@ open class LinuxSocketWrapper : ClientSocket {
     private val salvage = RecvSalvage()
 
     /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
-    private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
+    private val readSizing: AdaptiveReadSize by lazy { pooledReadSize(config.io.readBufferSize) }
 
     private val descriptor = SocketDescriptor(clocks = { config.clocks }, teardown = { salvage.discard() })
 
@@ -98,13 +99,13 @@ open class LinuxSocketWrapper : ClientSocket {
 
     override suspend fun remotePort(): Int = descriptor.withOpenNowOr(-1, ::getRemotePort)
 
-    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic)
+    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
 
     @InternalSocketApi
-    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads)
+    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads, config.bufferFactory)
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }

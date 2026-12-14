@@ -3,9 +3,9 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.QuicPeerLeaf
-import com.ditchoom.quic.network
 import com.ditchoom.quic.trust.CertificateHash
 
 /**
@@ -38,7 +38,7 @@ internal fun LeafCert.toPublic(): QuicPeerLeaf =
         is LeafCert.Copied -> {
             // Apple's digest reads its input by address: the DER is hashed from native memory, freed at once.
             val view = der.slice()
-            val native = BufferFactory.network().allocate(view.remaining().bytes)
+            val native = BufferFactory.deterministic().allocate(view.remaining().bytes)
             val digest = BufferFactory.managed().allocate(SHA256_BYTES.bytes)
             try {
                 native.write(view)

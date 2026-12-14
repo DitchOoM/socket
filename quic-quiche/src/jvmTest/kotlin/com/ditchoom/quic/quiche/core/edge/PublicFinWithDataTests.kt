@@ -1,14 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamSendStep
@@ -73,7 +72,7 @@ class PublicFinWithDataTests {
                         val client =
                             connectCore(server.port, loops = loops, api = Recording(platformQuicheApi(), offers)).connection.public()
                         val request =
-                            BufferFactory.network().allocate(REQUEST.bytes).apply {
+                            BufferPool.io.allocate(REQUEST.bytes).apply {
                                 repeat(REQUEST) { writeByte(it.toByte()) }
                                 resetForRead()
                             }

@@ -171,7 +171,7 @@ is rethrown unchanged. `datagrams.receiveEach(decoder) { value -> … }` decodes
 a stream read's bytes are: it is valid only inside its `forEach { }` (or `at(index) { }`) block, and a use after throws
 `LentAfterScope`. `copy()` what must outlive it.
 
-## Buffers: `BufferFactory.network()`
+## Buffers: `BufferPool.io`
 
 Closing a stream is about *promptness*: a connection's open streams are reset or completed when its
 block ends (see [the overview](./intro#who-closes-what)). The thing you must not drop is a **buffer**:
@@ -180,13 +180,13 @@ it isn't owned by the connection. Allocate it inside `use { }`.
 Allocate from the connection's `bufferFactory`, not a global. Every QUIC backend hands buffer
 addresses straight to native code (quiche over FFM/JNI on JVM/Android, quiche cinterop on Linux and
 Apple), so the buffers handed to the datagram queue must be **native memory**. `bufferFactory`
-defaults to `BufferFactory.network()`, the factory that guarantees this on every platform:
+defaults to `BufferPool.io`, the factory that guarantees this on every platform:
 
 ```kotlin
 import com.ditchoom.quic.network
 
 // The QUIC default: what `QuicConnection.bufferFactory` returns unless you override it.
-val factory = BufferFactory.network()
+val factory = BufferPool.io
 ```
 
 To override, pass `TransportConfig.Default.withBufferFactory(…)` as the `config` of `QuicConnection.connect`. Whatever the connection ends

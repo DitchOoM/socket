@@ -7,13 +7,13 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.secure
 import com.ditchoom.quic.P256KeyPair
 import com.ditchoom.quic.P256_MAX_SIGNATURE_BYTES
 import com.ditchoom.quic.PeerCertificateBackend
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.cinterop.boringssl.ditchoom_p256_generate
 import com.ditchoom.quic.quiche.cinterop.boringssl.ditchoom_p256_sign
 import com.ditchoom.quic.trust.PeerCertificateException
@@ -33,8 +33,8 @@ private const val P256_POINT_BYTES = 65
  */
 internal object BoringSslPeerCertificateBackend : PeerCertificateBackend {
     override fun generateKeyPair(): P256KeyPair {
-        val scalar = BufferFactory.network().secure(maxAllocationBytes = P256_SCALAR_BYTES.bytes).allocate(P256_SCALAR_BYTES.bytes)
-        val point = BufferFactory.network().allocate(P256_POINT_BYTES.bytes)
+        val scalar = BufferFactory.deterministic().secure(maxAllocationBytes = P256_SCALAR_BYTES.bytes).allocate(P256_SCALAR_BYTES.bytes)
+        val point = BufferFactory.deterministic().allocate(P256_POINT_BYTES.bytes)
         if (ditchoom_p256_generate(scalar.pointer(), point.pointer()) != 1) {
             scalar.freeNativeMemory()
             point.freeNativeMemory()
@@ -91,7 +91,7 @@ private class BoringSslP256KeyPair(
         messageLength: Int,
         dest: WriteBuffer,
     ) {
-        val signature = BufferFactory.network().allocate(P256_MAX_SIGNATURE_BYTES.bytes)
+        val signature = BufferFactory.deterministic().allocate(P256_MAX_SIGNATURE_BYTES.bytes)
         try {
             val length =
                 ditchoom_p256_sign(
@@ -119,7 +119,7 @@ private fun PlatformBuffer.pointer(): CPointer<UByteVar> = nativeMemoryAccess!!.
 /** A native-memory copy of [message]'s remaining bytes, read-ready; [message]'s position is unchanged. */
 private fun stageNative(message: ReadBuffer): PlatformBuffer {
     val start = message.position()
-    val staged = BufferFactory.network().allocate(message.remaining().bytes)
+    val staged = BufferFactory.deterministic().allocate(message.remaining().bytes)
     staged.write(message)
     message.position(start)
     staged.resetForRead()

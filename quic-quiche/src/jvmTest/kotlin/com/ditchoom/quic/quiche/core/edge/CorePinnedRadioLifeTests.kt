@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
@@ -25,7 +25,6 @@ import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -125,7 +124,7 @@ class CorePinnedRadioLifeTests {
                         pinnedWifi,
                         TransportConfig.Default,
                         ConnectDeadline.after(RIG_WAIT),
-                        BufferFactory.network(),
+                        BufferPool.io,
                         radios.source,
                         jdkLoops,
                     )
@@ -221,7 +220,7 @@ class CorePinnedRadioLifeTests {
     @Test
     fun aPinnedConnectOnALentChannelIsRefusedAsASharedPortBeforeItAsksForTheRadio() =
         quiche {
-            val shared = UdpSocket.bind(RIG_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
+            val shared = UdpSocket.bind(RIG_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
             try {
                 val radios = FakeRadios()
                 val refused =
@@ -231,7 +230,7 @@ class CorePinnedRadioLifeTests {
                             port = RIG_PORT_UNUSED,
                             serverName = "localhost",
                             options = pinnedWifi,
-                            factory = BufferFactory.network(),
+                            factory = BufferPool.io,
                             api =
                                 com.ditchoom.quic.quiche
                                     .loadQuicheApi(),

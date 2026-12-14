@@ -68,6 +68,7 @@ import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.noneAgreed
+import com.ditchoom.transport.pooledReadSize
 import com.ditchoom.transport.tlsServerName
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred
@@ -121,7 +122,7 @@ class LinuxClientSocket internal constructor(
     private val salvage = RecvSalvage()
 
     /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
-    private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
+    private val readSizing: AdaptiveReadSize by lazy { pooledReadSize(config.io.readBufferSize) }
 
     private val descriptor = SocketDescriptor(clocks = { config.clocks }, teardown = { freeTls() })
 
@@ -605,14 +606,14 @@ class LinuxClientSocket internal constructor(
         throw SSLHandshakeFailedException(Exception("Poll failed: ${strerror(errorCode)?.toKString()}"))
     }
 
-    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic)
+    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
 
     @InternalSocketApi
     override val scopedSends: ScopedSends =
-        ScopedSends(LinuxWrites(::write) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls }, linkReads)
+        ScopedSends(LinuxWrites(::write) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls }, linkReads, config.bufferFactory)
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
@@ -628,7 +629,7 @@ class LinuxClientSocket internal constructor(
         // One read's size is IoTuning.readBufferSize, never SO_RCVBUF: a waiting read holds it.
         val readSize = readSizing.size
         val bufferSize = readSize.toIntClamped()
-        val buffer = config.bufferFactory.allocate(readSize)
+        val buffer = readBufferSource.acquire(readSize)
 
         try {
             // Receives into the buffer's own memory, so one without it (native, or an array that can be pinned) is refused:
