@@ -5,6 +5,7 @@ package com.ditchoom.testsuite.harness
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.testkit.fault.FaultSchedule
+import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramChannel
@@ -12,7 +13,6 @@ import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -66,7 +66,7 @@ class UdpHarnessTests {
 
     @Test
     fun udpEcho_roundTripsADatagram() =
-        runTest(timeout = 3.minutes) {
+        recordedTest(timeout = 3.minutes) {
             withContext(Dispatchers.Default) {
                 withNetworkHarness {
                     val endpoint = udpEcho()
@@ -83,7 +83,7 @@ class UdpHarnessTests {
 
     @Test
     fun impairedUdp_cleanScheduleForwardsBothWays() =
-        runTest(timeout = 3.minutes) {
+        recordedTest(timeout = 3.minutes) {
             withContext(Dispatchers.Default) {
                 withNetworkHarness {
                     impairedUdp(FaultSchedule.CLEAN) { relay ->
@@ -101,7 +101,7 @@ class UdpHarnessTests {
 
     @Test
     fun impairedUdp_dropsTheSelectedDatagram() =
-        runTest(timeout = 3.minutes) {
+        recordedTest(timeout = 3.minutes) {
             withContext(Dispatchers.Default) {
                 withNetworkHarness {
                     // The relay drops the 1st (0-based) client→server datagram; the echo never sees "m1", so
