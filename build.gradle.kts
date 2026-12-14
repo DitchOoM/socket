@@ -1545,7 +1545,6 @@ subprojects {
                 testClassesDirs = jvmTestTask.testClassesDirs
                 classpath = files(Callable { jvmTestTask.classpath })
                 javaLauncher.set(jvmTestTask.javaLauncher)
-                useJUnitPlatform()
                 // jvmTest's flags and properties, but not its argument providers (JFR) nor its flight lane and coroutine probes.
                 jvmArgumentProviders.add(
                     CommandLineArgumentProvider {
