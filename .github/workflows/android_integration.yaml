@@ -1,5 +1,7 @@
 name: "Android Emulator Integration Test"
 on:
+  # A hand-started run of a branch, to measure the lane before a pull request exists.
+  workflow_dispatch:
   # A push to main runs only the jobs that fill caches (`natives`, `kotlin-build`); one to an
   # integration branch runs the emulator as well. A cache entry is readable by the ref that wrote it, by pull requests into that
   # ref, and by the default branch's. Pull requests alone wrote theirs under refs/pull/N/merge, which
