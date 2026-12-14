@@ -37,6 +37,45 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-14: decode placement per message: measured rates and turn budget, and a TCP receive decodes a small whole frame on the loop (a7/wiresize-decode; base `60fd7baaf`, new `8117838ce`)
+
+Perf: TCP 64 B fixed-frame echo, old -> new placement: p50 38.0 -> 39.7 us (Studio, loaded), 173 -> 172 us (Linux), 70.0 -> 67.8 us (TB5); p99 69 -> 88 us, 360 -> 308 us, 123 -> 123 us; client/server CPU 17.5/20.9 -> 17.8/24.0 (Studio), 31.0/36.0 -> 25.8/32.5 (Linux), 17.3/24.5 -> 17.0/22.5 us per echo (TB5); within noise on all three (ranges overlap), none worse than the noise.
+Perf: QUIC suspend `receive` echo, old -> new: p50 64 -> 52 us (Studio), 203 -> 204 (Linux), 106 -> 108 (TB5); within noise except Studio client CPU 51 -> 37 us, whose ranges overlap too.
+Perf: same-pass `receiveFrames(codec) { value, reply -> }` callback vs the suspend handler (same tree): no clear difference on this echo. p50 80 vs 52 us (Studio), 219 vs 204 (Linux), 105 vs 108 (TB5); server CPU 34 vs 28, 45 vs 47, 31.5 vs 38 us. The callback saves a dispatch the loop-local echo did not pay much for; the gain claimed for it (no handoff) is not visible at 64 B on loopback or one hop.
+Rig: Studio JVM (Apple M-series, JDK 25) loaded by other work (load 5 to 14, so absolute numbers are 1.5x to 2x worse than an idle machine's, and p99 is the noisy column); Linux x86 box, JDK 25, client pinned to 4 cores and server to 4 others, loopback, no other benchmark running (its CI runners idle); laptop client to Studio server over the Thunderbolt 5 bridge (MTU 9000). 3 rounds each, arms interleaved, order reversed on even rounds, 10k warm-up and 40k timed echoes each. Medians, min-max in the raw rows. Base `f1262896d` (the harness only), new `8117838ce`. Not measured: Windows, Android, Apple K/N TCP (the hook is the JVM seat's), TLS (not hooked).
+
+**What the table is for.** `DecodePolicy.Measured` was a guess (50 us turn, 1 ns/B parse and copy, 10 ns/B transform). Every number below is a decode of N bytes timed alone on a warm JIT (JVM) or a release binary (K/N), ns per byte.
+
+| class and shape | Studio JVM 1 KiB / 64 KiB | Linux JVM 1 KiB / 64 KiB | macOS K/N release 1 KiB / 64 KiB |
+|---|---|---|---|
+| Parse: read fields (int, int, long) | 0.35 / 0.35 | 0.18 / 0.18 | 1.66 / 1.60 |
+| Copy: payload into an owned buffer | 0.54 / 0.035 | 133 (the direct allocation, not the copy) / 0.091 | 0.20 / 0.022 |
+| Copy: payload to a UTF-8 string | 0.26 / 0.25 | 0.36 / 0.35 | 0.84 / 0.41 |
+| Transform: AES-GCM open | 1.06 / 0.25 | 1.75 / 0.31 | 2.0 / 0.22 |
+| Transform: inflate (text, per output byte) | 2.3 / 0.72 | 1.9 / 1.03 | not measured |
+
+At 64 B a frame's fixed cost dominates (AES-GCM 17 to 25 ns/B, about 1.1 to 1.6 us a frame; owned copy 2.5 to 3 ns/B), which a per-byte line cannot show and the budget swallows. A debug Kotlin/Native test binary reads fields at 50 ns/B, 30x the release's: `DecodeRateMeasureTests` prints its own platform's rates on every core target, but the policy's source is `benchmarks/native` (`--bench decodeParse1024,decodeParse65536,decodeCopy*,decodeString*,decodeAesGcm*`), a release binary. Linux K/N release was compiled, not run.
+
+Set in `DecodePolicy.Measured`: Parse 2 ns/B (was 1; K/N release reads 1.6, so 1 under-estimated it 1.6x), Copy 1 ns/B (stands; the slowest real copy is the K/N string at 0.84), Transform 10 ns/B (stands; the slowest measured at 1 KiB and up is 2.3, and the rest is headroom for the small-frame fixed cost). `overran` stays at 4x the estimate plus 20 us: on Linux 21 of 462k 64 B decodes the loop-turn run watched overran it (0.005%), each a scheduler preemption inside a 64 B parse, which is what the 20 us floor is for.
+
+**The loop's turn budget.** `LoopTurnBudgetMeasureTests`: one client loop carries a closed-loop 64 B ping-pong (connection A) and a second connection (B) the server pushes a 64 B frame to every millisecond, whose codec spins X us per decode ON the loop (none by the reader: 83k decoded inside, 0 by the reader on macOS). A's p99 per round trip, median of 3 repeats of 20k round trips, order alternating:
+
+| X (us of B's decode on the shared loop) | Studio JVM p99 (ratio to X=0) | macOS K/N (debug test binary) | Linux JVM |
+|---|---|---|---|
+| 0 | 187 (1.00) | 321 (1.00) | 351 (1.00) |
+| 10 | 152 (0.81) | 343 (1.07) | 363 (1.03) |
+| 25 | 178 (0.95) | 430 (1.34) | 342 (0.97) |
+| 50 | 231 (1.24) | 452 (1.41) | 345 (0.98) |
+| 100 | 215 (1.15) | 440 (1.37) | 352 (1.00) |
+| 200 | 299 (1.60) | 547 (1.70) | 398 (1.13) |
+| 400 | 556 (2.97) | 813 (2.54) | 592 (1.68) |
+
+The rule: the budget is the largest X whose neighbour's p99 stays within 1.5x of its X=0 value, the minimum over platforms. That is 100 us on the JVM and on macOS, 200 us on Linux. The turn budget stays 50 us: half the platform minimum, so a decode at its estimate plus the overrun slack (4x) still lands inside what the neighbours tolerate. A p99 moves before the p50 does: p50 stays at 62 to 100 us (Studio) for every X, so the cost of a long decode on the loop is in the tail of everyone else's, not in the median.
+
+**TCP gets per-message placement.** The JVM seat's read (`SeatReader.readFor`, on the loop thread) offers each chunk it reads to the parked `receive`'s `LoopFrameAsk`: a frame that is whole at the start of the chunk and that `DecodePolicy.place` puts on the loop is decoded there, in the pass that read it, and the reader takes the value (`HeldFrames.adopt`) instead of decoding. A larger frame, or a Transform one past the budget, goes to the reader as before; order is the stream's. `TcpFramePlacementTests`: frames of 64 B, 64 KiB, 64 B, 128 B on an `atLeast(8)` Transform codec decode on `io-loop-*`, off it, `io-loop-*`, off it, with ids 1,2,3,4 (red before the hook: all on `DefaultDispatcher-worker`); an exact-64 Parse codec's five frames all on the loop. `LoopFrameAskLincheckTest` was red on the first ask (a second chunk offered before the reader resumed replaced the first's answer: same size, so the size check passed) and on a first fix whose `disarm` read the state and then shut the ask (an offer slipped between); green on the CAS state machine (ARMED, OFFERING, ANSWERED, one answer an arming, `disarm` waits out an offer in flight). Not hooked: Linux and Apple native TCP, TLS; for TCP an overrun is a counter, not yet a demotion.
+
+**The 16 B in the same-pass callback test was not `trySend`'s outcome.** `ThreadMXBean` deltas on the loop thread for each part of the reply: the gate, `outbox.place`, `submit` and `core.trySend` each 0 B, `trySend` called as a statement 0 B. 16 B a call appeared only when the discarded `Outcome` was the value of an `if` branch in the test's own callback (the compiler boxes it); the 48 B at worst came before C2 compiled the path (`WARM_UP` 1.5k -> 20k calls), and one 48 B on Linux was the test completing a `CompletableDeferred` in its last call (resuming a parked waiter), now a flag. The test holds the receive, decode, callback and reply to 0 B. `write(codec, value)` on `a7/wiresize-write` replaces `trySend`; nothing here depends on it.
+
 ## 2026-12-13: quiche checks a packet's reserved bits after the AEAD, and answers transport errors it used to swallow (a6/quiche-h3spec-deviations; base `f023b3356`)
 
 The one per-packet change is `patchQuicheReservedBitsMustBeZero`: `recv_single` keeps the first byte `decrypt_hdr` wrote back and, after `decrypt_pkt`
