@@ -47,7 +47,11 @@ fun main(args: Array<String>) {
             }
         val alloc = threads.getThreadAllocatedBytes(id) - before
         if (round >= 3) {
-            println("RESULT round=${round - 2} MiB/s=${"%.0f".format(total / 1048576.0 / (nanos / 1e9))} allocB/MiB=${alloc / (total / 1048576)} read=$total")
+            println(
+                "RESULT round=${round - 2} MiB/s=${"%.0f".format(
+                    total / 1048576.0 / (nanos / 1e9),
+                )} allocB/MiB=${alloc / (total / 1048576)} read=$total",
+            )
         }
     }
 }

@@ -89,13 +89,15 @@ class ManagedFactoryTests {
                             }
                         }
                     val config = TransportConfig.Default.withBufferFactory(factory).withObserver(Observer { seen.trySend(it) })
-                    val value =
+                    // The connection stays open until the listener has drained what was sent: closing it first may drop bytes in flight.
+                    result =
                         QuicConnection
-                            .connect(Quiche, LOOPBACK, port, ALPN, options, config) { client() }
-                            .orReturn { fail("not connected: $it") }
-                    var got = 0
-                    withTimeout(WAIT) { while (got < expected) got += drained.receive() }
-                    result = value to got
+                            .connect(Quiche, LOOPBACK, port, ALPN, options, config) {
+                                val value = client()
+                                var got = 0
+                                withTimeout(WAIT) { while (got < expected) got += drained.receive() }
+                                value to got
+                            }.orReturn { fail("not connected: $it") }
                     serving.cancel()
                 }.orReturn { fail("not bound: $it") }
         }

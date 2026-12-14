@@ -2035,3 +2035,20 @@ now costs. Rejected: a fixed read size (B/op back to 2380, but it drops adaptive
 Gates that moved: `ScopedIoAllocationTest` / `ObservedScopedIoAllocationTest` `aMessageSentAndOneReceivedAllocateAtMostTheirFrame`: send 16 B -> about 336 B per encoded
 send (cause not isolated: the JMH rows that send a caller's buffer are unchanged, so it is on the staged-value path; Staging was tried on a non-pool factory, which allocates by design, and told nothing). `CoreClientMemoryTests` idle client: 327,680 B against 65,536 B (five small allocations are five 64 KiB runs).
 Neither gate was changed.
+
+## 2026-12-14: S1-S4 follow-up on buffer f4914f73 (small classes, 128 KiB class) — branch `a7/pool-io2`, base 673c35daa
+
+Laptop JVM, JMH `-prof gc`, 5 interleaved rounds, machine load 9-20 (spreads wide). Old 673c35daa | new:
+QUIC 64 p50 46.5 | 46.3 us; QUIC 1024 48.5 | 48.6; TcpRoundTrip 64 36.4 | 36.5; TcpRoundTrip 1024 38.6 | 35.3 (-8.6%);
+TcpGathered 64 KiB 50.8 | 50.4 us, B/op 2416 | 2395; TcpBurst 16 237,400 | 238,767 MiB/s. B/op within 1% on every row.
+The earlier +15% QUIC 64 p50 did not reproduce. TlsServerBench (4 runs): echo64 61.6 | 60.8 us, echo16384 87.0 | 85.3,
+full handshake 2048 | 2066, resumed 1142 | 1176 (+3%, inside the ranges). FileReadBench (FakeFileSystem 64 MiB, 4 runs):
+about 8.1 -> 26 GiB/s, 10.5 -> 5.4 KB allocated per MiB. knbench linuxX64 (alien, 3 rounds, CI runners alive): tcpRoundTrip64
+266 | 256 us; udpEcho64 246 | 235 us but objects/op 108.4 | 112.4 (+4 per echo, deterministic, NOT yet explained);
+tcpGathered65536 +4.6% p50 with overlapping ranges; GC collections 257 -> 13 and 469 -> 9. wireUdpEcho64/Window64 not run.
+
+Gates back to their pins, none changed: idle client 327,680 -> 20,480 B (4/16 KiB classes); 336 B per encoded send ->
+within 16 B (Staging pools over the injected factory with acquireRaw/releaseRaw; a non-pool factory allocated per send);
+TcpGathered 64 KiB +31% p50 / +36% B/op gone (128 KiB class; `pooledReadSize` cap removed). Managed factories are staged
+through `BufferPool.io` at the native boundary, counted, reported once per connection (`ManagedMemoryStaged`), and
+testkit `strictNoManagedCopies()` fails on the first copy.
