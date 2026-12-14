@@ -90,6 +90,12 @@ public abstract class ConformanceTable<V : Any>(
         split: Split,
     ): Unit = replay(Replay(id, split, seed, platformName()))
 
+    // Built only for a failure: a passing run builds no replay line.
+    private fun replayOf(
+        case: Case<V>,
+        split: Split,
+    ): Replay = Replay(case.id, split, seed, platformName())
+
     private fun run(
         case: Case<V>,
         split: Split,
@@ -98,10 +104,12 @@ public abstract class ConformanceTable<V : Any>(
             try {
                 observe(case, case.script.played(split))
             } catch (thrown: Throwable) {
-                return RowRun.Failed("FAILED ${case.id.source} at ${split.source}: threw $thrown\n  ${Replay(case.id, split, seed, platformName())}")
+                return RowRun.Failed("FAILED ${case.id.source} at ${split.source}: threw $thrown\n  ${replayOf(case, split)}")
             }
         if (observed == case.verdict) return RowRun.Held
-        return RowRun.Failed("FAILED ${case.id.source} at ${split.source}:\n  expected ${case.verdict}\n  observed $observed\n  ${Replay(case.id, split, seed, platformName())}")
+        return RowRun.Failed(
+            "FAILED ${case.id.source} at ${split.source}:\n  expected ${case.verdict}\n  observed $observed\n  ${replayOf(case, split)}",
+        )
     }
 }
 

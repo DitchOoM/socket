@@ -41,10 +41,10 @@ private fun text(bytes: ReadBuffer): String {
     return sb.toString()
 }
 
-/** The bytes of [steps] as the cuts [runServerCase] and [runCase] take, with the full text. */
-/** The fewest bytes of one request message (`GET / HTTP/1.1` and its line end, less than any other form). */
+/** Fewer bytes than any request message takes (the shortest, `GET / HTTP/1.1` and its line ends, is 18). */
 private const val MIN_REQUEST = 8
 
+/** The bytes of [steps] as the cuts [runServerCase] and [runCase] take, with the full text. */
 internal fun textOf(steps: List<Step>): String {
     val sb = StringBuilder()
     for (step in steps) if (step is Step.Peer) sb.append(text(step.bytes.slice()))

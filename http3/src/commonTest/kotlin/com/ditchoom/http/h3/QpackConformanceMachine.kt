@@ -3,13 +3,13 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.readString
@@ -43,9 +43,7 @@ internal fun bufferOf(bytes: ByteArray): PlatformBuffer {
 
 internal fun hexBuffer(hex: String): PlatformBuffer = bufferOf(hexBytes(hex))
 
-internal fun ReadBuffer.drainBytes(): ByteArray {
-    return readByteArray(remaining())
-}
+internal fun ReadBuffer.drainBytes(): ByteArray = readByteArray(remaining())
 
 /** The hex of what [encode] writes. */
 internal fun hexOf(encode: (PlatformBuffer) -> Unit): String {
