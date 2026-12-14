@@ -2,7 +2,6 @@
 
 package com.ditchoom.benchmark
 
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -29,7 +28,6 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.receiveFrames
-import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
@@ -145,7 +143,11 @@ private fun ctl(
     java.net.Socket(InetAddress.getByName(host), port).use {
         it.getOutputStream().write("CPU\n".toByteArray())
         it.getOutputStream().flush()
-        it.getInputStream().bufferedReader().readLine().toLong()
+        it
+            .getInputStream()
+            .bufferedReader()
+            .readLine()
+            .toLong()
     }
 
 private fun pct(

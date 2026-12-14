@@ -117,7 +117,9 @@ class DecodePolicy(
         val Measured: DecodePolicy =
             DecodePolicy(
                 turnBudgetNanos = 50_000L,
-                parsePicosPerByte = 1_000L,
+                // Each rate is the slowest platform's at 1 KiB and up, rounded up (Kotlin/Native release: parse 1.6 ns/B, string copy 0.84,
+                // AES-GCM open 2.0; JVM: inflate 2.3 at 1 KiB). Transform keeps 10 ns/B: tiny frames pay a fixed cost the line cannot show.
+                parsePicosPerByte = 2_000L,
                 copyPicosPerByte = 1_000L,
                 transformPicosPerByte = 10_000L,
             )

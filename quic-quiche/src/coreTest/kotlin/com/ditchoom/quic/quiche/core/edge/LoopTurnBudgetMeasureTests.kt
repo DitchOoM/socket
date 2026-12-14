@@ -19,12 +19,11 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.network
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -97,7 +96,7 @@ class LoopTurnBudgetMeasureTests {
             val spinning = BeatCodec { spin }
             val connections = AtomicInt(0)
             withCoreServer(onConnection = { core ->
-                if (connections.incrementAndFetch() == 1) {
+                if (connections.addAndFetch(1) == 1) {
                     core.public().handleStreams {
                         val stream = this as QuicStream
                         while (true) {
@@ -119,7 +118,8 @@ class LoopTurnBudgetMeasureTests {
                 }
             }) { server ->
                 // The server treats its first connection as A's: A connects first.
-                val a = connectCore(server.port, loops = loops).connection.public()
+                val aCore = connectCore(server.port, loops = loops)
+                val a = aCore.connection.public()
                 val bCore = connectCore(server.port, loops = loops)
                 val b = bCore.connection.public()
                 val (aSend, aReceive) = a.openStream().getOrElse { error("no stream") }
@@ -129,28 +129,37 @@ class LoopTurnBudgetMeasureTests {
                         bSend.seam.write(frame())
                         while (true) bReceive.seam.receive(spinning, spinning, MAX) { it }.getOrElse { return@launch }
                     }
+
                 suspend fun roundTrip() {
                     aSend.seam.write(frame())
                     aReceive.seam.receive(codec, codec, MAX) { it }.getOrElse { error("A's reply") }
                 }
                 println("LOOP-TURN-HEADER spinMicros p50us p99us p999us rounds")
-                for (repeat in 1..REPEATS) for (micros in if (repeat % 2 == 1) SPINS.toList() else SPINS.reversed()) {
-                    spin = micros * 1_000L
-                    delay(200.milliseconds)
-                    repeat(WARM_UP) { roundTrip() }
-                    val taken = LongArray(ROUNDS)
-                    withTimeout(120.seconds) {
-                        for (i in 0 until ROUNDS) {
-                            val from = TimeSource.Monotonic.markNow()
-                            roundTrip()
-                            taken[i] = from.elapsedNow().inWholeNanoseconds
+                for (repeat in 1..REPEATS) {
+                    for (micros in if (repeat % 2 == 1) SPINS.toList() else SPINS.reversed()) {
+                        spin = micros * 1_000L
+                        delay(200.milliseconds)
+                        repeat(WARM_UP) { roundTrip() }
+                        val taken = LongArray(ROUNDS)
+                        withTimeout(120.seconds) {
+                            for (i in 0 until ROUNDS) {
+                                val from = TimeSource.Monotonic.markNow()
+                                roundTrip()
+                                taken[i] = from.elapsedNow().inWholeNanoseconds
+                            }
                         }
+                        taken.sort()
+
+                        fun at(q: Double) = taken[minOf(ROUNDS - 1, (ROUNDS * q).toInt())] / 1000.0
+                        println("LOOP-TURN $micros ${at(0.5)} ${at(0.99)} ${at(0.999)} $ROUNDS repeat=$repeat")
                     }
-                    taken.sort()
-                    fun at(q: Double) = taken[minOf(ROUNDS - 1, (ROUNDS * q).toInt())] / 1000.0
-                    println("LOOP-TURN $micros ${at(0.5)} ${at(0.99)} ${at(0.999)} $ROUNDS repeat=$repeat")
                 }
-                println("LOOP-TURN B decoded inside=${bCore.connection.counts.framesDecodedInside} by reader=${bCore.connection.counts.framesDecodedByReader}")
+                println(
+                    "LOOP-TURN A decoded inside=${aCore.connection.counts.framesDecodedInside} overruns=${aCore.connection.counts.decodeOverruns} (the 64-byte frames the watchdog judged)",
+                )
+                println(
+                    "LOOP-TURN B decoded inside=${bCore.connection.counts.framesDecodedInside} by reader=${bCore.connection.counts.framesDecodedByReader}",
+                )
                 bReading.cancel()
                 assertTrue(true)
                 a.close()

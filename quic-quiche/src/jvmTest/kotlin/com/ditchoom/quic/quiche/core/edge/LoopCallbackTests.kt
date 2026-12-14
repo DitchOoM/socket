@@ -12,8 +12,8 @@ import com.ditchoom.buffer.codec.ViewCodec
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.QuicSendStream
-import com.ditchoom.quic.SizedEncoder
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.SizedEncoder
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
@@ -273,8 +273,6 @@ class LoopCallbackTests {
                 client.connection.close(com.ditchoom.quic.QuicError.NoError)
             }
         }
-
-
 
     private suspend fun echoBytes(stream: QuicStream) {
         stream.receive.seam.readEach { stream.send.seam.write(it) }

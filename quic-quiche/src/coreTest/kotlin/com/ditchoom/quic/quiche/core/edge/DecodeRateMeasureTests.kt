@@ -4,50 +4,30 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.crypto.Aad
 import com.ditchoom.buffer.crypto.Aead
 import com.ditchoom.buffer.crypto.AesGcmKey
 import com.ditchoom.buffer.crypto.CryptoCapabilities
 import com.ditchoom.buffer.crypto.aesGcm
+import com.ditchoom.buffer.readString
 import com.ditchoom.io.decode.DecodeCost
-import com.ditchoom.io.decode.DecodePolicy
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.TimeSource
 
 /**
- * Measures what a decode costs a byte for each [DecodeCost] class on this platform, and prints one line a cell
- * (`DECODE-RATE class what size ns/B`), the source of [DecodePolicy.Measured]'s rates (docs/perf-log.md). It runs on every
- * target that runs the core suites (JVM, Kotlin/Native); the inflate cell is the JVM's own (DecodeInflateMeasureTests), because
- * no common inflate exists in a dependency of this module.
- *
- * What it asserts is that the policy is not optimistic: the rate [DecodePolicy.Measured] uses for a class is not below what was
- * measured here at the size that matters (64 KiB), within a factor of [SLACK] for a machine that is busy. A policy that
- * placed a message on the loop on a rate faster than the hardware does would hold the loop past its turn.
+ * What a decode costs a byte for each [DecodeCost] class on this platform, measured. [DecodeRateMeasureTests] prints it on every
+ * target that runs the core suites; the JVM suite asserts the policy is not below it. A Kotlin/Native TEST binary is a debug build
+ * (about 100 times slower than the release one), so its numbers are not the policy's source: `benchmarks/native` measures the
+ * release binary (`decodeParse65536` and the like, docs/perf-log.md).
  */
-class DecodeRateMeasureTests {
-    @Test
-    fun theMeasuredRatesAreWhatThePolicyAssumes() {
-        val parse = parseRate(SIZES.last())
-        val copy = maxOf(copyRate(SIZES.last()), stringRate(SIZES.last()))
-        val transform = aesGcmRate(SIZES.last())
-        for (size in SIZES) {
-            println("DECODE-RATE Parse fields size=$size ns/B=${fmt(parseRate(size))}")
-            println("DECODE-RATE Copy owned-buffer size=$size ns/B=${fmt(copyRate(size))}")
-            println("DECODE-RATE Copy utf8-string size=$size ns/B=${fmt(stringRate(size))}")
-            println("DECODE-RATE Transform aes-gcm-open size=$size ns/B=${fmt(aesGcmRate(size))}")
-        }
-        val policy = DecodePolicy.Measured
-        assertTrue(parse * 1000 / SLACK <= policy.picosPerByte(DecodeCost.Parse), "Parse $parse ns/B vs the policy's ${policy.picosPerByte(DecodeCost.Parse)} ps/B")
-        assertTrue(copy * 1000 / SLACK <= policy.picosPerByte(DecodeCost.Copy), "Copy $copy ns/B vs the policy's ${policy.picosPerByte(DecodeCost.Copy)} ps/B")
-        assertTrue(transform * 1000 / SLACK <= policy.picosPerByte(DecodeCost.Transform), "Transform $transform ns/B vs the policy's ${policy.picosPerByte(DecodeCost.Transform)} ps/B")
-    }
+internal object DecodeRates {
+    val SIZES = intArrayOf(64, 1024, 16 * 1024, 64 * 1024)
 
-    private fun fmt(value: Double): String = (kotlin.math.round(value * 1000) / 1000).toString()
+    fun fmt(value: Double): String = (kotlin.math.round(value * 1000) / 1000).toString()
 
     /** What a generated codec does: reads fields (two ints and a long) one after another and keeps them. */
-    private fun parseRate(size: Int): Double {
+    fun parseRate(size: Int): Double {
         val source = BufferFactory.Default.allocate(size.bytes)
         repeat(size / 4) { source.writeInt(it * 31) }
         source.resetForRead()
@@ -65,7 +45,7 @@ class DecodeRateMeasureTests {
     }
 
     /** What a codec does that keeps its payload: moves it into memory of its own. */
-    private fun copyRate(size: Int): Double {
+    fun copyRate(size: Int): Double {
         val source = BufferFactory.Default.allocate(size.bytes)
         repeat(size / 4) { source.writeInt(it * 31) }
         source.resetForRead()
@@ -80,7 +60,7 @@ class DecodeRateMeasureTests {
     }
 
     /** A payload decoded to a string. */
-    private fun stringRate(size: Int): Double {
+    fun stringRate(size: Int): Double {
         val source = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { source.writeByte(('a'.code + it % 26).toByte()) }
         source.resetForRead()
@@ -92,14 +72,20 @@ class DecodeRateMeasureTests {
     }
 
     /** What a decoder that decrypts does: AES-GCM open of [size] bytes of ciphertext, tag included. */
-    private fun aesGcmRate(size: Int): Double {
+    fun aesGcmRate(size: Int): Double {
         val ops = (CryptoCapabilities.aesGcm as? Aead.Blocking)?.ops ?: error("this platform has no blocking AES-GCM in buffer-crypto")
         val keyBytes = ByteArray(16) { it.toByte() }
         val nonce = ByteArray(12) { (it + 1).toByte() }
         val aad = ByteArray(8)
         val plain = ByteArray(size) { (it * 7).toByte() }
         return AesGcmKey.of(BufferFactory.Default.wrap(keyBytes)).use { key ->
-            val sealed = ops.sealWithNonceBlocking(key, BufferFactory.Default.wrap(nonce), BufferFactory.Default.wrap(plain), Aad.Of(BufferFactory.Default.wrap(aad)))
+            val sealed =
+                ops.sealWithNonceBlocking(
+                    key,
+                    BufferFactory.Default.wrap(nonce),
+                    BufferFactory.Default.wrap(plain),
+                    Aad.Of(BufferFactory.Default.wrap(aad)),
+                )
             val cipher = sealed.readByteArray(sealed.remaining())
             var opened = 0
             nanosPerByte(size) {
@@ -133,13 +119,27 @@ class DecodeRateMeasureTests {
         return rates[ROUNDS / 2]
     }
 
-    private companion object {
-        val SIZES = intArrayOf(64, 1024, 16 * 1024, 64 * 1024)
-        const val ROUNDS = 9
-        const val WARM_UP_MS = 300L
-        const val BYTES_PER_ROUND = 8L * 1024 * 1024
+    private const val ROUNDS = 9
+    private const val WARM_UP_MS = 300L
+    private const val BYTES_PER_ROUND = 8L * 1024 * 1024
+}
 
-        /** A busy machine reads slower than an idle one; the policy is not wrong for a factor of this. */
-        const val SLACK = 4.0
+/** Prints the decode rates of this platform (`DECODE-RATE class what size ns/B`): the table docs/perf-log.md quotes. */
+class DecodeRateMeasureTests {
+    @Test
+    fun theDecodeRatesOfThisPlatformArePrinted() {
+        for (size in DecodeRates.SIZES) {
+            val rates =
+                listOf(
+                    "Parse fields" to DecodeRates.parseRate(size),
+                    "Copy owned-buffer" to DecodeRates.copyRate(size),
+                    "Copy utf8-string" to DecodeRates.stringRate(size),
+                    "Transform aes-gcm-open" to DecodeRates.aesGcmRate(size),
+                )
+            for ((what, rate) in rates) {
+                println("DECODE-RATE $what size=$size ns/B=${DecodeRates.fmt(rate)}")
+                assertTrue(rate > 0.0, "$what at $size bytes measured $rate")
+            }
+        }
     }
 }

@@ -371,7 +371,15 @@ open class ChunkedReads(
             var got: Any = NotNow
             try {
                 while (got === NotNow) {
-                    val left = if (deadline.isInfinite()) deadline else maxOf(deadline - (clock.now().raw - began).nanoseconds, Duration.ZERO)
+                    val left =
+                        if (deadline.isInfinite()) {
+                            deadline
+                        } else {
+                            maxOf(
+                                deadline - (clock.now().raw - began).nanoseconds,
+                                Duration.ZERO,
+                            )
+                        }
                     // Only a wait with nothing held can be decoded for: the frame the thread reads is then the first one held.
                     if (ask != null) source.placing(if (held.remaining == 0) ask else null)
                     got =
