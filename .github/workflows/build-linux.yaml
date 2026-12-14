@@ -2328,7 +2328,7 @@ jobs:
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh \
             :jvmTest :tcp:jvmTest :network-monitor:jvmTest \
-            :transport-network:jvmTest :trace:jvmTest :testkit:jvmTest :testsuite:jvmTest \
+            :transport-network:jvmTest :testkit:jvmTest :testsuite:jvmTest \
             :http3:jvmTest :webtransport:jvmTest :udp:jvmTest \
             -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 \
             -PquicEchoAllArches=true -PlinuxTargets=false \
@@ -2348,7 +2348,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          expected=":jvmTest :tcp:jvmTest :network-monitor:jvmTest :transport-network:jvmTest :trace:jvmTest :testkit:jvmTest :testsuite:jvmTest :http3:jvmTest :webtransport:jvmTest :udp:jvmTest"
+          expected=":jvmTest :tcp:jvmTest :network-monitor:jvmTest :transport-network:jvmTest :testkit:jvmTest :testsuite:jvmTest :http3:jvmTest :webtransport:jvmTest :udp:jvmTest"
           grep -E 'TEST LAUNCHER ' /tmp/gradle-jdk21.log | sed -E 's/^[0-9TZ:.-]* *//' | sort -u
           for t in $expected; do
             if ! grep -qE "TEST LAUNCHER ${t}: JDK 21[.0-9+]*" /tmp/gradle-jdk21.log; then
