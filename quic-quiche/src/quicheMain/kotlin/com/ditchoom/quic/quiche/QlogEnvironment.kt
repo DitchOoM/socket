@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.read
 import com.ditchoom.quic.trace.QlogBudget
@@ -9,7 +10,6 @@ import com.ditchoom.quic.trace.QlogDirectory
 import com.ditchoom.quic.trace.QlogTarget
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -65,7 +65,7 @@ internal object QlogEnvironment {
         path: String,
         line: String,
     ) {
-        appendQlogNote("${path.trimEnd('/')}/$NOTES", "${Clock.System.now()} $line")
+        appendQlogNote("${path.trimEnd('/')}/$NOTES", "${Clocks.System.wall.now()} $line")
     }
 
     /** The walk a directory's budget is derived for, and every setting that could not be read as one. */

@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.observe.FlightKind
@@ -80,7 +81,7 @@ class ConnFlightTests {
     fun aDumpMarksAPayloadTheArenaOverwroteAndATraceThatIsOnIsWrittenOnce() =
         recordedBlocking {
             val recorded = ArrayList<TraceEvent>()
-            val capture = TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it }))
+            val capture = TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it }, Clocks.System.marks.markNow()))
             val arena = FlightArena(nativeBytes(4))
             val length = arena.capacity / 2 + 1
             val flight = ConnFlight(FlightSize(8), arena, peer, capture, originNanos = 0L, MonotonicClock)
@@ -162,7 +163,21 @@ class ConnFlightTests {
             val recorded = ArrayList<TraceEvent>()
             val arena = FlightArena(nativeBytes(4))
             val traced =
-                ConnFlight(FlightSize(8), arena, peer, TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it })), 0L, MonotonicClock)
+                ConnFlight(
+                    FlightSize(8),
+                    arena,
+                    peer,
+                    TraceCapture.On(
+                        QuicTraceRecorder(
+                            TraceSink {
+                                recorded += it
+                            },
+                            Clocks.System.marks.markNow(),
+                        ),
+                    ),
+                    0L,
+                    MonotonicClock,
+                )
             val other = ConnFlight(FlightSize(8), arena, peer, TraceCapture.Off, 0L, MonotonicClock)
             traced.datagramIn(Nanos(1L), datagram(0xAA, 0xBB, 0xCC), 0, 3)
             other.datagramOut(Nanos(2L), datagram(*IntArray(arena.capacity) { 1 }), 0, arena.capacity)

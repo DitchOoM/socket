@@ -3650,7 +3650,6 @@ public final class com/ditchoom/quic/X509PinFields {
 
 public final class com/ditchoom/quic/X509PinFieldsKt {
 	public static final fun checkServerCertificatePinConstraints (Lcom/ditchoom/quic/X509PinFields;Lkotlin/time/Instant;)Lcom/ditchoom/transport/CertificateHashPinningFailure;
-	public static synthetic fun checkServerCertificatePinConstraints$default (Lcom/ditchoom/quic/X509PinFields;Lkotlin/time/Instant;ILjava/lang/Object;)Lcom/ditchoom/transport/CertificateHashPinningFailure;
 }
 
 public abstract interface class com/ditchoom/quic/session/QuicEarlyDataChange {

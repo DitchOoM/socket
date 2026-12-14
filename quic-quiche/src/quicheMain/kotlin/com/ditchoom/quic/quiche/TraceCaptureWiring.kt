@@ -9,6 +9,7 @@ import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.trace.record
 import com.ditchoom.quic.trace.QuicTraceCapture
 import kotlinx.coroutines.CoroutineScope
+import kotlin.time.TimeSource
 
 /*
  * Translates the public capture opt-in (QuicOptions.trace) into the recorder a connection or server writes to.
@@ -18,14 +19,17 @@ import kotlinx.coroutines.CoroutineScope
  * The [QuicTraceRecorder] [quicOptions] ask for, or [TraceCapture.Off] when capture is off. The
  * recorder reads one monotonic clock, so every trace timestamp shares it.
  */
-internal fun traceRecorderFor(quicOptions: QuicOptions): TraceCapture =
+internal fun traceRecorderFor(
+    quicOptions: QuicOptions,
+    marks: TimeSource,
+): TraceCapture =
     when (val trace = quicOptions.trace) {
         is Tracing.Off -> TraceCapture.Off
         is Tracing.Captured -> {
             val connection = trace.capture.captureFor()
             // The sink is application code: it is called off the transport's threads, never on a loop.
             val sink = OffLoopTraceSink(connection.sink)
-            TraceCapture.On(QuicTraceRecorder(sink), connection.qlog, connection.trafficSecrets)
+            TraceCapture.On(QuicTraceRecorder(sink, marks.markNow()), connection.qlog, connection.trafficSecrets)
         }
     }
 

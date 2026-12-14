@@ -851,6 +851,7 @@ sealed interface com.ditchoom.io/WriteResult { // com.ditchoom.io/WriteResult|nu
 
 abstract class <#A: kotlin/Any> com.ditchoom.io/InPlaceReads : com.ditchoom.io/ScopedReads { // com.ditchoom.io/InPlaceReads|null[0]
     constructor <init>(com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.io/InPlaceReads.<init>|<init>(com.ditchoom.buffer.ByteCount){}[0]
+    constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.sansio/Clock) // com.ditchoom.io/InPlaceReads.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock){}[0]
 
     abstract val mostBytes // com.ditchoom.io/InPlaceReads.mostBytes|{}mostBytes[0]
         abstract fun <get-mostBytes>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io/InPlaceReads.mostBytes.<get-mostBytes>|<get-mostBytes>(){}[0]
@@ -1149,6 +1150,22 @@ final class com.ditchoom.io.datagram/PeerKey { // com.ditchoom.io.datagram/PeerK
     }
 }
 
+final class com.ditchoom.io/Clocks { // com.ditchoom.io/Clocks|null[0]
+    constructor <init>(com.ditchoom.sansio/Clock, kotlin.time/Clock) // com.ditchoom.io/Clocks.<init>|<init>(com.ditchoom.sansio.Clock;kotlin.time.Clock){}[0]
+
+    final val marks // com.ditchoom.io/Clocks.marks|{}marks[0]
+        final fun <get-marks>(): kotlin.time/TimeSource.WithComparableMarks // com.ditchoom.io/Clocks.marks.<get-marks>|<get-marks>(){}[0]
+    final val monotonic // com.ditchoom.io/Clocks.monotonic|{}monotonic[0]
+        final fun <get-monotonic>(): com.ditchoom.sansio/Clock // com.ditchoom.io/Clocks.monotonic.<get-monotonic>|<get-monotonic>(){}[0]
+    final val wall // com.ditchoom.io/Clocks.wall|{}wall[0]
+        final fun <get-wall>(): kotlin.time/Clock // com.ditchoom.io/Clocks.wall.<get-wall>|<get-wall>(){}[0]
+
+    final object Companion { // com.ditchoom.io/Clocks.Companion|null[0]
+        final val System // com.ditchoom.io/Clocks.Companion.System|{}System[0]
+            final fun <get-System>(): com.ditchoom.io/Clocks // com.ditchoom.io/Clocks.Companion.System.<get-System>|<get-System>(){}[0]
+    }
+}
+
 final class com.ditchoom.io/DecodeRejected : com.ditchoom.outcome/Rejected { // com.ditchoom.io/DecodeRejected|null[0]
     constructor <init>(kotlin/Exception) // com.ditchoom.io/DecodeRejected.<init>|<init>(kotlin.Exception){}[0]
 
@@ -1261,6 +1278,7 @@ final value class com.ditchoom.io/OsCode { // com.ditchoom.io/OsCode|null[0]
 
 open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditchoom.io/ThrownFailures { // com.ditchoom.io/ChunkedReads|null[0]
     constructor <init>(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.io/ChunkedReads.<init>|<init>(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount){}[0]
+    constructor <init>(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable, com.ditchoom.buffer/ByteCount, com.ditchoom.sansio/Clock) // com.ditchoom.io/ChunkedReads.<init>|<init>(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock){}[0]
 
     final val decoded // com.ditchoom.io/ChunkedReads.decoded|{}decoded[0]
         final fun <get-decoded>(): kotlin/Any? // com.ditchoom.io/ChunkedReads.decoded.<get-decoded>|<get-decoded>(){}[0]
@@ -1377,6 +1395,7 @@ final val com.ditchoom.io.chunk/Leases // com.ditchoom.io.chunk/Leases|{}Leases[
     final fun <get-Leases>(): com.ditchoom.io.chunk/LeaseTable // com.ditchoom.io.chunk/Leases.<get-Leases>|<get-Leases>(){}[0]
 
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.io/asLoopEnd(): com.ditchoom.outcome/End // com.ditchoom.io/asLoopEnd|asLoopEnd@com.ditchoom.outcome.Failure(){}[0]
+final fun (com.ditchoom.sansio/Clock).com.ditchoom.io/asTimeSource(): kotlin.time/TimeSource.WithComparableMarks // com.ditchoom.io/asTimeSource|asTimeSource@com.ditchoom.sansio.Clock(){}[0]
 final fun (kotlinx.coroutines.flow/Flow<kotlin/String>).com.ditchoom.io/lines(): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.io/lines|lines@kotlinx.coroutines.flow.Flow<kotlin.String>(){}[0]
 final fun com.ditchoom.io/ScopedSends(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.outcome/Outcome<kotlin/Unit>>): com.ditchoom.io/ChunkedSends // com.ditchoom.io/ScopedSends|ScopedSends(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.outcome.Outcome<kotlin.Unit>>){}[0]
 final fun com.ditchoom.io/descriptorErrnoOf(kotlin/Int): com.ditchoom.io/DescriptorErrno // com.ditchoom.io/descriptorErrnoOf|descriptorErrnoOf(kotlin.Int){}[0]

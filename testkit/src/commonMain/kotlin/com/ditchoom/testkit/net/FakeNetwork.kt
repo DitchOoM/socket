@@ -1,7 +1,15 @@
-@file:OptIn(ExperimentalCoroutinesApi::class, ExperimentalAtomicApi::class, InternalSocketApi::class)
+@file:OptIn(
+    ExperimentalCoroutinesApi::class,
+    ExperimentalAtomicApi::class,
+    InternalSocketApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+)
 
 package com.ditchoom.testkit.net
 
+import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.MonitorMechanism
@@ -14,6 +22,7 @@ import com.ditchoom.network.ReachResolution
 import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.testkit.fault.FaultSchedule
+import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
@@ -101,6 +110,10 @@ class FakeNetwork(
     private val held = MutableStateFlow(false)
     private var generation = 1L
     internal val datagrams = DatagramFabric(this)
+
+    /** The network's time: the test's virtual clocks, which every socket it makes measures its deadlines on. */
+    @OptIn(InternalIoApi::class)
+    internal val clocks: Clocks = test.testScheduler.virtualClocks()
 
     internal fun now(): Duration = test.testScheduler.currentTime.milliseconds
 

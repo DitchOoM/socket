@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseException
@@ -152,7 +153,7 @@ private suspend fun connected(
     timeout: Duration,
 ): QuicConnect<CoreQuicConnection> =
     answered {
-        connectOnTheCore(peer, options, transport, ConnectDeadline.after(timeout), BufferFactory.network())
+        connectOnTheCore(peer, options, transport, ConnectDeadline.after(timeout, transport.clocks), BufferFactory.network())
     }
 
 /**
@@ -169,9 +170,10 @@ internal suspend fun connectQuicOnCore(
     serverName: String,
     options: QuicOptions,
     timeout: Duration,
+    clocks: Clocks = Clocks.System,
 ): QuicConnect<QuicConnection> =
     answered {
-        connectOverLent(channel, peer, serverName, options, ConnectDeadline.after(timeout), BufferFactory.network())
+        connectOverLent(channel, peer, serverName, options, ConnectDeadline.after(timeout, clocks), BufferFactory.network())
     }
 
 /**

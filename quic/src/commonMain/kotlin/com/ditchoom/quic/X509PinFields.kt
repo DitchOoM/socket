@@ -3,7 +3,6 @@
 package com.ditchoom.quic
 
 import com.ditchoom.transport.CertificateHashPinningFailure
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
@@ -63,7 +62,7 @@ internal val MAX_PINNED_CERTIFICATE_VALIDITY = 14.days
  */
 @InternalQuicApi fun checkServerCertificatePinConstraints(
     fields: X509PinFields,
-    now: Instant = Clock.System.now(),
+    now: Instant,
 ): CertificateHashPinningFailure? {
     val validity = fields.notAfter - fields.notBefore
     if (validity > MAX_PINNED_CERTIFICATE_VALIDITY) {

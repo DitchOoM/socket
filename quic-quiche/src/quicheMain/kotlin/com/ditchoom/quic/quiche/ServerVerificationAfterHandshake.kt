@@ -11,7 +11,6 @@ import com.ditchoom.quic.X509PinFields
 import com.ditchoom.transport.CertificateHashPinningException
 import com.ditchoom.transport.ServerCertificateRejectedException
 import com.ditchoom.transport.TrustFailure
-import kotlin.time.Clock
 
 /** Where this platform checks a run-to-completion client's server chain against a trust store, for [options]. */
 internal expect fun platformChainTrust(options: QuicOptions): PlatformChainTrust
@@ -45,7 +44,7 @@ internal suspend fun verifyServerAfterHandshake(
             readPeerCertDer = { der, capacity -> readPeerCert(PeerCertPosition.Leaf, der, capacity) },
             closeConnection = CLOSED_BELOW,
             parseLeafFields = ::parsePinnedLeafFieldsHere,
-            now = Clock.System.now(),
+            now = budget.clocks.wall.now(),
         )
         verifyServerCertificateChain(
             serverName,
@@ -55,7 +54,7 @@ internal suspend fun verifyServerAfterHandshake(
             bufferFactory,
             readChainDer = { index, der, capacity -> readPeerCert(PeerCertPosition.InChain(index), der, capacity) },
             closeConnection = CLOSED_BELOW,
-            now = Clock.System.now(),
+            now = budget.clocks.wall.now(),
             budget = budget,
         )
     } catch (refused: Throwable) {

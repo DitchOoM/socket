@@ -8,6 +8,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.secure
+import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.Der
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.KeyMaterialPart
@@ -20,7 +22,6 @@ import com.ditchoom.quic.buildOffTheCallersThread
 import com.ditchoom.quic.network
 import com.ditchoom.quic.pem
 import kotlin.concurrent.atomics.AtomicReference
-import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -96,9 +97,10 @@ sealed interface PeerCertificateSupport {
              * caller's thread. A certificate that finishes just as the caller is cancelled is closed (its key
              * wiped), not leaked.
              */
+            @OptIn(InternalIoApi::class)
             suspend fun mint(
                 validity: PeerCertificateValidity = PeerCertificateValidity.Maximum,
-                notBefore: Instant = Clock.System.now() - PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE,
+                notBefore: Instant = Clocks.System.wall.now() - PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE,
             ): PeerCertificate {
                 val start = Instant.fromEpochSeconds(notBefore.epochSeconds)
                 return buildOffTheCallersThread(onAbandoned = { it.close() }) { generatePeerCertificate(backend, validity, start) }

@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /**
  * Where every core connect's and serve's setup runs: opening sockets, reading trust anchors, loading the native library
@@ -63,7 +64,7 @@ internal suspend fun traceCaptureWithin(
     when (options.trace) {
         is Tracing.Off -> Kept.Got(TraceCapture.Off)
         is Tracing.Captured -> {
-            val made = applicationCode.async { traceRecorderFor(options) }
+            val made = applicationCode.async { traceRecorderFor(options, deadline.clocks.marks) }
             keptWithin(deadline.remaining(), release = {}) { made.await() }.also { made.cancel() }
         }
     }
@@ -76,13 +77,16 @@ internal suspend fun traceCaptureWithin(
  * capture names no qlog and no key log of the factory's, since quiche opens both before the connection's first datagram,
  * which the loop does not hold for the factory; the environment's directories still name them.
  */
-internal fun acceptedTraceCapture(options: QuicOptions): TraceCapture =
+internal fun acceptedTraceCapture(
+    options: QuicOptions,
+    marks: TimeSource,
+): TraceCapture =
     when (val trace = options.trace) {
         is Tracing.Off -> TraceCapture.Off
         is Tracing.Captured -> {
             val late = LateTraceSink()
             applicationCode.launch { runCatching { trace.capture.captureFor().sink }.fold(late::bind) { late.refuse() } }
-            TraceCapture.On(QuicTraceRecorder(OffLoopTraceSink(late)))
+            TraceCapture.On(QuicTraceRecorder(OffLoopTraceSink(late), marks.markNow()))
         }
     }
 
@@ -229,11 +233,12 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
          */
         suspend fun <T> within(
             bound: Duration,
+            marks: TimeSource,
             release: (T) -> Unit,
             block: suspend OnSetupLane.() -> T,
         ): LaneAnswer<T> {
             val hand = LaneHand(release)
-            val turn = LaneTurn()
+            val turn = LaneTurn(marks)
             val task = handed.async { turn.take { hand.handOver { lane.block() } } }
             var waited = Waited.Cancelled
             try {

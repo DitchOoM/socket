@@ -106,6 +106,7 @@ public final class com/ditchoom/io/BytesWritten {
 
 public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/ditchoom/io/ThrownFailures {
 	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun blockThrew ()V
 	public final fun close ()V
@@ -152,6 +153,18 @@ public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
 	public final fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
 	public final fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/Clocks {
+	public static final field Companion Lcom/ditchoom/io/Clocks$Companion;
+	public fun <init> (Lcom/ditchoom/sansio/Clock;Lkotlin/time/Clock;)V
+	public final fun getMarks ()Lkotlin/time/TimeSource$WithComparableMarks;
+	public final fun getMonotonic ()Lcom/ditchoom/sansio/Clock;
+	public final fun getWall ()Lkotlin/time/Clock;
+}
+
+public final class com/ditchoom/io/Clocks$Companion {
+	public final fun getSystem ()Lcom/ditchoom/io/Clocks;
 }
 
 public final class com/ditchoom/io/CopyKt {
@@ -412,8 +425,8 @@ public final class com/ditchoom/io/HalfCloseable$DefaultImpls {
 }
 
 public abstract class com/ditchoom/io/InPlaceReads : com/ditchoom/io/ScopedReads {
-	protected fun <init> ()V
 	public synthetic fun <init> (JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLcom/ditchoom/sansio/Clock;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	protected abstract fun ask-8Mi8wO0 (IJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun blockThrew ()V
@@ -626,6 +639,10 @@ public abstract class com/ditchoom/io/Spin : com/ditchoom/outcome/End$Violated {
 	public fun getPath ()Ljava/lang/String;
 	public fun getSpec-DIBllUo ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/SystemClocksKt {
+	public static final fun asTimeSource (Lcom/ditchoom/sansio/Clock;)Lkotlin/time/TimeSource$WithComparableMarks;
 }
 
 public abstract interface class com/ditchoom/io/ThrownFailures {

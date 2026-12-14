@@ -173,6 +173,14 @@ public class CoreDefaultsCheck {
                 String path = Path.of(root).relativize(file).toString().replace('\\', '/');
                 findings.addAll(ruleGenerator(path, Files.readString(file)));
             }
+            List<Path> timed = timeScope(Path.of(root));
+            if (timed.isEmpty()) {
+                System.err.println("CoreDefaultsCheck: rule T found no production source under " + root + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            for (Path file : timed) {
+                findings.addAll(ruleTime(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+            }
             List<Source> variants = dataScope(Path.of(root));
             if (variants.isEmpty() || !hasPublicSealed(variants)) {
                 System.err.println("CoreDefaultsCheck: rule K found " + variants.size() + " production sources and no public sealed type under "
@@ -2307,6 +2315,7 @@ public class CoreDefaultsCheck {
         }
         failures += selfTestRecorded();
         failures += selfTestGenerator();
+        failures += selfTestTime();
         failures += selfTestDataVariants();
         failures += selfTestSansIo();
         failures += selfTestLoopSize();
@@ -2317,6 +2326,123 @@ public class CoreDefaultsCheck {
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");
         perRule.forEach((rule, c) -> System.out.println("  rule " + rule + ": planted " + c[1] + "/" + c[0]));
         composition.forEach((rule, c) -> System.out.println("  rule " + rule + ": planted " + c[1] + "/" + c[0] + ", clean " + c[3] + "/" + c[2]));
+    }
+
+
+    /**
+     * What reads the time directly: the monotonic and wall clocks of Kotlin, the JVM, Apple, Node and POSIX. Library logic
+     * reads time only through the clocks its configuration or its parent hands it (`Clocks`, `Clock`, a `TimeSource`).
+     */
+    static final Pattern DIRECT_TIME = Pattern.compile(
+        "\\bTimeSource\\s*\\.\\s*Monotonic\\b|\\bClock\\s*\\.\\s*System\\b|\\bSystem\\s*\\.\\s*(?:nanoTime|currentTimeMillis)\\b"
+            + "|\\bNSDate\\b|\\bDate\\s*\\.\\s*now\\b|\\bperformance\\s*\\.\\s*now\\b|\\bprocess\\s*\\.\\s*hrtime\\b"
+            + "|\\bclock_gettime\\w*\\b|\\bmach_absolute_time\\b|\\bgetTimeMillis\\b|\\bgetTimeNanos\\b|\\bInstant\\s*\\.\\s*now\\b"
+            + "|\\bSystemClock\\s*\\.|\\bgettimeofday\\b|\\bCLOCK_(?:MONOTONIC|REALTIME|UPTIME_RAW)\\b");
+
+    /** Test support published as libraries: it measures real time for the tests that use it, and is not the library's logic. */
+    static final Set<String> TIME_TEST_SUPPORT = Set.of("testkit", "testsuite", "io-testkit", "io-loop-testkit", "sans-io-testkit");
+
+    /**
+     * The files that ARE the system clocks: the one provider of the monotonic and wall clocks (`SystemClocks.kt`), and the
+     * platform's raw monotonic reading its loops and libquiche share a base with (`MonotonicNanos*`, `ChannelLoopSeam*`).
+     */
+    static boolean isTimeProvider(String path) {
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        return name.equals("SystemClocks.kt") || name.startsWith("MonotonicNanos") || name.startsWith("ChannelLoopSeam")
+            || name.equals("AppleDeadlineTimer.kt");
+    }
+
+    /** Whether [path] (relative to the repository root, `/`-separated) is a production source rule T reads. */
+    static boolean inTimeScope(String path) {
+        String[] parts = path.split("/");
+        if (UNPUBLISHED.contains(parts[0]) || TIME_TEST_SUPPORT.contains(parts[0]) || !path.endsWith(".kt")) return false;
+        int src = parts[0].equals("src") ? 0 : 1;
+        if (parts.length < src + 3 || !parts[src].equals("src")) return false;
+        // Every source set that is not a test's: the Main sets, and the shared ones the targets add by srcDir (appleNativeImpl, seatShared, ...).
+        String set = parts[src + 1].toLowerCase();
+        if (set.contains("test") || set.contains("benchmark") || set.contains("jmh")) return false;
+        return !isTimeProvider(path);
+    }
+
+    static List<Path> timeScope(Path root) throws IOException {
+        List<Path> out = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) tops.add(module.resolve("src"));
+        }
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                walk.filter(Files::isRegularFile)
+                    .filter(p -> inTimeScope(root.relativize(p).toString().replace('\\', '/')))
+                    .sorted()
+                    .forEach(out::add);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * T: no production source reads time directly. Every deadline, age, expiry and certificate-validity check reads the
+     * clock its configuration or its parent gave it, so a simulation that drives the clock drives all of them and nothing
+     * waits on its own schedule. The system's clocks are named in `SystemClocks.kt` alone (and the raw platform readings
+     * `MonotonicNanos*`, `ChannelLoopSeam*`, and the Apple OS timer thread `AppleDeadlineTimer.kt`).
+     */
+    static List<Finding> ruleTime(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inTimeScope(path)) return out;
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (code[i].stripLeading().startsWith("import ")) continue;
+            if (DIRECT_TIME.matcher(code[i]).find()) out.add(new Finding(path, i + 1, "T", raw[i]));
+        }
+        return out;
+    }
+
+    /** T's planted and clean cases. */
+    static int selfTestTime() {
+        int failures = 0;
+        String main = "quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/Deadline.kt";
+        Map<String, String> planted = Map.ofEntries(
+            Map.entry("val began = TimeSource.Monotonic.markNow()", main),
+            Map.entry("val at = kotlin.time.Clock.System.now()", "quic/src/commonMain/kotlin/A.kt"),
+            Map.entry("val t = System.nanoTime()", "tcp/src/commonJvmMain/kotlin/B.kt"),
+            Map.entry("val t = System.currentTimeMillis()", "src/commonJvmMain/kotlin/C.kt"),
+            Map.entry("val d = NSDate()", "tcp/src/appleNativeImpl/kotlin/D.kt"),
+            Map.entry("val t = Date.now()", "tcp/src/jsMain/kotlin/E.kt"),
+            Map.entry("val t = performance.now()", "udp/src/jsMain/kotlin/F.kt"),
+            Map.entry("clock_gettime(CLOCK_MONOTONIC, ts.ptr)", "tcp/src/linuxMain/kotlin/G.kt"),
+            Map.entry("val t = mach_absolute_time()", "udp/src/appleMain/kotlin/H.kt"),
+            Map.entry("val t = Instant.now()", "src/commonMain/kotlin/I.kt"),
+            Map.entry("val t = getTimeMillis()", "file/src/commonMain/kotlin/J.kt"));
+        for (var entry : planted.entrySet()) {
+            if (ruleTime(entry.getValue(), entry.getKey() + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted T case was not caught: " + entry.getValue() + "\n" + entry.getKey());
+                failures++;
+            }
+        }
+        Map<String, String> clean = Map.ofEntries(
+            Map.entry("val began = clocks.marks.markNow()\nval now = clocks.wall.now()", main),
+            Map.entry("/** Not TimeSource.Monotonic: */\n// System.nanoTime()\nval s = \"Clock.System.now()\"", main),
+            Map.entry("val began = TimeSource.Monotonic.markNow() // test", "quic-quiche/src/jvmTest/kotlin/A.kt"),
+            Map.entry("val began = TimeSource.Monotonic.markNow() // kit", "testkit/src/commonMain/kotlin/flight/B.kt"),
+            Map.entry("val system = Clock.System", "io/src/commonMain/kotlin/com/ditchoom/io/SystemClocks.kt"),
+            Map.entry("actual fun monotonicNanos(): Long = System.nanoTime()", "quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/time/MonotonicNanos.jvm.kt"),
+            Map.entry("actual fun monotonicNanos(): Long = System.nanoTime() // seam", "io-loop/src/commonJvmMain/kotlin/com/ditchoom/io/loop/ChannelLoopSeam.jvm.kt"),
+            Map.entry("val t = System.nanoTime() // bench", "benchmarks/jvm/src/main/kotlin/Bench.kt"),
+            Map.entry("val t = System.nanoTime() // jmh", "http2/src/jvmBenchmark/kotlin/Bench.kt"),
+            Map.entry("import platform.posix.CLOCK_MONOTONIC", "tcp/src/appleLoopTimer/kotlin/I.kt"));
+        for (var entry : clean.entrySet()) {
+            List<Finding> found = ruleTime(entry.getValue(), entry.getKey() + "\n");
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean T case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule T: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
     }
 
     /** G's planted and clean cases: a seedable generator in production code or an API dump is caught; tests and secure draws are not. */

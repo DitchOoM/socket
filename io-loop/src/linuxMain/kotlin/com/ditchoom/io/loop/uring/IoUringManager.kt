@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.io.loop.uring
 
@@ -14,6 +14,7 @@ import kotlin.concurrent.AtomicLong
 import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 // The one io_uring engine of the process, compiled once, here, for every module that owns ring operations
 // (:tcp, :udp; the file engine joins them). One ring, one worker thread, one [IoUringManager]: TCP and UDP
@@ -45,6 +46,12 @@ private const val IO_URING_MODULE = ":io-loop"
 @InternalIoApi
 @OptIn(ExperimentalForeignApi::class)
 object IoUringManager {
+    /**
+     * The time the process's one ring measures operation deadlines on: the system's, as the ring serves real descriptors
+     * and its kernel waits cannot be moved by a simulation's clock.
+     */
+    private val marks: TimeSource = com.ditchoom.io.Clocks.System.marks
+
     internal val ringRef = AtomicReference<RingHandle>(RingHandle.None)
 
     /** Process-wide ring depth. */
@@ -264,7 +271,7 @@ object IoUringManager {
     ): Int {
         val userData = nextUserData()
         val deferred = CompletableDeferred<Int>()
-        enqueue(SubmissionRequest(userData, deferred, expiryAfter(timeout), SubmissionKind.Awaited, prepareOp))
+        enqueue(SubmissionRequest(userData, deferred, expiryAfter(timeout, marks), SubmissionKind.Awaited, prepareOp))
         return awaitCompletion(userData, deferred, abandoned)
     }
 
@@ -286,7 +293,13 @@ object IoUringManager {
         prepareOp: (sqe: CPointer<io_uring_sqe>) -> Unit,
     ): Int {
         enqueue(
-            SubmissionRequest(userData, deferred, expiryAfter(timeout), SubmissionKind.Awaited, SqePreparer { sqe, _ -> prepareOp(sqe) }),
+            SubmissionRequest(
+                userData,
+                deferred,
+                expiryAfter(timeout, marks),
+                SubmissionKind.Awaited,
+                SqePreparer { sqe, _ -> prepareOp(sqe) },
+            ),
         )
         return awaitCompletion(userData, deferred, abandoned = {})
     }

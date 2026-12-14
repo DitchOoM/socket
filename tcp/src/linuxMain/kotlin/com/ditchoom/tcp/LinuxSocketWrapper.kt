@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ByteCount
@@ -12,6 +14,7 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
+import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
@@ -95,7 +98,7 @@ open class LinuxSocketWrapper : ClientSocket {
 
     override suspend fun remotePort(): Int = descriptor.withOpenNowOr(-1, ::getRemotePort)
 
-    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), unreadBound = config.maxFrameBytes)
+    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

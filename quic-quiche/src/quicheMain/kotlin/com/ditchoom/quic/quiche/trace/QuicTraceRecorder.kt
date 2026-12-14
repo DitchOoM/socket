@@ -21,7 +21,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 import com.ditchoom.transport.Liveness as TransportLiveness
 
 /**
@@ -84,7 +83,7 @@ import com.ditchoom.transport.Liveness as TransportLiveness
  */
 internal class QuicTraceRecorder(
     private val sink: TraceSink,
-    private val origin: TimeMark = TimeSource.Monotonic.markNow(),
+    private val origin: TimeMark,
 ) {
     /** Offset from the recorder's single clock origin — a Duration, matching [TraceEvent.at]. */
     internal fun now(): Duration = origin.elapsedNow()

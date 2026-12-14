@@ -103,7 +103,16 @@ internal class ClientParts(
 
     /** Whether the connect checks the server's chain after the handshake, and so copies it. */
     private val chainSource = chainSourceOf(w.options, w.memory.factory())
-    private val edge = EdgeState(alpn.owner, capture, w.tickets, ChainHome.Kept(chain), w.sight, ticketWait = ticketWaitOf(chainSource))
+    private val edge =
+        EdgeState(
+            alpn.owner,
+            capture,
+            w.tickets,
+            ChainHome.Kept(chain),
+            w.sight,
+            ticketWait = ticketWaitOf(chainSource),
+            watch = EdgeWatch(w.clocks.marks),
+        )
 
     /** What the connection's silence watch says of its path, and which socket carries it: both wake its network feed. */
     val news = PathNewsCell()

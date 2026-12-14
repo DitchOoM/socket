@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ByteCount
@@ -13,6 +15,7 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
+import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
@@ -91,7 +94,6 @@ import platform.posix.socket
 import platform.posix.strerror
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
-import kotlin.time.TimeSource
 
 /**
  * Client socket implementation using io_uring for async I/O with optional OpenSSL TLS.
@@ -340,7 +342,7 @@ class LinuxClientSocket internal constructor(
         val ssl = SSL_new(tls.pointer) ?: throw SSLProtocolException("Failed to create SSL object")
         this.ssl = ssl
         if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException("Failed to attach the socket to TLS")
-        val mark = TimeSource.Monotonic.markNow()
+        val mark = config.clocks.marks.markNow()
         while (true) {
             val result = SSL_accept(ssl)
             if (result == 1) break
@@ -512,7 +514,7 @@ class LinuxClientSocket internal constructor(
         trustStore: TrustStoreUsed,
         timeout: Duration,
     ) {
-        val mark = TimeSource.Monotonic.markNow()
+        val mark = config.clocks.marks.markNow()
 
         while (true) {
             val result = SSL_connect(ssl)
@@ -596,7 +598,7 @@ class LinuxClientSocket internal constructor(
         throw SSLHandshakeFailedException(Exception("Poll failed: ${strerror(errorCode)?.toKString()}"))
     }
 
-    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), unreadBound = config.maxFrameBytes)
+    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
@@ -668,7 +670,7 @@ class LinuxClientSocket internal constructor(
         size: Int,
         timeout: Duration,
     ): Int {
-        val mark = TimeSource.Monotonic.markNow()
+        val mark = config.clocks.marks.markNow()
 
         while (true) {
             val events =
@@ -860,7 +862,7 @@ class LinuxClientSocket internal constructor(
         size: Int,
         timeout: Duration,
     ): Int {
-        val mark = TimeSource.Monotonic.markNow()
+        val mark = config.clocks.marks.markNow()
         var recordHalfSent = false
         try {
             while (true) {

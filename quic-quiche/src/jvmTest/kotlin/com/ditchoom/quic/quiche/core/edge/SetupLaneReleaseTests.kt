@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
@@ -78,7 +79,7 @@ class SetupLaneReleaseTests {
             whileTheLaneIsBusy {
                 val caller =
                     launch(StandardTestDispatcher(bounds), start = CoroutineStart.UNDISPATCHED) {
-                        val answer = OnSetupLane.within(1.milliseconds, release) { Made().also(made::add) }
+                        val answer = OnSetupLane.within(1.milliseconds, Clocks.System.marks, release) { Made().also(made::add) }
                         val late = assertIs<LaneAnswer.Late>(answer, "step BoundPassedWhileQueued: the caller's answer")
                         assertIs<QuicPreSendHold.SetupQueued>(late.held, "step BoundPassedWhileQueued: what of the lane held the caller")
                     }
@@ -113,7 +114,7 @@ class SetupLaneReleaseTests {
     fun aResultThatLandedBeforeItsCallerStoppedWaitingIsTheCallers() =
         recordedBlocking {
             val made = ConcurrentLinkedQueue<Made>()
-            val answer = OnSetupLane.within(Duration.INFINITE, release) { Made().also(made::add) }
+            val answer = OnSetupLane.within(Duration.INFINITE, Clocks.System.marks, release) { Made().also(made::add) }
             assertIs<LaneAnswer.Done<Made>>(answer, "step BlockLandedThenCallerClosed: the caller's answer").value.free(Freer.Caller)
             withTimeout(HANG_GUARD) { OnSetupLane.handedEnded() }
             assertFreedOnceBy(Freer.Caller, made, "step BlockLandedThenCallerClosed")
@@ -139,7 +140,7 @@ class SetupLaneReleaseTests {
             val caller =
                 launch(callerContext, start = CoroutineStart.UNDISPATCHED) {
                     val answer =
-                        OnSetupLane.within(bound, release) {
+                        OnSetupLane.within(bound, Clocks.System.marks, release) {
                             onLane.complete(Unit)
                             held.await()
                             block()

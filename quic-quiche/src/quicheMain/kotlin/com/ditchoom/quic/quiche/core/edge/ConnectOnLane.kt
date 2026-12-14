@@ -179,6 +179,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         kept = planned.kept,
                         tokens = plan.tokens,
                         mismatch = mismatch,
+                        clocks = deadline.clocks,
                         capture = capture,
                         silence = ride.silenceOn(options.migration, monitor),
                         openedOn = openedOn,

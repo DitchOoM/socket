@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.trace
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Clocks
 import com.ditchoom.network.BlockReason
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.MonitorCapability
@@ -83,7 +84,7 @@ class TraceRecorderRoundTripTests {
                 TraceEvent.Liveness(16_000L.nanoseconds, TransportLiveness.Result.Dead),
             )
         val lines = mutableListOf<String>()
-        val recorder = QuicTraceRecorder({ e -> lines += e.toString() })
+        val recorder = QuicTraceRecorder({ e -> lines += e.toString() }, Clocks.System.marks.markNow())
         events.forEach { recorder.record(it) }
         assertEquals(events, TraceEvent.parseAll(lines))
         // Observation events round-trip too (tooling reads whole traces back).
@@ -109,7 +110,9 @@ class TraceRecorderRoundTripTests {
                 TraceEvent.Silence(30_000L.nanoseconds, TraceSilencePhase.Declared, 2, 4_000_000_000L.nanoseconds),
             )
         val obsLines = mutableListOf<String>()
-        QuicTraceRecorder({ e -> obsLines += e.toString() }).also { r -> observations.forEach { r.record(it) } }
+        QuicTraceRecorder({ e -> obsLines += e.toString() }, Clocks.System.marks.markNow()).also { r ->
+            observations.forEach { r.record(it) }
+        }
         assertEquals(observations, TraceEvent.parseAll(obsLines))
     }
 }

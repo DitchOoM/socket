@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
@@ -49,18 +50,20 @@ internal sealed interface CancelState {
     data object Requested : CancelState
 }
 
-/** When an operation expires: never, or at a mark of the monotonic clock. */
+/** When an operation expires: never, or at a mark of the clock the manager reads. */
 internal sealed interface Expiry {
     data object Never : Expiry
 
     class At(
-        val mark: TimeSource.Monotonic.ValueTimeMark,
+        val mark: TimeMark,
     ) : Expiry
 }
 
 /** The expiry of an operation that may wait [timeout]; an infinite one never expires. */
-internal fun expiryAfter(timeout: Duration): Expiry =
-    if (timeout.isInfinite()) Expiry.Never else Expiry.At(TimeSource.Monotonic.markNow() + timeout)
+internal fun expiryAfter(
+    timeout: Duration,
+    marks: TimeSource,
+): Expiry = if (timeout.isInfinite()) Expiry.Never else Expiry.At(marks.markNow() + timeout)
 
 /** The process's ring while one is held. */
 internal sealed interface RingHandle {

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.session.QuicSessionKey
 import com.ditchoom.quic.session.QuicSessionMemory
 import kotlin.concurrent.atomics.AtomicReference
@@ -28,7 +29,7 @@ internal sealed interface KeptToken {
  * newer one replaces it, so [restore] can hand back one no datagram carried. Lock-free, like [QuicSessionMemory].
  */
 internal class AddressTokenMemory(
-    private val timeSource: TimeSource = TimeSource.Monotonic,
+    private val timeSource: TimeSource = Clocks.System.marks,
 ) {
     /** A server's token: [Held] to be taken, or [Lent] to a connection, which may hand it back unsent. */
     private sealed interface Entry {

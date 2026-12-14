@@ -126,6 +126,7 @@ private class QuicDial(
                 is QuicPeer.Candidates -> peer.endpoints.first().port
             },
             tlsFollows = false,
+            clocks = config.clocks,
         )
 
     /** The handshake completed on [connection]: its phase and [QuicConnected]; its path changes and end from now on. */

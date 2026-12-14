@@ -5,6 +5,7 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
+import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
 
 /**
@@ -15,8 +16,13 @@ import kotlin.time.TimeSource
 internal class RouteAsk(
     val monitor: NetworkMonitor,
     val probe: suspend (UdpSocketChannelFactory) -> RouteSource,
+    /** The connect's time, on which asks and probes are ordered. */
+    private val marks: TimeSource.WithComparableMarks,
 ) {
-    val asked = TimeSource.Monotonic.markNow()
+    val asked = marks.markNow()
+
+    /** A probe of this ask's connect begins now. */
+    fun probeBegins(): ComparableTimeMark = marks.markNow()
 }
 
 /**
@@ -46,7 +52,7 @@ internal class RouteAnswers(
             is Answer.Probed -> if (known.serves(ask, reading)) return known.source
             is Answer.None -> Unit
         }
-        val began = TimeSource.Monotonic.markNow()
+        val began = ask.probeBegins()
         val source = ask.probe(route)
         answers.remove(peer)
         when (source) {
@@ -65,7 +71,7 @@ internal class RouteAnswers(
 
         /** [by]'s probe answered [source] in a probe that began at [began], its monitor reading [reading]. */
         class Probed(
-            private val began: TimeSource.Monotonic.ValueTimeMark,
+            private val began: ComparableTimeMark,
             private val by: RouteAsk,
             private val reading: MonitorReading,
             val source: RouteSource.Resolved,

@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
@@ -21,10 +23,11 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
-import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * The [ScopedReads] of a link that answers one buffer after another: what a read left is kept here, and joined by copy.
@@ -41,11 +44,20 @@ import kotlin.time.TimeSource
 @InternalIoApi
 open class ChunkedReads(
     private val source: ChunkReads,
-    private val leases: LeaseTable = Leases,
+    private val leases: LeaseTable,
     /** The most bytes held for a block that uses none of them. */
-    var mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
+    var mostUnused: ByteCount,
+    /** The clock a bounded wait is measured on: the process's monotonic clock unless a simulation drives its own. */
+    private val clock: Clock,
 ) : ScopedReads(),
     ThrownFailures {
+    /** Reads on the process's monotonic clock. */
+    constructor(
+        source: ChunkReads,
+        leases: LeaseTable = Leases,
+        mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
+    ) : this(source, leases, mostUnused, MonotonicClock)
+
     private val stripe = leases.stripe()
 
     // Everything below belongs to whoever has the turn.
@@ -335,11 +347,11 @@ open class ChunkedReads(
         look: () -> Any,
     ): Any {
         val deadline = policy.toDuration()
-        val began = TimeSource.Monotonic.markNow()
+        val began = if (deadline.isInfinite()) 0L else clock.now().raw
         return within {
             var got: Any = NotNow
             while (got === NotNow) {
-                val left = if (deadline.isInfinite()) deadline else maxOf(deadline - began.elapsedNow(), Duration.ZERO)
+                val left = if (deadline.isInfinite()) deadline else maxOf(deadline - (clock.now().raw - began).nanoseconds, Duration.ZERO)
                 got =
                     try {
                         arrived(source.next(left))

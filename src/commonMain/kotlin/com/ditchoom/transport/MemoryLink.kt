@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.BufferFactory
@@ -10,16 +12,19 @@ import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.LocalStall
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.receive
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Clock
 import com.ditchoom.transport.io.OrderedWrites
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -41,10 +46,18 @@ import kotlin.time.Duration
 @OptIn(ExperimentalAtomicApi::class)
 class MemoryLink(
     /** The most unread bytes a read keeps, and the largest message `receive` takes by default. */
-    val maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
+    val maxFrameBytes: ByteCount,
     /** Told of each send as it is made, in order: a copy the callee keeps, which is how a test network carries bytes to a peer. */
-    private val onSent: (ReadBuffer) -> Unit = {},
+    private val onSent: (ReadBuffer) -> Unit,
+    /** The clock a read's deadline is measured on: the process's, unless a test's virtual time drives it. */
+    clock: Clock,
 ) {
+    /** A link whose read deadlines are measured on the process's monotonic clock. */
+    constructor(
+        maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
+        onSent: (ReadBuffer) -> Unit = {},
+    ) : this(maxFrameBytes, onSent, MonotonicClock)
+
     /** What the peer's side does, in the order the test scripted it. */
     private sealed interface Step {
         class Chunk(
@@ -83,7 +96,7 @@ class MemoryLink(
     private val reads = Reads()
 
     @InternalSocketApi
-    val linkReads = ScopedReads(reads, unreadBound = maxFrameBytes)
+    val linkReads = ScopedReads(reads, Leases, maxFrameBytes, clock)
 
     val scopedReads: ScopedReads get() = linkReads
     private val writes = Writes()

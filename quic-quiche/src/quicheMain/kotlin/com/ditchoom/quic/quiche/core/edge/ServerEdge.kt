@@ -30,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.time.TimeSource
 
 /**
  * The caller-facing side of the connections a server accepts: each gets its own trace capture, whose factory runs off the
@@ -45,6 +46,8 @@ internal class ServerEdge(
     private val accepted: SendChannel<CoreConnection>,
     /** Where accepted connections run application code: the offer, and their handlers. */
     private val seats: HandlerSeats,
+    /** The time the connections it accepts are traced and watched on. */
+    private val marks: TimeSource,
 ) {
     /** The key log directory the environment names, read once when the server is set up. */
     private val keyLogDirectory: EnvironmentSetting = keyLogDirectory()
@@ -61,10 +64,10 @@ internal class ServerEdge(
         peer: AcceptedPeer,
         build: ConnBuild,
     ): Opened {
-        val capture = acceptedTraceCapture(options)
+        val capture = acceptedTraceCapture(options, marks)
         val id = hex(peer.scid0) + hex(peer.scid1)
         build.nameTrafficSecretsLog(capture, keyLogDirectory, QuicSessionId(id))
-        val edge = EdgeState(build.alpn, capture, TicketHome.NotKept, ChainHome.NotKept)
+        val edge = EdgeState(build.alpn, capture, TicketHome.NotKept, ChainHome.NotKept, watch = EdgeWatch(marks))
         val conn = build.build(edge, capture, QuicSessionId(id))
         val scope = CoroutineScope(SupervisorJob())
         val seat = seats.seat(QuicSessionId(id))
