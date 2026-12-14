@@ -26,8 +26,8 @@ import java.util.stream.Stream;
  */
 public class Http3CodecIsolationCheck {
     static final String MODULE = "http3";
-    static final List<String> QUIC_MODULES = List.of("quic");
-    static final String QUIC_DIR = "/com/ditchoom/quic/";
+    static final List<String> QUIC_MODULES = List.of("quic-quiche");
+    static final String QUIC_DIR = "/com/ditchoom/quic/quiche/";
     static final Set<String> CODEC_FILES = Set.of(
         // the wire the module had before :socket-http3 merged into it
         "CriticalStreamGuard.kt", "Http3ErrorCode.kt", "Http3Fault.kt", "Http3Frame.kt", "Http3FrameHead.kt",
@@ -41,7 +41,7 @@ public class Http3CodecIsolationCheck {
 
     static final Pattern TOP_LEVEL_TYPE = Pattern.compile("^((?:[a-z]+\\s+)*)(?:class|object|interface|typealias)\\s+`?(\\w+)`?");
     static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
-    static final Pattern QUIC_PACKAGE = Pattern.compile("\\bditchoom\\s*\\.\\s*quic\\b");
+    static final Pattern QUIC_PACKAGE = Pattern.compile("\\bditchoom\\s*\\.\\s*quic\\s*\\.\\s*quiche\\b");
 
     public static void main(String[] args) throws IOException {
         if (args.length == 1 && args[0].equals("--selftest")) {
@@ -191,18 +191,18 @@ public class Http3CodecIsolationCheck {
         write(root, "quic-quiche/src/commonMain/kotlin/com/ditchoom/quic/quiche/Ids.kt",
             "package com.ditchoom.quic.quiche\nvalue class QuicStreamId(val id: Long)\ninternal class HiddenQuic\n");
         write(root, H3 + "Frame.kt", BP + "// QuicStreamId in a comment\nval s = \"QuicStreamId\"\nclass Mine { val h = HiddenQuic }\n");
-        write(root, H3 + "Conn.kt", BP + "import com.ditchoom.quic.QuicStreamId\nval x = QuicStreamId(1)\nclass Connection\n");
+        write(root, H3 + "Conn.kt", BP + "import com.ditchoom.quic.quiche.QuicStreamId\nval x = QuicStreamId(1)\nclass Connection\n");
         expect(root, 0, "clean codec file and a binding file using QUIC pass");
 
-        write(root, H3 + "Frame.kt", BP + "import com.ditchoom.quic.QuicStreamId\n");
+        write(root, H3 + "Frame.kt", BP + "import com.ditchoom.quic.quiche.QuicStreamId\n");
         expect(root, 2, "codec import of a QUIC type fails (package and name)");
         write(root, H3 + "Frame.kt", BP + "val id = QuicStreamId(1)\n");
         expect(root, 1, "codec use of a QUIC type name fails");
         write(root, H3 + "Frame.kt", BP + "val id = com.ditchoom.quic.quiche.Other\n");
         expect(root, 1, "codec qualified QUIC name fails");
-        write(root, H3 + "Frame.kt", BP + "import com.ditchoom.quic.QuicStreamId as Q\nval id = Q(1)\n");
+        write(root, H3 + "Frame.kt", BP + "import com.ditchoom.quic.quiche.QuicStreamId as Q\nval id = Q(1)\n");
         expect(root, 2, "codec import alias of a QUIC type fails (package and name)");
-        write(root, H3 + "Frame.kt", BP + "val id = com.ditchoom.quic.QuicStreamId(1)\n");
+        write(root, H3 + "Frame.kt", BP + "val id = com.ditchoom.quic.quiche.QuicStreamId(1)\n");
         expect(root, 2, "codec fully qualified QUIC type fails (package and name)");
         write(root, H3 + "Frame.kt", BP + "val c = Connection()\n");
         expect(root, 1, "codec use of a type declared in a binding file fails");
