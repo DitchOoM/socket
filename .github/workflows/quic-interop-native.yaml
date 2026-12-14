@@ -179,7 +179,7 @@ jobs:
         if: ${{ inputs.kn-test-binaries == 'link' && steps.knbins.outputs.cache-hit != 'true' }}
         run: ./gradlew :quic-quiche:linkDebugTestMacosArm64 :quic-quiche:linkDebugTestIosSimulatorArm64 -Psocket.skipNativeMetadata=true --no-configuration-cache
       - name: Keep the linked test binaries for the next run of this commit
-        if: ${{ inputs.kn-test-binaries == 'link' && steps.knbins.outputs.cache-hit != 'true' && github.event_name != 'pull_request' }}
+        if: ${{ inputs.kn-test-binaries == 'link' && steps.knbins.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/ci/') }}
         uses: actions/cache/save@v6
         with:
           path: |
