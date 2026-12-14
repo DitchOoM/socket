@@ -83,7 +83,14 @@ private fun punycode(label: String): String {
                 var q = delta
                 var k = 36
                 while (true) {
-                    val t = if (k <= bias) 1 else if (k >= bias + 26) 26 else k - bias
+                    val t =
+                        if (k <= bias) {
+                            1
+                        } else if (k >= bias + 26) {
+                            26
+                        } else {
+                            k - bias
+                        }
                     if (q < t) break
                     out.append(digit(t + (q - t) % (36 - t)))
                     q = (q - t) / (36 - t)

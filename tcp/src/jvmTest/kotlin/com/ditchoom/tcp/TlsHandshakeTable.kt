@@ -104,7 +104,8 @@ internal class HandshakeInput(
  * verdict. Hosts are documentation addresses and reserved names: nothing is resolved or dialled.
  */
 internal object HandshakeRig {
-    fun run(input: HandshakeInput): HandshakeVerdict = withTrust(input.peer.trusts) { runBlocking { withTimeout(30.seconds) { handshake(input) } } }
+    fun run(input: HandshakeInput): HandshakeVerdict =
+        withTrust(input.peer.trusts) { runBlocking { withTimeout(30.seconds) { handshake(input) } } }
 
     private suspend fun handshake(input: HandshakeInput): HandshakeVerdict {
         val server = serverContext(input.peer.identity).createSSLEngine().apply { useClientMode = false }
@@ -272,7 +273,10 @@ internal object HandshakeRig {
         val keys = listOf("javax.net.ssl.trustStore" to file.path, "javax.net.ssl.trustStorePassword" to "changeit")
         val before = keys.map { (key, _) -> key to System.getProperty(key) }
         val store = KeyStore.getInstance("PKCS12").apply { load(null, null) }
-        store.setCertificateEntry("anchor", CertificateFactory.getInstance("X.509").generateCertificate(anchor.certificate.byteInputStream()))
+        store.setCertificateEntry(
+            "anchor",
+            CertificateFactory.getInstance("X.509").generateCertificate(anchor.certificate.byteInputStream()),
+        )
         file.outputStream().use { store.store(it, "changeit".toCharArray()) }
         keys.forEach { (key, value) -> System.setProperty(key, value) }
         try {
@@ -360,7 +364,13 @@ internal class TlsHandshakeTable : ConformanceTable<HandshakeVerdict>("tls-jvm-h
             row(9525, "6.3", "a wildcard does not cover two labels", at("a.b.wild.test"), mismatch(named("a.b.wild.test"))),
             row(9525, "6.3", "a wildcard does not cover its own parent", at("wild.test"), mismatch(named("wild.test"))),
             row(9525, "6.3", "a trailing dot does not change the name", at("names.test."), ok(named("names.test"))),
-            row(9525, "6.3", "an internationalised name is matched by its A-label", at("bücher.example"), ok(named("xn--bcher-kva.example"))),
+            row(
+                9525,
+                "6.3",
+                "an internationalised name is matched by its A-label",
+                at("bücher.example"),
+                ok(named("xn--bcher-kva.example")),
+            ),
             row(9525, "6.3", "an upper-case internationalised name too", at("BÜCHER.example"), ok(named("xn--bcher-kva.example"))),
             row(9525, "6.3", "an A-label the certificate lists", at("xn--bcher-kva.example"), ok(named("xn--bcher-kva.example"))),
             row(9525, "6.4", "an IPv4 address the certificate lists as an IP SAN", at("192.0.2.1"), ok(none)),
@@ -373,8 +383,20 @@ internal class TlsHandshakeTable : ConformanceTable<HandshakeVerdict>("tls-jvm-h
             row(9525, "6.4", "a zone does not make another address match", at("2001:db8::2%en0"), mismatch(none)),
             row(9525, "6.4", "an IP the certificate lists is not matched as a DNS name", at("192.0.2.1", chainOnly), ok(none)),
             // CertificateCheck outcomes: chain and name, each on its own.
-            row(5280, "6", "name checked: a trusted chain for another name is refused", at("other.test", required), mismatch(named("other.test"))),
-            row(5280, "6", "chain only: a trusted chain for another name is accepted", at("other.test", chainOnly), ok(named("other.test"))),
+            row(
+                5280,
+                "6",
+                "name checked: a trusted chain for another name is refused",
+                at("other.test", required),
+                mismatch(named("other.test")),
+            ),
+            row(
+                5280,
+                "6",
+                "chain only: a trusted chain for another name is accepted",
+                at("other.test", chainOnly),
+                ok(named("other.test")),
+            ),
             row(
                 5280,
                 "6",
@@ -400,7 +422,11 @@ internal class TlsHandshakeTable : ConformanceTable<HandshakeVerdict>("tls-jvm-h
                 5280,
                 "6",
                 "skipped: an untrusted chain is accepted",
-                HandshakeInput("names.test", CertificateCheck.Skipped, peer = Peerhood(TlsNamesFixtures.STRANGER, trusts = TlsNamesFixtures.NAMES)),
+                HandshakeInput(
+                    "names.test",
+                    CertificateCheck.Skipped,
+                    peer = Peerhood(TlsNamesFixtures.STRANGER, trusts = TlsNamesFixtures.NAMES),
+                ),
                 ok(named("names.test")),
             ),
             row(
@@ -414,7 +440,11 @@ internal class TlsHandshakeTable : ConformanceTable<HandshakeVerdict>("tls-jvm-h
                 5280,
                 "6.1.3",
                 "skipped: an expired certificate is accepted",
-                HandshakeInput("names.test", CertificateCheck.Skipped, peer = Peerhood(TlsNamesFixtures.EXPIRED, trusts = TlsNamesFixtures.CA)),
+                HandshakeInput(
+                    "names.test",
+                    CertificateCheck.Skipped,
+                    peer = Peerhood(TlsNamesFixtures.EXPIRED, trusts = TlsNamesFixtures.CA),
+                ),
                 ok(named("names.test")),
             ),
             // RFC 7301: the offer, and the server's answer to it.
@@ -457,7 +487,13 @@ internal class TlsHandshakeTable : ConformanceTable<HandshakeVerdict>("tls-jvm-h
                 7301,
                 "3.2",
                 "the same refusal on TLS 1.2",
-                HandshakeInput("names.test", required, offer = listOf("h2"), peer = Peerhood(alpn = listOf("spdy/3")), protocol = "TLSv1.2"),
+                HandshakeInput(
+                    "names.test",
+                    required,
+                    offer = listOf("h2"),
+                    peer = Peerhood(alpn = listOf("spdy/3")),
+                    protocol = "TLSv1.2",
+                ),
                 HandshakeVerdict.NoCommonProtocol(named("names.test"), listOf("h2")),
             ),
             row(

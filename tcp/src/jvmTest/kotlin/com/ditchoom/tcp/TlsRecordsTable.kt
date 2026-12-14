@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readString
@@ -11,13 +12,10 @@ import com.ditchoom.sansio.testkit.conformance.Script
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.LocalStall
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.TimeoutContext
 import kotlinx.coroutines.runBlocking
 import java.nio.ByteBuffer
 import javax.net.ssl.SSLContext
@@ -159,7 +157,7 @@ internal class TlsRecordsTable : ConformanceTable<StreamReads>("tls-records") {
         val w = wire(provider, row.version)
         var wire = w.records.reduce(ByteArray::plus)
         val total = steps.filterIsInstance<Step.Peer>().sumOf { it.bytes.remaining() }
-        check(total <= wire.size) { "the run's records are shorter (${wire.size}) than the case's (${total}): sizes are not deterministic" }
+        check(total <= wire.size) { "the run's records are shorter (${wire.size}) than the case's ($total): sizes are not deterministic" }
         if (row.shape == Shape.Corrupt.name) {
             val end = w.records[0].size + w.records[1].size
             wire = wire.copyOf().also { it[end - 1] = (it[end - 1] + 1).toByte() }
