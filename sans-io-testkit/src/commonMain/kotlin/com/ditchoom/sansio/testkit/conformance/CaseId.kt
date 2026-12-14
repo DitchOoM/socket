@@ -139,6 +139,25 @@ public sealed interface CaseId {
     }
 
     /**
+     * One normative statement of an OASIS specification, by the id the specification itself gives it: MQTT 3.1.1 and 5.0
+     * number every "MUST" in their conformance appendix (`MQTT-2.2.3-1`). [spec] names the specification
+     * (`mqtt-3.1.1`, `mqtt-5.0`), which is also the suite: each specification has its own pinned list and ledger.
+     */
+    public class Oasis(
+        public val spec: String,
+        public val statement: String,
+    ) : External {
+        override val suite: String get() = spec
+        override val source: String = "CaseId.Oasis(${quoted(spec)}, ${quoted(statement)})"
+
+        override fun equals(other: Any?): Boolean = other is Oasis && other.source == source
+
+        override fun hashCode(): Int = source.hashCode()
+
+        override fun toString(): String = source
+    }
+
+    /**
      * A rule of an Internet-Draft that has no RFC number yet: the draft's [name] with its version
      * (`draft-ietf-webtrans-http3-17`), the [section] and the [rule] naming the row. No external twin, so never pinned.
      */
