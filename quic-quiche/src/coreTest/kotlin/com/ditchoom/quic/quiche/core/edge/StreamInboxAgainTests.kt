@@ -82,6 +82,12 @@ class StreamInboxAgainTests {
 
         override fun overranOnLoop(): String = "test"
 
+        override fun overranSession(): String = "test"
+
+        override val counts: com.ditchoom.quic.quiche.core.observe.ConnCounts =
+            com.ditchoom.quic.quiche.core.observe
+                .ConnCounts()
+
         val loop = WorkInbox<ConnWork, ConnEnd>()
         val handed = ArrayList<ConnWork>()
 

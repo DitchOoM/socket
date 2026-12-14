@@ -144,6 +144,17 @@ final enum class com.ditchoom.quic/QuicHandshakeReached : kotlin/Enum<com.ditcho
     final fun values(): kotlin/Array<com.ditchoom.quic/QuicHandshakeReached> // com.ditchoom.quic/QuicHandshakeReached.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.quic/ReceiverPlace : kotlin/Enum<com.ditchoom.quic/ReceiverPlace> { // com.ditchoom.quic/ReceiverPlace|null[0]
+    enum entry Handlers // com.ditchoom.quic/ReceiverPlace.Handlers|null[0]
+    enum entry Loop // com.ditchoom.quic/ReceiverPlace.Loop|null[0]
+
+    final val entries // com.ditchoom.quic/ReceiverPlace.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.quic/ReceiverPlace> // com.ditchoom.quic/ReceiverPlace.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.quic/ReceiverPlace // com.ditchoom.quic/ReceiverPlace.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.quic/ReceiverPlace> // com.ditchoom.quic/ReceiverPlace.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.quic/ServerEarlyData : kotlin/Enum<com.ditchoom.quic/ServerEarlyData> { // com.ditchoom.quic/ServerEarlyData|null[0]
     enum entry Accepted // com.ditchoom.quic/ServerEarlyData.Accepted|null[0]
     enum entry Refused // com.ditchoom.quic/ServerEarlyData.Refused|null[0]
@@ -153,6 +164,10 @@ final enum class com.ditchoom.quic/ServerEarlyData : kotlin/Enum<com.ditchoom.qu
 
     final fun valueOf(kotlin/String): com.ditchoom.quic/ServerEarlyData // com.ditchoom.quic/ServerEarlyData.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<com.ditchoom.quic/ServerEarlyData> // com.ditchoom.quic/ServerEarlyData.values|values#static(){}[0]
+}
+
+abstract fun interface <#A: kotlin/Any?> com.ditchoom.quic/QuicFrameCallback { // com.ditchoom.quic/QuicFrameCallback|null[0]
+    abstract fun onFrame(#A, com.ditchoom.quic/QuicSendStream) // com.ditchoom.quic/QuicFrameCallback.onFrame|onFrame(1:0;com.ditchoom.quic.QuicSendStream){}[0]
 }
 
 abstract fun interface com.ditchoom.quic.trust/ServerCertVerifier { // com.ditchoom.quic.trust/ServerCertVerifier|null[0]
@@ -363,6 +378,7 @@ abstract interface com.ditchoom.quic/QuicStream : com.ditchoom.io/ByteIn, com.di
 abstract interface com.ditchoom.quic/QuicStreamReceiver { // com.ditchoom.quic/QuicStreamReceiver|null[0]
     abstract fun onBytes(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.quic/QuicStreamReceiver.onBytes|onBytes(com.ditchoom.buffer.ReadBuffer){}[0]
     abstract fun onEnd(com.ditchoom.outcome/End) // com.ditchoom.quic/QuicStreamReceiver.onEnd|onEnd(com.ditchoom.outcome.End){}[0]
+    open fun placeFor(com.ditchoom.buffer/ReadBuffer): com.ditchoom.quic/ReceiverPlace // com.ditchoom.quic/QuicStreamReceiver.placeFor|placeFor(com.ditchoom.buffer.ReadBuffer){}[0]
 }
 
 sealed interface <#A: out kotlin/Any?> com.ditchoom.quic/DatagramReceive { // com.ditchoom.quic/DatagramReceive|null[0]
@@ -5206,6 +5222,7 @@ final fun (com.ditchoom.quic/QuicOptions).com.ditchoom.quic/offering(com.ditchoo
 final fun (com.ditchoom.quic/QuicSendStream).com.ditchoom.quic/trySend(com.ditchoom.buffer/ReadBuffer, com.ditchoom.quic/SendEnd = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.quic/trySend|trySend@com.ditchoom.quic.QuicSendStream(com.ditchoom.buffer.ReadBuffer;com.ditchoom.quic.SendEnd){}[0]
 final fun (com.ditchoom.quic/ScopedRead.End).com.ditchoom.quic/asEnd(): com.ditchoom.outcome/End // com.ditchoom.quic/asEnd|asEnd@com.ditchoom.quic.ScopedRead.End(){}[0]
 final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.quic/quicBufferFactory(): com.ditchoom.buffer/BufferFactory // com.ditchoom.quic/quicBufferFactory|quicBufferFactory@com.ditchoom.transport.TransportConfig(){}[0]
+final fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.quic/QuicStream).com.ditchoom.quic/receiveFrames(#B, com.ditchoom.buffer/ByteCount = ..., com.ditchoom.quic/QuicFrameCallback<#A>): com.ditchoom.quic/StreamReceive // com.ditchoom.quic/receiveFrames|receiveFrames@com.ditchoom.quic.QuicStream(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.quic.QuicFrameCallback<0:0>){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
 final fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicConnect<#A>).com.ditchoom.quic/answer(com.ditchoom.quic/Alpn): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.quic/answer|answer@com.ditchoom.quic.QuicConnect<0:0>(com.ditchoom.quic.Alpn){0§<kotlin.Any?>}[0]
 final fun <#A: kotlin/Any?> (com.ditchoom.quic/QuicServe<#A>).com.ditchoom.quic/answer(kotlin/Int): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.quic/answer|answer@com.ditchoom.quic.QuicServe<0:0>(kotlin.Int){0§<kotlin.Any?>}[0]
 final fun com.ditchoom.quic/checkServerCertificatePinConstraints(com.ditchoom.quic/X509PinFields, kotlin.time/Instant): com.ditchoom.transport/CertificateHashPinningFailure? // com.ditchoom.quic/checkServerCertificatePinConstraints|checkServerCertificatePinConstraints(com.ditchoom.quic.X509PinFields;kotlin.time.Instant){}[0]

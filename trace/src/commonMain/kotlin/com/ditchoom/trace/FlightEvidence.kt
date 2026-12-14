@@ -78,6 +78,18 @@ data class BlockedLoop(
     val held: Duration,
 ) : KeptRecord
 
+/**
+ * A callback the event loop of [loop] ran for [connection], [code], allocated [bytes] in one call, over the [budget] it was
+ * allowed: the loop's thread allocates only what application code asks of it, and this names the code.
+ */
+data class CallbackAllocated(
+    val loop: String,
+    val connection: String,
+    val code: String,
+    val bytes: Long,
+    val budget: Long,
+) : KeptRecord
+
 /** The records kept so far, newest first. */
 internal sealed interface KeptFlights {
     data object None : KeptFlights

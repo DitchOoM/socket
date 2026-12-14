@@ -84,6 +84,8 @@ internal class CoreConnection(
 ) : CoroutineScope by scope,
     OutboxHost,
     InboxHost {
+    override fun overranSession(): String = identity.session.hex
+
     override fun overranOnLoop(): String {
         conn.counts.decodeOverran()
         return identity.session.hex
@@ -123,7 +125,7 @@ internal class CoreConnection(
     fun datagramChannel(): ConnectedDatagramChannel = coreDatagrams
 
     /** What the connection counted, any thread: the datagrams it dropped or refused among them. */
-    internal val counts: ConnCounts get() = conn.counts
+    override val counts: ConnCounts get() = conn.counts
 
     /** How the connection stands: open, or ended and how. */
     override fun end(): EdgeEnd = edge.end()

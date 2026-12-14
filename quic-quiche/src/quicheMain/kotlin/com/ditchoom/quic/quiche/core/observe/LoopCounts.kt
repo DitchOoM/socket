@@ -27,6 +27,10 @@ internal class LoopCounts {
         private set
     var datagramsOut = 0L
         private set
+
+    /** The pass in which datagrams were last sent: a reply queued by a callback leaves in the pass that ran it when this is that pass. */
+    var lastSendPass = 0L
+        private set
     var sendRefusals = 0L
         private set
     var receiveFailures = 0L
@@ -94,6 +98,7 @@ internal class LoopCounts {
 
     fun sent(count: Int) {
         datagramsOut += count
+        lastSendPass = passes
     }
 
     fun refused() {

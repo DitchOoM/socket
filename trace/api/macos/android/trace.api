@@ -42,6 +42,25 @@ public final class com/ditchoom/trace/BuffersRead$NotReported : com/ditchoom/tra
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/trace/CallbackAllocated : com/ditchoom/trace/KeptRecord {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJ)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJ)Lcom/ditchoom/trace/CallbackAllocated;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/CallbackAllocated;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJILjava/lang/Object;)Lcom/ditchoom/trace/CallbackAllocated;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBudget ()J
+	public final fun getBytes ()J
+	public final fun getCode ()Ljava/lang/String;
+	public final fun getConnection ()Ljava/lang/String;
+	public final fun getLoop ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/trace/EndedFlight : com/ditchoom/trace/KeptRecord {
 	public fun <init> (Lcom/ditchoom/trace/FlightSide;Ljava/util/List;Ljava/lang/String;)V
 	public final fun component1 ()Lcom/ditchoom/trace/FlightSide;
@@ -217,6 +236,29 @@ public final class com/ditchoom/trace/LiveWatch$On : com/ditchoom/trace/LiveWatc
 
 public abstract interface class com/ditchoom/trace/LoopAnswer {
 	public abstract fun read ()Lcom/ditchoom/trace/LoopRead;
+}
+
+public final class com/ditchoom/trace/LoopCallbackWatch {
+	public static final field DEFAULT_BUDGET_BYTES J
+	public static final field DEFAULT_SAMPLE_EVERY I
+	public static final field INSTANCE Lcom/ditchoom/trace/LoopCallbackWatch;
+	public final fun budgetBytes ()J
+	public final fun restore (Lcom/ditchoom/trace/LoopCallbackWatch$Settings;)V
+	public final fun sampleEvery ()I
+	public final fun set (JI)Lcom/ditchoom/trace/LoopCallbackWatch$Settings;
+}
+
+public final class com/ditchoom/trace/LoopCallbackWatch$Settings {
+	public fun <init> (JI)V
+	public final fun component1 ()J
+	public final fun component2 ()I
+	public final fun copy (JI)Lcom/ditchoom/trace/LoopCallbackWatch$Settings;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/LoopCallbackWatch$Settings;JIILjava/lang/Object;)Lcom/ditchoom/trace/LoopCallbackWatch$Settings;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBudgetBytes ()J
+	public final fun getSampleEvery ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/trace/LoopRead {

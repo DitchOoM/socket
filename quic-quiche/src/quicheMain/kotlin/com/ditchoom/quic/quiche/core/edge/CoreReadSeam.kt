@@ -121,7 +121,15 @@ internal class CoreReadSeam(
         if (!stream.half.isOpen()) raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
         val place = stream.connection.placeOf(currentCoroutineContext())
         // A receive lets the loop decode its frame while the read is parked, and lets go of that when the read comes back.
-        val ask = if (decoder != null && framing != null && inbox is ReadInbox) inbox.asks().also { it.arm(decoder, framing, bound) } else null
+        val ask =
+            if (decoder != null &&
+                framing != null &&
+                inbox is ReadInbox
+            ) {
+                inbox.asks().also { it.arm(decoder, framing, bound) }
+            } else {
+                null
+            }
         val answered =
             try {
                 inbox.next(deadlineOf(policy), place, want)

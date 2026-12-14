@@ -20,6 +20,12 @@ internal interface InboxHost {
     /** A call or decode on the loop overran what it was allowed: counted, and the connection's name for the evidence. */
     fun overranOnLoop(): String
 
+    /** The connection's name in flight evidence. */
+    fun overranSession(): String
+
+    /** The connection's counts, which a measured callback adds to. */
+    val counts: com.ditchoom.quic.quiche.core.observe.ConnCounts
+
     /** Any thread: [work] runs inside the connection, on the loop. */
     fun handToLoop(work: ConnWork)
 

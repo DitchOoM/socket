@@ -1365,3 +1365,60 @@ public final class com/ditchoom/io/datagram/SendResult$Took : com/ditchoom/io/da
 	public final fun getCount ()I
 }
 
+public abstract interface class com/ditchoom/io/decode/DeclaresDecodeCost {
+	public abstract fun getDecodeCost ()Lcom/ditchoom/io/decode/DecodeCost;
+}
+
+public final class com/ditchoom/io/decode/DecodeCost : java/lang/Enum {
+	public static final field Copy Lcom/ditchoom/io/decode/DecodeCost;
+	public static final field Parse Lcom/ditchoom/io/decode/DecodeCost;
+	public static final field Transform Lcom/ditchoom/io/decode/DecodeCost;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/decode/DecodeCost;
+	public static fun values ()[Lcom/ditchoom/io/decode/DecodeCost;
+}
+
+public final class com/ditchoom/io/decode/DecodePlace : java/lang/Enum {
+	public static final field Loop Lcom/ditchoom/io/decode/DecodePlace;
+	public static final field Worker Lcom/ditchoom/io/decode/DecodePlace;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/decode/DecodePlace;
+	public static fun values ()[Lcom/ditchoom/io/decode/DecodePlace;
+}
+
+public final class com/ditchoom/io/decode/DecodePlacementKt {
+	public static final fun decodeCost (Lcom/ditchoom/buffer/codec/Decoder;)Lcom/ditchoom/io/decode/DecodeCost;
+}
+
+public final class com/ditchoom/io/decode/DecodePolicy {
+	public static final field Companion Lcom/ditchoom/io/decode/DecodePolicy$Companion;
+	public static final field OVERRUN_FACTOR J
+	public static final field OVERRUN_FLOOR_NANOS J
+	public fun <init> (JJJJ)V
+	public final fun estimateNanos (Lcom/ditchoom/io/decode/DecodeCost;I)J
+	public final fun getTurnBudgetNanos ()J
+	public final fun overran (Lcom/ditchoom/io/decode/DecodeCost;IJ)Z
+	public final fun picosPerByte (Lcom/ditchoom/io/decode/DecodeCost;)J
+	public final fun place (Lcom/ditchoom/buffer/codec/Decoder;I)Lcom/ditchoom/io/decode/DecodePlace;
+}
+
+public final class com/ditchoom/io/decode/DecodePolicy$Companion {
+	public final fun getMeasured ()Lcom/ditchoom/io/decode/DecodePolicy;
+}
+
+public final class com/ditchoom/io/decode/FrameLook {
+	public static final field Companion Lcom/ditchoom/io/decode/FrameLook$Companion;
+	public static final field NOT_DECLARED J
+	public fun <init> ()V
+	public final fun declaredBytes (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/FrameDetector;)J
+	public final fun wholeBytes (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/FrameDetector;I)I
+}
+
+public final class com/ditchoom/io/decode/FrameLook$Companion {
+}
+
+public final class com/ditchoom/io/decode/ThreadAllocation_jvmKt {
+	public static final fun getThreadAllocationMeasured ()Z
+	public static final fun threadAllocatedBytes ()J
+}
+

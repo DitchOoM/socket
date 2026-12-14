@@ -1241,6 +1241,13 @@ final class com.ditchoom.testkit.fault/ScheduledFault { // com.ditchoom.testkit.
     final fun toString(): kotlin/String // com.ditchoom.testkit.fault/ScheduledFault.toString|toString(){}[0]
 }
 
+final class com.ditchoom.testkit.flight/LoopAllocationError : kotlin/AssertionError { // com.ditchoom.testkit.flight/LoopAllocationError|null[0]
+    constructor <init>(kotlin.collections/List<com.ditchoom.trace/CallbackAllocated>) // com.ditchoom.testkit.flight/LoopAllocationError.<init>|<init>(kotlin.collections.List<com.ditchoom.trace.CallbackAllocated>){}[0]
+
+    final val allocated // com.ditchoom.testkit.flight/LoopAllocationError.allocated|{}allocated[0]
+        final fun <get-allocated>(): kotlin.collections/List<com.ditchoom.trace/CallbackAllocated> // com.ditchoom.testkit.flight/LoopAllocationError.allocated.<get-allocated>|<get-allocated>(){}[0]
+}
+
 final class com.ditchoom.testkit.flight/LoopBlockedError : kotlin/AssertionError { // com.ditchoom.testkit.flight/LoopBlockedError|null[0]
     constructor <init>(kotlin.collections/List<com.ditchoom.trace/BlockedLoop>) // com.ditchoom.testkit.flight/LoopBlockedError.<init>|<init>(kotlin.collections.List<com.ditchoom.trace.BlockedLoop>){}[0]
 
@@ -1792,6 +1799,7 @@ final fun com.ditchoom.testkit/testTimeScale(): kotlin/Double // com.ditchoom.te
 final fun com.ditchoom.testkit/weakestCapabilityFor(kotlin.collections/List<com.ditchoom.network/NetworkState>): com.ditchoom.network/MonitorCapability // com.ditchoom.testkit/weakestCapabilityFor|weakestCapabilityFor(kotlin.collections.List<com.ditchoom.network.NetworkState>){}[0]
 final suspend fun (com.ditchoom.io/ByteSink).com.ditchoom.testkit.echo/writeEcho(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io.testkit.echo/EchoWrite // com.ditchoom.testkit.echo/writeEcho|writeEcho@com.ditchoom.io.ByteSink(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/failOnBlocking(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit.flight/failOnBlocking|failOnBlocking(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/failOnLoopAllocation(kotlin/Long = ..., kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit.flight/failOnLoopAllocation|failOnLoopAllocation(kotlin.Long;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 
 // Targets: [js, wasmJs]
 final fun com.ditchoom.testkit.flight/recordedTest(kotlin.coroutines/CoroutineContext = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.testkit.flight/recordedTest|recordedTest(kotlin.coroutines.CoroutineContext;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]

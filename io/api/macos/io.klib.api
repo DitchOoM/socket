@@ -107,6 +107,29 @@ final enum class com.ditchoom.io.datagram/PlatformDomain : kotlin/Enum<com.ditch
     final fun values(): kotlin/Array<com.ditchoom.io.datagram/PlatformDomain> // com.ditchoom.io.datagram/PlatformDomain.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.io.decode/DecodeCost : kotlin/Enum<com.ditchoom.io.decode/DecodeCost> { // com.ditchoom.io.decode/DecodeCost|null[0]
+    enum entry Copy // com.ditchoom.io.decode/DecodeCost.Copy|null[0]
+    enum entry Parse // com.ditchoom.io.decode/DecodeCost.Parse|null[0]
+    enum entry Transform // com.ditchoom.io.decode/DecodeCost.Transform|null[0]
+
+    final val entries // com.ditchoom.io.decode/DecodeCost.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.decode/DecodeCost> // com.ditchoom.io.decode/DecodeCost.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.decode/DecodeCost // com.ditchoom.io.decode/DecodeCost.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.decode/DecodeCost> // com.ditchoom.io.decode/DecodeCost.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.io.decode/DecodePlace : kotlin/Enum<com.ditchoom.io.decode/DecodePlace> { // com.ditchoom.io.decode/DecodePlace|null[0]
+    enum entry Loop // com.ditchoom.io.decode/DecodePlace.Loop|null[0]
+    enum entry Worker // com.ditchoom.io.decode/DecodePlace.Worker|null[0]
+
+    final val entries // com.ditchoom.io.decode/DecodePlace.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.decode/DecodePlace> // com.ditchoom.io.decode/DecodePlace.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.decode/DecodePlace // com.ditchoom.io.decode/DecodePlace.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.decode/DecodePlace> // com.ditchoom.io.decode/DecodePlace.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.io/DescriptorTable : kotlin/Enum<com.ditchoom.io/DescriptorTable> { // com.ditchoom.io/DescriptorTable|null[0]
     enum entry Process // com.ditchoom.io/DescriptorTable.Process|null[0]
     enum entry System // com.ditchoom.io/DescriptorTable.System|null[0]
@@ -210,6 +233,11 @@ abstract interface com.ditchoom.io.datagram/SendRecords { // com.ditchoom.io.dat
     abstract fun segmentSize(kotlin/Int): kotlin/Int // com.ditchoom.io.datagram/SendRecords.segmentSize|segmentSize(kotlin.Int){}[0]
     abstract fun source(kotlin/Int): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/SendRecords.source|source(kotlin.Int){}[0]
     abstract fun target(kotlin/Int): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/SendRecords.target|target(kotlin.Int){}[0]
+}
+
+abstract interface com.ditchoom.io.decode/DeclaresDecodeCost { // com.ditchoom.io.decode/DeclaresDecodeCost|null[0]
+    abstract val decodeCost // com.ditchoom.io.decode/DeclaresDecodeCost.decodeCost|{}decodeCost[0]
+        abstract fun <get-decodeCost>(): com.ditchoom.io.decode/DecodeCost // com.ditchoom.io.decode/DeclaresDecodeCost.decodeCost.<get-decodeCost>|<get-decodeCost>(){}[0]
 }
 
 abstract interface com.ditchoom.io/ByteIn { // com.ditchoom.io/ByteIn|null[0]
@@ -1151,6 +1179,40 @@ final class com.ditchoom.io.datagram/PeerKey { // com.ditchoom.io.datagram/PeerK
     }
 }
 
+final class com.ditchoom.io.decode/DecodePolicy { // com.ditchoom.io.decode/DecodePolicy|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long) // com.ditchoom.io.decode/DecodePolicy.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+
+    final val turnBudgetNanos // com.ditchoom.io.decode/DecodePolicy.turnBudgetNanos|{}turnBudgetNanos[0]
+        final fun <get-turnBudgetNanos>(): kotlin/Long // com.ditchoom.io.decode/DecodePolicy.turnBudgetNanos.<get-turnBudgetNanos>|<get-turnBudgetNanos>(){}[0]
+
+    final fun estimateNanos(com.ditchoom.io.decode/DecodeCost, kotlin/Int): kotlin/Long // com.ditchoom.io.decode/DecodePolicy.estimateNanos|estimateNanos(com.ditchoom.io.decode.DecodeCost;kotlin.Int){}[0]
+    final fun overran(com.ditchoom.io.decode/DecodeCost, kotlin/Int, kotlin/Long): kotlin/Boolean // com.ditchoom.io.decode/DecodePolicy.overran|overran(com.ditchoom.io.decode.DecodeCost;kotlin.Int;kotlin.Long){}[0]
+    final fun picosPerByte(com.ditchoom.io.decode/DecodeCost): kotlin/Long // com.ditchoom.io.decode/DecodePolicy.picosPerByte|picosPerByte(com.ditchoom.io.decode.DecodeCost){}[0]
+    final fun place(com.ditchoom.buffer.codec/Decoder<*>, kotlin/Int): com.ditchoom.io.decode/DecodePlace // com.ditchoom.io.decode/DecodePolicy.place|place(com.ditchoom.buffer.codec.Decoder<*>;kotlin.Int){}[0]
+
+    final object Companion { // com.ditchoom.io.decode/DecodePolicy.Companion|null[0]
+        final const val OVERRUN_FACTOR // com.ditchoom.io.decode/DecodePolicy.Companion.OVERRUN_FACTOR|{}OVERRUN_FACTOR[0]
+            final fun <get-OVERRUN_FACTOR>(): kotlin/Long // com.ditchoom.io.decode/DecodePolicy.Companion.OVERRUN_FACTOR.<get-OVERRUN_FACTOR>|<get-OVERRUN_FACTOR>(){}[0]
+        final const val OVERRUN_FLOOR_NANOS // com.ditchoom.io.decode/DecodePolicy.Companion.OVERRUN_FLOOR_NANOS|{}OVERRUN_FLOOR_NANOS[0]
+            final fun <get-OVERRUN_FLOOR_NANOS>(): kotlin/Long // com.ditchoom.io.decode/DecodePolicy.Companion.OVERRUN_FLOOR_NANOS.<get-OVERRUN_FLOOR_NANOS>|<get-OVERRUN_FLOOR_NANOS>(){}[0]
+
+        final val Measured // com.ditchoom.io.decode/DecodePolicy.Companion.Measured|{}Measured[0]
+            final fun <get-Measured>(): com.ditchoom.io.decode/DecodePolicy // com.ditchoom.io.decode/DecodePolicy.Companion.Measured.<get-Measured>|<get-Measured>(){}[0]
+    }
+}
+
+final class com.ditchoom.io.decode/FrameLook { // com.ditchoom.io.decode/FrameLook|null[0]
+    constructor <init>() // com.ditchoom.io.decode/FrameLook.<init>|<init>(){}[0]
+
+    final fun declaredBytes(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/FrameDetector): kotlin/Long // com.ditchoom.io.decode/FrameLook.declaredBytes|declaredBytes(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.FrameDetector){}[0]
+    final fun wholeBytes(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int): kotlin/Int // com.ditchoom.io.decode/FrameLook.wholeBytes|wholeBytes(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int){}[0]
+
+    final object Companion { // com.ditchoom.io.decode/FrameLook.Companion|null[0]
+        final const val NOT_DECLARED // com.ditchoom.io.decode/FrameLook.Companion.NOT_DECLARED|{}NOT_DECLARED[0]
+            final fun <get-NOT_DECLARED>(): kotlin/Long // com.ditchoom.io.decode/FrameLook.Companion.NOT_DECLARED.<get-NOT_DECLARED>|<get-NOT_DECLARED>(){}[0]
+    }
+}
+
 final class com.ditchoom.io/Clocks { // com.ditchoom.io/Clocks|null[0]
     constructor <init>(com.ditchoom.sansio/Clock, kotlin.time/Clock) // com.ditchoom.io/Clocks.<init>|<init>(com.ditchoom.sansio.Clock;kotlin.time.Clock){}[0]
 
@@ -1393,10 +1455,14 @@ final object com.ditchoom.io/MonotonicClock : com.ditchoom.sansio/Clock { // com
 
 final val com.ditchoom.io.chunk/Leases // com.ditchoom.io.chunk/Leases|{}Leases[0]
     final fun <get-Leases>(): com.ditchoom.io.chunk/LeaseTable // com.ditchoom.io.chunk/Leases.<get-Leases>|<get-Leases>(){}[0]
+final val com.ditchoom.io.decode/threadAllocationMeasured // com.ditchoom.io.decode/threadAllocationMeasured|{}threadAllocationMeasured[0]
+    final fun <get-threadAllocationMeasured>(): kotlin/Boolean // com.ditchoom.io.decode/threadAllocationMeasured.<get-threadAllocationMeasured>|<get-threadAllocationMeasured>(){}[0]
 
+final fun (com.ditchoom.buffer.codec/Decoder<*>).com.ditchoom.io.decode/decodeCost(): com.ditchoom.io.decode/DecodeCost // com.ditchoom.io.decode/decodeCost|decodeCost@com.ditchoom.buffer.codec.Decoder<*>(){}[0]
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.io/asLoopEnd(): com.ditchoom.outcome/End // com.ditchoom.io/asLoopEnd|asLoopEnd@com.ditchoom.outcome.Failure(){}[0]
 final fun (com.ditchoom.sansio/Clock).com.ditchoom.io/asTimeSource(): kotlin.time/TimeSource.WithComparableMarks // com.ditchoom.io/asTimeSource|asTimeSource@com.ditchoom.sansio.Clock(){}[0]
 final fun (kotlinx.coroutines.flow/Flow<kotlin/String>).com.ditchoom.io/lines(): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.io/lines|lines@kotlinx.coroutines.flow.Flow<kotlin.String>(){}[0]
+final fun com.ditchoom.io.decode/threadAllocatedBytes(): kotlin/Long // com.ditchoom.io.decode/threadAllocatedBytes|threadAllocatedBytes(){}[0]
 final fun com.ditchoom.io/ScopedSends(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.outcome/Outcome<kotlin/Unit>>): com.ditchoom.io/ChunkedSends // com.ditchoom.io/ScopedSends|ScopedSends(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.outcome.Outcome<kotlin.Unit>>){}[0]
 final fun com.ditchoom.io/descriptorErrnoOf(kotlin/Int): com.ditchoom.io/DescriptorErrno // com.ditchoom.io/descriptorErrnoOf|descriptorErrnoOf(kotlin.Int){}[0]
 final fun com.ditchoom.io/descriptorExhaustion(com.ditchoom.io/DescriptorTable): com.ditchoom.io/DescriptorExhaustion // com.ditchoom.io/descriptorExhaustion|descriptorExhaustion(com.ditchoom.io.DescriptorTable){}[0]

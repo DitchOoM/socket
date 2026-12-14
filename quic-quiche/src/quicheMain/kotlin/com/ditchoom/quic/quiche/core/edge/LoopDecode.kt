@@ -80,5 +80,4 @@ internal class FrameAsk {
         answer = LoopAnswer.None
         return taken
     }
-
 }

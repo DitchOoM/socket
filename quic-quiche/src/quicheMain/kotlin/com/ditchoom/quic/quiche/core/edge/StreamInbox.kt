@@ -5,7 +5,10 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.decode.threadAllocatedBytes
+import com.ditchoom.io.decode.threadAllocationMeasured
 import com.ditchoom.io.loop.Queue
+import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReceiver
@@ -22,10 +25,11 @@ import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.Waiter
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.trace.BlockedLoop
+import com.ditchoom.trace.CallbackAllocated
 import com.ditchoom.trace.Evidence
 import com.ditchoom.trace.FlightEvidence
+import com.ditchoom.trace.LoopCallbackWatch
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
@@ -78,6 +82,9 @@ internal class StreamInbox(
     /** Inside only: the reads whose kept bytes this has yet to take. */
     private var before = before
     private val deliver = Runnable { deliverOnLane() }
+
+    /** On the loop: how many calls were made on it, so one in every few is measured. */
+    private var called = 0
 
     /** The read-again work, queued at most once: the lane hands it after each call and the loop when send room is made. */
     private val again = QueuedOnce<ConnWork>(Again())
@@ -194,13 +201,17 @@ internal class StreamInbox(
      */
     private fun deliverOnLoop() {
         val clock = connection.clocks.monotonic
+        val measure = threadAllocationMeasured && ++called % LoopCallbackWatch.sampleEvery() == 0
         val began = clock.now().raw
+        val allocatedBefore = if (measure) threadAllocatedBytes() else 0L
         try {
             deliverOnLane()
         } catch (thrown: Exception) {
             reportOnThisThread(thrown)
         }
+        val allocated = if (measure) threadAllocatedBytes() - allocatedBefore else 0L
         val took = clock.now().raw - began
+        if (measure) allocationOf(allocated)
         if (took > connection.decodePolicy.turnBudgetNanos) {
             val session = connection.overranOnLoop()
             when (FlightEvidence.current()) {
@@ -210,6 +221,27 @@ internal class StreamInbox(
                         BlockedLoop("the loop of the connection", session, "the receiver of stream ${stream.id}", took.nanoseconds),
                     )
             }
+        }
+    }
+
+    /** A measured call allocated [bytes]: counted, and kept as the flight evidence of a callback over its budget. */
+    private fun allocationOf(bytes: Long) {
+        connection.counts.callbackMeasured(bytes)
+        val budget = LoopCallbackWatch.budgetBytes()
+        if (bytes <= budget) return
+        connection.counts.callbackAllocationOverran()
+        when (FlightEvidence.current()) {
+            is Evidence.Off -> Unit
+            is Evidence.Keeping ->
+                FlightEvidence.add(
+                    CallbackAllocated(
+                        "the loop of the connection",
+                        connection.overranSession(),
+                        "the receiver of stream ${stream.id}",
+                        bytes,
+                        budget,
+                    ),
+                )
         }
     }
 
