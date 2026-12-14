@@ -18,6 +18,11 @@ import kotlin.system.measureNanoTime
  * The file read path's cost, not a test: a `main` run by hand on the jvmTest classpath (`FileReadBenchKt [rounds]`). One file of
  * 64 MiB on `FakeFileSystem` is read to its end `rounds` times through `reader().readEach`; prints `RESULT MiB/s=... allocB/MiB=...`
  * (whole-thread allocation per MiB read) per round. The chunks are what `FileChunks` takes from its memory.
+ *
+ * Why it lives here: `:file` has no benchmark source set, and the module's `FakeFileSystem` and the `InternalIoApi` reader it
+ * measures are on the jvmTest classpath only. It is not picked up by `jvmTest` (a `main`, no `@Test`). To run it, print the
+ * classpath with a one-off Gradle task or IDE run configuration for `:file` jvmTest and start
+ * `java -cp <jvmTest runtime classpath> com.ditchoom.file.FileReadBenchKt 8`; compare old and new commits on the same machine.
  */
 fun main(args: Array<String>) {
     val rounds = args.getOrElse(0) { "8" }.toInt()

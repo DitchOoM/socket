@@ -173,15 +173,16 @@ internal class TlsRecords(
     ): SentRecord {
         // Borrowed from the pool the reads use, not allocated: a fresh zero-filled 16 KiB native segment per record was a
         // tenth of an echo's CPU on each end, and no connection holds one between writes.
-        // The lease goes back, never the unwrapped storage it names (a pooled run is a wrapper over its storage).
+        // The lease goes back, never the unwrapped storage it names (a pooled run is a wrapper over its storage). Only the lease
+        // is kept across the write's suspension, the storage is named again where it is used: a second local live across a
+        // suspension is a second field in the continuation of every send (8 B a send).
         val lease = plaintexts.takeRaw(engine.session.packetBufferSize.bytes)
-        val encrypted = lease.unwrapFully() as BaseJvmBuffer
-        encrypted.resetForWrite()
+        (lease.unwrapFully() as BaseJvmBuffer).resetForWrite()
         try {
-            val result = seal(plainText, encrypted)
-            encrypted.resetForRead()
-            while (encrypted.hasRemaining()) {
-                rawWrite(encrypted, timeout)
+            val result = seal(plainText, lease.unwrapFully() as BaseJvmBuffer)
+            (lease.unwrapFully() as BaseJvmBuffer).resetForRead()
+            while ((lease.unwrapFully() as BaseJvmBuffer).hasRemaining()) {
+                rawWrite(lease.unwrapFully() as BaseJvmBuffer, timeout)
             }
             return SentRecord(
                 plaintextConsumed = BytesWritten(result.bytesConsumed()),
