@@ -6,8 +6,12 @@ import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.ObserverLane
+import com.ditchoom.sansio.PeerPolicy
+import com.ditchoom.sansio.PeerRules
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Violation
+import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +34,13 @@ public fun Session(
     reconnect: Reconnect,
     observer: Observer,
 ): Session = Session(machines, limits, reconnect, observer, DefaultDrains)
+
+/**
+ * The rules a protocol's machine asks, from this policy: what it tolerates, and facts told to its observer on
+ * [Dispatchers.Default], never on the machine's lane. [at] names what they are about (a session, a link).
+ */
+@ExperimentalSansIoApi
+public fun <V : Violation> PeerPolicy<V>.rules(at: Where): PeerRules<V> = rules(at, DefaultDrains)
 
 /** Drains on [Dispatchers.Default]; what an observer throws reaches that thread's uncaught route. */
 @ExperimentalSansIoApi

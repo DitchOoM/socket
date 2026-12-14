@@ -787,6 +787,12 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/transport
 	public final fun untrusted (Ljava/lang/String;)V
 }
 
+public final class com/ditchoom/testkit/net/ViolatingPeerKt {
+	public static final fun answers (Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;ILcom/ditchoom/transport/TransportConfig;Ljava/util/List;)V
+	public static final fun violatingServer (Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;ILcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/sansio/Conformance;Lcom/ditchoom/sansio/Violation;Ljava/util/List;)V
+	public static synthetic fun violatingServer$default (Lcom/ditchoom/testkit/net/FakeNetwork;Ljava/lang/String;ILcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/sansio/Conformance;Lcom/ditchoom/sansio/Violation;Ljava/util/List;ILjava/lang/Object;)V
+}
+
 public final class com/ditchoom/testkit/osnet/NetworkLabel {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun of (Lcom/ditchoom/transport/trace/osnet/OsNetworkFacts;)Lcom/ditchoom/testkit/osnet/NetworkLabel$Label;
