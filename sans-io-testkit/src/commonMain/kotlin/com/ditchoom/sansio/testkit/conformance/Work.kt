@@ -103,10 +103,12 @@ public enum class Metering { Shown, Examined }
  *
  * A machine that reads what it can use and leaves the rest costs [perByte] a byte plus the [base] of opening it. One that
  * must see a whole line before it can act (it leaves the partial line unread and is shown it again with each arrival, the
- * harness's rule 1) costs the line's length squared when the peer sends it a byte at a time: that is the machine's design,
- * not a blowup, and its table says so with a [squaredPermille] measured from its own rows. The table still fails when a
- * run costs more than its row sizes explain, a per-split cost blowup (a re-parse of everything buffered, work per byte
- * growing with the input) being exactly that.
+ * harness's rule 1) costs the line's length squared when the peer sends it a byte at a time, if the harness meters what it
+ * shows ([Metering.Shown]): that is the machine's design, not a blowup, and its table says so with a [squaredPermille]
+ * measured from its own rows. A table whose machine remembers how far it scanned meters what the machine looked at
+ * ([Metering.Examined]) and needs none: its budget is `base + perByte * bytes`, and a re-scan from the line's start fails it.
+ * The table still fails when a run costs more than its row sizes explain, a per-split cost blowup (a re-parse of everything
+ * buffered, work per byte growing with the input) being exactly that.
  */
 public class WorkBudget(
     public val base: Long,

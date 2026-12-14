@@ -8,6 +8,7 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.sansio.testkit.conformance.Metering
 import com.ditchoom.sansio.testkit.conformance.Step
 
 /** One message as a peer read it: its start line, its fields (`name: value`, name lower-cased) and its content. */
@@ -85,6 +86,7 @@ internal fun serverTrace(steps: List<Step>): WireTrace {
     // slots built for each of the tens of thousands of runs of a table cost more than the parsing).
     val server = H1Server(H1ServerSettings.Default.withMaxInFlight(text.length / MIN_REQUEST + 1), requests)
     val h = MachineHarness(LoggedServer(server, log))
+    h.metering = Metering.Examined
     h.room(Int.MAX_VALUE)
     val bytes = wire(text)
     var from = 0
@@ -158,6 +160,7 @@ internal fun clientTrace(steps: List<Step>): WireTrace {
         }
     client.send(requestHead(Method.Get, "/", "Host" to "h"), com.ditchoom.http.RequestContent.None, events)
     val h = MachineHarness(LoggedClient(client, log))
+    h.metering = Metering.Examined
     h.room(Int.MAX_VALUE)
     val bytes = wire(textOf(steps))
     var from = 0

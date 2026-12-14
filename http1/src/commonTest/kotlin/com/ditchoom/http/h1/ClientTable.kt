@@ -48,7 +48,7 @@ internal fun factsOf(
 
 /** The exchanges RFC 9110 and RFC 9112 give as examples or rules, each checked at every split of its response. */
 internal class ClientTable : ConformanceTable<ClientFacts>("h1-client") {
-    override val workBudget get() = WorkBudget(base = 24, perByte = 12, squaredPermille = 550)
+    override val workBudget get() = WorkBudget(base = 14, perByte = 7)
 
     private class Row(
         val section: String,

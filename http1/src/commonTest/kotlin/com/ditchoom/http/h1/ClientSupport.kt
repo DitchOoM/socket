@@ -27,6 +27,7 @@ import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.sansio.testkit.conformance.Metering
 import kotlin.test.assertEquals
 
 /** The ASCII bytes of [text] as a buffer, position 0. */
@@ -171,6 +172,7 @@ fun runCaseParts(
     val events = LoggedResponse(log)
     if (case.upgrade) client.upgrade(case.request, content, events, RecordingMachine(log)) else client.send(case.request, content, events)
     val h = MachineHarness(LoggedClient(client, log))
+    h.metering = Metering.Examined
     h.room(Int.MAX_VALUE)
     val bytes = wire(case.response)
     var from = 0
