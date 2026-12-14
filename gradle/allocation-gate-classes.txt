@@ -1,0 +1,41 @@
+# Test classes that read a thread's allocated bytes and are not named *AllocationTest / *AllocationTests. One Gradle test
+# filter pattern per line (a fully qualified class name, `*` allowed); `#` starts a comment. Everything named
+# *AllocationTest(s) is a gate without being listed here.
+#
+# A gate runs ONLY in its module's allocation task (jvmAllocationTest; :quic-quiche's coreAllocationTest; :http3's
+# http3AllocationTest). The instrumented tasks exclude it: CI's -PjfrEvidence flight recording samples with a throttler
+# that allocates on the thread it samples (CI 49319127710: +112 B a round on the reading thread), and the coroutine
+# probes allocate per coroutine. scripts/AllocationGateIsolationCheck.java fails the build for a class that reads the
+# counters and is in neither place.
+
+# the opt-in measurements and comparisons that read the counters (they measure the production path too)
+com.ditchoom.http.h2.HpackComparisonTest
+com.ditchoom.testkit.jit.SettledRoundsTests
+com.ditchoom.tcp.ServerTlsPerfTest
+com.ditchoom.quic.quiche.core.edge.A6PlaceMicroBench
+com.ditchoom.quic.quiche.core.edge.A6SendBench
+com.ditchoom.quic.quiche.core.edge.BatchedSendMeasurement
+com.ditchoom.quic.quiche.core.edge.DatagramReceiveShapeCounts
+com.ditchoom.quic.quiche.core.edge.LeverMeasurement
+com.ditchoom.quic.quiche.NetworkBufferFactoryBenchmark
+
+# gates inside classes that also hold other tests
+com.ditchoom.tcp.internal.seat.LoopBuffersTest
+com.ditchoom.tcp.internal.seat.SeatReaderUnreadTest
+com.ditchoom.quic.quiche.core.edge.CoreDatagramFlowTests
+com.ditchoom.quic.quiche.core.edge.CoreDatagramSendTests
+com.ditchoom.quic.quiche.core.edge.DatagramBatchReceiveCountsTests
+com.ditchoom.quic.quiche.RecvInfoLifecycleGuardTests
+com.ditchoom.quic.quiche.core.conn.PromotionFactTests
+
+# the loop contract (:io-loop-testkit) carries two gates (aSteadyWaitAllocatesNothing, aPassThatRunsOneHandOver...) that read
+# the counters through the kit's allocatedBytes; each concrete suite that inherits it
+com.ditchoom.io.loop.testkit.SelectorPollerContractTests
+com.ditchoom.io.loop.testkit.ReferenceLoopOnSelectorContractTests
+com.ditchoom.io.loop.testkit.ChannelLoopContractTests
+com.ditchoom.io.loop.testkit.SpinPollerContractTests
+com.ditchoom.io.loop.testkit.ReferenceLoopOnSpinPollerContractTests
+com.ditchoom.quic.quiche.core.loop.NativePollerContractTests
+com.ditchoom.quic.quiche.core.loop.QuicLoopOnNativePollerContractTests
+com.ditchoom.quic.quiche.core.loop.QuicLoopOnSelectorPollerContractTests
+com.ditchoom.quic.quiche.core.loop.QuicLoopOnSpinPollerContractTests

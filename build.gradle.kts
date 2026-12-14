@@ -1195,7 +1195,11 @@ project(":quic-quiche") {
             // Extra JVM flags for a diagnostic run, e.g. -PallocTestJvmArgs=-XX:-UseTLAB for an exact per-object breakdown
             // or -PallocTestJvmArgs=-XX:-DoEscapeAnalysis to see what the JIT removes.
             providers.gradleProperty("allocTestJvmArgs").orNull?.let { extra -> jvmArgs(extra.split(" ")) }
-            filter { includeTestsMatching("com.ditchoom.quic.quiche.core.*AllocationTests") }
+            filter {
+                includeTestsMatching("com.ditchoom.quic.quiche.core.*AllocationTests")
+                // The registered gates among quic-quiche's classes (gradle/allocation-gate-classes.txt), as the *AllocationTests above.
+                allocationGatePatterns.filter { it.startsWith("com.ditchoom.quic.quiche.") }.forEach(::includeTestsMatching)
+            }
         }
         tasks.named<Test>("retainedMemoryTest") {
             testClassesDirs = jvmTestTask.testClassesDirs
@@ -1264,6 +1268,7 @@ project(":quic-quiche") {
                 excludeTestsMatching("*Lincheck*")
                 excludeTestsMatching("*MainThreadSafety*")
                 excludeTestsMatching("com.ditchoom.quic.quiche.core.*AllocationTests")
+                allocationGatePatterns.filter { it.startsWith("com.ditchoom.quic.quiche.") }.forEach(::excludeTestsMatching)
                 excludeTestsMatching("com.ditchoom.quic.quiche.*.Pending*")
                 excludeTestsMatching("com.ditchoom.quic.quiche.retained.*")
                 timingSensitive.forEach(::excludeTestsMatching)
@@ -1509,6 +1514,64 @@ if (jvmLogs) {
                 },
             )
         }
+    }
+}
+
+// ─── Allocation gates run only in their own, uninstrumented task ───────────────────────────────────────────────
+// A gate asserts the bytes a thread allocated, so anything that allocates on that thread moves it: CI's JFR recording
+// (jdk.SocketRead's throttler allocates on the READING thread: ThrottlerParameters.copy via Throttler.rotateWindow, +112 B
+// a round in CI 49319127710), a profiler, the coroutine probes. A gate is therefore never in jvmTest: it is a class named
+// *AllocationTest / *AllocationTests, or one listed in gradle/allocation-gate-classes.txt, and it runs in `jvmAllocationTest`
+// (a name the -PjfrEvidence block below leaves alone, as every task named *Allocation*), in a JVM no other test class profiled.
+// :http3 and :quic-quiche keep their own tasks (http3AllocationTest, coreAllocationTest), which take the same patterns.
+// scripts/AllocationGateIsolationCheck.java (CI's `checks` step) fails a counter-reading test class that is in neither place.
+val allocationGatePatterns: List<String> =
+    listOf("*AllocationTest", "*AllocationTests") +
+        file("gradle/allocation-gate-classes.txt")
+            .readLines()
+            .map { it.substringBefore('#').trim() }
+            .filter { it.isNotEmpty() }
+extra["allocationGatePatterns"] = allocationGatePatterns
+val modulesWithOwnAllocationTask = setOf(":http3", ":quic-quiche")
+subprojects {
+    afterEvaluate {
+        val jvmTestTask = tasks.findByName("jvmTest") as? Test ?: return@afterEvaluate
+        if (path in modulesWithOwnAllocationTask) return@afterEvaluate
+        val gates =
+            tasks.register<Test>("jvmAllocationTest") {
+                description = "Runs the allocation gates in a JVM no JFR recording, agent or other test class touched"
+                group = "verification"
+                dependsOn(jvmTestTask.taskDependencies)
+                testClassesDirs = jvmTestTask.testClassesDirs
+                classpath = files(Callable { jvmTestTask.classpath })
+                javaLauncher.set(jvmTestTask.javaLauncher)
+                // jvmTest's flags and properties, but not its argument providers (JFR) nor its flight lane and coroutine probes.
+                jvmArgumentProviders.add(
+                    CommandLineArgumentProvider {
+                        jvmTestTask.jvmArgs.orEmpty() +
+                            jvmTestTask.systemProperties
+                                .filterKeys { !it.startsWith("core.flight.") && it != "core.coroutines.dump" && it != "kotlinx.coroutines.debug" }
+                                .map { (key, value) -> "-D$key=$value" }
+                    },
+                )
+                doFirst { environment(jvmTestTask.environment) }
+                // Assertions turn on coroutine debug mode, which names each coroutine's thread per step: not the production path.
+                systemProperty("kotlinx.coroutines.debug", "off")
+                filter {
+                    allocationGatePatterns.forEach(::includeTestsMatching)
+                    isFailOnNoMatchingTests = false
+                }
+                testLogging {
+                    events("passed", "skipped", "failed")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                }
+                doNotTrackState("an allocation gate measures the run it is in; a cached result is not a measurement")
+            }
+        jvmTestTask.filter {
+            allocationGatePatterns.forEach(::excludeTestsMatching)
+            isFailOnNoMatchingTests = false
+        }
+        jvmTestTask.finalizedBy(gates)
     }
 }
 
@@ -1854,7 +1917,7 @@ allprojects {
 // a JVM or Android host test through system properties, a host Kotlin/Native test through the environment, and a
 // simulator test through the same variables passed as SIMCTL_CHILD_.
 val flightJob = providers.environmentVariable("GITHUB_JOB").orElse("local")
-val probeFreeTasks = setOf("coreAllocationTest", "timingSensitiveTest", "http3AllocationTest")
+val probeFreeTasks = setOf("coreAllocationTest", "timingSensitiveTest", "http3AllocationTest", "jvmAllocationTest")
 // -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
 val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
 allprojects {

@@ -59,6 +59,11 @@ jobs:
             bash "$t" || { failed+=("$t"); echo "::error title=CI script test::$t failed"; }
           done
           [ ${#failed[@]} -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}"; exit 1; }
+      - name: No allocation gate runs under CI's JFR recording or any other instrumented task
+        run: |
+          set -euo pipefail
+          java scripts/AllocationGateIsolationCheck.java --selftest
+          java scripts/AllocationGateIsolationCheck.java .
       - name: No public entry point depends on a 4.x internal
         run: |
           set -euo pipefail
