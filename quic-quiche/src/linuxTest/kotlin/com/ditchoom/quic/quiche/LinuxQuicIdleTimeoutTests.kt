@@ -14,7 +14,7 @@ import platform.posix.access
  */
 class LinuxQuicIdleTimeoutTests : QuicIdleTimeoutTestSuite() {
     private fun certPath(name: String): String {
-        val candidates = listOf("testcerts/$name", "quic/testcerts/$name")
+        val candidates = listOf("testcerts/$name", "quic-quiche/testcerts/$name")
         return candidates.firstOrNull { access(it, F_OK) == 0 }
             ?: error("Test cert not found: $name (tried $candidates)")
     }

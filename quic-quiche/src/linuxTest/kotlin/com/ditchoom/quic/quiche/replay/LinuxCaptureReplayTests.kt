@@ -12,7 +12,7 @@ import platform.posix.access
 class LinuxCaptureReplayTests : CaptureReplayTestSuite() {
     /** [name] under the module's `testcerts`, from the module directory or from the repository root. */
     private fun certPath(name: String): String =
-        listOf("testcerts/$name", "quic/testcerts/$name")
+        listOf("testcerts/$name", "quic-quiche/testcerts/$name")
             .filter { access(it, F_OK) == 0 }
             .take(1)
             .fold("testcerts/$name") { _, found -> found }

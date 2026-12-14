@@ -22,7 +22,7 @@ class LinuxQuicServerTests : QuicServerTestSuite() {
         val candidates =
             listOf(
                 "testcerts/$name",
-                "quic/testcerts/$name",
+                "quic-quiche/testcerts/$name",
             )
         return candidates.firstOrNull { access(it, F_OK) == 0 }
             ?: error("Test cert not found: $name (tried $candidates)")

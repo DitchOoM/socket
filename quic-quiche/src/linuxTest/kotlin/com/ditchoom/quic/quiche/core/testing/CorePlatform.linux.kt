@@ -14,7 +14,7 @@ import platform.posix.access
 internal actual fun nativeCoreTls(): QuicTlsConfig = QuicTlsConfig(certChainPath = certPath("cert.crt"), privKeyPath = certPath("cert.key"))
 
 private fun certPath(name: String): String {
-    val candidates = listOf("testcerts/$name", "quic/testcerts/$name")
+    val candidates = listOf("testcerts/$name", "quic-quiche/testcerts/$name")
     return candidates.firstOrNull { access(it, F_OK) == 0 } ?: throw AssertionError("test cert not found: $name (tried $candidates)")
 }
 
