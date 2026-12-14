@@ -24,6 +24,10 @@ public class ChunkedDecoder(
     private var remaining = 0L
     private var failCode = -1
 
+    // Bytes of the size line in progress already searched for its LF, from its first byte: a line offered again with more
+    // behind it is searched from here, not from its start. Zero between lines.
+    private var sizeScanned = 0
+
     /** The content bytes the last [STEP_DATA] handed up. */
     @PublishedApi internal var pending: Int = 0
 
@@ -127,8 +131,12 @@ public class ChunkedDecoder(
     private fun sizeLine(b: ReadBuffer): Int {
         val ls = b.position()
         val limit = minOf(b.limit(), ls + MAX_CHUNK_LINE)
-        val lf = HeadScanner.indexOfLf(b, ls, limit)
-        if (lf < 0) return if (limit - ls >= MAX_CHUNK_LINE) fail(V.OVER_CHUNK_LINE) else STEP_MORE
+        val lf = HeadScanner.indexOfLf(b, ls + sizeScanned, limit)
+        if (lf < 0) {
+            sizeScanned = limit - ls
+            return if (sizeScanned >= MAX_CHUNK_LINE) fail(V.OVER_CHUNK_LINE) else STEP_MORE
+        }
+        sizeScanned = 0
         if (lf == ls || b[lf - 1].toInt() != HeadScanner.CR) return fail(V.BARE_LF)
         val le = lf - 1
         var i = ls
