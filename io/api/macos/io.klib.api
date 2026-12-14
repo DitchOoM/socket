@@ -161,10 +161,14 @@ abstract fun interface com.ditchoom.io/ThrownFailures { // com.ditchoom.io/Throw
 }
 
 abstract interface com.ditchoom.io.chunk/ChunkReads { // com.ditchoom.io.chunk/ChunkReads|null[0]
+    open val placesFrames // com.ditchoom.io.chunk/ChunkReads.placesFrames|{}placesFrames[0]
+        open fun <get-placesFrames>(): kotlin/Boolean // com.ditchoom.io.chunk/ChunkReads.placesFrames.<get-placesFrames>|<get-placesFrames>(){}[0]
+
     abstract suspend fun next(kotlin.time/Duration): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.io.chunk/ChunkReads.next|next(kotlin.time.Duration){}[0]
     open fun giveBack(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.chunk/ChunkReads.giveBack|giveBack(com.ditchoom.buffer.ReadBuffer){}[0]
     open fun late(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io.chunk/ChunkReads.late|late(){}[0]
     open fun now(): kotlin/Any // com.ditchoom.io.chunk/ChunkReads.now|now(){}[0]
+    open fun placing(com.ditchoom.io.decode/LoopFrameAsk?) // com.ditchoom.io.chunk/ChunkReads.placing|placing(com.ditchoom.io.decode.LoopFrameAsk?){}[0]
 }
 
 abstract interface com.ditchoom.io.chunk/GatherSink { // com.ditchoom.io.chunk/GatherSink|null[0]
@@ -993,6 +997,7 @@ final class com.ditchoom.io.chunk/HeldFrames { // com.ditchoom.io.chunk/HeldFram
     final var value // com.ditchoom.io.chunk/HeldFrames.value|{}value[0]
         final fun <get-value>(): kotlin/Any? // com.ditchoom.io.chunk/HeldFrames.value.<get-value>|<get-value>(){}[0]
 
+    final fun adopt(kotlin/Any?) // com.ditchoom.io.chunk/HeldFrames.adopt|adopt(kotlin.Any?){}[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/Decoder<*>, kotlin/Long) // com.ditchoom.io.chunk/HeldFrames.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.Decoder<*>;kotlin.Long){}[0]
     final fun enter(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.chunk/HeldFrames.enter|enter(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun find(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/FrameDetector, com.ditchoom.buffer/ByteCount): com.ditchoom.io.chunk/HeldFrames.Next // com.ditchoom.io.chunk/HeldFrames.find|find(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.FrameDetector;com.ditchoom.buffer.ByteCount){}[0]
@@ -1210,6 +1215,40 @@ final class com.ditchoom.io.decode/FrameLook { // com.ditchoom.io.decode/FrameLo
     final object Companion { // com.ditchoom.io.decode/FrameLook.Companion|null[0]
         final const val NOT_DECLARED // com.ditchoom.io.decode/FrameLook.Companion.NOT_DECLARED|{}NOT_DECLARED[0]
             final fun <get-NOT_DECLARED>(): kotlin/Long // com.ditchoom.io.decode/FrameLook.Companion.NOT_DECLARED.<get-NOT_DECLARED>|<get-NOT_DECLARED>(){}[0]
+    }
+}
+
+final class com.ditchoom.io.decode/LoopFrameAsk { // com.ditchoom.io.decode/LoopFrameAsk|null[0]
+    constructor <init>(com.ditchoom.io.decode/DecodePolicy = ...) // com.ditchoom.io.decode/LoopFrameAsk.<init>|<init>(com.ditchoom.io.decode.DecodePolicy){}[0]
+
+    final val armed // com.ditchoom.io.decode/LoopFrameAsk.armed|{}armed[0]
+        final fun <get-armed>(): kotlin/Boolean // com.ditchoom.io.decode/LoopFrameAsk.armed.<get-armed>|<get-armed>(){}[0]
+
+    final var answer // com.ditchoom.io.decode/LoopFrameAsk.answer|{}answer[0]
+        final fun <get-answer>(): com.ditchoom.io.decode/LoopFrameAsk.Answer // com.ditchoom.io.decode/LoopFrameAsk.answer.<get-answer>|<get-answer>(){}[0]
+    final var decodedHere // com.ditchoom.io.decode/LoopFrameAsk.decodedHere|{}decodedHere[0]
+        final fun <get-decodedHere>(): kotlin/Long // com.ditchoom.io.decode/LoopFrameAsk.decodedHere.<get-decodedHere>|<get-decodedHere>(){}[0]
+    final var frameBytes // com.ditchoom.io.decode/LoopFrameAsk.frameBytes|{}frameBytes[0]
+        final fun <get-frameBytes>(): kotlin/Int // com.ditchoom.io.decode/LoopFrameAsk.frameBytes.<get-frameBytes>|<get-frameBytes>(){}[0]
+    final var overruns // com.ditchoom.io.decode/LoopFrameAsk.overruns|{}overruns[0]
+        final fun <get-overruns>(): kotlin/Long // com.ditchoom.io.decode/LoopFrameAsk.overruns.<get-overruns>|<get-overruns>(){}[0]
+
+    final fun arm(com.ditchoom.buffer.codec/Decoder<*>, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int) // com.ditchoom.io.decode/LoopFrameAsk.arm|arm(com.ditchoom.buffer.codec.Decoder<*>;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int){}[0]
+    final fun disarm() // com.ditchoom.io.decode/LoopFrameAsk.disarm|disarm(){}[0]
+    final fun offer(com.ditchoom.buffer/ReadBuffer): kotlin/Boolean // com.ditchoom.io.decode/LoopFrameAsk.offer|offer(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun takeFailure(): kotlin/Exception // com.ditchoom.io.decode/LoopFrameAsk.takeFailure|takeFailure(){}[0]
+    final fun takeValue(): kotlin/Any? // com.ditchoom.io.decode/LoopFrameAsk.takeValue|takeValue(){}[0]
+
+    final enum class Answer : kotlin/Enum<com.ditchoom.io.decode/LoopFrameAsk.Answer> { // com.ditchoom.io.decode/LoopFrameAsk.Answer|null[0]
+        enum entry Decoded // com.ditchoom.io.decode/LoopFrameAsk.Answer.Decoded|null[0]
+        enum entry None // com.ditchoom.io.decode/LoopFrameAsk.Answer.None|null[0]
+        enum entry Rejected // com.ditchoom.io.decode/LoopFrameAsk.Answer.Rejected|null[0]
+
+        final val entries // com.ditchoom.io.decode/LoopFrameAsk.Answer.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.decode/LoopFrameAsk.Answer> // com.ditchoom.io.decode/LoopFrameAsk.Answer.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): com.ditchoom.io.decode/LoopFrameAsk.Answer // com.ditchoom.io.decode/LoopFrameAsk.Answer.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<com.ditchoom.io.decode/LoopFrameAsk.Answer> // com.ditchoom.io.decode/LoopFrameAsk.Answer.values|values#static(){}[0]
     }
 }
 

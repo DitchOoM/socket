@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.io.decode
 
@@ -8,7 +8,8 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.MonotonicClock
-import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -16,6 +17,10 @@ import kotlin.coroutines.cancellation.CancellationException
  * it waits and lets go ([disarm]) when the wait returned; the thread that reads the bytes [offer]s them while it is armed, and
  * the reader finds the [answer] once it resumed (the park and the resume order the two). One reader at a time, and one ask a
  * link, made by its first receive: nothing is made per frame.
+ *
+ * One frame an arming: the first [offer] that decodes ends the offering until the next [arm], so a later chunk read before the reader
+ * resumed cannot replace the answer with a frame of its own (of the same size, it would pass the reader's size check). [disarm] waits
+ * out an offer in flight (a decode the policy keeps within its turn budget), so nothing the offering thread writes outlives the wait.
  *
  * [offer] decodes only a frame that is whole at the start of the bytes and that [DecodePolicy.place] puts on the thread that
  * offers; the position of the bytes is left where it was, so the reader's frame logic sees the same bytes it would have seen,
@@ -28,9 +33,10 @@ class LoopFrameAsk(
     /** What the offering thread did for the parked read. */
     enum class Answer { None, Decoded, Rejected }
 
-    @Volatile
-    var armed = false
-        private set
+    /** [IDLE] -> [ARMED] (reader) -> [OFFERING] -> [ANSWERED] (offering thread) -> [IDLE] (reader's disarm). */
+    private val state = AtomicInt(IDLE)
+
+    val armed: Boolean get() = state.load() == ARMED
     private var decoder: Decoder<*>? = null
     private var framing: FrameDetector? = null
     private var bound = 0
@@ -64,17 +70,24 @@ class LoopFrameAsk(
         answer = Answer.None
         value = null
         failure = null
-        armed = true
+        state.store(ARMED)
     }
 
     /** The wait ended, and what the reader took of the [answer] is taken: one it did not (a cancelled wait) is let go. */
     fun disarm() {
-        armed = false
+        // Take the ask away from the offering thread: ARMED -> IDLE shuts it out at once; an offer in flight (a decode the policy keeps
+        // within a turn's budget) is waited out, and one already answered has nothing more to do.
+        while (true) {
+            val seen = state.load()
+            if (seen == OFFERING) continue
+            if (seen != ARMED || state.compareAndSet(ARMED, IDLE)) break
+        }
         decoder = null
         framing = null
         answer = Answer.None
         value = null
         failure = null
+        state.store(IDLE)
     }
 
     /**
@@ -82,7 +95,17 @@ class LoopFrameAsk(
      * was. Whether the reader has an answer.
      */
     fun offer(bytes: ReadBuffer): Boolean {
-        if (!armed) return false
+        if (!state.compareAndSet(ARMED, OFFERING)) return false
+        var answered = false
+        try {
+            answered = decodeHere(bytes)
+        } finally {
+            state.store(if (answered) ANSWERED else ARMED)
+        }
+        return answered
+    }
+
+    private fun decodeHere(bytes: ReadBuffer): Boolean {
         val decoder = decoder ?: return false
         val framing = framing ?: return false
         val total = look.wholeBytes(bytes, framing, bound)
@@ -124,5 +147,12 @@ class LoopFrameAsk(
         failure = null
         answer = Answer.None
         return taken
+    }
+
+    private companion object {
+        const val IDLE = 0
+        const val ARMED = 1
+        const val OFFERING = 2
+        const val ANSWERED = 3
     }
 }
