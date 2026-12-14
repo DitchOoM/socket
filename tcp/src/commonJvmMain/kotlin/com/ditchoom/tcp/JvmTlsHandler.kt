@@ -30,6 +30,7 @@ import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.agreedOn
+import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.tlsServerName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -228,7 +229,10 @@ internal class JvmTlsHandler(
     /** A client-mode [SSLEngine] for [hostname], with SNI and hostname verification set from [config]. */
     private fun newClientEngine(): SSLEngine {
         val context = contexts.of(config)
-        val engine = context.createSSLEngine(hostname, port)
+        // The peer host JSSE matches the certificate against (endpoint identification) is the host as a certificate names
+        // it: no brackets, no zone (RFC 6874; a zone is local, and no certificate carries one). Whether the host dialled
+        // has a zone no interface of this machine bears must not decide the verdict, so JSSE never sees the raw text.
+        val engine = context.createSSLEngine(hostname?.let(::certificateHost), port)
         engine.useClientMode = true
 
         // SNI + hostname verification must be configured through a single
