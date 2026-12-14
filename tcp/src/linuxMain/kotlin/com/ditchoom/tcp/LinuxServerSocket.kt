@@ -165,7 +165,6 @@ class LinuxServerSocket internal constructor(
         config.watch.tell { HandshakeRefused(remotePort, typed, Where.Server(boundPort)) }
     }
 
-
     /** Options, bind and listen on the adopted [serverFd]; a failure closes the socket. */
     private fun setUp(
         serverFd: Int,
