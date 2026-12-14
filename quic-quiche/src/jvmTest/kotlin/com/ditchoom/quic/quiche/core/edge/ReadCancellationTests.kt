@@ -32,9 +32,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.util.Collections
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -72,27 +76,106 @@ class ReadCancellationTests {
             closeAndAssertEveryReadBufferFreed(client, factory)
         }
 
+    /**
+     * The caller's job was cancelled before it read. The connection takes the read back as soon as it is handed it, and the
+     * caller either parks first, and is resumed on its dispatcher, or finds the answer landed, and goes on in place: both
+     * are right, and which one a run gets depends on the loop thread against the caller's, so the wait is for the outcome
+     * by either way. The two tests after this one hold each order.
+     */
     @Test
     fun aReadWhoseCallerWasAlreadyCancelledLeavesItsStream() =
         withTrackedClient { client, factory ->
             val stream = client.connection.openStream()
             val caller = HeldDispatcher()
-            val outcome = CompletableDeferred<Result<Outcome<ReadBuffer>>>()
-            val job = Job()
-            job.cancel()
-            CoroutineScope(caller + job).launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                outcome.complete(runCatching { stream.read(30.seconds) })
-            }
-            // No runAll here: the caller ran undispatched and queued nothing, and the connection's resume of it may already
-            // be queued by now; draining would run it before it is seen, and the wait below would find none.
-            // The connection takes the read back, then resumes the caller: that resume is a task on the caller's dispatcher.
-            (caller.next(10.seconds) ?: fail("a read of a cancelled caller never resumed it")).run()
+            val outcome = readOfACancelledCaller(caller, stream)
+            caller.runUntil(outcome, 10.seconds) ?: fail("a read of a cancelled caller never ended")
+            assertIs<CancellationException>(outcome.await().exceptionOrNull())
+            assertEquals(Nobody, readerOf(client, stream.streamId))
+            assertEchoes(stream)
+            closeAndAssertEveryReadBufferFreed(client, factory)
+        }
+
+    /**
+     * The connection takes the read back, and answers it, before the caller parks: the caller finds the answer landed and
+     * goes on in place, so nothing is queued on its dispatcher. Held by making the caller wait, as it is about to park,
+     * for a question that is queued on the connection behind the take-back.
+     */
+    @Test
+    fun aReadWhoseCallerWasAlreadyCancelledEndsInPlaceWhenTheConnectionTookItBackBeforeItParked() =
+        withTrackedClient { client, factory ->
+            val stream = client.connection.openStream()
+            val caller = HeldDispatcher()
+            val outcome =
+                readOfACancelledCaller(BeforeParking(caller) { readerOf(client, stream.streamId) }, stream)
+            assertTrue(outcome.isCompleted, "the caller waited though its read had been taken back already")
+            assertEquals(0, caller.queued(), "a caller that never parked was resumed through its dispatcher")
+            assertIs<CancellationException>(outcome.await().exceptionOrNull())
+            assertEquals(Nobody, readerOf(client, stream.streamId))
+            assertEchoes(stream)
+            closeAndAssertEveryReadBufferFreed(client, factory)
+        }
+
+    /**
+     * The caller parks before the connection takes the read back, which is held by keeping the connection busy until the
+     * caller has parked: the take-back resumes the caller through its dispatcher.
+     */
+    @Test
+    fun aReadWhoseCallerWasAlreadyCancelledIsResumedOnItsDispatcherWhenItParkedFirst() =
+        withTrackedClient { client, factory ->
+            val stream = client.connection.openStream()
+            val caller = HeldDispatcher()
+            val busy = ConnectionHeld()
+            client.conn.submit(busy, CallerPlace.HandToLoop)
+            assertTrue(busy.running.await(10, TimeUnit.SECONDS), "the connection never ran the work that holds it")
+            val outcome = readOfACancelledCaller(caller, stream)
+            assertTrue(!outcome.isCompleted, "the caller ended before the connection took its read back")
+            busy.release.countDown()
+            (caller.next(10.seconds) ?: fail("a parked read of a cancelled caller never resumed it")).run()
             caller.runAll()
             assertIs<CancellationException>(outcome.await().exceptionOrNull())
             assertEquals(Nobody, readerOf(client, stream.streamId))
             assertEchoes(stream)
             closeAndAssertEveryReadBufferFreed(client, factory)
         }
+
+    /** Starts a read whose caller's job is cancelled already, in place; returns what the caller ends with. */
+    private fun readOfACancelledCaller(
+        caller: CoroutineContext,
+        stream: QuicByteStream,
+    ): CompletableDeferred<Result<Outcome<ReadBuffer>>> {
+        val outcome = CompletableDeferred<Result<Outcome<ReadBuffer>>>()
+        val job = Job()
+        job.cancel()
+        CoroutineScope(caller + job).launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            outcome.complete(runCatching { stream.read(30.seconds) })
+        }
+        return outcome
+    }
+
+    /** [held] as the caller's dispatcher, running [beforeParking] on the caller's thread as each of its waits is about to begin. */
+    private class BeforeParking(
+        private val held: HeldDispatcher,
+        private val beforeParking: () -> Unit,
+    ) : AbstractCoroutineContextElement(ContinuationInterceptor),
+        ContinuationInterceptor {
+        override fun <T> interceptContinuation(continuation: Continuation<T>): Continuation<T> {
+            beforeParking()
+            return held.interceptContinuation(continuation)
+        }
+    }
+
+    /** Holds the connection's loop inside this work until [release]. */
+    private class ConnectionHeld : ConnWork() {
+        val running = CountDownLatch(1)
+        val release = CountDownLatch(1)
+
+        override fun run(inside: Inside) {
+            running.countDown()
+            release.await(30, TimeUnit.SECONDS)
+        }
+
+        override fun gone(end: ConnEnd) = Unit
+    }
 
     @Test
     fun aParkedReadCancelledByATimeoutLeavesItsStreamAndRaisesTheTimeout() =
@@ -249,6 +332,22 @@ class ReadCancellationTests {
             context: CoroutineContext,
             block: Runnable,
         ) = tasks.put(block)
+
+        /** How many tasks wait. */
+        fun queued(): Int = tasks.size
+
+        /** Runs tasks, as they come, until [done] has completed; null when it had not within [within]. */
+        fun runUntil(
+            done: CompletableDeferred<*>,
+            within: Duration,
+        ): Unit? {
+            val end = System.nanoTime() + within.inWholeNanoseconds
+            while (!done.isCompleted) {
+                if (System.nanoTime() > end) return null
+                tasks.poll(20, TimeUnit.MILLISECONDS)?.run()
+            }
+            return Unit
+        }
 
         /** The next task, without running it; null when none came within [within]. */
         fun next(within: Duration): Runnable? = tasks.poll(within.inWholeMilliseconds, TimeUnit.MILLISECONDS)
