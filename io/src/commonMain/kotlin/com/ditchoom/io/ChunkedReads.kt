@@ -143,7 +143,7 @@ open class ChunkedReads(
         maxFrameBytes: ByteCount,
     ): LoopFrameAsk? where D : Decoder<*>, D : FrameDetector {
         if (!source.placesFrames) return null
-        val ask = frameAsk ?: LoopFrameAsk().also { frameAsk = it }
+        val ask = frameAsk ?: LoopFrameAsk(clock = clock).also { frameAsk = it }
         ask.arm(decoder, decoder, maxFrameBytes.toIntClamped())
         return ask
     }

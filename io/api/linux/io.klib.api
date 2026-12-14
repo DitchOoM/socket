@@ -1219,7 +1219,7 @@ final class com.ditchoom.io.decode/FrameLook { // com.ditchoom.io.decode/FrameLo
 }
 
 final class com.ditchoom.io.decode/LoopFrameAsk { // com.ditchoom.io.decode/LoopFrameAsk|null[0]
-    constructor <init>(com.ditchoom.io.decode/DecodePolicy = ...) // com.ditchoom.io.decode/LoopFrameAsk.<init>|<init>(com.ditchoom.io.decode.DecodePolicy){}[0]
+    constructor <init>(com.ditchoom.io.decode/DecodePolicy = ..., com.ditchoom.sansio/Clock = ...) // com.ditchoom.io.decode/LoopFrameAsk.<init>|<init>(com.ditchoom.io.decode.DecodePolicy;com.ditchoom.sansio.Clock){}[0]
 
     final val armed // com.ditchoom.io.decode/LoopFrameAsk.armed|{}armed[0]
         final fun <get-armed>(): kotlin/Boolean // com.ditchoom.io.decode/LoopFrameAsk.armed.<get-armed>|<get-armed>(){}[0]

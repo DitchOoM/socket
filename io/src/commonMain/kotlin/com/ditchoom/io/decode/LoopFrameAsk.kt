@@ -8,6 +8,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.MonotonicClock
+import com.ditchoom.sansio.Clock
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.cancellation.CancellationException
@@ -29,6 +30,7 @@ import kotlin.coroutines.cancellation.CancellationException
 @InternalIoApi
 class LoopFrameAsk(
     private val policy: DecodePolicy = DecodePolicy.Measured,
+    private val clock: Clock = MonotonicClock,
 ) {
     /** What the offering thread did for the parked read. */
     enum class Answer { None, Decoded, Rejected }
@@ -114,7 +116,7 @@ class LoopFrameAsk(
         val start = bytes.position()
         val limit = bytes.limit()
         bytes.setLimit(start + total)
-        val began = MonotonicClock.now().raw
+        val began = clock.now().raw
         try {
             value = decoder.decode(bytes, DecodeContext.Empty)
             answer = Answer.Decoded
@@ -126,7 +128,7 @@ class LoopFrameAsk(
             bytes.setLimit(limit)
             bytes.position(start)
         }
-        val took = MonotonicClock.now().raw - began
+        val took = clock.now().raw - began
         if (policy.overran(decoder.decodeCost(), total, took)) overruns++
         decodedHere++
         frameBytes = total

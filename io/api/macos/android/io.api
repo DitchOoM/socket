@@ -1426,8 +1426,8 @@ public final class com/ditchoom/io/decode/FrameLook$Companion {
 
 public final class com/ditchoom/io/decode/LoopFrameAsk {
 	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/io/decode/DecodePolicy;)V
-	public synthetic fun <init> (Lcom/ditchoom/io/decode/DecodePolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/io/decode/DecodePolicy;Lcom/ditchoom/sansio/Clock;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/decode/DecodePolicy;Lcom/ditchoom/sansio/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun arm (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;I)V
 	public final fun disarm ()V
 	public final fun getAnswer ()Lcom/ditchoom/io/decode/LoopFrameAsk$Answer;
