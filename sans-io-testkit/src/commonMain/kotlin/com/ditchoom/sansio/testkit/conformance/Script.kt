@@ -16,32 +16,52 @@ public sealed interface Step {
     }
 
     /** [by] of virtual time passes. */
-    public data class Advance(
+    public class Advance(
         public val by: Duration,
-    ) : Step
+    ) : Step {
+        override fun equals(other: Any?): Boolean = other is Advance && other.by == by
+
+        override fun hashCode(): Int = by.hashCode()
+
+        override fun toString(): String = "Advance($by)"
+    }
 
     /** The peer finishes its direction in an orderly way. */
-    public data object PeerFinishes : Step
+    public object PeerFinishes : Step {
+        override fun toString(): String = "PeerFinishes"
+    }
 
     /** The link is lost. */
-    public data object LinkLost : Step
+    public object LinkLost : Step {
+        override fun toString(): String = "LinkLost"
+    }
 }
 
 /** Where a run cuts the bytes the peer sends: a machine must give the same verdict at every one. */
 public sealed interface Split {
     /** Every peer step in one piece. */
-    public data object Whole : Split
+    public object Whole : Split {
+        override fun toString(): String = "Whole"
+    }
 
     /** One byte at a time. */
-    public data object ByteByByte : Split
+    public object ByteByByte : Split {
+        override fun toString(): String = "ByteByByte"
+    }
 
     /** Each peer step cut in two at [offset] (a step no longer than that is not cut). */
-    public data class At(
+    public class At(
         public val offset: Int,
     ) : Split {
         init {
             require(offset >= 1) { "a split offset is at least 1, was $offset" }
         }
+
+        override fun equals(other: Any?): Boolean = other is At && other.offset == offset
+
+        override fun hashCode(): Int = offset
+
+        override fun toString(): String = "At($offset)"
     }
 
     /** This split as a Kotlin expression, for a replay line. */
@@ -64,7 +84,7 @@ public class Script(
     }
 
     /** The longest peer step: [Split.At] offsets run below it. */
-    public val longestPeerStep: Int get() = steps.maxOfOrNull { (it as? Step.Peer)?.bytes?.remaining() ?: 0 } ?: 0
+    public val longestPeerStep: Int get() = steps.filterIsInstance<Step.Peer>().maxOfOrNull { it.bytes.remaining() } ?: 0
 
     /**
      * Every split worth running: whole, byte by byte, and a cut at every offset inside the longest peer step. A step longer

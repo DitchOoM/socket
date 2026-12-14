@@ -25,7 +25,7 @@ internal expect fun opaqueRef(): SocketRef
 /** A thread's allocation, as the runtime counts it. */
 sealed interface Allocated {
     /** [bytes] reads the thread's total so far, allocating nothing itself. */
-    class Counted(
+    data class Counted(
         val bytes: ThreadBytes,
     ) : Allocated
 

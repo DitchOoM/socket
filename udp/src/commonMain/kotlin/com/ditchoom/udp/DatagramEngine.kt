@@ -24,12 +24,12 @@ interface DatagramEngine {
 @OptIn(InternalIoApi::class)
 sealed interface Opened {
     /** The socket is open: [link] sends and receives, and [paths] opens a second beside it while a client moves. */
-    class Link(
+    data class Link(
         val link: DatagramLink,
         val paths: LinkPaths,
     ) : Opened
 
-    class Refused(
+    data class Refused(
         val refusal: DatagramRefusal,
     ) : Opened
 }
@@ -58,7 +58,7 @@ sealed interface Peering {
     data object Unconnected : Peering
 
     /** One [peer]: the kernel filters to it and reports its ICMP errors. */
-    class Connected(
+    data class Connected(
         val peer: PeerKey,
     ) : Peering
 }
@@ -90,7 +90,7 @@ sealed interface SocketBufferSizes {
     data object PlatformDefault : SocketBufferSizes
 
     /** [send] and [receive] bytes, which the kernel may round or cap. */
-    class Sized(
+    data class Sized(
         val send: ByteCount,
         val receive: ByteCount,
     ) : SocketBufferSizes
@@ -127,12 +127,12 @@ interface LinkPaths {
 @OptIn(InternalIoApi::class)
 sealed interface Beside {
     /** A second socket is bound to [local]; the carrying one is unchanged. */
-    class Opened(
+    data class Opened(
         val local: PeerKey,
     ) : Beside
 
     /** No socket could be opened: the carrying one is unchanged. */
-    class Refused(
+    data class Refused(
         val refusal: DatagramRefusal,
     ) : Beside
 
@@ -154,7 +154,7 @@ sealed interface Reopened {
     data object SameEndpoint : Reopened
 
     /** No socket could be opened there again: the old one is closed. */
-    class Refused(
+    data class Refused(
         val refusal: DatagramRefusal,
     ) : Reopened
 }
