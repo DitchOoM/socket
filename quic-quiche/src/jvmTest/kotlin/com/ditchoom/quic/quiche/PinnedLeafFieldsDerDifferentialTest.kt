@@ -175,7 +175,7 @@ class PinnedLeafFieldsDerDifferentialTest {
 
     /** The bundle is vendored in the module, so resolve it relative to the module dir (the test cwd). */
     private fun mozillaCaPem(): File {
-        val candidates = listOf(File("mozilla-ca/cacert.pem"), File("quic/mozilla-ca/cacert.pem"))
+        val candidates = listOf(File("mozilla-ca/cacert.pem"), File("quic-quiche/mozilla-ca/cacert.pem"))
         return candidates.firstOrNull { it.isFile }
             ?: error("mozilla-ca/cacert.pem not found from ${File(".").absolutePath} — tried ${candidates.map { it.path }}")
     }
