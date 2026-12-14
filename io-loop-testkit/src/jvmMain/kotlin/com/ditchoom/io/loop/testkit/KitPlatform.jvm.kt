@@ -13,7 +13,9 @@ internal actual fun startThread(
 
 internal actual fun pauseMillis(millis: Long) = Thread.sleep(millis)
 
-internal actual fun currentThreadKey(): Long = Thread.currentThread().threadId()
+// Thread.id, not threadId(): the bytecode is 17 and threadId() is Java 19+; ThreadMXBean takes this same id on every JDK.
+@Suppress("DEPRECATION")
+internal actual fun currentThreadKey(): Long = Thread.currentThread().id
 
 private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 

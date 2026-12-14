@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.ktlint)
@@ -22,7 +24,10 @@ repositories {
 kotlin {
     jvmToolchain(21)
 
-    jvm()
+    // Bytecode 17, as every other module: the quiche JVM lane runs its tests on a JDK 17 launcher and loads these suites.
+    jvm {
+        compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+    }
 
     if (appleTargets) {
         macosArm64()
