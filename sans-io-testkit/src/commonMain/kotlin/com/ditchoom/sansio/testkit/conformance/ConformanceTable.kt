@@ -94,15 +94,14 @@ public abstract class ConformanceTable<V : Any>(
         case: Case<V>,
         split: Split,
     ): RowRun {
-        val line = Replay(case.id, split, seed, platformName())
         val observed =
             try {
                 observe(case, case.script.played(split))
             } catch (thrown: Throwable) {
-                return RowRun.Failed("FAILED ${case.id.source} at ${split.source}: threw $thrown\n  $line")
+                return RowRun.Failed("FAILED ${case.id.source} at ${split.source}: threw $thrown\n  ${Replay(case.id, split, seed, platformName())}")
             }
         if (observed == case.verdict) return RowRun.Held
-        return RowRun.Failed("FAILED ${case.id.source} at ${split.source}:\n  expected ${case.verdict}\n  observed $observed\n  $line")
+        return RowRun.Failed("FAILED ${case.id.source} at ${split.source}:\n  expected ${case.verdict}\n  observed $observed\n  ${Replay(case.id, split, seed, platformName())}")
     }
 }
 

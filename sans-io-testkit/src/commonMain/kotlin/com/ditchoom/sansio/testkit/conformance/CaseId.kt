@@ -25,7 +25,7 @@ public sealed interface CaseId {
         public val case: Int,
     ) : External {
         override val suite: String get() = "autobahn"
-        override val source: String get() = "CaseId.Autobahn($section, $sub, $case)"
+        override val source: String = "CaseId.Autobahn($section, $sub, $case)"
 
         override fun equals(other: Any?): Boolean = other is Autobahn && other.source == source
 
@@ -39,7 +39,7 @@ public sealed interface CaseId {
         public val description: String,
     ) : External {
         override val suite: String get() = "h3spec"
-        override val source: String get() = "CaseId.H3Spec(${quoted(description)})"
+        override val source: String = "CaseId.H3Spec(${quoted(description)})"
 
         override fun equals(other: Any?): Boolean = other is H3Spec && other.source == source
 
@@ -58,7 +58,7 @@ public sealed interface CaseId {
         public val number: Int,
     ) : External {
         override val suite: String get() = if (group == H2SpecGroup.Client) "h2spec-client" else "h2spec"
-        override val source: String get() = "CaseId.H2Spec(H2SpecGroup.$group, ${quoted(section)}, $number)"
+        override val source: String = "CaseId.H2Spec(H2SpecGroup.$group, ${quoted(section)}, $number)"
 
         override fun equals(other: Any?): Boolean = other is H2Spec && other.source == source
 
@@ -76,7 +76,7 @@ public sealed interface CaseId {
         public val number: Int,
     ) : External {
         override val suite: String get() = "llhttp"
-        override val source: String get() = "CaseId.Llhttp(${quoted(file)}, $number)"
+        override val source: String = "CaseId.Llhttp(${quoted(file)}, $number)"
 
         override fun equals(other: Any?): Boolean = other is Llhttp && other.source == source
 
@@ -94,7 +94,7 @@ public sealed interface CaseId {
         public val story: Int,
     ) : External {
         override val suite: String get() = "hpack-test-case"
-        override val source: String get() = "CaseId.HpackStory(${quoted(encoder)}, $story)"
+        override val source: String = "CaseId.HpackStory(${quoted(encoder)}, $story)"
 
         override fun equals(other: Any?): Boolean = other is HpackStory && other.source == source
 
@@ -114,7 +114,7 @@ public sealed interface CaseId {
         public val file: String,
     ) : External {
         override val suite: String get() = "qifs"
-        override val source: String get() = "CaseId.Qif(${quoted(draft)}, ${quoted(encoder)}, ${quoted(file)})"
+        override val source: String = "CaseId.Qif(${quoted(draft)}, ${quoted(encoder)}, ${quoted(file)})"
 
         override fun equals(other: Any?): Boolean = other is Qif && other.source == source
 
@@ -129,7 +129,7 @@ public sealed interface CaseId {
         public val scenario: Int,
     ) : External {
         override val suite: String get() = "interop"
-        override val source: String get() = "CaseId.Interop(${quoted(test)}, $scenario)"
+        override val source: String = "CaseId.Interop(${quoted(test)}, $scenario)"
 
         override fun equals(other: Any?): Boolean = other is Interop && other.source == source
 
@@ -148,7 +148,7 @@ public sealed interface CaseId {
         public val rule: String,
     ) : CaseId {
         override val suite: String get() = name
-        override val source: String get() = "CaseId.Draft(${quoted(name)}, ${quoted(section)}, ${quoted(rule)})"
+        override val source: String = "CaseId.Draft(${quoted(name)}, ${quoted(section)}, ${quoted(rule)})"
 
         override fun equals(other: Any?): Boolean = other is Draft && other.source == source
 
@@ -164,7 +164,7 @@ public sealed interface CaseId {
         public val rule: String,
     ) : CaseId {
         override val suite: String get() = "rfc$rfc"
-        override val source: String get() = "CaseId.Rfc($rfc, ${quoted(section)}, ${quoted(rule)})"
+        override val source: String = "CaseId.Rfc($rfc, ${quoted(section)}, ${quoted(rule)})"
 
         override fun equals(other: Any?): Boolean = other is Rfc && other.source == source
 
