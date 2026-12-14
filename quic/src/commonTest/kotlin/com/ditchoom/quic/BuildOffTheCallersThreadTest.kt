@@ -1,8 +1,8 @@
 package com.ditchoom.quic
 
+import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.assertACallerCancelledDuringTheBuildAbandonsTheResult
 import com.ditchoom.testshared.assertAResultTheCallerReceivesIsNotAbandoned
-import com.ditchoom.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
 

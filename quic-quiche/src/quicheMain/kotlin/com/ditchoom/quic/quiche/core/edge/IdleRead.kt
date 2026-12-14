@@ -82,7 +82,6 @@ internal class IdleReadBank(
         return false
     }
 
-
     /** Frees every buffer kept, for a process or test that wants its direct memory back; later reads allocate again. */
     fun drain() {
         for (at in 0 until slotCount) {
