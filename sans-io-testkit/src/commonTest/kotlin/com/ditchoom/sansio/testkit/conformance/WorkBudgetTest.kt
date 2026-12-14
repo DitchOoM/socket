@@ -86,10 +86,45 @@ private class RescansTheWholeLine : Machine {
     ) = Unit
 }
 
+/** Leaves the line unread until its newline is there, but remembers how far it looked: each arrival looks only at what is new. */
+private class ResumesItsScan : Machine {
+    var found = false
+    private var looked = 0
+
+    override fun onBytes(
+        input: Inlet,
+        mark: Mark,
+        now: Nanos,
+    ): Want {
+        val bytes = input.bytes
+        val from = bytes.position()
+        for (i in from + looked until bytes.limit()) {
+            looked++
+            if (bytes.get(i) == NEWLINE) {
+                found = true
+                bytes.position(bytes.limit())
+                break
+            }
+        }
+        return Want.More
+    }
+
+    override fun onFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next = Next.Idle
+
+    override fun onEnd(
+        end: Failure,
+        now: Nanos,
+    ) = Unit
+}
+
 private fun lineTable(
     name: String,
     machine: () -> Pair<Machine, () -> Boolean>,
     lineLength: Int,
+    metering: Metering = Metering.Shown,
 ): ConformanceTable<Boolean> =
     object : ConformanceTable<Boolean>(name) {
         override val cases: List<Case<Boolean>> =
@@ -104,6 +139,7 @@ private fun lineTable(
         ): Boolean {
             val (m, found) = machine()
             val h = MachineHarness(m)
+            h.metering = metering
             h.room(Int.MAX_VALUE)
             for (step in steps) if (step is Step.Peer) h.feed(step.bytes)
             return found()
@@ -137,6 +173,37 @@ class WorkBudgetTest {
         assertTrue("Split.ByteByByte" in text, text)
         assertTrue("offered bytes" in text, text)
         assertTrue("Replay(CaseId.Rfc(0, \"work\"" in text, text)
+    }
+
+    private fun resuming(
+        length: Int,
+        metering: Metering,
+    ) = lineTable("resuming", {
+        val m = ResumesItsScan()
+        m to { m.found }
+    }, length, metering)
+
+    @Test
+    fun aMachineThatResumesItsScanIsChargedForEveryByteShownAgainWhenMeteredByWhatIsShown() {
+        assertFailsWith<AssertionError> { resuming(300, Metering.Shown).everyCaseHoldsAtEverySplit() }
+    }
+
+    @Test
+    fun aMachineThatResumesItsScanIsChargedForWhatItLookedAtWhenMeteredByWhatItExamined() {
+        resuming(300, Metering.Examined).everyCaseHoldsAtEverySplit()
+        resuming(3000, Metering.Examined).everyCaseHoldsAtEverySplit()
+    }
+
+    @Test
+    fun aMachineThatRescansTheLineFailsWhenMeteredByWhatItExaminedToo() {
+        val failure =
+            assertFailsWith<AssertionError> {
+                lineTable("quadratic-examined", {
+                    val m = RescansTheWholeLine()
+                    m to { m.found }
+                }, 300, Metering.Examined).everyCaseHoldsAtEverySplit()
+            }
+        assertTrue("examined bytes" in failure.message.orEmpty(), failure.message.orEmpty())
     }
 
     @Test

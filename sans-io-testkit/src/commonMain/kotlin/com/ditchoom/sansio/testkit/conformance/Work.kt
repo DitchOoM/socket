@@ -26,6 +26,10 @@ public class Work internal constructor() {
     public var offeredBytes: Long = 0
         internal set
 
+    /** Bytes the machine looked at, for a harness metering [Metering.Examined]: bytes it was shown again and did not look at are not counted. */
+    public var examinedBytes: Long = 0
+        internal set
+
     /** Calls to the machine's `onFlush`. */
     public var flushes: Long = 0
         internal set
@@ -35,10 +39,10 @@ public class Work internal constructor() {
         internal set
 
     /** The run's cost: every counter, one unit each. */
-    public val total: Long get() = steps + bytesFed + offers + offeredBytes + flushes + charged
+    public val total: Long get() = steps + bytesFed + offers + offeredBytes + examinedBytes + flushes + charged
 
     override fun toString(): String =
-        "$total units (steps $steps, bytes fed $bytesFed, offers $offers, offered bytes $offeredBytes, flushes $flushes, charged $charged)"
+        "$total units (steps $steps, bytes fed $bytesFed, offers $offers, offered bytes $offeredBytes, examined bytes $examinedBytes, flushes $flushes, charged $charged)"
 }
 
 /**
@@ -73,10 +77,26 @@ public object WorkMeter {
         current.offeredBytes += bytes
     }
 
+    /** An offer metered by what the machine looked at: the call counts, the bytes shown do not, [examined] does. */
+    internal fun offeredExamined(examined: Long) {
+        current.offers++
+        current.examinedBytes += examined
+    }
+
     internal fun flushed() {
         current.flushes++
     }
 }
+
+/**
+ * What a [com.ditchoom.sansio.testkit.MachineHarness] charges for the bytes it offers.
+ *
+ * [Shown] charges every byte of every offer, so a machine that leaves a partial line unread and is shown it again with each
+ * arrival is charged the line again whether it scans it again or not: the cost of a machine that cannot remember where it
+ * stopped, and a floor for one that can. [Examined] charges the bytes the machine looked at (an [ExaminedBuffer] counts
+ * them), so a machine that resumes its scan costs each byte once and one that starts over costs the line again.
+ */
+public enum class Metering { Shown, Examined }
 
 /**
  * What a run of a case with [bytes] peer bytes may cost: `base + perByte * bytes + squaredPermille * bytes^2 / 1000` units.
