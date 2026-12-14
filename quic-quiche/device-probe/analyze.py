@@ -27,6 +27,13 @@ timeline is printed once, as a field-by-field diff, and each lane reports whethe
 deaths had an OS-NET change anywhere near them. A log with no OS-NET line at all is from a build
 before this record existed and analyses exactly as it always did.
 
+A walk that was relaunched (the app killed, the phone rebooted, the operator restarting it) writes a
+`RESUME reason=… minutesLeft=…` line, stamped on the SAME clock as the run's first START (the clock
+runs from the walk's start, not the process's). Every connection of the earlier process is gone and
+each lane's `CONNECT-ATTEMPT n=` restarts at 1, so each resume is listed, a connection is tagged with
+the run it belongs to (`run 2`), and a handoff whose path activity straddles a resume — before it and
+after it, with only the relaunch between — is reported as one handoff ("spans resume"), not two.
+
 The family comes from each connection's own `MIGRATION-LEDGER`/`ECHO-LIVENESS`/`447-VERDICT` line
 (`connection=N family=FAM`), falling back to the covering `CONNECT-ATTEMPT`'s `target=`/`family=`
 keys only where a connection has none of those. A log written before the rotation carries none of
@@ -181,6 +188,30 @@ class Networks:
         return list(total.items())
 
 
+RESUME = "RESUME "
+# A relaunch takes a while (a killed app, a locked phone, the operator): path activity this close before
+# and after one is the same handoff.
+RESUME_MERGE_GAP_MS = 600_000
+
+
+def resumes_of(events):
+    """[(t, reason, minutesLeft)] — every RESUME line, in order."""
+    found = []
+    for t, b in events:
+        if t is not None and b.startswith(RESUME):
+            fields = os_net_fields(b[len(RESUME):])
+            found.append((t, fields.get("reason", "?"), fields.get("minutesLeft", "?")))
+    return found
+
+
+def print_resumes(events):
+    found = resumes_of(events)
+    if found:
+        print(f"\nresumes: {len(found)} — the walk was relaunched; each lane's attempt numbers restart at 1 after one")
+        for t, reason, left in found:
+            print(f"  t+{t / 1000:.0f}s reason={reason} minutesLeft={left}")
+
+
 def percentile(sorted_values, p):
     return sorted_values[min(int(len(sorted_values) * p), len(sorted_values) - 1)]
 
@@ -202,7 +233,7 @@ def print_rtt_per_network(events, networks, last_t):
     for label, rtts in sorted(by_net.items(), key=lambda kv: -len(kv[1])):
         rtts.sort()
         print(f"    {label:<22} n={len(rtts):<6} p50={percentile(rtts, .5)}ms p90={percentile(rtts, .9)}ms"
-              f" p99={percentile(rtts, .99)}ms max={rtts[-1]}ms  ({spent.get(label, 0) / 60000:.0f} min on it)")
+              f" p95={percentile(rtts, .95)}ms p99={percentile(rtts, .99)}ms max={rtts[-1]}ms  ({spent.get(label, 0) / 60000:.0f} min on it)")
 
 
 def print_network_transitions(run_events, lanes, last_t):
@@ -211,6 +242,15 @@ def print_network_transitions(run_events, lanes, last_t):
     if len(networks.changes) < 2:
         return
     print("\nnetwork transitions (OS-NET `net=`, or derived from its links on a log that predates it):")
+    by_class = {}
+    for _, label in networks.changes:
+        kind_class, _, token = label.rpartition("/")
+        tokens = by_class.setdefault(kind_class, [])
+        if token not in tokens:
+            tokens.append(token)
+    for kind_class, tokens in by_class.items():
+        if len(tokens) > 1:
+            print(f"  {kind_class} is {len(tokens)} different networks: {', '.join(tokens)}")
     outcome = re.compile(r"MIGRATION-ATTEMPT n=\d+ outcome=(\w+) tookMs=(\d+)")
     for (t, label), (_, previous) in zip(networks.changes[1:], networks.changes):
         cells = []
@@ -348,10 +388,12 @@ def analyze(path, lines, lane=None):
     last_t = max((t for t, _ in events if t is not None), default=0)
     starts = [b for _, b in events if b.startswith("START ")]
     print("START:", starts[0] if starts else "(none)")
+    resume_times = [t for t, _, _ in resumes_of(events)]
     print(f"lines={len(lines)} duration={last_t / 3600000:.2f}h")
     # For a log with no lane tokens this IS the whole log, so the device timeline belongs here. A
     # laned log has it printed once by main(), above the lanes, rather than repeated per lane.
     if lane is None:
+        print_resumes(events)
         print_os_network(events)
         print_network_transitions(events, {"": events}, last_t)
         print_stop(events)
@@ -645,6 +687,9 @@ def analyze(path, lines, lane=None):
         # line, so this index and the log's `connection=N` tag diverge the moment one fails. Blank on a
         # pre-rotation log, matching the guard on the `#{i+1}` line above.
         tag = f"attempt {attempt_num}, {family}" if recorded is not None or FAMILY.search(opening) else ""
+        if resume_times:
+            run_no = 1 + sum(1 for r in resume_times if r <= start)
+            tag = f"{tag}, run {run_no}" if tag else f"run {run_no}"
         windows.append((start, end, family, tag))
         label = f" [{tag}]" if tag else ""
         print(f"  connection {i + 1}{label}: {word} — answered={len(answers)} no answered echo for {hours(gap)}"
@@ -779,7 +824,7 @@ def analyze(path, lines, lane=None):
 LANE = re.compile(r"^lane=(\S+) (.*)$")
 RUN_LANE = "run"
 # OS-NET / OS-NET-SOURCE are the device's, so every lane is analysed against the same OS timeline.
-SHARED_RUN_LINES = ("START ", "PREVIOUS-RUN", "TRACE-BUDGET", "WAKELOCK", "OS-NET")
+SHARED_RUN_LINES = ("START ", "PREVIOUS-RUN", "TRACE-BUDGET", "WAKELOCK", "OS-NET", "RESUME")
 
 
 def demux(lines):
@@ -803,17 +848,25 @@ ENDINGS = ("CONNECTION-DEAD", "CONNECTION-ENDED", "STREAM-ENDED-BY-PEER", "STREA
 DISRUPTION = ("PATH Probing", "PATH Validated", "PATH Migrated", "PATH Failed") + ENDINGS
 
 
-def paired_handoffs(lanes):
+def paired_handoffs(lanes, resume_times=()):
     """One row per handoff: what each lane's path did, and the longest stretch it went without an answered echo."""
     names = [n for n in lanes if n != RUN_LANE]
     events = sorted((t, n, b) for n in names for t, b in lanes[n]
-                    if b.startswith(DISRUPTION) or (b.startswith("CONNECT-ATTEMPT") and not b.startswith("CONNECT-ATTEMPT n=1 ")))
+                    if b.startswith(DISRUPTION)
+                    # A lane's first attempt is its start; after a resume it is the relaunch's reconnect.
+                    or (b.startswith("CONNECT-ATTEMPT") and (not b.startswith("CONNECT-ATTEMPT n=1 ") or any(r <= t for r in resume_times))))
     clusters = []
+    spans_resume = []
     for t, n, b in events:
-        if clusters and t - clusters[-1][-1][0] <= HANDOFF_GAP_MS:
+        gap = t - clusters[-1][-1][0] if clusters else None
+        across = gap is not None and any(clusters[-1][-1][0] < r <= t for r in resume_times)
+        if clusters and (gap <= HANDOFF_GAP_MS or (across and gap <= RESUME_MERGE_GAP_MS)):
+            if across:
+                spans_resume[-1] = True
             clusters[-1].append((t, n, b))
         else:
             clusters.append([(t, n, b)])
+            spans_resume.append(False)
     print(f"\npaired handoffs — every lane at each handoff (path activity on any lane, events < {HANDOFF_GAP_MS // 1000}s apart):")
     if not clusters:
         print("  none — no lane saw path activity or a reconnect")
@@ -850,7 +903,8 @@ def paired_handoffs(lanes):
             edges = ([before[-1]] if before else [lo]) + points + ([after[0]] if after else [hi])
             gap = max(edges[k + 1] - edges[k] for k in range(len(edges) - 1))
             cells.append(f"{n}: {path}, echo gap {gap / 1000:.1f}s")
-        print(f"  #{i + 1} t+{start / 1000:.0f}s ({(end - start) / 1000:.1f}s) | " + " | ".join(cells))
+        note = " spans resume" if spans_resume[i] else ""
+        print(f"  #{i + 1} t+{start / 1000:.0f}s ({(end - start) / 1000:.1f}s{note}) | " + " | ".join(cells))
 
 
 def main():
@@ -868,6 +922,7 @@ def main():
         if b.startswith(("CONNECT-TOTALS", "MIGRATION-TOTALS", "DONE")):
             print(f"  run: {b[:200]}")
     # The device's own timeline, once: it is the run's, not any lane's.
+    print_resumes(run)
     print_os_network(run)
     print_network_transitions(run, {n: lanes[n] for n in names}, max((t for t, _ in run), default=0))
     print_stop(run)
@@ -875,7 +930,7 @@ def main():
     for n in names:
         print(f"\n=================== lane {n} ===================")
         analyze(path, stamp(sorted(shared + lanes[n], key=lambda e: e[0])), lane=n)
-    paired_handoffs(lanes)
+    paired_handoffs(lanes, [t for t, _, _ in resumes_of(run)])
 
 
 if __name__ == "__main__":
