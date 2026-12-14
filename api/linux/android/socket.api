@@ -1712,11 +1712,12 @@ public final class com/ditchoom/transport/SocketReadsKt {
 }
 
 public final class com/ditchoom/transport/SocketSends : com/ditchoom/io/ChunkedSends {
-	public fun <init> (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;)V
+	public fun <init> (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;Lkotlin/jvm/functions/Function0;)V
 }
 
 public final class com/ditchoom/transport/SocketSendsKt {
-	public static final fun ScopedSends (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;)Lcom/ditchoom/transport/SocketSends;
+	public static final fun ScopedSends (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/transport/SocketSends;
+	public static synthetic fun ScopedSends$default (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lcom/ditchoom/transport/SocketSends;
 }
 
 public final class com/ditchoom/transport/SocketTimeoutException : com/ditchoom/transport/SocketException, com/ditchoom/transport/ConnectionFailure {
@@ -2345,13 +2346,17 @@ public final class com/ditchoom/transport/WaitKind$Companion {
 public final class com/ditchoom/transport/io/OneWriteAtATime : com/ditchoom/io/chunk/WriteRoute {
 	public fun <init> (Lkotlin/jvm/functions/Function3;)V
 	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
 	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeGroup-8Mi8wO0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/transport/io/OrderedWrites : com/ditchoom/io/chunk/WriteRoute {
 	public fun <init> (Lkotlin/jvm/functions/Function3;)V
 	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
 	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeGroup-8Mi8wO0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/transport/io/OrderedWritesKt {
