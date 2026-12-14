@@ -268,8 +268,11 @@ class LinkEnd {
     }
 }
 
-/** Whether [host] is an IP literal, which needs no resolving. */
-internal fun isIpLiteral(host: String): Boolean = ':' in host || (host.isNotEmpty() && host.all { it.isDigit() || it == '.' })
+/**
+ * Whether [host] is an IP literal, which needs no resolving: an IPv6 address (it holds a colon), or an inet_aton decimal
+ * form: ASCII digits and dots with at least one digit (`.` and `...` name nothing, and a non-ASCII digit is no part of an address).
+ */
+internal fun isIpLiteral(host: String): Boolean = ':' in host || (host.any { it in '0'..'9' } && host.all { it in '0'..'9' || it == '.' })
 
 /** For modules above: the events whose constructors are this module's. */
 @InternalSocketApi
