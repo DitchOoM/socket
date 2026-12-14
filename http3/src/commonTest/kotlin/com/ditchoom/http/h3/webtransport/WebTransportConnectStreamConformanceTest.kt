@@ -24,6 +24,7 @@ import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Split
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -454,6 +455,8 @@ private fun connectionEnded(): ConnectVerdict {
 }
 
 internal class WebTransportConnectStreamConformanceTest : ConformanceTable<ConnectVerdict>("webtransport-connect-stream") {
+    override val workBudget get() = WorkBudget(base = 16, perByte = 3)
+
     private val table = rows()
 
     override val cases: List<Case<ConnectVerdict>> =

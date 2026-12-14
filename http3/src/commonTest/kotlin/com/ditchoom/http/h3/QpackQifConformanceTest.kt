@@ -5,6 +5,7 @@ import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Split
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 
 /**
@@ -19,6 +20,8 @@ import com.ditchoom.sansio.testkit.conformance.script
  * the splits of an instruction stream are the RFC table's: [QpackConformanceTest]).
  */
 internal class QpackQifConformanceTest : ConformanceTable<QifVerdict>("qpack-qif") {
+    override val workBudget get() = WorkBudget(base = 16, perByte = 3)
+
     private fun idOf(v: QifVector) = CaseId.Qif(QIFS_DRAFT, v.encoder, v.file)
 
     private val byId: Map<CaseId, QifVector> = qifVectors.associateBy { idOf(it) }

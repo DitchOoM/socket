@@ -4,6 +4,7 @@ import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 
 /**
@@ -12,6 +13,8 @@ import com.ditchoom.sansio.testkit.conformance.script
  * breaks, at every cut of the stream.
  */
 internal class SmugglingTable : ConformanceTable<ParseOutcome>("h1-request-smuggling") {
+    override val workBudget get() = WorkBudget(base = 16, perByte = 3)
+
     private class Row(
         val name: String,
         val rule: String,

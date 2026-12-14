@@ -23,6 +23,7 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.testkit.conformance.WorkMeter
 
 /**
  * Drives one [Machine] as its link would, with no network and no session: the scripted link of the test kit. The test
@@ -382,6 +383,7 @@ public class MachineHarness(
             inView.position(head)
             freshBytes = 0
             offers++
+            WorkMeter.offered(offered)
             val answer = machine.onBytes(inlet, mark, clock.now())
             val at = inView.position()
             if (at < head || at > limit) {
@@ -419,6 +421,7 @@ public class MachineHarness(
         outBuf.setLimit(outLen + room)
         val follows = reofferedAt
         reofferedAt = NO_REOFFER
+        WorkMeter.flushed()
         val next = machine.onFlush(outlet, clock.now())
         val at = outBuf.position()
         if (at < outLen || at > outLen + room) violation(ContractRule.WrotePastRoom, "wrote to $at with room [$outLen, ${outLen + room})")

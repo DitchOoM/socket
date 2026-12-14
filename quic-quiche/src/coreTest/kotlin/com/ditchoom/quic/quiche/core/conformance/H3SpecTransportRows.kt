@@ -14,6 +14,7 @@ import com.ditchoom.quic.quiche.core.testing.filesByName
 import com.ditchoom.quic.quiche.core.testing.platformMigrationSimEnv
 import com.ditchoom.quic.quiche.core.testing.scratchDirectory
 import com.ditchoom.sansio.testkit.conformance.CaseId
+import com.ditchoom.sansio.testkit.conformance.WorkMeter
 
 /** The RFC 9000 §20.1 transport error codes the rows name. */
 internal object TransportCode {
@@ -271,6 +272,8 @@ internal object H3SpecTransportRowRunner {
             pair.elapse(DEFAULT_PATH_LATENCY)
             pair.deliver(toServer, pair.server)
             val replies = pair.sends(pair.server).map { it.bytes }
+            // The engine is a real quiche pair on virtual time, not a harness: what it did is the datagrams that crossed.
+            WorkMeter.charge((hello.size + toServer.size + replies.size).toLong())
             val wire = injector.closesIn(replies).filterNot { it.frame.application }
             val local = api.connLocalError(pair.server)
             return when {

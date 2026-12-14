@@ -8,6 +8,7 @@ import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 
 /**
@@ -47,6 +48,8 @@ internal fun factsOf(
 
 /** The exchanges RFC 9110 and RFC 9112 give as examples or rules, each checked at every split of its response. */
 internal class ClientTable : ConformanceTable<ClientFacts>("h1-client") {
+    override val workBudget get() = WorkBudget(base = 24, perByte = 12, squaredPermille = 550)
+
     private class Row(
         val section: String,
         val rule: String,

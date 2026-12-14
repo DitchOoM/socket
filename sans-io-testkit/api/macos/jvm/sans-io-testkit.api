@@ -283,10 +283,10 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$Rfc : com/ditc
 public abstract class com/ditchoom/sansio/testkit/conformance/ConformanceTable {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun everyCaseHoldsAtEverySplit ()V
-	public fun getBudget-UwyO8pc ()J
 	public abstract fun getCases ()Ljava/util/List;
 	public final fun getName ()Ljava/lang/String;
 	public fun getSeed ()J
+	public fun getWorkBudget ()Lcom/ditchoom/sansio/testkit/conformance/WorkBudget;
 	public abstract fun observe (Lcom/ditchoom/sansio/testkit/conformance/Case;Ljava/util/List;)Ljava/lang/Object;
 	public final fun replay (Lcom/ditchoom/sansio/testkit/conformance/CaseId;Lcom/ditchoom/sansio/testkit/conformance/Split;)V
 	public final fun replay (Lcom/ditchoom/sansio/testkit/conformance/Replay;)V
@@ -522,5 +522,31 @@ public final class com/ditchoom/sansio/testkit/conformance/Step$Peer : com/ditch
 public final class com/ditchoom/sansio/testkit/conformance/Step$PeerFinishes : com/ditchoom/sansio/testkit/conformance/Step {
 	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/Step$PeerFinishes;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/conformance/Work {
+	public final fun getBytesFed ()J
+	public final fun getCharged ()J
+	public final fun getFlushes ()J
+	public final fun getOfferedBytes ()J
+	public final fun getOffers ()J
+	public final fun getSteps ()J
+	public final fun getTotal ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/conformance/WorkBudget {
+	public fun <init> (JJJ)V
+	public synthetic fun <init> (JJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun allowed (I)J
+	public final fun getBase ()J
+	public final fun getPerByte ()J
+	public final fun getSquaredPermille ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/conformance/WorkMeter {
+	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/conformance/WorkMeter;
+	public final fun charge (J)V
 }
 

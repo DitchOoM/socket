@@ -7,6 +7,7 @@ import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 
 /**
@@ -28,6 +29,8 @@ internal const val PEER_FINISHED = "PeerFinished"
  * vectors (a server reading requests) are [SmugglingTable]'s, on the request parser.
  */
 internal class ClientSmugglingTable : ConformanceTable<ClientRefusal>("h1-client-smuggling") {
+    override val workBudget get() = WorkBudget(base = 24, perByte = 16, squaredPermille = 500)
+
     private class Row(
         val name: String,
         val rule: String,

@@ -14,6 +14,7 @@ import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Split
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 
 // WebTransport over HTTP/3's constants, codepoints, error-code mapping, SETTINGS and HTTP Datagram framing, as values: the
@@ -441,6 +442,8 @@ private fun parseDatagram(lent: ReadBuffer): String {
 }
 
 internal class WebTransportWireConformanceTest : ConformanceTable<String>("webtransport-wire") {
+    override val workBudget get() = WorkBudget(base = 16, perByte = 3)
+
     private val table = rows()
 
     override val cases: List<Case<String>> =

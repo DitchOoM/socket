@@ -7,6 +7,7 @@ import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -25,6 +26,8 @@ internal data class ServerRefusal(
  * [SmugglingTable]'s.
  */
 internal class ServerSmugglingTable : ConformanceTable<ServerRefusal>("h1-server-smuggling") {
+    override val workBudget get() = WorkBudget(base = 24, perByte = 4, squaredPermille = 700)
+
     private class Row(
         val name: String,
         val bytes: String,

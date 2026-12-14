@@ -4,6 +4,7 @@ import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 
 /** Whether a recipient took a message whole, or refused it. */
@@ -16,6 +17,8 @@ internal enum class Admission { Accepted, Refused }
  * client, at every split. Where we do not do what the grammar says, [Departure] says why; every other row is the grammar's.
  */
 internal class Rfc9112GrammarTest : ConformanceTable<Admission>("rfc9112-grammar") {
+    override val workBudget get() = WorkBudget(base = 24, perByte = 20, squaredPermille = 450)
+
     private fun id(v: GrammarVector): CaseId = CaseId.Rfc(9112, v.section, (if (v.response) "response: " else "request: ") + v.rule)
 
     private val byId = rfc9112Grammar.associateBy { id(it) }
