@@ -5,30 +5,33 @@ package com.ditchoom.io.chunk
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferOverflowException
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.RawPoolApi
+import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.io.InternalIoApi
 
 /**
  * Buffers that never leave the library, shared by every link that was given the same [memory]: a value is encoded into
  * one to be sent, and a frame that spans reads is put together in one. Taken and given back on any thread. When [memory]
  * is a [BufferPool] the buffers go through its raw take and give-back (no wrapper, no allocation once warm); any other
- * factory allocates and frees.
+ * factory is put behind a pool of its own memory (as `ReadBufferSource` does for reads), so a plain factory costs no
+ * allocation per send either: staging over it allocated 336 B per encoded-value send (`ScopedIoAllocationTest`).
  */
 @InternalIoApi class Staging(
     private val memory: BufferFactory,
 ) {
-    private val pool: BufferPool? = memory as? BufferPool
+    private val pool: BufferPool =
+        memory as? BufferPool
+            ?: BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = STAGING_BYTES, factory = memory)
 
     /** A write-ready buffer of at least [size] bytes; back with [giveBack], once. */
-    fun take(size: Int): PlatformBuffer = pool?.acquireRaw(size.bytes) ?: memory.allocate(size.bytes)
+    fun take(size: Int): PlatformBuffer = pool.acquireRaw(size.bytes)
 
-    fun giveBack(buffer: PlatformBuffer) {
-        if (pool != null) pool.releaseRaw(buffer) else buffer.freeNativeMemory()
-    }
+    fun giveBack(buffer: PlatformBuffer) = pool.releaseRaw(buffer)
 
     /** [value] encoded, ready to read; what [encoder] throws is thrown unchanged. */
     fun <T> encoded(
@@ -62,5 +65,6 @@ import com.ditchoom.io.InternalIoApi
 
     private companion object {
         const val LARGEST = 1 shl 30
+        val STAGING_BYTES = 4.KiB
     }
 }

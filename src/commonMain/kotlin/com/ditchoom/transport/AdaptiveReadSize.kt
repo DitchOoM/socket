@@ -1,7 +1,6 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.bytes
 
 /**
@@ -62,15 +61,3 @@ class AdaptiveReadSize(
         const val SMALL_READS_TO_SHRINK = 4
     }
 }
-
-/**
- * The adaptive room for reads that come from the injected factory's pool: [floor] up to twice it, but never past [POOLED_RUN_BYTES].
- * A pool of 64 KiB runs answers a larger request with a standalone allocation it does not keep, so a read that grew its room
- * to 128 KiB paid an allocation each time: JMH `TcpGatheredRoundTrip` at 64 KiB measured +61% B/op and +80% p50 against the
- * same reads held to one run. With the default 64 KiB floor the room therefore stays at the floor.
- */
-@InternalSocketApi
-fun pooledReadSize(floor: ByteCount): AdaptiveReadSize = AdaptiveReadSize(floor, maxOf(floor, minOf(floor * 2, POOLED_RUN_BYTES)))
-
-/** The most one run of `BufferPool.io` holds. */
-private val POOLED_RUN_BYTES: ByteCount = 64.KiB

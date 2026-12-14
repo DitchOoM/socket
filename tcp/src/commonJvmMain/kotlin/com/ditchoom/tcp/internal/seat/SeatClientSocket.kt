@@ -37,7 +37,6 @@ import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.io.notTaken
-import com.ditchoom.transport.pooledReadSize
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -82,7 +81,7 @@ internal abstract class SeatClientSocket(
     /** Where a plain seat's reads take a buffer (see [tlsChunks]). */
     protected fun plainChunks(): ChunkSource = PlainChunks(seatReads(), readSizing())
 
-    private fun readSizing() = if (adaptiveReads) pooledReadSize(readChunk.bytes) else AdaptiveReadSize(readChunk.bytes, readChunk.bytes)
+    private fun readSizing() = if (adaptiveReads) AdaptiveReadSize(readChunk.bytes) else AdaptiveReadSize(readChunk.bytes, readChunk.bytes)
 
     private fun seatReads() = if (config.bufferFactory === TransportConfig.Default.bufferFactory) sharedSeatReads else readBufferSource
 

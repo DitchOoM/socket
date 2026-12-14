@@ -34,7 +34,6 @@ import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.io.OrderedWrites
-import com.ditchoom.transport.pooledReadSize
 import kotlinx.cinterop.*
 import kotlinx.coroutines.yield
 import platform.posix.close
@@ -70,7 +69,7 @@ open class LinuxSocketWrapper : ClientSocket {
     private val salvage = RecvSalvage()
 
     /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
-    private val readSizing: AdaptiveReadSize by lazy { pooledReadSize(config.io.readBufferSize) }
+    private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
 
     private val descriptor = SocketDescriptor(clocks = { config.clocks }, teardown = { salvage.discard() })
 

@@ -2499,12 +2499,13 @@ public class CoreDefaultsCheck {
     /**
      * Files allowed to name a pool, each for one documented reason:
      * `ReadBufferSource.kt` adapts the INJECTED factory to a pool (and is the injected pool itself when it is one);
+     * `Staging.kt` does the same for the buffers a link stages (an encoded value, a frame joined across reads);
      * `QuicSeam.kt` does the same over `connection.bufferFactory`;
      * `LoopBuffers.kt` is a per-loop pool over the injected factory; `Http3SendRig.kt` is a benchmark rig, not shipped;
      * `NativeSendWindow.kt` is a known backlog entry (a private send-staging pool over `deterministic()`, S5's owned send replaces it).
      * The boundary copy of a managed buffer into native staging, when it lands, is allowlisted here too.
      */
-    static final Set<String> MEMORY_ALLOWED = Set.of("ReadBufferSource.kt", "QuicSeam.kt", "LoopBuffers.kt", "NativeSendWindow.kt", "Http3SendRig.kt");
+    static final Set<String> MEMORY_ALLOWED = Set.of("ReadBufferSource.kt", "Staging.kt", "QuicSeam.kt", "LoopBuffers.kt", "NativeSendWindow.kt", "Http3SendRig.kt");
 
     /** U: no production source names transport memory directly, except as a configuration default or in [MEMORY_ALLOWED]. */
     static List<Finding> ruleMemory(String path, String source) {

@@ -68,7 +68,6 @@ import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.noneAgreed
-import com.ditchoom.transport.pooledReadSize
 import com.ditchoom.transport.tlsServerName
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred
@@ -122,7 +121,7 @@ class LinuxClientSocket internal constructor(
     private val salvage = RecvSalvage()
 
     /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
-    private val readSizing: AdaptiveReadSize by lazy { pooledReadSize(config.io.readBufferSize) }
+    private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
 
     private val descriptor = SocketDescriptor(clocks = { config.clocks }, teardown = { freeTls() })
 
