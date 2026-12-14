@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -99,7 +101,8 @@ internal class JvmTlsHandler(
         // SSLContext.init in a process reads the platform trust store from disk (default trust
         // managers), the entropy source is read to seed the engine's SecureRandom, and beginHandshake
         // builds the ClientHello (random, session id, key share).
-        val began = System.currentTimeMillis()
+        // JSSE stamps a session with the JVM's own wall clock, so a resumption is judged against that clock, not a simulation's.
+        val began = providerWallMillis()
         engine =
             withContext(Dispatchers.IO) {
                 engineFor(

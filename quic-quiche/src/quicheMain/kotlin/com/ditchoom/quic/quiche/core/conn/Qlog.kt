@@ -120,6 +120,8 @@ internal fun QuicheApi.nameQlog(
     capture: TraceCapture,
     role: QuicRole,
     session: QuicSessionId,
+    /** The calendar the directory's notes are stamped on. */
+    wall: kotlin.time.Clock,
 ): Qlog {
     val named =
         when (capture) {
@@ -128,7 +130,7 @@ internal fun QuicheApi.nameQlog(
         }
     val target =
         when (named) {
-            is QlogTarget.Off -> environmentTarget(role, session)
+            is QlogTarget.Off -> environmentTarget(role, session, wall)
             is QlogTarget.File, is QlogTarget.Budgeted -> named
         }
     return when (target) {
@@ -164,10 +166,11 @@ internal fun QuicheApi.nameQlog(
 private fun environmentTarget(
     role: QuicRole,
     session: QuicSessionId,
+    wall: kotlin.time.Clock,
 ): QlogTarget =
     when (val dir = environmentSetting("quic.qlog.dir", "QUIC_QLOG_DIR")) {
         is EnvironmentSetting.Unset -> QlogTarget.Off
-        is EnvironmentSetting.Value -> QlogEnvironment.target(dir.text, "quiche-${role.label}-$session")
+        is EnvironmentSetting.Value -> QlogEnvironment.target(dir.text, "quiche-${role.label}-$session", wall)
     }
 
 private fun titleOf(role: QuicRole) = "ditchoom-socket ${role.label}"

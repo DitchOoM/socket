@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp.nio
 
@@ -12,6 +12,8 @@ import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.TlsServerContexts
 import com.ditchoom.tcp.TlsTerminatingServer
+import com.ditchoom.tcp.handOff
+import com.ditchoom.tcp.handshakenFlow
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
 import com.ditchoom.tcp.internal.seat.SeatServerToClientSocket
@@ -20,27 +22,20 @@ import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import java.net.InetSocketAddress
 import java.nio.channels.ClosedChannelException
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -134,7 +129,7 @@ class SelectorServerSocket(
         val bound = Listener.Bound(server, ReadinessSeat(server, ChannelLoopGroup.shared.next()) { server.closeQuietly() })
         listener.set(bound)
         return when (tls) {
-            null -> flow { acceptEach(bound) { emit(handOver(it)) } }
+            null -> flow { acceptEach(bound) { handOff(handOver(it)) } }
             else -> handshaken(bound, tls)
         }
     }
@@ -148,47 +143,40 @@ class SelectorServerSocket(
         bound: Listener.Bound,
         tls: JvmServerTls,
     ): Flow<ClientSocket> =
-        channelFlow {
-            val pending = AtomicInteger(0)
-            acceptEach(bound) { channel ->
-                if (pending.incrementAndGet() > MAX_PENDING_HANDSHAKES) {
-                    pending.decrementAndGet()
-                    channel.closeQuietly()
-                    return@acceptEach
-                }
-                launch {
-                    var socket: SeatServerToClientSocket? = null
+        handshakenFlow<AcceptedChannel>(
+            maxPending = MAX_PENDING_HANDSHAKES,
+            timeout = config.connectTimeout,
+            acceptEach = { deliver -> acceptEach(bound) { channel -> deliver(AcceptedChannel(channel, remotePortOf(channel))) } },
+            closeRaw = { it.channel.closeQuietly() },
+            handshake = { accepted ->
+                // Owns the channel from here: any failure, a cancellation included, closes the socket made of it, or the channel.
+                val socket =
                     try {
-                        val accepted =
-                            offTheAndroidMainThread(onAbandoned = { channel.closeQuietly() }) { SeatServerToClientSocket(channel, config) }
-                        socket = accepted
-                        withTimeout(config.connectTimeout) { accepted.acceptTls(tls, config.connectTimeout) }
-                        send(accepted)
-                        socket = null
-                    } catch (e: TimeoutCancellationException) {
-                        refused(channel, SSLHandshakeFailedException("The TLS handshake did not finish within ${config.connectTimeout}", e))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        refused(channel, e)
-                    } finally {
-                        pending.decrementAndGet()
-                        // Not handed over: its handshake failed or the collector went away.
-                        socket?.let { withContext(NonCancellable) { it.close() } }
+                        offTheAndroidMainThread(onAbandoned = { accepted.channel.closeQuietly() }) {
+                            SeatServerToClientSocket(accepted.channel, config)
+                        }
+                    } catch (t: Throwable) {
+                        accepted.channel.closeQuietly()
+                        throw t
                     }
+                try {
+                    socket.acceptTls(tls, config.connectTimeout)
+                    socket
+                } catch (t: Throwable) {
+                    withContext(NonCancellable) { socket.close() }
+                    throw t
                 }
-            }
-        }
+            },
+            refused = { accepted, failure -> config.watch.tell { HandshakeRefused(accepted.remotePort, failure, Where.Server(port())) } },
+        )
 
-    @OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
-    private suspend fun refused(
-        channel: SocketChannel,
-        failure: Throwable,
-    ) {
-        val typed = failure as? SSLSocketException ?: SSLHandshakeFailedException(failure.message ?: "TLS handshake failed", failure)
-        val remote = (channel.socket().remoteSocketAddress as? InetSocketAddress)?.port ?: -1
-        config.watch.tell { HandshakeRefused(remote, typed, Where.Server(port())) }
-    }
+    /** An accepted channel and the peer's port, read before anything can close it. */
+    private class AcceptedChannel(
+        val channel: SocketChannel,
+        val remotePort: Int,
+    )
+
+    private fun remotePortOf(channel: SocketChannel): Int = (channel.socket().remoteSocketAddress as? InetSocketAddress)?.port ?: -1
 
     /** Accepts until the listener closes or the collector is cancelled, giving each connection's channel to [deliver]. */
     private suspend fun acceptEach(

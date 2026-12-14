@@ -13,7 +13,6 @@ import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.transport.CertificateHashPinningException
 import com.ditchoom.transport.CertificateHashPinningFailure
-import kotlin.time.Clock
 import kotlin.time.Instant
 
 /** SHA-256 digest length in bytes — the only algorithm `serverCertificateHashes` defines. */
@@ -52,7 +51,7 @@ internal suspend fun verifyServerCertificateHashes(
     readPeerCertDer: suspend (der: PlatformBuffer, capacity: Int) -> Int,
     closeConnection: suspend () -> Unit,
     parseLeafFields: (der: ReadBuffer) -> X509PinFields?,
-    now: Instant = Clock.System.now(),
+    now: Instant,
 ) {
     if (pinned.isEmpty()) return
     try {

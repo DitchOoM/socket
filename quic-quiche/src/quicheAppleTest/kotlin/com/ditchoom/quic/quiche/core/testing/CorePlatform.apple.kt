@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.AppleTestCerts
 import com.ditchoom.quic.quiche.SecurityFrameworkPeerCertificateBackend
@@ -11,6 +12,6 @@ import com.ditchoom.udp.appleSockAddrLayout
 internal actual fun nativeCoreTls(): QuicTlsConfig = AppleTestCerts.tlsConfig
 
 internal actual fun platformPeerCertificates(): PeerCertificateSupport =
-    PeerCertificateSupport.Available(SecurityFrameworkPeerCertificateBackend)
+    PeerCertificateSupport.Available(SecurityFrameworkPeerCertificateBackend, clocks = Clocks.System)
 
 internal actual fun nativeSockAddrCodec(): SocketAddressCodec = SocketAddressCodec(appleSockAddrLayout)

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.AddressTokenMemory
@@ -47,7 +48,7 @@ class CoreNewTokenTests {
     private val loops = LoopSet(2, stack = testNetStack)
 
     /** This test's own token memory: the process's would carry tokens from one test into the next. */
-    private val memory = AddressTokenMemory()
+    private val memory = AddressTokenMemory(Clocks.System)
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -250,7 +251,7 @@ class CoreNewTokenTests {
 
     @Test
     fun aKeptTokenIsTakenOnce() {
-        val memory = AddressTokenMemory()
+        val memory = AddressTokenMemory(Clocks.System)
         val key = QuicSessionKey.of("example.test", 443, coreTestOptions)
         val token = BufferFactory.Default.allocate(3.bytes)
         token.writeBytes(byteArrayOf(1, 2, 3))

@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -13,6 +15,7 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.Outcome
@@ -90,7 +93,7 @@ internal abstract class SeatClientSocket(
 
     override suspend fun remotePort() = (socket.remoteAddressOrNull() as? InetSocketAddress)?.port ?: -1
 
-    final override val scopedReads = ScopedReads(SeatChunks(), unreadBound = config.maxFrameBytes)
+    final override val scopedReads = ScopedReads(SeatChunks(), Leases, config.maxFrameBytes, config.clocks.monotonic)
 
     final override val scopedSends = ScopedSends(SeatWrites(), scopedReads)
 

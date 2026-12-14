@@ -32,6 +32,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * The ring is released when the last socket closes, and that release must not end an operation that
@@ -62,7 +63,7 @@ class IoUringIdleReleaseTests {
                     // UNDISPATCHED: the poll is queued and the poller started before async returns.
                     val poll =
                         async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
-                            IoUringManager.submitAndWait(10.seconds) { sqe, _ ->
+                            IoUringManager.submitAndWait(10.seconds, TimeSource.Monotonic) { sqe, _ ->
                                 io_uring_prep_poll_add(sqe, readFd, POLLIN.toUInt())
                             }
                         }

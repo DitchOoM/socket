@@ -6,6 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trust.PeerCertificateChain
@@ -53,9 +55,12 @@ internal sealed interface PlatformChainTrust {
  * part of it as far as the caller is concerned: [total] is the bound they passed, [started] when it
  * began to run.
  */
+@OptIn(InternalIoApi::class)
 internal class HandshakeBudget(
     val total: Duration,
     private val started: TimeMark,
+    /** The clocks the connect's checks read the calendar and the time on. */
+    val clocks: Clocks,
 ) {
     fun remaining(): Duration = (total - started.elapsedNow()).coerceAtLeast(Duration.ZERO)
 }

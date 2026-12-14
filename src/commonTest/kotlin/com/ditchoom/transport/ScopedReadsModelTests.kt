@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ReadBuffer

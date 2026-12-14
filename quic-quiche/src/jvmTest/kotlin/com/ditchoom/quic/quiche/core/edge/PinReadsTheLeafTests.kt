@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -26,7 +27,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * A pin is checked against the server's leaf alone: a client that pins and checks no chain is never refused for the
@@ -103,7 +103,7 @@ class PinReadsTheLeafTests {
         options,
         QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered),
         BufferFactory.deterministic(),
-        HandshakeBudget(10.seconds, TimeSource.Monotonic.markNow()),
+        HandshakeBudget(10.seconds, Clocks.System.marks.markNow(), Clocks.System),
         chain::copy,
         closeWith,
     )

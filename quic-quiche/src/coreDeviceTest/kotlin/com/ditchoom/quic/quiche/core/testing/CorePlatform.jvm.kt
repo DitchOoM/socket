@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.JcaPeerCertificateBackend
 import com.ditchoom.quic.quiche.MigrationSimEnv
@@ -33,7 +34,8 @@ internal fun platformMigrationSimEnv(): MigrationSimEnv {
 }
 
 /** The certificates this platform can mint. */
-internal fun platformPeerCertificates(): PeerCertificateSupport = PeerCertificateSupport.Available(JcaPeerCertificateBackend)
+internal fun platformPeerCertificates(): PeerCertificateSupport =
+    PeerCertificateSupport.Available(JcaPeerCertificateBackend, clocks = Clocks.System)
 
 /** A pin handle that pins: the JDK stack's takes a channel and answers Pinned. */
 internal fun testPinHandle(): PinHandle = PinHandle.Channel { Pinning.Pinned }

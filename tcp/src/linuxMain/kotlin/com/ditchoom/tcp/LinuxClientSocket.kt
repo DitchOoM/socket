@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ByteCount
@@ -13,6 +15,7 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
+import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
@@ -68,7 +71,7 @@ import com.ditchoom.transport.noneAgreed
 import com.ditchoom.transport.tlsServerName
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -92,7 +95,6 @@ import platform.posix.socket
 import platform.posix.strerror
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
-import kotlin.time.TimeSource
 
 /**
  * Client socket implementation using io_uring for async I/O with optional OpenSSL TLS.
@@ -121,7 +123,7 @@ class LinuxClientSocket internal constructor(
     /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
     private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
 
-    private val descriptor = SocketDescriptor(teardown = { freeTls() })
+    private val descriptor = SocketDescriptor(clocks = { config.clocks }, teardown = { freeTls() })
 
     /**
      * Completed by [closeInternal]. Until the connect race hands a descriptor to [descriptor], the attempts
@@ -180,34 +182,38 @@ class LinuxClientSocket internal constructor(
         host: String,
         port: Int,
         timeout: Duration,
-    ): Int =
+    ): Int {
+        var connected: Int? = null
         try {
             coroutineScope {
-                val race =
-                    async {
+                val racing = this
+                val watch =
+                    launch {
+                        closeRequested.await()
+                        racing.cancel()
+                    }
+                try {
+                    val won: Int =
                         connectRace(
                             candidates = config.nameResolution.candidatesFor(host),
                             pacing = config.connectPacing,
                             verdict = AttemptVerdict::of,
                             close = { closeSocket(it) },
                         ) { candidate -> connectCandidate(candidate, port, timeout) }
-                    }
-                val watch =
-                    launch {
-                        closeRequested.await()
-                        race.cancel()
-                    }
-                try {
-                    race.await()
+                    connected = won
                 } finally {
                     watch.cancel()
                 }
             }
         } catch (e: CancellationException) {
+            // The race connected, then this scope was cancelled and threw: the descriptor is nobody's now, so it is closed here.
+            connected?.let { closeSocket(it) }
             currentCoroutineContext().ensureActive()
             if (!closeRequested.isCompleted) throw e
             throw SocketClosedException.General("Socket closed while connecting")
         }
+        return checkNotNull(connected) { "a connect race ended without a descriptor or a failure" }
+    }
 
     /** One connect attempt to a resolved literal: the connected descriptor on success, closed again on failure. */
     private suspend fun connectCandidate(
@@ -252,7 +258,7 @@ class LinuxClientSocket internal constructor(
         timeout: Duration,
     ) {
         val result =
-            submitOnRing(timeout) { sqe, _ ->
+            submitOnRing(timeout, config.clocks.marks) { sqe, _ ->
                 io_uring_prep_connect(sqe, fd, addr, addrLen)
             }
 
@@ -343,7 +349,7 @@ class LinuxClientSocket internal constructor(
         val ssl = SSL_new(tls.pointer) ?: throw SSLProtocolException("Failed to create SSL object")
         this.ssl = ssl
         if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException("Failed to attach the socket to TLS")
-        val mark = TimeSource.Monotonic.markNow()
+        val mark = config.clocks.marks.markNow()
         while (true) {
             val result = SSL_accept(ssl)
             if (result == 1) break
@@ -515,7 +521,7 @@ class LinuxClientSocket internal constructor(
         trustStore: TrustStoreUsed,
         timeout: Duration,
     ) {
-        val mark = TimeSource.Monotonic.markNow()
+        val mark = config.clocks.marks.markNow()
 
         while (true) {
             val result = SSL_connect(ssl)
@@ -599,7 +605,7 @@ class LinuxClientSocket internal constructor(
         throw SSLHandshakeFailedException(Exception("Poll failed: ${strerror(errorCode)?.toKString()}"))
     }
 
-    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), unreadBound = config.maxFrameBytes)
+    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
@@ -671,7 +677,7 @@ class LinuxClientSocket internal constructor(
         size: Int,
         timeout: Duration,
     ): Int {
-        val mark = TimeSource.Monotonic.markNow()
+        val mark = config.clocks.marks.markNow()
 
         while (true) {
             val events =
@@ -863,7 +869,7 @@ class LinuxClientSocket internal constructor(
         size: Int,
         timeout: Duration,
     ): Int {
-        val mark = TimeSource.Monotonic.markNow()
+        val mark = config.clocks.marks.markNow()
         var recordHalfSent = false
         try {
             while (true) {

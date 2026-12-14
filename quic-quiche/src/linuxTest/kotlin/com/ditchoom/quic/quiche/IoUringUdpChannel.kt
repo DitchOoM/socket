@@ -11,6 +11,7 @@ import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.toCPointer
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * A connected io_uring UDP channel for the linuxTest proxies (impairment, passive migration). Not a
@@ -26,7 +27,7 @@ internal class IoUringUdpChannel(
 ) {
     suspend fun receive(buffer: PlatformBuffer): Int {
         val ptr = buffer.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
-        return IoUringManager.submitAndWait(1.seconds) { sqe, _ ->
+        return IoUringManager.submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
             io_uring_prep_recv(sqe, fd, ptr, buffer.capacity.convert(), 0)
         }
     }
@@ -39,7 +40,7 @@ internal class IoUringUdpChannel(
         // Connected socket — always sends to the connected peer, so a [SendTarget.ServerReply] does not apply.
         val ptr = buffer.nativeMemoryAccess!!.nativeAddress.toCPointer<ByteVar>()!!
         return sendOutcomeOf {
-            IoUringManager.submitAndWait(1.seconds) { sqe, _ ->
+            IoUringManager.submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
                 io_uring_prep_send(sqe, fd, ptr, len.convert(), 0)
             }
         }

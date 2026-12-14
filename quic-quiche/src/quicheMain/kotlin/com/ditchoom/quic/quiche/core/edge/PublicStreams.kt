@@ -28,6 +28,7 @@ import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.sansio.Clock
 import com.ditchoom.transport.ScopedReads
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
@@ -68,6 +69,9 @@ internal class CoreReceiveStream(
         }
 
     override val scopedReads: ScopedReads get() = this
+
+    // The connection's: nothing of this stream's own is spent on a clock.
+    override val clock: Clock get() = connection.clocks.monotonic
 
     /** Made once with the stream, as the sending direction's is. */
     override val seam: QuicReadSeam = CoreReadSeam(this, codes)

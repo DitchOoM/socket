@@ -36,6 +36,7 @@ import com.ditchoom.http.h3.webtransport.handOverBoth
 import com.ditchoom.http.h3.webtransport.run
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
@@ -107,7 +108,7 @@ internal sealed interface WebTransportClient {
                 is Establish.NotEstablished -> opened.why
                 is Establish.Open -> {
                     // The session runs in the connection's scope until the caller closes it or the connection ends.
-                    scope.launch { opened.run { it.awaitEnd() } }
+                    scope.launch(start = CoroutineStart.ATOMIC) { opened.run { it.awaitEnd() } }
                     WebTransportConnect.Established(opened.session, opened.session.facts)
                 }
             }

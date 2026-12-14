@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicUnreadAtClose
@@ -25,7 +26,14 @@ import kotlin.test.assertEquals
 class EdgeUnreadAtEndTests {
     @Test
     fun aStreamWhoseBytesAReadStillHoldsStaysUnreadUntilTheReadReturns() {
-        val edge = EdgeState(BufferFactory.network().allocate(ALPN.bytes), TraceCapture.Off, TicketHome.NotKept, ChainHome.NotKept)
+        val edge =
+            EdgeState(
+                BufferFactory.network().allocate(ALPN.bytes),
+                TraceCapture.Off,
+                TicketHome.NotKept,
+                ChainHome.NotKept,
+                watch = EdgeWatch(Clocks.System.marks),
+            )
         val read = Read(InHand.Yes)
         edge.handed.add(STREAM, read)
         edge.ended(BY_PEER, NOTHING_HELD, NOT_ASKED, HandshakeFate.NotCompleted)
@@ -37,7 +45,14 @@ class EdgeUnreadAtEndTests {
 
     @Test
     fun aReadWhoseCallerTookItsBytesBeforeTheEndWasPublishedLeavesNothingUnread() {
-        val edge = EdgeState(BufferFactory.network().allocate(ALPN.bytes), TraceCapture.Off, TicketHome.NotKept, ChainHome.NotKept)
+        val edge =
+            EdgeState(
+                BufferFactory.network().allocate(ALPN.bytes),
+                TraceCapture.Off,
+                TicketHome.NotKept,
+                ChainHome.NotKept,
+                watch = EdgeWatch(Clocks.System.marks),
+            )
         val read = Read(InHand.Yes)
         edge.handed.add(STREAM, read)
         // The caller took its bytes and returned before the end was published, finding nothing to leave yet.

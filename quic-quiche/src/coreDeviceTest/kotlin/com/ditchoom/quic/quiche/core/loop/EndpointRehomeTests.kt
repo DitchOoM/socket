@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -46,7 +47,8 @@ class EndpointRehomeTests {
             SendBatchResult.AllTaken
         }
         val recorded = ArrayList<TraceEvent>()
-        val rig = ConnRig(api, io = io, capture = TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it })))
+        val rig =
+            ConnRig(api, io = io, capture = TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it }, Clocks.System.marks.markNow())))
         rig.pass(0)
         api.onProbeNow = { api.connSendQueue.addLast(60) }
 

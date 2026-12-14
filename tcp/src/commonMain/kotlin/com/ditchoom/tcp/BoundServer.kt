@@ -14,6 +14,7 @@ import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -55,7 +56,10 @@ internal class SocketServer(
     override suspend fun serve(handler: suspend ClientSocket.() -> Unit) =
         coroutineScope {
             accepted.collect { socket ->
-                launch {
+                // ATOMIC: the accept has delivered a socket nobody else closes, so the handler's coroutine starts, and its
+                // `finally` closes it, even when the server is stopped before it was first dispatched. A default start of a
+                // coroutine cancelled first never runs its body: the socket stayed open, counted by the Linux ring.
+                launch(start = CoroutineStart.ATOMIC) {
                     try {
                         observeAccepted(socket)
                         socket.handler()

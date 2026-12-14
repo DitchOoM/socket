@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAbortCodes
@@ -77,6 +78,8 @@ internal class CoreConnection(
     private val standby: StandbyDoor = StandbyDoor.Shut,
     /** What its streams keep unread, and the largest message their `receive` takes by default. */
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
+    /** The clocks its streams measure what is left of a read's bound on: its connect's or its server's. */
+    internal val clocks: Clocks,
 ) : CoroutineScope by scope,
     OutboxHost,
     InboxHost {

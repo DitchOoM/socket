@@ -1,6 +1,7 @@
 public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/transport/ClientSocket {
 	public fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Clocks;)V
 	public fun abort ()V
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
@@ -51,6 +52,10 @@ public final class com/ditchoom/testkit/TestTimeScaleKt {
 	public static final field TEST_TIME_SCALE_ENV Ljava/lang/String;
 	public static final fun getScaled-LRDsOJo (J)J
 	public static final fun testTimeScale ()D
+}
+
+public final class com/ditchoom/testkit/VirtualClocksKt {
+	public static final fun virtualClocks (Lkotlinx/coroutines/test/TestCoroutineScheduler;)Lcom/ditchoom/io/Clocks;
 }
 
 public final class com/ditchoom/testkit/echo/EchoWriteFullyKt {

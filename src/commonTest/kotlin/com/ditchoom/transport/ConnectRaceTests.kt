@@ -3,6 +3,7 @@ package com.ditchoom.transport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -178,6 +179,33 @@ class ConnectRaceTests {
             assertEquals(listOf<Address>(Address.ConnectsRegardless(300.milliseconds)), script.closed)
             assertEquals(listOf<Address>(Address.ConnectsRegardless(300.milliseconds)), script.cancelled)
             assertEquals(false, connection.closed, "the winner stays open")
+        }
+
+    @Test
+    fun aConnectionThatCompletesAfterTheCallerWasCancelledIsClosedNotLeaked() =
+        runTest {
+            // The platform's connect fires after the caller gave up: nobody receives the connection, so the race closes it.
+            val script = Script(this)
+            val caller =
+                async {
+                    connectRace(
+                        listOf(Address.ConnectsRegardless(100.milliseconds)),
+                        ConnectPacing.Staggered(250.milliseconds),
+                        AttemptVerdict::of,
+                        script::close,
+                        script::attempt,
+                    )
+                }
+            delay(50.milliseconds)
+            caller.cancel()
+            caller.join()
+
+            assertEquals(100L, testScheduler.currentTime, "the race waits for the late completion, so nothing outlives it")
+            assertEquals(
+                listOf<Address>(Address.ConnectsRegardless(100.milliseconds)),
+                script.closed,
+                "a connection nobody received is closed",
+            )
         }
 
     @Test

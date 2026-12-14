@@ -22,7 +22,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -31,8 +30,6 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
-import kotlin.time.Duration.Companion.nanoseconds
-import kotlin.time.TimeSource
 
 /**
  * Pumps [session] over [link] until the link ends, and answers how. The link is closed when this returns, and on
@@ -246,18 +243,5 @@ internal class SignalWait(
 
     override fun rouse() {
         parked.resume(Unit)
-    }
-}
-
-/** The process's monotonic clock: what every socket transport's pump reads. */
-@InternalIoApi
-object MonotonicClock : Clock {
-    private val origin = TimeSource.Monotonic.markNow()
-
-    override fun now(): Nanos = Nanos(origin.elapsedNow().inWholeNanoseconds)
-
-    override suspend fun sleepUntil(time: Nanos) {
-        val wait = time.raw - now().raw
-        if (wait > 0) delay(wait.nanoseconds)
     }
 }

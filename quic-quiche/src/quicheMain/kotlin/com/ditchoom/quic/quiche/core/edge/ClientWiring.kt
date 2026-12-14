@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicOptions
@@ -67,8 +68,10 @@ internal class ClientWiring(
     val tokens: TokenHome = TokenHome.NotKept,
     /** What the connection does with a send time on a clock the loop does not read. */
     val mismatch: MismatchResponse = MismatchResponse.Unpaced,
+    /** The clocks the connection's ages, waits and trace read: its connect's. */
+    val clocks: Clocks = Clocks.System,
     /** The connection's trace: the connect makes it once, to judge its options before any socket opens. */
-    val capture: TraceCapture = traceRecorderFor(options),
+    val capture: TraceCapture = traceRecorderFor(options, clocks.marks),
     /** Whether the connection judges its path's silence ([silenceOf]). */
     val silence: Silence,
     /** The network the monitor named as the connect opened its socket; none named on a monitor that names none. */

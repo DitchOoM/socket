@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
+import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -137,7 +138,7 @@ internal fun CoroutineScope.feedNetwork(
     routeSource: suspend () -> RouteSource,
     onMove: OnMove,
     context: CoroutineContext = setupLane,
-    timer: FeedTimer = FeedTimer.Monotonic,
+    timer: FeedTimer = FeedTimer.OnClock(clock = MonotonicClock),
     bindKey: suspend (String) -> PathKey = { host -> UdpSocket.resolve(host, 0).toPathKey() },
 ): Job {
     // Read before the feed starts: what changes while it waits for its context is news, not where the socket opened.

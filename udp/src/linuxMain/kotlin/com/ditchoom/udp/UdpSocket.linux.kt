@@ -5,6 +5,7 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -43,6 +44,12 @@ import platform.posix.socklen_tVar
 internal actual val defaultDatagramBufferFactory: BufferFactory = BufferFactory.deterministic()
 
 /**
+ * The clocks a datagram channel's ring waits are measured on. [UdpSocket] takes no configuration yet, so this is its
+ * default: the process's, as [defaultDatagramBufferFactory] is its default buffers.
+ */
+private val datagramClocks: Clocks = Clocks.System
+
+/**
  * Linux/K-N [UdpSocket] over io_uring (see [IoUringDatagramChannelCore]). Sockets match the family of
  * the bind/connect address (an IPv4 literal → `AF_INET`, matching the JVM actual's family-follows-address
  * behavior), so the conformance suite's `127.0.0.1` binds report an IPv4 local address. The addressing
@@ -78,6 +85,7 @@ actual object UdpSocket {
             fd = fd,
             localAddress = boundLocal,
             ipv6 = local.family == AddressFamily.IPv6,
+            clocks = datagramClocks,
             receiveBufferSize = receiveBufferSize,
             bufferFactory = bufferFactory,
         ).also { IoUringManager.onSocketOpened() }
@@ -128,6 +136,7 @@ actual object UdpSocket {
             peer = peer,
             localAddress = local,
             ipv6 = peer.family == AddressFamily.IPv6,
+            clocks = datagramClocks,
             receiveBufferSize = receiveBufferSize,
             bufferFactory = bufferFactory,
         ).also { IoUringManager.onSocketOpened() }
@@ -158,6 +167,7 @@ actual object UdpSocket {
                 fd = fd,
                 localAddress = boundLocal,
                 ipv6 = v6,
+                clocks = datagramClocks,
                 receiveBufferSize = receiveBufferSize,
                 bufferFactory = bufferFactory,
             )

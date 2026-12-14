@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
@@ -13,7 +14,6 @@ import com.ditchoom.quic.trust.ServerCertVerifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /** What a connect came to, as the virtual connect tests compare it. */
 internal const val RETURNED = "returned"
@@ -39,7 +39,7 @@ internal fun CoroutineScope.connectOf(
     launch {
         connect.outcome =
             try {
-                val budget = HandshakeBudget(10.seconds, TimeSource.Monotonic.markNow())
+                val budget = HandshakeBudget(10.seconds, Clocks.System.marks.markNow(), Clocks.System)
                 client.check().connected(options.resumption, client.offer, "localhost", options, budget)
                 RETURNED
             } catch (failed: QuicCloseException) {

@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
@@ -49,18 +50,25 @@ internal sealed interface CancelState {
     data object Requested : CancelState
 }
 
-/** When an operation expires: never, or at a mark of the monotonic clock. */
+/** When an operation expires: never, or at a mark of the clock the manager reads. */
 internal sealed interface Expiry {
     data object Never : Expiry
 
     class At(
-        val mark: TimeSource.Monotonic.ValueTimeMark,
+        val mark: TimeMark,
     ) : Expiry
 }
 
-/** The expiry of an operation that may wait [timeout]; an infinite one never expires. */
-internal fun expiryAfter(timeout: Duration): Expiry =
-    if (timeout.isInfinite()) Expiry.Never else Expiry.At(TimeSource.Monotonic.markNow() + timeout)
+/**
+ * The expiry of an operation that may wait [timeout], measured on [marks]: the clock its caller's configuration holds, so a
+ * simulation that drives it drives the bound. An infinite [timeout] never expires and reads no clock. The kernel does not
+ * read [marks]: the poller sleeps in the kernel one second at most at a time and judges every pending bound on its own
+ * clock each time it wakes, so a bound a virtual clock has passed is noticed within one such slice of real time.
+ */
+internal fun expiryAfter(
+    timeout: Duration,
+    marks: TimeSource,
+): Expiry = if (timeout.isInfinite()) Expiry.Never else Expiry.At(marks.markNow() + timeout)
 
 /** The process's ring while one is held. */
 internal sealed interface RingHandle {

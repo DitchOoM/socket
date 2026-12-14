@@ -1,8 +1,14 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(
+    InternalSocketApi::class,
+    ExperimentalAtomicApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+)
 
 package com.ditchoom.testkit.net
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.testkit.FakeClientSocket
 import com.ditchoom.testkit.fault.ImpairmentEngine
@@ -150,7 +156,13 @@ internal class NetSocket private constructor(
     private val config: TransportConfig,
     private val net: FakeNetwork,
     internal val wire: Wire,
-) : FakeClientSocket(config.readPolicy, config.writePolicy, MemoryLink { wire.leg.load()?.carry(it) }),
+) : FakeClientSocket(
+        config.readPolicy,
+        config.writePolicy,
+        MemoryLink(DEFAULT_MAX_FRAME_BYTES, {
+            wire.leg.load()?.carry(it)
+        }, net.clocks.monotonic),
+    ),
     ClientToServerSocket {
     constructor(config: TransportConfig, net: FakeNetwork) : this(config, net, Wire())
 

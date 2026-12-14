@@ -1,11 +1,13 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.testkit
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.readString
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.ScopedReads
@@ -47,6 +49,13 @@ open class FakeClientSocket internal constructor(
         readPolicy: Deadline = Deadline.UntilClosed,
         writePolicy: Deadline = Deadline.UntilClosed,
     ) : this(readPolicy, writePolicy, MemoryLink())
+
+    /** A fake whose read deadlines are measured on [clocks]: `testScheduler.virtualClocks()` under `runTest`. */
+    constructor(
+        readPolicy: Deadline,
+        writePolicy: Deadline,
+        clocks: Clocks,
+    ) : this(readPolicy, writePolicy, MemoryLink(DEFAULT_MAX_FRAME_BYTES, {}, clocks.monotonic))
 
     private var open = true
 

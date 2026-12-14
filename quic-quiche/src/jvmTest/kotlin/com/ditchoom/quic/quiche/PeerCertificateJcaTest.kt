@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
@@ -38,7 +39,7 @@ import kotlin.time.Instant
  * as the private half of the certificate's public key.
  */
 class PeerCertificateJcaTest {
-    private val engine = PeerCertificateSupport.Available(JcaPeerCertificateBackend)
+    private val engine = PeerCertificateSupport.Available(JcaPeerCertificateBackend, clocks = Clocks.System)
 
     @Test
     fun javaSecurityParsesVerifiesAndAgreesAcrossManyCertificates() =

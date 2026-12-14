@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
@@ -62,6 +63,7 @@ class CoreFailureTierTests {
                                 TraceCapture.Off,
                                 TicketHome.NotKept,
                                 ChainHome.NotKept,
+                                watch = EdgeWatch(Clocks.System.marks),
                             ),
                             StreamReads(),
                             Reuse.Once,

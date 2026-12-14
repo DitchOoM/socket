@@ -28,8 +28,10 @@ internal sealed interface LaneAnswer<out T> {
 
 /** When a lane block's turn came, counted from when its caller asked for the lane: this turn's making. */
 @Published
-internal class LaneTurn {
-    private val asked = TimeSource.Monotonic.markNow()
+internal class LaneTurn(
+    marks: TimeSource,
+) {
+    private val asked = marks.markNow()
     private val state = AtomicReference<TurnState>(TurnState.Queued)
 
     /** On the lane: the block's turn came now, and [block] runs. */

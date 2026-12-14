@@ -7,7 +7,9 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -79,6 +81,9 @@ class TransportConfig private constructor(
     val reach: Reach,
     /** What a server bound with this config does about the process's open-file limit ([withDescriptorLimit]). */
     val descriptorLimit: DescriptorLimitPolicy,
+    /** The clocks every deadline, age and expiry of what this config makes is read on ([withClocks]); the process's by default. */
+    @property:InternalIoApi
+    val clocks: Clocks,
 ) {
     /** Where sockets come from: the operating system, or a [SocketNetwork] a test supplied. */
     @InternalSocketApi
@@ -120,6 +125,7 @@ class TransportConfig private constructor(
         slowStep: SlowStep = this.slowStep,
         reach: Reach = this.reach,
         descriptorLimit: DescriptorLimitPolicy = this.descriptorLimit,
+        clocks: Clocks = this.clocks,
     ): TransportConfig =
         TransportConfig(
             bufferFactory,
@@ -138,6 +144,7 @@ class TransportConfig private constructor(
             slowStep,
             reach,
             descriptorLimit,
+            clocks,
         )
 
     fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
@@ -232,6 +239,10 @@ class TransportConfig private constructor(
      */
     fun withDescriptorLimit(policy: DescriptorLimitPolicy): TransportConfig = with(descriptorLimit = policy)
 
+    /** This configuration reading time on [clocks]: a simulation's virtual clocks. Production never sets it. */
+    @InternalIoApi
+    fun withClocks(clocks: Clocks): TransportConfig = with(clocks = clocks)
+
     /**
      * The TLS a connect completes ([withTls]), or null for plaintext ([withoutTls]). What a connected socket settled is
      * its own `tls`.
@@ -265,6 +276,7 @@ class TransportConfig private constructor(
             observer == other.observer &&
             slowStep == other.slowStep &&
             descriptorLimit == other.descriptorLimit &&
+            clocks === other.clocks &&
             reachKey() == other.reachKey()
 
     private fun reachKey(): Any =
@@ -289,6 +301,7 @@ class TransportConfig private constructor(
         h = 31 * h + observer.hashCode()
         h = 31 * h + slowStep.hashCode()
         h = 31 * h + descriptorLimit.hashCode()
+        h = 31 * h + clocks.hashCode()
         return 31 * h + reachKey().hashCode()
     }
 
@@ -322,6 +335,7 @@ class TransportConfig private constructor(
                 slowStep = SlowStep.Over(100.milliseconds),
                 reach = Reach.Os,
                 descriptorLimit = DescriptorLimitPolicy.RaiseToHard,
+                clocks = Clocks.System,
             )
     }
 }

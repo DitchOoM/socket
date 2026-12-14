@@ -18,7 +18,7 @@ import kotlin.time.Duration.Companion.seconds
 /** user_data reserved for the eventfd wakeup poll's CQEs. */
 internal const val EVENTFD_USER_DATA = 0L
 
-/** How long the loop sleeps when no operation has a deadline. */
+/** The longest the loop sleeps in the kernel at a time: also what it sleeps when no operation has a deadline. */
 private val DEFAULT_POLL_TIMEOUT = 1.seconds
 
 /**
@@ -314,11 +314,12 @@ internal fun IoUringManager.calculateNextTimeout(pendingOps: HashMap<Long, Pendi
         if (remaining < earliest) earliest = remaining
     }
 
-    // No live deadline leaves earliest at the identity of the minimum.
+    // No live deadline leaves earliest at the identity of the minimum. A deadline is judged on its caller's clock, which
+    // the kernel's timer does not follow, so the sleep is one slice at most: a clock a simulation moved is read again then.
     return when {
         earliest == Duration.INFINITE -> DEFAULT_POLL_TIMEOUT
         earliest.isNegative() -> Duration.ZERO
-        else -> earliest
+        else -> minOf(earliest, DEFAULT_POLL_TIMEOUT)
     }
 }
 

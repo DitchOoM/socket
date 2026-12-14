@@ -2,7 +2,9 @@
 
 package com.ditchoom.transport
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
@@ -153,10 +155,33 @@ private suspend fun <C, T> staggered(
     verdict: (Throwable) -> AttemptVerdict,
     close: suspend (T) -> Unit,
     attempt: suspend (C) -> T,
+): T {
+    val winner = CompletableDeferred<T>()
+    return try {
+        decided(winner, candidates, attemptDelay, verdict, close, attempt)
+    } catch (e: CancellationException) {
+        // The race was decided and then its caller cancelled: the scope throws and drops the answer, so the connection that won
+        // is closed here, or nobody would.
+        if (winner.isCompleted && !winner.isCancelled) {
+            @OptIn(ExperimentalCoroutinesApi::class)
+            val won = winner.getCompleted()
+            withContext(NonCancellable) { runCatching { close(won) } }
+        }
+        throw e
+    }
+}
+
+@OptIn(InternalSocketApi::class)
+private suspend fun <C, T> decided(
+    winner: CompletableDeferred<T>,
+    candidates: List<C>,
+    attemptDelay: Duration,
+    verdict: (Throwable) -> AttemptVerdict,
+    close: suspend (T) -> Unit,
+    attempt: suspend (C) -> T,
 ): T =
     coroutineScope {
         val log = currentCoroutineContext().attemptLog()
-        val winner = CompletableDeferred<T>()
         // One slot per attempt, written once by that attempt: nothing here is shared between attempts.
         val outcomes = List(candidates.size) { CompletableDeferred<Outcome<T>>() }
 

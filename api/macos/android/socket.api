@@ -493,7 +493,8 @@ public final class com/ditchoom/transport/ConnectRaceKt {
 
 public final class com/ditchoom/transport/ConnectRecorder : kotlin/coroutines/AbstractCoroutineContextElement, com/ditchoom/transport/AttemptLog {
 	public static final field Key Lcom/ditchoom/transport/ConnectRecorder$Key;
-	public fun <init> (Lcom/ditchoom/sansio/ObserverLane;Lcom/ditchoom/sansio/Where$Link;IZ)V
+	public fun <init> (Lcom/ditchoom/sansio/ObserverLane;Lcom/ditchoom/sansio/Where$Link;IZLcom/ditchoom/io/Clocks;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/ObserverLane;Lcom/ditchoom/sansio/Where$Link;IZLcom/ditchoom/io/Clocks;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun connected (Lcom/ditchoom/transport/Tls;)V
 	public fun ended (Ljava/lang/Object;Lcom/ditchoom/transport/AttemptResult;)V
 	public final fun failed (Lcom/ditchoom/outcome/Failure;)V
@@ -927,7 +928,7 @@ public final class com/ditchoom/transport/KernelBuffer$System : com/ditchoom/tra
 }
 
 public final class com/ditchoom/transport/LinkEnd {
-	public fun <init> ()V
+	public fun <init> (Lkotlin/time/TimeSource;)V
 	public final fun arm (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;)V
 	public final fun end (Lcom/ditchoom/outcome/End;JJ)V
 }
@@ -981,8 +982,8 @@ public final class com/ditchoom/transport/LocalAddress$Companion {
 
 public final class com/ditchoom/transport/MemoryLink {
 	public fun <init> ()V
-	public synthetic fun <init> (JLkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLkotlin/jvm/functions/Function1;Lcom/ditchoom/sansio/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLkotlin/jvm/functions/Function1;Lcom/ditchoom/sansio/Clock;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun close ()V
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun enqueue (Ljava/lang/String;)V
@@ -1697,14 +1698,15 @@ public abstract interface class com/ditchoom/transport/SocketObserved : com/ditc
 }
 
 public final class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads {
-	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun observe (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;)V
 	public final fun threw (Ljava/lang/Throwable;)V
 }
 
 public final class com/ditchoom/transport/SocketReadsKt {
+	public static final fun ScopedReads-4LXO5EI (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;)Lcom/ditchoom/transport/SocketReads;
 	public static final fun ScopedReads-7y6eFX0 (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;J)Lcom/ditchoom/transport/SocketReads;
 	public static synthetic fun ScopedReads-7y6eFX0$default (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JILjava/lang/Object;)Lcom/ditchoom/transport/SocketReads;
 }
@@ -2137,6 +2139,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public static final field Companion Lcom/ditchoom/transport/TransportConfig$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
+	public final fun getClocks ()Lcom/ditchoom/io/Clocks;
 	public final fun getConnectPacing ()Lcom/ditchoom/transport/ConnectPacing;
 	public final fun getConnectTimeout-UwyO8pc ()J
 	public final fun getDescriptorLimit ()Lcom/ditchoom/transport/DescriptorLimitPolicy;
@@ -2156,6 +2159,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 	public final fun withBufferFactory (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/transport/TransportConfig;
+	public final fun withClocks (Lcom/ditchoom/io/Clocks;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withConnectPacing (Lcom/ditchoom/transport/ConnectPacing;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withConnectTimeout-LRDsOJo (J)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withDescriptorLimit (Lcom/ditchoom/transport/DescriptorLimitPolicy;)Lcom/ditchoom/transport/TransportConfig;

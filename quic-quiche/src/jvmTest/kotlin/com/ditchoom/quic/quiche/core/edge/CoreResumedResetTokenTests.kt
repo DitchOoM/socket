@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -85,7 +86,7 @@ class CoreResumedResetTokenTests {
             skipOnMissingNativeLib(CoreResumedResetTokenTests::class) {
                 val key = ResetKey.Shared.drawn()
                 val sink = Recording()
-                val store = QuicSessionStore.InMemory(QuicSessionMemory())
+                val store = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System))
                 val first =
                     coreTestOptions.copy(
                         sessionStore = store,

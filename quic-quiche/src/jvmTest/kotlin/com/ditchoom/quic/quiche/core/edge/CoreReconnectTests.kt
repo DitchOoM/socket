@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -51,7 +52,11 @@ class CoreReconnectTests {
 
     @Test
     fun aSecondConnectResumesWithNoTicketFromTheAppAndSendsNoZeroRtt() {
-        val options = base.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory()), earlyData = ServerEarlyData.Accepted)
+        val options =
+            base.copy(
+                sessionStore = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)),
+                earlyData = ServerEarlyData.Accepted,
+            )
         VirtualPair.with(options) { pair ->
             ticketOf(pair)
             val from = pair.now()
@@ -142,7 +147,7 @@ class CoreReconnectTests {
 
     @Test
     fun aConnectQuicheNeverLetSendHandsItsTicketBack() {
-        val options = base.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory()))
+        val options = base.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
         VirtualPair.with(options) { pair ->
             ticketOf(pair)
             assertEquals(0, endedBeforeItsFirstFlight(pair, options), "the failed connect sent nothing")
@@ -164,7 +169,7 @@ class CoreReconnectTests {
 
     @Test
     fun aTicketWhoseFirstFlightLeftStaysUsedThoughTheConnectFailed() {
-        val options = base.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory()))
+        val options = base.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System)))
         VirtualPair.with(options) { pair ->
             ticketOf(pair)
             val client = pair.reconnect(options)

@@ -54,7 +54,7 @@ private suspend fun observedDial(
     config: TransportConfig,
     watch: Watch.On,
 ): Outcome<ClientSocket> {
-    val recorder = ConnectRecorder(watch.lane, LinkNames.next("tcp"), port, config.tls != null)
+    val recorder = ConnectRecorder(watch.lane, LinkNames.next("tcp"), port, config.tls != null, config.clocks)
     val answer = withContext(recorder) { dial(host, port, config) }
     val socket = answer.getOrElse { failure -> return answer.also { recorder.failed(failure) } }
     recorder.connected(socket.tls)

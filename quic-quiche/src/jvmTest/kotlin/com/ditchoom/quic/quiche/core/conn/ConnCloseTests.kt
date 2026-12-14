@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
@@ -112,7 +113,7 @@ class ConnCloseTests {
                     connTimeout = DRAIN.nanoseconds
                 },
                 io = BoundedIo(Int.MAX_VALUE),
-                capture = TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it })),
+                capture = TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it }, Clocks.System.marks.markNow())),
             )
         val sent = traced.io as BoundedIo
         traced.pass(0)
@@ -136,7 +137,19 @@ class ConnCloseTests {
                 connTimeout = DRAIN.nanoseconds
             }
         val traced =
-            ConnRig(stub, io = BoundedIo(Int.MAX_VALUE), capture = TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it })))
+            ConnRig(
+                stub,
+                io = BoundedIo(Int.MAX_VALUE),
+                capture =
+                    TraceCapture.On(
+                        QuicTraceRecorder(
+                            TraceSink {
+                                recorded += it
+                            },
+                            Clocks.System.marks.markNow(),
+                        ),
+                    ),
+            )
         traced.pass(0)
         traced.conn.submit(CloseWork(QuicError.NoError))
         traced.pass(AT)

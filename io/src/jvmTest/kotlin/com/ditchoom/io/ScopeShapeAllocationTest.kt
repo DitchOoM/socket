@@ -1,4 +1,4 @@
-@file:OptIn(InternalIoApi::class, kotlin.contracts.ExperimentalContracts::class)
+@file:OptIn(InternalIoApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, kotlin.contracts.ExperimentalContracts::class)
 
 package com.ditchoom.io
 
@@ -57,6 +57,50 @@ class ScopeShapeAllocationTest {
 
         override val scopedReads: ScopedReads = ChunkedReads(reads)
     }
+
+    /** A source with nothing at its first look, then the same bytes at its wait: the read takes the waiting loop. */
+    private class LateBytes(
+        private val bytes: ReadBuffer,
+    ) : ChunkReads {
+        override fun now(): Any = com.ditchoom.io.chunk.NotNow
+
+        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> {
+            bytes.position(0)
+            return Outcome.ok(bytes)
+        }
+
+        override fun giveBack(bytes: ReadBuffer) = Unit
+    }
+
+    /**
+     * The deadline a bounded wait measures is read from the clock the link was given: reading it costs nothing on the
+     * process's clock, bounded or not.
+     */
+    @Test
+    fun aBoundedReadThatWaitsAllocatesNothingOnTheProcessClock() =
+        runBlocking {
+            val buffer = BufferFactory.Default.allocate(MESSAGE.bytes)
+            repeat(MESSAGE) { buffer.writeByte(1) }
+            buffer.resetForRead()
+            val reads = ChunkedReads(LateBytes(buffer))
+            val link =
+                object : ByteIn {
+                    override val readPolicy: Deadline = Deadline.Within(kotlin.time.Duration.parse("30s"))
+                    override val scopedReads: ScopedReads = reads
+                }
+            var sum = 0L
+            val rounds =
+                leastBytes {
+                    repeat(OPS) {
+                        link
+                            .read {
+                                sum += remaining
+                                skip()
+                            }.fold({ }, { error("$it") })
+                    }
+                }
+            assertEquals(0L, rounds.min(), "bytes per round of $OPS bounded reads that wait: $rounds (sum $sum)")
+        }
 
     @Test
     fun aReadWhoseBlockIsAReceiverAllocatesNothing() =

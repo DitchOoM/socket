@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -49,7 +50,7 @@ class CoreResetOnAReusedAddressTests {
     @Test
     fun aConnectionOnTheAddressOfOneJustClosedHandshakesThoughItsLatePacketDrewAReset() =
         recordedBlocking {
-            val store = QuicSessionStore.InMemory(QuicSessionMemory())
+            val store = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System))
             val ended = CompletableDeferred<CoreConnection>()
             withCoreEchoServer(onAccepted = { ended.complete(it) }) { server ->
                 val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)

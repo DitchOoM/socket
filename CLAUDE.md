@@ -100,6 +100,10 @@ The shipped quiche (`libquiche`, every platform) is built **without** the cargo 
 
 `:quic-quiche-diag` is the one place qlog is built. It is never published (`checkSimNeverPublished`), builds `libquiche_diag` from the same source and patches as `libquiche` plus qlog, and holds the `QuicheNativeNames` image a test task puts first on its classpath (JVM hosts only, as `:quic-quiche-sim`). Tests that read qlog run in `:quic-quiche:jvmDiagTest` (the class list is `qlogTests` in the root `build.gradle.kts`; `qlogAlsoTests` run there too, for the half of each that needs qlog); a test that needs qlog and is not in that list calls `requireQlog()` and skips loudly. The quic-echo and quic-interop jars (interop gate, walk server, device-probe peer) carry the diagnostic library. A probe or walk APP on a target with no diag flavour (Android, Apple, Linux static) is built with `-PquicheQlog=true`, which builds the production-named natives with qlog; a release build never sets it.
 
+### Time and the injected clocks
+
+No production source (`*Main/`, and the shared sets the targets add by srcDir) reads time directly: no `TimeSource.Monotonic`, `Clock.System`, `System.nanoTime`, `NSDate`, `performance.now` or `clock_gettime`. Every deadline, age, expiry and certificate-validity check reads `Clocks` (`:io`, `SystemClocks.kt`: `monotonic` for waits and ages, `wall` for the calendar), which a component gets from its config or its parent (`TransportConfig.clocks`, `ConnectDeadline.clocks`); the default holds the system's, so users write nothing. A simulation holds its own (`:testkit`'s `TestCoroutineScheduler.virtualClocks()`), which is how a read deadline under `runTest` passes exactly when the test's time does. `SystemClocks.kt` and the raw platform readings (`MonotonicNanos*`, `ChannelLoopSeam*`, the Apple OS timer thread) are the only files that name the system's clocks; `scripts/CoreDefaultsCheck.java` rule T fails the build otherwise.
+
 ### Source Set Hierarchy
 
 ```

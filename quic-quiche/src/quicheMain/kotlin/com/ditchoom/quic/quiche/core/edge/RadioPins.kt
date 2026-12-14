@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /** How a client's first socket opens: on the default route, or pinned to [radio]'s network. */
@@ -166,11 +167,13 @@ internal fun FirstPin.Radio.noPath(cause: Throwable): Raised = Raised.RadioUnava
  * the setup lane still holds it. Written on the lane, read by the connect.
  */
 @Published
-internal class RadioWait {
+internal class RadioWait(
+    private val marks: TimeSource,
+) {
     private val state = AtomicReference<RadioWaiting>(RadioWaiting.No)
 
     /** The setup waits for [radio]'s network from now. */
-    fun began(radio: NetworkKind.Radio) = state.store(RadioWaiting.Since(radio, TimeSource.Monotonic.markNow()))
+    fun began(radio: NetworkKind.Radio) = state.store(RadioWaiting.Since(radio, marks.markNow()))
 
     /** The radio answered. */
     fun answered() = state.store(RadioWaiting.No)
@@ -195,6 +198,6 @@ private sealed interface RadioWaiting {
 
     class Since(
         val radio: NetworkKind.Radio,
-        val at: TimeSource.Monotonic.ValueTimeMark,
+        val at: TimeMark,
     ) : RadioWaiting
 }

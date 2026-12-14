@@ -6,11 +6,14 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.io.ChunkedReads
+import com.ditchoom.io.MonotonicClock
+import com.ditchoom.io.asTimeSource
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.LeaseTable
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -24,7 +27,10 @@ class SocketReads(
     source: ChunkReads,
     leases: LeaseTable = Leases,
     unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,
-) : ChunkedReads(source, leases, unreadBound) {
+    clock: Clock = MonotonicClock,
+) : ChunkedReads(source, leases, unreadBound, clock) {
+    private val marks = clock.asTimeSource()
+
     /** What this link counts for its observer: [LinkTally.Off] unless one watches. Set once, before the link is handed out. */
     internal var tally: LinkTally = LinkTally.Off
         private set
@@ -35,7 +41,7 @@ class SocketReads(
         at: Where.Link,
     ) {
         if (watch !is Watch.On) return
-        tally = LinkTally.On(LinkEnd().also { it.arm(watch, at) })
+        tally = LinkTally.On(LinkEnd(marks).also { it.arm(watch, at) })
     }
 
     /** The link's handler threw [cause]: its end is [End.Threw], told now, before the close that follows. */
@@ -84,3 +90,13 @@ fun ScopedReads(
     leases: LeaseTable = Leases,
     unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,
 ): SocketReads = SocketReads(source, leases, unreadBound)
+
+/** The scoped reads of a socket that answers [source]'s buffers, its bounded waits measured on [clock]. */
+@Suppress("ktlint:standard:function-naming")
+@InternalSocketApi
+fun ScopedReads(
+    source: ChunkReads,
+    leases: LeaseTable,
+    unreadBound: ByteCount,
+    clock: Clock,
+): SocketReads = SocketReads(source, leases, unreadBound, clock)

@@ -22,7 +22,9 @@ import kotlin.time.TimeSource
  * then each path change is one read and one event, and the end one more.
  */
 @Published
-internal class EdgeWatch {
+internal class EdgeWatch(
+    private val marks: TimeSource,
+) {
     private val state = AtomicReference<Watched>(Watched.Off)
 
     /** Any thread, once the connection is handed out: told to [watch]'s observer as about [at] from now on. */
@@ -30,7 +32,7 @@ internal class EdgeWatch {
         watch: Watch.On,
         at: Where.Link,
     ) {
-        state.compareAndSet(Watched.Off, Watched.On(watch.lane, at, TimeSource.Monotonic.markNow(), Totals.None))
+        state.compareAndSet(Watched.Off, Watched.On(watch.lane, at, marks.markNow(), Totals.None))
     }
 
     /** Inside, as the connection ends: whether its byte totals are wanted, for [totals]. */

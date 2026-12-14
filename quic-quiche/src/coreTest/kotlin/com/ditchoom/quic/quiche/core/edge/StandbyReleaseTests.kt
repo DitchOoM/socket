@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
 import com.ditchoom.quic.quiche.core.testing.testPinHandle
+import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -28,7 +29,7 @@ class StandbyReleaseTests {
         recordedBlocking {
             val standby = ScriptedStandby().apply { attach() }
             val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.KeepCellularReady), standby.source))
-            val watch = StandbyWatch(target.standby, FeedTimer.Monotonic)
+            val watch = StandbyWatch(target.standby, FeedTimer.OnClock(MonotonicClock))
             watch.take(this, target) {}
             assertEquals(1, standby.holds, "precondition: the hold was taken")
             (target.standby as StandbyDoor.Open).asks.ask(StandbyLink.OnDemand)
@@ -55,7 +56,7 @@ class StandbyReleaseTests {
         recordedBlocking {
             val standby = ScriptedStandby().apply { attach() }
             val target = Target(StandbyDoor.Open(StandbyAsks(news.wake, StandbyLink.KeepCellularReady), standby.source))
-            val watch = StandbyWatch(target.standby, FeedTimer.Monotonic)
+            val watch = StandbyWatch(target.standby, FeedTimer.OnClock(MonotonicClock))
             watch.take(this, target) {}
             (target.standby as StandbyDoor.Open).asks.ask(StandbyLink.OnDemand)
             watch.take(this, target) {}

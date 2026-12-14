@@ -84,7 +84,7 @@ internal class EdgeState(
     /** A client's: whether its tickets wait for its check of the server. */
     ticketWait: TicketWait = TicketWait.None,
     /** What the connection's observer is told of it. */
-    val watch: EdgeWatch = EdgeWatch(),
+    val watch: EdgeWatch,
 ) : ConnSink {
     private val endCell = AtomicReference<EdgeEnd>(EdgeEnd.Open)
 

@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.session
 
+import com.ditchoom.io.Clocks
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -144,9 +146,13 @@ class QuicSessionKey private constructor(
  * server issued for less than [MAX_AGE] is not offered after its own lifetime either: TLS checks it before offering.
  * [timeSource] measures a ticket's age.
  */
+@OptIn(InternalIoApi::class)
 class QuicSessionMemory(
-    private val timeSource: TimeSource = TimeSource.Monotonic,
+    private val timeSource: TimeSource,
 ) : QuicSessionCache {
+    /** A memory whose tickets age on [clocks]: the configuration's, so a simulation that drives them ages the tickets. */
+    constructor(clocks: Clocks) : this(clocks.marks)
+
     /** A server's ticket: [Held] to be taken, or [Lent] to a connection, which may hand it back unsent. */
     private sealed interface Entry {
         val ticket: QuicSessionTicket
@@ -225,6 +231,6 @@ class QuicSessionMemory(
         const val SERVERS = 64
 
         /** This process's memory: [QuicSessionStore.Default]. */
-        val Process = QuicSessionMemory()
+        val Process = QuicSessionMemory(clocks = Clocks.System)
     }
 }

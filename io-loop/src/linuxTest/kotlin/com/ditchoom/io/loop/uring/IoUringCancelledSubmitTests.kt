@@ -24,6 +24,7 @@ import kotlin.concurrent.AtomicInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * A cancelled submit returns only once its operation has ended. Its caller's next step is typically to close
@@ -46,7 +47,7 @@ class IoUringCancelledSubmitTests {
                     val holding = CompletableDeferred<Unit>()
                     val hold =
                         async(Dispatchers.Default) {
-                            IoUringManager.submitAndWait(HOLD_TIMEOUT) { sqe, _ ->
+                            IoUringManager.submitAndWait(HOLD_TIMEOUT, TimeSource.Monotonic) { sqe, _ ->
                                 holding.complete(Unit)
                                 usleep(HOLD_MICROS.convert())
                                 io_uring_prep_nop(sqe)

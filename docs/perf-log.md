@@ -1881,6 +1881,17 @@ Up to 64 KiB (and 65 600 B) it is neutral: medians within 1% except 64 KiB seria
 
 **Bind and the descriptor budget, main-thread safe (12-13, laptop JVM 25, `ServerSocket.bind(0)` + close, a temporary test, old tree against new, rounds interleaved).** The first bind of a process read the descriptor limit on the caller's thread, which loads the JDK's `management` library (BlockHound caught it in `:testsuite:mainThreadSafetyTest`); `DescriptorBudget.onServerBind` is now `suspend` and does that first read on the platform's blocking dispatcher, every later bind in place (one atomic load). First bind in a fresh JVM, old / new: 23.6 ms / 23.7 ms and 23.8 / 25.4 ms (the library load is the same cost, now off the caller). Steady state, median us per bind+close of 2 000 binds, five rounds per run, old: 274 680 1393 947 443 | 149 268 800 1059 417; new: 328 487 1189 979 482 | 218 474 831 917 456. The rounds drift from 150 to 1400 us in both trees (ephemeral ports and TIME_WAIT churn on a loaded laptop, load1 about 10), far more than the one atomic load; the run medians (old 680 / 417, new 487 / 474) overlap. A bind costs no more.
 
+## 2026-12-14: every deadline and age reads the clock its config holds, not the machine's (a7/deadline-clock; base `82d8f63ef`)
+
+Perf: bounded read that waits (`ReadDeadlineMeasure`, 30s) 42.8 -> 47.8 ns, unbounded 36.9 -> 26.0 ns (a bound is measured on `Clocks.monotonic`, an interface call, where it was `TimeSource.Monotonic.markNow()`; an unbounded read reads no clock at all), `TcpRoundTrip` 30s 64 B p50 33.6 -> 32.5 us, 1 KiB 33.5 -> 33.9 us; within noise (bounded +5 ns is two clock reads on the path that already waits, 0.015% of a 32 us round trip)
+Rig: Mac Studio, JDK 25 (Zulu), JMH jars of each tree, loopback, `-f 1 -wi 3 -i 5 -r 1s -prof gc`, 6 interleaved rounds (order alternating), load 5 to 9 from other sessions; base `82d8f63ef`, new `a7/deadline-clock`
+
+**What changed.** `ChunkedReads` and `InPlaceReads` measured what is left of a read's `Deadline.Within` with `TimeSource.Monotonic`, the machine's clock, while the wait itself (`withTimeout`, `delay`) follows the coroutine scheduler. Under `runTest` with `FakeNetwork` the two clocks differ: a read that wants four bytes and gets two at 6 s of a 10 s budget waited the whole 10 s again (the real clock had moved nothing), so a message at 12 s arrived. `InPlaceReads` also began measuring only after its first wait, so its first wait was free. Both now read `Clocks.monotonic` (from `TransportConfig.clocks`; `FakeNetwork` supplies the test scheduler's), `InPlaceReads` starts measuring before its first wait, and a read with no bound reads no clock. Connect deadlines, handshake budgets, ages, observer timings and certificate validity read the same `Clocks`; `CoreDefaultsCheck` rule T fails the build on any other direct time read in a production source.
+
+**Allocation.** `ScopeShapeAllocationTest.aBoundedReadThatWaitsAllocatesNothingOnTheProcessClock` (new, 0 B per 1,000 bounded reads that wait) is the gate for the changed path; it is 0 B on the base tree too. The micro-benchmark's 88 B/op is the benchmark's own coroutine, identical on both sides; `TcpRoundTrip` 2,934 / 2,966 B/op old, 2,946 / 2,975 new (64 B / 1 KiB, one round, the same within +-30).
+
+**Not measured.** Windows, Android, Linux native and Kotlin/Native reads (the change is common code and the same two clock reads); the QUIC read path (`InPlaceReads` gets the same two reads, only when a wait loops).
+
 ## 2026-12-14: a close allocates no `Finished.All` of its own (base `38781d4e5`)
 
 `HandlerAllocationTests.aHandlerThatReadsOnceThenClosesCostsLittleMorePerStream` (`:quic-quiche:coreAllocationTest`, JDK 21 launcher, FFM) allocated 1,529 to 1,531 B a stream on the pool against its gate of 1,525; it reproduced at 1,530 on the Mac Studio. The gate is unchanged.
@@ -1921,3 +1932,39 @@ Neutral: the bulk median is 2.9% lower, inside the old side's own 1257..1562 spr
 **Tests, not benchmarks, show the update path:** `KeyUpdateTestSuite` (JVM FFM and JNI, macOS arm64; Linux, iOS and Android members exist), and `SimKeyUpdateTests` / `SimKeyUpdateEngineTests` in `jvmSimTest` (the engine's own client and server move 1 MiB with the confidentiality limit at 400 packets: a connection that never updated would close at the 400th).
 
 **ACK frequency (draft-ietf-quic-ack-frequency): not measured, quiche has none.** quiche 0.30.0 has no ACK_FREQUENCY or IMMEDIATE_ACK frame and no min_ack_delay transport parameter (`grep -ri 'ack_freq|min_ack_delay|immediate_ack'` over the source finds nothing); the ACK cadence is fixed (an ACK for every second ack-eliciting packet, or at max_ack_delay). A patch would need: the min_ack_delay parameter (0xff04de1b, draft-12 and later) parsed and sent in `transport_params.rs`; the two frames in `frame.rs` (ACK_FREQUENCY 0xaf, IMMEDIATE_ACK 0x1f) with their sequence-number rule; a receiver-side ack policy in `recovery` (packet tolerance, update max ack delay, reordering threshold) replacing the fixed every-second-packet rule in `lib.rs`; the sender side choosing the values (draft: ack_eliciting threshold from cwnd, max_ack_delay from min RTT), a PING-with-IMMEDIATE_ACK on tail probes; and FFI/config switches in all five bindings. Peers must also support it (quic-go and msquic do; neither default to sending it), so the win is on the receive path of our own sender only. Stopped here per the brief.
+
+## 2026-12-14: the io_uring submit takes its clock from the caller (`a7/clock-injected-everywhere`)
+
+`IoUringManager.submitAndWait(timeout, marks, ...)` replaces the manager's own `Clocks.System.marks`; TCP and UDP pass their config's marks. An unbounded submit takes no clock (its own overload). The poller now sleeps in the kernel one second at most at a time, because the kernel's timer does not follow a clock a simulation drives; the 1 s slice was already what an idle loop slept.
+
+Rig: alien (Linux x86-64, K/N linuxX64), `IoUringSubmitCostMeasure` (scratch test, not committed): 100,000 sequential `nop` submits per round, 7 rounds, bounded and unbounded interleaved in one process, base `5f6c31dd7`. ns per submit, median of 7 (min-max):
+
+| | base | new |
+|---|---|---|
+| bounded (10 s) | 41,938 (34,256-57,184) | 38,371 (35,104-48,227) |
+| unbounded | 43,592 (34,000-50,809) | 35,147 (33,702-42,939) |
+
+Within the spread on both. A submit is a cross-thread hand-off and an eventfd wake; the added work is one argument and, for TCP, one lambda call that reads `config.clocks`.
+
+## 2026-12-14: the clock work's per-stream and per-read bytes are gone (`a7/clock-alloc`; base `cb290ca38`)
+
+Perf: `ReadDeadlineMeasure` (`ChunkedReads`, untouched in this change) 30s 47.8 -> 49.9 ns, unbounded 26.0 -> 26.0 ns, 88 B/op both (6 interleaved rounds; the spread of both sides overlaps); the QUIC stream read and a new stream are measured below by the allocation gates' exact counters
+Rig: Mac Studio, JDK 25 (Zulu), JMH jars of `cb290ca38` and the branch, `-f 1 -wi 3 -i 5 -r 1s -prof gc`, rounds alternating old/new and new/old, load 4 to 6; allocation rows from `:quic-quiche:coreAllocationTest` on the same machine (the gates are unchanged)
+
+`ReceiverAllocationTests` (1,600 B against a gate of 1,596) and `PublicPathAllocationTests` (536 B against 535) failed on `a7/deadline-clock` and everything above it; alpha06 (`bcd810616`) passes both on the same machine. Both gates are as they were.
+
+**Cause.** Two additions of `5f6c31dd7`, each a few bytes on a path every read or stream takes, in objects that exist per stream:
+
+- `InPlaceReads.takeWaiting` and `frameWaiting` named `bound` (a `Duration`) and `began` (a `Long`) as locals before `ask(...)`. A local passed to a suspend call is spilled into that call's continuation, which every read allocates: `J$0` appeared in `InPlaceReads$takeWaiting$1` (`javap`), +16 B on every suspend read, bounded or not (368.5 -> 386.5 B per echo, 272 -> 288 B per download read, 504 -> 536 B for two keeping reads).
+- `InPlaceReads` took the clock as a constructor property: a reference in every stream's reader, 4 B that the 8 B object alignment made 8 B per stream (1,592 -> 1,600 B per stream with a receiver).
+
+**Fix.** The clock is a `protected abstract val` the reader answers from what it already holds (a QUIC stream reads its connection's `Clocks.monotonic`, `CoreConnection.clocks`, one reference per connection and none per stream; `ScriptedInPlace` holds its own), the bound is not named across the first wait (`policy.toDuration()` is read where it is used), and the reading a bounded wait began at is kept in the reader's `Scope`, not in the continuation. `ChunkedReads` is unchanged: its instance is per connection and its bounded-read gate is 0 B.
+
+| row (exact thread counters) | alpha06 `bcd810616` | `cb290ca38` | now | gate |
+|---|---|---|---|---|
+| receiver, new stream, caller B | 1,591.7 | 1,599.2 to 1,600.0 | 1,591.5 | 1,596 |
+| echo, keeping reads, caller B | 504.3 | 536.0 | 504.3 | 535 |
+| echo, suspend read, caller B | 368.6 | 386.5 | 368.5 | 410 |
+| download, per read, caller B | 272.0 | 288.0 | 272.0 | 290 |
+| new stream, suspend reads, caller B | 2,088.0 | 2,127.6 | 2,095.9 (+8: the `Scope`'s one `Long`) | 2,170 |
+| new stream, keeping reads, caller B | 2,111.9 | 2,151.8 | 2,119.9 (+8) | 2,190 |

@@ -29,6 +29,7 @@ import platform.posix.sockaddr_in6
 import platform.posix.sockaddr_storage
 import platform.posix.socklen_t
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Reconstruct the network-order sockaddr bytes for [this] path key into a fresh buffer — the
@@ -151,7 +152,7 @@ internal class IoUringUdpServerChannel(
         platform.posix.memset(recvAddr.ptr, 0, sizeOf<sockaddr_storage>().convert())
 
         val bytesReceived =
-            IoUringManager.submitAndWait(1.seconds) { sqe, _ ->
+            IoUringManager.submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
                 io_uring_prep_recvmsg(sqe, fd, recvMsg.ptr, 0u)
             }
         if (bytesReceived <= 0) {
@@ -208,7 +209,7 @@ internal class IoUringUdpServerChannel(
             msg.msg_control = null
             msg.msg_controllen = 0u.convert()
 
-            IoUringManager.submitAndWait(1.seconds) { sqe, _ ->
+            IoUringManager.submitAndWait(1.seconds, TimeSource.Monotonic) { sqe, _ ->
                 io_uring_prep_sendmsg(sqe, fd, msg.ptr, 0u)
             }
         } finally {

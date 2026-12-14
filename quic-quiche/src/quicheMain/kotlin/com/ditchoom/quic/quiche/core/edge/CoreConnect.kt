@@ -77,12 +77,12 @@ internal suspend fun coreConnect(
         }
     // The wait for the lane is the connect's too: a deadline that passes while the lane is busy ends the connect, and the
     // lane releases a setup that finishes after it. The lane never starts the connection, so such a connect sent nothing.
-    val radioWait = RadioWait()
-    val ask = RouteAsk(resolveNetworkMonitor(sized.networkMonitor), routeSource)
+    val radioWait = RadioWait(deadline.clocks.marks)
+    val ask = RouteAsk(resolveNetworkMonitor(sized.networkMonitor), routeSource, deadline.clocks.marks)
     val ready =
         when (
             val answer =
-                OnSetupLane.within(deadline.remaining(), UnstartedClient::release) {
+                OnSetupLane.within(deadline.remaining(), deadline.clocks.marks, UnstartedClient::release) {
                     connectOnLane(
                         capture,
                         radioWait,

@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.io.loop.uring
 
@@ -14,6 +14,7 @@ import kotlin.concurrent.AtomicLong
 import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 // The one io_uring engine of the process, compiled once, here, for every module that owns ring operations
 // (:tcp, :udp; the file engine joins them). One ring, one worker thread, one [IoUringManager]: TCP and UDP
@@ -258,13 +259,31 @@ object IoUringManager {
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun submitAndWait(
-        timeout: Duration = Duration.INFINITE,
         abandoned: (result: Int) -> Unit = {},
+        prepareOp: SqePreparer,
+    ): Int = submit(Expiry.Never, abandoned, prepareOp)
+
+    /**
+     * As [submitAndWait] with no bound, but the operation is cancelled once [timeout] has passed on [marks]: the clock the
+     * caller's configuration holds, which the kernel does not read (see [expiryAfter]).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun submitAndWait(
+        timeout: Duration,
+        marks: TimeSource,
+        abandoned: (result: Int) -> Unit = {},
+        prepareOp: SqePreparer,
+    ): Int = submit(expiryAfter(timeout, marks), abandoned, prepareOp)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun submit(
+        expiry: Expiry,
+        abandoned: (result: Int) -> Unit,
         prepareOp: SqePreparer,
     ): Int {
         val userData = nextUserData()
         val deferred = CompletableDeferred<Int>()
-        enqueue(SubmissionRequest(userData, deferred, expiryAfter(timeout), SubmissionKind.Awaited, prepareOp))
+        enqueue(SubmissionRequest(userData, deferred, expiry, SubmissionKind.Awaited, prepareOp))
         return awaitCompletion(userData, deferred, abandoned)
     }
 
@@ -282,11 +301,18 @@ object IoUringManager {
     suspend fun submitRegistered(
         userData: Long,
         deferred: CompletableDeferred<Int>,
-        timeout: Duration = Duration.INFINITE,
+        timeout: Duration,
+        marks: TimeSource,
         prepareOp: (sqe: CPointer<io_uring_sqe>) -> Unit,
     ): Int {
         enqueue(
-            SubmissionRequest(userData, deferred, expiryAfter(timeout), SubmissionKind.Awaited, SqePreparer { sqe, _ -> prepareOp(sqe) }),
+            SubmissionRequest(
+                userData,
+                deferred,
+                expiryAfter(timeout, marks),
+                SubmissionKind.Awaited,
+                SqePreparer { sqe, _ -> prepareOp(sqe) },
+            ),
         )
         return awaitCompletion(userData, deferred, abandoned = {})
     }

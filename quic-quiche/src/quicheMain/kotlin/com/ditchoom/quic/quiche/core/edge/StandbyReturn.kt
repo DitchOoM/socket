@@ -8,7 +8,7 @@ import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
 import com.ditchoom.quic.quiche.core.conn.Carried
-import com.ditchoom.quic.quiche.core.time.MonotonicClock
+import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -26,9 +26,11 @@ internal interface FeedTimer {
     /** Suspends until [at]. */
     suspend fun until(at: Nanos)
 
-    /** The monotonic clock and the coroutine's own delay. */
-    object Monotonic : FeedTimer {
-        override fun now(): Nanos = MonotonicClock.now()
+    /** [clock] and the coroutine's own delay. */
+    class OnClock(
+        private val clock: LoopClock,
+    ) : FeedTimer {
+        override fun now(): Nanos = clock.now()
 
         override suspend fun until(at: Nanos) = delay((at - now()).coerceAtLeast(0L).nanoseconds)
     }

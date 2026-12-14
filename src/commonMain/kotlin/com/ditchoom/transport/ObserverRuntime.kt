@@ -1,7 +1,8 @@
-@file:OptIn(ExperimentalSansIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
 package com.ditchoom.transport
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.DrainStart
@@ -22,7 +23,6 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.fetchAndIncrement
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
-import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlin.time.TimeMark
@@ -99,12 +99,14 @@ class ConnectRecorder(
     private val port: Int,
     /** Whether a TLS handshake follows the race's winner. */
     private val tlsFollows: Boolean,
+    /** The clocks the connect's phases and summary are timed on. */
+    clocks: Clocks = Clocks.System,
 ) : AbstractCoroutineContextElement(Key),
     AttemptLog {
     companion object Key : CoroutineContext.Key<ConnectRecorder>
 
-    private val began: TimeMark = TimeSource.Monotonic.markNow()
-    private val startedAt: Instant = Clock.System.now()
+    private val began: TimeMark = clocks.marks.markNow()
+    private val startedAt: Instant = clocks.wall.now()
     private val phases = AtomicReference(emptyList<ConnectPhase>())
     private val starts = AtomicReference(emptyList<Started>())
 
@@ -232,7 +234,9 @@ fun CoroutineContext.attemptLog(): AttemptLog = this[ConnectRecorder] ?: Attempt
  * by whichever of its close or its handler's throw comes first.
  */
 @InternalSocketApi
-class LinkEnd {
+class LinkEnd(
+    private val marks: TimeSource,
+) {
     private val state = AtomicReference<State>(State.Unarmed)
 
     private sealed interface State {
@@ -252,7 +256,7 @@ class LinkEnd {
         watch: Watch,
         at: Where.Link,
     ) {
-        if (watch is Watch.On) state.compareAndSet(State.Unarmed, State.Armed(watch.lane, at, TimeSource.Monotonic.markNow()))
+        if (watch is Watch.On) state.compareAndSet(State.Unarmed, State.Armed(watch.lane, at, marks.markNow()))
     }
 
     /** Tells the link's end, once: [end] after [bytesIn] read and [bytesOut] sent. Nothing when unarmed or told. */
