@@ -16,6 +16,7 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -64,12 +65,13 @@ class DescriptorLimitRaiseTests {
     }
 
     @Test
-    fun aBindOptedOut_isToldItsLimitWasDeclined_wheneverTheLimitIsLow() {
-        val seen = Seen()
-        DescriptorBudget().onServerBind(DescriptorLimitPolicy.LeaveAsIs, seen.watch, at)
-        val soft = readDescriptorLimit()
-        val low = soft is DescriptorLimit.Soft && soft.descriptors < LOW_DESCRIPTOR_LIMIT
-        assertEquals(low, seen.events.isNotEmpty(), "limit $soft")
-        seen.events.forEach { assertEquals(DescriptorRaise.Declined, assertIs<DescriptorLimitLow>(it).raise) }
-    }
+    fun aBindOptedOut_isToldItsLimitWasDeclined_wheneverTheLimitIsLow() =
+        runTest {
+            val seen = Seen()
+            DescriptorBudget().onServerBind(DescriptorLimitPolicy.LeaveAsIs, seen.watch, at)
+            val soft = readDescriptorLimit()
+            val low = soft is DescriptorLimit.Soft && soft.descriptors < LOW_DESCRIPTOR_LIMIT
+            assertEquals(low, seen.events.isNotEmpty(), "limit $soft")
+            seen.events.forEach { assertEquals(DescriptorRaise.Declined, assertIs<DescriptorLimitLow>(it).raise) }
+        }
 }
