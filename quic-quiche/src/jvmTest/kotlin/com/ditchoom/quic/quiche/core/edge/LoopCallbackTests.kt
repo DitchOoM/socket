@@ -98,6 +98,8 @@ private class PingViewCodec :
 class LoopCallbackTests {
     private val loops = LoopSet(1, stack = testNetStack)
 
+    @Volatile private var finished = false
+
     @AfterTest
     fun closeLoops() = loops.close()
 
@@ -120,7 +122,7 @@ class LoopCallbackTests {
                 val codec = PingViewCodec()
                 var remaining = WARM_UP
                 var index = -1
-                var finished = CompletableDeferred<Unit>()
+                finished = false
                 assertSame(
                     StreamReceive.Receiving,
                     stream.receiveFrames(codec) { ping: PingView, reply: QuicSendStream ->
@@ -136,7 +138,8 @@ class LoopCallbackTests {
                         } else if (index < MEASURED - 1) {
                             index++
                         } else {
-                            finished.complete(Unit)
+                            // A flag, not a Deferred completed here: completing one resumes a parked waiter, which allocates (48 B once, on Linux).
+                            finished = true
                             return@receiveFrames
                         }
                         reply.trySend(ping, codec)
@@ -151,7 +154,7 @@ class LoopCallbackTests {
                 // callback below); the 48 B at worst came before C2 compiled the path, hence WARM_UP.
                 failOnLoopAllocation(budgetBytes = 0) {
                     index = 0
-                    withTimeout(120.seconds) { finished.await() }
+                    withTimeout(120.seconds) { while (!finished) kotlinx.coroutines.delay(5) }
                 }
                 client.connection.close(com.ditchoom.quic.QuicError.NoError)
             }
