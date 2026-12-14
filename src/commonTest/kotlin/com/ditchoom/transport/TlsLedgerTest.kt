@@ -12,14 +12,16 @@ import kotlin.test.assertTrue
  * The ledger of the TLS name rules: every row of [TlsNamesTable] by id. Our ids ([CaseId.Rfc]), nothing pinned: no external
  * suite runs these rules (tlsfuzzer and BoGo drive a TLS library's own state machine, which names no host rule of ours).
  */
-internal class TlsNamesLedgerTest : LedgerSuite() {
+internal class TlsLedgerTest : LedgerSuite() {
     private val table = TlsNamesTable()
+    private val alpn = TlsAlpnTable()
 
-    override val tables: List<ConformanceTable<*>> = listOf(table)
+    override val tables: List<ConformanceTable<*>> = listOf(table, alpn)
 
     override val ledger =
         ledger("tls-names") {
             for (row in table.rows) inProcess("tls-names", row.id)
+            for (row in alpn.rows) inProcess("tls-alpn", row.id)
         }
 
     @Test
