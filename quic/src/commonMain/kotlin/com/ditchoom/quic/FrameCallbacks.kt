@@ -1,0 +1,98 @@
+package com.ditchoom.quic
+
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.FrameTooLargeException
+import com.ditchoom.buffer.codec.ViewCodec
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.decode.DecodePlace
+import com.ditchoom.io.decode.DecodePolicy
+import com.ditchoom.io.decode.FrameLook
+import com.ditchoom.outcome.End
+
+/**
+ * A quick callback for each frame of a codec, with the stream's send side to reply on. It must not suspend or block: it runs on
+ * the network loop's thread in the pass that read the frame when the frame is small enough for the loop's turn, so a reply
+ * queued with [QuicSendStream.trySend] leaves in that same pass; a large frame is handed to the connection's handler lane.
+ *
+ * **[value] is borrowed.** The codec of a loop callback is a [ViewCodec]: [value] is a view over the stream's received bytes,
+ * nothing copied, and it is valid only until this returns, when the bytes are the stream's again. Use it inside the callback;
+ * copy what must outlive it (`ReadBuffer.readBytes` into a buffer you own). A codec that is not a [ViewCodec] is never run on
+ * the loop: its frames are decoded and handed to this callback on the connection's handler lane, where [value] is the
+ * same borrowed value.
+ */
+fun interface QuicFrameCallback<T> {
+    fun onFrame(
+        value: T,
+        reply: QuicSendStream,
+    )
+}
+
+/**
+ * Receives this stream's frames of [codec] without suspending: each frame is decoded where its size and the codec's cost class
+ * say (see [com.ditchoom.io.decode.DecodePolicy]) and handed to [callback] together with [QuicStream.send].
+ * A frame the codec cannot decode, or over [maxFrameBytes], gives the stream up as any receiver that throws does.
+ *
+ * ```
+ * stream.receiveFrames(PingCodec) { ping, reply -> reply.trySend(Pong(ping.n), PongCodec) }
+ * ```
+ */
+@OptIn(InternalIoApi::class)
+fun <T, C> QuicStream.receiveFrames(
+    codec: C,
+    maxFrameBytes: ByteCount = this.maxFrameBytes,
+    callback: QuicFrameCallback<T>,
+): StreamReceive where C : Decoder<T>, C : FrameDetector = receive.receive(FrameReceiver(codec, codec, maxFrameBytes, send, callback))
+
+/** The receiver [receiveFrames] registers. */
+@OptIn(InternalIoApi::class)
+internal class FrameReceiver<T>(
+    private val decoder: Decoder<T>,
+    private val framing: FrameDetector,
+    private val maxFrameBytes: ByteCount,
+    private val reply: QuicSendStream,
+    private val callback: QuicFrameCallback<T>,
+    private val policy: DecodePolicy = DecodePolicy.Measured,
+) : QuicStreamReceiver {
+    private val bound = maxFrameBytes.toIntClamped()
+    private val look = FrameLook()
+
+    override fun placeFor(held: ReadBuffer): ReceiverPlace {
+        // Only a codec that decodes to a view of the bytes it is given may run here: its value is borrowed, never an owned copy.
+        if (decoder !is ViewCodec<*>) return ReceiverPlace.Handlers
+        val declared = look.declaredBytes(held, framing)
+        // A frame whose size is not known yet has nothing to decode: the loop takes it, and takes nothing.
+        if (declared < 0 || declared > bound) return ReceiverPlace.Loop
+        return when (policy.place(decoder, declared.toInt())) {
+            DecodePlace.Loop -> ReceiverPlace.Loop
+            DecodePlace.Worker -> ReceiverPlace.Handlers
+        }
+    }
+
+    override fun onBytes(bytes: ReadBuffer) {
+        while (bytes.remaining() > 0) {
+            val declared = look.declaredBytes(bytes, framing)
+            if (declared < 0) return
+            if (declared < 1 || declared > bound) throw FrameTooLargeException(declared, maxFrameBytes)
+            if (declared > bytes.remaining()) return
+            val start = bytes.position()
+            val limit = bytes.limit()
+            bytes.setLimit(start + declared.toInt())
+            val value =
+                try {
+                    decoder.decode(bytes, DecodeContext.Empty)
+                } finally {
+                    bytes.setLimit(limit)
+                    bytes.position(start + declared.toInt())
+                }
+            callback.onFrame(value, reply)
+        }
+    }
+
+    override fun onEnd(end: End) {
+        reply.tryFinish()
+    }
+}

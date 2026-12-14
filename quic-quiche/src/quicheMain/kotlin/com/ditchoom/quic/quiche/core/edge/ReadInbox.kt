@@ -5,6 +5,10 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.loop.Queue
+import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.io.decode.DecodeCost
+import com.ditchoom.io.decode.DecodePlace
+import com.ditchoom.io.decode.decodeCost
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ReceivedFrame
 import com.ditchoom.quic.ScopedRead
@@ -21,7 +25,11 @@ import com.ditchoom.quic.quiche.core.stream.Streams
 import com.ditchoom.quic.quiche.core.stream.Waiter
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import com.ditchoom.trace.BlockedLoop
+import com.ditchoom.trace.Evidence
+import com.ditchoom.trace.FlightEvidence
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * The suspend reads of a stream, on the receiver's mechanism: a parked read takes a receiver's place. The loop reads what
@@ -227,10 +235,73 @@ internal class ReadInbox(
             }
         }
         letLeaseGo()
-        return when (buffer.lend(waiting, from, until, lentAs(waiting.want.unread, met))) {
+        val decoded = decodeOnLoop(from, until)
+        return when (buffer.lend(waiting, from, until, lentAs(waiting.want.unread, met), decoded)) {
             Landed.First -> settledOr()
             // Its read was cancelled as they landed: the bytes are kept for the next read, the end after them.
             Landed.Late -> Retry.Again
+        }
+    }
+
+    /** The receive the parked read belongs to, if it is one: made by the stream's first receive. */
+    private var asking: FrameAsk? = null
+
+    /** The reader's: the receive this stream's loop may serve for the read about to park. */
+    fun asks(): FrameAsk = asking ?: FrameAsk().also { asking = it }
+
+    /**
+     * Inside: the parked read is a receive and the frame at the start of what is held is whole and small enough for the
+     * loop's turn ([DecodePolicy.place]): it is decoded here, in the pass that read it, and the reader is answered the value
+     * with the position past the frame. A frame that is only partly held, or large, is the reader's, as every frame was.
+     * Whether the bytes were moved.
+     */
+    private fun decodeOnLoop(
+        from: Int,
+        until: Int,
+    ): Boolean {
+        val ask = asking ?: return false
+        if (!ask.armed) return false
+        val view = buffer.bytes.answer.bytes
+        buffer.bytes.shows(from, until)
+        val total = ask.wholeFrameBytes(view)
+        if (total < 0) return false
+        val decoder = ask.decoder()
+        val policy = connection.decodePolicy
+        if (policy.place(decoder, total) != DecodePlace.Loop) return false
+        val clock = connection.clocks.monotonic
+        val began = clock.now().raw
+        val value =
+            decodeHeld(decoder, view, total) { failure ->
+                ask.broke(failure)
+                return true
+            }
+        val took = clock.now().raw - began
+        connection.counts.frameDecodedInside()
+        val cost = decoder.decodeCost()
+        if (policy.overran(cost, total, took)) overran(decoder, cost, total, took)
+        ask.decoded(value)
+        return true
+    }
+
+    /** A decode took longer than its cost class said: kept as the flight evidence of a loop held, and counted. */
+    private fun overran(
+        decoder: Decoder<*>,
+        cost: DecodeCost,
+        bytes: Int,
+        took: Long,
+    ) {
+        connection.counts.decodeOverran()
+        when (FlightEvidence.current()) {
+            is Evidence.Off -> Unit
+            is Evidence.Keeping ->
+                FlightEvidence.add(
+                    BlockedLoop(
+                        loop = "the loop of the connection",
+                        connection = connection.identity.session.hex,
+                        code = "the decode of a $bytes-byte frame by ${decoder::class.simpleName ?: "a codec"}, declared $cost",
+                        held = took.nanoseconds,
+                    ),
+                )
         }
     }
 

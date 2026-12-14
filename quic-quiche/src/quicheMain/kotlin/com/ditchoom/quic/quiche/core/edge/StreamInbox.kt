@@ -9,6 +9,7 @@ import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReceiver
+import com.ditchoom.quic.ReceiverPlace
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.conn.ConnWork
@@ -21,11 +22,16 @@ import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.Waiter
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
+import com.ditchoom.io.loop.reportOnThisThread
+import com.ditchoom.trace.BlockedLoop
+import com.ditchoom.trace.Evidence
+import com.ditchoom.trace.FlightEvidence
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * Hands a stream's bytes to its [receiver] on the connection's handler [lane]: the loop reads everything quiche holds
@@ -169,9 +175,42 @@ internal class StreamInbox(
         val moving = pace.load() == InboxPace.Moving
         if (fresh > 0 || (ended && held == 0) || (moving && (held > 0 || ended))) {
             out.store(OUT)
-            lane.dispatch(HandlerSite.Unnamed, deliver)
+            if (length > 0 && runsOnLoop()) deliverOnLoop() else lane.dispatch(HandlerSite.Unnamed, deliver)
         }
         return if (ended) Retry.Settled else Retry.Again
+    }
+
+    /** Whether the receiver asks, with the bytes in view, to be called here on the loop in this pass. */
+    private fun runsOnLoop(): Boolean {
+        lent.setLimit(start + length)
+        lent.position(start)
+        return userCode(failed = { false }) { receiver.placeFor(lent) == ReceiverPlace.Loop }
+    }
+
+    /**
+     * The receiver's call, made in the pass that read the bytes, timed against the loop's turn: a call that held the loop
+     * longer is kept as the flight evidence of a blocked loop. What the receiver throws gives the stream up, as on the lane,
+     * and is reported on this thread's uncaught handler.
+     */
+    private fun deliverOnLoop() {
+        val clock = connection.clocks.monotonic
+        val began = clock.now().raw
+        try {
+            deliverOnLane()
+        } catch (thrown: Exception) {
+            reportOnThisThread(thrown)
+        }
+        val took = clock.now().raw - began
+        if (took > connection.decodePolicy.turnBudgetNanos) {
+            val session = connection.overranOnLoop()
+            when (FlightEvidence.current()) {
+                is Evidence.Off -> Unit
+                is Evidence.Keeping ->
+                    FlightEvidence.add(
+                        BlockedLoop("the loop of the connection", session, "the receiver of stream ${stream.id}", took.nanoseconds),
+                    )
+            }
+        }
     }
 
     /** Moves the held bytes to the buffer's start, so the room after them is whole again. */

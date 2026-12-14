@@ -11,6 +11,15 @@ internal interface InboxHost {
     /** The pool the inbox's buffer comes from. */
     val bufferFactory: BufferFactory
 
+    /** The clocks a delivery on the loop is timed on. */
+    val clocks: com.ditchoom.io.Clocks
+
+    /** Where a frame is decoded and how long a call on the loop may take. */
+    val decodePolicy: com.ditchoom.io.decode.DecodePolicy
+
+    /** A call or decode on the loop overran what it was allowed: counted, and the connection's name for the evidence. */
+    fun overranOnLoop(): String
+
     /** Any thread: [work] runs inside the connection, on the loop. */
     fun handToLoop(work: ConnWork)
 

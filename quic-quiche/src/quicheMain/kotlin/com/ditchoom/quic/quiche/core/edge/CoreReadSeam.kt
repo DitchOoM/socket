@@ -54,9 +54,24 @@ internal class CoreReadSeam(
         var want = ReadWant.frame(1)
         var held = 0
         while (true) {
-            when (val next = next(policy, want)) {
+            when (val next = next(policy, want, decoder, framing, bound)) {
                 is ScopedRead.NoData -> return frameless(next, held)
-                is ReadBuffer ->
+                is ReadBuffer -> {
+                    val inbox = stream.inbox()
+                    when (inbox.asks().answer) {
+                        // The loop decoded the frame in the pass that read it: the value is here and the bytes are past it.
+                        LoopAnswer.Decoded -> {
+                            val value = inbox.asks().takeValue<T>()
+                            inbox.holdsFrame(next)
+                            return inbox.received(value)
+                        }
+                        LoopAnswer.Broke -> {
+                            val failure = inbox.asks().takeFailure()
+                            stream.done(next, Unread.Kept)
+                            return broke(failure)
+                        }
+                        LoopAnswer.None -> Unit
+                    }
                     when (val frame = heldFrame(next, framing, bound)) {
                         is HeldFrame.Partial -> {
                             held = next.remaining()
@@ -73,11 +88,12 @@ internal class CoreReadSeam(
                                     stream.done(next, Unread.Kept)
                                     return broke(failure)
                                 }
-                            val inbox = stream.inbox()
+                            stream.connection.counts.frameDecodedByReader()
                             inbox.holdsFrame(next)
                             return inbox.received(value)
                         }
                     }
+                }
             }
         }
     }
@@ -93,6 +109,9 @@ internal class CoreReadSeam(
     private suspend fun next(
         policy: Deadline,
         want: ReadWant,
+        decoder: Decoder<*>? = null,
+        framing: FrameDetector? = null,
+        bound: Int = 0,
     ): Any {
         val inbox =
             when (val opened = stream.openedNow()) {
@@ -101,7 +120,15 @@ internal class CoreReadSeam(
             }
         if (!stream.half.isOpen()) raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
         val place = stream.connection.placeOf(currentCoroutineContext())
-        return when (val next = inbox.took(inbox.next(deadlineOf(policy), place, want))) {
+        // A receive lets the loop decode its frame while the read is parked, and lets go of that when the read comes back.
+        val ask = if (decoder != null && framing != null && inbox is ReadInbox) inbox.asks().also { it.arm(decoder, framing, bound) } else null
+        val answered =
+            try {
+                inbox.next(deadlineOf(policy), place, want)
+            } finally {
+                ask?.disarm()
+            }
+        return when (val next = inbox.took(answered)) {
             is ReadNext.Lent -> next.bytes
             is ReadNext.Held -> next.bytes
             is ReadNext.Ended -> stream.ended(next.end)
