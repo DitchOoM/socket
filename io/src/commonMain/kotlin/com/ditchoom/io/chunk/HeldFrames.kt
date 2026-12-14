@@ -72,6 +72,11 @@ import kotlin.coroutines.cancellation.CancellationException
         value = decoder.decode(LentView(lease, bytes), DecodeContext.Empty)
     }
 
+    /** The frame [enter]ed was decoded already (by the thread that read its bytes): [decoded] is its value. */
+    fun adopt(decoded: Any?) {
+        value = decoded
+    }
+
     /** Past the frame: its value is let go, and the bytes after it are there to read again. */
     fun leave(bytes: ReadBuffer) {
         value = Unit

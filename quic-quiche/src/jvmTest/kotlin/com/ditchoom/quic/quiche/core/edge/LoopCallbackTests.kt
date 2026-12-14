@@ -12,6 +12,7 @@ import com.ditchoom.buffer.codec.ViewCodec
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.SizedEncoder
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.getOrElse
@@ -44,9 +45,21 @@ private class PingView {
 /** A 4-byte total, then the field; it decodes to a reused view, so decoding allocates nothing. */
 private open class PingCodec :
     Codec<PingView>,
+    SizedEncoder<PingView>,
     FrameDetector {
     private val view = PingView()
     override val wireSize: WireSize = WireSize.exact(12.bytes)
+
+    // A send reads the stated size as a plain Int: no WireSize is built per send.
+    override fun encodedBytes(
+        value: PingView,
+        context: EncodeContext,
+    ): Int = 12
+
+    override fun wireSize(
+        value: PingView,
+        context: EncodeContext,
+    ): WireSize = super<SizedEncoder>.wireSize(value, context)
 
     override fun encode(
         buffer: WriteBuffer,
@@ -56,11 +69,6 @@ private open class PingCodec :
         buffer.writeInt(12)
         buffer.writeLong(value.n)
     }
-
-    override fun wireSize(
-        value: PingView,
-        context: EncodeContext,
-    ): WireSize = WireSize.exact(12.bytes)
 
     override fun decode(
         buffer: ReadBuffer,
@@ -121,23 +129,27 @@ class LoopCallbackTests {
                             lastSend[index] = counts.lastSendPass
                             receivedPass[index] = counts.passes
                         }
+                        // A statement after the branches, not a call in each: a discarded Outcome as the value of an if-branch is boxed
+                        // (16 B a call, measured on the loop thread), which is the compiler's, not trySend's.
                         if (remaining > 0) {
                             remaining--
-                            reply.trySend(ping, codec)
                         } else if (index < MEASURED - 1) {
                             index++
-                            reply.trySend(ping, codec)
                         } else {
                             finished.complete(Unit)
+                            return@receiveFrames
                         }
+                        reply.trySend(ping, codec)
                     },
                 )
                 stream.send.trySend(PingView(), codec)
-                // Warm-up outside the strict mode: classes load and the JIT settles; the measured rounds then allocate nothing.
+                // Warm-up outside the strict mode: classes load and C2 compiles the path (WARM_UP calls); the measured rounds then allocate nothing.
                 while (remaining > 0) kotlinx.coroutines.delay(10)
-                // The 16 B a call is the reply's QuicSendStream.trySend (its outcome), which write(codec, reply) replaces; the receive
-                // side alone is held to 0 B by the next test.
-                failOnLoopAllocation(budgetBytes = TRY_SEND_BYTES) {
+                // Held to zero: receive, decode, callback and the reply's trySend. The 16 B a call that this saw was not trySend's:
+                // ThreadMXBean on the loop thread measured trySend at 0 B (its gate, place and submit each 0 B) when called as a
+                // statement, and 16 B when its discarded Outcome was the value of an if-branch (the test's own boxing, fixed in the
+                // callback below); the 48 B at worst came before C2 compiled the path, hence WARM_UP.
+                failOnLoopAllocation(budgetBytes = 0) {
                     index = 0
                     withTimeout(120.seconds) { finished.await() }
                 }
@@ -262,13 +274,14 @@ class LoopCallbackTests {
             }
         }
 
+
+
     private suspend fun echoBytes(stream: QuicStream) {
         stream.receive.seam.readEach { stream.send.seam.write(it) }
     }
 
     private companion object {
-        const val TRY_SEND_BYTES = 16L
-        const val WARM_UP = 1_500
+        const val WARM_UP = 20_000
         const val MEASURED = 100
     }
 }

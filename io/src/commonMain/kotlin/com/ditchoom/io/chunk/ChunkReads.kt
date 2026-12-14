@@ -3,6 +3,7 @@ package com.ditchoom.io.chunk
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.Outcome
 import kotlin.time.Duration
 
@@ -20,6 +21,16 @@ interface ChunkReads {
 
     /** After [next] was cancelled: the bytes it had got by then, once; empty when none. */
     fun late(): ReadBuffer = ReadBuffer.EMPTY_BUFFER
+
+    /**
+     * The reader's, just before a [next] that waits for a frame: [ask] (null when the wait is for something else, or ends) may be
+     * offered the bytes by the thread that reads them, which decodes a small whole frame there; see [LoopFrameAsk]. A source
+     * with no thread of its own to decode on ignores it.
+     */
+    fun placing(ask: LoopFrameAsk?) {}
+
+    /** Whether [placing] does anything: a link whose receives are never offered a frame makes no ask. */
+    val placesFrames: Boolean get() = false
 
     /** A buffer [now], [next] or [late] answered is done with. Called once for each. */
     fun giveBack(bytes: ReadBuffer) = bytes.freeIfNeeded()

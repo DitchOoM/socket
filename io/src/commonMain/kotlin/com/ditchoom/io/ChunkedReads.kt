@@ -18,6 +18,7 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.ReadTurn
 import com.ditchoom.io.chunk.UnusedBytes
+import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
@@ -70,6 +71,9 @@ open class ChunkedReads(
 
     /** How the end of the reads is told: nothing, here. A transport's observer hears it. */
     protected open fun closed(end: End) {}
+
+    /** Made by the first receive on a source that [ChunkReads.placesFrames]; nothing is made for any other link. */
+    private var frameAsk: LoopFrameAsk? = null
 
     /** The lease of the read whose block runs; stale otherwise. */
     private var open = Lent(0)
@@ -128,7 +132,21 @@ open class ChunkedReads(
         decoder: D,
         maxFrameBytes: ByteCount,
         policy: Deadline,
-    ): Any where D : Decoder<*>, D : FrameDetector = waiting(policy) { lookForFrame(decoder, maxFrameBytes) }
+    ): Any where D : Decoder<*>, D : FrameDetector {
+        val ask = askFor(decoder, maxFrameBytes)
+        return waiting(policy, ask) { lookForFrame(decoder, maxFrameBytes) }
+    }
+
+    /** The ask a wait for [decoder]'s next frame offers its source, armed; null for a source with no thread to decode on. */
+    private fun <D> askFor(
+        decoder: D,
+        maxFrameBytes: ByteCount,
+    ): LoopFrameAsk? where D : Decoder<*>, D : FrameDetector {
+        if (!source.placesFrames) return null
+        val ask = frameAsk ?: LoopFrameAsk().also { frameAsk = it }
+        ask.arm(decoder, decoder, maxFrameBytes.toIntClamped())
+        return ask
+    }
 
     final override fun frameDone() {
         leases.end(open.lease)
@@ -270,8 +288,15 @@ open class ChunkedReads(
     private fun decode(decoder: Decoder<*>): Any {
         frames.enter(held.bytes)
         lend()
+        val ask = frameAsk
+        val placed = if (ask != null && ask.frameBytes == frames.size) ask.answer else LoopFrameAsk.Answer.None
         try {
-            frames.decode(held.bytes, decoder, open.lease)
+            when (placed) {
+                // The thread that read these bytes decoded the frame in its own pass: the value is taken, not decoded again.
+                LoopFrameAsk.Answer.Decoded -> frames.adopt(ask!!.takeValue())
+                LoopFrameAsk.Answer.Rejected -> throw ask!!.takeFailure()
+                LoopFrameAsk.Answer.None -> frames.decode(held.bytes, decoder, open.lease)
+            }
             return this
         } catch (thrown: Throwable) {
             leases.end(open.lease)
@@ -337,24 +362,34 @@ open class ChunkedReads(
 
     private suspend inline fun waiting(
         policy: Deadline,
+        ask: LoopFrameAsk? = null,
         look: () -> Any,
     ): Any {
         val deadline = policy.toDuration()
         val began = if (deadline.isInfinite()) 0L else clock.now().raw
         return within {
             var got: Any = NotNow
-            while (got === NotNow) {
-                val left = if (deadline.isInfinite()) deadline else maxOf(deadline - (clock.now().raw - began).nanoseconds, Duration.ZERO)
-                got =
-                    try {
-                        arrived(source.next(left))
-                    } catch (e: CancellationException) {
-                        keepLate()
-                        throw e
-                    } catch (e: Exception) {
-                        ended(failureOf(e) ?: throw e)
-                    }
-                if (got === this) got = look()
+            try {
+                while (got === NotNow) {
+                    val left = if (deadline.isInfinite()) deadline else maxOf(deadline - (clock.now().raw - began).nanoseconds, Duration.ZERO)
+                    // Only a wait with nothing held can be decoded for: the frame the thread reads is then the first one held.
+                    if (ask != null) source.placing(if (held.remaining == 0) ask else null)
+                    got =
+                        try {
+                            arrived(source.next(left))
+                        } catch (e: CancellationException) {
+                            keepLate()
+                            throw e
+                        } catch (e: Exception) {
+                            ended(failureOf(e) ?: throw e)
+                        }
+                    if (got === this) got = look()
+                }
+            } finally {
+                if (ask != null) {
+                    source.placing(null)
+                    ask.disarm()
+                }
             }
             got
         }

@@ -15,6 +15,7 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
@@ -111,6 +112,11 @@ internal abstract class SeatClientSocket(
                 readMutex.unlock()
             }
         }
+
+        // The loop decodes for a receive only on a plain link: TLS reads in the caller's own turn.
+        override val placesFrames: Boolean get() = tlsHandler == null
+
+        override fun placing(ask: LoopFrameAsk?) = seat.reader.placing(if (tlsHandler == null) ask else null)
 
         /** Bytes read off the Android main thread for a read cancelled before it got them. */
         private var late: ReadBuffer = ReadBuffer.EMPTY_BUFFER
