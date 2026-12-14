@@ -347,7 +347,7 @@ kotlin {
         tvosArm64 { configureNWHelpersCinterop() }
         tvosSimulatorArm64 { configureNWHelpersCinterop() }
 
-        // watchOS (watchosArm32 not supported by buffer library)
+        // watchOS (64-bit device and simulators only; arm64_32 and arm32 are not built)
         watchosDeviceArm64 { configureNWHelpersCinterop() }
         watchosSimulatorArm64 { configureNWHelpersCinterop() }
     }

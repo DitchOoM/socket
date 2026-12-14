@@ -26,8 +26,6 @@ tvosX64ApiElements org.jetbrains.kotlin:kotlin-test
 tvosX64ApiElements sans-io
 wasmJsRuntimeElements org.jetbrains.kotlin:kotlin-test
 wasmJsRuntimeElements sans-io
-watchosArm64ApiElements org.jetbrains.kotlin:kotlin-test
-watchosArm64ApiElements sans-io
 watchosDeviceArm64ApiElements org.jetbrains.kotlin:kotlin-test
 watchosDeviceArm64ApiElements sans-io
 watchosSimulatorArm64ApiElements org.jetbrains.kotlin:kotlin-test

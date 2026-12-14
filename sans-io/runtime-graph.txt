@@ -26,8 +26,6 @@ tvosX64ApiElements com.ditchoom:buffer
 tvosX64ApiElements outcome
 wasmJsRuntimeElements com.ditchoom:buffer
 wasmJsRuntimeElements outcome
-watchosArm64ApiElements com.ditchoom:buffer
-watchosArm64ApiElements outcome
 watchosDeviceArm64ApiElements com.ditchoom:buffer
 watchosDeviceArm64ApiElements outcome
 watchosSimulatorArm64ApiElements com.ditchoom:buffer

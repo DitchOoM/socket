@@ -26,8 +26,6 @@ tvosX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 tvosX64ApiElements sans-io
 wasmJsRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 wasmJsRuntimeElements sans-io
-watchosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
-watchosArm64ApiElements sans-io
 watchosDeviceArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 watchosDeviceArm64ApiElements sans-io
 watchosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
