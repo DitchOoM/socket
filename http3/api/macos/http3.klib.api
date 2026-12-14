@@ -1671,9 +1671,19 @@ sealed interface com.ditchoom.http.h3/Http3TransportFailure { // com.ditchoom.ht
     }
 }
 
-sealed interface com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Violation|null[0]
+sealed interface com.ditchoom.http.h3/Http3Violation : com.ditchoom.outcome/End.Violated { // com.ditchoom.http.h3/Http3Violation|null[0]
     abstract val errorCode // com.ditchoom.http.h3/Http3Violation.errorCode|{}errorCode[0]
         abstract fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+    open val at // com.ditchoom.http.h3/Http3Violation.at|{}at[0]
+        open fun <get-at>(): com.ditchoom.outcome/FrameKind // com.ditchoom.http.h3/Http3Violation.at.<get-at>|<get-at>(){}[0]
+    open val code // com.ditchoom.http.h3/Http3Violation.code|{}code[0]
+        open fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.http.h3/Http3Violation.code.<get-code>|<get-code>(){}[0]
+    open val evidence // com.ditchoom.http.h3/Http3Violation.evidence|{}evidence[0]
+        open fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.http.h3/Http3Violation.evidence.<get-evidence>|<get-evidence>(){}[0]
+    open val path // com.ditchoom.http.h3/Http3Violation.path|{}path[0]
+        open fun <get-path>(): kotlin/String // com.ditchoom.http.h3/Http3Violation.path.<get-path>|<get-path>(){}[0]
+    open val spec // com.ditchoom.http.h3/Http3Violation.spec|{}spec[0]
+        open fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.http.h3/Http3Violation.spec.<get-spec>|<get-spec>(){}[0]
 
     abstract fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Violation.describe|describe(){}[0]
 
@@ -2120,10 +2130,10 @@ sealed interface com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/H
     final class QpackStreamReset : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Violation.QpackStreamReset|null[0]
         constructor <init>(kotlin/Long) // com.ditchoom.http.h3/Http3Violation.QpackStreamReset.<init>|<init>(kotlin.Long){}[0]
 
-        final val code // com.ditchoom.http.h3/Http3Violation.QpackStreamReset.code|{}code[0]
-            final fun <get-code>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.QpackStreamReset.code.<get-code>|<get-code>(){}[0]
         final val errorCode // com.ditchoom.http.h3/Http3Violation.QpackStreamReset.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.QpackStreamReset.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val resetCode // com.ditchoom.http.h3/Http3Violation.QpackStreamReset.resetCode|{}resetCode[0]
+            final fun <get-resetCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.QpackStreamReset.resetCode.<get-resetCode>|<get-resetCode>(){}[0]
 
         final fun component1(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.QpackStreamReset.component1|component1(){}[0]
         final fun copy(kotlin/Long = ...): com.ditchoom.http.h3/Http3Violation.QpackStreamReset // com.ditchoom.http.h3/Http3Violation.QpackStreamReset.copy|copy(kotlin.Long){}[0]
@@ -2216,10 +2226,10 @@ sealed interface com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/H
     final class StreamResetByPeer : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer|null[0]
         constructor <init>(kotlin/Long) // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.<init>|<init>(kotlin.Long){}[0]
 
-        final val code // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.code|{}code[0]
-            final fun <get-code>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.code.<get-code>|<get-code>(){}[0]
         final val errorCode // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.errorCode|{}errorCode[0]
             final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val resetCode // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.resetCode|{}resetCode[0]
+            final fun <get-resetCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.resetCode.<get-resetCode>|<get-resetCode>(){}[0]
 
         final fun component1(): kotlin/Long // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.component1|component1(){}[0]
         final fun copy(kotlin/Long = ...): com.ditchoom.http.h3/Http3Violation.StreamResetByPeer // com.ditchoom.http.h3/Http3Violation.StreamResetByPeer.copy|copy(kotlin.Long){}[0]

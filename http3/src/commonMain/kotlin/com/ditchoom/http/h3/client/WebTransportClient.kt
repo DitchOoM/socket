@@ -204,7 +204,7 @@ internal sealed interface WebTransportClient {
                     core.notEstablished(stream)
                     return failed(
                         when (val violation = violated.violation) {
-                            is Http3Violation.StreamResetByPeer -> WebTransportConnectFailure.StreamReset(violation.code)
+                            is Http3Violation.StreamResetByPeer -> WebTransportConnectFailure.StreamReset(violation.resetCode)
                             else -> WebTransportConnectFailure.MalformedResponse(violation)
                         },
                     )
