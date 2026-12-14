@@ -4,8 +4,14 @@ package com.ditchoom.sansio.testkit.conformance
  * What a conformance case stands for: an external suite's own case, named exactly as that suite names it, or one of our
  * own rule rows with no external twin. Typed, never a free string, so a ledger matches ids exactly and a typo is a
  * compile error. [source] is the id as Kotlin source: a failure prints it so it can be pasted into a replay.
+ *
+ * Open on purpose: a project that conformance-tests against a suite this kit does not know (a specification's numbered
+ * statements, another tool's corpus) declares its own ids by implementing [CaseId], or [External] when an external
+ * tool pins the list, in its own test code. Nothing in the kit matches over the ids exhaustively: a ledger and a replay
+ * compare them by equality and print them by [source]. Implementations must be equal exactly when their [source] is, and
+ * hash by it; [SourceId] does that.
  */
-public sealed interface CaseId {
+public interface CaseId {
     /** The suite the id belongs to (a ledger is per suite). */
     public val suite: String
 
@@ -16,7 +22,7 @@ public sealed interface CaseId {
      * An id an external tool reports: the ledger must account for every one of the pinned list, and no other
      * ([Ledger.check]).
      */
-    public sealed interface External : CaseId
+    public interface External : CaseId
 
     /** Autobahn|Testsuite case `section.sub.case`, e.g. 6.4.3 is `Autobahn(6, 4, 3)`. */
     public class Autobahn(
@@ -172,6 +178,21 @@ public sealed interface CaseId {
 
         override fun toString(): String = source
     }
+}
+
+/**
+ * A base for ids declared outside this kit: [suite] and [source] as given, equal to another [SourceId] of the same
+ * class with the same [source], printed as [source]. [source] should be a Kotlin expression that rebuilds the id.
+ */
+public abstract class SourceId(
+    override val suite: String,
+    override val source: String,
+) : CaseId {
+    final override fun equals(other: Any?): Boolean = other != null && other::class == this::class && (other as SourceId).source == source
+
+    final override fun hashCode(): Int = source.hashCode()
+
+    final override fun toString(): String = source
 }
 
 /** Which h2spec run a case belongs to. */
