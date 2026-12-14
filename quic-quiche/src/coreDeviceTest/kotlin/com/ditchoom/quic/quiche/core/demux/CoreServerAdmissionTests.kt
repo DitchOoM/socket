@@ -75,7 +75,10 @@ class CoreServerAdmissionTests {
     fun establishedPeersThatSendAgainBuildNoRecvInfoAndOnlyAcceptedConnectionsBuildOne() =
         recordedBlocking {
             val api = CountingApi(loadQuicheApi())
-            val waves = 64
+            // The count is the claim (one recv_info per accepted connection, none per datagram), so it holds at any number of peers
+            // that sends again after it is established; 512 real handshakes prove it as 4,096 did, which took 72 s of an API 29
+            // emulator's budget (run 49319131987) for the same two equalities.
+            val waves = 8
             val wave = 64
             withCoreEchoServer(ServerConfig(admission = AdmissionBounds(perPass = 256, inProgress = 1_024)), api = api) { server ->
                 repeat(waves) { w ->

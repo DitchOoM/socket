@@ -40,26 +40,67 @@ modules_with_instrumented_tests() {
     sed -E 's#src/androidInstrumentedTest/.*##; s#/$##; s#^$#.#' | sort -u
 }
 
-# The one module the `quic` shard of a lane runs; the `rest` shard runs every other, and `all` (a developer's run) all of them.
+# The quiche module's instrumented tests are one module with far more tests than one emulator runs inside the step's budget, so
+# they run as the shards below, each on an emulator of its own; `rest` is every other module's and `quic` (a developer's run) is
+# all of the quiche module's. A shard is a module set plus the instrumentation arguments that pick its tests, and the shards
+# cover the module BY CONSTRUCTION, not by a list of classes someone has to extend:
+#   quic-device  every class outside `com.ditchoom.quic.quiche.core` (the Android* device classes)
+#   quic-core    every class under `com.ditchoom.quic.quiche.core` outside `...core.edge`
+#   quic-edge-0, quic-edge-1  `...core.edge`, divided by the runner's own numShards/shardIndex (a hash of each test), so the
+#                two halves are every edge test between them and no new class can fall outside both
+# `quic_shard_of_class` is the same partition for one class name; .github/scripts/tests/android-test-outcomes.test.sh holds it
+# against every test class in the tree and against the workflow's matrix, so a shard missing from either side fails CI.
 ANDROID_QUIC_SHARD_MODULE="quic-quiche"
+ANDROID_QUIC_SHARDS="quic-device quic-core quic-edge-0 quic-edge-1"
+ANDROID_QUIC_CORE_PACKAGE="com.ditchoom.quic.quiche.core"
+ANDROID_QUIC_EDGE_PACKAGE="com.ditchoom.quic.quiche.core.edge"
 
-# The modules on stdin that shard $1 runs: `quic` the quiche module alone, `rest` every other, `all` every one.
+# Whether $1 is one of the quiche module's shards.
+is_quic_shard() {
+  case " $ANDROID_QUIC_SHARDS " in *" $1 "*) return 0 ;; *) return 1 ;; esac
+}
+
+# The shard of the quiche module that runs the test class $1 (a fully qualified name); an edge class is in either half, by hash.
+quic_shard_of_class() {
+  case "$1" in
+    "$ANDROID_QUIC_EDGE_PACKAGE".*) echo "quic-edge-*" ;;
+    "$ANDROID_QUIC_CORE_PACKAGE".*) echo "quic-core" ;;
+    *) echo "quic-device" ;;
+  esac
+}
+
+# The Gradle -P arguments, one word each, that pick shard $1's tests within its module; none for a shard that runs a whole module.
+shard_runner_args() {
+  local p="-Pandroid.testInstrumentationRunnerArguments"
+  case "$1" in
+    quic-device) echo "$p.notPackage=$ANDROID_QUIC_CORE_PACKAGE" ;;
+    quic-core) echo "$p.package=$ANDROID_QUIC_CORE_PACKAGE $p.notPackage=$ANDROID_QUIC_EDGE_PACKAGE" ;;
+    quic-edge-0) echo "$p.package=$ANDROID_QUIC_EDGE_PACKAGE $p.numShards=2 $p.shardIndex=0" ;;
+    quic-edge-1) echo "$p.package=$ANDROID_QUIC_EDGE_PACKAGE $p.numShards=2 $p.shardIndex=1" ;;
+    quic | rest | all) ;;
+    *) echo "unknown shard '$1'" >&2; return 2 ;;
+  esac
+}
+
+# The modules on stdin that shard $1 runs: a quiche shard the quiche module alone, `rest` every other, `all` every one.
 modules_of_shard() {
   case "$1" in
-    quic) grep -Fx "$ANDROID_QUIC_SHARD_MODULE" || true ;;
+    quic | quic-*) is_quic_shard "$1" || [ "$1" = quic ] || { echo "unknown shard '$1'" >&2; return 2; }
+      grep -Fx "$ANDROID_QUIC_SHARD_MODULE" || true ;;
     rest) grep -Fxv "$ANDROID_QUIC_SHARD_MODULE" || true ;;
     all) cat ;;
-    *) echo "unknown shard '$1': quic, rest or all" >&2; return 2 ;;
+    *) echo "unknown shard '$1'" >&2; return 2 ;;
   esac
 }
 
 # The Gradle tasks shard $1 runs, one word each: its connected-test tasks, less the quiche module's for `rest`.
 shard_gradle_tasks() {
   case "$1" in
-    quic) echo ":quic-quiche:connectedAndroidTest" ;;
+    quic | quic-*) is_quic_shard "$1" || [ "$1" = quic ] || { echo "unknown shard '$1'" >&2; return 2; }
+      echo ":quic-quiche:connectedAndroidTest" ;;
     rest) echo "connectedAndroidTest -x :quic-quiche:connectedAndroidTest -x :quic-quiche:connectedDebugAndroidTest" ;;
     all) echo "connectedAndroidTest :quic-quiche:connectedAndroidTest" ;;
-    *) echo "unknown shard '$1': quic, rest or all" >&2; return 2 ;;
+    *) echo "unknown shard '$1'" >&2; return 2 ;;
   esac
 }
 

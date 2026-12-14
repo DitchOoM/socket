@@ -23,8 +23,9 @@
 set -euo pipefail
 
 API_LEVEL="${1:?usage: android-emulator-tests.sh <api-level>}"
-# The part of the suite this run is: `quic` (the quiche module's instrumented tests) or `rest` (every other module's), which
-# the workflow runs on two emulators of each API level at once because one cannot hold both inside the step's budget; `all`
+# The part of the suite this run is: a slice of `quic` (the quiche module's instrumented tests: quic-device, quic-core, quic-edge-0, quic-edge-1, see
+# android-test-outcomes.sh) or `rest` (every other module's), which the workflow runs on emulators of each API level at once
+# because one cannot hold them inside the step's budget; `all`
 # (the default, a developer's run) is both.
 ANDROID_SHARD="${ANDROID_SHARD:-all}"
 
@@ -561,9 +562,10 @@ if [ "$NETWORK_READY" = "1" ]; then
 
   set +e
   SHARD_TASKS=$(shard_gradle_tasks "$ANDROID_SHARD") || exit 2
-  echo "shard '${ANDROID_SHARD}' runs: ${SHARD_TASKS}"
-  # shellcheck disable=SC2046,SC2086  # alpn_host_args prints separate -P words; SHARD_TASKS is separate tasks and options
-  ./gradlew $SHARD_TASKS \
+  SHARD_ARGS=$(shard_runner_args "$ANDROID_SHARD") || exit 2
+  echo "shard '${ANDROID_SHARD}' runs: ${SHARD_TASKS} ${SHARD_ARGS}"
+  # shellcheck disable=SC2046,SC2086  # alpn_host_args prints separate -P words; SHARD_TASKS and SHARD_ARGS are separate tasks and options
+  ./gradlew $SHARD_TASKS $SHARD_ARGS \
     $(alpn_host_args) \
     -Pandroid.testInstrumentationRunnerArguments.deviceKind=emulator \
     -Pandroid.testInstrumentationRunnerArguments.netCtrlHost=127.0.0.1 \
