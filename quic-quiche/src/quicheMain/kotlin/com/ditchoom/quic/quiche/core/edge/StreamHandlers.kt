@@ -125,7 +125,9 @@ private suspend inline fun <S> Acceptor<S>.acceptOne(shape: (IncomingStream) -> 
                         placed.seat.firstStepped(lane.timedTurnTo(HandlerSite.Accepting))
                     }
                     StreamSide.Workers -> {
-                        handlers.launch(site + placed.seat) { serve(this, incoming, stream) }
+                        // ATOMIC: the peer's stream is the handler's to close from here, so the handler starts even when its
+                        // scope is cancelled before the coroutine's first dispatch on the workers.
+                        handlers.launch(site + placed.seat, CoroutineStart.ATOMIC) { serve(this, incoming, stream) }
                         lane.stepTurnsTo(HandlerSite.Accepting)
                     }
                 }

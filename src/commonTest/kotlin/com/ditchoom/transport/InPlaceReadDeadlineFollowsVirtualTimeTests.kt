@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class InPlaceReadDeadlineFollowsVirtualTimeTests {
     private suspend fun TestScope.readFourBytesWhenTheRestComesAt(second: Duration): Outcome<String> {
-        val link = ScriptedInPlace(clock = testScheduler.virtualClocks().monotonic, delivery = ScriptedInPlace.Delivery.Piecemeal)
+        val link = ScriptedInPlace(onClock = testScheduler.virtualClocks().monotonic, delivery = ScriptedInPlace.Delivery.Piecemeal)
         backgroundScope.launch {
             delay(6.seconds)
             link.arrive("po")

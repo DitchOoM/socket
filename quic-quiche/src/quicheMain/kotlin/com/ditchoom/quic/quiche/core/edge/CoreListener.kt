@@ -7,6 +7,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.Tier
 import com.ditchoom.quic.quiche.core.life.Tiers
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -49,7 +50,10 @@ internal class CoreListener(
             while (true) {
                 when (val accepted = next()) {
                     is Listened.Closed -> break
-                    is Listened.Ready -> launch(Dispatchers.Default) { handled(accepted.connection, handler) }
+                    // ATOMIC: the offer made this connection the handler's to close (its block ends it), so the handler starts
+                    // even when the server is stopped before its coroutine was first dispatched.
+                    is Listened.Ready ->
+                        launch(Dispatchers.Default, CoroutineStart.ATOMIC) { handled(accepted.connection, handler) }
                 }
             }
         }

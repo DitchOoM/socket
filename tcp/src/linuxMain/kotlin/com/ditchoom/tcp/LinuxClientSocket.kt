@@ -70,7 +70,7 @@ import com.ditchoom.transport.noneAgreed
 import com.ditchoom.transport.tlsServerName
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -181,34 +181,37 @@ class LinuxClientSocket internal constructor(
         host: String,
         port: Int,
         timeout: Duration,
-    ): Int =
+    ): Int {
+        var connected: Int? = null
         try {
             coroutineScope {
-                val race =
-                    async {
+                val racing = this
+                val watch =
+                    launch {
+                        closeRequested.await()
+                        racing.cancel()
+                    }
+                try {
+                    connected =
                         connectRace(
                             candidates = config.nameResolution.candidatesFor(host),
                             pacing = config.connectPacing,
                             verdict = AttemptVerdict::of,
                             close = { closeSocket(it) },
                         ) { candidate -> connectCandidate(candidate, port, timeout) }
-                    }
-                val watch =
-                    launch {
-                        closeRequested.await()
-                        race.cancel()
-                    }
-                try {
-                    race.await()
                 } finally {
                     watch.cancel()
                 }
             }
         } catch (e: CancellationException) {
+            // The race connected, then this scope was cancelled and threw: the descriptor is nobody's now, so it is closed here.
+            connected?.let { closeSocket(it) }
             currentCoroutineContext().ensureActive()
             if (!closeRequested.isCompleted) throw e
             throw SocketClosedException.General("Socket closed while connecting")
         }
+        return checkNotNull(connected) { "a connect race ended without a descriptor or a failure" }
+    }
 
     /** One connect attempt to a resolved literal: the connected descriptor on success, closed again on failure. */
     private suspend fun connectCandidate(

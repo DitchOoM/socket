@@ -1,0 +1,113 @@
+package com.ditchoom.tcp
+
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.SSLHandshakeFailedException
+import com.ditchoom.transport.SSLSocketException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
+
+/**
+ * Emits [accepted], closing it if its collection is cancelled meanwhile: `emit` refuses a value once the collecting
+ * coroutine is cancelled, before any collector holds it, and nobody else ever will. A collection cancelled after the
+ * collector received it ends that socket's handling too, so it is closed the same way.
+ */
+internal suspend fun FlowCollector<ClientSocket>.handOff(accepted: ClientSocket) {
+    try {
+        emit(accepted)
+    } catch (e: CancellationException) {
+        if (!currentCoroutineContext().isActive) withContext(NonCancellable) { accepted.close() }
+        throw e
+    }
+}
+
+/**
+ * Accepted connections as they finish their TLS handshakes, with the one rule about who owns what: **every connection is
+ * closed by whoever fails to hand it on.**
+ *
+ * - [acceptEach] gives each accepted connection ([Raw]) to the function it is passed; one past [maxPending] handshakes in
+ *   flight is closed by [closeRaw] unread.
+ * - Each handshake runs on its own coroutine, started [CoroutineStart.ATOMIC]: a flow collected and cancelled between an accept
+ *   and that coroutine's first dispatch must still run [handshake], which closes what it was given, or nobody would.
+ * - [handshake] owns its [Raw] from the call: on any failure, cancellation included, it has closed everything of it. A
+ *   failure other than a cancellation is reported by [refused] and the listener goes on.
+ * - What a handshake produced is sent on a channel that closes every socket it did not deliver: one buffered when the
+ *   collection is cancelled, one whose receive was cancelled as it resumed, one whose send was refused.
+ */
+@OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
+internal fun <Raw> handshakenFlow(
+    maxPending: Int,
+    timeout: Duration,
+    acceptEach: suspend (deliver: (Raw) -> Unit) -> Unit,
+    closeRaw: (Raw) -> Unit,
+    handshake: suspend (Raw) -> ClientSocket,
+    refused: (Raw, SSLSocketException) -> Unit,
+): Flow<ClientSocket> =
+    flow {
+        coroutineScope {
+            val owner = this
+            val ready =
+                Channel<ClientSocket>(Channel.BUFFERED) { undelivered ->
+                    owner.launch(start = CoroutineStart.ATOMIC) { withContext(NonCancellable) { undelivered.close() } }
+                }
+            val pending = AtomicInt(0)
+            val accepting =
+                launch {
+                    val handshakes = this
+                    acceptEach { raw ->
+                        if (pending.addAndFetch(1) > maxPending) {
+                            pending.addAndFetch(-1)
+                            closeRaw(raw)
+                        } else {
+                            handshakes.launch(start = CoroutineStart.ATOMIC) {
+                                try {
+                                    val socket =
+                                        try {
+                                            withTimeout(timeout) { handshake(raw) }
+                                        } catch (e: TimeoutCancellationException) {
+                                            val late = Exception("The TLS handshake did not finish within $timeout", e)
+                                            refused(raw, SSLHandshakeFailedException(late))
+                                            return@launch
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Throwable) {
+                                            refused(
+                                                raw,
+                                                e as? SSLSocketException
+                                                    ?: SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e),
+                                            )
+                                            return@launch
+                                        }
+                                    ready.send(socket)
+                                } finally {
+                                    pending.addAndFetch(-1)
+                                }
+                            }
+                        }
+                    }
+                }
+            accepting.invokeOnCompletion { ready.close() }
+            try {
+                for (socket in ready) handOff(socket)
+            } finally {
+                accepting.cancel()
+                ready.cancel()
+            }
+        }
+    }

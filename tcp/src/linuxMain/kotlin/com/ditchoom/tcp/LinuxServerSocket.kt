@@ -18,20 +18,12 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.cinterop.*
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
 import platform.posix.EAGAIN
@@ -137,45 +129,33 @@ class LinuxServerSocket internal constructor(
      * [MAX_PENDING_HANDSHAKES] are in flight; a connection past that is closed unread.
      */
     private fun handshaken(tls: LinuxServerTls): Flow<ClientSocket> =
-        channelFlow {
-            val pending = AtomicInt(0)
-            while (coroutineContext.isActive && listening.value == 1) {
-                val fd = acceptWithIoUring() ?: continue
-                // The TLS library reads and writes the descriptor itself, and waits on io_uring only when it says so (want read /
-                // want write): a blocking descriptor would park a thread in SSL_accept.
-                setNonBlocking(fd)
-                if (pending.incrementAndGet() > MAX_PENDING_HANDSHAKES) {
-                    pending.decrementAndGet()
-                    closeSocket(fd)
-                    continue
+        handshakenFlow<AcceptedFd>(
+            maxPending = MAX_PENDING_HANDSHAKES,
+            timeout = config.connectTimeout,
+            acceptEach = { deliver ->
+                while (coroutineContext.isActive && listening.value == 1) {
+                    val fd = acceptWithIoUring() ?: continue
+                    // The TLS library reads and writes the descriptor itself, and waits on io_uring only when it says so (want read /
+                    // want write): a blocking descriptor would park a thread in SSL_accept.
+                    setNonBlocking(fd)
+                    deliver(AcceptedFd(fd, getRemotePort(fd)))
                 }
-                launch {
-                    val socket = LinuxClientSocket(config)
-                    var handedOver = false
-                    try {
-                        val remote = getRemotePort(fd)
-                        try {
-                            withTimeout(config.connectTimeout) { socket.acceptTls(fd, tls, config.connectTimeout) }
-                        } catch (e: TimeoutCancellationException) {
-                            val late = Exception("The TLS handshake did not finish within ${config.connectTimeout}", e)
-                            refused(remote, SSLHandshakeFailedException(late))
-                            return@launch
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Throwable) {
-                            refused(remote, e)
-                            return@launch
-                        }
-                        send(socket)
-                        handedOver = true
-                    } finally {
-                        pending.decrementAndGet()
-                        // Not handed over: its handshake failed or the collector went away.
-                        if (!handedOver) withContext(NonCancellable) { socket.close() }
-                    }
-                }
-            }
-        }
+            },
+            closeRaw = { closeSocket(it.fd) },
+            handshake = { accepted ->
+                // The socket adopts the descriptor first, so a cancellation at any point after closes it with the socket.
+                val socket = LinuxClientSocket(config)
+                socket.acceptTls(accepted.fd, tls, config.connectTimeout)
+                socket
+            },
+            refused = { accepted, failure -> refused(accepted.remotePort, failure) },
+        )
+
+    /** An accepted descriptor and the peer's port, read before anything can close it. */
+    private class AcceptedFd(
+        val fd: Int,
+        val remotePort: Int,
+    )
 
     private fun refused(
         remotePort: Int,
@@ -185,19 +165,6 @@ class LinuxServerSocket internal constructor(
         config.watch.tell { HandshakeRefused(remotePort, typed, Where.Server(boundPort)) }
     }
 
-    /**
-     * Emits [accepted], closing it if its collection is cancelled meanwhile: `emit` refuses a value once the
-     * collecting coroutine is cancelled, before any collector holds it, and nobody else ever will. A collection
-     * cancelled after the collector received it ends that socket's handling too, so it is closed the same way.
-     */
-    private suspend fun FlowCollector<ClientSocket>.handOff(accepted: ClientSocket) {
-        try {
-            emit(accepted)
-        } catch (e: CancellationException) {
-            if (!currentCoroutineContext().isActive) withContext(NonCancellable) { accepted.close() }
-            throw e
-        }
-    }
 
     /** Options, bind and listen on the adopted [serverFd]; a failure closes the socket. */
     private fun setUp(
