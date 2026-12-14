@@ -82,6 +82,8 @@ check "modules with test sources are listed, the root as '.', a resources-only s
 
 modules=$'.\nhttp3\nquic-quiche\nwebtransport'
 check "the quic shard runs the quiche module alone" "quic-quiche" "$(modules_of_shard quic <<<"$modules" | tr '\n' ' ' | sed 's/ $//')"
+check "a quiche slice runs the quiche module alone" "quic-quiche" "$(modules_of_shard quic-edge-1 <<<"$modules" | tr '\n' ' ' | sed 's/ $//')"
+check "an unknown quiche slice is refused" "2" "$(modules_of_shard quic-sideways <<<"$modules" 2>/dev/null; echo $?)"
 check "the rest shard runs every other module" ". http3 webtransport" "$(modules_of_shard rest <<<"$modules" | tr '\n' ' ' | sed 's/ $//')"
 check "the two shards together are every module" "$modules" "$( { modules_of_shard quic <<<"$modules"; modules_of_shard rest <<<"$modules"; } | sort)"
 check "a lane that is not sharded runs every module" "$modules" "$(modules_of_shard all <<<"$modules")"
@@ -89,6 +91,32 @@ check "an unknown shard is refused" "2" "$(modules_of_shard sideways <<<"$module
 check "the rest shard's tasks leave the quiche module's out" \
   "connectedAndroidTest -x :quic-quiche:connectedAndroidTest -x :quic-quiche:connectedDebugAndroidTest" "$(shard_gradle_tasks rest)"
 check "the quic shard's tasks are the quiche module's" ":quic-quiche:connectedAndroidTest" "$(shard_gradle_tasks quic)"
+
+
+# The quiche shards cover every test class, and the workflow runs exactly them.
+root="$(cd "$here/../../.." && pwd)"
+check "a slice's tasks are the quiche module's" ":quic-quiche:connectedAndroidTest" "$(shard_gradle_tasks quic-core)"
+check "the workflow's matrix is the quiche slices and rest" "$ANDROID_QUIC_SHARDS rest" \
+  "$(sed -nE 's/^ *shard: \[(.*)\]$/\1/p' "$root/.github/workflows/android_integration.yaml" | tr -d ',' )"
+for s in $ANDROID_QUIC_SHARDS; do
+  check "slice $s has runner arguments" "1" "$([ -n "$(shard_runner_args "$s")" ] && echo 1 || echo 0)"
+done
+# Every test class in the quiche module's instrumented APK (androidInstrumentedTest, coreTest, coreDeviceTest) lands in one slice:
+# the edge slices are halves of one package by hash, so the two are the one package's whole.
+unassigned=""
+edge_halves=$(for s in quic-edge-0 quic-edge-1; do shard_runner_args "$s"; done | grep -c 'numShards=2')
+check "the edge package is run by two halves" "2" "$edge_halves"
+while IFS= read -r f; do
+  pkg=$(sed -nE 's/^package +([A-Za-z0-9_.]+).*/\1/p' "$root/$f" | head -1)
+  [ -n "$pkg" ] || continue
+  grep -qE '@Test|@org.junit.Test' "$root/$f" || continue
+  shard=$(quic_shard_of_class "$pkg.X")
+  case "$shard" in
+    quic-device | quic-core | quic-edge-\*) ;;
+    *) unassigned="$unassigned $f" ;;
+  esac
+done < <(cd "$root" && git ls-files -- 'quic-quiche/src/androidInstrumentedTest/*.kt' 'quic-quiche/src/coreTest/*.kt' 'quic-quiche/src/coreDeviceTest/*.kt')
+check "every instrumented test class is in a shard" "" "$unassigned"
 
 echo "---"
 echo "$pass passed, $fail failed"

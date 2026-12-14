@@ -371,12 +371,13 @@ jobs:
         # No arm64 lane: GitHub's arm64 runners offer no KVM, and an unaccelerated emulator cannot
         # finish this suite inside the job's budget. The arm64 JNI build is covered by build-linux.
         api-level: [29, 35, 36]
-        # Two emulators of each level, because the suite no longer fits one inside the step's RUN_TESTS_MINUTES: every
-        # module's commonTest runs on the device since 12-13 (4,123 tests on API 35, where the lane had :quic-quiche's 609 on
-        # 12-11), and a lane that took 8.5-10.8 min of script time then took more than 16 on API 29 and 36 (runs 49187690922 to
-        # 49220457338). `quic` is :quic-quiche's instrumented tests (about 550 s of tests) and `rest` is every other module's
-        # (about 270 s, most of it the APK install of each of the 23); each pays the same ~3 min of setup and lane inputs.
-        shard: [quic, rest]
+        # Five emulators of each level, because the suite does not fit one inside the step's RUN_TESTS_MINUTES: every module's
+        # commonTest runs on the device since 12-13 (4,123 tests on API 35), and :quic-quiche's 1,490 took 560 s of tests on an
+        # API 29 emulator before it ran out of time at 960 s (run 49319131987), after ~390 s of boot, lane inputs and build.
+        # `rest` is every other module's tests; the quiche module's are the four `quic-*` shards, which cover it by construction
+        # (package filters and the runner's numShards, scripts/android-test-outcomes.sh), and
+        # .github/scripts/tests/android-test-outcomes.test.sh fails when this list and that script's disagree.
+        shard: [quic-device, quic-core, quic-edge-0, quic-edge-1, rest]
     name: android-emulator (${{ matrix.api-level }}, ${{ matrix.shard }})
     steps:
       - name: checkout
@@ -548,8 +549,9 @@ jobs:
       # it fails, the upload below carries the XML and per-test logcat it read, plus the quic-echo
       # container's own log and state.
       - name: Audit QUIC harness coverage on Android
-        # The quiche module's results: the `rest` shard runs none.
-        if: ${{ always() && matrix.shard == 'quic' }}
+        # The quiche module's results: the `rest` shard runs none. The two classes that reach the harness are device classes, so
+        # only quic-device holds them.
+        if: ${{ always() && matrix.shard == 'quic-device' }}
         env:
           JOB_STATUS: ${{ job.status }}
         run: |
