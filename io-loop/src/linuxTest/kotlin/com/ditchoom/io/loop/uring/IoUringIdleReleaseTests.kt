@@ -2,7 +2,6 @@
 
 package com.ditchoom.io.loop.uring
 
-import kotlin.time.TimeSource
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_poll_add
 import kotlinx.cinterop.ByteVar
@@ -33,6 +32,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * The ring is released when the last socket closes, and that release must not end an operation that

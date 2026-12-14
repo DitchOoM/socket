@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche
 
-import kotlin.time.TimeSource
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -30,6 +29,7 @@ import platform.posix.sockaddr_in6
 import platform.posix.sockaddr_storage
 import platform.posix.socklen_t
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Reconstruct the network-order sockaddr bytes for [this] path key into a fresh buffer — the

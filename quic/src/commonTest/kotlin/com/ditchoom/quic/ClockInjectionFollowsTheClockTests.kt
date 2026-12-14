@@ -59,7 +59,12 @@ class ClockInjectionFollowsTheClockTests {
         recordedTest {
             val now = Instant.parse("2031-03-04T05:06:07Z")
             val clocks = Clocks(MonotonicClock, FixedWall(now))
-            val certificate = PeerCertificateSupport.Available(PeerCertificateKnownAnswerTests.FixedBackend(), clocks).mint(PeerCertificateValidity.Maximum)
+            val certificate =
+                PeerCertificateSupport
+                    .Available(
+                        PeerCertificateKnownAnswerTests.FixedBackend(),
+                        clocks,
+                    ).mint(PeerCertificateValidity.Maximum)
             assertEquals(Instant.parse("2031-03-04T04:06:07Z"), certificate.notBefore)
             assertEquals(Instant.parse("2031-03-18T04:06:07Z"), certificate.notAfter)
             assertEquals(14.days, PeerCertificateValidity.Maximum.duration)

@@ -32,7 +32,12 @@ class PeerCertificateKnownAnswerTests {
     @Test
     fun certificateDer() =
         recordedTest {
-            val certificate = PeerCertificateSupport.Available(FixedBackend(), Clocks.System).mint(PeerCertificateValidity.Maximum, notBefore)
+            val certificate =
+                PeerCertificateSupport
+                    .Available(
+                        FixedBackend(),
+                        Clocks.System,
+                    ).mint(PeerCertificateValidity.Maximum, notBefore)
             assertEquals(CERTIFICATE_DER, certificate.der().toHexString())
             assertEquals(notBefore + 14.days, certificate.notAfter)
             assertEquals(FIXED_DIGEST_HEX, certificate.hash.value.toHexString())
@@ -52,7 +57,12 @@ class PeerCertificateKnownAnswerTests {
     @Test
     fun closedCertificateRefusesToPresentItsKey() =
         recordedTest {
-            val certificate = PeerCertificateSupport.Available(FixedBackend(), Clocks.System).mint(PeerCertificateValidity.Maximum, notBefore)
+            val certificate =
+                PeerCertificateSupport
+                    .Available(
+                        FixedBackend(),
+                        Clocks.System,
+                    ).mint(PeerCertificateValidity.Maximum, notBefore)
             certificate.close()
             certificate.close()
             val failure = assertFailsWith<PeerCertificateException> { certificate.withPemFiles { it } }.failure
@@ -78,7 +88,11 @@ class PeerCertificateKnownAnswerTests {
         recordedTest {
             val failure =
                 assertFailsWith<PeerCertificateException> {
-                    PeerCertificateSupport.Available(FixedBackend(publicKeyBytes = 64), Clocks.System).mint(PeerCertificateValidity.Maximum, notBefore)
+                    PeerCertificateSupport
+                        .Available(
+                            FixedBackend(publicKeyBytes = 64),
+                            Clocks.System,
+                        ).mint(PeerCertificateValidity.Maximum, notBefore)
                 }.failure
             val malformed = assertIs<PeerCertificateFailure.MalformedKeyMaterial>(failure)
             assertEquals(KeyMaterialPart.PublicKey, malformed.part)

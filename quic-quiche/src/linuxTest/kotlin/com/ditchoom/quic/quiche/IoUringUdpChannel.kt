@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche
 
-import kotlin.time.TimeSource
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.loop.uring.IoUringManager
@@ -12,6 +11,7 @@ import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.toCPointer
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * A connected io_uring UDP channel for the linuxTest proxies (impairment, passive migration). Not a

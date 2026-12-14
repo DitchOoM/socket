@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.io.Clocks
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind

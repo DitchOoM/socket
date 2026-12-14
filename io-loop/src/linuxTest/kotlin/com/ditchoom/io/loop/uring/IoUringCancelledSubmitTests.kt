@@ -2,7 +2,6 @@
 
 package com.ditchoom.io.loop.uring
 
-import kotlin.time.TimeSource
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_poll_add
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -25,6 +24,7 @@ import kotlin.concurrent.AtomicInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * A cancelled submit returns only once its operation has ended. Its caller's next step is typically to close

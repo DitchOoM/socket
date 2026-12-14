@@ -5,9 +5,9 @@ package com.ditchoom.tcp
 import com.ditchoom.io.loop.uring.IoUringFailure
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.SqePreparer
+import com.ditchoom.transport.IoUringUnavailableException
 import kotlin.time.Duration
 import kotlin.time.TimeSource
-import com.ditchoom.transport.IoUringUnavailableException
 
 // This module's side of the process's io_uring engine (IoUringManager, in :io-loop): the engine reports a ring the kernel refused
 // as its own IoUringFailure, and a TCP caller sees the exception this module's API names.

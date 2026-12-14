@@ -19,6 +19,7 @@ private fun certPath(name: String): String {
     return candidates.firstOrNull { access(it, F_OK) == 0 } ?: throw AssertionError("test cert not found: $name (tried $candidates)")
 }
 
-internal actual fun platformPeerCertificates(): PeerCertificateSupport = PeerCertificateSupport.Available(BoringSslPeerCertificateBackend, clocks = Clocks.System)
+internal actual fun platformPeerCertificates(): PeerCertificateSupport =
+    PeerCertificateSupport.Available(BoringSslPeerCertificateBackend, clocks = Clocks.System)
 
 internal actual fun nativeSockAddrCodec(): SocketAddressCodec = SocketAddressCodec(linuxSockAddrLayout)

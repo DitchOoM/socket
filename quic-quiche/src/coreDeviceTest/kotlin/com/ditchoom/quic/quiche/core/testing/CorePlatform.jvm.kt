@@ -34,7 +34,8 @@ internal fun platformMigrationSimEnv(): MigrationSimEnv {
 }
 
 /** The certificates this platform can mint. */
-internal fun platformPeerCertificates(): PeerCertificateSupport = PeerCertificateSupport.Available(JcaPeerCertificateBackend, clocks = Clocks.System)
+internal fun platformPeerCertificates(): PeerCertificateSupport =
+    PeerCertificateSupport.Available(JcaPeerCertificateBackend, clocks = Clocks.System)
 
 /** A pin handle that pins: the JDK stack's takes a channel and answers Pinned. */
 internal fun testPinHandle(): PinHandle = PinHandle.Channel { Pinning.Pinned }

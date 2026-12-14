@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.io.Clocks
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.io.loop.pool.FixedPool
