@@ -138,6 +138,12 @@ internal class VirtualPair private constructor(
     /** Every datagram either end sent, in order, the lost ones included. */
     val sent = ArrayList<Sent>()
 
+    /**
+     * What a peer that means to break the protocol does to a datagram [End] sends, before the link carries it: the bytes
+     * the other end reads. Null leaves every datagram as sent. [sent] keeps what the end wrote, not what the link carried.
+     */
+    var forge: ((End, ByteArray) -> ByteArray)? = null
+
     /** The largest datagram the link carries, its MTU less the headers; a larger one is sent and lost, as DF makes it. */
     var carries: Int
         get() = link.mtu
@@ -424,8 +430,9 @@ internal class VirtualPair private constructor(
 
         override fun send(batch: SendBatch): SendBatchResult {
             for (n in 0 until batch.pending) {
-                val bytes = ByteArray(batch.lengthOf(n)) { batch.storage.byteAt(batch.offsetOf(n) + it).toByte() }
-                sent += Sent(end, now(), bytes)
+                val written = ByteArray(batch.lengthOf(n)) { batch.storage.byteAt(batch.offsetOf(n) + it).toByte() }
+                sent += Sent(end, now(), written)
+                val bytes = forge?.invoke(end, written) ?: written
                 if (!link.admit(end, bytes.size)) continue
                 val source =
                     if (end == End.Client) {

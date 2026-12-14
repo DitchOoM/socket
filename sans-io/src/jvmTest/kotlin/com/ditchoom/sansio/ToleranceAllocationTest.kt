@@ -24,6 +24,7 @@ class ToleranceAllocationTest {
     private val sink = Counting()
     private val observed = PeerRules(tolerance, Watch.of(sink, { lane -> lane.drain() }), at)
     private var id = 0
+    private var sevenDigits = 1234567
 
     private class Counting : Observer {
         var n = 0L
@@ -51,10 +52,29 @@ class ToleranceAllocationTest {
     @Test
     fun theToleratedCheckWithoutDetailAllocatesNothingWithAnObserver() = gate { check(observed.tolerated(ToyViolation.Soft)) }
 
+    /**
+     * The fact an observer was promised is the whole cost: the 24 B `PeerRuleTolerated` (header, rule, place, detail) and
+     * nothing around it. The detail here is a literal, so no string is built; the inline lambdas capture nothing, and no
+     * argument is boxed. The exact least of the rounds, not a range.
+     */
+    @Test
+    fun theToleratedCheckWithDetailAllocatesExactlyTheFactWithAnObserver() =
+        gate(expectedPerCheck = FACT_BYTES) { check(observed.tolerated(ToyViolation.Soft) { "late duplicate" }) }
+
+    /** What a detail built from the occurrence adds is that string and its bytes, nothing else: here 4 + id digits. */
+    @Test
+    fun aDetailWithAnIdAddsOnlyItsStringToTheFact() =
+        gate(expectedPerCheck = FACT_BYTES + STRING_OBJECT_BYTES + BYTES_OF_TEN_CHARS) {
+            check(observed.tolerated(ToyViolation.Soft) { "id $sevenDigits" })
+        }
+
     @Test
     fun theSetsOwnCheckAllocatesNothing() = gate { check(tolerance.allows(ToyViolation.Soft) && !tolerance.allows(ToyViolation.Hard)) }
 
-    private inline fun gate(crossinline body: () -> Unit) {
+    private inline fun gate(
+        expectedPerCheck: Long = 0L,
+        crossinline body: () -> Unit,
+    ) {
         repeat(WARM_UP) { round(body) }
         val id = Thread.currentThread().id
         val perRound =
@@ -63,7 +83,7 @@ class ToleranceAllocationTest {
                 round(body)
                 threads.getThreadAllocatedBytes(id) - before
             }
-        assertEquals(0L, perRound.min(), "bytes per round of $PER_ROUND checks: ${perRound.toList()}")
+        assertEquals(expectedPerCheck * PER_ROUND, perRound.min(), "bytes per round of $PER_ROUND checks: ${perRound.toList()}")
     }
 
     private inline fun round(body: () -> Unit) {
@@ -74,5 +94,14 @@ class ToleranceAllocationTest {
         const val WARM_UP = 200
         const val ROUNDS = 8
         const val PER_ROUND = 5_000
+
+        /** An object of three references: a 12 B header and three 4 B compressed references, 8-aligned. */
+        const val FACT_BYTES = 24L
+
+        /** A `String`: header, hash, coder, hash-is-zero flag and the array reference, 8-aligned. */
+        const val STRING_OBJECT_BYTES = 24L
+
+        /** A Latin-1 `byte[10]`: a 16 B array header and ten bytes, 8-aligned. */
+        const val BYTES_OF_TEN_CHARS = 32L
     }
 }
