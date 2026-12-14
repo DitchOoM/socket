@@ -2535,9 +2535,9 @@ jobs:
       # monolithic build job). Only this one module's binary moves — root/http3/webtransport
       # linuxX64Test still run in `checks-tests`. testcerts/ rides along for the same reason as
       # the arm64 artifact above: the generated fixtures only exist where Gradle test tasks ran.
-      # Both paths share the quic/ ancestor, so the download lands the kexe
-      # at build/bin/linuxX64/debugTest/test.kexe and the certs at testcerts/ —
-      # cwd-relative from the repo root, exactly where the tests look first.
+      # Both paths share the quic-quiche/ ancestor, so the artifact is rooted there: it holds
+      # build/bin/linuxX64/debugTest/test.kexe and testcerts/, and a consumer downloads it into quic-quiche/
+      # (quic-interop-native.yaml's artifactRoot) or at the repo root for cwd-relative paths.
       - name: Upload x64 test binary
         uses: actions/upload-artifact@v7
         with:

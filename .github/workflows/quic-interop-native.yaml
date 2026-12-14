@@ -288,7 +288,7 @@ jobs:
             runner: ubuntu-24.04
             binary: linuxX64
             artifact: linux-x64-test-binary
-            artifactRoot: quic
+            artifactRoot: quic-quiche
           - arch: arm64
             runner: ubuntu-24.04-arm
             binary: linuxArm64
