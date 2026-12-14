@@ -646,6 +646,13 @@ check_conn "the stock quiche client's request lost twice, then only its acknowle
 # expiry quiche logged, and before confirmation only Handshake sends arm the timer. Stock quiche: with nothing in
 # flight and no Handshake ACK yet, the anti-deadlock timer runs from our last receipt (§6.2.2.1).
 check_conn "the xquic client's request lost three times, then nothing for 30 s and an exit 0 (run 44700038452)" "$tmp/fx-our-server-xquic.json" "$move" '' Matched Matched
+# Run 49399063796: every datagram that carried our Finished (five, on PTOs of 1, 2, 4, 8 and 16 s) was lost by the simulator;
+# the xquic server, with nothing of its own in flight, buffered our 1-RTT request unacknowledged and stayed silent to our idle timeout.
+xq="$fx/our-client-xquic.evidence.json"
+check_conn "xquic's server silent after every copy of our Finished was lost, our probes on time (run 49399063796)" "$xq" "$probed" '' Matched Matched
+check_conn "the same connection with a probe that left out a space with unacknowledged data" "$xq" "$probed" 'c["probes_missing_a_space"] = 1' NotMatched Matched
+check_conn "the same connection with a probe later than its PTO" "$xq" "$probed" 'c["late_probes"] = 1' NotMatched Matched
+expect "xquic handshakeloss expects its inflated PTO as well as our lost Finished" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["xquic"]["handshakeloss"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-packets-lost-while-we-probed-on-time', 'peer-silent-until-our-timeout']"
 # Run 46885923950: the simulator lost 5 of one lsquic connection's 7 Initials and all 6 of our answers before its 10 s
 # handshake timer expired; lsquic dropped that file and exited 0. Our probes after the second ClientHello copy keep
 # the backoff its receipt (no ACK) did not reset (RFC 9002 §6.2.1, A.6), so they are on time.

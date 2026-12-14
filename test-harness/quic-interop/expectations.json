@@ -884,11 +884,21 @@
       },
       "handshakeloss": {
         "flaky": {
-          "why": "peer and simulator: one lost ACK of ours made the xquic server take its first RTT sample from our probe 3 s later, so its next probe timeouts were 10 s and 20 s; its one re-send of the Handshake flight inside our 30 s handshake limit was lost, and our client, every packet of its own acknowledged and nothing in flight (RFC 9002 6.2.2.1 leaves the next move to the server), heard nothing from 4.4 s until its timeout at 34.4 s (run 44433727770, both attempts; server log: PTO 10.2 s then 20.4 s, re-sends at 14.3 s and 34.7 s)",
+          "why": "peer and simulator: one lost ACK of ours made the xquic server take its first RTT sample from our probe 3 s later, so its next probe timeouts were 10 s and 20 s; its one re-send of the Handshake flight inside our 30 s handshake limit was lost, and our client, every packet of its own acknowledged and nothing in flight (RFC 9002 6.2.2.1 leaves the next move to the server), heard nothing from 4.4 s until its timeout at 34.4 s (run 44433727770, both attempts; server log: PTO 10.2 s then 20.4 s, re-sends at 14.3 s and 34.7 s); or the simulator loses every copy of our Handshake Finished that our PTO backoff (1, 2, 4, 8, 16 s, RFC 9002 s6.2.1, on time and carrying every space's data) sends before our 30 s idle timeout, so the xquic server, which has acknowledged our Handshake packets and has nothing of its own in flight, arms no timer, buffers our 1-RTT request unacknowledged (RFC 9001 s5.7) and sends nothing; our client heard its last Handshake packet 249 ms in, sent 17 packets after it, and had no acknowledgement of anything (run 49399063796; reproduced on a local docker rig: the server log shows only our ACK-only Handshake packets arriving, the five datagrams that carried the Finished dropped by the simulator, and the sixth, delivered at 32 s after our idle timeout, completing its handshake)",
           "signature": {
-            "kind": "peer-silent-until-our-timeout",
-            "silence_s": 25,
-            "our_wait_s": 8
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-silent-until-our-timeout",
+                "silence_s": 25,
+                "our_wait_s": 8
+              },
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
+              }
+            ]
           }
         }
       },
