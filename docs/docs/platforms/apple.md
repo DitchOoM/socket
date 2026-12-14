@@ -28,7 +28,7 @@ identically on Apple and everywhere else. `NWProtocolQUIC` exposes none of those
 - macOS (arm64)
 - iOS (arm64, simulator arm64)
 - tvOS (arm64, simulator arm64)
-- watchOS (arm64, simulator arm64)
+- watchOS (device arm64 for Series 9+ and Ultra 2, simulator arm64; Series 4-8 and SE, arm64_32, are not supported)
 
 ## TCP and TLS
 
