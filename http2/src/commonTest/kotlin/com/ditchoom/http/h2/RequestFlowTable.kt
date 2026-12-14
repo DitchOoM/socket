@@ -6,6 +6,7 @@ import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.H2SpecGroup
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 
 /**
@@ -38,6 +39,8 @@ private const val INITIAL_WINDOW_SIZE = 0x4
 private const val MAX_CONCURRENT_STREAMS = 0x3
 
 internal class RequestFlowTable : ConformanceTable<BodyFlow>("h2-request") {
+    override val workBudget get() = WorkBudget(base = 48, perByte = 10)
+
     private val rows =
         listOf(
             // 5.1.2: a stream past the server's MAX_CONCURRENT_STREAMS is refused before anything is sent for it

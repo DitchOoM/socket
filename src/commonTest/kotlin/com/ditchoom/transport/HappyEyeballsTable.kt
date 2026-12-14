@@ -11,6 +11,8 @@ import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Script
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
+import com.ditchoom.sansio.testkit.conformance.WorkMeter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -111,6 +113,9 @@ internal class Scenario(
  * A row marked [Row.notDone] pins what the connect does today where RFC 8305 asks for more, with the reason.
  */
 internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305") {
+    // A row has no bytes: it costs its one step and the dials the race made (most: 5), so 16 is a race that doubled.
+    override val workBudget get() = WorkBudget(base = 16, perByte = 0)
+
     class Row(
         val id: CaseId.Rfc,
         val scenario: Scenario,
@@ -549,6 +554,8 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                         }
                 }
             }
+        // The machine is a coroutine race on virtual time, not a harness: what it did is the attempts it started and undid.
+        WorkMeter.charge((starts.size + cancelled.size + closed.size).toLong())
         val result = Raced(starts.toList(), ended, cancelled.toList(), closed.toList(), observed)
         scope.coroutineContext[Job]!!.cancel()
         scheduler.runCurrent()

@@ -6,13 +6,13 @@ import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * The 14 h3spec cases that probe QUIC transport behaviour, in process: a real quiche client and server on virtual time, the
@@ -28,10 +28,11 @@ import kotlin.time.Duration.Companion.seconds
  * Runs on every target the engine does (JVM, Android, Apple, Linux): the injector's crypto is buffer-crypto.
  */
 internal class H3SpecTransportTable : ConformanceTable<Observed>("h3spec-transport") {
+    // A row has no bytes: it costs its one step and the datagrams that crossed (most: 5), so 16 is a handshake that doubled.
+    override val workBudget get() = WorkBudget(base = 16, perByte = 0)
+
     override val cases: List<Case<Observed>> =
         H3SPEC_TRANSPORT_ROWS.map { Case(it.id, script { advance(DEFAULT_PATH_LATENCY) }, it.pinned) }
-
-    override val budget get() = 30.seconds
 
     override fun observe(
         case: Case<Observed>,

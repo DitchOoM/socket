@@ -10,6 +10,7 @@ import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Split
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 
 /** How a story of header blocks ended on one decoder context. */
@@ -201,6 +202,8 @@ private val appendixC: List<Example> =
  * only: cutting a block has no machine to see it ([splitsOf]).
  */
 internal class HpackConformanceTest : ConformanceTable<HpackVerdict>("hpack") {
+    override val workBudget get() = WorkBudget(base = 16, perByte = 3)
+
     private val stories: Map<CaseId, Story> =
         buildMap {
             for (v in hpackStoryVectors) put(CaseId.HpackStory(v.encoder, v.story), vectorStory(v))

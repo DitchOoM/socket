@@ -5,10 +5,13 @@ import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 
 /** The request parser (RFC 9112 section 3 and its examples), one row per example, each at every cut of its bytes. */
 internal class RequestParserTable : ConformanceTable<ParseOutcome>("h1-request-parser") {
+    override val workBudget get() = WorkBudget(base = 16, perByte = 3)
+
     private class Row(
         val name: String,
         val expected: String,

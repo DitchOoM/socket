@@ -2,8 +2,6 @@ package com.ditchoom.sansio.testkit.conformance
 
 import com.ditchoom.sansio.testkit.JupiterTest
 import kotlin.test.Test
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /** One row: [id] says what it stands for, [script] what happens, [verdict] what the machine must end as. */
@@ -50,8 +48,13 @@ public abstract class ConformanceTable<V : Any>(
     /** The seed of any randomness the table draws, 0 for a table with none. Printed in every failure and replay line. */
     public open val seed: Long get() = 0L
 
-    /** What the whole table may take on the JVM; a platform scales it ([budgetScale]). */
-    public open val budget: Duration get() = 2.seconds
+    /**
+     * The most [Work] a run (a case at one split) may take, by the bytes of its case. It counts work, not time, so it holds
+     * on a slow simulator as on a laptop, and a per-split cost blowup (a quadratic re-parse, work per byte growing with the
+     * input) fails it on every platform alike. A table sets it from its own measured maximum, printed with every run, plus
+     * a little headroom. The default is for a table with no machine behind it: it opens in 64 units and spends 16 a byte.
+     */
+    public open val workBudget: WorkBudget get() = WorkBudget(base = DEFAULT_BASE, perByte = DEFAULT_PER_BYTE)
 
     @Test
     @JupiterTest
@@ -60,21 +63,31 @@ public abstract class ConformanceTable<V : Any>(
         val failures = ArrayList<String>()
         val seen = HashSet<CaseId>()
         var runs = 0
+        var worst = 0.0
+        var worstAt = "none"
+        var total = 0L
         for (case in cases) {
             if (!seen.add(case.id)) failures += "duplicate id ${case.id.source}"
             for (split in splitsOf(case)) {
                 runs++
                 val ran = run(case, split)
+                total += ran.work.total
+                val ratio = ran.work.total.toDouble() / workBudget.allowed(peerBytes(case))
+                if (ratio > worst) {
+                    worst = ratio
+                    worstAt = "${case.id.source} at ${split.source}: ${ran.work}"
+                }
                 if (ran is RowRun.Failed) failures += ran.report
             }
         }
-        val took = started.elapsedNow()
-        println("conformance $name on ${platformName()}: ${cases.size} cases, $runs runs, $took")
+        println(
+            "conformance $name on ${platformName()}: ${cases.size} cases, $runs runs, $total work units, " +
+                "${started.elapsedNow()} (information only); " +
+                "worst run uses ${(worst * 100).toInt()}% of its budget ($workBudget) at $worstAt",
+        )
         if (failures.isNotEmpty()) {
             throw AssertionError("conformance $name: ${failures.size} failing\n" + failures.joinToString("\n"))
         }
-        val allowed = budget * budgetScale()
-        if (took > allowed) throw AssertionError("conformance $name took $took, over its budget $allowed on ${platformName()}")
     }
 
     /** Runs exactly the row and split [replay] names, as a failure printed it; throws when it does not hold. */
@@ -100,16 +113,43 @@ public abstract class ConformanceTable<V : Any>(
         case: Case<V>,
         split: Split,
     ): RowRun {
+        val work = Work()
+        val played = case.script.played(split)
+        work.steps = played.size.toLong()
+        work.bytesFed = peerBytes(case).toLong()
         val observed =
             try {
-                observe(case, case.script.played(split))
+                WorkMeter.start(work)
+                observe(case, played)
             } catch (thrown: Throwable) {
-                return RowRun.Failed("FAILED ${case.id.source} at ${split.source}: threw $thrown\n  ${replayOf(case, split)}")
+                return RowRun.Failed(work, "FAILED ${case.id.source} at ${split.source}: threw $thrown\n  ${replayOf(case, split)}")
+            } finally {
+                WorkMeter.stop()
             }
-        if (observed == case.verdict) return RowRun.Held
+        val allowed = workBudget.allowed(peerBytes(case))
+        if (work.total > allowed) {
+            return RowRun.Failed(
+                work,
+                "FAILED ${case.id.source} at ${split.source}: work $work is over its budget of $allowed units " +
+                    "($workBudget for ${peerBytes(case)} peer bytes)\n  ${replayOf(case, split)}",
+            )
+        }
+        if (observed == case.verdict) return RowRun.Held(work)
         return RowRun.Failed(
+            work,
             "FAILED ${case.id.source} at ${split.source}:\n  expected ${case.verdict}\n  observed $observed\n  ${replayOf(case, split)}",
         )
+    }
+
+    private fun peerBytes(case: Case<V>): Int {
+        var n = 0
+        for (step in case.script.steps) if (step is Step.Peer) n += step.bytes.remaining()
+        return n
+    }
+
+    private companion object {
+        const val DEFAULT_BASE = 64L
+        const val DEFAULT_PER_BYTE = 16L
     }
 }
 
@@ -126,11 +166,16 @@ public class Replay(
     override fun toString(): String = "Replay(${id.source}, ${split.source}, seed = $seed, platform = \"$platform\")"
 }
 
-/** How one row ended at one split. */
+/** How one row ended at one split, and what it cost. */
 private sealed interface RowRun {
-    object Held : RowRun
+    val work: Work
+
+    class Held(
+        override val work: Work,
+    ) : RowRun
 
     class Failed(
+        override val work: Work,
         val report: String,
     ) : RowRun
 }

@@ -7,6 +7,7 @@ import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,6 +53,8 @@ internal data class Odd(
  * (§5.4.2), or carry on. Each row is also checked at every split of its bytes.
  */
 internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
+    override val workBudget get() = WorkBudget(base = 16, perByte = 14)
+
     private val rows =
         listOf<Row>(
             // §3.4, §4: the preface and frame sizes

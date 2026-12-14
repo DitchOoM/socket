@@ -6,6 +6,7 @@ import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.Split
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.conformance.WorkBudget
 import com.ditchoom.sansio.testkit.conformance.script
 
 // --- hex builders: the rows are written as bytes, the way the RFC prints them -------------------------------------------
@@ -914,6 +915,8 @@ internal val qpackRows: List<QpackRow> =
  * the decoder whole, as a QUIC stream's frame layer hands it.
  */
 internal class QpackConformanceTest : ConformanceTable<QpackVerdict>("qpack") {
+    override val workBudget get() = WorkBudget(base = 16, perByte = 3)
+
     private val byId: Map<CaseId, QpackRow> =
         qpackRows.associateBy { it.id }.also {
             check(it.size == qpackRows.size) {

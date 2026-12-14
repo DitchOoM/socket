@@ -25,6 +25,8 @@ sealed interface Ended {
 
 /** The kit's sample table (L0): the length-prefixed machine, one row per rule, each at every split. */
 class LengthPrefixedConformanceTest : ConformanceTable<Ended>("length-prefixed") {
+    override val workBudget get() = WorkBudget(base = 16, perByte = 8)
+
     private fun row(
         rule: String,
         bytes: ReadBuffer,

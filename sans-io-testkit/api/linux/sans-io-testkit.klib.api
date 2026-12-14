@@ -353,10 +353,10 @@ abstract class <#A: kotlin/Any> com.ditchoom.sansio.testkit.conformance/Conforma
         abstract fun <get-cases>(): kotlin.collections/List<com.ditchoom.sansio.testkit.conformance/Case<#A>> // com.ditchoom.sansio.testkit.conformance/ConformanceTable.cases.<get-cases>|<get-cases>(){}[0]
     final val name // com.ditchoom.sansio.testkit.conformance/ConformanceTable.name|{}name[0]
         final fun <get-name>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/ConformanceTable.name.<get-name>|<get-name>(){}[0]
-    open val budget // com.ditchoom.sansio.testkit.conformance/ConformanceTable.budget|{}budget[0]
-        open fun <get-budget>(): kotlin.time/Duration // com.ditchoom.sansio.testkit.conformance/ConformanceTable.budget.<get-budget>|<get-budget>(){}[0]
     open val seed // com.ditchoom.sansio.testkit.conformance/ConformanceTable.seed|{}seed[0]
         open fun <get-seed>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/ConformanceTable.seed.<get-seed>|<get-seed>(){}[0]
+    open val workBudget // com.ditchoom.sansio.testkit.conformance/ConformanceTable.workBudget|{}workBudget[0]
+        open fun <get-workBudget>(): com.ditchoom.sansio.testkit.conformance/WorkBudget // com.ditchoom.sansio.testkit.conformance/ConformanceTable.workBudget.<get-workBudget>|<get-workBudget>(){}[0]
 
     abstract fun observe(com.ditchoom.sansio.testkit.conformance/Case<#A>, kotlin.collections/List<com.ditchoom.sansio.testkit.conformance/Step>): #A // com.ditchoom.sansio.testkit.conformance/ConformanceTable.observe|observe(com.ditchoom.sansio.testkit.conformance.Case<1:0>;kotlin.collections.List<com.ditchoom.sansio.testkit.conformance.Step>){}[0]
     final fun everyCaseHoldsAtEverySplit() // com.ditchoom.sansio.testkit.conformance/ConformanceTable.everyCaseHoldsAtEverySplit|everyCaseHoldsAtEverySplit(){}[0]
@@ -482,6 +482,40 @@ final class com.ditchoom.sansio.testkit.conformance/ScriptBuilder { // com.ditch
     final fun linkLost() // com.ditchoom.sansio.testkit.conformance/ScriptBuilder.linkLost|linkLost(){}[0]
     final fun peer(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.sansio.testkit.conformance/ScriptBuilder.peer|peer(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun peerFinishes() // com.ditchoom.sansio.testkit.conformance/ScriptBuilder.peerFinishes|peerFinishes(){}[0]
+}
+
+final class com.ditchoom.sansio.testkit.conformance/Work { // com.ditchoom.sansio.testkit.conformance/Work|null[0]
+    final val total // com.ditchoom.sansio.testkit.conformance/Work.total|{}total[0]
+        final fun <get-total>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.total.<get-total>|<get-total>(){}[0]
+
+    final var bytesFed // com.ditchoom.sansio.testkit.conformance/Work.bytesFed|{}bytesFed[0]
+        final fun <get-bytesFed>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.bytesFed.<get-bytesFed>|<get-bytesFed>(){}[0]
+    final var charged // com.ditchoom.sansio.testkit.conformance/Work.charged|{}charged[0]
+        final fun <get-charged>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.charged.<get-charged>|<get-charged>(){}[0]
+    final var flushes // com.ditchoom.sansio.testkit.conformance/Work.flushes|{}flushes[0]
+        final fun <get-flushes>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.flushes.<get-flushes>|<get-flushes>(){}[0]
+    final var offeredBytes // com.ditchoom.sansio.testkit.conformance/Work.offeredBytes|{}offeredBytes[0]
+        final fun <get-offeredBytes>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.offeredBytes.<get-offeredBytes>|<get-offeredBytes>(){}[0]
+    final var offers // com.ditchoom.sansio.testkit.conformance/Work.offers|{}offers[0]
+        final fun <get-offers>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.offers.<get-offers>|<get-offers>(){}[0]
+    final var steps // com.ditchoom.sansio.testkit.conformance/Work.steps|{}steps[0]
+        final fun <get-steps>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.steps.<get-steps>|<get-steps>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/Work.toString|toString(){}[0]
+}
+
+final class com.ditchoom.sansio.testkit.conformance/WorkBudget { // com.ditchoom.sansio.testkit.conformance/WorkBudget|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long, kotlin/Long = ...) // com.ditchoom.sansio.testkit.conformance/WorkBudget.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+
+    final val base // com.ditchoom.sansio.testkit.conformance/WorkBudget.base|{}base[0]
+        final fun <get-base>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/WorkBudget.base.<get-base>|<get-base>(){}[0]
+    final val perByte // com.ditchoom.sansio.testkit.conformance/WorkBudget.perByte|{}perByte[0]
+        final fun <get-perByte>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/WorkBudget.perByte.<get-perByte>|<get-perByte>(){}[0]
+    final val squaredPermille // com.ditchoom.sansio.testkit.conformance/WorkBudget.squaredPermille|{}squaredPermille[0]
+        final fun <get-squaredPermille>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/WorkBudget.squaredPermille.<get-squaredPermille>|<get-squaredPermille>(){}[0]
+
+    final fun allowed(kotlin/Int): kotlin/Long // com.ditchoom.sansio.testkit.conformance/WorkBudget.allowed|allowed(kotlin.Int){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/WorkBudget.toString|toString(){}[0]
 }
 
 final class com.ditchoom.sansio.testkit/ContractViolation : kotlin/AssertionError { // com.ditchoom.sansio.testkit/ContractViolation|null[0]
@@ -667,6 +701,10 @@ final value class com.ditchoom.sansio.testkit/ContractRule { // com.ditchoom.san
         final val ZeroRoomChangedResult // com.ditchoom.sansio.testkit/ContractRule.Companion.ZeroRoomChangedResult|{}ZeroRoomChangedResult[0]
             final fun <get-ZeroRoomChangedResult>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.ZeroRoomChangedResult.<get-ZeroRoomChangedResult>|<get-ZeroRoomChangedResult>(){}[0]
     }
+}
+
+final object com.ditchoom.sansio.testkit.conformance/WorkMeter { // com.ditchoom.sansio.testkit.conformance/WorkMeter|null[0]
+    final fun charge(kotlin/Long) // com.ditchoom.sansio.testkit.conformance/WorkMeter.charge|charge(kotlin.Long){}[0]
 }
 
 final fun (com.ditchoom.sansio/Session).com.ditchoom.sansio.testkit/startOn(com.ditchoom.sansio.testkit/VirtualTransport): com.ditchoom.sansio.testkit/VirtualRun // com.ditchoom.sansio.testkit/startOn|startOn@com.ditchoom.sansio.Session(com.ditchoom.sansio.testkit.VirtualTransport){}[0]
