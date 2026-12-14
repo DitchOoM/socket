@@ -109,6 +109,7 @@ internal class SubmissionRequest(
     val expiry: Expiry,
     val kind: SubmissionKind,
     val prepareOp: SqePreparer,
+    val onCompleted: ((result: Int) -> Unit)? = null,
 )
 
 /** The `io_uring_queue_init_params` call ring setup makes, given a ring and params whose flags are set. */

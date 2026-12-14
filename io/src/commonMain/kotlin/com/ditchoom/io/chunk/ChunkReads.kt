@@ -40,10 +40,58 @@ interface ChunkReads {
 @InternalIoApi
 object NotNow
 
-/** The bytes a link's owned read ([read]) answers, freed once read. */
+/**
+ * The bytes a link's owned read ([read]) answers, freed once read. A link whose transport completes a read on a thread of its own
+ * (the ring's poller, Network.framework's queue) sets [arrivals] and calls [arrived] there, with the bytes, before it resumes the
+ * reader: a parked receive's ask decodes a small whole frame on that thread, in the pass that read it.
+ */
 @InternalIoApi
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 class OwnedChunks(
     private val read: suspend (Duration) -> Outcome<ReadBuffer>,
+    private val arrivals: Boolean = false,
 ) : ChunkReads {
+    private val asking = kotlin.concurrent.atomics.AtomicReference<AskedFrames>(NoFrameAsked)
+
+    override val placesFrames: Boolean get() = arrivals
+
+    override fun placing(ask: LoopFrameAsk?) {
+        asking.store(if (ask == null) NoFrameAsked else AskedFrames.Wanted(ask))
+    }
+
+    /** The thread that completed a read: [bytes] hold the read's, from their position. Offers them to the receive parked on them. */
+    fun arrived(bytes: ReadBuffer) {
+        when (val wanted = asking.load()) {
+            is AskedFrames.Wanted -> wanted.ask.offer(bytes)
+            NoFrameAsked -> Unit
+        }
+    }
+
+    /** As [arrived], for a buffer the transport filled to [received] bytes and has not yet flipped for reading. */
+    fun arrivedIn(
+        bytes: ReadBuffer,
+        received: Int,
+    ) {
+        if (asking.load() !is AskedFrames.Wanted) return
+        val position = bytes.position()
+        val limit = bytes.limit()
+        bytes.setLimit(position + received)
+        try {
+            arrived(bytes)
+        } finally {
+            bytes.setLimit(limit)
+            bytes.position(position)
+        }
+    }
+
     override suspend fun next(deadline: Duration): Outcome<ReadBuffer> = read(deadline)
 }
+
+/** Whether a receive is parked on a link's [OwnedChunks] and asked to have its frame decoded where the bytes arrive. */
+private sealed interface AskedFrames {
+    class Wanted(
+        val ask: LoopFrameAsk,
+    ) : AskedFrames
+}
+
+private object NoFrameAsked : AskedFrames

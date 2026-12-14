@@ -75,6 +75,20 @@ open class ChunkedReads(
     /** Made by the first receive on a source that [ChunkReads.placesFrames]; nothing is made for any other link. */
     private var frameAsk: LoopFrameAsk? = null
 
+    private var decodedByReader = 0L
+
+    /** How many frames of this link's receives were decoded where the bytes arrived, the transport's own thread, in the pass that read them. */
+    val framesDecodedAtArrival: Long get() = frameAsk?.decodedHere ?: 0L
+
+    /** How many frames of this link's receives were decoded by the reader, after it resumed. */
+    val framesDecodedByReader: Long get() = decodedByReader
+
+    /** How many decodes on the transport's thread took longer than their class said ([DecodePolicy.overran]). */
+    val arrivalDecodesOverran: Long get() = frameAsk?.overruns ?: 0L
+
+    /** How many decoders this link stopped placing on the transport's thread, after a run of overruns. */
+    val decodersDemoted: Long get() = frameAsk?.demotions ?: 0L
+
     /** The lease of the read whose block runs; stale otherwise. */
     private var open = Lent(0)
 
@@ -295,7 +309,10 @@ open class ChunkedReads(
                 // The thread that read these bytes decoded the frame in its own pass: the value is taken, not decoded again.
                 LoopFrameAsk.Answer.Decoded -> frames.adopt(ask!!.takeValue())
                 LoopFrameAsk.Answer.Rejected -> throw ask!!.takeFailure()
-                LoopFrameAsk.Answer.None -> frames.decode(held.bytes, decoder, open.lease)
+                LoopFrameAsk.Answer.None -> {
+                    decodedByReader++
+                    frames.decode(held.bytes, decoder, open.lease)
+                }
             }
             return this
         } catch (thrown: Throwable) {

@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.sansio.Clock
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.cancellation.CancellationException
@@ -55,6 +56,20 @@ class LoopFrameAsk(
 
     /** How many decodes took longer than their class said (see [DecodePolicy.overran]); counted on the offering thread. */
     var overruns = 0L
+        private set
+
+    /**
+     * The decoder whose last [STRIKES_TO_DEMOTE] decodes in a row overran their class's estimate ([DecodePolicy.overran]): from then on its frames are the
+     * reader's, on this link, so a codec that held the loop's turn once does not do it again. Written and read on the offering
+     * thread.
+     */
+    @Volatile
+    private var demoted: Decoder<*>? = null
+
+    private var strikes = 0
+
+    /** How many decoders this link has stopped placing on the offering thread. */
+    var demotions = 0L
         private set
 
     /** How many frames the offering thread decoded. */
@@ -112,6 +127,7 @@ class LoopFrameAsk(
         val framing = framing ?: return false
         val total = look.wholeBytes(bytes, framing, bound)
         if (total < 0) return false
+        if (decoder === demoted) return false
         if (policy.place(decoder, total) != DecodePlace.Loop) return false
         val start = bytes.position()
         val limit = bytes.limit()
@@ -129,7 +145,16 @@ class LoopFrameAsk(
             bytes.position(start)
         }
         val took = clock.now().raw - began
-        if (policy.overran(decoder.decodeCost(), total, took)) overruns++
+        if (policy.overran(decoder.decodeCost(), total, took)) {
+            overruns++
+            // One slow decode is a cold class or a descheduled thread; a run of them is the codec's.
+            if (++strikes >= STRIKES_TO_DEMOTE && decoder !== demoted) {
+                demotions++
+                demoted = decoder
+            }
+        } else {
+            strikes = 0
+        }
         decodedHere++
         frameBytes = total
         return true
@@ -152,6 +177,9 @@ class LoopFrameAsk(
     }
 
     private companion object {
+        /** Decodes in a row that overran their class's estimate before the decoder is the reader's. */
+        const val STRIKES_TO_DEMOTE = 3
+
         const val IDLE = 0
         const val ARMED = 1
         const val OFFERING = 2

@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
@@ -10,6 +12,7 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.receive
@@ -22,11 +25,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -39,7 +40,6 @@ private class Blob(
 private class BlobCodec(
     override val wireSize: WireSize,
     override val decodeCost: DecodeCost,
-    private val decodedOn: (Int, String) -> Unit,
 ) : Codec<Blob>,
     FrameDetector,
     DeclaresDecodeCost {
@@ -65,7 +65,6 @@ private class BlobCodec(
         val total = buffer.readInt()
         val id = buffer.readInt()
         buffer.position(buffer.position() + total - HEADER)
-        decodedOn(id, Thread.currentThread().name)
         return Blob(id, total - HEADER)
     }
 
@@ -85,11 +84,10 @@ private class BlobCodec(
  * reader; the stream's order is the sender's across both.
  */
 class TcpFramePlacementTests {
-    private fun onLoop(thread: String) = thread.startsWith("io-loop")
-
     private suspend fun exchange(
         codec: BlobCodec,
         sends: List<Blob>,
+        placed: Placed,
     ): List<Int> {
         val server = ServerSocket.allocate()
         val accepted = CompletableDeferred<ClientSocket>()
@@ -103,15 +101,23 @@ class TcpFramePlacementTests {
             val reader =
                 kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async {
                     repeat(sends.size) {
-                        served.receive(codec) { blob: Blob -> ids += blob.id }.orReturn { error("receive failed: $it") }
+                        served
+                            .receive(codec) { blob: Blob -> ids += blob.id }
+                            .orReturn { error("receive failed: $it") }
                     }
                 }
+            // The reader parks on its first receive before the first frame is sent.
+            delay(200.milliseconds)
             for (blob in sends) {
                 client.send(blob, codec).fold({ }, { error("send failed: $it") })
-                // The reader parks again before the next frame arrives, so the loop is the thread that reads it.
+                // The reader parks again before the next frame arrives, so the thread that reads it is the transport's.
                 delay(100.milliseconds)
             }
             withTimeout(20.seconds) { reader.await() }
+            val reads = served.scopedReads as ChunkedReads
+            placed.atArrival = reads.framesDecodedAtArrival
+            placed.byReader = reads.framesDecodedByReader
+            placed.demoted = reads.decodersDemoted
             return ids
         } finally {
             client.close()
@@ -121,26 +127,34 @@ class TcpFramePlacementTests {
         }
     }
 
+    /** What the served side's link counted: frames decoded where they arrived, and by the reader. */
+    private class Placed {
+        var atArrival = 0L
+        var byReader = 0L
+        var demoted = 0L
+    }
+
     @Test
-    fun aSmallFrameIsDecodedOnTheLoopALargeOneByTheReaderAndTheOrderIsTheSenders() =
-        runBlocking {
-            val seen = java.util.concurrent.ConcurrentHashMap<Int, String>()
-            val codec = BlobCodec(WireSize.atLeast(8.bytes), DecodeCost.Transform) { id, thread -> seen[id] = thread }
-            val ids = exchange(codec, listOf(Blob(1, 56), Blob(2, 64 * 1024), Blob(3, 56), Blob(4, 120)))
+    fun aSmallFrameIsDecodedWhereItArrivedALargeOneByTheReaderAndTheOrderIsTheSenders() =
+        runTestNoTimeSkipping {
+            val placed = Placed()
+            val codec = BlobCodec(WireSize.atLeast(8.bytes), DecodeCost.Transform)
+            val ids = exchange(codec, listOf(Blob(1, 56), Blob(2, 64 * 1024), Blob(3, 56), Blob(4, 120)), placed)
             assertEquals(listOf(1, 2, 3, 4), ids)
-            assertTrue(onLoop(seen.getValue(1)), "a 64-byte frame was decoded on ${seen[1]}")
-            assertTrue(!onLoop(seen.getValue(2)), "a 64 KiB frame of a Transform codec was decoded on ${seen[2]}, the loop")
-            assertTrue(onLoop(seen.getValue(3)), "a 64-byte frame after a large one was decoded on ${seen[3]}")
-            assertTrue(onLoop(seen.getValue(4)), "a 128-byte frame was decoded on ${seen[4]}")
+            // The 64 KiB Transform frame is the reader's; the three small ones are the transport's thread's, none decoded twice.
+            assertEquals(if (framesArriveOnAThreadOfTheirOwn) 3L else 0L, placed.atArrival, "frames decoded where they arrived")
+            assertEquals(if (framesArriveOnAThreadOfTheirOwn) 1L else 4L, placed.byReader, "frames decoded by the reader")
+            assertEquals(0L, placed.demoted)
         }
 
     @Test
-    fun aCodecOfOneSmallExactSizeIsAlwaysDecodedOnTheLoop() =
-        runBlocking {
-            val seen = java.util.concurrent.ConcurrentHashMap<Int, String>()
-            val codec = BlobCodec(WireSize.exact(64.bytes), DecodeCost.Parse) { id, thread -> seen[id] = thread }
-            val ids = exchange(codec, (1..5).map { Blob(it, 56) })
+    fun aCodecOfOneSmallExactSizeIsAlwaysDecodedWhereItArrived() =
+        runTestNoTimeSkipping {
+            val placed = Placed()
+            val codec = BlobCodec(WireSize.exact(64.bytes), DecodeCost.Parse)
+            val ids = exchange(codec, (1..5).map { Blob(it, 56) }, placed)
             assertEquals((1..5).toList(), ids)
-            for (id in ids) assertTrue(onLoop(seen.getValue(id)), "frame $id was decoded on ${seen[id]}")
+            assertEquals(if (framesArriveOnAThreadOfTheirOwn) 5L else 0L, placed.atArrival, "frames decoded where they arrived")
+            assertEquals(if (framesArriveOnAThreadOfTheirOwn) 0L else 5L, placed.byReader, "frames decoded by the reader")
         }
 }
