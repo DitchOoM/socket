@@ -34,6 +34,19 @@ suspend fun ServerSocket.Companion.bind(
     config: TransportConfig = TransportConfig.Default,
     host: String? = null,
     backlog: Int = 0,
+): Outcome<BoundServer> = bindOn(DescriptorBudget.Process, port, config, host, backlog)
+
+/**
+ * [bind] reporting to [budget]. Only a server of the operating system holds a descriptor, so only it reports: a server of
+ * a test's [com.ditchoom.transport.SocketNetwork] binds at once, with no hop to the blocking dispatcher a budget's first
+ * report makes, which a test's virtual time does not drive.
+ */
+internal suspend fun bindOn(
+    budget: DescriptorBudget,
+    port: Int,
+    config: TransportConfig,
+    host: String? = null,
+    backlog: Int = 0,
 ): Outcome<BoundServer> {
     val server = config.allocateServer()
     if (config.serverTls != null && server !is TlsTerminatingServer) {
@@ -50,7 +63,7 @@ suspend fun ServerSocket.Companion.bind(
             withContext(NonCancellable) { server.close() }
             return Outcome.failed(NotBound(port, (e as? ConnectionFailure)?.reason ?: ConnectionFailureReason.Unknown(e.toString())))
         }
-    DescriptorBudget.Process.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port()))
+    if (config.reach === TransportConfig.Reach.Os) budget.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port()))
     return Outcome.ok(SocketServer(server, accepted, config.watch))
 }
 
