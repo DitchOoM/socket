@@ -167,7 +167,7 @@ internal class WriteOp(
     /** The caller, resumed with [answer] to a write that ends our side: what [finishAnswer] gives. */
     internal fun finished(answer: WriteAnswer): Finished =
         when (answer) {
-            is WriteAnswer.Written -> if (caller.isActive) Finished.All(taken()) else raiseCancelled(caller)
+            is WriteAnswer.Written -> if (caller.isActive) Finished.All.of(taken()) else raiseCancelled(caller)
             is WriteAnswer.Failed ->
                 when (fin) {
                     Fin.Cut -> Finished.Cut(taken(), answer.failure)
