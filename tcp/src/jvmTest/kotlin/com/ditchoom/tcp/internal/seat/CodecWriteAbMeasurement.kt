@@ -116,9 +116,18 @@ class CodecWriteAbMeasurement {
                 }
             }
         }
-        val text = StringBuilder("size\tburst\tmode\tmsgs_per_s\tos_calls_per_burst\tcpu_us_per_msg\tB_per_msg\tfirst_p50_us\tfirst_p99_us\n")
-        for (group in rows.groupBy { Triple(it.size, it.burst, it.mode) }.toSortedMap(compareBy({ it.first }, { it.second }, { it.third }))) {
+        val text =
+            StringBuilder("size\tburst\tmode\tmsgs_per_s\tos_calls_per_burst\tcpu_us_per_msg\tB_per_msg\tfirst_p50_us\tfirst_p99_us\n")
+        for (group in rows
+            .groupBy {
+                Triple(
+                    it.size,
+                    it.burst,
+                    it.mode,
+                )
+            }.toSortedMap(compareBy({ it.first }, { it.second }, { it.third }))) {
             val g = group.value
+
             fun med(f: (Row) -> Double) = g.map(f).sorted()[g.size / 2]
             text.append(
                 "${group.key.first}\t${group.key.second}\t${group.key.third}\t%.0f\t%.2f\t%.3f\t%.1f\t%.1f\t%.1f\n".format(
@@ -149,6 +158,7 @@ class CodecWriteAbMeasurement {
         val os = ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean
         val id = Thread.currentThread().threadId()
         val firsts = LongArray(bursts)
+
         fun osCalls() = WriteCounting.snapshots()["jvm-seat"]?.osCalls ?: 0L
         val callsBefore = osCalls()
         val allocBefore = threads.getThreadAllocatedBytes(id)
