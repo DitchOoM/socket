@@ -10,7 +10,9 @@ import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathFailure
 import com.ditchoom.quic.QuicCloseCircumstance
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.QuicTransportError
 import com.ditchoom.quic.QuicUnreadAtClose
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.EarlyDataAcceptance
@@ -215,6 +217,11 @@ internal class EdgeState(
         handshake: HandshakeFate,
     ) {
         val ended = EdgeEnd.Ended(end, held, outcome, handshake, sight.atEnd())
+        // Quiche closed it itself (no close was asked): over the peer, when the error is a transport error the peer caused.
+        if (end is ConnEnd.ByLocal && outcome is CloseOutcome.NotAsked) {
+            val error = end.error
+            if (error is QuicTransportError && error !is QuicError.NoError) watch.violated(error.code)
+        }
         watch.ended(publicEndOf(end).asEnd())
         when (handshake) {
             is HandshakeFate.Completed -> settled(handshake.facts)
