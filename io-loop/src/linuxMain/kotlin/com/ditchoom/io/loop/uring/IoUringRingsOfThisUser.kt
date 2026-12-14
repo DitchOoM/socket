@@ -35,7 +35,7 @@ internal fun ioUringRingsOfThisUser(): String {
     try {
         while (true) {
             val pid = readdir(proc)?.pointed?.d_name?.toKString() ?: break
-            if (pid.isEmpty() || !pid.all(Char::isDigit) || realUid(pid) != uid) continue
+            if (pid.isEmpty() || !pid.all(Char::isDigit) || !ownedBy(pid, uid)) continue
             val sizes = ringSizes(pid)
             if (sizes.isEmpty()) continue
             rings += sizes.size
@@ -47,9 +47,11 @@ internal fun ioUringRingsOfThisUser(): String {
     return "$rings ring(s) in ${holders.size} process(es)" + if (holders.isEmpty()) "" else ": " + holders.joinToString(", ")
 }
 
-/** The real uid on the `Uid:` row of `/proc/<pid>/status`, or `null` if the process is gone. */
-private fun realUid(pid: String): String? =
-    lines("/proc/$pid/status").firstOrNull { it.startsWith("Uid:") }?.split(Regex("\\s+"))?.getOrNull(1)
+/** Whether the real uid on the `Uid:` row of `/proc/<pid>/status` is [uid]; a process that is gone is nobody's. */
+private fun ownedBy(
+    pid: String,
+    uid: String,
+): Boolean = lines("/proc/$pid/status").any { it.startsWith("Uid:") && it.split(Regex("\\s+")).getOrNull(1) == uid }
 
 /** `sq<entries>/cq<entries>` for each io_uring descriptor [pid] holds. */
 @OptIn(ExperimentalForeignApi::class)
@@ -105,7 +107,7 @@ private fun lines(path: String): List<String> {
     return out
 }
 
-private fun firstLine(path: String): String = lines(path).firstOrNull() ?: "?"
+private fun firstLine(path: String): String = lines(path).let { if (it.isEmpty()) "?" else it.first() }
 
 private const val LINK_CAPACITY = 256
 private const val LINE_CAPACITY = 512

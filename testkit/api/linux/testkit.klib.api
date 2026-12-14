@@ -1367,8 +1367,38 @@ final class com.ditchoom.testkit.net/FakeNetwork : com.ditchoom.transport/Socket
     final fun untrusted(kotlin/String) // com.ditchoom.testkit.net/FakeNetwork.untrusted|untrusted(kotlin.String){}[0]
 }
 
+final class com.ditchoom.testkit.osnet/NetworkLabel { // com.ditchoom.testkit.osnet/NetworkLabel|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.testkit.osnet/NetworkLabel.<init>|<init>(kotlin.String){}[0]
+
+    final fun of(com.ditchoom.transport.trace.osnet/OsNetworkFacts): com.ditchoom.testkit.osnet/NetworkLabel.Label // com.ditchoom.testkit.osnet/NetworkLabel.of|of(com.ditchoom.transport.trace.osnet.OsNetworkFacts){}[0]
+
+    final class Label { // com.ditchoom.testkit.osnet/NetworkLabel.Label|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String) // com.ditchoom.testkit.osnet/NetworkLabel.Label.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+
+        final val families // com.ditchoom.testkit.osnet/NetworkLabel.Label.families|{}families[0]
+            final fun <get-families>(): kotlin/String // com.ditchoom.testkit.osnet/NetworkLabel.Label.families.<get-families>|<get-families>(){}[0]
+        final val ipv4 // com.ditchoom.testkit.osnet/NetworkLabel.Label.ipv4|{}ipv4[0]
+            final fun <get-ipv4>(): kotlin/String // com.ditchoom.testkit.osnet/NetworkLabel.Label.ipv4.<get-ipv4>|<get-ipv4>(){}[0]
+        final val kind // com.ditchoom.testkit.osnet/NetworkLabel.Label.kind|{}kind[0]
+            final fun <get-kind>(): kotlin/String // com.ditchoom.testkit.osnet/NetworkLabel.Label.kind.<get-kind>|<get-kind>(){}[0]
+        final val text // com.ditchoom.testkit.osnet/NetworkLabel.Label.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ditchoom.testkit.osnet/NetworkLabel.Label.text.<get-text>|<get-text>(){}[0]
+        final val token // com.ditchoom.testkit.osnet/NetworkLabel.Label.token|{}token[0]
+            final fun <get-token>(): kotlin/String // com.ditchoom.testkit.osnet/NetworkLabel.Label.token.<get-token>|<get-token>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.testkit.osnet/NetworkLabel.Label.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.testkit.osnet/NetworkLabel.Label.component2|component2(){}[0]
+        final fun component3(): kotlin/String // com.ditchoom.testkit.osnet/NetworkLabel.Label.component3|component3(){}[0]
+        final fun component4(): kotlin/String // com.ditchoom.testkit.osnet/NetworkLabel.Label.component4|component4(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ...): com.ditchoom.testkit.osnet/NetworkLabel.Label // com.ditchoom.testkit.osnet/NetworkLabel.Label.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.osnet/NetworkLabel.Label.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.osnet/NetworkLabel.Label.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.osnet/NetworkLabel.Label.toString|toString(){}[0]
+    }
+}
+
 final class com.ditchoom.testkit.osnet/OsNetWatch { // com.ditchoom.testkit.osnet/OsNetWatch|null[0]
-    constructor <init>(com.ditchoom.transport.trace.osnet/OsNetworkSource, kotlin/Function0<kotlin.time/Duration>, kotlin/Function1<kotlin/String, kotlin/Unit>, com.ditchoom.transport.trace/TraceSink, com.ditchoom.io.testkit.echo/DeviceSignals = ...) // com.ditchoom.testkit.osnet/OsNetWatch.<init>|<init>(com.ditchoom.transport.trace.osnet.OsNetworkSource;kotlin.Function0<kotlin.time.Duration>;kotlin.Function1<kotlin.String,kotlin.Unit>;com.ditchoom.transport.trace.TraceSink;com.ditchoom.io.testkit.echo.DeviceSignals){}[0]
+    constructor <init>(com.ditchoom.transport.trace.osnet/OsNetworkSource, kotlin/Function0<kotlin.time/Duration>, kotlin/Function1<kotlin/String, kotlin/Unit>, com.ditchoom.transport.trace/TraceSink, com.ditchoom.io.testkit.echo/DeviceSignals = ..., com.ditchoom.testkit.osnet/NetworkLabel? = ..., kotlin/Function2<com.ditchoom.transport.trace.osnet/OsNetworkFacts, com.ditchoom.testkit.osnet/NetworkLabel.Label?, kotlin/Unit> = ...) // com.ditchoom.testkit.osnet/OsNetWatch.<init>|<init>(com.ditchoom.transport.trace.osnet.OsNetworkSource;kotlin.Function0<kotlin.time.Duration>;kotlin.Function1<kotlin.String,kotlin.Unit>;com.ditchoom.transport.trace.TraceSink;com.ditchoom.io.testkit.echo.DeviceSignals;com.ditchoom.testkit.osnet.NetworkLabel?;kotlin.Function2<com.ditchoom.transport.trace.osnet.OsNetworkFacts,com.ditchoom.testkit.osnet.NetworkLabel.Label?,kotlin.Unit>){}[0]
 
     final fun declare(com.ditchoom.network/MonitorCapability) // com.ditchoom.testkit.osnet/OsNetWatch.declare|declare(com.ditchoom.network.MonitorCapability){}[0]
     final fun sample(com.ditchoom.network/NetworkState) // com.ditchoom.testkit.osnet/OsNetWatch.sample|sample(com.ditchoom.network.NetworkState){}[0]

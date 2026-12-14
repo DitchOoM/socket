@@ -1,8 +1,8 @@
 package com.ditchoom.quic
 
+import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.assertACallerCancelledDuringTheBuildAbandonsTheResult
 import com.ditchoom.testshared.assertAResultTheCallerReceivesIsNotAbandoned
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
 
@@ -10,7 +10,7 @@ import kotlin.time.Duration.Companion.minutes
 class BuildOffTheCallersThreadTest {
     @Test
     fun aResultBuiltAfterTheCallerWasCancelledIsAbandonedNotLeaked() =
-        runTest(timeout = 1.minutes) {
+        recordedTest(timeout = 1.minutes) {
             assertACallerCancelledDuringTheBuildAbandonsTheResult { onAbandoned, block ->
                 buildOffTheCallersThread(onAbandoned = onAbandoned, block = block)
             }
@@ -18,7 +18,7 @@ class BuildOffTheCallersThreadTest {
 
     @Test
     fun aResultTheCallerReceivesIsNotAbandoned() =
-        runTest(timeout = 1.minutes) {
+        recordedTest(timeout = 1.minutes) {
             assertAResultTheCallerReceivesIsNotAbandoned { onAbandoned, block ->
                 buildOffTheCallersThread(onAbandoned = onAbandoned, block = block)
             }

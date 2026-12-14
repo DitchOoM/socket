@@ -22,7 +22,7 @@ import kotlin.test.Test
  */
 class IdleReadBankLincheckTest {
     private val made = ArrayList<Counted>()
-    private val bank = IdleReadBank(slotCount = 2)
+    private val bank = IdleReadBank(slotBits = 1)
 
     @Operation
     fun cycle() = use(SMALL)
@@ -34,7 +34,7 @@ class IdleReadBankLincheckTest {
     fun drainBank() = bank.drain()
 
     private fun use(capacity: Int) {
-        val answer = bank.claim(capacity) ?: ReadAnswer.Data(make(capacity))
+        val answer = bank.claim(capacity) as? ReadAnswer.Data ?: ReadAnswer.Data(make(capacity))
         val buffer = answer.buffer as Counted
         buffer.hold()
         buffer.release()

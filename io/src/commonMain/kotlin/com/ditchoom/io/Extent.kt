@@ -14,13 +14,9 @@ sealed interface Extent {
     }
 
     /** At most [count] bytes. */
-    class Bytes(
+    data class Bytes(
         val count: ByteCount,
     ) : Extent {
-        override fun equals(other: Any?): Boolean = other is Bytes && other.count == count
-
-        override fun hashCode(): Int = count.hashCode()
-
         override fun toString(): String = "Extent.Bytes($count)"
     }
 }

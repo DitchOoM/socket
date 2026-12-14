@@ -18,8 +18,8 @@ import com.ditchoom.quic.quiche.core.edge.connectOnTheCore
 import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
-import kotlinx.coroutines.runBlocking
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import kotlin.time.Duration.Companion.minutes
@@ -39,7 +39,7 @@ internal object QuicRetainedPeer {
             while (true) {
                 val line = stdin.readLine() ?: break
                 try {
-                    runBlocking { dial(port, line.trim().toInt(), echoed) }
+                    recordedBlocking { dial(port, line.trim().toInt(), echoed) }
                     println("DONE ${held.size}")
                 } catch (e: Throwable) {
                     println("FAIL $e")
@@ -68,7 +68,7 @@ internal object QuicRetainedPeer {
                 peerVerification = PeerVerification.Skipped,
                 idleTimeout = IdleTimeout.After(30.minutes),
             )
-        runBlocking {
+        recordedBlocking {
             serveQuic(QuicTlsConfig(certChainPath = certificate, privKeyPath = key), options, port = 0, host = "127.0.0.1") { listener ->
                 println("READY port=${listener.port}")
                 System.out.flush()

@@ -98,7 +98,8 @@ private fun procFirstLine(path: String): String {
     try {
         memScoped {
             val line = allocArray<ByteVar>(PROC_LINE_CAPACITY)
-            return fgets(line, PROC_LINE_CAPACITY, fp)?.toKString()?.trim() ?: "empty"
+            val read = fgets(line, PROC_LINE_CAPACITY, fp)
+            return if (read == null) "empty" else read.toKString().trim()
         }
     } finally {
         fclose(fp)

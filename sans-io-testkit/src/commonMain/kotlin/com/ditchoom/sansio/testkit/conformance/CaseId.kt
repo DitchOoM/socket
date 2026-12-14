@@ -19,58 +19,88 @@ public sealed interface CaseId {
     public sealed interface External : CaseId
 
     /** Autobahn|Testsuite case `section.sub.case`, e.g. 6.4.3 is `Autobahn(6, 4, 3)`. */
-    public data class Autobahn(
+    public class Autobahn(
         public val section: Int,
         public val sub: Int,
         public val case: Int,
     ) : External {
         override val suite: String get() = "autobahn"
         override val source: String get() = "CaseId.Autobahn($section, $sub, $case)"
+
+        override fun equals(other: Any?): Boolean = other is Autobahn && other.source == source
+
+        override fun hashCode(): Int = source.hashCode()
+
+        override fun toString(): String = source
     }
 
     /** An h3spec example, by its own description text, verbatim. */
-    public data class H3Spec(
+    public class H3Spec(
         public val description: String,
     ) : External {
         override val suite: String get() = "h3spec"
         override val source: String get() = "CaseId.H3Spec(${quoted(description)})"
+
+        override fun equals(other: Any?): Boolean = other is H3Spec && other.source == source
+
+        override fun hashCode(): Int = source.hashCode()
+
+        override fun toString(): String = source
     }
 
     /**
      * An h2spec case: its [group] (the tool's own: the server run's `generic`, `http2` and `hpack`, and the `h2spec client`
      * run), its section, and its 1-based number within the section, exactly as the tool prints `section/number`.
      */
-    public data class H2Spec(
+    public class H2Spec(
         public val group: H2SpecGroup,
         public val section: String,
         public val number: Int,
     ) : External {
         override val suite: String get() = if (group == H2SpecGroup.Client) "h2spec-client" else "h2spec"
         override val source: String get() = "CaseId.H2Spec(H2SpecGroup.$group, ${quoted(section)}, $number)"
+
+        override fun equals(other: Any?): Boolean = other is H2Spec && other.source == source
+
+        override fun hashCode(): Int = source.hashCode()
+
+        override fun toString(): String = source
     }
 
     /**
      * A case of llhttp's own test corpus (github.com/nodejs/llhttp, `test/request` and `test/response`): the markdown [file]
      * (`request/sample`) and the case's 1-based [number] within it.
      */
-    public data class Llhttp(
+    public class Llhttp(
         public val file: String,
         public val number: Int,
     ) : External {
         override val suite: String get() = "llhttp"
         override val source: String get() = "CaseId.Llhttp(${quoted(file)}, $number)"
+
+        override fun equals(other: Any?): Boolean = other is Llhttp && other.source == source
+
+        override fun hashCode(): Int = source.hashCode()
+
+        override fun toString(): String = source
     }
 
     /**
      * One story of a vendored HPACK encoder corpus (github.com/http2jp/hpack-test-case): the encoder's directory name and
      * the story's number (`story_NN.json`). A story is a sequence of header blocks decoded on one context.
      */
-    public data class HpackStory(
+    public class HpackStory(
         public val encoder: String,
         public val story: Int,
     ) : External {
         override val suite: String get() = "hpack-test-case"
         override val source: String get() = "CaseId.HpackStory(${quoted(encoder)}, $story)"
+
+        override fun equals(other: Any?): Boolean = other is HpackStory && other.source == source
+
+        override fun hashCode(): Int = source.hashCode()
+
+        override fun toString(): String = source
     }
 
     /**
@@ -78,45 +108,69 @@ public sealed interface CaseId {
      * (`qpack-06`, the corpus's name for the current wire format), the [encoder] directory (`ls-qpack`, `nghttp3`; `errors`
      * for the malformed inputs) and the [file] name (`netbsd.out.4096.100.1`: header lists, table size, blocked streams, ack mode).
      */
-    public data class Qif(
+    public class Qif(
         public val draft: String,
         public val encoder: String,
         public val file: String,
     ) : External {
         override val suite: String get() = "qifs"
         override val source: String get() = "CaseId.Qif(${quoted(draft)}, ${quoted(encoder)}, ${quoted(file)})"
+
+        override fun equals(other: Any?): Boolean = other is Qif && other.source == source
+
+        override fun hashCode(): Int = source.hashCode()
+
+        override fun toString(): String = source
     }
 
     /** A QUIC interop-runner test case (its name in `expectations.json`, e.g. `handshakeloss`) and a scenario number within it. */
-    public data class Interop(
+    public class Interop(
         public val test: String,
         public val scenario: Int,
     ) : External {
         override val suite: String get() = "interop"
         override val source: String get() = "CaseId.Interop(${quoted(test)}, $scenario)"
+
+        override fun equals(other: Any?): Boolean = other is Interop && other.source == source
+
+        override fun hashCode(): Int = source.hashCode()
+
+        override fun toString(): String = source
     }
 
     /**
      * A rule of an Internet-Draft that has no RFC number yet: the draft's [name] with its version
      * (`draft-ietf-webtrans-http3-17`), the [section] and the [rule] naming the row. No external twin, so never pinned.
      */
-    public data class Draft(
+    public class Draft(
         public val name: String,
         public val section: String,
         public val rule: String,
     ) : CaseId {
         override val suite: String get() = name
         override val source: String get() = "CaseId.Draft(${quoted(name)}, ${quoted(section)}, ${quoted(rule)})"
+
+        override fun equals(other: Any?): Boolean = other is Draft && other.source == source
+
+        override fun hashCode(): Int = source.hashCode()
+
+        override fun toString(): String = source
     }
 
     /** One of our own rows: RFC [rfc] section [section], and [rule] naming the row within it. No external twin, so never pinned. */
-    public data class Rfc(
+    public class Rfc(
         public val rfc: Int,
         public val section: String,
         public val rule: String,
     ) : CaseId {
         override val suite: String get() = "rfc$rfc"
         override val source: String get() = "CaseId.Rfc($rfc, ${quoted(section)}, ${quoted(rule)})"
+
+        override fun equals(other: Any?): Boolean = other is Rfc && other.source == source
+
+        override fun hashCode(): Int = source.hashCode()
+
+        override fun toString(): String = source
     }
 }
 

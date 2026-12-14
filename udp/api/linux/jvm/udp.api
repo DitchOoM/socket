@@ -38,12 +38,24 @@ public final class com/ditchoom/udp/Beside$Arriving : com/ditchoom/udp/Beside {
 
 public final class com/ditchoom/udp/Beside$Opened : com/ditchoom/udp/Beside {
 	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;)V
+	public final fun component1 ()Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun copy (Lcom/ditchoom/io/datagram/PeerKey;)Lcom/ditchoom/udp/Beside$Opened;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/Beside$Opened;Lcom/ditchoom/io/datagram/PeerKey;ILjava/lang/Object;)Lcom/ditchoom/udp/Beside$Opened;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLocal ()Lcom/ditchoom/io/datagram/PeerKey;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/Beside$Refused : com/ditchoom/udp/Beside {
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal;)V
+	public final fun component1 ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+	public final fun copy (Lcom/ditchoom/io/datagram/DatagramRefusal;)Lcom/ditchoom/udp/Beside$Refused;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/Beside$Refused;Lcom/ditchoom/io/datagram/DatagramRefusal;ILjava/lang/Object;)Lcom/ditchoom/udp/Beside$Refused;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/Beside$Unpinnable : com/ditchoom/udp/Beside {
@@ -652,13 +664,26 @@ public abstract interface class com/ditchoom/udp/Opened {
 
 public final class com/ditchoom/udp/Opened$Link : com/ditchoom/udp/Opened {
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/udp/LinkPaths;)V
+	public final fun component1 ()Lcom/ditchoom/io/datagram/DatagramLink;
+	public final fun component2 ()Lcom/ditchoom/udp/LinkPaths;
+	public final fun copy (Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/udp/LinkPaths;)Lcom/ditchoom/udp/Opened$Link;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/Opened$Link;Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/udp/LinkPaths;ILjava/lang/Object;)Lcom/ditchoom/udp/Opened$Link;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLink ()Lcom/ditchoom/io/datagram/DatagramLink;
 	public final fun getPaths ()Lcom/ditchoom/udp/LinkPaths;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/Opened$Refused : com/ditchoom/udp/Opened {
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal;)V
+	public final fun component1 ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+	public final fun copy (Lcom/ditchoom/io/datagram/DatagramRefusal;)Lcom/ditchoom/udp/Opened$Refused;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/Opened$Refused;Lcom/ditchoom/io/datagram/DatagramRefusal;ILjava/lang/Object;)Lcom/ditchoom/udp/Opened$Refused;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/OutboundDatagram {
@@ -674,7 +699,13 @@ public abstract interface class com/ditchoom/udp/Peering {
 
 public final class com/ditchoom/udp/Peering$Connected : com/ditchoom/udp/Peering {
 	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;)V
+	public final fun component1 ()Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun copy (Lcom/ditchoom/io/datagram/PeerKey;)Lcom/ditchoom/udp/Peering$Connected;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/Peering$Connected;Lcom/ditchoom/io/datagram/PeerKey;ILjava/lang/Object;)Lcom/ditchoom/udp/Peering$Connected;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getPeer ()Lcom/ditchoom/io/datagram/PeerKey;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/Peering$Unconnected : com/ditchoom/udp/Peering {
@@ -697,7 +728,13 @@ public abstract interface class com/ditchoom/udp/Reopened {
 
 public final class com/ditchoom/udp/Reopened$Refused : com/ditchoom/udp/Reopened {
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal;)V
+	public final fun component1 ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+	public final fun copy (Lcom/ditchoom/io/datagram/DatagramRefusal;)Lcom/ditchoom/udp/Reopened$Refused;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/Reopened$Refused;Lcom/ditchoom/io/datagram/DatagramRefusal;ILjava/lang/Object;)Lcom/ditchoom/udp/Reopened$Refused;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/Reopened$SameEndpoint : com/ditchoom/udp/Reopened {
@@ -778,8 +815,15 @@ public final class com/ditchoom/udp/SocketBufferSizes$PlatformDefault : com/ditc
 
 public final class com/ditchoom/udp/SocketBufferSizes$Sized : com/ditchoom/udp/SocketBufferSizes {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun component2-6dmygjs ()J
+	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/udp/SocketBufferSizes$Sized;
+	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/udp/SocketBufferSizes$Sized;JJILjava/lang/Object;)Lcom/ditchoom/udp/SocketBufferSizes$Sized;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReceive-6dmygjs ()J
 	public final fun getSend-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/udp/SourceAddressRejection {

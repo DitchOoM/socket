@@ -267,8 +267,8 @@ sealed interface com.ditchoom.io.loop/PostLink { // com.ditchoom.io.loop/PostLin
 
 sealed interface com.ditchoom.io.loop/Slept { // com.ditchoom.io.loop/Slept|null[0]
     final class Looked : com.ditchoom.io.loop/Slept { // com.ditchoom.io.loop/Slept.Looked|null[0]
-        final val cause // com.ditchoom.io.loop/Slept.Looked.cause|{}cause[0]
-            final fun <get-cause>(): com.ditchoom.io.loop/WakeCause // com.ditchoom.io.loop/Slept.Looked.cause.<get-cause>|<get-cause>(){}[0]
+        final val wake // com.ditchoom.io.loop/Slept.Looked.wake|{}wake[0]
+            final fun <get-wake>(): com.ditchoom.io.loop/WakeCause // com.ditchoom.io.loop/Slept.Looked.wake.<get-wake>|<get-wake>(){}[0]
 
         final object Companion { // com.ditchoom.io.loop/Slept.Looked.Companion|null[0]
             final fun of(com.ditchoom.io.loop/WakeCause): com.ditchoom.io.loop/Slept.Looked // com.ditchoom.io.loop/Slept.Looked.Companion.of|of(com.ditchoom.io.loop.WakeCause){}[0]
@@ -276,8 +276,8 @@ sealed interface com.ditchoom.io.loop/Slept { // com.ditchoom.io.loop/Slept|null
     }
 
     final class Waited : com.ditchoom.io.loop/Slept { // com.ditchoom.io.loop/Slept.Waited|null[0]
-        final val cause // com.ditchoom.io.loop/Slept.Waited.cause|{}cause[0]
-            final fun <get-cause>(): com.ditchoom.io.loop/WakeCause // com.ditchoom.io.loop/Slept.Waited.cause.<get-cause>|<get-cause>(){}[0]
+        final val wake // com.ditchoom.io.loop/Slept.Waited.wake|{}wake[0]
+            final fun <get-wake>(): com.ditchoom.io.loop/WakeCause // com.ditchoom.io.loop/Slept.Waited.wake.<get-wake>|<get-wake>(){}[0]
 
         final object Companion { // com.ditchoom.io.loop/Slept.Waited.Companion|null[0]
             final fun of(com.ditchoom.io.loop/WakeCause): com.ditchoom.io.loop/Slept.Waited // com.ditchoom.io.loop/Slept.Waited.Companion.of|of(com.ditchoom.io.loop.WakeCause){}[0]
@@ -746,11 +746,11 @@ final object com.ditchoom.io.loop.uring/IoUringManager { // com.ditchoom.io.loop
     final fun nextUserData(): kotlin/Long // com.ditchoom.io.loop.uring/IoUringManager.nextUserData|nextUserData(){}[0]
     final fun onSocketClosed() // com.ditchoom.io.loop.uring/IoUringManager.onSocketClosed|onSocketClosed(){}[0]
     final fun onSocketOpened() // com.ditchoom.io.loop.uring/IoUringManager.onSocketOpened|onSocketOpened(){}[0]
-    final fun registerOperation(kotlin.time/Duration? = ...): kotlin/Pair<kotlin/Long, kotlinx.coroutines/CompletableDeferred<kotlin/Int>> // com.ditchoom.io.loop.uring/IoUringManager.registerOperation|registerOperation(kotlin.time.Duration?){}[0]
+    final fun registerOperation(): kotlin/Pair<kotlin/Long, kotlinx.coroutines/CompletableDeferred<kotlin/Int>> // com.ditchoom.io.loop.uring/IoUringManager.registerOperation|registerOperation(){}[0]
     final fun submitNoWaitUnsafe(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.io.loop.uring/IoUringManager.submitNoWaitUnsafe|submitNoWaitUnsafe(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
-    final suspend fun submitAndWait(kotlin.time/Duration? = ..., kotlin/Function1<kotlin/Int, kotlin/Unit> = ..., com.ditchoom.io.loop.uring/SqePreparer): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.submitAndWait|submitAndWait(kotlin.time.Duration?;kotlin.Function1<kotlin.Int,kotlin.Unit>;com.ditchoom.io.loop.uring.SqePreparer){}[0]
+    final suspend fun submitAndWait(kotlin.time/Duration = ..., kotlin/Function1<kotlin/Int, kotlin/Unit> = ..., com.ditchoom.io.loop.uring/SqePreparer): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.submitAndWait|submitAndWait(kotlin.time.Duration;kotlin.Function1<kotlin.Int,kotlin.Unit>;com.ditchoom.io.loop.uring.SqePreparer){}[0]
     final suspend fun submitNoWait(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.io.loop.uring/IoUringManager.submitNoWait|submitNoWait(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
-    final suspend fun submitRegistered(kotlin/Long, kotlinx.coroutines/CompletableDeferred<kotlin/Int>, kotlin.time/Duration? = ..., kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.submitRegistered|submitRegistered(kotlin.Long;kotlinx.coroutines.CompletableDeferred<kotlin.Int>;kotlin.time.Duration?;kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
+    final suspend fun submitRegistered(kotlin/Long, kotlinx.coroutines/CompletableDeferred<kotlin/Int>, kotlin.time/Duration = ..., kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.io.loop.uring.linux/io_uring_sqe>, kotlin/Unit>): kotlin/Int // com.ditchoom.io.loop.uring/IoUringManager.submitRegistered|submitRegistered(kotlin.Long;kotlinx.coroutines.CompletableDeferred<kotlin.Int>;kotlin.time.Duration;kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.io.loop.uring.linux.io_uring_sqe>,kotlin.Unit>){}[0]
 }
 
 final object com.ditchoom.io.loop/Ops { // com.ditchoom.io.loop/Ops|null[0]

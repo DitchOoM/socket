@@ -64,7 +64,8 @@ public abstract class ConformanceTable<V : Any>(
             if (!seen.add(case.id)) failures += "duplicate id ${case.id.source}"
             for (split in splitsOf(case)) {
                 runs++
-                run(case, split)?.let { failures += it }
+                val ran = run(case, split)
+                if (ran is RowRun.Failed) failures += ran.report
             }
         }
         val took = started.elapsedNow()
@@ -79,7 +80,8 @@ public abstract class ConformanceTable<V : Any>(
     /** Runs exactly the row and split [replay] names, as a failure printed it; throws when it does not hold. */
     public fun replay(replay: Replay) {
         val case = cases.firstOrNull { it.id == replay.id } ?: throw AssertionError("no case ${replay.id.source} in $name")
-        run(case, replay.split)?.let { throw AssertionError(it) }
+        val ran = run(case, replay.split)
+        if (ran is RowRun.Failed) throw AssertionError(ran.report)
     }
 
     /** [replay] of the row [id] at [split], for a `ReplayOne` test that names the two a failure printed. */
@@ -91,16 +93,16 @@ public abstract class ConformanceTable<V : Any>(
     private fun run(
         case: Case<V>,
         split: Split,
-    ): String? {
+    ): RowRun {
         val line = Replay(case.id, split, seed, platformName())
         val observed =
             try {
                 observe(case, case.script.played(split))
             } catch (thrown: Throwable) {
-                return "FAILED ${case.id.source} at ${split.source}: threw $thrown\n  $line"
+                return RowRun.Failed("FAILED ${case.id.source} at ${split.source}: threw $thrown\n  $line")
             }
-        if (observed == case.verdict) return null
-        return "FAILED ${case.id.source} at ${split.source}:\n  expected ${case.verdict}\n  observed $observed\n  $line"
+        if (observed == case.verdict) return RowRun.Held
+        return RowRun.Failed("FAILED ${case.id.source} at ${split.source}:\n  expected ${case.verdict}\n  observed $observed\n  $line")
     }
 }
 
@@ -115,4 +117,13 @@ public class Replay(
     public val platform: String,
 ) {
     override fun toString(): String = "Replay(${id.source}, ${split.source}, seed = $seed, platform = \"$platform\")"
+}
+
+/** How one row ended at one split. */
+private sealed interface RowRun {
+    object Held : RowRun
+
+    class Failed(
+        val report: String,
+    ) : RowRun
 }

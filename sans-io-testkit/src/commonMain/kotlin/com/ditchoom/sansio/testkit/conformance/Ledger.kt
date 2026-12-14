@@ -3,67 +3,112 @@ package com.ditchoom.sansio.testkit.conformance
 /** Where one external case is accounted for. Exactly one per pinned id. */
 public sealed interface Disposition {
     /** A row of the table named [table] stands for it: the row with id [row] (usually the same id). */
-    public data class InProcess(
+    public class InProcess(
         public val table: String,
         public val row: CaseId,
-    ) : Disposition
+    ) : Disposition {
+        override fun equals(other: Any?): Boolean = other is InProcess && other.table == table && other.row == row
+
+        override fun hashCode(): Int = 31 * table.hashCode() + row.hashCode()
+
+        override fun toString(): String = "InProcess($table, ${row.source})"
+    }
 
     /**
      * A row of [table] runs the case and pins what our stack does today, which is not what the RFC requires: [deviation]
      * says both. The row holds the stack to today's behaviour, so a fix (ours, or a patched dependency) flips it
      * deliberately, and a row whose behaviour starts to match the RFC fails as stale.
      */
-    public data class Deviates(
+    public class Deviates(
         public val table: String,
         public val row: CaseId,
         public val deviation: Deviation,
-    ) : Disposition
+    ) : Disposition {
+        override fun equals(other: Any?): Boolean =
+            other is Deviates && other.table == table && other.row == row && other.deviation == deviation
+
+        override fun hashCode(): Int = (31 * table.hashCode() + row.hashCode()) * 31 + deviation.hashCode()
+
+        override fun toString(): String = "Deviates($table, ${row.source}, $deviation)"
+    }
 
     /**
      * Existing tests that are not rows of a table stand for it, each as `Class#method` (several when one case needs
      * more than one). A name is evidence a reader follows; a build that can read sources checks it exists.
      */
-    public data class InTests(
+    public class InTests(
         public val tests: List<String>,
     ) : Disposition {
         init {
             require(tests.isNotEmpty()) { "InTests names at least one test" }
         }
+
+        override fun equals(other: Any?): Boolean = other is InTests && other.tests == tests
+
+        override fun hashCode(): Int = tests.hashCode()
+
+        override fun toString(): String = "InTests($tests)"
     }
 
     /** Only the real peer or kernel can show it, for [reason]. */
-    public data class ExternalOnly(
+    public class ExternalOnly(
         public val reason: ExternalReason,
-    ) : Disposition
+    ) : Disposition {
+        override fun equals(other: Any?): Boolean = other is ExternalOnly && other.reason == reason
+
+        override fun hashCode(): Int = reason.hashCode()
+
+        override fun toString(): String = "ExternalOnly($reason)"
+    }
 
     /** The case does not apply to us, for [reason]. */
-    public data class NotApplicable(
+    public class NotApplicable(
         public val reason: NaReason,
-    ) : Disposition
+    ) : Disposition {
+        override fun equals(other: Any?): Boolean = other is NotApplicable && other.reason == reason
+
+        override fun hashCode(): Int = reason.hashCode()
+
+        override fun toString(): String = "NotApplicable($reason)"
+    }
 }
 
 /** Why a case stays external. Sealed: a new reason is a design decision, not a string. */
 public sealed interface ExternalReason {
     /** RFC 9000 transport behaviour owned by quiche, which we do not patch. */
-    public data object TransportOwnedByQuiche : ExternalReason
+    public object TransportOwnedByQuiche : ExternalReason {
+        override fun toString(): String = "TransportOwnedByQuiche"
+    }
 
     /** Throughput, latency or scale: a number only a real run gives. */
-    public data object Performance : ExternalReason
+    public object Performance : ExternalReason {
+        override fun toString(): String = "Performance"
+    }
 
     /** Needs real TCP timing (Nagle, delayed acks, kernel buffers). */
-    public data object RealTcpTiming : ExternalReason
+    public object RealTcpTiming : ExternalReason {
+        override fun toString(): String = "RealTcpTiming"
+    }
 
     /** Needs a real kernel or NIC (GSO, GRO, ECN marking, path MTU discovery). */
-    public data object RealKernel : ExternalReason
+    public object RealKernel : ExternalReason {
+        override fun toString(): String = "RealKernel"
+    }
 
     /** Needs another implementation's actual bytes (an interop peer, a browser). */
-    public data object RealPeer : ExternalReason
+    public object RealPeer : ExternalReason {
+        override fun toString(): String = "RealPeer"
+    }
 
     /** A TLS alert BoringSSL sends or withholds, below anything of ours: only a peer that forges TLS records shows it. */
-    public data object TlsAlertOwnedByBoringSsl : ExternalReason
+    public object TlsAlertOwnedByBoringSsl : ExternalReason {
+        override fun toString(): String = "TlsAlertOwnedByBoringSsl"
+    }
 
     /** The server takes no 0-RTT by default, so the external suite's 0-RTT case is pending there, not run. */
-    public data object ZeroRttNotOffered : ExternalReason
+    public object ZeroRttNotOffered : ExternalReason {
+        override fun toString(): String = "ZeroRttNotOffered"
+    }
 }
 
 /**
@@ -71,7 +116,7 @@ public sealed interface ExternalReason {
  * endpoint and [observed] exactly what the stack does instead. Both are the text of the row's verdicts, so a reader sees
  * the gap without running anything, and [Ledger.check] holds [observed] to the row's pinned verdict.
  */
-public data class Deviation(
+public class Deviation(
     public val rfc: String,
     public val required: String,
     public val observed: String,
@@ -79,15 +124,26 @@ public data class Deviation(
     init {
         require(required != observed) { "a deviation whose observed behaviour is the required one is not a deviation: $observed" }
     }
+
+    override fun equals(other: Any?): Boolean =
+        other is Deviation && other.rfc == rfc && other.required == required && other.observed == observed
+
+    override fun hashCode(): Int = (31 * rfc.hashCode() + required.hashCode()) * 31 + observed.hashCode()
+
+    override fun toString(): String = "Deviation($rfc: required $required, observed $observed)"
 }
 
 /** Why a case does not apply. */
 public sealed interface NaReason {
     /** The case exercises a role (client or server) this endpoint does not play. */
-    public data object RoleNotPlayed : NaReason
+    public object RoleNotPlayed : NaReason {
+        override fun toString(): String = "RoleNotPlayed"
+    }
 
     /** The case exercises an optional feature this library does not offer. */
-    public data object FeatureNotOffered : NaReason
+    public object FeatureNotOffered : NaReason {
+        override fun toString(): String = "FeatureNotOffered"
+    }
 }
 
 /**

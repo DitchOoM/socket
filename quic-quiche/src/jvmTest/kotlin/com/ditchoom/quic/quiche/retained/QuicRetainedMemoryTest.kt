@@ -9,12 +9,12 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.echoConnection
 import com.ditchoom.quic.quiche.serveQuic
 import com.ditchoom.testkit.evidence.PerfEvidence
+import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -88,7 +88,7 @@ class QuicRetainedMemoryTest {
 
     @Test
     fun quicClientIdle() =
-        runBlocking {
+        recordedBlocking {
             Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", "serve", certPath("cert.crt"), certPath("cert.key")).use { peer ->
                 val port =
                     peer
@@ -114,7 +114,7 @@ class QuicRetainedMemoryTest {
     /** The handshake alone: what a connection holds before any stream was opened, to tell the connection's state from a finished stream's. */
     @Test
     fun quicClientNoStream() =
-        runBlocking {
+        recordedBlocking {
             Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", "serve", certPath("cert.crt"), certPath("cert.key")).use { peer ->
                 val port =
                     peer
@@ -144,7 +144,7 @@ class QuicRetainedMemoryTest {
      */
     @Test
     fun quicManyFinishedStreamsOnOneConnection() =
-        runBlocking {
+        recordedBlocking {
             Peer("com.ditchoom.quic.quiche.retained.QuicRetainedPeer", "serve", certPath("cert.crt"), certPath("cert.key")).use { peer ->
                 val port =
                     peer
@@ -211,7 +211,7 @@ class QuicRetainedMemoryTest {
         gateHeap: Long,
         gateDirect: Long,
         mode: String,
-    ) = runBlocking {
+    ) = recordedBlocking {
         val scope = CoroutineScope(Dispatchers.Default)
         val options =
             QuicOptions(
