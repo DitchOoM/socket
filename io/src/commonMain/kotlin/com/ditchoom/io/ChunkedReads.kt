@@ -102,10 +102,53 @@ open class ChunkedReads(
         return within { look(atLeast) }
     }
 
+    /** The bound of the wait that is under way, and when it began; [inWait] is whether one is. */
+    private var inWait = false
+    private var bound = Duration.INFINITE
+    private var waitBegan = 0L
+
+    /** One tail call: what the source answers is [landed] by the read, which has a continuation already. */
     final override suspend fun takeWaiting(
         policy: Deadline,
         atLeast: Int,
-    ): Any = waiting(policy) { look(atLeast) }
+    ): Any = source.next(timeLeft(policy))
+
+    private fun timeLeft(policy: Deadline): Duration {
+        if (!inWait) {
+            inWait = true
+            bound = policy.toDuration()
+            waitBegan = if (bound.isInfinite()) 0L else clock.now().raw
+        }
+        return if (bound.isInfinite()) bound else leftOf(bound, waitBegan)
+    }
+
+    final override fun landed(
+        answer: Any,
+        atLeast: Int,
+    ): Any {
+        val got =
+            within {
+                val arrived = arrived(answer)
+                if (arrived === this) look(atLeast) else arrived
+            }
+        if (got !== NotNow) inWait = false
+        return got
+    }
+
+    final override fun waitThrew(thrown: Throwable): Any {
+        try {
+            if (thrown is CancellationException) {
+                keepLate()
+                throw thrown
+            }
+            if (thrown !is Exception) throw thrown
+            return failureOf(thrown) ?: throw thrown
+        } catch (again: Throwable) {
+            inWait = false
+            turn.finish()
+            throw again
+        }
+    }
 
     final override fun blockThrew() = unused.threw()
 
@@ -360,25 +403,30 @@ open class ChunkedReads(
         }
     }
 
-    /** What is left of [bound], which began at [began], now. Not `maxOf`: its generic form boxes both durations until C2 compiles it. */
+    /**
+     * What is left of [bound], which began at [began], now. In whole nanoseconds, not `Duration` arithmetic: neither `maxOf`
+     * (generic: boxes both durations until C2 compiles it) nor `Duration.minus` / `isNegative` held at 0 B once the wait
+     * is a tail call in a read's continuation (+16 B a bounded read under C2, JMH `ReadDeadlineMeasure`).
+     */
     private fun leftOf(
         bound: Duration,
         began: Long,
     ): Duration {
-        val left = bound - (clock.now().raw - began).nanoseconds
-        return if (left.isNegative()) Duration.ZERO else left
+        val left = bound.inWholeNanoseconds - (clock.now().raw - began)
+        return if (left <= 0L) Duration.ZERO else left.nanoseconds
     }
 
-    private fun arrived(read: Outcome<ReadBuffer>): Any =
-        read.fold(
-            ok = { buffer ->
+    /** What [ChunkReads.next] answered: this once its bytes are held, or the end it came to. */
+    private fun arrived(read: Any): Any =
+        when (read) {
+            is ReadBuffer ->
                 this.also {
-                    counted(buffer)
-                    held.add(buffer)
+                    counted(read)
+                    held.add(read)
                 }
-            },
-            no = { failure -> ended(failure) },
-        )
+            is Failure -> ended(read)
+            else -> error("a chunk read answers a buffer or a failure, not $read")
+        }
 
     /** The wait was cancelled just as its bytes came: they are the next read's. */
     private fun keepLate() {

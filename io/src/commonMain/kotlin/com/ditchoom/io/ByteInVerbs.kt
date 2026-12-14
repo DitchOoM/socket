@@ -39,7 +39,16 @@ suspend inline fun <R> ByteIn.read(
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     val reads = scopedReads
     var taken = reads.takeNow(atLeast)
-    if (reads.isNotNow(taken)) taken = reads.takeWaiting(policy, atLeast)
+    while (reads.isNotNow(taken)) {
+        // The wait is a tail call in the link, so the continuation this read already has serves it; the landing is here.
+        val answer =
+            try {
+                reads.takeWaiting(policy, atLeast)
+            } catch (thrown: Throwable) {
+                reads.waitThrew(thrown)
+            }
+        taken = reads.landed(answer, atLeast)
+    }
     if (taken is Failure) return Outcome.failed(taken)
     try {
         return Outcome.ok(reads.lent.block())

@@ -15,7 +15,6 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.read
-import com.ditchoom.outcome.Outcome
 import org.openjdk.jmh.annotations.Benchmark
 import org.openjdk.jmh.annotations.BenchmarkMode
 import org.openjdk.jmh.annotations.Mode
@@ -54,9 +53,9 @@ open class ReadDeadlineMeasure {
     ) : ChunkReads {
         override fun now(): Any = NotNow
 
-        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> {
+        override suspend fun next(deadline: Duration): Any {
             buffer.position(0)
-            return Outcome.ok(buffer)
+            return buffer
         }
 
         override fun giveBack(bytes: ReadBuffer) = Unit

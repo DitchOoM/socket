@@ -9,6 +9,8 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.chunk.erased
+import com.ditchoom.io.chunk.outcomeOf
 import com.ditchoom.io.read
 import com.ditchoom.io.receive
 import com.ditchoom.io.send
@@ -45,15 +47,15 @@ internal class ScriptedChunks : ChunkReads {
 
     override fun now(): Any = arrivals.tryReceive().getOrNull()?.also { given += it } ?: NotNow
 
-    override suspend fun next(deadline: Duration): Outcome<ReadBuffer> {
+    override suspend fun next(deadline: Duration): Any {
         val got = withTimeoutOrNull(deadline) { arrivals.receiveCatching() }
         val late = if (got == null) late() else ReadBuffer.EMPTY_BUFFER
         return when {
-            late.hasRemaining() -> Outcome.ok(late)
+            late.hasRemaining() -> late
             got == null -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
             got.exceptionOrNull() is SocketException -> throw got.exceptionOrNull()!!
-            got.isClosed -> end.receive().also { end.trySend(it) }
-            else -> Outcome.ok(got.getOrThrow().also { given += it })
+            got.isClosed -> end.receive().also { end.trySend(it) }.erased()
+            else -> got.getOrThrow().also { given += it }
         }
     }
 
@@ -123,7 +125,7 @@ internal class ScriptedRig(
 
     override fun fail(thrown: SocketException) = chunks.fail(thrown)
 
-    override suspend fun owned(): Outcome<ReadBuffer> = link.scopedReads.owned { chunks.next(Duration.INFINITE) }
+    override suspend fun owned(): Outcome<ReadBuffer> = link.scopedReads.owned { outcomeOf(chunks.next(Duration.INFINITE)) }
 
     override fun everyChunkWentBack(message: String) = assertEquals(chunks.given.toList(), chunks.back.toList(), message)
 

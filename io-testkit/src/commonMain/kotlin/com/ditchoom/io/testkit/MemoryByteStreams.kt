@@ -48,12 +48,12 @@ class MemoryByteIn(
 
     private val source =
         object : ChunkReads {
-            override suspend fun next(deadline: Duration): Outcome<ReadBuffer> {
-                over?.let { return Outcome.failed(it) }
-                val step = withTimeoutOrNull(deadline) { arrivals.receive() } ?: return Outcome.failed(DeadlinePassed(0))
+            override suspend fun next(deadline: Duration): Any {
+                over?.let { return it }
+                val step = withTimeoutOrNull(deadline) { arrivals.receive() } ?: return DeadlinePassed(0)
                 return when (step) {
-                    is Step.Chunk -> Outcome.ok(step.bytes)
-                    is Step.Ends -> Outcome.failed(step.how.also { over = it })
+                    is Step.Chunk -> step.bytes
+                    is Step.Ends -> step.how.also { over = it }
                 }
             }
         }

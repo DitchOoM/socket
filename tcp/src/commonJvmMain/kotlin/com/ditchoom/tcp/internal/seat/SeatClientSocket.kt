@@ -18,6 +18,7 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.io.chunk.erased
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.WRITE_EXPIRED
 import com.ditchoom.tcp.internal.nio.moveInto
@@ -115,11 +116,11 @@ internal abstract class SeatClientSocket(
         /** Bytes read off the Android main thread for a read cancelled before it got them. */
         private var late: ReadBuffer = ReadBuffer.EMPTY_BUFFER
 
-        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> =
-            offTheAndroidMainThread(onAbandoned = { abandoned -> abandoned.fold({ late = it }, {}) }) {
+        override suspend fun next(deadline: Duration): Any =
+            offTheAndroidMainThread<Any>(onAbandoned = { abandoned -> if (abandoned is ReadBuffer) late = abandoned }) {
                 if (!isOpen) throw SocketClosedException.General("Socket is closed.")
                 // TLS's own read, with no call between that would need a frame of its own.
-                translateRead { tlsHandler?.unwrap(deadline, Whose.Librarys) ?: lendable(deadline) }
+                translateRead { tlsHandler?.unwrap(deadline, Whose.Librarys) ?: lendable(deadline) }.erased()
             }
 
         override fun late(): ReadBuffer = late.also { late = ReadBuffer.EMPTY_BUFFER }

@@ -7,7 +7,6 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ByteIn
@@ -75,24 +74,24 @@ internal class FileChunks(
         private set
     private var left: Long = if (extent is Extent.Bytes) extent.count.inWholeBytes else Long.MAX_VALUE
 
-    override suspend fun next(deadline: Duration): Outcome<ReadBuffer> {
-        if (left <= 0) return Outcome.failed(End.PeerFinished)
+    override suspend fun next(deadline: Duration): Any {
+        if (left <= 0) return End.PeerFinished
         val chunk = BufferFactory.Default.allocate(minOf(left, ReadChunk.inWholeBytes).toInt().bytes)
         val read = file.read(at, chunk)
         val got =
             read.fold({ it }, {
                 chunk.freeIfNeeded()
-                return Outcome.failed(if (it === FileFailure.Closed) End.WeClosed(EndCode.None) else it)
+                return if (it === FileFailure.Closed) End.WeClosed(EndCode.None) else it
             })
         if (got.isEnd) {
             chunk.freeIfNeeded()
             left = 0
-            return Outcome.failed(End.PeerFinished)
+            return End.PeerFinished
         }
         chunk.resetForRead()
         at += got.count.bytes
         left -= got.count
-        return Outcome.ok(chunk)
+        return chunk
     }
 }
 

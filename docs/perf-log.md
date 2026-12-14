@@ -1987,3 +1987,26 @@ Rig: Mac Studio, JDK 25 (Zulu), JMH jars of `cb290ca38` and the branch, `-f 1 -w
 | download, per read, caller B | 272.0 | 288.0 | 272.0 | 290 |
 | new stream, suspend reads, caller B | 2,088.0 | 2,127.6 | 2,095.9 (+8: the `Scope`'s one `Long`) | 2,170 |
 | new stream, keeping reads, caller B | 2,111.9 | 2,151.8 | 2,119.9 (+8) | 2,190 |
+
+## 2026-12-14: a bounded read that waits is allocation-free on C1 (`a7/chunkreads-erased`; base `673c35daa`)
+
+`ChunkReads.next` answers an `Outcome<ReadBuffer>` erased to its own representation (the `ReadBuffer`, or the `Failure`): a suspend function returning an inline class is never a tail call, so `ChunkedReads.takeWaiting` kept a continuation (88 B on C1, where nothing is scalar-replaced). `takeWaiting` is now one tail call, `source.next(left)`, and the inline `read` verb, which has a continuation already, lands the answer (`landed` / `waitThrew`). Inlining `takeWaiting` itself was ruled out: it is an abstract member of `ScopedReads` with three implementers.
+
+Gate: `:io:jvmAllocationC1Test` `ScopeShapeAllocationTest.aBoundedReadThatWaitsAllocatesNothingOnTheProcessClock` 88 B -> 0 B per round of waiting reads (gate unchanged). Default `jvmTest` gates, `:quic-quiche:coreAllocationTest` and `:tcp:macosArm64AllocationGateTest` pass unchanged.
+
+Rig: Mac Studio, JDK 21 launcher, `benchmarks/jvm` JMH jars (`mainBenchmarkJar`) of base and branch, `-f 1 -wi 3 -i 5 -r 1s -prof gc`, 6 rounds alternating old/new and new/old; one gradle gate and other sessions ran at times, so ns are noisy. Per-round values below, old | new.
+
+| row | old | new |
+|---|---|---|
+| `TcpRoundTrip` 30s/64, B/op | 2938, 2938, 2942, 2945, 2954, 2941 | 2746, 2732, 2733, 2734, 2760, 2738 |
+| `TcpRoundTrip` 30s/1024, B/op | 2977, 2976, 2971, 2982, 3078, 2969 | 2775, 2775, 2800, 2765, 2849, 2774 |
+| `TcpRoundTrip` 30s/64, p50 us | 40.6, 40.5, 54.0, 56.1, 67.7, 50.0 | 35.3, 47.3, 49.1, 55.7, 96.7, 66.4 |
+| `TcpRoundTrip` 30s/1024, p50 us | 88.0, 52.4, 42.0, 54.9, 171.3, 36.4 | 32.5, 36.6, 100.4, 51.7, 204.7, 79.0 |
+| `ReadDeadlineMeasure` 30s, ns | 61.8, 59.9, 61.0, 56.2, 59.6, 60.1 | 64.5, 63.9, 65.3, 59.4, 60.4, 67.9 |
+| `ReadDeadlineMeasure` 30s, B/op | 88 (all) | 104 (all) |
+| `ReadDeadlineMeasure` infinite, ns | 35.9, 30.0, 31.5, 33.2, 32.1, 30.7 | 33.6, 30.9, 38.6, 30.8, 34.6, 33.9 |
+| `ReadDeadlineMeasure` infinite, B/op | 88 (all) | 88 (all) |
+
+Reading: a read that really waits (TCP round trip, two reads) allocates about 200 B less (-6.7%), every round. The microbenchmark, whose wait never suspends, first showed 104 B/op for the 30s row (88 old): JFR allocation samples named no class that old lacked (the benchmark's own lambda continuation, one `Continuation` and a boxed `Integer`), so the 16 B was bisected in the source: with `leftOf` replaced by the bound itself the row was 88 B again, and `leftOf` written in `Duration` arithmetic (`bound - x.nanoseconds`, `isNegative()`) was the only difference between the old and new shapes. Under C2, once the wait is a tail call inside the read's own continuation, that arithmetic is no longer scalar-replaced. `leftOf` now works in whole nanoseconds (`bound.inWholeNanoseconds - (now - began)`, one `nanoseconds` at the end). After it, 3 interleaved rounds, old | new: 30s B/op 88, 88, 88 | 88, 88, 88; infinite 88 | 88; 30s ns 64.3, 58.8, 61.7 | 59.6, 62.2, 58.4; infinite ns 31.2, 35.9, 31.4 | 32.5, 35.3, 37.3 (same spread).
+
+ART and K/N for the same change (`a7/chunkreads-erased`): `ChunkedReadsArtAllocationTest` (http3 `androidInstrumentedTest`, ART's allocation counter via `countOnArt`, 1000 bounded reads that wait per counted round, caller thread, min of 8 rounds), Pixel 10a: 673c35daa 88,080 B per 1000 reads (88.08 B/read), branch 80 B per 1000 reads (0.08 B/read, the operation's own one continuation). `:quic-quiche:macosArm64AllocationGateTest` (K/N heap counts, QUIC's InPlaceReads path, which this change does not touch), base | branch objects/op: 1 KiB in place 1.7 | 1.7; datagram echo 55.2 | 55.0; 64 B stream echo 68.0 | 68.0; stream echo with public send and scoped read 56.9 | 57.0; 12 B frame echo 43.1 | 43.1; all within their pins. K/N has no lane for `ChunkedReads` itself.

@@ -3,6 +3,7 @@ package com.ditchoom.io.chunk
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.time.Duration
 
@@ -15,8 +16,12 @@ interface ChunkReads {
      */
     fun now(): Any = NotNow
 
-    /** The next bytes, waiting at most [deadline]; throws as the link's reads do. */
-    suspend fun next(deadline: Duration): Outcome<ReadBuffer>
+    /**
+     * The next bytes, waiting at most [deadline]; throws as the link's reads do. The answer is an `Outcome<ReadBuffer>`
+     * erased with [erased]: a [ReadBuffer] or the [Failure]. A suspend function that returns an inline class is never a
+     * tail call, so its caller kept a continuation of its own for every wait; a plain reference is one.
+     */
+    suspend fun next(deadline: Duration): Any
 
     /** After [next] was cancelled: the bytes it had got by then, once; empty when none. */
     fun late(): ReadBuffer = ReadBuffer.EMPTY_BUFFER
@@ -24,6 +29,20 @@ interface ChunkReads {
     /** A buffer [now], [next] or [late] answered is done with. Called once for each. */
     fun giveBack(bytes: ReadBuffer) = bytes.freeIfNeeded()
 }
+
+/** An `Outcome<ReadBuffer>` as [ChunkReads.next] answers it: the [ReadBuffer], or the [Failure], with nothing boxed. */
+@InternalIoApi
+@Suppress("NOTHING_TO_INLINE") // inlined so the Outcome is never boxed
+inline fun Outcome<ReadBuffer>.erased(): Any = fold({ it }, { it })
+
+/** What [ChunkReads.next] answered, as the `Outcome<ReadBuffer>` it erases. */
+@InternalIoApi
+fun outcomeOf(answer: Any): Outcome<ReadBuffer> =
+    when (answer) {
+        is ReadBuffer -> Outcome.ok(answer)
+        is Failure -> Outcome.failed(answer)
+        else -> error("a chunk read answers a buffer or a failure, not $answer")
+    }
 
 /** A read or a send cannot finish without waiting. */
 @InternalIoApi
@@ -34,5 +53,5 @@ object NotNow
 class OwnedChunks(
     private val read: suspend (Duration) -> Outcome<ReadBuffer>,
 ) : ChunkReads {
-    override suspend fun next(deadline: Duration): Outcome<ReadBuffer> = read(deadline)
+    override suspend fun next(deadline: Duration): Any = read(deadline).erased()
 }
