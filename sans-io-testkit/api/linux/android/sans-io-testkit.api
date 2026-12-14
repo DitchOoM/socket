@@ -282,6 +282,17 @@ public final class com/ditchoom/sansio/testkit/conformance/CaseId$Rfc : com/ditc
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/testkit/conformance/CaseId$TlsAlert : com/ditchoom/sansio/testkit/conformance/CaseId$External {
+	public fun <init> (ILjava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()I
+	public final fun getName ()Ljava/lang/String;
+	public fun getSource ()Ljava/lang/String;
+	public fun getSuite ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract class com/ditchoom/sansio/testkit/conformance/ConformanceTable {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun everyCaseHoldsAtEverySplit ()V

@@ -198,6 +198,23 @@ sealed interface com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoo
         final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.Rfc.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.Rfc.toString|toString(){}[0]
     }
+
+    final class TlsAlert : com.ditchoom.sansio.testkit.conformance/CaseId.External { // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert|null[0]
+        constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+
+        final val code // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert.code|{}code[0]
+            final fun <get-code>(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert.code.<get-code>|<get-code>(){}[0]
+        final val name // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert.name.<get-name>|<get-name>(){}[0]
+        final val source // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert.source|{}source[0]
+            final fun <get-source>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert.source.<get-source>|<get-source>(){}[0]
+        final val suite // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert.suite|{}suite[0]
+            final fun <get-suite>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert.suite.<get-suite>|<get-suite>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.TlsAlert.toString|toString(){}[0]
+    }
 }
 
 sealed interface com.ditchoom.sansio.testkit.conformance/Disposition { // com.ditchoom.sansio.testkit.conformance/Disposition|null[0]

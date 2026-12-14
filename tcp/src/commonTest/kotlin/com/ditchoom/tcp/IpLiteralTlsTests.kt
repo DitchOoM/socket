@@ -119,6 +119,29 @@ class IpLiteralTlsTests {
             }
         }
 
+    /**
+     * The certificate names ::1, and the address is dialled in the forms a caller may write it: in brackets, and with a zone.
+     * Each must be matched on the address ([certificateHost]) by every platform's engine, not on the text it was written as.
+     * The name resolution answers loopback for the address, so the dial reaches the server wherever ::1 is not bound.
+     */
+    @Test
+    fun anIpv6LiteralInBracketsOrWithAZoneIsMatchedOnTheAddressWhenTheNameIsChecked() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (!tcp() || cannotCheckTlsChainHere(IpLiteralTlsTests::class)) return@runTestNoTimeSkipping
+            val server = startTrustedNameServer(TlsVersion.Tls13)
+            try {
+                trustingTheTestCertificate { trusted ->
+                    val check = CertificateCheck.Required(HostnameCheck.Required)
+                    val config = anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check))
+                    for (host in listOf("[::1]", "::1%lo0", "[::1%lo0]")) {
+                        assertEquals(HandshakeSeen.Full, trusted.client(config).handshakeAs(host, server.port), host)
+                    }
+                }
+            } finally {
+                server.close()
+            }
+        }
+
     /** What the first TLS record a client sent to [host] said of the name; null, after a recorded skip, where no server can run here. */
     private suspend fun serverNameOfClientHelloTo(host: String): ServerNameSeen? {
         val server =

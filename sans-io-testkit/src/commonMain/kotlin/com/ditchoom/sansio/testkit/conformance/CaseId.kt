@@ -123,6 +123,24 @@ public sealed interface CaseId {
         override fun toString(): String = source
     }
 
+    /**
+     * One alert of the IANA "TLS Alerts" registry (RFC 8446 section 6; registry `tls-parameters-6`): its [code] and registered [name] (`unknown_ca`, 48). Only assigned values are ids; reserved ones
+     * are not alerts a stack may send.
+     */
+    public class TlsAlert(
+        public val code: Int,
+        public val name: String,
+    ) : External {
+        override val suite: String get() = "tls-alerts"
+        override val source: String = "CaseId.TlsAlert($code, ${quoted(name)})"
+
+        override fun equals(other: Any?): Boolean = other is TlsAlert && other.source == source
+
+        override fun hashCode(): Int = source.hashCode()
+
+        override fun toString(): String = source
+    }
+
     /** A QUIC interop-runner test case (its name in `expectations.json`, e.g. `handshakeloss`) and a scenario number within it. */
     public class Interop(
         public val test: String,
