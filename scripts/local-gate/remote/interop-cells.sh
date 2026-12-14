@@ -22,6 +22,12 @@ fi
 # a high limit, as CI's hosts evidently do.
 grep -q '^      memlock: 67108864$' docker-compose.yml || { echo "the runner's compose file has no ulimits to extend: the open-file limit cannot be raised"; exit 1; }
 sed -i -E 's/^      memlock: 67108864$/&\n      nofile:\n        soft: '"${GATE_INTEROP_NOFILE:-1048576}"'\n        hard: '"${GATE_INTEROP_NOFILE:-1048576}"'/' docker-compose.yml
+# Docker 29 adds a raw-PREROUTING drop per container for traffic that enters a bridge other than the container's own: with
+# br_netfilter on, the client's datagrams to the server (destination on rightnet) are dropped at br-leftnet before the simulator
+# sees them, so every cell reads "not connected" (the TCP wait-for-it, addressed to the simulator itself, still passes).
+# nat-unprotected on both networks turns that rule off; docker 28 (CI's) accepts the option and behaves as before.
+grep -q 'com.docker.network.bridge.enable_ip_masquerade' docker-compose.yml || { echo "the runner's compose file has no bridge options to extend"; exit 1; }
+sed -i -E "s/^(      com.docker.network.bridge.enable_ip_masquerade: 'false')\$/\\1\\n      com.docker.network.bridge.gateway_mode_ipv4: nat-unprotected\\n      com.docker.network.bridge.gateway_mode_ipv6: nat-unprotected/" docker-compose.yml
 # The rig check: the open-file limit a cell's container really gets, read from a throwaway container started with the limit the compose
 # file now carries. `multiplexing` serves and downloads 1999 files at once-ish (ngtcp2's server holds one fd per served file), plus about
 # ten fds of its own: below NEED a cell fails for the rig's sake, so the lane stops here as a rig fault, never as a peer's or our bug.
