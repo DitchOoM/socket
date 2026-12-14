@@ -507,6 +507,10 @@ fun downloadQuicheSource(
     // that failed path active, which leaves no active path and closes the connection with PROTOCOL_VIOLATION.
     // Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheFailedPathRevalidates(sourceDir)
+    // A PATH_CHALLENGE that loss detection (not a loss timer) declares lost is asked again, so a server whose challenge was
+    // dropped while the connection carries traffic does not wait for a loss timer that traffic keeps pushing back.
+    // Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheLostChallengeIsAskedAgain(sourceDir)
     // Make a packet whose DCID quiche has already retired a DROP instead of a fatal InvalidState, so a
     // reordered in-flight packet from a path the peer just migrated away from cannot kill a healthy
     // connection (#437 residue). Idempotent, fails loudly on drift OR on an upstream fix. See the KDoc.
@@ -6613,6 +6617,88 @@ fun patchQuicheFailedPathRevalidates(sourceDir: File) {
         ),
     )
     logger.lifecycle("Patched quiche source: a server validates afresh a failed path its peer moves back onto")
+}
+
+/**
+ * Ask for a fresh PATH_CHALLENGE when loss detection declares one lost.
+ *
+ * quiche retries a PATH_CHALLENGE only from `Path::on_loss_detection_timeout`: a loss TIMER that passes the challenge
+ * forgets it and asks for validation again. The frame-loss handler in `send_single` drops a lost `PathChallenge` on the
+ * floor ("path challenge and response have their own retry logic"). A challenge declared lost by the packet or time
+ * threshold (RFC 9002 §6.1: later packets acknowledged) is therefore never asked again, and on a connection that keeps
+ * receiving acknowledgements the loss timer is pushed back by every one. iPhone walk 2 (2026-12-13): the server's
+ * challenge on a client's new IPv4 path was lost on the downlink; the server sent no other for 19.06 s (PTO count 1 to 4
+ * only when the traffic paused), and held its replies behind the unvalidated path meanwhile.
+ *
+ * The edits:
+ *  - `Path::socket_challenge_lost(data)`: forgets that in-flight challenge and, when the path is neither validated nor
+ *    failed and has a destination ID to send with, requests validation, as the timer branch does. It does not count
+ *    towards `probing_lost`: loss detection ran because the peer is acknowledging packets, so the path is not silent,
+ *    and a path that does fall silent still fails by the timer branch's count. Repeat challenges stay paced by loss
+ *    detection (one per round trip at most) and by the anti-amplification budget, which `send` still applies.
+ *  - the lost-frame handler calls it for `PathChallenge`; `PathResponse` stays dropped (RFC 9000 §8.2.2).
+ *
+ * Reproduced by `ServerPathChallengeRetryTests.aServerChallengeLostOnTheNewPathIsAskedAgainWhileTrafficFlows`.
+ * Marker-guarded and loud: a re-run returns, a moved anchor throws.
+ */
+fun patchQuicheLostChallengeIsAskedAgain(sourceDir: File) {
+    val marker = "socket-lost-challenge-asked-again"
+    val pathRs = sourceDir.resolve("quiche/src/path.rs")
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!pathRs.exists() || !libRs.exists()) return
+    val pathText = pathRs.readText()
+    val libText = libRs.readText()
+    if (pathText.contains(marker) && libText.contains(marker)) return
+    val pathAnchor = "    pub fn on_challenge_received(&mut self, data: [u8; 8]) {\n"
+    val libAnchor =
+        """
+        |                    frame::Frame::PathChallenge { .. } |
+        |                    frame::Frame::PathResponse { .. } => (),
+        |
+        """.trimMargin()
+    if (pathText.split(pathAnchor).size != 2 || libText.split(libAnchor).size != 2) {
+        throw GradleException(
+            "$marker: `Path::on_challenge_received` or the lost-frame arm for PathChallenge / PathResponse was not found " +
+                "exactly once in path.rs / lib.rs - a quiche bump moved it. Re-fit patchQuicheLostChallengeIsAskedAgain, " +
+                "or delete it if quiche now asks again for a challenge loss detection declares lost. Either way keep " +
+                "ServerPathChallengeRetryTests.aServerChallengeLostOnTheNewPathIsAskedAgainWhileTrafficFlows.",
+        )
+    }
+    pathRs.writeText(
+        pathText.replace(
+            pathAnchor,
+            """
+            |    // $marker: a challenge loss detection declared lost is forgotten and asked
+            |    // again, as a loss timer's branch does; it is not counted as a silent path.
+            |    pub fn socket_challenge_lost(&mut self, data: [u8; 8]) {
+            |        let before = self.in_flight_challenges.len();
+            |        self.in_flight_challenges.retain(|(d, ..)| *d != data);
+            |        if self.in_flight_challenges.len() == before {
+            |            return;
+            |        }
+            |        if !self.validated() && !self.validation_failed() && self.active_dcid_seq.is_some() {
+            |            self.request_validation();
+            |        }
+            |    }
+            |
+            |
+            """.trimMargin() + pathAnchor,
+        ),
+    )
+    libRs.writeText(
+        libText.replace(
+            libAnchor,
+            """
+            |                    // $marker
+            |                    frame::Frame::PathChallenge { data } =>
+            |                        p.socket_challenge_lost(data),
+            |
+            |                    frame::Frame::PathResponse { .. } => (),
+            |
+            """.trimMargin(),
+        ),
+    )
+    logger.lifecycle("Patched quiche source: a PATH_CHALLENGE loss detection declares lost is asked again")
 }
 
 /**
