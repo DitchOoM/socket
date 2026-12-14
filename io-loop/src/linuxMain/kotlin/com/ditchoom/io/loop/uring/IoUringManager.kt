@@ -286,7 +286,7 @@ object IoUringManager {
     ): Int {
         val userData = nextUserData()
         val deferred = CompletableDeferred<Int>()
-        enqueue(SubmissionRequest(userData, deferred, expiry, SubmissionKind.Awaited, prepareOp, onCompleted))
+        enqueue(SubmissionRequest(userData, deferred, expiry, SubmissionKind.Awaited, onCompleted, prepareOp))
         return awaitCompletion(userData, deferred, abandoned)
     }
 

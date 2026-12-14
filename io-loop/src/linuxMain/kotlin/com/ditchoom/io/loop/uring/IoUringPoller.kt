@@ -369,7 +369,7 @@ internal fun IoUringManager.drainSubmissionChannel(
         // Already completed (e.g. its caller was cancelled): nothing to submit.
         if (request.deferred.isCompleted) continue
 
-        pendingOps[request.userData] = PendingOperation(request.userData, request.deferred, request.expiry)
+        pendingOps[request.userData] = PendingOperation(request.userData, request.deferred, request.expiry, request.onCompleted)
 
         val sqe = io_uring_get_sqe(ring)
         if (sqe == null) {

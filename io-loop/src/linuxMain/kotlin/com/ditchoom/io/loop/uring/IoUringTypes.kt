@@ -39,6 +39,7 @@ internal class PendingOperation(
     val userData: Long,
     val deferred: CompletableDeferred<Int>,
     val expiry: Expiry,
+    val onCompleted: ((result: Int) -> Unit)? = null,
 ) {
     var cancel: CancelState = CancelState.NotRequested
 }
@@ -108,8 +109,8 @@ internal class SubmissionRequest(
     val deferred: CompletableDeferred<Int>,
     val expiry: Expiry,
     val kind: SubmissionKind,
-    val prepareOp: SqePreparer,
     val onCompleted: ((result: Int) -> Unit)? = null,
+    val prepareOp: SqePreparer,
 )
 
 /** The `io_uring_queue_init_params` call ring setup makes, given a ring and params whose flags are set. */
