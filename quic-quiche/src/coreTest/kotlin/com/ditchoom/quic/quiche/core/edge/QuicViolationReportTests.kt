@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicPeerViolated
 import com.ditchoom.quic.QuicViolation
 import com.ditchoom.sansio.DrainStart
@@ -23,7 +24,7 @@ class QuicViolationReportTests {
     @Test
     fun theEngineClosingOverThePeerIsToldOnceAsAProblem() {
         val seen = ArrayList<Observed>()
-        val watch = EdgeWatch()
+        val watch = EdgeWatch(Clocks.System.marks)
         val on = Watch.of(Observer { seen += it }, DrainStart { it.drain() })
         assertIs<Watch.On>(on)
         watch.observe(on, Where.Link("quic#1"))
@@ -36,7 +37,7 @@ class QuicViolationReportTests {
 
     @Test
     fun nothingIsToldWithoutAnObserver() {
-        EdgeWatch().violated(0xA)
+        EdgeWatch(Clocks.System.marks).violated(0xA)
     }
 
     @Test
