@@ -314,7 +314,7 @@ object IoUringManager {
                 deferred,
                 expiryAfter(timeout, marks),
                 SubmissionKind.Awaited,
-                SqePreparer { sqe, _ -> prepareOp(sqe) },
+                prepareOp = SqePreparer { sqe, _ -> prepareOp(sqe) },
             ),
         )
         return awaitCompletion(userData, deferred, abandoned = {})
