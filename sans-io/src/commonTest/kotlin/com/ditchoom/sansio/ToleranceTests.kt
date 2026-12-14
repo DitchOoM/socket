@@ -30,7 +30,14 @@ class ToleranceTests {
     @Test
     fun conformanceNamesTheRelaxableLeavesOnly() {
         assertEquals(listOf<ToyViolation>(ToyViolation.Soft), ToyConformance.tolerable)
-        assertEquals(ToyConformance.leaves.size, ToyConformance.leaves.map { it.path }.toSet().size, "paths are unique")
+        assertEquals(
+            ToyConformance.leaves.size,
+            ToyConformance.leaves
+                .map { it.path }
+                .toSet()
+                .size,
+            "paths are unique",
+        )
     }
 
     @Test

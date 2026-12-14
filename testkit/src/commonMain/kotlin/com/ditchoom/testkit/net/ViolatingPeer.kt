@@ -18,13 +18,13 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * A typed misbehaving server on this network: it says [preamble] (the well-behaved start: a CONNACK, a handshake), then
- * the bytes [conformance] says break [leaf], and stays up. The app under test dials [host]:[port] as it does in
- * production; the test asserts how the app's end came out (strict: the link ends violated) or that the rule was
- * tolerated ([RecordingObserver.tolerated]).
+ * A typed misbehaving server on this network. It answers the client's reads in turn: [replies] holds what it says after
+ * the first read, after the second, and so on; the last answer is the bytes [conformance] says break [leaf]. The app under
+ * test dials [host]:[port] as it does in production; the test asserts how the app's end came out (strict: the link ends
+ * violated) or that the rule was tolerated ([RecordingObserver.tolerated]).
  *
  * ```
- * net.violatingServer("broker.test", 1883, config, MqttConformance, LateDuplicateAck, preamble = { listOf(connAck()) })
+ * net.violatingServer("broker.test", 1883, config, mqtt, LateDuplicateAck, replies = listOf(listOf(connAck())))
  * ```
  */
 fun <V : Violation> FakeNetwork.violatingServer(
@@ -33,26 +33,31 @@ fun <V : Violation> FakeNetwork.violatingServer(
     config: TransportConfig,
     conformance: Conformance<V>,
     leaf: V,
-    preamble: () -> List<ReadBuffer> = { emptyList() },
+    replies: List<List<ReadBuffer>> = emptyList(),
 ) {
     val bad = conformance.provoke(leaf) ?: throw IllegalArgumentException("${leaf.path} cannot be provoked by bytes alone")
-    servesThen(host, port, config, preamble() + bad)
+    answers(host, port, config, replies + listOf(listOf(bad)))
 }
 
-/** A server on this network that says [script] to every client, in order, then reads until the client ends. */
-fun FakeNetwork.servesThen(
+/** A server on this network that answers the client's n-th read with `replies[n]`, then reads until the client ends. */
+fun FakeNetwork.answers(
     host: String,
     port: Int,
     config: TransportConfig,
-    script: List<ReadBuffer>,
+    replies: List<List<ReadBuffer>>,
 ) {
     host(host) {
         launch {
-            val server = this@servesThen.allocateServer(config)
+            val server = this@answers.allocateServer(config)
             server.bind(port).collect { client ->
                 launch {
-                    for (bytes in script) client.send(bytes.slice())
-                    client.readEach { }
+                    var turn = 0
+                    client.readEach {
+                        if (turn < replies.size) {
+                            val say = replies[turn++]
+                            launch { for (bytes in say) client.send(bytes.slice()) }
+                        }
+                    }
                 }
             }
         }

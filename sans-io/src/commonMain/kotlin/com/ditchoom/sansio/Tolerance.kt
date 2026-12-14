@@ -51,7 +51,8 @@ public class Tolerance<V : Violation> private constructor(
     private val held: Array<Violation>,
 ) {
     /** This and [leaf]. Only a [Tolerable] leaf of this protocol type-checks. */
-    public fun <T> tolerate(leaf: T): Tolerance<V> where T : Tolerable<V>, T : Violation = if (allows(leaf)) this else Tolerance(held + leaf)
+    public fun <T> tolerate(leaf: T): Tolerance<V> where T : Tolerable<V>, T : Violation =
+        if (allows(leaf)) this else Tolerance(held + leaf)
 
     /** This and everything [other] tolerates. */
     public operator fun plus(other: Tolerance<V>): Tolerance<V> =
