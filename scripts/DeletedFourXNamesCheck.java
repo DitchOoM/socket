@@ -23,11 +23,13 @@ import java.util.stream.Stream;
  * must not look like a clean one.
  */
 public class DeletedFourXNamesCheck {
+    // QuicEngine is not here: 5.0 reuses the name for the contract an engine implements (owner, 2026-12-11:
+    // the engine is the first argument, `QuicConnection.connect(Quiche, host, port, alpn)`). Its 4.x SPI names stay.
     static final List<String> DELETED = List.of(
         "QuicScope", "QuicServer", "QuicByteStreamMux", "QuicStreamMux", "DatagramReceiveResult",
         "QuicCloseContext", "QuicCloseAttribution", "QuicStreamOpenException", "EngineCapabilities",
         "QuicClientBinding", "QuicPortBinding", "MigrationTarget", "MigrationResult", "QuicPathState",
-        "QuicLocalEndpoint", "AlpnDemux", "QuicEngine", "QuicEngineSpi", "UnsupportedQuicEngine",
+        "QuicLocalEndpoint", "AlpnDemux", "QuicEngineSpi", "UnsupportedQuicEngine",
         "DatagramStreamConflictPolicy", "appleAllowOversizedServerCert", "datagramStreamConflictPolicy",
         "withQuicConnection", "withQuicServer", "withQuicMux", "runUntilClosed", "MaxDatagramSize", "QuicCapabilities",
         "QuicConnectionState", "QuicByteStream", "FinishingWrite");
