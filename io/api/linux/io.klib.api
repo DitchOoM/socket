@@ -1044,8 +1044,14 @@ final class com.ditchoom.io.chunk/NowWrite : com.ditchoom.io.chunk/PendingWrite 
 }
 
 final class com.ditchoom.io.chunk/OwnedChunks : com.ditchoom.io.chunk/ChunkReads { // com.ditchoom.io.chunk/OwnedChunks|null[0]
-    constructor <init>(kotlin.coroutines/SuspendFunction1<kotlin.time/Duration, com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>>) // com.ditchoom.io.chunk/OwnedChunks.<init>|<init>(kotlin.coroutines.SuspendFunction1<kotlin.time.Duration,com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>>){}[0]
+    constructor <init>(kotlin.coroutines/SuspendFunction1<kotlin.time/Duration, com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>>, kotlin/Boolean = ...) // com.ditchoom.io.chunk/OwnedChunks.<init>|<init>(kotlin.coroutines.SuspendFunction1<kotlin.time.Duration,com.ditchoom.outcome.Outcome<com.ditchoom.buffer.ReadBuffer>>;kotlin.Boolean){}[0]
 
+    final val placesFrames // com.ditchoom.io.chunk/OwnedChunks.placesFrames|{}placesFrames[0]
+        final fun <get-placesFrames>(): kotlin/Boolean // com.ditchoom.io.chunk/OwnedChunks.placesFrames.<get-placesFrames>|<get-placesFrames>(){}[0]
+
+    final fun arrived(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.chunk/OwnedChunks.arrived|arrived(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun arrivedIn(com.ditchoom.buffer/ReadBuffer, kotlin/Int) // com.ditchoom.io.chunk/OwnedChunks.arrivedIn|arrivedIn(com.ditchoom.buffer.ReadBuffer;kotlin.Int){}[0]
+    final fun placing(com.ditchoom.io.decode/LoopFrameAsk?) // com.ditchoom.io.chunk/OwnedChunks.placing|placing(com.ditchoom.io.decode.LoopFrameAsk?){}[0]
     final suspend fun next(kotlin.time/Duration): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.io.chunk/OwnedChunks.next|next(kotlin.time.Duration){}[0]
 }
 
@@ -1228,6 +1234,8 @@ final class com.ditchoom.io.decode/LoopFrameAsk { // com.ditchoom.io.decode/Loop
         final fun <get-answer>(): com.ditchoom.io.decode/LoopFrameAsk.Answer // com.ditchoom.io.decode/LoopFrameAsk.answer.<get-answer>|<get-answer>(){}[0]
     final var decodedHere // com.ditchoom.io.decode/LoopFrameAsk.decodedHere|{}decodedHere[0]
         final fun <get-decodedHere>(): kotlin/Long // com.ditchoom.io.decode/LoopFrameAsk.decodedHere.<get-decodedHere>|<get-decodedHere>(){}[0]
+    final var demotions // com.ditchoom.io.decode/LoopFrameAsk.demotions|{}demotions[0]
+        final fun <get-demotions>(): kotlin/Long // com.ditchoom.io.decode/LoopFrameAsk.demotions.<get-demotions>|<get-demotions>(){}[0]
     final var frameBytes // com.ditchoom.io.decode/LoopFrameAsk.frameBytes|{}frameBytes[0]
         final fun <get-frameBytes>(): kotlin/Int // com.ditchoom.io.decode/LoopFrameAsk.frameBytes.<get-frameBytes>|<get-frameBytes>(){}[0]
     final var overruns // com.ditchoom.io.decode/LoopFrameAsk.overruns|{}overruns[0]
@@ -1381,8 +1389,16 @@ final value class com.ditchoom.io/OsCode { // com.ditchoom.io/OsCode|null[0]
 open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditchoom.io/ThrownFailures { // com.ditchoom.io/ChunkedReads|null[0]
     constructor <init>(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.sansio/Clock = ...) // com.ditchoom.io/ChunkedReads.<init>|<init>(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock){}[0]
 
+    final val arrivalDecodesOverran // com.ditchoom.io/ChunkedReads.arrivalDecodesOverran|{}arrivalDecodesOverran[0]
+        final fun <get-arrivalDecodesOverran>(): kotlin/Long // com.ditchoom.io/ChunkedReads.arrivalDecodesOverran.<get-arrivalDecodesOverran>|<get-arrivalDecodesOverran>(){}[0]
     final val decoded // com.ditchoom.io/ChunkedReads.decoded|{}decoded[0]
         final fun <get-decoded>(): kotlin/Any? // com.ditchoom.io/ChunkedReads.decoded.<get-decoded>|<get-decoded>(){}[0]
+    final val decodersDemoted // com.ditchoom.io/ChunkedReads.decodersDemoted|{}decodersDemoted[0]
+        final fun <get-decodersDemoted>(): kotlin/Long // com.ditchoom.io/ChunkedReads.decodersDemoted.<get-decodersDemoted>|<get-decodersDemoted>(){}[0]
+    final val framesDecodedAtArrival // com.ditchoom.io/ChunkedReads.framesDecodedAtArrival|{}framesDecodedAtArrival[0]
+        final fun <get-framesDecodedAtArrival>(): kotlin/Long // com.ditchoom.io/ChunkedReads.framesDecodedAtArrival.<get-framesDecodedAtArrival>|<get-framesDecodedAtArrival>(){}[0]
+    final val framesDecodedByReader // com.ditchoom.io/ChunkedReads.framesDecodedByReader|{}framesDecodedByReader[0]
+        final fun <get-framesDecodedByReader>(): kotlin/Long // com.ditchoom.io/ChunkedReads.framesDecodedByReader.<get-framesDecodedByReader>|<get-framesDecodedByReader>(){}[0]
     final val lent // com.ditchoom.io/ChunkedReads.lent|{}lent[0]
         final fun <get-lent>(): com.ditchoom.io/Lent // com.ditchoom.io/ChunkedReads.lent.<get-lent>|<get-lent>(){}[0]
     final val ourSide // com.ditchoom.io/ChunkedReads.ourSide|{}ourSide[0]
@@ -1498,9 +1514,11 @@ final val com.ditchoom.io.decode/threadAllocationMeasured // com.ditchoom.io.dec
     final fun <get-threadAllocationMeasured>(): kotlin/Boolean // com.ditchoom.io.decode/threadAllocationMeasured.<get-threadAllocationMeasured>|<get-threadAllocationMeasured>(){}[0]
 
 final fun (com.ditchoom.buffer.codec/Decoder<*>).com.ditchoom.io.decode/decodeCost(): com.ditchoom.io.decode/DecodeCost // com.ditchoom.io.decode/decodeCost|decodeCost@com.ditchoom.buffer.codec.Decoder<*>(){}[0]
+final fun (com.ditchoom.buffer.codec/Decoder<*>).com.ditchoom.io.decode/keptAcross(kotlin/Any?): kotlin/Any // com.ditchoom.io.decode/keptAcross|keptAcross@com.ditchoom.buffer.codec.Decoder<*>(kotlin.Any?){}[0]
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.io/asLoopEnd(): com.ditchoom.outcome/End // com.ditchoom.io/asLoopEnd|asLoopEnd@com.ditchoom.outcome.Failure(){}[0]
 final fun (com.ditchoom.sansio/Clock).com.ditchoom.io/asTimeSource(): kotlin.time/TimeSource.WithComparableMarks // com.ditchoom.io/asTimeSource|asTimeSource@com.ditchoom.sansio.Clock(){}[0]
 final fun (kotlinx.coroutines.flow/Flow<kotlin/String>).com.ditchoom.io/lines(): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.io/lines|lines@kotlinx.coroutines.flow.Flow<kotlin.String>(){}[0]
+final fun <#A: kotlin/Any?> (com.ditchoom.buffer.codec/Decoder<#A>).com.ditchoom.io.decode/decodedAs(kotlin/Any): #A // com.ditchoom.io.decode/decodedAs|decodedAs@com.ditchoom.buffer.codec.Decoder<0:0>(kotlin.Any){0§<kotlin.Any?>}[0]
 final fun com.ditchoom.io.decode/threadAllocatedBytes(): kotlin/Long // com.ditchoom.io.decode/threadAllocatedBytes|threadAllocatedBytes(){}[0]
 final fun com.ditchoom.io/ScopedSends(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.outcome/Outcome<kotlin/Unit>>): com.ditchoom.io/ChunkedSends // com.ditchoom.io/ScopedSends|ScopedSends(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.outcome.Outcome<kotlin.Unit>>){}[0]
 final fun com.ditchoom.io/descriptorErrnoOf(kotlin/Int): com.ditchoom.io/DescriptorErrno // com.ditchoom.io/descriptorErrnoOf|descriptorErrnoOf(kotlin.Int){}[0]
