@@ -104,7 +104,11 @@ internal fun wrapJvmException(
                     SocketClosedException.BrokenPipe("Broken pipe", ex)
                 // Windows words WSAECONNRESET (10054) as "An existing connection was forcibly closed by
                 // the remote host" — without this arm its "closed" fell to General below.
-                msg.contains("connection reset") || msg.contains("forcibly closed by the remote host") ->
+                // WSAECONNABORTED (10053), "An established connection was aborted by the software in your host machine", is what
+                // a write gets once the local stack has aborted a connection the peer reset: the same fact, on the send side.
+                msg.contains("connection reset") ||
+                    msg.contains("forcibly closed by the remote host") ||
+                    msg.contains("established connection was aborted") ->
                     SocketClosedException.ConnectionReset("Connection reset", ex)
                 // Windows can fail a refused connect with a plain IOException, not a ConnectException: the
                 // system's text for ERROR_CONNECTION_REFUSED (1225), "The remote computer refused the network connection".

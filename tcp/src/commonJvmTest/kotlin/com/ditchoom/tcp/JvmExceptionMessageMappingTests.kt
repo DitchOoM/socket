@@ -25,6 +25,14 @@ class JvmExceptionMessageMappingTests {
     }
 
     @Test
+    fun aWindowsLocalAbortIsConnectionResetNotAGenericIoError() {
+        // WSAECONNABORTED (10053): Windows words a write on a connection its own stack aborted (the peer reset it first) this way.
+        assertIs<SocketClosedException.ConnectionReset>(
+            wrapJvmException(IOException("An established connection was aborted by the software in your host machine")),
+        )
+    }
+
+    @Test
     fun aBrokenPipeIsBrokenPipe() {
         assertIs<SocketClosedException.BrokenPipe>(wrapJvmException(IOException("Broken pipe")))
     }
