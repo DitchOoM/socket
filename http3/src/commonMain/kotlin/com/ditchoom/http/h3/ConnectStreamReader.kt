@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.append
 import com.ditchoom.http.h3.webtransport.CapsuleParse
 import com.ditchoom.http.h3.webtransport.ConnectRead
 import com.ditchoom.http.h3.webtransport.WebTransportClose

@@ -73,7 +73,7 @@ receives an `Http3ServerExchange` (its `request` and `response`):
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.use
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 
 withHttp3Server(
     Quiche,

@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.readBytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.ByteStream
 import com.ditchoom.quic.QuicFrameFailure
@@ -95,7 +96,7 @@ private fun <T> decodedAt(
 internal class HeldView(
     var bytes: ReadBuffer,
 ) : StreamProcessor {
-    override fun append(chunk: ReadBuffer) = Unit
+    override fun append(segments: ByteSegments) = Unit
 
     override fun available(): Int = bytes.remaining()
 

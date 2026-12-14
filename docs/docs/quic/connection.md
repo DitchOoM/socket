@@ -183,7 +183,7 @@ Apple), so the buffers handed to the datagram queue must be **native memory**. `
 defaults to `BufferPool.io`, the factory that guarantees this on every platform:
 
 ```kotlin
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 
 // The QUIC default: what `QuicConnection.bufferFactory` returns unless you override it.
 val factory = BufferPool.io
