@@ -53,10 +53,12 @@ class NodeServerTlsTests {
 
     private fun base64(text: String): ReadBuffer = BufferFactory.Default.wrap(decodeBase64(text))
 
+    // The stdlib decoder, not Node's Buffer: the fixtures are built before withTlsServer decides the runtime has no
+    // TLS server, and a browser run has no Buffer global (ReferenceError at fixture time instead of the loud skip).
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
     private fun decodeBase64(text: String): ByteArray =
-        js("Buffer.from(text, 'base64')").unsafeCast<ByteArray>().let {
-            ByteArray(it.size) { i -> it[i] }
-        }
+        kotlin.io.encoding.Base64.Default
+            .decode(text)
 
     private fun clientIdentity() = TlsIdentity.pem(pem(NodeTlsFixtures.CLIENT_CERT_PEM), pem(NodeTlsFixtures.CLIENT_KEY_PEM))
 
