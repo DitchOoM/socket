@@ -10472,9 +10472,15 @@ afterEvaluate {
         // DIAGNOSTIC library (libquiche_diag, the production source built with qlog), never the shipped one: the diagnostic
         // `QuicheNativeNames` class is laid down first (duplicates keep the first) and the shipped quiche natives are left
         // out, so the jar cannot fall back to a library with no qlog. It is never published.
-        dependsOn(":quic-quiche-diag:stageQuicheDiagNatives", ":quic-quiche-diag:compileImageKotlin")
-        from(project(":quic-quiche-diag").layout.buildDirectory.dir("classes/kotlin/image"))
-        from(project(":quic-quiche-diag").layout.buildDirectory.dir("generated-native-resources/image"))
+        // Windows has no diagnostic library (:quic-quiche-diag is JVM hosts macOS and Linux): a jar built there keeps the
+        // shipped names and the shipped quiche_jni.dll CI staged (the abort-reporter variant), since the diagnostic names
+        // class would point the loader at a quiche_diag_jni.dll that does not exist (NativesMissing on every pair).
+        val hasDiagnosticNatives = isMacOS || isLinux
+        if (hasDiagnosticNatives) {
+            dependsOn(":quic-quiche-diag:stageQuicheDiagNatives", ":quic-quiche-diag:compileImageKotlin")
+            from(project(":quic-quiche-diag").layout.buildDirectory.dir("classes/kotlin/image"))
+            from(project(":quic-quiche-diag").layout.buildDirectory.dir("generated-native-resources/image"))
+        }
 
         archiveBaseName.set("quic-echo")
         archiveVersion.set("")
@@ -10505,7 +10511,9 @@ afterEvaluate {
         // The staged-natives task drops files under stagedNativeResourcesDir
         // already prefixed with META-INF/native/<os>-<arch>/, so a plain `from`
         // preserves that layout inside the jar.
-        from(stagedNativeResourcesDir) { exclude("**/libquiche.*", "**/libquiche_jni.*", "**/quiche_jni.dll") }
+        from(stagedNativeResourcesDir) {
+            if (hasDiagnosticNatives) exclude("**/libquiche.*", "**/libquiche_jni.*", "**/quiche_jni.dll")
+        }
         // The commit this jar was built from, read by QuicEchoTestServer for its START line.
         from(generateBuildStamp.map { buildStampDir.get().dir("resources") })
 
