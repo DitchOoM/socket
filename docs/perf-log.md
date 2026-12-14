@@ -1869,3 +1869,21 @@ Up to 64 KiB (and 65 600 B) it is neutral: medians within 1% except 64 KiB seria
 **Allocation gates unchanged.** `ScopedIoAllocationTest` and its observed variant count what a read of a known message size allocates (zero); they build the link with fixed reads (`adaptiveReads = false`, an internal constructor parameter) because they assume one read per message; `aReadWhoseRoomGrowsAllocatesNothing` is the same gate with the room adapting (zero as well). `ReadChunkSizeTest` asserted every read's buffer is exactly the chunk; it now asserts the first is the chunk and none is anything but the chunk or twice it (its point, never SO_RCVBUF's 4 MiB, stands). `LinuxDirectTcpTests.aReaderCancelledAtItsYield...` sent 100 KiB in 1 KiB reads to force 64 reads between yields; with the room growing to 2 KiB it sends 256 KiB.
 
 **Bind and the descriptor budget, main-thread safe (12-13, laptop JVM 25, `ServerSocket.bind(0)` + close, a temporary test, old tree against new, rounds interleaved).** The first bind of a process read the descriptor limit on the caller's thread, which loads the JDK's `management` library (BlockHound caught it in `:testsuite:mainThreadSafetyTest`); `DescriptorBudget.onServerBind` is now `suspend` and does that first read on the platform's blocking dispatcher, every later bind in place (one atomic load). First bind in a fresh JVM, old / new: 23.6 ms / 23.7 ms and 23.8 / 25.4 ms (the library load is the same cost, now off the caller). Steady state, median us per bind+close of 2 000 binds, five rounds per run, old: 274 680 1393 947 443 | 149 268 800 1059 417; new: 328 487 1189 979 482 | 218 474 831 917 456. The rounds drift from 150 to 1400 us in both trees (ephemeral ports and TIME_WAIT churn on a loaded laptop, load1 about 10), far more than the one atomic load; the run medians (old 680 / 417, new 487 / 474) overlap. A bind costs no more.
+
+## 2026-12-14: a close allocates no `Finished.All` of its own (base `38781d4e5`)
+
+`HandlerAllocationTests.aHandlerThatReadsOnceThenClosesCostsLittleMorePerStream` (`:quic-quiche:coreAllocationTest`, JDK 21 launcher, FFM) allocated 1,529 to 1,531 B a stream on the pool against its gate of 1,525; it reproduced at 1,530 on the Mac Studio. The gate is unchanged.
+
+**Cause.** Every stream a handler closes ends its send half with a write of no bytes, and that write's answer, `Finished.All(taken())`, was a new 16 B object each time with `taken() == 0`. A close is the last write of every stream, so every stream paid for it. (The drift was already there at the buffer 7.0.0-alpha03 bump `9455a024e`; the stream's per-read `PooledBuffer` and its `AtomicInteger` are about 100 B of the total and are the allocation a read makes by design.) What did not move it, measured: putting the acceptor's context interceptor last (the 100 to 250 B of `CombinedContext` objects a stream's launch makes are kotlinx's own `parentContext + job`), and tail-calling the stream's suspension (the value-class result keeps the continuation).
+
+**Fix.** `Finished.All.of(bytes)` answers one shared instance for 0 bytes; a write that took bytes still makes its own. Nothing else changed; no I/O path moved.
+
+**A/B, pool B/stream (exact thread allocation counters, 5,000 streams after 2,000 warm-up; 3 runs each, JDK 21 FFM, Mac Studio, load 11):**
+
+| test | old (`38781d4e5`) | new |
+|---|---|---|
+| reads once, gate 1,525 | 1,530 | 1,514, 1,514, 1,514 |
+| closes, gate 1,074 | 1,067 | 1,050, 1,051, 1,050 |
+| loop B/stream (gate 40) | 34 | 34 |
+
+**Round trip.** The same tests' wall time for 7,000 streams each (open, write 1 B, close, handler returns), old / new: reads once 1,948 ms / 1,928, 1,721, 1,891, 1,872 ms; closes 1,022 ms / 1,237, 777, 1,081, 860 ms. Within the run-to-run spread; a shared instance is a load where an allocation was.

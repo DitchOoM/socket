@@ -23,7 +23,14 @@ internal sealed interface Finished {
     /** quiche took every byte, [bytes] of them, and the FIN. */
     class All(
         val bytes: Int,
-    ) : Finished
+    ) : Finished {
+        companion object {
+            /** Ending the side with no bytes of its own (a close) is every stream's last write: one answer serves them all. */
+            private val OfNoBytes = All(0)
+
+            fun of(bytes: Int): All = if (bytes == 0) OfNoBytes else All(bytes)
+        }
+    }
 
     /**
      * [failure] came after quiche took [accepted] of the bytes and before the last: our side was reset, so the peer never
