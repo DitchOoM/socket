@@ -17,7 +17,7 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.quiche.allocation.Rig
 import com.ditchoom.quic.quiche.allocation.countOnArt
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -47,7 +47,7 @@ class ChunkedReadsArtAllocationTest {
 
     @Test
     fun aBoundedReadThatWaitsAllocatesNothingOnArt() =
-        runBlocking {
+        recordedBlocking {
             val buffer = BufferFactory.Default.allocate(MESSAGE.bytes)
             repeat(MESSAGE) { buffer.writeByte(1) }
             buffer.resetForRead()
