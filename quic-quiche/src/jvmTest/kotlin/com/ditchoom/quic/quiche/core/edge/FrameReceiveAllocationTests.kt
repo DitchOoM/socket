@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -11,9 +10,10 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.io.receive
-import com.ditchoom.io.send
+import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.QuicError
@@ -22,7 +22,6 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.sched.sendRuleOfThisRuntime
@@ -132,14 +131,14 @@ class FrameReceiveAllocationTests {
                     connection.public().handleStreams {
                         val (send, receive) = this as QuicStream
                         while (true) {
-                            val tick = receive.receive(TickCodec, BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
-                            send.send(tick, TickCodec)
+                            val tick = receive.read(TickCodec, BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
+                            send.write(tick, TickCodec)
                         }
                         send.finish()
                     }
                 }) { server ->
                     val loops = LoopSet(1, sends = sends, stack = testNetStack)
-                    val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
+                    val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
                     val dispatcher = EchoCallerDispatcher(CALLER_THREAD)
                     val done = CompletableFuture<kotlin.Result<Report>>()
                     suspend { run(client, batch) }.startCoroutine(Continuation(dispatcher + Job()) { done.complete(it) })
@@ -204,17 +203,17 @@ class FrameReceiveAllocationTests {
         receive: QuicReceiveStream,
         batch: Int,
     ) {
-        for (i in 0 until batch) send.send(Tick(i.toLong()), TickCodec).orReturn { error("not sent: $it") }
+        for (i in 0 until batch) send.write(Tick(i.toLong()), TickCodec).orReturn { error("not sent: $it") }
         for (i in 0 until batch) {
             check(
-                receive.receive(TickCodec, BOUND.bytes) { tick: Tick -> tick }.getOrElse { error("no echo: $it") }.n == i.toLong(),
+                receive.read(TickCodec, BOUND.bytes) { tick: Tick -> tick }.getOrElse { error("no echo: $it") }.n == i.toLong(),
             )
         }
     }
 
     /** What encoding, sizing and decoding one message allocates when nothing carries it anywhere. */
     private fun codecOnly(threads: com.sun.management.ThreadMXBean): Double {
-        val carrier = BufferFactory.network().allocate(HEADER_PLUS_FIELD.bytes)
+        val carrier = BufferPool.io.allocate(HEADER_PLUS_FIELD.bytes)
 
         fun once(n: Long) {
             carrier.resetForWrite()

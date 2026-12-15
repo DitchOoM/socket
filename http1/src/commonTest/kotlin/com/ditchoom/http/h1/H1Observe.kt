@@ -1,15 +1,16 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.Method
 import com.ditchoom.http.valueText
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.conformance.Metering
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.view
 
 /** One message as a peer read it: its start line, its fields (`name: value`, name lower-cased) and its content. */
 internal data class WireMessage(
@@ -115,9 +116,9 @@ private class Builder(
 
     fun events() =
         object : RequestEvents {
-            override fun piece(content: Kept) {
-                body.append(text(content.bytes))
-                content.release()
+            override fun piece(content: ByteSegments) {
+                body.append(text(content.view()))
+                content.close()
             }
 
             override fun contentEnded(
@@ -146,9 +147,9 @@ internal fun clientTrace(steps: List<Step>): WireTrace {
                     ResponseBuilder("${response.version.minor} ${response.status.code}", fieldLines(response.fields))
             }
 
-            override fun piece(content: Kept) {
-                messages.last().body.append(text(content.bytes))
-                content.release()
+            override fun piece(content: ByteSegments) {
+                messages.last().body.append(text(content.view()))
+                content.close()
             }
 
             override fun ended(

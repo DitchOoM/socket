@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.trySend
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -122,7 +122,7 @@ class PemFilesCancellationTests {
 
     private fun text(content: String): ReadBuffer =
         BufferFactory.deterministic().allocate(content.length.bytes).apply {
-            writeString(content)
+            writeText(content)
             resetForRead()
         }
 

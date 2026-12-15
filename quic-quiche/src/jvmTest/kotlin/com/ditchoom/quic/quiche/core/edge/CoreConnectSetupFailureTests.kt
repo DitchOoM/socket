@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
@@ -10,7 +10,6 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
@@ -115,7 +114,7 @@ class CoreConnectSetupFailureTests {
         val monitor = WatchedMonitor()
         val factory =
             FreeCountingFactory(
-                BufferFactory.network(),
+                BufferPool.io,
                 setOf(FreeCountingFactory.Site.EdgeMemory, FreeCountingFactory.Site.SockAddr, FreeCountingFactory.Site.ConnectArgs),
             )
         private val shim: NetShim

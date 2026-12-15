@@ -63,7 +63,7 @@ class ReadCancellationTests {
             val outcome = CompletableDeferred<Result<Outcome<ReadBuffer>>>()
             val reader = CoroutineScope(caller + Job()).launch { outcome.complete(runCatching { stream.read(30.seconds) }) }
             caller.runAll()
-            stream.write(payload(), 10.seconds)
+            stream.writeAvailable(payload(), 10.seconds)
             // The echo resumes the parked read: the resume is a task on the caller's dispatcher, not run yet.
             val resumed = caller.next(10.seconds) ?: fail("the echo never resumed the parked read")
             reader.cancel()
@@ -237,7 +237,7 @@ class ReadCancellationTests {
         }
 
     private suspend fun assertEchoes(stream: QuicByteStream) {
-        stream.write(payload(), 10.seconds)
+        stream.writeAvailable(payload(), 10.seconds)
         val back = stream.read(10.seconds)
         val backBytes = back.bufferOrNull() ?: fail("the stream echoed nothing after a cancelled read: $back")
         assertEquals(PAYLOAD, backBytes.remaining())

@@ -1,7 +1,12 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.RunRelease
+import com.ditchoom.buffer.pool.byteSegmentsOfRun
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.Failure
@@ -39,6 +44,14 @@ interface ChunkReads {
 
     /** A buffer [now], [next] or [late] answered is done with. Called once for each. */
     fun giveBack(bytes: ReadBuffer) = bytes.freeIfNeeded()
+
+    /**
+     * A buffer [now], [next] or [late] answered, kept by a reader past its block: its unread bytes as segments whose
+     * close is [giveBack], from any thread; or null when this source's buffers cannot leave it (the reader then copies).
+     * The default goes with the default [giveBack], a free that any thread may make; a source that overrides [giveBack]
+     * overrides this too.
+     */
+    fun handOver(bytes: ReadBuffer): ByteSegments? = byteSegmentsOfRun(bytes, FreedOnClose)
 }
 
 /** An `Outcome<ReadBuffer>` as [ChunkReads.next] answers it: the [ReadBuffer], or the [Failure], with nothing boxed. */
@@ -103,3 +116,6 @@ class OwnedChunks(
 
     override suspend fun next(deadline: Duration): Any = read(deadline).erased()
 }
+
+/** A handed-over buffer of a source whose give-back is a free: freed once, when its segments close. */
+private val FreedOnClose = RunRelease { it.freeIfNeeded() }

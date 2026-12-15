@@ -2,14 +2,13 @@
 
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.describe
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.MoveOutcome
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
@@ -63,7 +62,7 @@ class StatelessResetTests {
             try {
                 val stream = client.connection.openStream()
                 val payload =
-                    BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+                    BufferPool.io.allocate(PAYLOAD.bytes).apply {
                         writeBytes(ByteArray(PAYLOAD))
                         resetForRead()
                     }
@@ -109,7 +108,7 @@ class StatelessResetTests {
             try {
                 val stream = client.connection.openStream()
                 val payload =
-                    BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+                    BufferPool.io.allocate(PAYLOAD.bytes).apply {
                         writeBytes(ByteArray(PAYLOAD))
                         resetForRead()
                     }
@@ -137,7 +136,7 @@ class StatelessResetTests {
             bind = bind,
             tls = platformTlsConfig(),
             options = coreTestOptions,
-            factory = BufferFactory.network(),
+            factory = BufferPool.io,
             api = platformQuicheApi(),
             readPolicy = Deadline.Within(WAIT),
             writePolicy = Deadline.Within(WAIT),

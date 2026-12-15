@@ -1,7 +1,12 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
@@ -15,8 +20,8 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import java.lang.management.ManagementFactory
@@ -61,16 +66,16 @@ class H2AllocationTest {
         )
     private val trailers = fields("x-checksum" to "abc")
 
-    private val pieceA = buffer(ascii("{\"name\":"))
-    private val pieceB = buffer(ascii("\"thing\"}"))
+    private val pieceA = ConstantBody(buffer(ascii("{\"name\":")))
+    private val pieceB = ConstantBody(buffer(ascii("\"thing\"}")))
 
     private val content =
         object : RequestContent {
             var next = 0
 
             override fun writeTo(out: ContentOutlet) {
-                if (next == 0 && out.piece(pieceA) == Put.Taken) next = 1
-                if (next == 1 && out.piece(pieceB) == Put.Taken) next = 2
+                if (next == 0 && out.offer(pieceA)) next = 1
+                if (next == 1 && out.offer(pieceB)) next = 2
                 if (next == 2 && out.finish(trailers) == Put.Taken) next = 3
             }
         }
@@ -81,9 +86,9 @@ class H2AllocationTest {
                 sink += response.status.code + response.fields.size
             }
 
-            override fun piece(content: Kept) {
-                sink += content.bytes.remaining()
-                if (holdPieces) held[heldCount++] = content else content.release()
+            override fun piece(content: ByteSegments) {
+                sink += content.size.inWholeBytes.toInt()
+                if (holdPieces) held[heldCount++] = handleOf(content) else content.close()
             }
 
             override fun ended(
@@ -96,13 +101,14 @@ class H2AllocationTest {
 
     // When set, pieces are held past their stream's end and released after the response: the credit-on-release path.
     private var holdPieces = false
-    private val held = arrayOfNulls<Kept>(4)
+
+    // Raw handles: an array of the value class would box each piece.
+    private val held = LongArray(4)
     private var heldCount = 0
 
     private fun releaseHeld() {
         for (i in 0 until heldCount) {
-            held[i]!!.release()
-            held[i] = null
+            byteSegmentsOf(held[i]).close()
         }
         heldCount = 0
     }
@@ -138,8 +144,6 @@ class H2AllocationTest {
         h.feed(g)
         releaseHeld()
         stream += 2
-        pieceA.position(0)
-        pieceB.position(0)
         content.next = 0
         check(client.send(post, content, events).fold({ it.id }, { -1 }, { -2 }) == stream)
         h.flush()
@@ -204,4 +208,12 @@ class H2AllocationTest {
         const val ROUNDS = 8
         const val PER_ROUND = 500
     }
+}
+
+// A constant body offered as owned segments; a full outlet hands them back, and they are closed.
+private fun ContentOutlet.offer(body: ConstantBody): Boolean {
+    val segments = body.segments()
+    if (piece(segments) == Put.Taken) return true
+    segments.close()
+    return false
 }

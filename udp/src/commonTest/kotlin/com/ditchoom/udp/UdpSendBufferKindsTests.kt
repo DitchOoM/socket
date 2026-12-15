@@ -6,7 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +58,7 @@ class UdpSendBufferKindsTests {
 
     private suspend fun AddressedDatagramChannel.arrived(): String {
         val d = assertIs<DatagramReadResult.Received>(receive()).datagram
-        return d.payload.readString(d.payload.remaining())
+        return d.payload.readText(d.payload.remaining())
     }
 
     private suspend fun sendAndCheck(

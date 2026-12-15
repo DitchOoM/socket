@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseException
@@ -8,7 +9,6 @@ import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicPreSendHold
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -77,7 +77,7 @@ class CoreBusyLaneTests {
                 val started = TimeSource.Monotonic.markNow()
                 val ended =
                     assertFailsWith<QuicCloseException> {
-                        withTimeout(HANG_GUARD) { connect(UNUSED_PORT, BufferFactory.network()) }
+                        withTimeout(HANG_GUARD) { connect(UNUSED_PORT, BufferPool.io) }
                     }
                 val took = started.elapsedNow()
                 val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(ended.end)
@@ -106,7 +106,7 @@ class CoreBusyLaneTests {
     fun aSetupStillRunningWhenItsCallerLeftIsReleasedWholeByTheLane() =
         recordedBlocking {
             DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
-                val factory = FreeCountingFactory(BufferFactory.network())
+                val factory = FreeCountingFactory(BufferPool.io)
                 // The connect's own route probe blocks the lane past its deadline.
                 val probe = CountDownLatch(1)
                 val started = TimeSource.Monotonic.markNow()
@@ -141,7 +141,7 @@ class CoreBusyLaneTests {
                     try {
                         assertFailsWith<QuicCloseException> {
                             withTimeout(HANG_GUARD) {
-                                connect(silent.localPort, BufferFactory.network()) { route ->
+                                connect(silent.localPort, BufferPool.io) { route ->
                                     gate.await()
                                     route.routeSourceAddress()
                                 }
@@ -166,7 +166,7 @@ class CoreBusyLaneTests {
             DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
                 val ended =
                     assertFailsWith<QuicCloseException> {
-                        withTimeout(HANG_GUARD) { connect(silent.localPort, BufferFactory.network()) }
+                        withTimeout(HANG_GUARD) { connect(silent.localPort, BufferPool.io) }
                     }
                 assertIs<QuicConnectionEnd.TimedOut.Handshake>(ended.end, "ended ${ended.end}")
                 silent.soTimeout = RECEIVE_WAIT_MILLIS
@@ -178,7 +178,7 @@ class CoreBusyLaneTests {
     fun theLeakCheckOfASetupWhoseCallerLeftWaitsForTheLaneToEndIt() =
         recordedBlocking {
             DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
-                val factory = FreeCountingFactory(BufferFactory.network())
+                val factory = FreeCountingFactory(BufferPool.io)
                 val onLane = CompletableDeferred<Unit>()
                 // Blocks the lane, not suspends: the cancelled setup cannot end until it is let go, and then allocates.
                 val held = CountDownLatch(1)

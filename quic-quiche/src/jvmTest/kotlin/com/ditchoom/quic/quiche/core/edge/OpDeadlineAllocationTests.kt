@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -35,7 +34,7 @@ class OpDeadlineAllocationTests {
         recordedBlocking {
             skipOnMissingNativeLib(OpDeadlineAllocationTests::class) {
                 withEchoServer { port ->
-                    val client = connectCore(port, factory = BufferFactory.network())
+                    val client = connectCore(port, factory = BufferPool.io)
                     val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
                     val done = CompletableFuture<kotlin.Result<Pair<Double, Double>>>()
                     suspend {
@@ -80,7 +79,7 @@ class OpDeadlineAllocationTests {
         coroutineScope {
             val read = async(start = CoroutineStart.UNDISPATCHED) { stream.read(bound) }
             payload.position(0)
-            stream.write(payload, 10.seconds)
+            stream.writeAvailable(payload, 10.seconds)
             val result = read.await()
             val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
             resultBytes.freeIfNeeded()
@@ -98,7 +97,7 @@ class OpDeadlineAllocationTests {
     }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+        BufferPool.io.allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

@@ -1,18 +1,22 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.transport.InternalSocketApi
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -36,13 +40,17 @@ internal class StreamOutbox(
     private val feed = OutboxFeed(this, host)
     private val listener = AtomicReference<RoomListener>(NoRoomListener)
 
+    override val bufferFactory: BufferFactory get() = host.bufferFactory
+
+    override fun chain(): ChainedWriteBuffer = host.chain()
+
     override fun listen(room: RoomListener) = listener.store(room)
 
     /** A chunk the queue is done with goes back to the pool it came from. */
-    override fun free(chunk: PlatformBuffer) = chunk.freeIfNeeded()
+    override fun free(chunk: ReadBuffer) = chunk.freeIfNeeded()
 
     /** Every chunk was checked for an address when it was queued. */
-    override fun addressOf(chunk: PlatformBuffer): Long = checkedAddress(stream, chunk)
+    override fun addressOf(chunk: ReadBuffer): Long = checkedAddress(stream, chunk)
 
     /**
      * The size of the chunk after the [tailSlots] queued so far, for [size] bytes or more: small for a stream's first,
@@ -92,6 +100,34 @@ internal class StreamOutbox(
         return sent
     }
 
+    override fun adopt(chunk: ReadBuffer): Queued {
+        if (chunk.nativeMemoryAccess == null) return Queued.Part
+        val length = chunk.remaining()
+        when (val open = refusal(host)) {
+            is Queued.Ended -> return open
+            is SendOpen.Takes -> Unit
+        }
+        if (length == 0) return Queued.Part
+        when (enter(SENDER)) {
+            GateEntry.In -> Unit
+            GateEntry.Closed -> return closedRefusal(host)
+        }
+        // Whole or not at all, as a value is: it passes the bound by at most itself, and needs a slot of its own.
+        val taken =
+            try {
+                if (queued() >= OUTBOX_CAPACITY || slotsFree() == 0) {
+                    Queued.Part
+                } else {
+                    publishOwn(chunk, length)
+                    Queued.All
+                }
+            } finally {
+                leaveFreeing(SENDER)
+            }
+        if (taken === Queued.All) schedule()
+        return taken
+    }
+
     /** Inside the gate: copies what the queue has room for of the [left] bytes at [from], into the open chunk first, then a new one. */
     private fun copyIn(
         bytes: ReadBuffer,
@@ -104,6 +140,8 @@ internal class StreamOutbox(
         val reach = if (slotsFree() > 0) fits else minOf(fits, joining)
         val taking = minOf(reach, left)
         if (taking <= 0) return Queued.Part
+        // A managed caller buffer crosses into native memory here: counted, and told to a strict test's factory.
+        if (bytes.nativeMemoryAccess == null) host.bufferFactory.copiedAcross(taking)
         val all = taking == left
         if (all && end == WriteEnd.Finish) state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(tailCount() + taking))
         val joined = minOf(joining, taking)
@@ -116,7 +154,7 @@ internal class StreamOutbox(
             val chunk = host.chunkFactory.allocate(nextCopyChunk(rest).bytes)
             nativeOrFreed(chunk)
             copyInto(bytes, from + joined, chunk, rest)
-            publish(chunk, rest, ChunkKind.Copies)
+            publishCopy(chunk, rest)
         }
         return if (all) Queued.All else Queued.Part
     }

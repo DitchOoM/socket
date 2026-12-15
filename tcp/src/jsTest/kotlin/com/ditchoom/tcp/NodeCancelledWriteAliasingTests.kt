@@ -76,7 +76,7 @@ class NodeCancelledWriteAliasingTests {
                 repeat(size) { buffer.writeByte(original) }
                 buffer.resetForRead()
 
-                val writer = launch { client.write(buffer, kotlin.time.Duration.INFINITE) }
+                val writer = launch { client.writeAvailable(buffer, kotlin.time.Duration.INFINITE) }
                 delay(500.milliseconds) // the write is now parked: its tail is queued inside Node
                 assertTrue(writer.isActive, "the write must still be parked on back-pressure when it is cancelled")
                 writer.cancel()

@@ -7,7 +7,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -211,7 +211,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
                         }
                         // Deliberately blocking: what an application handler that does blocking work costs.
                         if (blocking) Thread.sleep(BLOCKING_HANDLER_MILLIS)
-                        if (echo) send.send(unguarded(), Deadline.Within(IO_TIMEOUT))
+                        if (echo) send.write(unguarded(), Deadline.Within(IO_TIMEOUT))
                         skip()
                     }
                 if (read.fold({ false }, { true })) break

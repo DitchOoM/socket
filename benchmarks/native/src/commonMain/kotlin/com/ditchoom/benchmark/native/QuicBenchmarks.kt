@@ -2,8 +2,8 @@
 
 package com.ditchoom.benchmark.native
 
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
@@ -12,9 +12,11 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
+import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
-import kotlinx.coroutines.withTimeoutOrNull
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** benchmarks/jvm's QuicLongLivedStreamRoundTrip: one open bidirectional stream, [size] bytes written and read back. */
 internal class QuicLongLived(

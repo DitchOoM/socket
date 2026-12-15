@@ -1,9 +1,9 @@
 package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
@@ -14,7 +14,6 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -28,6 +27,8 @@ import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.asEnd
+import com.ditchoom.sansio.testkit.ConstantBody
+import com.ditchoom.sansio.testkit.view
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.TransportConfig
@@ -266,7 +267,7 @@ class NettyInteropTest {
             val shown =
                 (0 until trailers.size).associate {
                     trailers.name(it).text to
-                        trailers.value(it).let { v -> v.readString(v.remaining()) }
+                        trailers.value(it).let { v -> v.readText(v.remaining()) }
                 }
             if (done.complete(Result(status, body.toString(), bytes, end, shown)) && seq.raw >= 0) {
                 session.settle(seq, OpResult(0)).let { }
@@ -277,11 +278,11 @@ class NettyInteropTest {
             status = response.status.code
         }
 
-        override fun piece(content: Kept) {
-            val b = content.bytes
+        override fun piece(content: ByteSegments) {
+            val b = content.view()
             bytes += b.remaining()
-            if (body.length < 4096) body.append(b.slice().let { it.readString(it.remaining()) })
-            content.release()
+            if (body.length < 4096) body.append(b.slice().let { it.readText(it.remaining()) })
+            content.close()
         }
     }
 
@@ -291,13 +292,13 @@ class NettyInteropTest {
         count: Int,
         private val trailers: Fields = Fields.Empty,
     ) : RequestContent {
-        private val pieces: List<ReadBuffer> = List(count) { buffer(ByteArray(size) { 'u'.code.toByte() }) }
+        private val pieces: List<ConstantBody> = List(count) { ConstantBody(buffer(ByteArray(size) { 'u'.code.toByte() })) }
         private var next = 0
         private var finished = false
 
         override fun writeTo(out: ContentOutlet) {
             while (next < pieces.size) {
-                if (out.piece(pieces[next]) == Put.Full) return
+                if (!out.offer(pieces[next])) return
                 next++
             }
             if (!finished && out.finish(trailers) == Put.Taken) finished = true
@@ -463,4 +464,12 @@ class NettyInteropTest {
     private companion object {
         const val BIG = 4 shl 20
     }
+}
+
+// A constant body offered as owned segments; a full outlet hands them back, and they are closed.
+private fun ContentOutlet.offer(body: ConstantBody): Boolean {
+    val segments = body.segments()
+    if (piece(segments) == Put.Taken) return true
+    segments.close()
+    return false
 }

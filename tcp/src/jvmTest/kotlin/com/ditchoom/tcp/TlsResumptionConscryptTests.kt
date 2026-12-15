@@ -4,9 +4,9 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.CertificateCheck
@@ -78,15 +78,15 @@ class TlsResumptionConscryptTests {
                 config = config,
                 hostname = hostname,
                 port = port,
-                rawRead = { buffer, _ -> channel.read(buffer.byteBuffer) },
+                rawRead = { room, _ -> channel.read(room.room().byteBuffer) },
                 rawWrite = { buffer, _ -> channel.write(buffer.byteBuffer) },
                 contexts = contexts,
             )
         client.handshake(10.seconds)
         val hi = BufferFactory.Default.allocate(2.bytes)
-        hi.writeString("hi")
+        hi.writeText("hi")
         hi.resetForRead()
         client.wrap(hi.unwrapFully() as BaseJvmBuffer, 10.seconds)
-        return client.unwrap(10.seconds, Whose.Callers).let { it.readString(it.remaining()) }
+        return client.unwrap(10.seconds, Whose.Callers).let { it.readText(it.remaining()) }
     }
 }

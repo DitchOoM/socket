@@ -2,11 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.DatagramEchoes
 import com.ditchoom.quic.quiche.core.testing.PerfGates
@@ -42,7 +41,7 @@ class CoreDatagramAllocationTests {
                 skipOnMissingNativeLib(CoreDatagramAllocationTests::class) {
                     val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
                     withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
-                        val client = connectCore(server.port, factory = BufferFactory.network(), options = on)
+                        val client = connectCore(server.port, factory = BufferPool.io, options = on)
                         val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
                         val done = CompletableFuture<kotlin.Result<Pair<Double, Double>>>()
                         suspend { measure(client, client.connection.datagramChannel()) }

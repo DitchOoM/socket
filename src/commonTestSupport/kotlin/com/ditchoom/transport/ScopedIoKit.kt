@@ -1,8 +1,11 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.RunRelease
+import com.ditchoom.buffer.pool.byteSegmentsOfRun
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
@@ -12,8 +15,6 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.chunk.outcomeOf
 import com.ditchoom.io.read
-import com.ditchoom.io.receive
-import com.ditchoom.io.send
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.channels.Channel
@@ -69,6 +70,11 @@ internal class ScriptedChunks : ChunkReads {
     override fun giveBack(bytes: ReadBuffer) {
         back += bytes
     }
+
+    // A chunk a reader keeps goes back, counted the same, when its segments close.
+    private val kept = RunRelease { back += it }
+
+    override fun handOver(bytes: ReadBuffer): ByteSegments? = byteSegmentsOfRun(bytes, kept)
 }
 
 @OptIn(InternalSocketApi::class)

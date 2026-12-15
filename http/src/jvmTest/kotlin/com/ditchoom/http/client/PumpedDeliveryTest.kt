@@ -2,7 +2,7 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.Method
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
@@ -103,13 +103,13 @@ class PumpedDeliveryTest {
     ): Outcome<Unit> {
         val ex = http.begin(route)
         ex.path("/")
-        return ex.receiveEach(PieceDelivery.ConnectionThread(each))
+        return ex.readEach(PieceDelivery.ConnectionThread(each))
     }
 
     private suspend fun getText(http: Http): Outcome<String> {
         val ex = http.begin(route)
         ex.path("/")
-        return ex.receive(Bodies.Text)
+        return ex.read(Bodies.Text)
     }
 
     /** A blocks in its handler on the first pump thread while B, pinned after it, goes through; then A finishes. */
@@ -169,7 +169,7 @@ class PumpedDeliveryTest {
             val http = http(Pumps(1, name = "pumped-delivery-whole"))
             try {
                 val text = StringBuilder()
-                val call = async { get(http) { piece -> text.append(piece.readString(piece.remaining())) } }
+                val call = async { get(http) { piece -> text.append(piece.readText(piece.remaining())) } }
                 val server = nextRequest()
                 server.send("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n")
                 delay(50.milliseconds)

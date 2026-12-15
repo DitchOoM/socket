@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.peerResetOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.Outcome
@@ -12,7 +12,6 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
@@ -109,8 +108,7 @@ class CorePeerResetCodeVirtualTests {
         var done = false
         launch {
             val one =
-                BufferFactory
-                    .network()
+                BufferPool.io
                     .allocate(1.bytes)
                     .apply { writeByte(1) }
                     .also { it.resetForRead() }

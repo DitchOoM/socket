@@ -1,10 +1,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PtoCeiling
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -102,7 +101,7 @@ class PtoCeilingPastConfirmationTests {
         val client =
             Client(
                 pair,
-                pair.onClock(pair.client) { Handshake(q, rule, 0L, nativeBytes(255), ChainSource.NotAsked, BufferFactory.network()) },
+                pair.onClock(pair.client) { Handshake(q, rule, 0L, nativeBytes(255), ChainSource.NotAsked, BufferPool.io) },
                 SinglePath(q, SockAddr(0L, 0), SockAddr(0L, 0), SendTarget.ConnectedPeer),
             )
         val first = pair.sends(pair.client)

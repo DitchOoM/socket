@@ -2,14 +2,12 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.receive
-import com.ditchoom.io.send
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.outcome.DeadlinePassed
@@ -147,7 +145,7 @@ internal abstract class ScopedUnreadTests(
             assertEquals(End.PeerFinished, link.read { error("run a third time") }.failure())
             // Not lost: the other verbs still have them.
             val owned = assertIs<ReadBuffer>(rig.reads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
-            assertEquals("ab", owned.readString(2))
+            assertEquals("ab", owned.readText(2))
             assertTrue(rig.reads.owned { Outcome.failed(End.PeerFinished) }.isPeerFinished())
         }
 
@@ -187,9 +185,9 @@ internal abstract class ScopedUnreadTests(
         runTest {
             rig.send(framed("one") + framed("two"))
             link.read { }.value()
-            assertEquals("one", link.receive(TextCodec) { text: String -> text }.value())
+            assertEquals("one", link.read(TextCodec) { text: String -> text }.value())
             link.read { assertEquals(5, remaining) }.value()
-            assertEquals("two", link.receive(TextCodec) { text: String -> text }.value())
+            assertEquals("two", link.read(TextCodec) { text: String -> text }.value())
         }
 
     @Test
@@ -198,7 +196,7 @@ internal abstract class ScopedUnreadTests(
             rig.send("ab")
             link.read { }.value()
             val owned = assertIs<ReadBuffer>(rig.reads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
-            assertEquals("ab", owned.readString(2))
+            assertEquals("ab", owned.readText(2))
             rig.send("c")
             assertEquals("c", link.read { readString() }.value())
         }
@@ -227,7 +225,7 @@ internal abstract class ScopedUnreadTests(
         runTest {
             rig.send("ab")
             val own = link.read { copy() }.value()
-            assertEquals("ab", own.readString(2))
+            assertEquals("ab", own.readText(2))
             rig.someChunkWentBack()
         }
 

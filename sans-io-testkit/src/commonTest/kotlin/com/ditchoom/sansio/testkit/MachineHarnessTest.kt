@@ -1,8 +1,12 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.sansio.testkit
 
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.pool.SegmentsGone
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Machine
@@ -15,6 +19,7 @@ import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The harness as a host: probes reach a `Probe`, linked bodies are taken whole or not at all, marks arrive at their bytes. */
 class MachineHarnessTest {
@@ -38,7 +43,7 @@ class MachineHarnessTest {
         ): Want {
             val b = input.bytes
             seen
-                .append(b.readString(b.remaining()))
+                .append(b.readText(b.remaining()))
                 .append('<')
                 .append(mark)
                 .append('>')
@@ -53,11 +58,11 @@ class MachineHarnessTest {
                 if (bodyOwed == 0) {
                     val room = out.buffer()
                     if (owed == 0 || room.remaining() < 5) return Next.Idle
-                    room.writeString("PING\n")
+                    room.writeText("PING\n")
                     owed--
                     bodyOwed = 1
                 }
-                val put = out.link("BODY".toReadBuffer(), Mark.EndOfMessage)
+                val put = out.link(byteSegmentsOfChunk("BODY".toReadBuffer()), Mark.EndOfMessage)
                 puts.append(put)
                 if (put == Put.Full) return Next.Idle
                 bodyOwed = 0
@@ -91,5 +96,41 @@ class MachineHarnessTest {
         h.feed("cd".toReadBuffer(), Mark.None)
         h.finish()
         assertEquals("ab<Mark.EndOfMessage>cd<Mark.None><Mark.Finished>", m.seen.toString())
+    }
+
+    /** Keeps each message's bytes, closes them twice, then touches them once more. */
+    private class Keeper : Machine {
+        var afterClose: Throwable? = null
+
+        override fun onBytes(
+            input: Inlet,
+            mark: Mark,
+            now: Nanos,
+        ): Want {
+            val kept = input.keep(input.bytes.remaining())
+            kept.close()
+            kept.close()
+            afterClose = runCatching { kept.size }.exceptionOrNull()
+            return Want.More
+        }
+
+        override fun onFlush(
+            out: Outlet,
+            now: Nanos,
+        ): Next = Next.Idle
+
+        override fun onEnd(
+            end: Failure,
+            now: Nanos,
+        ) {}
+    }
+
+    @Test
+    fun keptBytesClosedTwiceAreReleasedOnceAndAUseAfterCloseThrows() {
+        val m = Keeper()
+        val h = MachineHarness(m)
+        h.feed("kept".toReadBuffer(), Mark.EndOfMessage)
+        assertTrue(m.afterClose is SegmentsGone, "a use after close throws SegmentsGone, not ${m.afterClose}")
+        h.assertNothingKept()
     }
 }

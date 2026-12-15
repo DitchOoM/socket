@@ -3,8 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
@@ -32,7 +32,7 @@ class ReadBufferContractTests {
     private fun mockWithData(): MockClientToServerSocket {
         val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(5.seconds))
         val buf = BufferFactory.Default.allocate(64.bytes)
-        buf.writeString(testData)
+        buf.writeText(testData)
         buf.resetForRead()
         mock.enqueueRead(buf)
         return mock
@@ -58,7 +58,7 @@ class ReadBufferContractTests {
             mock.open(80, "test")
 
             val buffer = mock.readBuffer(5.seconds)
-            val str = buffer.readString(buffer.remaining())
+            val str = buffer.readText(buffer.remaining())
             assertEquals(testData, str)
         }
 
@@ -98,7 +98,7 @@ class ReadBufferContractTests {
             assertTrue(bytesRead > 0, "Should read bytes")
             assertEquals(testData.length, bytesRead)
             dest.resetForRead()
-            val str = dest.readString(dest.remaining())
+            val str = dest.readText(dest.remaining())
             assertEquals(testData, str, "read(buffer) must copy correct data")
         }
 
@@ -154,7 +154,7 @@ class ReadBufferContractTests {
             val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(5.seconds))
             listOf("first", "second", "third").forEach { msg ->
                 val buf = BufferFactory.Default.allocate(32.bytes)
-                buf.writeString(msg)
+                buf.writeText(msg)
                 buf.resetForRead()
                 mock.enqueueRead(buf)
             }

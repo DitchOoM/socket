@@ -88,7 +88,7 @@ private suspend fun bulk(
             repeat(mib) {
                 chunk.position(0)
                 chunk.setLimit(1 shl 20)
-                while (chunk.hasRemaining()) peer.write(chunk, Duration.INFINITE)
+                while (chunk.hasRemaining()) peer.writeAvailable(chunk, Duration.INFINITE)
             }
         } finally {
             peer.close()
@@ -134,7 +134,7 @@ private suspend fun rtt(
         try {
             while (true) {
                 val b = peer.readCopyOrNull() ?: break
-                while (b.hasRemaining()) peer.write(b, Duration.INFINITE)
+                while (b.hasRemaining()) peer.writeAvailable(b, Duration.INFINITE)
                 b.freeIfNeeded()
             }
         } catch (_: Exception) {
@@ -152,7 +152,7 @@ private suspend fun rtt(
         val s = System.nanoTime()
         request.position(0)
         request.setLimit(SIZE)
-        while (request.hasRemaining()) client.write(request, Duration.INFINITE)
+        while (request.hasRemaining()) client.writeAvailable(request, Duration.INFINITE)
         var got = 0
         while (got < SIZE) {
             got += client.read { consume() }.fold({ it }, { error("peer ended: $it") })

@@ -96,10 +96,10 @@ final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt
     final fun toString(): kotlin/String // com.ditchoom.http.client/Exchange.toString|toString(){}[0]
     final suspend fun <#A1: kotlin/Any?> body(com.ditchoom.http.client/BodyEncoder<#A1>, #A1) // com.ditchoom.http.client/Exchange.body|body(com.ditchoom.http.client.BodyEncoder<0:0>;0:0){0§<kotlin.Any?>}[0]
     final suspend fun finish() // com.ditchoom.http.client/Exchange.finish|finish(){}[0]
-    final suspend fun receiveEach(com.ditchoom.http.client/PieceDelivery): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.client/Exchange.receiveEach|receiveEach(com.ditchoom.http.client.PieceDelivery){}[0]
-    final suspend fun receiveEach(kotlinx.coroutines.flow/FlowCollector<com.ditchoom.buffer/ReadBuffer>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.client/Exchange.receiveEach|receiveEach(kotlinx.coroutines.flow.FlowCollector<com.ditchoom.buffer.ReadBuffer>){}[0]
+    final suspend fun readEach(com.ditchoom.http.client/PieceDelivery): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.client/Exchange.readEach|readEach(com.ditchoom.http.client.PieceDelivery){}[0]
+    final suspend fun readEach(kotlinx.coroutines.flow/FlowCollector<com.ditchoom.buffer/ReadBuffer>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.http.client/Exchange.readEach|readEach(kotlinx.coroutines.flow.FlowCollector<com.ditchoom.buffer.ReadBuffer>){}[0]
     final suspend fun run(): com.ditchoom.sansio.call/CallResult<kotlin/Any> // com.ditchoom.http.client/Exchange.run|run(){}[0]
-    final suspend inline fun <#A1: kotlin/Any> receive(com.ditchoom.http.client/BodyDecoder<#A1>): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.http.client/Exchange.receive|receive(com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
+    final suspend inline fun <#A1: kotlin/Any> read(com.ditchoom.http.client/BodyDecoder<#A1>): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.http.client/Exchange.read|read(com.ditchoom.http.client.BodyDecoder<0:0>){0§<kotlin.Any>}[0]
 }
 
 final class com.ditchoom.http.client/FieldReserved : kotlin/IllegalArgumentException { // com.ditchoom.http.client/FieldReserved|null[0]
@@ -243,4 +243,4 @@ final object com.ditchoom.http.client/HttpBusy { // com.ditchoom.http.client/Htt
 }
 
 final fun <#A: kotlin/Any> (com.ditchoom.outcome/Evidence).com.ditchoom.http.client/body(com.ditchoom.http.client/BodyDecoder<#A>, com.ditchoom.buffer/BufferFactory): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.client/body|body@com.ditchoom.outcome.Evidence(com.ditchoom.http.client.BodyDecoder<0:0>;com.ditchoom.buffer.BufferFactory){0§<kotlin.Any>}[0]
-final fun com.ditchoom.http.client/Http(com.ditchoom.sansio/Transport, com.ditchoom.http.client/Authority, com.ditchoom.buffer/BufferFactory, com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/Http // com.ditchoom.http.client/Http|Http(com.ditchoom.sansio.Transport;com.ditchoom.http.client.Authority;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.client.HttpSettings){}[0]
+final fun com.ditchoom.http.client/Http(com.ditchoom.sansio/Transport, com.ditchoom.http.client/Authority, com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/Http // com.ditchoom.http.client/Http|Http(com.ditchoom.sansio.Transport;com.ditchoom.http.client.Authority;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.client.HttpSettings){}[0]

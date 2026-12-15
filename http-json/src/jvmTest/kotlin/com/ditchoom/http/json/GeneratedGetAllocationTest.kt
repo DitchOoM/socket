@@ -67,7 +67,7 @@ class GeneratedGetAllocationTest {
     private suspend fun handPing(): Outcome<Unit> {
         val call = http.begin(route)
         call.path("/ping")
-        return call.receive(Bodies.Discard)
+        return call.read(Bodies.Discard)
     }
 
     private val decoder = JsonBody.decoder(Json, Item.serializer())

@@ -178,7 +178,7 @@ suspend fun ClientSocket.writeOutcome(
                 // Rewind to re-present the full chunk. Use position(0) — NOT resetForRead(), which
                 // re-flips (limit = position) and would yield an empty buffer once position is 0.
                 chunk.position(0)
-                val n = write(chunk, deadline).wroteBytes()
+                val n = writeAvailable(chunk, deadline).wroteBytes()
                 total += n
                 lastReturn = TimeSource.Monotonic.markNow()
                 // Guard against a spin if a platform's write reports 0 bytes without blocking or

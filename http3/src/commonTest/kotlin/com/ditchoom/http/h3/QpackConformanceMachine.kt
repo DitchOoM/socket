@@ -11,7 +11,7 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.testshared.FixtureBuffers
@@ -478,4 +478,4 @@ internal class QpackEncoderMachine(
 internal fun lines(vararg fields: Pair<String, String>): List<String> = fields.map { (n, v) -> "$n: $v" }
 
 /** The text of a value buffer, for the qif comparison. */
-internal fun ReadBuffer.text(): String = readString(remaining())
+internal fun ReadBuffer.text(): String = readText(remaining())

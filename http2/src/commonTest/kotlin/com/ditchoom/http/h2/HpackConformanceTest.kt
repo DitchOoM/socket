@@ -3,7 +3,7 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
@@ -235,7 +235,7 @@ internal class HpackConformanceTest : ConformanceTable<HpackVerdict>("hpack") {
             val observed =
                 List(f.size) { k ->
                     val v = f.value(k)
-                    f.name(k).text + ": " + v.readString(v.remaining())
+                    f.name(k).text + ": " + v.readText(v.remaining())
                 }
             if (observed != story.fields[i]) return HpackVerdict.FieldsDiffer(i, story.fields[i], observed)
             val tableAfter = story.tableAfter?.get(i)

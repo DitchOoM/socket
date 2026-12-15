@@ -1,7 +1,5 @@
 package com.ditchoom.transport
 
-import com.ditchoom.io.send
-
 /** The IP address family of a [SocketAddress]. */
 @ExperimentalDatagramApi
 enum class AddressFamily {

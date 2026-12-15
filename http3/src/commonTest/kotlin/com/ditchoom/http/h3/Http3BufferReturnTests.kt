@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
@@ -43,7 +45,7 @@ class Http3BufferReturnTests {
 
         override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = awaitCancellation()
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult = WriteResult.Wrote.of(buffer.remaining(), 0)

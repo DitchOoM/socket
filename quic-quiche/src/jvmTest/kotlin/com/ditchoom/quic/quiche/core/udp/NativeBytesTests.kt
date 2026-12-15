@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -23,7 +23,7 @@ class NativeBytesTests {
 
     @Test
     fun aNativeBufferIsAddressedAndKeepsItsCapacity() {
-        val native = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(128.bytes)))
+        val native = assertIs<Addressed.Native>(NativeBytes.of(BufferPool.io.allocate(128.bytes)))
         assertNotEquals(0L, native.bytes.address)
         assertTrue(native.bytes.capacity >= 128, "the network factory may round the capacity up")
         native.bytes.free()
@@ -31,7 +31,7 @@ class NativeBytesTests {
 
     @Test
     fun theJdkStackViewsNativeBytesAndRefusesNothingItWasHanded() {
-        val native = assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(64.bytes)))
+        val native = assertIs<Addressed.Native>(NativeBytes.of(BufferPool.io.allocate(64.bytes)))
         val view = assertIs<JdkBacked.Backed>(JdkBytes.of(native.bytes))
         assertEquals(native.bytes.capacity, view.bytes.view.capacity())
         native.bytes.free()

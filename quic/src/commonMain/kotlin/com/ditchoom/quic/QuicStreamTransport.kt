@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -12,7 +13,7 @@ import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -56,6 +57,9 @@ private class QuicStreamTransport(
     private val connection: QuicConnection,
     override val clock: Clock,
 ) : Transport {
+    /** The connection's: its streams' bytes are made where its packets are. */
+    override val memory: BufferFactory get() = connection.bufferFactory
+
     override suspend fun run(session: Driven): Failure =
         connection.openStream().fold(
             { stream -> drive(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES.bytes) },
@@ -112,7 +116,7 @@ internal class QuicStreamLink(
         to: LinkWrites,
     ) {
         for (i in segments.indices) {
-            stream.send.send(segments[i], Deadline.UntilClosed).orReturn { return to.ended(it.asEnd()) }
+            stream.send.write(segments[i], Deadline.UntilClosed).orReturn { return to.ended(it.asEnd()) }
         }
         to.written()
     }

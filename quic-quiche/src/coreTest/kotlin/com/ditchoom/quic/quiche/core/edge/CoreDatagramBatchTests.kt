@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
@@ -12,7 +12,6 @@ import com.ditchoom.quic.QuicDatagramBatch
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.forEach
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -155,7 +154,7 @@ class CoreDatagramBatchTests {
         client: CoreClient,
         bytes: ByteArray,
     ) {
-        val buffer = BufferFactory.network().allocate(bytes.size.bytes)
+        val buffer = BufferPool.io.allocate(bytes.size.bytes)
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         try {

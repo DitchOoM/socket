@@ -121,6 +121,10 @@ public final class com/ditchoom/transport/BindingPlatform_androidKt {
 	public static final fun getBindingPlatform ()Lcom/ditchoom/transport/BindingPlatform;
 }
 
+public abstract interface class com/ditchoom/transport/BoundaryCopies {
+	public abstract fun copied (I)V
+}
+
 public final class com/ditchoom/transport/ByteStreamSugarKt {
 	public static final fun freeIfData-jybwUwo (Ljava/lang/Object;)V
 	public static final fun readBuffer-8Mi8wO0 (Lcom/ditchoom/io/ByteSource;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -336,7 +340,8 @@ public final class com/ditchoom/transport/ClientSocket$Companion {
 public final class com/ditchoom/transport/ClientSocket$DefaultImpls {
 	public static fun close (Lcom/ditchoom/transport/ClientSocket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/transport/ClientSocket;)J
-	public static fun write (Lcom/ditchoom/transport/ClientSocket;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun getMemory (Lcom/ditchoom/transport/ClientSocket;)Lcom/ditchoom/buffer/BufferFactory;
+	public static fun writeAvailable (Lcom/ditchoom/transport/ClientSocket;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/transport/ClientSocket;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/transport/ClientSocket;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -349,8 +354,9 @@ public abstract interface class com/ditchoom/transport/ClientToServerSocket : co
 public final class com/ditchoom/transport/ClientToServerSocket$DefaultImpls {
 	public static fun close (Lcom/ditchoom/transport/ClientToServerSocket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/transport/ClientToServerSocket;)J
+	public static fun getMemory (Lcom/ditchoom/transport/ClientToServerSocket;)Lcom/ditchoom/buffer/BufferFactory;
 	public static synthetic fun open$default (Lcom/ditchoom/transport/ClientToServerSocket;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static fun write (Lcom/ditchoom/transport/ClientToServerSocket;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun writeAvailable (Lcom/ditchoom/transport/ClientToServerSocket;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/transport/ClientToServerSocket;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/transport/ClientToServerSocket;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -1661,7 +1667,7 @@ public abstract interface class com/ditchoom/transport/SocketController : com/di
 
 public final class com/ditchoom/transport/SocketController$DefaultImpls {
 	public static fun close (Lcom/ditchoom/transport/SocketController;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun write (Lcom/ditchoom/transport/SocketController;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun writeAvailable (Lcom/ditchoom/transport/SocketController;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/transport/SocketController;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/transport/SocketController;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -1698,15 +1704,16 @@ public abstract interface class com/ditchoom/transport/SocketObserved : com/ditc
 }
 
 public final class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads {
-	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun observe (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;)V
 	public final fun threw (Ljava/lang/Throwable;)V
 }
 
 public final class com/ditchoom/transport/SocketReadsKt {
-	public static final fun ScopedReads-4LXO5EI (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;)Lcom/ditchoom/transport/SocketReads;
+	public static final fun ScopedReads-0iRKGT8 (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/transport/SocketReads;
+	public static synthetic fun ScopedReads-0iRKGT8$default (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JLcom/ditchoom/sansio/Clock;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/transport/SocketReads;
 	public static final fun ScopedReads-7y6eFX0 (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;J)Lcom/ditchoom/transport/SocketReads;
 	public static synthetic fun ScopedReads-7y6eFX0$default (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JILjava/lang/Object;)Lcom/ditchoom/transport/SocketReads;
 }
@@ -1740,6 +1747,23 @@ public final class com/ditchoom/transport/SocketUnknownHostException : com/ditch
 	public fun getCause ()Ljava/lang/Throwable;
 	public final fun getHostname ()Ljava/lang/String;
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
+}
+
+public final class com/ditchoom/transport/StagedMemory : com/ditchoom/buffer/BufferFactory, com/ditchoom/io/chunk/PoolBackedMemory, com/ditchoom/transport/BoundaryCopies {
+	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
+	public fun allocate-pBctZPI (JLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public fun copied (I)V
+	public fun decorate (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public fun getAllocatesNativeMemory ()Z
+	public final fun getCopiedBytes ()J
+	public final fun getInjected ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun getPool ()Lcom/ditchoom/buffer/pool/BufferPool;
+	public fun toString ()Ljava/lang/String;
+	public fun wrap ([BLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
+}
+
+public final class com/ditchoom/transport/StagedMemoryKt {
+	public static final fun stagedIfManaged (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/BufferFactory;
 }
 
 public final class com/ditchoom/transport/StallReportKt {

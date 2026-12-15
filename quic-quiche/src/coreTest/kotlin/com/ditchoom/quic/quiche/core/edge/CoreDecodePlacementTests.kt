@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -11,6 +10,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
@@ -20,9 +20,9 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.BlockedLoop
@@ -128,7 +128,7 @@ class CoreDecodePlacementTests {
                         // The handler runs when the first frame arrives, so the first frame is not waited for.
                         if (it > 0) aboutToPark.send(Unit)
                         stream.receive.seam
-                            .receive(codec, codec, MAX) { it }
+                            .read(codec, codec, MAX) { it }
                             .getOrElse { error("no frame") }
                     }
                     done.complete(Unit)
@@ -174,7 +174,7 @@ class CoreDecodePlacementTests {
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     stream.receive.seam
-                        .receive(codec, codec, MAX) { it }
+                        .read(codec, codec, MAX) { it }
                         .getOrElse { error("no frame") }
                     done.complete(Unit)
                 }
@@ -213,7 +213,7 @@ class CoreDecodePlacementTests {
                     repeat(4) {
                         got.add(
                             stream.receive.seam
-                                .receive(codec, codec, MAX) { m: Msg -> m.id }
+                                .read(codec, codec, MAX) { m: Msg -> m.id }
                                 .getOrElse { error("no frame") },
                         )
                     }
@@ -249,7 +249,7 @@ class CoreDecodePlacementTests {
                     val stream = this as QuicStream
                     repeat(2) {
                         stream.receive.seam
-                            .receive(codec, codec, MAX) { it }
+                            .read(codec, codec, MAX) { it }
                             .getOrElse { error("no frame") }
                     }
                     done.complete(Unit)
@@ -280,7 +280,7 @@ class CoreDecodePlacementTests {
                     val stream = this as QuicStream
                     repeat(5) {
                         stream.receive.seam
-                            .receive(codec, codec, MAX) { it }
+                            .read(codec, codec, MAX) { it }
                             .getOrElse { error("no frame") }
                     }
                     done.complete(Unit)
@@ -316,7 +316,7 @@ class CoreDecodePlacementTests {
         id: Int,
         payload: Int,
     ): ReadBuffer =
-        BufferFactory.network().allocate((MsgCodec.HEADER + payload).bytes).apply {
+        BufferPool.io.allocate((MsgCodec.HEADER + payload).bytes).apply {
             writeInt(MsgCodec.HEADER + payload)
             writeInt(id)
             repeat(payload) { writeByte(0) }

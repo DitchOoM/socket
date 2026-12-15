@@ -9,7 +9,7 @@ import com.ditchoom.buffer.crypto.Aead
 import com.ditchoom.buffer.crypto.AesGcmKey
 import com.ditchoom.buffer.crypto.CryptoCapabilities
 import com.ditchoom.buffer.crypto.aesGcm
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.io.decode.DecodeCost
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -67,7 +67,7 @@ internal object DecodeRates {
         var length = 0
         return nanosPerByte(size) {
             source.position(0)
-            length += source.readString(size).length
+            length += source.readText(size).length
         }.also { if (length == -1) println() }
     }
 

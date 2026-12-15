@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.sim.QuicheRandomPin
 import com.ditchoom.transport.ApplicationProtocol
 import java.net.InetSocketAddress
@@ -47,14 +46,14 @@ class SimLibrarySeedsQuicheTests {
 
     /** The destination connection id of the first Initial a fresh client sends, as hex. */
     private fun firstDestinationId(draws: Draws): String {
-        val factory = BufferFactory.network()
+        val factory = BufferPool.io
         val config = api.configNew(QUICHE_V1)
         val alpn = encodeAlpnList(listOf(ApplicationProtocol("test")), factory)
         api.configSetApplicationProtos(config, alpn.nativeMemoryAccess!!.nativeAddress, alpn.remaining())
         alpn.freeNativeMemory()
         val serverName = "localhost"
         val name = factory.allocate((serverName.length + 1).bytes)
-        name.writeString(serverName)
+        name.writeText(serverName)
         name.writeByte(0)
         name.resetForRead()
         val scid = testScid(factory, Random(1))

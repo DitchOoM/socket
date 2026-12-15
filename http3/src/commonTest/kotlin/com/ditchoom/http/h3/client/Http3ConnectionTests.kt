@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.BufferFactory
@@ -8,8 +10,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeQuicConnection
@@ -175,7 +177,7 @@ class Http3ConnectionTests {
 
         override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = reads.removeFirstOrNull() ?: endsWith.read()
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult {
@@ -1124,7 +1126,7 @@ class Http3ConnectionTests {
                     testScheduler.advanceUntilIdle()
                     try {
                         val text = response.readFullBody()
-                        text.readString(text.remaining())
+                        text.readText(text.remaining())
                     } finally {
                         response.close()
                     }
@@ -1235,7 +1237,7 @@ class Http3ConnectionTests {
 
         override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = Outcome.failed(End.PeerFinished)
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult = throw UnsupportedOperationException("written through the 5.0 fake")
@@ -1437,7 +1439,7 @@ class Http3ConnectionTests {
 
     private fun asciiBuffer(text: String): ReadBuffer {
         val buf = FixtureBuffers.allocate((text.length.coerceAtLeast(1)).bytes)
-        buf.writeString(text)
+        buf.writeText(text)
         buf.resetForRead()
         return buf
     }
@@ -1475,7 +1477,7 @@ class Http3ConnectionTests {
                 assertEquals(200, response.status)
                 assertEquals(listOf(QpackHeaderField("content-type", "text/plain")), response.headers)
                 val body = response.readFullBody()
-                assertEquals("hello", body.readString(body.remaining()))
+                assertEquals("hello", body.readText(body.remaining()))
                 response.close()
 
                 // The request stream carried exactly a HEADERS frame whose field section is the
@@ -1522,7 +1524,7 @@ class Http3ConnectionTests {
                 assertTrue(HandwrittenHttp3FrameCodec.decode(written, DecodeContext.Empty) is Http3Frame.Headers)
                 val dataFrame = HandwrittenHttp3FrameCodec.decode(written, DecodeContext.Empty)
                 assertTrue(dataFrame is Http3Frame.Data)
-                assertEquals("body!", (dataFrame as Http3Frame.Data).payload.let { it.readString(it.remaining()) })
+                assertEquals("body!", (dataFrame as Http3Frame.Data).payload.let { it.readText(it.remaining()) })
             }
         }
 
@@ -1571,7 +1573,7 @@ class Http3ConnectionTests {
                 val response = connection.request(Http3Request(method = "GET", authority = "h.test", path = "/"))
                 assertEquals(200, response.status)
                 val body = response.readFullBody()
-                assertEquals("hi", body.readString(body.remaining()))
+                assertEquals("hi", body.readText(body.remaining()))
                 assertEquals(listOf(QpackHeaderField("x-trailer", "done")), response.trailers)
                 response.close()
             }
@@ -1628,8 +1630,8 @@ class Http3ConnectionTests {
                 val first = HandwrittenHttp3FrameCodec.decode(written, DecodeContext.Empty)
                 val second = HandwrittenHttp3FrameCodec.decode(written, DecodeContext.Empty)
                 assertTrue(first is Http3Frame.Data && second is Http3Frame.Data)
-                assertEquals("chunk-1", (first as Http3Frame.Data).payload.let { it.readString(it.remaining()) })
-                assertEquals("chunk-2", (second as Http3Frame.Data).payload.let { it.readString(it.remaining()) })
+                assertEquals("chunk-1", (first as Http3Frame.Data).payload.let { it.readText(it.remaining()) })
+                assertEquals("chunk-2", (second as Http3Frame.Data).payload.let { it.readText(it.remaining()) })
             }
         }
 

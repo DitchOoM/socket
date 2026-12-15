@@ -120,7 +120,7 @@ class HalfCloseTests {
     }
 
     private suspend fun ClientSocket.writeFully(buffer: ReadBuffer) {
-        while (buffer.hasRemaining()) write(buffer, Duration.INFINITE)
+        while (buffer.hasRemaining()) writeAvailable(buffer, Duration.INFINITE)
     }
 
     private fun ascii(text: String): ReadBuffer {

@@ -8,8 +8,8 @@ import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.LincheckBudget
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -237,13 +237,13 @@ class DatagramQueueLincheckTest {
     }
 
     /** Network buffers that count their frees; only a buffer's first free releases its memory. */
-    private class CountingFactory : BufferFactory by BufferFactory.network() {
+    private class CountingFactory : BufferFactory by BufferPool.io {
         val made = ConcurrentLinkedQueue<Counted>()
 
         override fun allocate(
             size: ByteCount,
             byteOrder: ByteOrder,
-        ): PlatformBuffer = Counted(BufferFactory.network().allocate(size, byteOrder)).also { made.add(it) }
+        ): PlatformBuffer = Counted(BufferPool.io.allocate(size, byteOrder)).also { made.add(it) }
 
         @OptIn(InternalBufferApi::class)
         class Counted(

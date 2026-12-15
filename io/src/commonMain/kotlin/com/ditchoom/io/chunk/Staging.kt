@@ -4,30 +4,48 @@ package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferOverflowException
-import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.io.InternalIoApi
 
 /**
- * Buffers that never leave the library, shared by every link: a value is encoded into one to be sent, and a frame that
- * spans reads is put together in one. Taken and given back on any thread, with no allocation once warm.
+ * A factory whose buffers are runs of [pool]: staging takes and gives back through that pool itself, because a pool made over
+ * the factory would be handed runs of another pool and refuse to take them back.
  */
-@InternalIoApi object Staging {
-    private const val SMALLEST = 4 * 1024
+@InternalIoApi
+interface PoolBackedMemory {
+    val pool: BufferPool
+}
 
-    private val pool =
-        BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = SMALLEST.bytes, factory = BufferFactory.Default)
+/**
+ * Buffers that never leave the library, shared by every link that was given the same [memory]: a value is encoded into
+ * one to be sent, and a frame that spans reads is put together in one. Taken and given back on any thread. When [memory]
+ * is a [BufferPool] the buffers go through its raw take and give-back (no wrapper, no allocation once warm); any other
+ * factory is put behind a pool of its own memory (as `ReadBufferSource` does for reads), so a plain factory costs no
+ * allocation per send either: staging over it allocated 336 B per encoded-value send (`ScopedIoAllocationTest`).
+ */
+@InternalIoApi class Staging(
+    private val memory: BufferFactory,
+) {
+    private val pool: BufferPool =
+        memory as? BufferPool
+            ?: (memory as? PoolBackedMemory)?.pool
+            ?: BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = STAGING_BYTES, factory = memory)
 
     /** A write-ready buffer of at least [size] bytes; back with [giveBack], once. */
     fun take(size: Int): PlatformBuffer = pool.acquireRaw(size.bytes)
 
     fun giveBack(buffer: PlatformBuffer) = pool.releaseRaw(buffer)
+
+    /** A chain over this memory to build one write in ([com.ditchoom.io.write] with a builder); sealed, its runs leave as they are. */
+    fun chain(): ChainedWriteBuffer = ChainedWriteBuffer(pool)
 
     /** [value] encoded, ready to read; what [encoder] throws is thrown unchanged. */
     fun <T> encoded(
@@ -59,5 +77,8 @@ import com.ditchoom.io.InternalIoApi
         }
     }
 
-    private const val LARGEST = 1 shl 30
+    private companion object {
+        const val LARGEST = 1 shl 30
+        val STAGING_BYTES = 4.KiB
+    }
 }

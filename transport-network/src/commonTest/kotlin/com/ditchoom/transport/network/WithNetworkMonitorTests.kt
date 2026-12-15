@@ -2,6 +2,8 @@
 
 package com.ditchoom.transport.network
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -91,6 +93,8 @@ class WithNetworkMonitorTests {
         override val clock: Clock,
         private val config: TransportConfig,
     ) : Transport {
+        override val memory: BufferFactory = BufferFactory.managed()
+
         val dialsAt = ArrayList<Long>()
 
         override suspend fun run(session: Driven): Failure {

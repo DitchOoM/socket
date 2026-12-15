@@ -96,10 +96,11 @@ internal class SeatServerToClientSocket(
                 config = TlsConfig.Default.withApplicationProtocols(tls.config.applicationProtocols),
                 hostname = null,
                 port = 0,
-                rawRead = { buf, t -> this.read(buf, t) },
+                rawRead = { room, t -> this.readCiphertext(room, t) },
                 rawWrite = { buf, t -> this.rawSocketWrite(buf, t) },
                 bufferFactory = config.bufferFactory,
                 plaintexts = tlsPlaintexts(),
+                partials = tlsPartials(),
                 ciphertextBytes = readChunk,
                 side = TlsSide.Server(tls),
             )

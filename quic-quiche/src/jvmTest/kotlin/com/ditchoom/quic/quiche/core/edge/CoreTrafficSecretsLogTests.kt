@@ -1,15 +1,14 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.NssKeyLog
 import com.ditchoom.quic.quiche.TraceDecryption
 import com.ditchoom.quic.quiche.core.demux.MutedIo
@@ -197,21 +196,21 @@ class CoreTrafficSecretsLogTests {
         }
 
     private suspend fun CoreConnection.write(text: String) {
-        val out = BufferFactory.network().allocate(text.length.bytes)
-        out.writeString(text)
+        val out = BufferPool.io.allocate(text.length.bytes)
+        out.writeText(text)
         out.resetForRead()
-        openStream().write(out, 10.seconds)
+        openStream().writeAvailable(out, 10.seconds)
     }
 
     private suspend fun CoreConnection.echo(): String {
         val stream = openStream()
-        val out = BufferFactory.network().allocate(PAYLOAD.length.bytes)
-        out.writeString(PAYLOAD)
+        val out = BufferPool.io.allocate(PAYLOAD.length.bytes)
+        out.writeText(PAYLOAD)
         out.resetForRead()
-        stream.write(out, 10.seconds)
+        stream.writeAvailable(out, 10.seconds)
         val back = stream.read(10.seconds)
         val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
-        return backBytes.readString(backBytes.remaining()).also { backBytes.freeIfNeeded() }
+        return backBytes.readText(backBytes.remaining()).also { backBytes.freeIfNeeded() }
     }
 
     /** The JVM's `QUIC_KEYLOG_DIR` seam: a process cannot set its own environment, the property is read first. */

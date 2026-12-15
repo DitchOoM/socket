@@ -75,7 +75,7 @@ internal abstract class ValueChunks : SendChunks() {
                 bytes == 0 -> free(chunk)
                 else -> {
                     chunk.position(bytes)
-                    publish(chunk, bytes, ChunkKind.Copies)
+                    publishCopy(chunk, bytes)
                 }
             }
         }

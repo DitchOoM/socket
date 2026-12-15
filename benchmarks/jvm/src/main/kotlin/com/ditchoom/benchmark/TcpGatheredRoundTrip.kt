@@ -115,8 +115,8 @@ open class TcpGatheredRoundTrip {
             header.position(0)
             payload.position(0)
             if (mode == "serial") {
-                client.write(header, IO_TIMEOUT)
-                client.write(payload, IO_TIMEOUT)
+                client.writeAvailable(header, IO_TIMEOUT)
+                client.writeAvailable(payload, IO_TIMEOUT)
             } else {
                 client.writeGathered(listOf(header, payload), IO_TIMEOUT)
             }

@@ -153,7 +153,7 @@ class ImpairedStreamPipe(
                 if (inbound.isClosedForReceive) Outcome.failed(End.PeerFinished) else throw e
             }
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult {

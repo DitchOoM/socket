@@ -31,14 +31,14 @@ private class FeedApiImpl(
     val call = http.begin(route0_export)
     call.path("/export")
     call.query("since", since)
-    return call.receiveEach(each)
+    return call.readEach(each)
   }
 
   override suspend fun logs(id: Long, each: FlowCollector<ReadBuffer>): Outcome<Unit> {
     val call = http.begin(route1_logs)
     call.path("/logs/")
     call.segment(id)
-    return call.receiveEach(each)
+    return call.readEach(each)
   }
 
   private companion object {

@@ -19,7 +19,7 @@ import kotlin.jvm.JvmInline
 public class Limits private constructor(
     /** One inbound unit: an MQTT packet, a WebSocket message, an HTTP body when it is bounded. */
     public val maxMessageBytes: ByteCount,
-    /** Kept slices not yet released, per session. */
+    /** Kept segments not yet closed or given away, per session. */
     public val maxHeldBytes: ByteCount,
     /** Units handed up and not yet finished: the ordered ring's capacity. */
     public val maxHeldMessages: Int,

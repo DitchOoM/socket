@@ -6,7 +6,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.readText
 import com.ditchoom.io.chunk.Leases
 import kotlin.jvm.JvmInline
 
@@ -23,53 +24,65 @@ value class Lent
         @InternalIoApi val lease: Long,
     ) {
         /** Bytes not read yet. */
-        val remaining: Int get() = bytes().remaining()
+        val remaining: Int get() = use { it.remaining() }
 
         /** The byte [offset] past the next one to read (`0 until `[remaining]); moves nothing. */
-        operator fun get(offset: Int): Byte {
-            val bytes = bytes()
-            if (offset !in 0 until bytes.remaining()) throw IndexOutOfBoundsException()
-            return bytes[bytes.position() + offset]
-        }
+        operator fun get(offset: Int): Byte =
+            use { bytes ->
+                if (offset !in 0 until bytes.remaining()) throw IndexOutOfBoundsException()
+                bytes[bytes.position() + offset]
+            }
 
-        fun readByte(): Byte = bytes().readByte()
+        fun readByte(): Byte = use { it.readByte() }
 
         /** The next two bytes, in network order, as every multi-byte read here. */
-        fun readShort(): Short = bytes().readShort()
+        fun readShort(): Short = use { it.readShort() }
 
-        fun readInt(): Int = bytes().readInt()
+        fun readInt(): Int = use { it.readInt() }
 
-        fun readLong(): Long = bytes().readLong()
+        fun readLong(): Long = use { it.readLong() }
 
         /** The next [length] bytes as UTF-8 text. */
-        fun readString(length: Int = remaining): String = bytes().readString(length)
+        fun readString(length: Int = remaining): String = use { it.readText(length) }
 
         /** Copies as many bytes as [into] has room for, moving both; answers how many. */
-        fun readInto(into: WriteBuffer): Int {
-            val bytes = bytes()
-            val count = minOf(bytes.remaining(), into.remaining())
-            val limit = bytes.limit()
-            bytes.setLimit(bytes.position() + count)
-            into.write(bytes)
-            bytes.setLimit(limit)
-            return count
-        }
+        fun readInto(into: WriteBuffer): Int =
+            use { bytes ->
+                val count = minOf(bytes.remaining(), into.remaining())
+                val limit = bytes.limit()
+                bytes.setLimit(bytes.position() + count)
+                into.write(bytes)
+                bytes.setLimit(limit)
+                count
+            }
 
         /** Drops the next [count] bytes: all of them unless told otherwise. */
-        fun skip(count: Int = remaining) {
-            val bytes = bytes()
-            if (count !in 0..bytes.remaining()) throw IndexOutOfBoundsException()
-            bytes.position(bytes.position() + count)
-        }
+        fun skip(count: Int = remaining) =
+            use { bytes ->
+                if (count !in 0..bytes.remaining()) throw IndexOutOfBoundsException()
+                bytes.position(bytes.position() + count)
+            }
 
         /** Reads all the bytes into a buffer of the caller's own, ready to read, which the caller frees. */
-        fun copy(factory: BufferFactory = BufferFactory.Default): PlatformBuffer {
-            val bytes = bytes()
-            val own = factory.allocate(bytes.remaining().bytes)
-            own.write(bytes)
-            own.resetForRead()
-            return own
-        }
+        fun copy(factory: BufferFactory = BufferFactory.Default): PlatformBuffer =
+            use { bytes ->
+                val own = factory.allocate(bytes.remaining().bytes)
+                own.write(bytes)
+                own.resetForRead()
+                own
+            }
+
+        /**
+         * Keeps every unread byte past the block, as [ByteSegments] the caller owns and must close (or write, which takes
+         * them over). The link's own memory is handed over when it can let it go, so nothing is copied; otherwise the bytes
+         * are copied once. Lends nothing more after.
+         *
+         * ```
+         * val kept = socket.read { retain() }.orReturn { why -> return why }
+         * other.write(kept) // takes them over; a caller that does not write them closes them
+         * ```
+         */
+        fun retain(): ByteSegments = Leases.retain(lease)
 
         override fun toString(): String = if (Leases.isOpen(lease)) "Lent($remaining bytes)" else "Lent(over)"
 
@@ -78,6 +91,9 @@ value class Lent
         fun unguarded(): ReadBuffer = bytes()
 
         private fun bytes(): ReadBuffer = Leases.bytes(lease)
+
+        // Each read is one use of the lease: pinned in strict mode, so an end racing it on another thread is refused.
+        private inline fun <R> use(op: (ReadBuffer) -> R): R = Leases.use(lease, op)
     }
 
 /** [Lent] bytes were used after the block they were lent to ended: copy them inside it (`copy()`, `readInto()`). */

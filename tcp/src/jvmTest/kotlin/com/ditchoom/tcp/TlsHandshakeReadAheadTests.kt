@@ -1,8 +1,8 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.readString
-import com.ditchoom.io.receive
-import com.ditchoom.io.send
+import com.ditchoom.buffer.readText
+import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.TlsConfig
@@ -52,7 +52,9 @@ class TlsHandshakeReadAheadTests {
                         config = TlsConfig.Insecure,
                         hostname = null,
                         port = 443,
-                        rawRead = { buffer, _ ->
+                        rawRead = { room, _ ->
+                            // The room is asked for when bytes are given, as the socket does.
+                            val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                             val chunk = head?.takeIf { it.hasRemaining() } ?: ByteBuffer.wrap(toClient.receive()).also { head = it }
                             val into = buffer.byteBuffer
                             val n = minOf(into.remaining(), chunk.remaining())
@@ -81,7 +83,7 @@ class TlsHandshakeReadAheadTests {
                             read += "failed: ${e.message}"
                             break
                         }
-                    read += data.readString(data.remaining())
+                    read += data.readText(data.remaining())
                 }
                 assertEquals(FIRST + SECOND, read.joinToString(""), "reads after the $protocol handshake: $read")
             }

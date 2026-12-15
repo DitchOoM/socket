@@ -19,8 +19,8 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ScopedReads
+import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.receive
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
@@ -117,14 +117,14 @@ internal class UnreadBoundTests {
         runTest {
             val link = linkWithFrame((8 * mib).bytes, 6 * mib)
             assertEquals((8 * mib).bytes, link.maxFrameBytes)
-            assertEquals(6 * mib, link.receive(SizedCodec) { size: Int -> size }.fold({ it }, { error("failed: $it") }))
+            assertEquals(6 * mib, link.read(SizedCodec) { size: Int -> size }.fold({ it }, { error("failed: $it") }))
         }
 
     @Test
     fun aFrameOfSixMiBOverTheDefaultLinkIsRefusedAtFourMiB() =
         runTest {
             val link = linkWithFrame(DEFAULT_MAX_FRAME_BYTES, 6 * mib)
-            val end = assertIs<End.Overrun>(link.receive(SizedCodec) { size: Int -> size }.failure())
+            val end = assertIs<End.Overrun>(link.read(SizedCodec) { size: Int -> size }.failure())
             assertEquals(Limit.MessageBytes, end.which)
             assertEquals(DEFAULT_MAX_FRAME_BYTES.inWholeBytes, end.bound)
         }
@@ -133,7 +133,7 @@ internal class UnreadBoundTests {
     fun aFrameOverTheSetBoundAnswersOverrunWithThatBound() =
         runTest {
             val link = linkWithFrame((2 * mib).bytes, 3 * mib)
-            val end = assertIs<End.Overrun>(link.receive(SizedCodec) { size: Int -> size }.failure())
+            val end = assertIs<End.Overrun>(link.read(SizedCodec) { size: Int -> size }.failure())
             assertEquals(Limit.MessageBytes, end.which)
             assertEquals(2L * mib, end.bound)
         }

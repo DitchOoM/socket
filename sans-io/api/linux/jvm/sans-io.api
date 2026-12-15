@@ -79,6 +79,7 @@ public abstract interface annotation class com/ditchoom/sansio/ExperimentalSansI
 public final class com/ditchoom/sansio/Fallback : com/ditchoom/sansio/Transport {
 	public static final field Companion Lcom/ditchoom/sansio/Fallback$Companion;
 	public fun getClock ()Lcom/ditchoom/sansio/Clock;
+	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
@@ -126,13 +127,8 @@ public abstract interface class com/ditchoom/sansio/FieldsWriter {
 
 public abstract interface class com/ditchoom/sansio/Inlet {
 	public abstract fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
-	public abstract fun keep (I)Lcom/ditchoom/sansio/Kept;
-	public abstract fun keep (ILcom/ditchoom/sansio/Credit;)Lcom/ditchoom/sansio/Kept;
-}
-
-public abstract interface class com/ditchoom/sansio/Kept {
-	public abstract fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
-	public abstract fun release ()V
+	public abstract fun keep-8af2A1s (ILcom/ditchoom/sansio/Credit;)J
+	public abstract fun keep-wlGDZ5Q (I)J
 }
 
 public abstract interface class com/ditchoom/sansio/LaneWake {
@@ -216,6 +212,10 @@ public final class com/ditchoom/sansio/LinkInfo {
 
 public final class com/ditchoom/sansio/LinkInfo$Companion {
 	public final fun getByteStream ()Lcom/ditchoom/sansio/LinkInfo;
+}
+
+public abstract interface class com/ditchoom/sansio/LinkMemory {
+	public abstract fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 }
 
 public final class com/ditchoom/sansio/LinkNotOpen : java/lang/IllegalStateException {
@@ -393,7 +393,7 @@ public final class com/ditchoom/sansio/OrderedRingKt {
 public abstract interface class com/ditchoom/sansio/Outlet {
 	public abstract fun buffer ()Lcom/ditchoom/buffer/WriteBuffer;
 	public abstract fun cut-YIfUaA0 (I)V
-	public abstract fun link-2DtUIeI (Lcom/ditchoom/buffer/ReadBuffer;I)I
+	public abstract fun link-RdiYV7k (JI)I
 }
 
 public final class com/ditchoom/sansio/Overflow {
@@ -416,6 +416,10 @@ public final class com/ditchoom/sansio/Overflow$Companion {
 	public final fun getDropOldest-aY4oTm8 ()I
 	public final fun getFail-aY4oTm8 ()I
 	public final fun getStore-aY4oTm8 ()I
+}
+
+public final class com/ditchoom/sansio/OwnedCopyKt {
+	public static final fun ownedCopy (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/buffer/ReadBuffer;)J
 }
 
 public final class com/ditchoom/sansio/PeerPolicy {
@@ -758,7 +762,7 @@ public final class com/ditchoom/sansio/Tolerance$Companion {
 	public final fun none ()Lcom/ditchoom/sansio/Tolerance;
 }
 
-public abstract interface class com/ditchoom/sansio/Transport {
+public abstract interface class com/ditchoom/sansio/Transport : com/ditchoom/sansio/LinkMemory {
 	public abstract fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

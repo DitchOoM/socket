@@ -1,13 +1,12 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.MemoryHold
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
@@ -184,7 +183,7 @@ internal class ServerRig(
     private val parts =
         ServerParts(
             CoreTestRules,
-            BufferFactory.network(),
+            BufferPool.io,
             FlightSize(records = 64),
             testLoopMemory(arenaBytes = 8 * 1024),
             loop.port,

@@ -5,10 +5,10 @@ package com.ditchoom.testkit.net
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
@@ -39,9 +39,9 @@ class FakeNetworkRealTimeTests {
                         serve {
                             readEach {
                                 val reply = BufferFactory.Default.allocate(8.bytes)
-                                reply.writeString("pong")
+                                reply.writeText("pong")
                                 reply.resetForRead()
-                                send(reply)
+                                write(reply)
                             }
                         }
                     }
@@ -56,9 +56,9 @@ class FakeNetworkRealTimeTests {
                 ClientSocket
                     .connect("echo.test", 9000, config) {
                         val ping = BufferFactory.Default.allocate(8.bytes)
-                        ping.writeString("ping")
+                        ping.writeText("ping")
                         ping.resetForRead()
-                        send(ping)
+                        write(ping)
                         var text = ""
                         read(atLeast = 4) { text = readString(4) }
                         text

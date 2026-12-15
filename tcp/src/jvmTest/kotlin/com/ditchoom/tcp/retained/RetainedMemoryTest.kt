@@ -319,12 +319,12 @@ class RetainedMemoryTest {
         private const val GATE_TCP_CLIENT_PARKED_HEAP = 4_600L // measured 3,799 - 3,846
         private const val GATE_TCP_SERVER_HEAP = 4_600L // measured 3,741 - 3,791
         private const val GATE_TCP_SERVER_NO_READ_HEAP = 3_700L // measured 3,041 - 3,082
-        private const val GATE_TLS_CLIENT_HEAP = 9_800L // measured 8,057 - 8,214
-        private const val GATE_TLS_CLIENT_PARKED_HEAP = 11_600L // measured 9,520 - 9,663
-        private const val GATE_TLS_SERVER_NO_READ_HEAP = 10_700L // measured 8,895
-        private const val GATE_TLS_SERVER_PARKED_HEAP = 11_900L // measured 9,928
+        private const val GATE_TLS_CLIENT_HEAP = 8_900L // measured 8,057 - 8,214
+        private const val GATE_TLS_CLIENT_PARKED_HEAP = 10_000L // measured 9,050 (12-15, was 9,520 - 9,663)
+        private const val GATE_TLS_SERVER_NO_READ_HEAP = 9_900L // measured 8,978
+        private const val GATE_TLS_SERVER_PARKED_HEAP = 10_600L // measured 9,637
         private const val GATE_PLAIN_DIRECT = 1_024L // measured 0: a plain connection holds no read buffer
-        private const val GATE_TLS_IDLE_DIRECT = 69_632L // measured 65,536: TlsRecords' ciphertext buffer
-        private const val GATE_TLS_PARKED_DIRECT = 135_168L // measured 131,072: that, and the pooled chunk a waiting TLS read takes first
+        private const val GATE_TLS_IDLE_DIRECT = 4_096L // measured 0 (was 65,536: the ciphertext buffer, now borrowed from the pool)
+        private const val GATE_TLS_PARKED_DIRECT = 4_096L // measured 0 (was 131,072: a waiting read now takes no chunk)
     }
 }

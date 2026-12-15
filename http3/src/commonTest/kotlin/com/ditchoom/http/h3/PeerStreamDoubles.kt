@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
@@ -97,7 +99,7 @@ internal class StalledStream(
         }
     }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
@@ -192,7 +194,7 @@ internal class OpenCriticalStream(
             }
         }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
@@ -225,7 +227,7 @@ internal class CountedPool(
 
     /** The pool emptied and every buffer still out given back: the end of a test that owns this pool. */
     fun release() {
-        pool.clear()
+        pool.trim()
         buffers.releaseAll()
     }
 }
@@ -302,7 +304,7 @@ internal class SilentThenSpeakingStream(
         return Outcome.ok(buf)
     }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {

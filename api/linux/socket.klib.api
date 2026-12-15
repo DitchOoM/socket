@@ -354,6 +354,10 @@ abstract interface com.ditchoom.transport/AttemptLog { // com.ditchoom.transport
     }
 }
 
+abstract interface com.ditchoom.transport/BoundaryCopies { // com.ditchoom.transport/BoundaryCopies|null[0]
+    abstract fun copied(kotlin/Int) // com.ditchoom.transport/BoundaryCopies.copied|copied(kotlin.Int){}[0]
+}
+
 abstract interface com.ditchoom.transport/ClientSocket : com.ditchoom.io/ByteIn, com.ditchoom.io/ByteOut, com.ditchoom.transport/SocketController { // com.ditchoom.transport/ClientSocket|null[0]
     abstract val tls // com.ditchoom.transport/ClientSocket.tls|{}tls[0]
         abstract fun <get-tls>(): com.ditchoom.transport/Tls // com.ditchoom.transport/ClientSocket.tls.<get-tls>|<get-tls>(){}[0]
@@ -3534,7 +3538,7 @@ final class com.ditchoom.transport/SocketIOException : com.ditchoom.transport/So
 }
 
 final class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads { // com.ditchoom.transport/SocketReads|null[0]
-    constructor <init>(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.sansio/Clock = ...) // com.ditchoom.transport/SocketReads.<init>|<init>(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock){}[0]
+    constructor <init>(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.sansio/Clock = ..., com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.transport/SocketReads.<init>|<init>(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock;com.ditchoom.buffer.BufferFactory){}[0]
 
     final fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport/SocketReads.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun observe(com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link) // com.ditchoom.transport/SocketReads.observe|observe(com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]
@@ -3574,6 +3578,25 @@ final class com.ditchoom.transport/SocketUnknownHostException : com.ditchoom.tra
         final fun <get-hostname>(): kotlin/String? // com.ditchoom.transport/SocketUnknownHostException.hostname.<get-hostname>|<get-hostname>(){}[0]
     final val reason // com.ditchoom.transport/SocketUnknownHostException.reason|{}reason[0]
         final fun <get-reason>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/SocketUnknownHostException.reason.<get-reason>|<get-reason>(){}[0]
+}
+
+final class com.ditchoom.transport/StagedMemory : com.ditchoom.buffer/BufferFactory, com.ditchoom.io.chunk/PoolBackedMemory, com.ditchoom.transport/BoundaryCopies { // com.ditchoom.transport/StagedMemory|null[0]
+    constructor <init>(com.ditchoom.buffer/BufferFactory) // com.ditchoom.transport/StagedMemory.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
+
+    final val allocatesNativeMemory // com.ditchoom.transport/StagedMemory.allocatesNativeMemory|{}allocatesNativeMemory[0]
+        final fun <get-allocatesNativeMemory>(): kotlin/Boolean // com.ditchoom.transport/StagedMemory.allocatesNativeMemory.<get-allocatesNativeMemory>|<get-allocatesNativeMemory>(){}[0]
+    final val copiedBytes // com.ditchoom.transport/StagedMemory.copiedBytes|{}copiedBytes[0]
+        final fun <get-copiedBytes>(): kotlin/Long // com.ditchoom.transport/StagedMemory.copiedBytes.<get-copiedBytes>|<get-copiedBytes>(){}[0]
+    final val injected // com.ditchoom.transport/StagedMemory.injected|{}injected[0]
+        final fun <get-injected>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.transport/StagedMemory.injected.<get-injected>|<get-injected>(){}[0]
+    final val pool // com.ditchoom.transport/StagedMemory.pool|{}pool[0]
+        final fun <get-pool>(): com.ditchoom.buffer.pool/BufferPool // com.ditchoom.transport/StagedMemory.pool.<get-pool>|<get-pool>(){}[0]
+
+    final fun allocate(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/StagedMemory.allocate|allocate(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteOrder){}[0]
+    final fun copied(kotlin/Int) // com.ditchoom.transport/StagedMemory.copied|copied(kotlin.Int){}[0]
+    final fun decorate(com.ditchoom.buffer/PlatformBuffer): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/StagedMemory.decorate|decorate(com.ditchoom.buffer.PlatformBuffer){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport/StagedMemory.toString|toString(){}[0]
+    final fun wrap(kotlin/ByteArray, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/StagedMemory.wrap|wrap(kotlin.ByteArray;com.ditchoom.buffer.ByteOrder){}[0]
 }
 
 final class com.ditchoom.transport/StepHeld : com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/StepHeld|null[0]
@@ -3886,6 +3909,7 @@ final const val com.ditchoom.transport/LOW_DESCRIPTOR_LIMIT // com.ditchoom.tran
 final val com.ditchoom.transport/bindingPlatform // com.ditchoom.transport/bindingPlatform|{}bindingPlatform[0]
     final fun <get-bindingPlatform>(): com.ditchoom.transport/BindingPlatform // com.ditchoom.transport/bindingPlatform.<get-bindingPlatform>|<get-bindingPlatform>(){}[0]
 
+final fun (com.ditchoom.buffer/BufferFactory).com.ditchoom.transport/stagedIfManaged(): com.ditchoom.buffer/BufferFactory // com.ditchoom.transport/stagedIfManaged|stagedIfManaged@com.ditchoom.buffer.BufferFactory(){}[0]
 final fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readFlow(kotlin.time/Duration = ...): kotlinx.coroutines.flow/Flow<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.transport/readFlow|readFlow@com.ditchoom.io.ByteSource(kotlin.time.Duration){}[0]
 final fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readFlowLines(com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.transport/readFlowLines|readFlowLines@com.ditchoom.io.ByteSource(com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
 final fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readFlowString(com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.transport/readFlowString|readFlowString@com.ditchoom.io.ByteSource(com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
@@ -3898,7 +3922,7 @@ final fun (com.ditchoom.transport/TlsConfig).com.ditchoom.transport/noneAgreed()
 final fun (kotlin.coroutines/CoroutineContext).com.ditchoom.transport/attemptLog(): com.ditchoom.transport/AttemptLog // com.ditchoom.transport/attemptLog|attemptLog@kotlin.coroutines.CoroutineContext(){}[0]
 final fun com.ditchoom.transport.io/notTaken(kotlin.time/Duration): com.ditchoom.transport/SocketTimeoutException // com.ditchoom.transport.io/notTaken|notTaken(kotlin.time.Duration){}[0]
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount){}[0]
-final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable, com.ditchoom.buffer/ByteCount, com.ditchoom.sansio/Clock): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock){}[0]
+final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable, com.ditchoom.buffer/ByteCount, com.ditchoom.sansio/Clock, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.transport/ScopedSends(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.io.chunk/SendBudget> = ..., kotlin/Function0<com.ditchoom.buffer/BufferFactory> = ...): com.ditchoom.transport/SocketSends // com.ditchoom.transport/ScopedSends|ScopedSends(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
 final fun com.ditchoom.transport/certificateHost(kotlin/String): kotlin/String // com.ditchoom.transport/certificateHost|certificateHost(kotlin.String){}[0]
 final fun com.ditchoom.transport/dialEnd(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.transport/dialEnd|dialEnd(kotlin.Throwable){}[0]

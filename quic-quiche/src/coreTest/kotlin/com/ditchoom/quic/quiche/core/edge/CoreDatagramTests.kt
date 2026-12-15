@@ -2,17 +2,16 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.DatagramRefusal
 import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.quic.quiche.QuicDatagramTooLarge
@@ -248,7 +247,7 @@ class CoreDatagramTests {
         channel: ConnectedDatagramChannel,
         bytes: ByteArray,
     ) {
-        val buffer: PlatformBuffer = BufferFactory.network().allocate((maxOf(bytes.size, 1)).bytes)
+        val buffer: PlatformBuffer = BufferPool.io.allocate((maxOf(bytes.size, 1)).bytes)
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         try {

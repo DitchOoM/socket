@@ -9,7 +9,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.LocalStall
@@ -23,7 +23,7 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.chunk.outcomeOf
-import com.ditchoom.io.receive
+import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
@@ -116,7 +116,7 @@ class MemoryLink(
     /** What the peer sends next, as one chunk: [text] in UTF-8. */
     fun enqueue(text: String) {
         val bytes = BufferFactory.managed().allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
-        bytes.writeString(text)
+        bytes.writeText(text)
         bytes.resetForRead()
         arrivals.trySend(Step.Chunk(bytes))
     }

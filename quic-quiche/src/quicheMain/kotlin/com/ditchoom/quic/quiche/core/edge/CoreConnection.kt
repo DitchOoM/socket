@@ -4,8 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAbortCodes
@@ -90,6 +92,11 @@ internal class CoreConnection(
         conn.counts.decodeOverran()
         return identity.session.hex
     }
+
+    // One memory for every stream's builder writes, made by the first: a stream holds none of its own.
+    private val builds by lazy(LazyThreadSafetyMode.PUBLICATION) { Staging(bufferFactory) }
+
+    override fun chain(): ChainedWriteBuffer = builds.chain()
 
     override val chunkFactory: BufferFactory
         get() {

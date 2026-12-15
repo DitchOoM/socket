@@ -2,13 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicServe
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -46,7 +45,7 @@ class CorePosixPemBindTests {
         } finally {
             fclose(file)
         }
-        val out = BufferFactory.network().allocate(bytes.size.bytes)
+        val out = BufferPool.io.allocate(bytes.size.bytes)
         out.writeBytes(bytes.toByteArray())
         out.resetForRead()
         return out
@@ -80,7 +79,7 @@ class CorePosixPemBindTests {
     @Test
     fun theEntryServesFromInMemoryPem() =
         recordedBlocking {
-            val served = serveOnTheCore(0, "127.0.0.1", identity(), coreTestOptions, BufferFactory.network())
+            val served = serveOnTheCore(0, "127.0.0.1", identity(), coreTestOptions, BufferPool.io)
             val serving = assertIs<QuicServe.Serving<CoreListener>>(served)
             try {
                 val client = connectCore(serving.value.port)

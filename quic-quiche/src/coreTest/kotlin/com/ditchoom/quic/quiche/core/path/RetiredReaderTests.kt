@@ -1,9 +1,8 @@
 package com.ditchoom.quic.quiche.core.path
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.RETIRED_SCID_SLOT_BYTES
@@ -17,7 +16,7 @@ class RetiredReaderTests {
     @Test
     fun moreRetiredIdsThanTheFirstScratchHoldsAreAllRead() {
         val quiche = ManyRetired(RETIRED)
-        val reader = RetiredReader(BufferFactory.network())
+        val reader = RetiredReader(BufferPool.io)
         try {
             val ids = reader.read(QuicheConnRef(quiche, QuicheConn(1L)))
             assertEquals((1L..RETIRED.toLong()).toList(), ids.map { it.c1 }, "an id past the first 32 slots was lost")

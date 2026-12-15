@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.PlatformBuffer
@@ -67,7 +69,7 @@ class Http3DecoderInvariantFuzzTests {
         override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
             if (queue.isEmpty()) Outcome.failed(End.PeerFinished) else queue.removeFirst()
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult = throw UnsupportedOperationException("read-only test stream")

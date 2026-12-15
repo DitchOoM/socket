@@ -1,14 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -41,7 +40,7 @@ class ReadDeliveryAllocationTests {
         recordedBlocking {
             skipOnMissingNativeLib(ReadDeliveryAllocationTests::class) {
                 withEchoServer { port ->
-                    val client = connectCore(port, factory = BufferFactory.network())
+                    val client = connectCore(port, factory = BufferPool.io)
                     val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
                     val done = CompletableFuture<kotlin.Result<Pair<List<Double>, List<Double>>>>()
                     suspend {
@@ -82,7 +81,7 @@ class ReadDeliveryAllocationTests {
         coroutineScope {
             val read = async(start = CoroutineStart.UNDISPATCHED) { stream.read(10.seconds) }
             payload.position(0)
-            stream.write(payload, 10.seconds)
+            stream.writeAvailable(payload, 10.seconds)
             release(read.await())
         }
         Thread.sleep(IDLE_MILLIS)
@@ -94,7 +93,7 @@ class ReadDeliveryAllocationTests {
         payload: PlatformBuffer,
     ) {
         payload.position(0)
-        stream.write(payload, 10.seconds)
+        stream.writeAvailable(payload, 10.seconds)
         Thread.sleep(IDLE_MILLIS)
         release(stream.read(10.seconds))
     }
@@ -118,7 +117,7 @@ class ReadDeliveryAllocationTests {
     private fun perRound(bytes: List<Double>): String = bytes.joinToString { "%.1f".format(it) }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+        BufferPool.io.allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

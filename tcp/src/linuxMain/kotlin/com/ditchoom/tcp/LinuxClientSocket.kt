@@ -46,6 +46,7 @@ import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.ProtocolNegotiation
+import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
@@ -122,6 +123,9 @@ class LinuxClientSocket internal constructor(
 
     /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
     private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
+
+    /** Where a read takes its buffer: the injected factory, through its pool. */
+    private val readBufferSource: ReadBufferSource by lazy { ReadBufferSource(config) }
 
     private val descriptor = SocketDescriptor(clocks = { config.clocks }, teardown = { freeTls() })
 
@@ -606,7 +610,7 @@ class LinuxClientSocket internal constructor(
     }
 
     private val chunks = OwnedChunks(::readForScopes, arrivals = true)
-    private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic)
+    private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
@@ -614,7 +618,7 @@ class LinuxClientSocket internal constructor(
     @InternalSocketApi
     override val scopedSends: ScopedSends =
         ScopedSends(
-            LinuxWrites(::write, ::writeGathered, ::packerNow) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls },
+            LinuxWrites(::writeAvailable, ::writeGathered, ::packerNow) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls },
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -633,7 +637,7 @@ class LinuxClientSocket internal constructor(
         // One read's size is IoTuning.readBufferSize, never SO_RCVBUF: a waiting read holds it.
         val readSize = readSizing.size
         val bufferSize = readSize.toIntClamped()
-        val buffer = config.bufferFactory.allocate(readSize)
+        val buffer = readBufferSource.acquire(readSize)
 
         try {
             // Receives into the buffer's own memory, so one without it (native, or an array that can be pinned) is refused:
@@ -750,7 +754,7 @@ class LinuxClientSocket internal constructor(
         throw ex
     }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult =

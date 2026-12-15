@@ -10,14 +10,13 @@ import android.os.Build
 import android.os.SystemClock
 import android.telephony.TelephonyManager
 import androidx.test.platform.app.InstrumentationRegistry
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.forEach
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.edge.OptionVerdict
 import com.ditchoom.quic.quiche.core.edge.StandbySource
 import com.ditchoom.quic.quiche.core.edge.standbySourceOfThisRuntime
@@ -286,7 +285,7 @@ class AndroidStandbyLinkTests {
     }
 
     private fun native(size: Int): NativeBytes =
-        assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(size.bytes))).bytes.also { owned.add(it) }
+        assertIs<Addressed.Native>(NativeBytes.of(BufferPool.io.allocate(size.bytes))).bytes.also { owned.add(it) }
 
     private fun v4Long(address: Inet4Address): Long = ByteBuffer.wrap(address.address).int.toLong() and 0xFFFF_FFFFL
 

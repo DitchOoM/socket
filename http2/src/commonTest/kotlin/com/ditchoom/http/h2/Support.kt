@@ -4,7 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HeadLimits
@@ -19,10 +20,11 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.sansio.testkit.view
 
 // ── frames as a server writes them ─────────────────────────────────────────────────────────────────────────────────
 
@@ -173,7 +175,7 @@ class BlockReader {
         val f = decoder.fields
         return List(f.size) { i ->
             val v = f.value(i)
-            f.name(i).text to v.readString(v.remaining())
+            f.name(i).text to v.readText(v.remaining())
         }
     }
 }
@@ -217,12 +219,12 @@ class Recorded(
         log.add("$name head ${response.status} $rendered")
     }
 
-    override fun piece(content: Kept) {
-        val b = content.bytes
+    override fun piece(content: ByteSegments) {
+        val b = content.view()
         val text = latin1(b.slice())
         body.append(text)
         log.add("$name piece $text")
-        content.release()
+        content.close()
     }
 
     override fun ended(
@@ -246,13 +248,13 @@ class Scripted(
     pieces: List<String>,
     private val trailers: Fields = Fields.Empty,
 ) : RequestContent {
-    private val buffers = pieces.map { buffer(ascii(it)) }
+    private val buffers = pieces.map { ConstantBody(buffer(ascii(it))) }
     private var next = 0
     var finished = false
 
     override fun writeTo(out: ContentOutlet) {
         while (next < buffers.size) {
-            if (out.piece(buffers[next]) == Put.Full) return
+            if (!out.offer(buffers[next])) return
             next++
         }
         if (!finished && out.finish(trailers) == Put.Taken) finished = true
@@ -302,4 +304,12 @@ class Rig(
         frames: List<Frame>,
         stream: Int,
     ): Long = frames.firstOrNull { it.type == RST_STREAM && it.stream == stream }?.int(0) ?: -1
+}
+
+// A constant body offered as owned segments; a full outlet hands them back, and they are closed.
+private fun ContentOutlet.offer(body: ConstantBody): Boolean {
+    val segments = body.segments()
+    if (piece(segments) == Put.Taken) return true
+    segments.close()
+    return false
 }

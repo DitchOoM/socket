@@ -73,7 +73,7 @@ receives an `Http3ServerExchange` (its `request` and `response`):
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.use
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 
 withHttp3Server(
     Quiche,
@@ -83,8 +83,8 @@ withHttp3Server(
         when (request.path) {
             "/hello" -> {
                 // `send` writes the body but doesn't take ownership — `use { }` frees it after.
-                // QUIC buffers must be native memory; `BufferFactory.network()` guarantees that.
-                BufferFactory.network().allocate(64).use { body ->
+                // QUIC buffers must be native memory; `BufferPool.io` guarantees that.
+                BufferPool.io.allocate(64).use { body ->
                     body.writeString("hello from h3", Charset.UTF8)
                     body.resetForRead()
                     response.send(

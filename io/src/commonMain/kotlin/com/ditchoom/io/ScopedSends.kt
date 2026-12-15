@@ -1,9 +1,12 @@
 package com.ditchoom.io
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.Failure
 import kotlin.coroutines.CoroutineContext
@@ -14,11 +17,33 @@ import kotlin.coroutines.CoroutineContext
  */
 @InternalIoApi
 abstract class ScopedSends protected constructor() {
+    /** Where this link's writes are built and its values encoded: the link's own memory ([ByteOut.memory]). */
+    abstract val memory: BufferFactory
+
+    /**
+     * A chain to build one write in, over the link's [memory], for [ByteOut.write] with a builder: sealed, its runs are
+     * handed over to the link as they are, so the bytes are written where they were built. A link answers it from memory it
+     * already holds ([com.ditchoom.io.chunk.Staging]), not from a field of its own: a field is paid by every stream.
+     */
+    abstract fun chain(): ChainedWriteBuffer
+
     /** Sends [bytes] now: [Unit], the [Failure] why not, or what [sendWaiting] goes on with, which must then be called. */
     abstract fun sendNow(
         bytes: ReadBuffer,
         policy: Deadline,
     ): Any
+
+    /**
+     * Sends run [run] of [segments], which [bytes] views and the caller is about to close: as [sendNow], and a link that can use
+     * the run's memory as it is (a queue that sends from where the bytes lie) keeps it, so nothing is copied; what it answers is
+     * [sendNow]'s, and then [sendWaiting]. The default sends [bytes].
+     */
+    open fun sendRunNow(
+        segments: ByteSegments,
+        run: Int,
+        bytes: ReadBuffer,
+        policy: Deadline,
+    ): Any = sendNow(bytes, policy)
 
     /** After [sendNow] answered neither: the rest of it, waiting as [policy] allows. */
     abstract suspend fun sendWaiting(

@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
@@ -352,7 +352,7 @@ private suspend fun serveRequest(
     receive.markReplaySafe()
     val request = StringBuilder()
     while (!request.contains('\n')) {
-        val read = receive.seam.read { bytes -> request.append(bytes.readString(bytes.remaining())) }
+        val read = receive.seam.read { bytes -> request.append(bytes.readText(bytes.remaining())) }
         if (read.fold({ false }, { true })) break
     }
     val path =

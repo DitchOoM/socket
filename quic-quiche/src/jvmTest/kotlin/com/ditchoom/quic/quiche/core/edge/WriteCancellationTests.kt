@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.ConnWork
@@ -58,7 +57,7 @@ class WriteCancellationTests {
                     try {
                         while (true) {
                             big.position(0)
-                            stream.write(big, 30.seconds)
+                            stream.writeAvailable(big, 30.seconds)
                         }
                     } catch (ended: Throwable) {
                         outcome.complete(ended)
@@ -100,7 +99,7 @@ class WriteCancellationTests {
             val small = buffer(PAYLOAD)
             val caller = HeldDispatcher()
             CoroutineScope(caller + job).launch(start = CoroutineStart.UNDISPATCHED) {
-                outcome.complete(runCatching { stream.write(small, 10.seconds) })
+                outcome.complete(runCatching { stream.writeAvailable(small, 10.seconds) })
             }
             // The write enters the connection on the caller's thread only when the loop is not inside it; else the loop
             // takes it back and the caller resumes on its own dispatcher, whose tasks this test runs.
@@ -131,7 +130,7 @@ class WriteCancellationTests {
 
     private suspend fun assertEchoes(stream: QuicByteStream) {
         val payload = buffer(PAYLOAD)
-        stream.write(payload, 10.seconds)
+        stream.writeAvailable(payload, 10.seconds)
         val back = stream.read(10.seconds)
         val backBytes = back.bufferOrNull() ?: fail("the stream echoed nothing after a cancelled write: $back")
         assertEquals(PAYLOAD, backBytes.remaining())
@@ -177,12 +176,12 @@ class WriteCancellationTests {
     private fun withClient(body: suspend (CoreClient) -> Unit) =
         recordedBlocking {
             skipOnMissingNativeLib(WriteCancellationTests::class) {
-                withEchoServer { port -> body(connectCore(port, factory = BufferFactory.network())) }
+                withEchoServer { port -> body(connectCore(port, factory = BufferPool.io)) }
             }
         }
 
     private fun buffer(size: Int): PlatformBuffer =
-        BufferFactory.network().allocate(size.bytes).apply {
+        BufferPool.io.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

@@ -2,6 +2,7 @@ package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.io.InternalIoApi
 
 /**
@@ -10,6 +11,7 @@ import com.ditchoom.io.InternalIoApi
  */
 @InternalIoApi class HeldChunk(
     private val source: ChunkReads,
+    private val staging: Staging,
 ) {
     private var held: Held = Held.Nothing
 
@@ -65,12 +67,25 @@ import com.ditchoom.io.InternalIoApi
         }
         // Doubled, so a frame in many pieces is copied a bounded number of times, and sized by what arrived, never by what
         // a peer says is coming.
-        val larger = Staging.take(maxOf(needed, remaining * 2))
+        val larger = staging.take(maxOf(needed, remaining * 2))
         larger.write(now.bytes)
         larger.write(chunk)
         larger.resetForRead()
         drop()
         held = Held.Staged(larger)
+    }
+
+    /**
+     * Every held byte, kept by the reader past its block: the link's own buffer handed over when the link lets it go
+     * ([ChunkReads.handOver]), else null and nothing changes. Holds nothing after a hand-over.
+     */
+    fun handOver(): ByteSegments? {
+        val was = held
+        if (was !is Held.FromLink) return null
+        val kept = source.handOver(was.bytes) ?: return null
+        was.bytes = ReadBuffer.EMPTY_BUFFER
+        held = Held.Nothing
+        return kept
     }
 
     /** Holds nothing more; the buffer goes back where it came from. */
@@ -79,7 +94,7 @@ import com.ditchoom.io.InternalIoApi
         held = Held.Nothing
         when (was) {
             Held.Nothing -> Unit
-            is Held.Staged -> Staging.giveBack(was.bytes)
+            is Held.Staged -> staging.giveBack(was.bytes)
             is Held.FromLink -> {
                 val chunk = was.bytes
                 was.bytes = ReadBuffer.EMPTY_BUFFER

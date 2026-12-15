@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.io.ByteLink
@@ -62,6 +63,9 @@ private class SocketTransport(
     private val config: TransportConfig,
 ) : Transport {
     override val clock: Clock get() = config.clocks.monotonic
+
+    /** The memory the socket reads into and writes from: [TransportConfig.bufferFactory]. */
+    override val memory: BufferFactory get() = config.bufferFactory
 
     override suspend fun run(session: Driven): Failure {
         val socket = config.allocateClient()

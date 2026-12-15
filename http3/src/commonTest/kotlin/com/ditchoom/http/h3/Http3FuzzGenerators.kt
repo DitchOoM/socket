@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.PlatformBuffer
@@ -217,7 +219,7 @@ object Http3FuzzGenerators {
     private const val NAME_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789-"
 
     // Printable ASCII (0x20..0x7e): always valid UTF-8, so the decoded String round-trips on JS/wasm too,
-    // where readString rejects non-UTF-8 (JVM/native are lenient). Still exercises the Huffman + literal paths.
+    // where readText rejects non-UTF-8 (JVM/native are lenient). Still exercises the Huffman + literal paths.
     private val VALUE_ALPHABET = (0x20..0x7e).joinToString("") { it.toChar().toString() }
 
     /** One header field — sometimes a verbatim static-table entry (static-indexed path), else a custom `x-` field. */
@@ -346,7 +348,7 @@ object Http3FuzzGenerators {
             return Outcome.ok(source)
         }
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult = throw UnsupportedOperationException("read-only fuzz stream")

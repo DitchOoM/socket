@@ -3,6 +3,7 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -30,7 +31,6 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import kotlin.test.assertEquals
@@ -274,7 +274,7 @@ private class H2Rig : WholeResponseRig {
         private var leave: () -> Unit = {}
         private val streamed =
             LaunchedCall({ got ->
-                val end = body.receiveEach { got.append(it.ascii()) }
+                val end = body.readEach { got.append(it.ascii()) }
                 if (end == End.PeerFinished) Outcome.Ok else Outcome.failed(end)
             }, { if (taking == Taking.OnCaller) then() })
 
@@ -299,7 +299,7 @@ private class H2Rig : WholeResponseRig {
 
         override fun head(response: ReceivedHead) = Unit
 
-        override fun piece(content: Kept) {
+        override fun piece(content: ByteSegments) {
             when (taking) {
                 Taking.OnCaller -> body.offer(turn, content).let { }
                 Taking.OnLane -> content.takeInto(text)
@@ -307,9 +307,9 @@ private class H2Rig : WholeResponseRig {
             }
         }
 
-        private fun Kept.takeInto(to: StringBuilder) {
-            to.append(bytes.ascii())
-            release()
+        private fun ByteSegments.takeInto(to: StringBuilder) {
+            forEachRun { to.append(it.ascii()) }
+            close()
         }
 
         override fun ended(

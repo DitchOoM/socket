@@ -55,7 +55,7 @@ class AppleBackgroundCloseTests {
                 // Ends by the close failing the parked write, or the peer going: neither is this test's failure.
                 try {
                     while (true) {
-                        client.write(chunk(64 * 1024), Duration.INFINITE)
+                        client.writeAvailable(chunk(64 * 1024), Duration.INFINITE)
                         writes++
                     }
                 } catch (_: Throwable) {
@@ -100,7 +100,7 @@ class AppleBackgroundCloseTests {
             client.close()
             assertTrue(started.elapsedNow() < 1.seconds, "close waited: ${started.elapsedNow()}")
             assertTrue(!awaitUnreleased(own, 1.seconds), "the drain cancelled the connection while the peer had read nothing")
-            assertFailsWith<SocketClosedException> { client.write(chunk(16), Duration.INFINITE) }
+            assertFailsWith<SocketClosedException> { client.writeAvailable(chunk(16), Duration.INFINITE) }
             peer.close()
             assertTrue(awaitUnreleased(base, 10.seconds), "the connection was not released after the peer went")
         }
@@ -167,7 +167,7 @@ class AppleBackgroundCloseTests {
                 }
             var written = 0
             while (written < total) {
-                client.write(chunk(64 * 1024), Duration.INFINITE)
+                client.writeAvailable(chunk(64 * 1024), Duration.INFINITE)
                 written += 64 * 1024
             }
             client.close()

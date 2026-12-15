@@ -5,10 +5,9 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.readEach
-import com.ditchoom.io.receive
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -98,9 +97,9 @@ class ObserverEventsTests {
                         launch {
                             server.serve {
                                 val hello = BufferFactory.Default.allocate(5.bytes)
-                                hello.writeString("hello")
+                                hello.writeText("hello")
                                 hello.resetForRead()
-                                send(hello).orReturn { fail("not sent: $it") }
+                                write(hello).orReturn { fail("not sent: $it") }
                             }
                         }
                     val end =

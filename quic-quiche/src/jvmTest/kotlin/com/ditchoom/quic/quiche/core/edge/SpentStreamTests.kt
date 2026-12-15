@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
@@ -12,7 +12,6 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
@@ -39,12 +38,12 @@ class SpentStreamTests {
         recordedBlocking {
             skipOnMissingNativeLib(SpentStreamTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferFactory.network())
-                    val payload = BufferFactory.network().allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
+                    val client = connectCore(port, factory = BufferPool.io)
+                    val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     repeat(STREAMS) {
                         val stream = client.connection.openStream()
                         payload.resetForRead()
-                        stream.write(payload, 10.seconds)
+                        stream.writeAvailable(payload, 10.seconds)
                         val back = stream.read(10.seconds)
                         val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
                         backBytes.freeIfNeeded()
@@ -70,9 +69,9 @@ class SpentStreamTests {
         recordedBlocking {
             skipOnMissingNativeLib(SpentStreamTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferFactory.network())
+                    val client = connectCore(port, factory = BufferPool.io)
                     val connection = client.connection.public()
-                    val payload = BufferFactory.network().allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
+                    val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     repeat(STREAMS) {
                         val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
                         payload.resetForRead()

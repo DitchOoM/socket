@@ -164,7 +164,7 @@ class CoreMoveBackVirtualTests {
     /** Writes [PAYLOAD] bytes on a new stream and answers how many came back before the server's FIN. */
     private suspend fun echo(pair: VirtualPair): Int {
         val stream = pair.client.connection.openStream()
-        stream.write(payload(), 1.seconds)
+        stream.writeAvailable(payload(), 1.seconds)
         (stream as HalfCloseable).finishWriting()
         var got = 0
         while (true) {
@@ -183,7 +183,7 @@ class CoreMoveBackVirtualTests {
         launch {
             while (true) {
                 when (val read = stream.read(1.seconds).bufferOrNull()) {
-                    is ReadBuffer -> stream.write(read, 1.seconds)
+                    is ReadBuffer -> stream.writeAvailable(read, 1.seconds)
                     else -> break
                 }
             }

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -12,7 +13,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption
@@ -121,7 +121,7 @@ class ZeroRttLimitsVirtualTests {
     }
 
     private fun bytes() =
-        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+        BufferPool.io.allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

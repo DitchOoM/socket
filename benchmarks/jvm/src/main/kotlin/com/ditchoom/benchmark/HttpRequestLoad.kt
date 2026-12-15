@@ -89,9 +89,9 @@ fun main(args: Array<String>) {
         ex.path(path)
         val result =
             if (onConnection) {
-                ex.receiveEach(PieceDelivery.ConnectionThread { total += it.remaining() })
+                ex.readEach(PieceDelivery.ConnectionThread { total += it.remaining() })
             } else {
-                ex.receiveEach { total += it.remaining() }
+                ex.readEach { total += it.remaining() }
             }
         check(result == Outcome.Ok) { "GET: $result" }
         return total

@@ -2,15 +2,14 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -38,7 +37,7 @@ class CoreLentClaimTests {
     @Test
     fun aSecondConnectOrServeOnAHeldChannelIsRefusedTypedUntilTheFirstHasLetGo() =
         recordedBlocking {
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
             try {
                 val (listener, handlers) = echoingListener(shared.quic)
                 val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), 1)
@@ -64,8 +63,8 @@ class CoreLentClaimTests {
     @Test
     fun anIoThatNeverReachedItsLoopNeitherReadsTheChannelNorKeepsIt() =
         recordedBlocking {
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
-            val sender = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network())
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
+            val sender = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io)
             val loops = LoopSet(1, stack = testNetStack)
             try {
                 val lent = lentChannelOf(shared.quic)
@@ -76,7 +75,7 @@ class CoreLentClaimTests {
                         lent,
                         peers,
                         shared.localAddress.toPathKey(),
-                        BufferFactory.network(),
+                        BufferPool.io,
                     ).ioOf(emptyList(), 0, 0, SocketRole.Client) { }
                 lent.claim.entryFailed()
                 sender.send(quicShaped(), shared.localAddress)
@@ -92,7 +91,7 @@ class CoreLentClaimTests {
         }
 
     private fun quicShaped() =
-        BufferFactory.network().allocate(QUIC_SHAPED.bytes).apply {
+        BufferPool.io.allocate(QUIC_SHAPED.bytes).apply {
             // A short header's first byte: QUIC in RFC 9443's table.
             writeByte(0x40)
             repeat(QUIC_SHAPED - 1) { writeByte(it.toByte()) }

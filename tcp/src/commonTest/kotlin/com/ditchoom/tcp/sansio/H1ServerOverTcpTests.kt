@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
@@ -22,7 +23,6 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -31,6 +31,8 @@ import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
+import com.ditchoom.sansio.testkit.ConstantBody
+import com.ditchoom.sansio.testkit.view
 import com.ditchoom.tcp.AcceptedOnce
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
@@ -70,10 +72,10 @@ class H1ServerOverTcpTests {
                 H1Server(H1ServerSettings.Default) { _, exchange ->
                     val body = StringBuilder()
                     object : RequestEvents {
-                        override fun piece(content: Kept) {
-                            val b = content.bytes
+                        override fun piece(content: ByteSegments) {
+                            val b = content.view()
                             while (b.hasRemaining()) body.append((b.readByte().toInt() and 0xFF).toChar())
-                            content.release()
+                            content.close()
                         }
 
                         override fun contentEnded(
@@ -102,7 +104,7 @@ class H1ServerOverTcpTests {
         private var step = 0
 
         override fun writeTo(out: ContentOutlet) {
-            if (step == 0 && out.piece(piece) == Put.Taken) step = 1
+            if (step == 0 && out.offer(ConstantBody(piece))) step = 1
             if (step == 1 && out.finish(Fields.Empty) == Put.Taken) step = 2
         }
     }
@@ -235,7 +237,7 @@ class H1ServerOverTcpTests {
             server =
                 H1Server(H1ServerSettings.Default) { _, exchange ->
                     object : RequestEvents {
-                        override fun piece(content: Kept) = content.release()
+                        override fun piece(content: ByteSegments) = content.close()
 
                         override fun contentEnded(
                             end: End,
@@ -283,7 +285,7 @@ class H1ServerOverTcpTests {
     }
 
     private suspend fun ClientSocket.writeFully(buffer: ReadBuffer) {
-        while (buffer.hasRemaining()) write(buffer, Duration.INFINITE)
+        while (buffer.hasRemaining()) writeAvailable(buffer, Duration.INFINITE)
     }
 
     private companion object {
@@ -298,4 +300,12 @@ private fun ascii(text: String): ReadBuffer {
     for (c in text) b.writeByte(c.code.toByte())
     b.resetForRead()
     return b
+}
+
+// A constant body offered as owned segments; a full outlet hands them back, and they are closed.
+private fun ContentOutlet.offer(body: ConstantBody): Boolean {
+    val segments = body.segments()
+    if (piece(segments) == Put.Taken) return true
+    segments.close()
+    return false
 }

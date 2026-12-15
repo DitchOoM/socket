@@ -35,7 +35,7 @@ fun SocketAddressCodec.encodeToNative(
     addr: SocketAddress,
     bufferFactory: BufferFactory,
 ): EncodedSockAddr {
-    val size = wireSize(addr).min
+    val size = wireSize(addr, EncodeContext.Empty).min
     val buffer = bufferFactory.allocate(size)
     encode(buffer, addr, EncodeContext.Empty)
     buffer.resetForRead()

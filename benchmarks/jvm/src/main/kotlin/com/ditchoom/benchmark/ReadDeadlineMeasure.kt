@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.Deadline
@@ -59,6 +60,9 @@ open class ReadDeadlineMeasure {
         }
 
         override fun giveBack(bytes: ReadBuffer) = Unit
+
+        // The stream's own bytes, reused for its next piece: a reader that keeps them copies them.
+        override fun handOver(bytes: ReadBuffer): ByteSegments? = null
     }
 
     @Setup

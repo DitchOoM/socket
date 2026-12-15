@@ -142,13 +142,13 @@ class QuicByteStream(
      * @throws QuicStreamException if the peer aborted this stream (STOP_SENDING / RESET_STREAM).
      * @throws QuicCloseException if the connection closed.
      */
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
         if (closed) throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
         if (sendFinished) throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
-        return delegate.write(buffer, deadline)
+        return delegate.writeAvailable(buffer, deadline)
     }
 
     override suspend fun writeGathered(

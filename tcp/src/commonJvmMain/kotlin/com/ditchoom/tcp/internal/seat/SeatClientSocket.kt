@@ -1,14 +1,19 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(
+    com.ditchoom.buffer.InternalBufferApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+)
 
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.BaseJvmBuffer
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.ScopedReads
@@ -21,6 +26,7 @@ import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.WRITE_EXPIRED
 import com.ditchoom.tcp.internal.nio.moveInto
 import com.ditchoom.tcp.internal.nio.util.remoteAddressOrNull
@@ -86,7 +92,7 @@ internal abstract class SeatClientSocket(
 
     private fun readSizing() = if (adaptiveReads) AdaptiveReadSize(readChunk.bytes) else AdaptiveReadSize(readChunk.bytes, readChunk.bytes)
 
-    private fun seatReads() = if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
+    private fun seatReads() = if (config.bufferFactory === TransportConfig.Default.bufferFactory) sharedSeatReads else readBufferSource
 
     protected fun seated(seat: TcpSeat) {
         this.socket = seat.nio
@@ -95,7 +101,7 @@ internal abstract class SeatClientSocket(
 
     override suspend fun remotePort() = (socket.remoteAddressOrNull() as? InetSocketAddress)?.port ?: -1
 
-    final override val scopedReads = ScopedReads(SeatChunks(), Leases, config.maxFrameBytes, config.clocks.monotonic)
+    final override val scopedReads = ScopedReads(SeatChunks(), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     final override val scopedSends = ScopedSends(SeatWrites(), scopedReads, { config.sendBudget }) { config.bufferFactory }
 
@@ -145,11 +151,16 @@ internal abstract class SeatClientSocket(
                 else -> bytes.freeIfNeeded()
             }
         }
+
+        // Kept past a read's block: the seat's own pooled chunk as it is, or a raw read buffer moved into one (one copy).
+        // TLS plaintext stays with its handler, which reuses it: the reader copies it.
+        override fun handOver(bytes: ReadBuffer): ByteSegments? =
+            if (tlsHandler == null && bytes is PlatformBuffer) byteSegmentsOfChunk(seat.chunks.owned(bytes)) else null
     }
 
     /** Scoped sends: straight to the seat's writer when the link is free, else as any write. */
     private inner class SeatWrites : WriteRoute {
-        private val inOrder = OrderedWrites(this@SeatClientSocket::write)
+        private val inOrder = OrderedWrites(this@SeatClientSocket::writeAvailable)
 
         override fun now(bytes: ReadBuffer): Any {
             if (!isOpen || tlsHandler != null || onAndroidMainThread()) return NotNow
@@ -227,7 +238,24 @@ internal abstract class SeatClientSocket(
             }
         }
 
-    override suspend fun write(
+    /**
+     * TLS's raw read when the seat can wait with no buffer: the room is asked for after the bytes arrive, so a parked read
+     * holds nothing; then as [read], the rest of what the seat read staying the seat's.
+     */
+    override suspend fun readCiphertext(
+        room: CiphertextRoom,
+        timeout: Duration,
+    ): Int =
+        readMutex.withLock {
+            offTheAndroidMainThread {
+                val bytes = seat.reader.takeAheadOr { awaitBytes(timeout) }
+                val n = bytes.moveInto(room.room())
+                if (bytes.hasRemaining()) seat.reader.unread(bytes) else seat.chunks.giveBack(bytes)
+                n
+            }
+        }
+
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult =
@@ -320,3 +348,11 @@ internal abstract class SeatClientSocket(
 
 /** The read buffers of every seat on the default factory: what one connection's read gave back, the next one's takes. */
 internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TransportConfig.Default) }
+
+/**
+ * The part of a TLS record that has not all arrived, shared by the process's connections: its smallest buffer is 4 KiB, so
+ * the part of a record a connection waits with is about that part's size, not a read's (64 KiB).
+ */
+internal val sharedPartialRecords: ReadBufferSource by lazy {
+    ReadBufferSource(TransportConfig.Default.withIo(TransportConfig.Default.io.withReadBufferSize(4_096.bytes)))
+}

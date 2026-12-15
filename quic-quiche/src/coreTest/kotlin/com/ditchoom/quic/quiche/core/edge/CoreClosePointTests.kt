@@ -2,13 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.life.CloseChoice
@@ -80,8 +79,7 @@ class CoreClosePointTests {
                 val streams = List(WRITERS) { client.connection.openStream() }
                 for (stream in streams) {
                     stream.writeFully(
-                        BufferFactory
-                            .network()
+                        BufferPool.io
                             .allocate(1.bytes)
                             .apply { writeByte(1) }
                             .also { it.resetForRead() },
@@ -124,13 +122,13 @@ class CoreClosePointTests {
         val accepted = AtomicLong(0L)
 
         suspend fun writeUntilRefused(): Written {
-            val chunk = BufferFactory.network().allocate(CHUNK.bytes)
+            val chunk = BufferPool.io.allocate(CHUNK.bytes)
             while (true) {
                 chunk.position(0)
                 chunk.setLimit(CHUNK)
                 inWrite.store(1)
                 try {
-                    accepted.addAndFetch(stream.write(chunk, 10.seconds).wroteBytes().toLong())
+                    accepted.addAndFetch(stream.writeAvailable(chunk, 10.seconds).wroteBytes().toLong())
                 } catch (refused: QuicCloseException) {
                     return Written(accepted.load(), refused.circumstance)
                 } finally {

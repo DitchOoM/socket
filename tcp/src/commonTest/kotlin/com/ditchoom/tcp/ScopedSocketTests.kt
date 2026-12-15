@@ -3,8 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.receive
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -55,8 +54,8 @@ class ScopedSocketTests {
 
     private suspend fun echo(socket: ClientSocket): Failure {
         while (true) {
-            val text = socket.receive(TextCodec) { text: String -> text }.orReturn { return it }
-            socket.send(text, TextCodec).orReturn { return it }
+            val text = socket.read(TextCodec) { text: String -> text }.orReturn { return it }
+            socket.write(text, TextCodec).orReturn { return it }
         }
     }
 
@@ -69,8 +68,8 @@ class ScopedSocketTests {
                 val echo = async(Dispatchers.Default) { echo(served) }
                 for (size in listOf(1, 100, 60_000, 3)) {
                     val text = "m".repeat(size)
-                    client.send(text, TextCodec).ok()
-                    assertEquals(text, client.receive(TextCodec) { got: String -> got }.orReturn { error("failed: $it") })
+                    client.write(text, TextCodec).ok()
+                    assertEquals(text, client.read(TextCodec) { got: String -> got }.orReturn { error("failed: $it") })
                 }
                 client.close()
                 assertIs<End>(withTimeout(10.seconds) { echo.await() })
@@ -85,13 +84,13 @@ class ScopedSocketTests {
                 val got = StringBuilder()
                 val end = async(Dispatchers.Default) { served.readEach { got.append(readString()) } }
                 val sent = bytesOf("hello")
-                client.send(sent).ok()
+                client.write(sent).ok()
                 assertEquals(0, sent.remaining(), "the position moved past what was sent")
                 assertEquals(WriteShutdown.Sent, client.shutdownWrite())
                 assertEquals(End.PeerFinished, withTimeout(10.seconds) { end.await() })
                 assertEquals("hello", got.toString())
                 // The peer's end is of its direction only.
-                served.send(bytesOf("bye")).ok()
+                served.write(bytesOf("bye")).ok()
                 assertEquals("bye", client.read { readString() }.orReturn { error("failed: $it") })
             }
         }
@@ -111,9 +110,9 @@ class ScopedSocketTests {
     fun theDeprecatedReadAnswersWhatAScopedOneKept() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             withPair { client, served ->
-                served.send(bytesOf("abc")).ok()
+                served.write(bytesOf("abc")).ok()
                 client.read(atLeast = 3) { readByte() }.ok()
-                served.send(bytesOf("d")).ok()
+                served.write(bytesOf("d")).ok()
                 assertEquals("bc", client.readString())
                 assertEquals("d", client.readString())
             }
@@ -157,7 +156,7 @@ class ScopedSocketTests {
                 val next = IntArray(SENDERS)
                 repeat(SENDERS * EACH) {
                     from
-                        .receive(TextCodec) { text: String ->
+                        .read(TextCodec) { text: String ->
                             val (sender, number, pad) = text.split(':')
                             assertEquals(next[sender.toInt()]++, number.toInt(), "sender $sender's order")
                             assertTrue(pad.length == sizeOf(sender.toInt(), number.toInt()) && pad.all { it == 'x' }, "torn: $text")
@@ -167,7 +166,7 @@ class ScopedSocketTests {
         (0 until SENDERS)
             .map { sender ->
                 async(Dispatchers.Default) {
-                    repeat(EACH) { number -> to.send("$sender:$number:${"x".repeat(sizeOf(sender, number))}", TextCodec).ok() }
+                    repeat(EACH) { number -> to.write("$sender:$number:${"x".repeat(sizeOf(sender, number))}", TextCodec).ok() }
                 }
             }.awaitAll()
         reading.await()

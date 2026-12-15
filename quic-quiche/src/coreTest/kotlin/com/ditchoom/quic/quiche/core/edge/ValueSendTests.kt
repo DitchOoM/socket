@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.QuicConnection
@@ -18,9 +18,9 @@ import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.channels.Channel
@@ -128,13 +128,13 @@ class ValueSendTests {
         ): Frames {
             val values = mutableListOf<String>()
             while (true) {
-                val end = receive.seam.receive(Framed, maxFrameBytes).getOrElse { return Frames(values, it) }
+                val end = receive.seam.read(Framed, maxFrameBytes).getOrElse { return Frames(values, it) }
                 values.add(end)
             }
         }
 
         fun bytes(content: ByteArray): PlatformBuffer =
-            BufferFactory.network().allocate(content.size.bytes).apply {
+            BufferPool.io.allocate(content.size.bytes).apply {
                 writeBytes(content)
                 resetForRead()
             }

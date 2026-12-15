@@ -469,6 +469,20 @@ public final class com/ditchoom/quic/LinkClass : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/quic/LinkClass;
 }
 
+public final class com/ditchoom/quic/ManagedMemoryStaged : com/ditchoom/quic/QuicObserved {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/sansio/Where;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/ditchoom/sansio/Where;
+	public final fun copy (Ljava/lang/String;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/quic/ManagedMemoryStaged;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/ManagedMemoryStaged;Ljava/lang/String;Lcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/quic/ManagedMemoryStaged;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getFactory ()Ljava/lang/String;
+	public fun getLevel-al5wPf0 ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/quic/MigrationPolicy {
 }
 
@@ -932,9 +946,7 @@ public final class com/ditchoom/quic/QuicAppErrorCode$Companion {
 }
 
 public final class com/ditchoom/quic/QuicBufferFactoryKt {
-	public static final fun network (Lcom/ditchoom/buffer/BufferFactory$Companion;)Lcom/ditchoom/buffer/BufferFactory;
 	public static final fun quicBufferFactory (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/buffer/BufferFactory;
-	public static final fun requireNativeMemory (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/BufferFactory;
 }
 
 public final class com/ditchoom/quic/QuicCandidate {
@@ -2727,6 +2739,7 @@ public abstract interface class com/ditchoom/quic/QuicSendStream : com/ditchoom/
 
 public final class com/ditchoom/quic/QuicSendStream$DefaultImpls {
 	public static synthetic fun awaitRoom-ogkYw7w$default (Lcom/ditchoom/quic/QuicSendStream;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun getMemory (Lcom/ditchoom/quic/QuicSendStream;)Lcom/ditchoom/buffer/BufferFactory;
 	public static synthetic fun trySend-lPfEYJk$default (Lcom/ditchoom/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
@@ -2744,10 +2757,10 @@ public abstract class com/ditchoom/quic/QuicSends : com/ditchoom/io/ScopedSends 
 }
 
 public final class com/ditchoom/quic/QuicSendsKt {
-	public static final fun send (Lcom/ditchoom/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun send (Lcom/ditchoom/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun send$default (Lcom/ditchoom/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun send$default (Lcom/ditchoom/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun write (Lcom/ditchoom/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun write (Lcom/ditchoom/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun write$default (Lcom/ditchoom/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun write$default (Lcom/ditchoom/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/quic/QuicServe {
@@ -2943,6 +2956,7 @@ public final class com/ditchoom/quic/QuicStream$DefaultImpls {
 	public static fun component2 (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/quic/QuicReceiveStream;
 	public static fun finish-ijl6eEc (Lcom/ditchoom/quic/QuicStream;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/quic/QuicStream;)J
+	public static fun getMemory (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/buffer/BufferFactory;
 	public static fun getReadPolicy (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/io/Deadline;
 	public static fun getScopedReads (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/io/ScopedReads;
 	public static fun getScopedSends (Lcom/ditchoom/quic/QuicStream;)Lcom/ditchoom/io/ScopedSends;
@@ -3110,13 +3124,13 @@ public final class com/ditchoom/quic/QuicStreamReceiver$DefaultImpls {
 public final class com/ditchoom/quic/QuicStreamSeamKt {
 	public static final fun read (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun read$default (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun read-0iRKGT8 (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun read-0iRKGT8$default (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun read-FIk9R4g (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun read-FIk9R4g$default (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun readEach (Lcom/ditchoom/quic/QuicReadSeam;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun readKeeping-Kh0EiOA (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/io/Deadline;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun readKeeping-Kh0EiOA$default (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/io/Deadline;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun receive-0iRKGT8 (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun receive-0iRKGT8$default (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun receive-FIk9R4g (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun receive-FIk9R4g$default (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/quic/QuicStreamSide {

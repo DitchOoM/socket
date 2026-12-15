@@ -15,8 +15,8 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
-import com.ditchoom.io.receive
-import com.ditchoom.io.send
+import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.BoundServer
 import com.ditchoom.tcp.allocate
@@ -42,6 +42,7 @@ internal object BlobCodec :
     FrameDetector,
     DeclaresDecodeCost {
     private const val HEADER = 8
+    private const val FILLER = 0x7272727272727272L
     override val wireSize: WireSize = WireSize.atLeast(HEADER.bytes)
     override val decodeCost: DecodeCost = DecodeCost.Parse
 
@@ -52,7 +53,7 @@ internal object BlobCodec :
     ) {
         buffer.writeInt(HEADER + value.payload)
         buffer.writeInt(value.id)
-        buffer.position(buffer.position() + value.payload)
+        repeat(value.payload / Long.SIZE_BYTES) { buffer.writeLong(FILLER) }
     }
 
     override fun wireSize(
@@ -99,15 +100,15 @@ internal class TcpCodecEcho(
     }
 
     override suspend fun op() {
-        client.send(message, BlobCodec).orReturn { error("send failed: $it") }
-        client.receive(BlobCodec) { it.payload }.orReturn { error("receive failed: $it") }
+        client.write(message, BlobCodec).orReturn { error("send failed: $it") }
+        client.read(BlobCodec) { it.payload }.orReturn { error("receive failed: $it") }
     }
 
     private suspend fun echo(peer: ClientSocket) {
         try {
             while (true) {
-                val got = peer.receive(BlobCodec) { it }.fold({ it }, { break })
-                peer.send(got, BlobCodec).fold({ }, { break })
+                val got = peer.read(BlobCodec) { it }.fold({ it }, { break })
+                peer.write(got, BlobCodec).fold({ }, { break })
             }
         } catch (_: Exception) {
             // Teardown closed the connection.
@@ -134,8 +135,8 @@ internal class WireTcpCodecEcho(
     }
 
     override suspend fun op() {
-        client.send(message, BlobCodec).orReturn { error("send failed: $it") }
-        client.receive(BlobCodec) { it.payload }.orReturn { error("receive failed: $it") }
+        client.write(message, BlobCodec).orReturn { error("send failed: $it") }
+        client.read(BlobCodec) { it.payload }.orReturn { error("receive failed: $it") }
     }
 }
 
@@ -149,8 +150,8 @@ internal suspend fun serveCodecEcho(
         val peer = this
         try {
             while (true) {
-                val got = peer.receive(BlobCodec) { it }.fold({ it }, { break })
-                peer.send(got, BlobCodec).fold({ }, { break })
+                val got = peer.read(BlobCodec) { it }.fold({ it }, { break })
+                peer.write(got, BlobCodec).fold({ }, { break })
             }
         } finally {
             peer.close()

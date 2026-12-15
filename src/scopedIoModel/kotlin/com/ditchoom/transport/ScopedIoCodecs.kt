@@ -13,7 +13,7 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.stream.StreamProcessor
 
 internal fun bytesOf(text: String): PlatformBuffer =
@@ -55,7 +55,7 @@ internal object TextCodec : Codec<String>, FrameDetector {
         context: DecodeContext,
     ): String {
         val length = buffer.readShort().toInt() and 0xFFFF
-        val text = buffer.readString(length)
+        val text = buffer.readText(length)
         if (text == REFUSED) throw RefusedText()
         return text
     }

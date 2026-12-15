@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.Refused
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -47,7 +47,7 @@ class StreamTest {
     ): Outcome<Unit> {
         val ex = through.begin(Origin.GET)
         ex.path(path)
-        return ex.receiveEach(each)
+        return ex.readEach(each)
     }
 
     @Test
@@ -55,7 +55,7 @@ class StreamTest {
         runTest {
             val o = Origin()
             val seen = ArrayList<String>()
-            val call = async { o.stream("/a") { chunk -> seen.add(chunk.readString(chunk.remaining())) } }
+            val call = async { o.stream("/a") { chunk -> seen.add(chunk.readText(chunk.remaining())) } }
             runCurrent()
             val link = o.open()
             assertEquals("GET /a HTTP/1.1", link.requestLine())
@@ -165,7 +165,7 @@ class StreamTest {
             val boom = Boom()
             val first = o.http.begin(Origin.GET)
             first.path("/a")
-            val call = async { runCatching { first.receiveEach { throw boom } } }
+            val call = async { runCatching { first.readEach { throw boom } } }
             runCurrent()
             val link = o.open()
             assertEquals("GET /a HTTP/1.1", link.requestLine())
@@ -176,7 +176,7 @@ class StreamTest {
             val again = o.http.begin(Origin.GET)
             assertSame(first, again)
             again.path("/b")
-            val next = async { again.receive(Bodies.Text) }
+            val next = async { again.read(Bodies.Text) }
             runCurrent()
             assertEquals("GET /b HTTP/1.1", link.requestLine())
             link.feed(Origin.ok("two"))

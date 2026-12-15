@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
@@ -249,7 +251,7 @@ private class NeutralBidiStream(
 
     override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = stream.receive.readNeutral(deadline)
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = stream.send.writeNeutral(buffer, deadline)
@@ -286,7 +288,7 @@ private class NeutralSendStream(
     override val isOpen: Boolean get() = flag.isOpen
     override val writePolicy: Deadline get() = send.writePolicy
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = send.writeNeutral(buffer, deadline)

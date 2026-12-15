@@ -1,13 +1,13 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.TooLarge
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -19,7 +19,7 @@ import com.ditchoom.sansio.Want
 interface LengthPrefixedEvents {
     /** A piece of a message's body; [mark] is [Mark.EndOfMessage] on its last piece. */
     fun piece(
-        kept: Kept,
+        kept: ByteSegments,
         mark: Mark,
     )
 
@@ -159,7 +159,7 @@ class LoggedEvents(
     private val log: EventLog,
 ) : LengthPrefixedEvents {
     override fun piece(
-        kept: Kept,
+        kept: ByteSegments,
         mark: Mark,
     ) = log.piece(kept, mark)
 

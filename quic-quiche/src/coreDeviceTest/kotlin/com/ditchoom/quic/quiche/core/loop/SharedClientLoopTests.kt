@@ -5,13 +5,13 @@ package com.ditchoom.quic.quiche.core.loop
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.ArmedDeadline
@@ -731,7 +731,7 @@ private class EchoMarks(
                 }
             writeBegun.set(index, System.nanoTime())
             stream.writeFully(
-                BufferFactory.network().allocate(payload.size.bytes).apply {
+                BufferPool.io.allocate(payload.size.bytes).apply {
                     writeBytes(payload)
                     resetForRead()
                 },

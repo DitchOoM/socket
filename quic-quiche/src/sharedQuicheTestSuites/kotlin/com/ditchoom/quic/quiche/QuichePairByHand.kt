@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.IdleTimeout
@@ -16,7 +16,6 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.network
 import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.encodeToNative
@@ -121,7 +120,7 @@ internal class QuichePairByHand private constructor(
     }
 
     private val api = env.api
-    private val bufferFactory = BufferFactory.network()
+    private val bufferFactory = BufferPool.io
     private val clientAddrs = clientEndpoints.map { env.codec.encodeToNative(it, bufferFactory) }
     private val serverAddr = env.codec.encodeToNative(serverSocket, bufferFactory)
     private val clientCfg = api.configNew(QUICHE_V1)
@@ -547,7 +546,7 @@ internal class QuichePairByHand private constructor(
                     is QuichePeerClose.NotClosed -> 0
                 }
             buf.position(0)
-            return close to buf.readString(length)
+            return close to buf.readText(length)
         } finally {
             buf.freeNativeMemory()
         }
@@ -664,7 +663,7 @@ internal class QuichePairByHand private constructor(
                 ) {
                     is StreamRecvResult.Data -> {
                         buf.position(0)
-                        text.append(buf.readString(r.bytesRead))
+                        text.append(buf.readText(r.bytesRead))
                         if (r.fin) return text.toString() to true
                         if (r.bytesRead == 0) return text.toString() to false
                     }

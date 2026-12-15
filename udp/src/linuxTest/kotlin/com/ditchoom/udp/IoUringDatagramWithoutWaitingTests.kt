@@ -6,7 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.cinterop.alloc
@@ -47,7 +47,7 @@ class IoUringDatagramWithoutWaitingTests {
 
     private fun DatagramReadResult.text(): String {
         val datagram = assertIs<DatagramReadResult.Received>(this).datagram
-        return datagram.payload.readString(datagram.payload.remaining())
+        return datagram.payload.readText(datagram.payload.remaining())
     }
 
     @Test

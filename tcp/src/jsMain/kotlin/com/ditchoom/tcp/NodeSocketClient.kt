@@ -16,7 +16,6 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
-import com.ditchoom.io.receive
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.AttemptVerdict
@@ -170,14 +169,19 @@ open class NodeSocket(
 
     override suspend fun remotePort() = netSocket?.remotePort ?: -1
 
-    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic)
+    private val linkReads =
+        ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
 
     @InternalSocketApi
     override val scopedSends: ScopedSends =
-        ScopedSends(OrderedWrites(::write, ::writeGathered, ::packerNow), linkReads, { config.sendBudget }) { config.bufferFactory }
+        ScopedSends(
+            OrderedWrites(::writeAvailable, ::writeGathered, ::packerNow),
+            linkReads,
+            { config.sendBudget },
+        ) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
@@ -273,7 +277,7 @@ open class NodeSocket(
         return Outcome.ok(BytesWritten(written))
     }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {

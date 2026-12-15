@@ -229,7 +229,7 @@ public class Exchange internal constructor(
      * when this returns, and is dropped when the caller is cancelled.
      */
     @Suppress("UNCHECKED_CAST")
-    public suspend inline fun <T : Any> receive(decoder: BodyDecoder<T>): Outcome<T> {
+    public suspend inline fun <T : Any> read(decoder: BodyDecoder<T>): Outcome<T> {
         // Inlined: a suspend function that answers an Outcome is never a tail call on the JVM, so the generated method
         // has a frame, and the wait for the response is in that one.
         if (start(decoder)) suspendCancellableCoroutine { submit(it) }
@@ -293,7 +293,7 @@ public class Exchange internal constructor(
      * one. Once a piece may have reached [each], the call is no longer replay-safe: an interceptor does not send it again.
      */
     @Suppress("UNCHECKED_CAST")
-    public suspend fun receiveEach(each: FlowCollector<ReadBuffer>): Outcome<Unit> {
+    public suspend fun readEach(each: FlowCollector<ReadBuffer>): Outcome<Unit> {
         handler = each
         prepare(Bodies.Discard)
         val result = streamedAttempts()
@@ -307,9 +307,9 @@ public class Exchange internal constructor(
      * piece is read, and resumes this call once, when the content ends (see its rules: it must not block).
      */
     @Suppress("UNCHECKED_CAST")
-    public suspend fun receiveEach(delivery: PieceDelivery): Outcome<Unit> =
+    public suspend fun readEach(delivery: PieceDelivery): Outcome<Unit> =
         when (delivery) {
-            is PieceDelivery.CallerDispatcher -> receiveEach(delivery.each)
+            is PieceDelivery.CallerDispatcher -> readEach(delivery.each)
             is PieceDelivery.ConnectionThread -> {
                 handler = OnLane
                 onLane = delivery.each
@@ -536,7 +536,7 @@ public class Exchange internal constructor(
         val stream = reception.stream
         val end =
             try {
-                stream.receiveEach(handler)
+                stream.readEach(handler)
             } catch (e: Throwable) {
                 // It left: a content read whole leaves the connection reusable; else what was held is released and it ends.
                 stream.close()

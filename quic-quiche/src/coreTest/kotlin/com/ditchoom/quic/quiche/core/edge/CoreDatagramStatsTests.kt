@@ -2,15 +2,14 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.DatagramRefusal
 import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -198,7 +197,7 @@ class CoreDatagramStatsTests {
     }
 
     private suspend fun send(channel: ConnectedDatagramChannel) {
-        val buffer = BufferFactory.network().allocate(PAYLOAD.bytes)
+        val buffer = BufferPool.io.allocate(PAYLOAD.bytes)
         repeat(PAYLOAD) { buffer.writeByte(it.toByte()) }
         buffer.resetForRead()
         try {

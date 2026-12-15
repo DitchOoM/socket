@@ -181,6 +181,9 @@ public class CoreDefaultsCheck {
             for (Path file : timed) {
                 findings.addAll(ruleTime(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
             }
+            for (Path file : timed) {
+                findings.addAll(ruleMemory(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+            }
             List<Source> variants = dataScope(Path.of(root));
             if (variants.isEmpty() || !hasPublicSealed(variants)) {
                 System.err.println("CoreDefaultsCheck: rule K found " + variants.size() + " production sources and no public sealed type under "
@@ -2316,6 +2319,7 @@ public class CoreDefaultsCheck {
         failures += selfTestRecorded();
         failures += selfTestGenerator();
         failures += selfTestTime();
+        failures += selfTestMemory();
         failures += selfTestDataVariants();
         failures += selfTestSansIo();
         failures += selfTestLoopSize();
@@ -2477,6 +2481,76 @@ public class CoreDefaultsCheck {
             }
         }
         if (failures == 0) System.out.println("  rule T: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
+    /**
+     * What names transport memory directly: the process's I/O pool, GC-managed FFM buffers, the buffer companion's own allocator
+     * and a pool built inside a component. Transport memory comes from the factory the configuration injects
+     * (`TransportConfig.bufferFactory`, `memory` parameters), as time comes from the injected clocks.
+     */
+    static final Pattern DIRECT_MEMORY = Pattern.compile(
+        "\\bBufferPool\\s*\\.\\s*io\\b|\\bFfmAutoBuffer\\b|\\bPlatformBuffer\\s*\\.\\s*allocate\\b|\\bBufferPool\\s*\\(");
+
+    /** The one place `BufferPool.io` may be named outside the allowlist: the DEFAULT of a configuration's factory (`bufferFactory = BufferPool.io`, `memory: BufferFactory = BufferPool.io`). */
+    static final Pattern MEMORY_DEFAULT = Pattern.compile(
+        "\\b(?:\\w*[bB]ufferFactory|memory)\\s*(?::\\s*BufferFactory)?\\s*=\\s*BufferPool\\s*\\.\\s*io\\b(?!\\s*\\.)");
+
+    /**
+     * Files allowed to name a pool, each for one documented reason:
+     * `ReadBufferSource.kt` adapts the INJECTED factory to a pool (and is the injected pool itself when it is one);
+     * `Staging.kt` does the same for the buffers a link stages (an encoded value, a frame joined across reads);
+     * `QuicSeam.kt` does the same over `connection.bufferFactory`;
+     * `LoopBuffers.kt` is a per-loop pool over the injected factory; `Http3SendRig.kt` is a benchmark rig, not shipped;
+     * `NativeSendWindow.kt` is a known backlog entry (a private send-staging pool over `deterministic()`, S5's owned send replaces it).
+     * `StagedMemory.kt` is the boundary copy of a managed factory into native staging: a managed factory works, its copies counted and flagged.
+     */
+    static final Set<String> MEMORY_ALLOWED = Set.of("ReadBufferSource.kt", "Staging.kt", "StagedMemory.kt", "QuicSeam.kt", "LoopBuffers.kt", "NativeSendWindow.kt", "Http3SendRig.kt");
+
+    /** U: no production source names transport memory directly, except as a configuration default or in [MEMORY_ALLOWED]. */
+    static List<Finding> ruleMemory(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inTimeScope(path)) return out;
+        if (MEMORY_ALLOWED.contains(path.substring(path.lastIndexOf('/') + 1))) return out;
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (code[i].stripLeading().startsWith("import ")) continue;
+            String left = MEMORY_DEFAULT.matcher(code[i]).replaceAll(" ");
+            if (DIRECT_MEMORY.matcher(left).find()) out.add(new Finding(path, i + 1, "U", raw[i]));
+        }
+        return out;
+    }
+
+    static int selfTestMemory() {
+        int failures = 0;
+        Map<String, String> planted = Map.ofEntries(
+            Map.entry("val m = BufferPool.io.allocate(8.bytes)", "tcp/src/commonJvmMain/kotlin/A.kt"),
+            Map.entry("val b = FfmAutoBuffer(seg, bb)", "quic-quiche/src/jvm21Main/kotlin/B.kt"),
+            Map.entry("val b = PlatformBuffer.allocate(8)", "udp/src/commonMain/kotlin/C.kt"),
+            Map.entry("private val pool = BufferPool(factory = Default)", "io/src/commonMain/kotlin/D.kt"),
+            Map.entry("if (x === BufferPool.io) 1 else 2", "tcp/src/linuxMain/kotlin/E.kt"));
+        for (var entry : planted.entrySet()) {
+            if (ruleMemory(entry.getValue(), entry.getKey() + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted U case was not caught: " + entry.getValue() + "\n" + entry.getKey());
+                failures++;
+            }
+        }
+        Map<String, String> clean = Map.ofEntries(
+            Map.entry("bufferFactory = BufferPool.io,", "src/commonMain/kotlin/transport/F.kt"),
+            Map.entry("memory: BufferFactory = BufferPool.io,", "io/src/commonMain/kotlin/G.kt"),
+            Map.entry("internal actual val defaultDatagramBufferFactory: BufferFactory = BufferPool.io", "udp/src/linuxMain/kotlin/H.kt"),
+            Map.entry("// BufferPool.io is the default\n/** FfmAutoBuffer */", "tcp/src/commonMain/kotlin/I.kt"),
+            Map.entry("val m = BufferPool.io.allocate(8.bytes)", "tcp/src/jvmTest/kotlin/J.kt"),
+            Map.entry("BufferPool(factory = config.bufferFactory)", "src/commonMain/kotlin/com/ditchoom/transport/ReadBufferSource.kt"));
+        for (var entry : clean.entrySet()) {
+            List<Finding> found = ruleMemory(entry.getValue(), entry.getKey() + "\n");
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: a clean U case was flagged: " + found);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule U: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
         return failures;
     }
 

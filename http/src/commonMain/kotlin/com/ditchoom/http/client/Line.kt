@@ -1,5 +1,6 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.ResponseEvents
@@ -8,7 +9,6 @@ import com.ditchoom.http.h1.ReceivedResponse
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
@@ -97,11 +97,11 @@ internal class Line(
         if (r is Reception) r.head(servingTurn, response) else pool.refuseLate()
     }
 
-    override fun piece(content: Kept) {
+    override fun piece(content: ByteSegments) {
         val r = serving
         if (r is Reception) return r.piece(servingTurn, content)
         pool.refuseLate()
-        content.release()
+        content.close()
     }
 
     override fun writeTo(out: ContentOutlet) {

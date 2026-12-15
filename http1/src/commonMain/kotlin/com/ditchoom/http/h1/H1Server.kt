@@ -1,7 +1,12 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
@@ -16,10 +21,8 @@ import com.ditchoom.http.valueBytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -103,7 +106,9 @@ public class H1Server(
     private var declared = 0L
     private var offered = 0L
     private var chunkEndOwed = 0
-    private var pending: ChainedBytes = ReadBuffer.EMPTY_BUFFER
+
+    // The handle of the piece a full link left with us after its chunk size line went out: owned, closed when it is gone.
+    private var pending = 0L
     private var hasPending = NO
     private var closesAfter = NO
     private var rejectOwed = NO
@@ -124,7 +129,7 @@ public class H1Server(
 
     private val contentOutlet =
         object : ContentOutlet {
-            override fun piece(piece: ChainedBytes): Put = offerPiece(piece)
+            override fun piece(piece: ByteSegments): Put = offerPiece(piece)
 
             override fun finish(trailers: Fields): Put = offerFinish(trailers)
         }
@@ -442,9 +447,9 @@ public class H1Server(
                     writePhase = W_DONE
                 } else {
                     this.out = out
-                    if (hasPending == NO || out.link(pending, Mark.None) == Put.Taken) {
+                    if (hasPending == NO || out.link(byteSegmentsOf(pending), Mark.None) == Put.Taken) {
                         hasPending = NO
-                        pending = ReadBuffer.EMPTY_BUFFER
+                        pending = 0L
                         content.writeTo(contentOutlet)
                     }
                     this.out = NoOutlet
@@ -700,8 +705,9 @@ public class H1Server(
         val flags = slotFlags[slot] or F_RESP_DONE
         slotFlags[slot] = flags
         writePhase = W_WAIT
+        if (hasPending != NO) byteSegmentsOf(pending).close()
         hasPending = NO
-        pending = ReadBuffer.EMPTY_BUFFER
+        pending = 0L
         slotHead[slot] = NoResponse
         slotContent[slot] = ResponseContent.None
         first++
@@ -782,17 +788,17 @@ public class H1Server(
 
     private fun slotOf(seq: Long): Int = (seq % ring).toInt()
 
-    private fun offerPiece(piece: ChainedBytes): Put {
+    private fun offerPiece(piece: ByteSegments): Put {
         if (hasPending != NO || writePhase != W_CONTENT) return Put.Full
-        val n = piece.remaining()
+        val n = piece.size.inWholeBytes.toInt()
         if (outFraming != OUT_CHUNKED) {
             if (outFraming == OUT_LENGTH && offered + n > declared) throw ContentLengthMismatch(declared, offered + n)
-            if (n == 0) return Put.Taken
+            if (n == 0) return Put.Taken.also { piece.close() }
             if (out.link(piece, Mark.None) == Put.Full) return Put.Full
             offered += n
             return Put.Taken
         }
-        if (n == 0) return Put.Taken
+        if (n == 0) return Put.Taken.also { piece.close() }
         val room = out.buffer()
         if (room.remaining() < chunkEndOwed * 2 + H1Writer.chunkSizeLineSize(n.toLong().bytes)) return Put.Full
         if (chunkEndOwed != 0) H1Writer.writeChunkEnd(room).discard()
@@ -800,7 +806,7 @@ public class H1Server(
         chunkEndOwed = 1
         // The size line is out, so the piece is the connection's now; a link without room waits for the next flush.
         if (out.link(piece, Mark.None) == Put.Full) {
-            pending = piece
+            pending = handleOf(piece)
             hasPending = YES
         }
         return Put.Taken
@@ -903,7 +909,7 @@ public class H1Server(
 }
 
 private object NoRequestEvents : RequestEvents {
-    override fun piece(content: Kept) = content.release()
+    override fun piece(content: ByteSegments) = content.close()
 
     override fun contentEnded(
         end: End,

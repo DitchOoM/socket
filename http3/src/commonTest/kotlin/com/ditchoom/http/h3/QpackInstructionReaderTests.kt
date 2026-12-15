@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
@@ -42,7 +44,7 @@ class QpackInstructionReaderTests {
             return Outcome.ok(buf)
         }
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult = WriteResult.Wrote.of(0, 0)

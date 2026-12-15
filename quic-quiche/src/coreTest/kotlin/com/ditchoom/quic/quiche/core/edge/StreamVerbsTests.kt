@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.DecodeRejected
 import com.ditchoom.io.Lent
@@ -10,9 +10,7 @@ import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.receive
-import com.ditchoom.io.receiveEach
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
@@ -24,9 +22,9 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.network
 import com.ditchoom.quic.send
 import com.ditchoom.quic.trySend
+import com.ditchoom.quic.write
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.framed
@@ -70,7 +68,7 @@ class StreamVerbsTests {
         bothEnds { ends ->
             val (near, far) = ends.stream()
             far.send.put(framed("abc").dropLast(1), SendEnd.Finish)
-            val cut = assertIs<End.Truncated>(near.receive.receiveEach(TextCodec) { _: String -> })
+            val cut = assertIs<End.Truncated>(near.receive.readEach(TextCodec) { _: String -> })
             assertSays(cut, near.receive.text().failed())
         }
 
@@ -79,7 +77,7 @@ class StreamVerbsTests {
         bothEnds { ends ->
             val (near, far) = ends.stream()
             far.send.put(framed("x".repeat(40)))
-            val over = near.receive.receive(TextCodec, 16.bytes) { text: String -> text }.failed()
+            val over = near.receive.read(TextCodec, 16.bytes) { text: String -> text }.failed()
             assertEquals(Limit.MessageBytes, assertIs<End.Overrun>(over).which)
             assertSame(over, near.receive.read { skip() }.failed())
             assertIs<End.PeerReset>(far.send.untilFailed())
@@ -89,7 +87,7 @@ class StreamVerbsTests {
     fun aMessageLargerThanTheStreamsWindowIsReceived() =
         bothEnds { ends ->
             val (near, far) = ends.stream()
-            val sending = launch { far.send.send(big(BIG), SendEnd.Finish) }
+            val sending = launch { far.send.write(big(BIG), SendEnd.Finish) }
             val size = near.receive.read(Deadline.UntilClosed, BIG) { remaining.also { _ -> skip() } }
             assertEquals(BIG, size.getOrElse { throw AssertionError("$it") })
             sending.join()
@@ -99,7 +97,7 @@ class StreamVerbsTests {
     fun bytesNobodyUsesEndTheReadsOnceTheMostIsKept() =
         bothEnds { ends ->
             val (near, far) = ends.stream()
-            val sending = async { far.send.send(big(BIG * 4), SendEnd.Finish) }
+            val sending = async { far.send.write(big(BIG * 4), SendEnd.Finish) }
             val end = near.receive.readEach { }
             assertEquals(Limit.HeldBytes, assertIs<End.Overrun>(end).which)
             assertIs<End.PeerReset>(sending.await().failed())
@@ -110,7 +108,7 @@ class StreamVerbsTests {
         bothEnds(maxFrameBytes = BOUND.bytes) { ends ->
             val (near, far) = ends.stream()
             assertEquals(BOUND.bytes, near.receive.maxFrameBytes)
-            val sending = async { far.send.send(big(BIG * 4), SendEnd.Finish) }
+            val sending = async { far.send.write(big(BIG * 4), SendEnd.Finish) }
             val end = assertIs<End.Overrun>(near.receive.readEach { })
             assertEquals(Limit.HeldBytes, end.which)
             assertEquals(BOUND.toLong(), end.bound)
@@ -140,10 +138,10 @@ class StreamVerbsTests {
     fun theLastBytesAndTheFinishArriveTogether() =
         bothEnds { ends ->
             val (near, far) = ends.stream()
-            far.send.send("bye", TextCodec, SendEnd.Finish).getOrElse { throw AssertionError("$it") }
+            far.send.write("bye", TextCodec, SendEnd.Finish).getOrElse { throw AssertionError("$it") }
             assertEquals("bye", near.receive.text().getOrElse { throw AssertionError("$it") })
             assertSame<Failure>(End.PeerFinished, near.receive.text().failed())
-            assertSame<Failure>(End.WeFinished, far.send.send(bytesOf("late")).failed())
+            assertSame<Failure>(End.WeFinished, far.send.write(bytesOf("late")).failed())
         }
 
     @Test
@@ -221,7 +219,7 @@ class StreamVerbsTests {
             far.send.put("abc")
             assertIs<DeadlinePassed>(near.receive.read(Deadline.Within(SETTLE), atLeast = 4) { skip() }.failed())
             launch(start = CoroutineStart.UNDISPATCHED) { near.receive.read(atLeast = 4) { skip() } }.cancelAndJoin()
-            launch(start = CoroutineStart.UNDISPATCHED) { near.receive.receive(TextCodec) { _: String -> } }.cancelAndJoin()
+            launch(start = CoroutineStart.UNDISPATCHED) { near.receive.read(TextCodec) { _: String -> } }.cancelAndJoin()
             far.send.put("d")
             assertEquals("abcd", near.receive.read(atLeast = 4) { readString(4) }.getOrElse { throw AssertionError("$it") })
         }
@@ -235,7 +233,7 @@ class StreamVerbsTests {
                     launch(kotlinx.coroutines.Dispatchers.Default) {
                         repeat(
                             EACH,
-                        ) { near.send.send("$who:${"x".repeat(who * 100)}", TextCodec).getOrElse { throw AssertionError("$it") } }
+                        ) { near.send.write("$who:${"x".repeat(who * 100)}", TextCodec).getOrElse { throw AssertionError("$it") } }
                     }
                 }
             val finishing =
@@ -245,7 +243,7 @@ class StreamVerbsTests {
                 }
             val seen = IntArray(SENDERS)
             val end =
-                far.receive.receiveEach(TextCodec) { text: String ->
+                far.receive.readEach(TextCodec) { text: String ->
                     val who = text.substringBefore(':').toInt()
                     assertEquals("$who:${"x".repeat(who * 100)}", text)
                     seen[who]++
@@ -261,12 +259,12 @@ class StreamVerbsTests {
             val (near, far) = ends.stream()
             val ahead = launch(start = CoroutineStart.UNDISPATCHED) { near.send.untilFailed(Deadline.UntilClosed) }
             delay(SETTLE)
-            assertSays(DeadlinePassed(0), near.send.send(bytesOf("x"), Deadline.Within(SETTLE)).failed())
-            launch(start = CoroutineStart.UNDISPATCHED) { near.send.send(bytesOf("x")) }.cancelAndJoin()
+            assertSays(DeadlinePassed(0), near.send.write(bytesOf("x"), Deadline.Within(SETTLE)).failed())
+            launch(start = CoroutineStart.UNDISPATCHED) { near.send.write(bytesOf("x")) }.cancelAndJoin()
             assertSays(Busy(BusyKind.Sender), near.send.trySend(bytesOf("x")).failed())
             far.receive.stop(CODE)
             ahead.join()
-            assertSays(End.PeerReset(CODE), near.send.send(bytesOf("x")).failed())
+            assertSays(End.PeerReset(CODE), near.send.write(bytesOf("x")).failed())
         }
 
     /** Failures have no equality of their own; what one says has its every part. */
@@ -275,20 +273,20 @@ class StreamVerbsTests {
         got: Failure,
     ) = assertEquals(expected.toString(), got.toString())
 
-    private suspend fun QuicReceiveStream.text() = receive(TextCodec) { text: String -> text }
+    private suspend fun QuicReceiveStream.text() = read(TextCodec) { text: String -> text }
 
     private suspend fun QuicSendStream.put(
         text: String,
         end: SendEnd = SendEnd.More,
-    ) = send(bytesOf(text), end).getOrElse { throw AssertionError("not sent: $it") }
+    ) = write(bytesOf(text), end).getOrElse { throw AssertionError("not sent: $it") }
 
     /** Sends until it cannot: the peer reads nothing, so it waits. */
     private suspend fun QuicSendStream.untilFailed(policy: Deadline = Deadline.UntilClosed): Failure {
-        while (true) send(big(CHUNK), policy).fold({ }, { return it })
+        while (true) write(big(CHUNK), policy).fold({ }, { return it })
     }
 
     private fun big(size: Int): PlatformBuffer =
-        BufferFactory.network().allocate(size.bytes).also {
+        BufferPool.io.allocate(size.bytes).also {
             it.position(size)
             it.resetForRead()
         }

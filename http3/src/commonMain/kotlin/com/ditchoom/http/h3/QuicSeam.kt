@@ -15,7 +15,6 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.webtransport.RawStream
 import com.ditchoom.http.h3.webtransport.StreamHandOver
 import com.ditchoom.http.h3.webtransport.read
-import com.ditchoom.http.h3.webtransport.receive
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Resettable
 import com.ditchoom.quic.Gone
@@ -65,7 +64,10 @@ internal class QuicLink(
      * Frees what the [pool] holds idle, once the connection's role has returned and no reader is left to release into it.
      * Pooled memory is the platform's own (a wasm linear buffer, a native allocation), which no collector reclaims.
      */
-    fun releasePool() = pool.clear()
+    fun releasePool() {
+        // The connection's factory may itself be a pool, which a pool never nests: that one is the process's, not this link's to trim.
+        if (pool !== connection.bufferFactory) pool.trim()
+    }
 
     /** The connection's factory, handed to applications that write request and response bodies. */
     val bufferFactory: BufferFactory get() = connection.bufferFactory

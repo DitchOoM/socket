@@ -7,6 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.encodeIfFits
 import com.ditchoom.buffer.codec.encodeOwned
 import com.ditchoom.buffer.codec.shouldEncodeOffThread
@@ -166,7 +167,7 @@ internal class PendingRuns(
         if (closed.load()) return LinkFailures.weClosed
         if (owed.load() >= budget.highBytes) return NotNow
         val dispatcher = if (armed.load()) null else dispatcherOf(context) ?: return NotNow
-        if (codec.wireSize(value).shouldEncodeOffThread()) return NotNow
+        if (codec.wireSize(value, EncodeContext.Empty).shouldEncodeOffThread()) return NotNow
         if (!lock.compareAndSet(expectedValue = false, newValue = true)) return NotNow
         val written: Long
         try {
@@ -230,7 +231,7 @@ internal class PendingRuns(
         if (closed.load()) return LinkFailures.weClosed
         awaitRoom(deadline)?.let { return it }
         val dispatcher = dispatcherOf(context)
-        val offThread = codec.wireSize(value).shouldEncodeOffThread()
+        val offThread = codec.wireSize(value, EncodeContext.Empty).shouldEncodeOffThread()
         if (!offThread) {
             var tries = 0
             while (tries++ < 2) {

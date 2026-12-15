@@ -85,15 +85,13 @@ abstract interface com.ditchoom.sansio/Inlet { // com.ditchoom.sansio/Inlet|null
     abstract val bytes // com.ditchoom.sansio/Inlet.bytes|{}bytes[0]
         abstract fun <get-bytes>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio/Inlet.bytes.<get-bytes>|<get-bytes>(){}[0]
 
-    abstract fun keep(kotlin/Int): com.ditchoom.sansio/Kept // com.ditchoom.sansio/Inlet.keep|keep(kotlin.Int){}[0]
-    abstract fun keep(kotlin/Int, com.ditchoom.sansio/Credit): com.ditchoom.sansio/Kept // com.ditchoom.sansio/Inlet.keep|keep(kotlin.Int;com.ditchoom.sansio.Credit){}[0]
+    abstract fun keep(kotlin/Int): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.sansio/Inlet.keep|keep(kotlin.Int){}[0]
+    abstract fun keep(kotlin/Int, com.ditchoom.sansio/Credit): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.sansio/Inlet.keep|keep(kotlin.Int;com.ditchoom.sansio.Credit){}[0]
 }
 
-abstract interface com.ditchoom.sansio/Kept { // com.ditchoom.sansio/Kept|null[0]
-    abstract val bytes // com.ditchoom.sansio/Kept.bytes|{}bytes[0]
-        abstract fun <get-bytes>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio/Kept.bytes.<get-bytes>|<get-bytes>(){}[0]
-
-    abstract fun release() // com.ditchoom.sansio/Kept.release|release(){}[0]
+abstract interface com.ditchoom.sansio/LinkMemory { // com.ditchoom.sansio/LinkMemory|null[0]
+    abstract val memory // com.ditchoom.sansio/LinkMemory.memory|{}memory[0]
+        abstract fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.sansio/LinkMemory.memory.<get-memory>|<get-memory>(){}[0]
 }
 
 abstract interface com.ditchoom.sansio/Machine { // com.ditchoom.sansio/Machine|null[0]
@@ -117,14 +115,14 @@ abstract interface com.ditchoom.sansio/Observed { // com.ditchoom.sansio/Observe
 abstract interface com.ditchoom.sansio/Outlet { // com.ditchoom.sansio/Outlet|null[0]
     abstract fun buffer(): com.ditchoom.buffer/WriteBuffer // com.ditchoom.sansio/Outlet.buffer|buffer(){}[0]
     abstract fun cut(com.ditchoom.sansio/Mark) // com.ditchoom.sansio/Outlet.cut|cut(com.ditchoom.sansio.Mark){}[0]
-    abstract fun link(com.ditchoom.buffer/ReadBuffer, com.ditchoom.sansio/Mark): com.ditchoom.sansio/Put // com.ditchoom.sansio/Outlet.link|link(com.ditchoom.buffer.ReadBuffer;com.ditchoom.sansio.Mark){}[0]
+    abstract fun link(com.ditchoom.buffer.pool/ByteSegments, com.ditchoom.sansio/Mark): com.ditchoom.sansio/Put // com.ditchoom.sansio/Outlet.link|link(com.ditchoom.buffer.pool.ByteSegments;com.ditchoom.sansio.Mark){}[0]
 }
 
 abstract interface com.ditchoom.sansio/Probe { // com.ditchoom.sansio/Probe|null[0]
     abstract fun probe(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio/Probe.probe|probe(com.ditchoom.sansio.Nanos){}[0]
 }
 
-abstract interface com.ditchoom.sansio/Transport { // com.ditchoom.sansio/Transport|null[0]
+abstract interface com.ditchoom.sansio/Transport : com.ditchoom.sansio/LinkMemory { // com.ditchoom.sansio/Transport|null[0]
     abstract val clock // com.ditchoom.sansio/Transport.clock|{}clock[0]
         abstract fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.sansio/Transport.clock.<get-clock>|<get-clock>(){}[0]
 
@@ -412,6 +410,8 @@ final class com.ditchoom.sansio/Dropped : com.ditchoom.sansio/Observed { // com.
 final class com.ditchoom.sansio/Fallback : com.ditchoom.sansio/Transport { // com.ditchoom.sansio/Fallback|null[0]
     final val clock // com.ditchoom.sansio/Fallback.clock|{}clock[0]
         final fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.sansio/Fallback.clock.<get-clock>|<get-clock>(){}[0]
+    final val memory // com.ditchoom.sansio/Fallback.memory|{}memory[0]
+        final fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.sansio/Fallback.memory.<get-memory>|<get-memory>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.sansio/Fallback.toString|toString(){}[0]
     final suspend fun idle(com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial) // com.ditchoom.sansio/Fallback.idle|idle(com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial){}[0]
@@ -969,6 +969,7 @@ sealed class com.ditchoom.sansio/Watch { // com.ditchoom.sansio/Watch|null[0]
 final val com.ditchoom.sansio/NoLimit // com.ditchoom.sansio/NoLimit|{}NoLimit[0]
     final fun <get-NoLimit>(): com.ditchoom.outcome/Limit // com.ditchoom.sansio/NoLimit.<get-NoLimit>|<get-NoLimit>(){}[0]
 
+final fun (com.ditchoom.buffer/BufferFactory).com.ditchoom.sansio/ownedCopy(com.ditchoom.buffer/ReadBuffer): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.sansio/ownedCopy|ownedCopy@com.ditchoom.buffer.BufferFactory(com.ditchoom.buffer.ReadBuffer){}[0]
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.sansio/asEnd(): com.ditchoom.outcome/End // com.ditchoom.sansio/asEnd|asEnd@com.ditchoom.outcome.Failure(){}[0]
 final fun com.ditchoom.sansio/peerReasonOf(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/PeerReason // com.ditchoom.sansio/peerReasonOf|peerReasonOf(com.ditchoom.buffer.ReadBuffer){}[0]
 final inline fun (com.ditchoom.sansio/Watch).com.ditchoom.sansio/tell(kotlin/Function0<com.ditchoom.sansio/Observed>) // com.ditchoom.sansio/tell|tell@com.ditchoom.sansio.Watch(kotlin.Function0<com.ditchoom.sansio.Observed>){}[0]

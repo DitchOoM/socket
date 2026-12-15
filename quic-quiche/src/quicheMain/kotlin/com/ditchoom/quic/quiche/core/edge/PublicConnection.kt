@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.IoDsl
 import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.ManagedMemoryStaged
 import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicCloseChoice
@@ -32,7 +33,9 @@ import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.quiche.toPublic
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SlowStep
+import com.ditchoom.transport.StagedMemory
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -100,12 +103,15 @@ internal class CoreQuicConnection(
 
     override val remotePort: Int get() = core.remoteAddress.port
 
+    @OptIn(InternalSocketApi::class)
     override fun observe(
         watch: Watch.On,
         at: Where.Link,
         slowStep: SlowStep,
     ) {
         core.edge.watch.observe(watch, at)
+        val memory = core.bufferFactory
+        if (memory is StagedMemory) watch.lane.offer(ManagedMemoryStaged(memory.injected.toString(), at))
         core.handlers.observe(watch, at, slowStep)
     }
 

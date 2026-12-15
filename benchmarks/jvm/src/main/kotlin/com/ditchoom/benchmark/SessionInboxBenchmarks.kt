@@ -2,8 +2,8 @@
 
 package com.ditchoom.benchmark
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Inlet
@@ -95,7 +95,7 @@ private object NoOutput : Outlet {
     override fun cut(mark: Mark) = Unit
 
     override fun link(
-        body: ReadBuffer,
+        body: ByteSegments,
         mark: Mark,
     ): Put = Put.Full
 }

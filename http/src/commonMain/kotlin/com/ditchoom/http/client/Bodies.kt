@@ -2,10 +2,11 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.utf8Size
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.ExperimentalHttpApi
 
 /**
@@ -55,8 +56,8 @@ public object Bodies {
             owned
         }
 
-    /** The content as UTF-8 text. */
-    public val Text: BodyDecoder<String> = BodyDecoder { content, _ -> content.readString(content.remaining()) }
+    /** The content as UTF-8 text; an ill-formed sequence the server sent becomes U+FFFD, as a browser decodes it. */
+    public val Text: BodyDecoder<String> = BodyDecoder { content, _ -> content.readText(content.remaining(), Utf8.Lenient) }
 
     /** The content read and dropped: a method returning `Unit`. */
     public val Discard: BodyDecoder<Unit> = BodyDecoder { _, _ -> }
@@ -92,7 +93,7 @@ public object Bodies {
             buffers: BufferFactory,
         ): ReadBuffer {
             val out = buffers.allocate(value.utf8Size().bytes)
-            out.writeString(value)
+            out.writeText(value)
             out.resetForRead()
             return out
         }

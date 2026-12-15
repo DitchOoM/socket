@@ -1,7 +1,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.client.whole.ConnectionCut
 import com.ditchoom.http.client.whole.Cut
@@ -142,12 +142,12 @@ internal class H1Rig : WholeResponseRig {
         ex.path("/$number")
         return when (taking) {
             Taking.Whole ->
-                ex.receive(Bodies.Text).fold({
+                ex.read(Bodies.Text).fold({
                     got.append(it)
                     Outcome.Ok
                 }, { Outcome.failed(it) })
-            Taking.OnCaller -> ex.receiveEach { got.append(it.ascii()) }
-            Taking.OnLane -> ex.receiveEach(PieceDelivery.ConnectionThread { got.append(it.ascii()) })
+            Taking.OnCaller -> ex.readEach { got.append(it.ascii()) }
+            Taking.OnLane -> ex.readEach(PieceDelivery.ConnectionThread { got.append(it.ascii()) })
         }
     }
 
@@ -221,4 +221,4 @@ internal class LaunchedCall(
     }
 }
 
-internal fun ReadBuffer.ascii(): String = readString(remaining())
+internal fun ReadBuffer.ascii(): String = readText(remaining())

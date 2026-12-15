@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
@@ -18,7 +19,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicUnreadAtClose
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -97,7 +97,7 @@ internal suspend fun connectCore(
     host: String = "127.0.0.1",
     serverName: String = "localhost",
     loops: Loops = Loops.Shared,
-    factory: BufferFactory = BufferFactory.network(),
+    factory: BufferFactory = BufferPool.io,
     api: com.ditchoom.quic.quiche.QuicheApi = platformQuicheApi(),
     options: QuicOptions = coreTestOptions,
     tokens: ClientTokens = ClientTokens.NotKept,
@@ -146,7 +146,7 @@ internal suspend fun echoOver(
                 }
             }
         stream.writeFully(
-            BufferFactory.network().allocate(payload.size.bytes).apply {
+            BufferPool.io.allocate(payload.size.bytes).apply {
                 writeBytes(payload)
                 resetForRead()
             },

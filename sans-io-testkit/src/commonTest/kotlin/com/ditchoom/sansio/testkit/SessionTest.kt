@@ -1,11 +1,15 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.foreignByteSegments
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Failure
@@ -26,7 +30,6 @@ import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.Fallback
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
@@ -130,7 +133,7 @@ class SessionTest {
             now: Nanos,
         ): Want {
             val b = input.bytes
-            if (b.readString(b.remaining()).contains("BYE")) bye = true
+            if (b.readText(b.remaining()).contains("BYE")) bye = true
             return Want.More
         }
 
@@ -140,7 +143,7 @@ class SessionTest {
         ): Next {
             while (owed.isNotEmpty() && out.buffer().remaining() >= owed.first().second.length) {
                 val (seq, text) = owed.removeFirst()
-                out.buffer().writeString(text)
+                out.buffer().writeText(text)
                 check(session.settle(seq, OpResult(text.length.toLong())) == Settle.Settled)
             }
             return Next.Idle
@@ -203,6 +206,8 @@ class SessionTest {
         override val clock: Clock,
         private val name: String,
     ) : Transport {
+        override val memory: BufferFactory = BufferFactory.managed()
+
         val dials = ArrayList<Dial>()
         val dial: Dial get() = dials.last()
 
@@ -762,7 +767,7 @@ class SessionTest {
         ): Want {
             if (state == "open") return above.onBytes(input, mark, now)
             val b = input.bytes
-            state = if (b.readString(b.remaining()).startsWith("OK")) "open" else "refused"
+            state = if (b.readText(b.remaining()).startsWith("OK")) "open" else "refused"
             return Want.More
         }
 
@@ -787,6 +792,8 @@ class SessionTest {
         val session = session()
         val wrapped =
             object : Transport {
+                override val memory: BufferFactory = BufferFactory.managed()
+
                 override val clock: Clock = this@SessionTest.clock
 
                 override suspend fun run(session: Driven): Failure = transport.run(session.under(Handshake()))
@@ -808,6 +815,8 @@ class SessionTest {
         val tcp = Scripted(clock, "tcp")
         val wsOverHandshake =
             object : Transport {
+                override val memory: BufferFactory = BufferFactory.managed()
+
                 override val clock: Clock = this@SessionTest.clock
 
                 override suspend fun run(session: Driven): Failure = ws.run(session.under(Handshake()))
@@ -836,7 +845,7 @@ class SessionTest {
     class Keeper(
         private val credit: Credit,
     ) : Machine {
-        val kept = ArrayList<Kept>()
+        val kept = ArrayList<ByteSegments>()
         var taken = 0L
 
         override fun onBytes(
@@ -897,20 +906,16 @@ class SessionTest {
         override val bytes: ReadBuffer,
         private val wake: LaneWake,
     ) : Inlet {
-        override fun keep(length: Int): Kept = keep(length, Credit())
+        override fun keep(length: Int): ByteSegments = keep(length, Credit())
 
         override fun keep(
             length: Int,
             credit: Credit,
-        ): Kept {
+        ): ByteSegments {
             val view = bytes.slice()
             view.setLimit(length)
             bytes.position(bytes.position() + length)
-            return object : Kept {
-                override val bytes: ReadBuffer = view
-
-                override fun release() = credit.released(length.bytes, wake)
-            }
+            return foreignByteSegments(listOf(view)) { credit.released(length.bytes, wake) }
         }
     }
 
@@ -930,6 +935,8 @@ class SessionTest {
         val session = Session(factory, Limits.Default, Reconnect.Never)
         val copied =
             object : Transport {
+                override val memory: BufferFactory = BufferFactory.managed()
+
                 override val clock: Clock = this@SessionTest.clock
 
                 override suspend fun run(session: Driven): Failure = transport.run(session.under(Copying()))
@@ -938,7 +945,7 @@ class SessionTest {
         val link = transport.dial.open(clock)
         link.feed("12345")
         val wakes = transport.dial.wakes
-        keeper.kept.single().release()
+        keeper.kept.single().close()
         assertEquals(wakes + 1, transport.dial.wakes, "the release woke the link's lane")
         link.flush()
         assertEquals(5L, keeper.taken, "the machine above took its credit back")

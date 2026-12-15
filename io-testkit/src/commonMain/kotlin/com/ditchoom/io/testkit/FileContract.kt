@@ -7,7 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.file.Create
 import com.ditchoom.file.Durability
@@ -31,7 +31,7 @@ import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.copy
 import com.ditchoom.io.readEach
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -75,7 +75,7 @@ abstract class FileContract {
         }
         into.resetForRead()
         // The buffer is this check's own: wasm's linear memory is not garbage collected.
-        return into.readString(into.remaining()).also { into.freeIfNeeded() }
+        return into.readText(into.remaining()).also { into.freeIfNeeded() }
     }
 
     private suspend fun FileRig.seed(
@@ -147,7 +147,7 @@ abstract class FileContract {
                     val got = read(FilePosition.Start + 2.bytes, into).fold({ it }, { error("$it") })
                     assertEquals(3, got.count)
                     into.resetForRead()
-                    assertEquals("cde", into.readString(3))
+                    assertEquals("cde", into.readText(3))
                     val past = BufferFactory.Default.allocate(3.bytes)
                     assertTrue(read(FilePosition.Start + 6.bytes, past).fold({ it }, { error("$it") }).isEnd)
                     assertEquals(0, past.position(), "nothing was written into the buffer at the end")
@@ -414,8 +414,8 @@ abstract class FileContract {
             rig.fs
                 .write(path, Create.New) {
                     val out = writer()
-                    out.send(text("alpha ")).fold({ }, { error("$it") })
-                    out.send(text("beta")).fold({ }, { error("$it") })
+                    out.write(text("alpha ")).fold({ }, { error("$it") })
+                    out.write(text("beta")).fold({ }, { error("$it") })
                     assertEquals(10L, out.position.fromStart)
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
@@ -423,7 +423,7 @@ abstract class FileContract {
             rig.fs
                 .append(path) {
                     val out = appender()
-                    out.send(text(" gamma")).fold({ }, { error("$it") })
+                    out.write(text(" gamma")).fold({ }, { error("$it") })
                     assertEquals(16L, out.position.fromStart)
                     Outcome.Ok
                 }.fold({ }, { error("$it") })

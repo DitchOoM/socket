@@ -1,16 +1,15 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.buffer
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.AckHold
 import com.ditchoom.quic.quiche.core.conn.AckRule
@@ -55,10 +54,10 @@ class AckHoldVirtualTests {
                 runCatching { while (true) stream.read(10.seconds).also { it.bufferOrNull()?.freeIfNeeded() } }
             }
             val stream = pair.client.connection.openStream()
-            stream.write(payload(64), 1.seconds)
+            stream.writeAvailable(payload(64), 1.seconds)
             pair.runFor(pair.oneWay * 6)
             val from = pair.now()
-            stream.write(payload(BATCH), 1.seconds)
+            stream.writeAvailable(payload(BATCH), 1.seconds)
             pair.runFor(pair.oneWay * 6)
             val batch = pair.sentBy(End.Client, from)
             assertTrue(batch.size > 1, "the write left as several datagrams: ${batch.size}")
@@ -79,7 +78,7 @@ class AckHoldVirtualTests {
                 val got = stream.read(10.seconds)
                 val gotBytes = got.bufferOrNull() ?: break
                 gotBytes.freeIfNeeded()
-                stream.write(payload(ECHO), 1.seconds)
+                stream.writeAvailable(payload(ECHO), 1.seconds)
             }
         }
     }
@@ -95,7 +94,7 @@ class AckHoldVirtualTests {
         launch(context) {
             repeat(WARM + ECHOES) {
                 if (it == WARM) from = pair.now()
-                stream.write(payload(ECHO), 1.seconds)
+                stream.writeAvailable(payload(ECHO), 1.seconds)
                 stream.read(10.seconds).buffer().freeIfNeeded()
                 echoed++
             }
@@ -142,7 +141,7 @@ class AckHoldVirtualTests {
         VirtualPair.with(options, serverConfig = acrossTurns) { pair ->
             silentReader(pair)
             val stream = pair.client.connection.openStream()
-            stream.write(payload(ECHO), 1.seconds)
+            stream.writeAvailable(payload(ECHO), 1.seconds)
             pair.runFor(pair.oneWay * 6)
             val delay = ackDelayOfOneRequest(pair, stream)
             val rtt = pair.oneWay * 2
@@ -156,7 +155,7 @@ class AckHoldVirtualTests {
         VirtualPair.with(options, serverConfig = acrossTurns) { pair ->
             silentReader(pair)
             val stream = pair.client.connection.openStream()
-            stream.write(payload(ECHO), 1.seconds)
+            stream.writeAvailable(payload(ECHO), 1.seconds)
             pair.runFor(pair.oneWay * 6)
             // The first request opened the stream: a new stream, handed up, was the connection's first missed hold.
             val delays = List(AckHold.MISSES_TO_BACK_OFF - 1 + AckHold.FIRST_SKIP + 1) { ackDelayOfOneRequest(pair, stream) }
@@ -180,7 +179,7 @@ class AckHoldVirtualTests {
         stream: QuicByteStream,
     ): Long {
         val from = pair.now()
-        stream.write(payload(ECHO), 1.seconds)
+        stream.writeAvailable(payload(ECHO), 1.seconds)
         pair.runFor(pair.oneWay * 6)
         val request = pair.sentBy(End.Client, from).single()
         val ack = pair.sentBy(End.Server, from).single()
@@ -190,7 +189,7 @@ class AckHoldVirtualTests {
     private fun shown(sent: List<Sent>): String = sent.joinToString { "${it.at / 1_000_000} ms ${it.bytes.size} B" }
 
     private fun payload(size: Int): PlatformBuffer =
-        BufferFactory.network().allocate(size.bytes).apply {
+        BufferPool.io.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

@@ -78,8 +78,8 @@ class GatherOsCallTests {
                 // The old behaviour, for the table: the same two buffers as two writes.
                 val h = buffer(64)
                 val b = buffer(1024)
-                client.write(h, 5.seconds)
-                client.write(b, 5.seconds)
+                client.writeAvailable(h, 5.seconds)
+                client.writeAvailable(b, 5.seconds)
                 val afterSerial = counted()
                 assertEquals(2, afterSerial.osCalls - afterGather.osCalls, "two OS operations for two writes")
                 assertTrue(afterSerial.osBuffers - afterGather.osBuffers == 2L)

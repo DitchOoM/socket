@@ -62,7 +62,7 @@ fun main(args: Array<String>) {
                     message.resetForWrite()
                     repeat(size) { message.writeByte(7) }
                     message.resetForRead()
-                    while (message.hasRemaining()) socket.write(message, Duration.INFINITE)
+                    while (message.hasRemaining()) socket.writeAvailable(message, Duration.INFINITE)
                     var back = 0
                     while (back < size) {
                         back += socket.read { consume() }.fold({ it }, { error("the echo ended: $it") })

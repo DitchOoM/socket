@@ -4,19 +4,22 @@ package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.chunk.ChunkReads
+import com.ditchoom.io.chunk.CopiesLent
 import com.ditchoom.io.chunk.HeldChunk
 import com.ditchoom.io.chunk.HeldFrames
 import com.ditchoom.io.chunk.LeaseTable
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.io.chunk.LentKeeper
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.ReadTurn
+import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.chunk.UnusedBytes
 import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.End
@@ -50,13 +53,18 @@ open class ChunkedReads(
     var mostUnused: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     /** The clock a bounded wait is measured on: the process's monotonic clock unless a simulation drives its own. */
     private val clock: Clock = MonotonicClock,
+    /** Where the bytes this link stages, joins and keeps live: the transport's injected factory (`TransportConfig.bufferFactory`). */
+    private val memory: BufferFactory = BufferPool.io,
 ) : ScopedReads(),
     ThrownFailures {
     private val stripe = leases.stripe()
 
     // Everything below belongs to whoever has the turn.
-    private val held = HeldChunk(source)
+    private val held = HeldChunk(source, Staging(memory))
     private val turn = ReadTurn(held)
+
+    // A block that keeps what it was lent takes the link's own buffer when the link lets it go, and a copy otherwise.
+    private val keeper = LentKeeper { bytes -> held.handOver() ?: CopiesLent.keep(bytes) }
     private val frames = HeldFrames()
     private val unused = UnusedBytes()
 
@@ -278,7 +286,7 @@ open class ChunkedReads(
 
     private fun copyKept(): Outcome<ReadBuffer> =
         try {
-            val own = BufferFactory.Default.allocate(held.remaining.bytes)
+            val own = memory.allocate(held.remaining.bytes)
             own.write(held.bytes)
             own.resetForRead()
             Outcome.ok(own)
@@ -323,7 +331,7 @@ open class ChunkedReads(
     }
 
     private fun lend(): Any {
-        open = Lent(leases.lend(held.bytes, stripe))
+        open = Lent(leases.lend(held.bytes, stripe, keeper))
         return this
     }
 

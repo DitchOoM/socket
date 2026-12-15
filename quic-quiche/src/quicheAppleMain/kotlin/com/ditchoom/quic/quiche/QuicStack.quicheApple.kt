@@ -44,7 +44,7 @@ internal actual suspend fun <R> coreServe(
     tls: QuicTlsConfig,
     options: QuicOptions,
     block: suspend (QuicListener) -> R,
-): QuicServe<R> = serveQuicOnCore(port, host, tls, options, block)
+): QuicServe<R> = serveQuicOnCore(port, host, tls, options, block = block)
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreConnectOver(

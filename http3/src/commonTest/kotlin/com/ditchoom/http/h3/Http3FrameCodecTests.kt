@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.append
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.http.h3.client.webTransport
 import com.ditchoom.http.h3.webtransport.PeerDatagrams

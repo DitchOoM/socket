@@ -1,14 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.ArmedDeadline
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.ConnWork
@@ -40,11 +39,11 @@ class CoreObservationTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreObservationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferFactory.network())
+                    val client = connectCore(port, factory = BufferPool.io)
                     val stream = client.connection.openStream()
-                    val payload = BufferFactory.network().allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
+                    val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     payload.resetForRead()
-                    stream.write(payload, 10.seconds)
+                    stream.writeAvailable(payload, 10.seconds)
                     val back = stream.read(10.seconds)
                     val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
                     backBytes.freeIfNeeded()
@@ -68,7 +67,7 @@ class CoreObservationTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreObservationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferFactory.network())
+                    val client = connectCore(port, factory = BufferPool.io)
                     val stream = client.connection.openStream()
                     val parked = async { runCatching { stream.read(30.seconds) } }
 

@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.testing
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.Poller
@@ -10,7 +10,6 @@ import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -178,7 +177,7 @@ internal fun testConn(
     counts: ConnCounts,
     access: AccessGuard = AccessGuard.Unguarded,
     peer: PathKey = PathKey(4, 443, 0L, 0x7F000001L),
-    memory: ConnMemory = ConnMemory(testLoopMemory(), BufferFactory.network(), nativeBytes(255)),
+    memory: ConnMemory = ConnMemory(testLoopMemory(), BufferPool.io, nativeBytes(255)),
     silence: SilenceRule = QUIET_RULE,
     ask: (SocketAsk) -> Unit = NO_MOVES,
 ): Conn =
@@ -248,7 +247,7 @@ internal class ConnRig(
     access: AccessGuard = AccessGuard.Unguarded,
     peer: PathKey = PathKey(4, 443, 0L, 0x7F000001L),
     lanes: CallerLanes = CallerLanes.None,
-    memory: ConnMemory = ConnMemory(testLoopMemory(), BufferFactory.network(), nativeBytes(255)),
+    memory: ConnMemory = ConnMemory(testLoopMemory(), BufferPool.io, nativeBytes(255)),
     silence: SilenceRule = QUIET_RULE,
     /** What the connection asks of its sockets; dropped unless a test watches. */
     ask: (SocketAsk) -> Unit = NO_MOVES,
@@ -299,8 +298,8 @@ internal fun stubClientPaths(
         ClientPaths(
             q,
             SinglePath(q, SockAddr(0L, 0), SockAddr(0L, 0), target),
-            BufferFactory.network(),
-            IdIssuer(BufferFactory.network(), testDriverActions()),
+            BufferPool.io,
+            IdIssuer(BufferPool.io, testDriverActions()),
             SystemEntropy.shared,
             { info, made -> q.freeInfo(info, made) },
             NO_MOVES,

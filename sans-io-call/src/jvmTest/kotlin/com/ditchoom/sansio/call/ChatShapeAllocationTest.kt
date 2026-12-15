@@ -41,7 +41,7 @@ class ChatShapeAllocationTest {
     private class OutcomeSend(
         val slot: Slot<Outcome<Unit>>,
     ) : SendStream<String> {
-        override suspend fun send(value: String): Outcome<Unit> = suspendCancellableCoroutine { c -> slot.waiting = c }
+        override suspend fun write(value: String): Outcome<Unit> = suspendCancellableCoroutine { c -> slot.waiting = c }
 
         override suspend fun finish(trailers: Fields): Outcome<Unit> = Outcome.Ok
 
@@ -53,10 +53,10 @@ class ChatShapeAllocationTest {
     ) : ReceiveStream<String> {
         override val state: StateFlow<StreamState> = MutableStateFlow(StreamState.Open)
 
-        override suspend fun receiveEach(each: FlowCollector<String>): End = End.WeFinished
+        override suspend fun readEach(each: FlowCollector<String>): End = End.WeFinished
 
         @Suppress("UNCHECKED_CAST")
-        override suspend fun <R> receive(block: suspend (String) -> R): Outcome<R> =
+        override suspend fun <R> read(block: suspend (String) -> R): Outcome<R> =
             suspendCancellableCoroutine<Outcome<R>> { c -> slot.waiting = c as CancellableContinuation<Outcome<Unit>> }
     }
 
@@ -140,12 +140,12 @@ class ChatShapeAllocationTest {
         var running = true
         if (sends) {
             start {
-                while (running) sink += out.send(TEXT).fold({ 1 }, { 0 })
+                while (running) sink += out.write(TEXT).fold({ 1 }, { 0 })
             }
         }
         if (receives) {
             start {
-                while (running) sink += recv.receive { }.fold({ 1 }, { 0 })
+                while (running) sink += recv.read { }.fold({ 1 }, { 0 })
             }
         }
         val best = measure(sends, receives, { s.complete(Outcome.Ok) }, { r.complete(Outcome.Ok) })
@@ -200,12 +200,12 @@ class ChatShapeAllocationTest {
         var running = true
         if (sends) {
             start {
-                while (running) sink += (if (cancellable) out!!.send(TEXT) else rawOut.send(TEXT)).fold({ 1 }, { 0 })
+                while (running) sink += (if (cancellable) out!!.write(TEXT) else rawOut.send(TEXT)).fold({ 1 }, { 0 })
             }
         }
         if (receives) {
             start {
-                while (running) sink += (if (cancellable) recv!!.receive { } else rawRecv.receive { }).fold({ 1 }, { 0 })
+                while (running) sink += (if (cancellable) recv!!.read { } else rawRecv.receive { }).fold({ 1 }, { 0 })
             }
         }
 

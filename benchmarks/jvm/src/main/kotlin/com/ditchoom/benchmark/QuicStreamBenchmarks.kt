@@ -5,7 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicReceiveStream
@@ -15,6 +15,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import kotlinx.coroutines.runBlocking
 import org.openjdk.jmh.annotations.Benchmark
 import org.openjdk.jmh.annotations.BenchmarkMode
@@ -28,6 +29,7 @@ import org.openjdk.jmh.annotations.Setup
 import org.openjdk.jmh.annotations.State
 import org.openjdk.jmh.annotations.TearDown
 import java.util.concurrent.TimeUnit
+import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
 
 /*
  * QUIC over loopback, both ends in this JVM. The QUIC benchmarks use JMH annotations directly (this
@@ -74,6 +76,51 @@ open class QuicLongLivedStreamRoundTrip {
         runBlocking {
             request.position(0)
             stream.send.writeBounded(request)
+            stream.receive.readExactly(size)
+        }
+}
+
+/**
+ * [QuicLongLivedStreamRoundTrip] with the request built by `write { }` in the connection's own memory, each op: the bytes the
+ * builder wrote are what the stream's queue sends (a 64 B run, or a 64 KiB request of several runs), where a plain write of a
+ * buffer copies them into the queue's own chunks. 64 and 65,536 bytes.
+ */
+@State(Scope.Benchmark)
+@BenchmarkMode(Mode.SampleTime)
+@OutputTimeUnit(TimeUnit.MICROSECONDS)
+open class QuicBuilderWriteRoundTrip {
+    @Param("64", "65536")
+    var size: Int = 0
+
+    private lateinit var loopback: QuicLoopback
+    private lateinit var stream: QuicStream
+
+    @Setup(Level.Trial)
+    fun setUp() {
+        assertQuicheBackend()
+        loopback = QuicLoopback()
+        stream = runBlocking { loopback.client.openBenchStream() }
+    }
+
+    @TearDown(Level.Trial)
+    fun tearDown() {
+        runBlocking { stream.send.finish() }
+        loopback.close()
+    }
+
+    @Benchmark
+    fun roundTrip(): Int =
+        runBlocking {
+            stream.send
+                .write {
+                    writeByte(ECHO_MARKER)
+                    var left = size - 1
+                    while (left >= 8) {
+                        writeLong(0x7272727272727272L)
+                        left -= 8
+                    }
+                    while (left-- > 0) writeByte('r'.code.toByte())
+                }.outcomeGetOrElse { error("not written: $it") }
             stream.receive.readExactly(size)
         }
 }
@@ -175,11 +222,11 @@ open class QuicBulkThroughput {
 internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
 
 /** One write bounded by [IO_TIMEOUT], the bound the byte-stream benchmarks wrote with. */
-internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.ReadBuffer) = send(buffer, Deadline.Within(IO_TIMEOUT))
+internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.ReadBuffer) = write(buffer, Deadline.Within(IO_TIMEOUT))
 
 /** The last write of a stream, with its FIN, bounded by [IO_TIMEOUT]. */
 internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: com.ditchoom.buffer.ReadBuffer) =
-    send(buffer, SendEnd.Finish, Deadline.Within(IO_TIMEOUT))
+    write(buffer, SendEnd.Finish, Deadline.Within(IO_TIMEOUT))
 
 /** Reads until [expected] bytes have arrived; a stream that ends or stalls first stops the benchmark. */
 internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {

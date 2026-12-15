@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.io.chunk.WriteRoute
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.contracts.InvocationKind
@@ -116,6 +117,73 @@ class ScopeShapeAllocationTest {
                     }
                 }
             assertEquals(0L, rounds.min(), "bytes per round of $OPS receiver reads: $rounds (sum $sum)")
+        }
+
+    /** A link that takes every write at once, in place: the bytes are moved past, nothing kept. */
+    private class Sink : WriteRoute {
+        var taken = 0L
+
+        override fun now(bytes: ReadBuffer): Any {
+            taken += bytes.remaining()
+            bytes.position(bytes.limit())
+            return Unit
+        }
+
+        override suspend fun write(
+            bytes: ReadBuffer,
+            deadline: Duration,
+        ) {
+            now(bytes)
+        }
+    }
+
+    /**
+     * A proxy's forward: `read { }` lends the link's bytes and `write(this)` sends them on in place, inside the block.
+     * Nothing is copied and nothing allocated, C1 included; the read's buffer goes back when the block ends.
+     */
+    @Test
+    fun aReadForwardedInPlaceByWriteAllocatesNothing() =
+        runBlocking {
+            val buffer = BufferFactory.Default.allocate(MESSAGE.bytes)
+            repeat(MESSAGE) { buffer.writeByte(1) }
+            buffer.resetForRead()
+            val input = Link(Endless(buffer))
+            val sink = Sink()
+            val output =
+                object : ByteOut {
+                    override val writePolicy: Deadline = Deadline.UntilClosed
+                    override val scopedSends: ScopedSends = ChunkedSends(sink, ThrownFailures { throw it })
+                }
+            val rounds =
+                leastBytes {
+                    repeat(OPS) {
+                        input
+                            .read {
+                                // The write's own outcome is looked at here: returned from the block, an Outcome inside
+                                // the read's Outcome is boxed (16 B), value class in value class.
+                                output.write(this).fold({ }, { error("$it") })
+                            }.fold({ }, { error("$it") })
+                    }
+                }
+            assertEquals(0L, rounds.min(), "bytes per round of $OPS forwarded reads: $rounds (taken ${sink.taken})")
+        }
+
+    /** The documented forwarding shape, [forwardTo]: the write's failure travels without an Outcome boxed in an Outcome. */
+    @Test
+    fun forwardToAllocatesNothing() =
+        runBlocking {
+            val buffer = BufferFactory.Default.allocate(MESSAGE.bytes)
+            repeat(MESSAGE) { buffer.writeByte(1) }
+            buffer.resetForRead()
+            val input = Link(Endless(buffer))
+            val sink = Sink()
+            val output =
+                object : ByteOut {
+                    override val writePolicy: Deadline = Deadline.UntilClosed
+                    override val scopedSends: ScopedSends = ChunkedSends(sink, ThrownFailures { throw it })
+                }
+            val rounds = leastBytes { repeat(OPS) { input.forwardTo(output).fold({ }, { error("$it") }) } }
+            assertEquals(0L, rounds.min(), "bytes per round of $OPS forwardTo calls: $rounds (taken ${sink.taken})")
         }
 
     /** A datagram receive's guard, as `QuicDatagrams.receiveEach` makes it: one lease per datagram, ended after the block. */

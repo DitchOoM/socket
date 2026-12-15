@@ -25,8 +25,7 @@ import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.receive
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
@@ -51,6 +50,7 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
@@ -145,7 +145,7 @@ class MainActivity : Activity() {
                                             connection
                                                 .openStream {
                                                     small.position(0)
-                                                    send.send(small, SendEnd.Finish, Deadline.Within(TIMEOUT))
+                                                    send.write(small, SendEnd.Finish, Deadline.Within(TIMEOUT))
                                                     receive.drain(Int.MAX_VALUE)
                                                 }.getOrElse { error("no stream was opened: $it") }
                                         }
@@ -197,7 +197,7 @@ class MainActivity : Activity() {
             is QuicReceiveStream -> incoming.readEach { skip() }
             is QuicStream ->
                 incoming.receive.readEach {
-                    incoming.send.send(unguarded(), Deadline.Within(TIMEOUT))
+                    incoming.send.write(unguarded(), Deadline.Within(TIMEOUT))
                     skip()
                 }
         }
@@ -209,8 +209,8 @@ class MainActivity : Activity() {
             while (true) {
                 var failed = false
                 peer
-                    .receive(FrameCodec, policy = Deadline.Within(TIMEOUT)) { frame: Frame ->
-                        peer.send(frame, FrameCodec, Deadline.Within(TIMEOUT)).fold({ }, { failed = true })
+                    .read(FrameCodec, policy = Deadline.Within(TIMEOUT)) { frame: Frame ->
+                        peer.write(frame, FrameCodec, Deadline.Within(TIMEOUT)).fold({ }, { failed = true })
                     }.fold({ }, { break })
                 if (failed) break
             }
@@ -223,9 +223,9 @@ class MainActivity : Activity() {
 
     /** A frame sent and received through [FrameCodec] on a TCP link: the codec's encode, the placed decode, and the echo's both. */
     private suspend fun framesRoundTrip(link: ClientSocket) {
-        link.send(Frame(1, FRAME_PAYLOAD), FrameCodec, Deadline.Within(TIMEOUT)).orReturn { error("frame not sent: $it") }
+        link.write(Frame(1, FRAME_PAYLOAD), FrameCodec, Deadline.Within(TIMEOUT)).orReturn { error("frame not sent: $it") }
         link
-            .receive(
+            .read(
                 FrameCodec,
                 policy = Deadline.Within(TIMEOUT),
             ) { frame: Frame -> check(frame.payload == FRAME_PAYLOAD) { "short frame" } }
@@ -234,9 +234,9 @@ class MainActivity : Activity() {
 
     /** The same on a QUIC stream: the echo peer is [echoQuic]'s bytes, so the frame comes back as it went. */
     private suspend fun framesRoundTrip(stream: QuicStream) {
-        stream.send.send(Frame(1, FRAME_PAYLOAD), FrameCodec, Deadline.Within(TIMEOUT)).orReturn { error("frame not sent: $it") }
+        stream.send.write(Frame(1, FRAME_PAYLOAD), FrameCodec, Deadline.Within(TIMEOUT)).orReturn { error("frame not sent: $it") }
         stream.receive
-            .receive(
+            .read(
                 FrameCodec,
                 policy = Deadline.Within(TIMEOUT),
             ) { frame: Frame -> check(frame.payload == FRAME_PAYLOAD) { "short frame" } }
@@ -248,7 +248,7 @@ class MainActivity : Activity() {
         request: PlatformBuffer,
     ) {
         request.position(0)
-        stream.send.send(request, Deadline.Within(TIMEOUT))
+        stream.send.write(request, Deadline.Within(TIMEOUT))
         check(stream.receive.drain(request.limit()) == request.limit()) { "short echo" }
     }
 

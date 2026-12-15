@@ -1,13 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.observe.Landed
@@ -73,11 +72,11 @@ class CoreOpTrailTests {
                 val read = async(start = CoroutineStart.UNDISPATCHED) { stream.read(READ_BOUND) }
                 val parked = awaitStage<OpStage.Parked>(client, OpKind.Read)
                 val payload =
-                    BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+                    BufferPool.io.allocate(PAYLOAD.bytes).apply {
                         writeBytes(ByteArray(PAYLOAD) { it.toByte() })
                         resetForRead()
                     }
-                stream.write(payload, READ_BOUND)
+                stream.writeAvailable(payload, READ_BOUND)
                 val got = assertIs<ReadBuffer>(read.await().bufferOrNull())
                 // The waker writes the wake after the read resumed: the trail shows the completion once it is written.
                 awaitStage<OpStage.Completed>(client, OpKind.Read)

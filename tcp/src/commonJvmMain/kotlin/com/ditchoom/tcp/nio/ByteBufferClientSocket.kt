@@ -1,7 +1,6 @@
 package com.ditchoom.tcp.nio
 
 import com.ditchoom.buffer.BaseJvmBuffer
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -9,11 +8,13 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
+import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.WriteShutdown
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.localAddressOrNull
 import com.ditchoom.tcp.internal.nio.util.shutdownOutputNow
+import com.ditchoom.tcp.internal.seat.sharedPartialRecords
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.transport.ClientSocket
@@ -54,7 +55,24 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      * connection holds no plaintext between reads; else this connection's own.
      */
     protected fun tlsPlaintexts(): ReadBufferSource =
-        if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
+        if (config.bufferFactory === TransportConfig.Default.bufferFactory) sharedSeatReads else readBufferSource
+
+    /**
+     * Where TLS keeps the part of a record that has not all arrived: with the default factory the process's shared pool of
+     * record-sized buffers, so a connection waiting for the rest of one holds that much and no more; else the same pool as
+     * [tlsPlaintexts].
+     */
+    internal fun tlsPartials(): ReadBufferSource =
+        if (config.bufferFactory === TransportConfig.Default.bufferFactory) sharedPartialRecords else readBufferSource
+
+    /**
+     * TLS's raw read: the next ciphertext into the buffer [room] gives, which is asked for once bytes are there when the
+     * link can wait without one. This default (NIO2 owns a buffer while it waits) asks first.
+     */
+    internal open suspend fun readCiphertext(
+        room: CiphertextRoom,
+        timeout: Duration,
+    ): Int = read(room.room(), timeout)
 
     /** Read buffers this connection's own pool allocated: what it keeps once its reads are done. */
     internal val ownReadBuffersAllocated: Long get() = readBufferSource.allocated
@@ -140,10 +158,11 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
                 config = config,
                 hostname = hostname,
                 port = port,
-                rawRead = { buf, t -> this.read(buf, t) },
+                rawRead = { room, t -> this.readCiphertext(room, t) },
                 rawWrite = { buf, t -> this.rawSocketWrite(buf, t) },
                 bufferFactory = this.config.bufferFactory,
                 plaintexts = tlsPlaintexts(),
+                partials = tlsPartials(),
                 ciphertextBytes = readChunk,
             )
         handler.handshake(timeout)
@@ -203,6 +222,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
         if (isSocketInitialized) {
             socket.aClose()
         }
+        tlsHandler?.release()
         closeState.set(CloseState.Closed)
     }
 
@@ -214,6 +234,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
         scopedReads.close()
         resetNow()
+        tlsHandler?.release()
         closeState.set(CloseState.Closed)
     }
 

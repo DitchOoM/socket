@@ -195,7 +195,7 @@ abstract fun interface com.ditchoom.http/RequestContent { // com.ditchoom.http/R
 abstract interface <#A: in com.ditchoom.http/ReceivedHead> com.ditchoom.http/ResponseEvents { // com.ditchoom.http/ResponseEvents|null[0]
     abstract fun ended(com.ditchoom.outcome/End, com.ditchoom.sansio/Fields) // com.ditchoom.http/ResponseEvents.ended|ended(com.ditchoom.outcome.End;com.ditchoom.sansio.Fields){}[0]
     abstract fun head(#A) // com.ditchoom.http/ResponseEvents.head|head(1:0){}[0]
-    abstract fun piece(com.ditchoom.sansio/Kept) // com.ditchoom.http/ResponseEvents.piece|piece(com.ditchoom.sansio.Kept){}[0]
+    abstract fun piece(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.http/ResponseEvents.piece|piece(com.ditchoom.buffer.pool.ByteSegments){}[0]
 }
 
 abstract interface com.ditchoom.http/CodingStep { // com.ditchoom.http/CodingStep|null[0]
@@ -212,7 +212,7 @@ abstract interface com.ditchoom.http/ContentCodec { // com.ditchoom.http/Content
 
 abstract interface com.ditchoom.http/ContentOutlet { // com.ditchoom.http/ContentOutlet|null[0]
     abstract fun finish(com.ditchoom.sansio/Fields): com.ditchoom.sansio/Put // com.ditchoom.http/ContentOutlet.finish|finish(com.ditchoom.sansio.Fields){}[0]
-    abstract fun piece(com.ditchoom.buffer/ReadBuffer): com.ditchoom.sansio/Put // com.ditchoom.http/ContentOutlet.piece|piece(com.ditchoom.buffer.ReadBuffer){}[0]
+    abstract fun piece(com.ditchoom.buffer.pool/ByteSegments): com.ditchoom.sansio/Put // com.ditchoom.http/ContentOutlet.piece|piece(com.ditchoom.buffer.pool.ByteSegments){}[0]
 }
 
 abstract interface com.ditchoom.http/NamedFields : com.ditchoom.sansio/Fields { // com.ditchoom.http/NamedFields|null[0]

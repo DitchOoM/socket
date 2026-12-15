@@ -7,6 +7,7 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
@@ -345,7 +346,7 @@ class TransportConfig private constructor(
         /** Plaintext; reads bounded at 15 s, writes back-pressured, 15 s per connect attempt, the platform's resolver. */
         val Default: TransportConfig =
             TransportConfig(
-                bufferFactory = BufferFactory.Default,
+                bufferFactory = BufferPool.io,
                 readPolicy = Deadline.Within(15.seconds),
                 writePolicy = Deadline.UntilClosed,
                 connectTimeout = 15.seconds,

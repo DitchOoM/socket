@@ -1,15 +1,15 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.read
-import com.ditchoom.io.send
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
+import com.ditchoom.io.write
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
@@ -23,7 +23,6 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.JDK_BOXED_HANDLES_PER_OP
@@ -32,6 +31,7 @@ import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
@@ -273,10 +273,10 @@ class PublicPathAllocationTests {
         val out = StringBuilder()
         recordedBlocking {
             CoreQuicAllocationTests().withClosingEchoServer { port ->
-                val client = connectCore(port, factory = BufferFactory.network())
+                val client = connectCore(port, factory = BufferPool.io)
                 val dispatcher = CountingDispatcher(CALLER_THREAD)
                 val payload =
-                    BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+                    BufferPool.io.allocate(PAYLOAD.bytes).apply {
                         repeat(PAYLOAD) { writeByte(it.toByte()) }
                         resetForRead()
                     }
@@ -419,10 +419,10 @@ class PublicPathAllocationTests {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(PublicPathAllocationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferFactory.network())
+                    val client = connectCore(port, factory = BufferPool.io)
                     val dispatcher = CountingDispatcher(CALLER_THREAD)
                     val payload =
-                        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+                        BufferPool.io.allocate(PAYLOAD.bytes).apply {
                             repeat(PAYLOAD) { writeByte(it.toByte()) }
                             resetForRead()
                         }
@@ -539,7 +539,7 @@ class PublicPathAllocationTests {
     private suspend fun connect(
         port: Int,
         observed: Observed = Observed.No,
-    ): QuicConnection = connectCore(port, loops = loops, factory = BufferFactory.network()).connection.public().also { observed.on(it) }
+    ): QuicConnection = connectCore(port, loops = loops, factory = BufferPool.io).connection.public().also { observed.on(it) }
 
     /** Whether a test's connections are observed: by an observer that keeps nothing, so only the library's cost is counted. */
     private enum class Observed(
@@ -679,13 +679,13 @@ class PublicPathAllocationTests {
         const val DOWNLOAD_ROUNDS = 7
 
         fun payloadOf(size: Int) =
-            BufferFactory.network().allocate(size.bytes).apply {
+            BufferPool.io.allocate(size.bytes).apply {
                 repeat(size) { writeByte(it.toByte()) }
                 resetForRead()
             }
 
         fun byteOf(value: Byte) =
-            BufferFactory.network().allocate(1.bytes).apply {
+            BufferPool.io.allocate(1.bytes).apply {
                 writeByte(value)
                 resetForRead()
             }
@@ -697,7 +697,7 @@ private suspend fun internalRoundTrip(
     payload: PlatformBuffer,
 ) {
     payload.position(0)
-    stream.write(payload, 10.seconds)
+    stream.writeAvailable(payload, 10.seconds)
     var received = 0
     while (received < payload.limit()) {
         val result = stream.read(10.seconds)
@@ -712,7 +712,7 @@ private suspend fun publicRoundTrip(
     payload: PlatformBuffer,
 ) {
     payload.position(0)
-    stream.send.send(payload).orReturn { fail("the echo's write was not written: $it") }
+    stream.send.write(payload).orReturn { fail("the echo's write was not written: $it") }
     var received = 0
     while (received < payload.limit()) {
         received += stream.receive.read { remaining.also { skip() } }.getOrElse { fail("the echo ended early: $it") }
@@ -731,5 +731,5 @@ private suspend inline fun QuicSendStream.unmoved(
     end: SendEnd = SendEnd.More,
 ): Boolean {
     bytes.position(0)
-    return send(bytes, end).fold({ true }, { false })
+    return write(bytes, end).fold({ true }, { false })
 }

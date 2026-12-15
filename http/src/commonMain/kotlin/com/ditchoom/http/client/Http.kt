@@ -35,7 +35,7 @@ public annotation class HttpBindingApi
  * TLS are the transport's.
  *
  * ```
- * val http = Http(ClientSocket.transport("users.example.com", 443, TransportConfig.Default.withTls(true)), Authority("users.example.com"), BufferFactory.Default)
+ * val http = Http(ClientSocket.transport("users.example.com", 443, TransportConfig.Default.withTls(true)), Authority("users.example.com"))
  * val api = UserApi(http.intercept(retry(RetryPolicy.Default, http.clock)), json = Json)
  * ```
  *
@@ -131,13 +131,14 @@ internal class HttpCore(
 
 /**
  * The HTTP client of the origin [authority], reached through [transport]. Every buffer it makes (request fields, a
- * response assembled from pieces, a copied body, an encoded one) comes from [buffers].
+ * response assembled from pieces, a copied body, an encoded one) comes from [buffers]: the transport's own memory unless
+ * a caller names other.
  */
 @ExperimentalHttpApi
 public fun Http(
     transport: Transport,
     authority: Authority,
-    buffers: BufferFactory,
+    buffers: BufferFactory = transport.memory,
     settings: HttpSettings = HttpSettings.Default,
 ): Http = Http(HttpCore(transport, authority, buffers, settings, Pool.NoPause), emptyList(), emptyArray())
 

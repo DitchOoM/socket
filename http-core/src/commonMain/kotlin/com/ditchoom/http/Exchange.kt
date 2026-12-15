@@ -1,10 +1,9 @@
 package com.ditchoom.http
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End
-import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Put
 
 /**
@@ -40,7 +39,7 @@ public interface ResponseEvents<in H : ReceivedHead> {
      * the link's bound, and where the version has flow control (HTTP/2) the piece's credit goes back when it is released,
      * so holding pieces slows this exchange's sender and no other.
      */
-    public fun piece(content: Kept)
+    public fun piece(content: ByteSegments)
 
     /**
      * The exchange is over, with how: [End.PeerFinished] when the response was read whole, with its [trailers]
@@ -78,7 +77,7 @@ public interface ContentOutlet {
      *
      * @throws ContentLengthMismatch when the pieces pass the request's Content-Length.
      */
-    public fun piece(piece: ChainedBytes): Put
+    public fun piece(piece: ByteSegments): Put
 
     /**
      * Ends the content, with [trailers] after it ([Fields.Empty] for none). [Put.Full]: call again on the next call.

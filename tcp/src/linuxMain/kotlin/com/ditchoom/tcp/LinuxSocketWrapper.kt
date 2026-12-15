@@ -99,7 +99,7 @@ open class LinuxSocketWrapper : ClientSocket {
     override suspend fun remotePort(): Int = descriptor.withOpenNowOr(-1, ::getRemotePort)
 
     private val chunks = OwnedChunks(::readForScopes, arrivals = true)
-    private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic)
+    private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
@@ -107,7 +107,7 @@ open class LinuxSocketWrapper : ClientSocket {
     @InternalSocketApi
     override val scopedSends: ScopedSends =
         ScopedSends(
-            OrderedWrites(::write, ::writeGathered, ::packerNow),
+            OrderedWrites(::writeAvailable, ::writeGathered, ::packerNow),
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -201,7 +201,7 @@ open class LinuxSocketWrapper : ClientSocket {
         throw ex
     }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = writePacked(buffer, deadline)

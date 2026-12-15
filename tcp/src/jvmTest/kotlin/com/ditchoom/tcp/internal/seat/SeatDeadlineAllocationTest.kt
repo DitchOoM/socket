@@ -75,7 +75,7 @@ class SeatDeadlineAllocationTest {
                                 request.resetForWrite()
                                 request.writeByte(1)
                                 request.resetForRead()
-                                client.write(request, deadline)
+                                client.writeAvailable(request, deadline)
                                 peer.getInputStream().readNBytes(sink, 0, 1)
                             }
                         }

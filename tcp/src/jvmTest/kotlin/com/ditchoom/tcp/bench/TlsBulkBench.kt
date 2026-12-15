@@ -107,7 +107,7 @@ private suspend fun fetch(
     total: Long,
 ): Pair<Long, Long> {
     val request = "GET /$path HTTP/1.0\r\n\r\n".toReadBuffer()
-    while (request.hasRemaining()) socket.write(request, Duration.INFINITE)
+    while (request.hasRemaining()) socket.writeAvailable(request, Duration.INFINITE)
     var bytes = 0L
     var reads = 0L
     while (bytes < total) {

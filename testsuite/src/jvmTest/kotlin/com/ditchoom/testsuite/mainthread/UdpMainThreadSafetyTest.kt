@@ -7,8 +7,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.UdpSocket
@@ -54,9 +54,9 @@ class UdpMainThreadSafetyTest {
 
     private fun text(s: String): PlatformBuffer =
         BufferFactory.deterministic().allocate(s.length.bytes).apply {
-            writeString(s)
+            writeText(s)
             resetForRead()
         }
 
-    private fun PlatformBuffer.utf8(): String = readString(remaining())
+    private fun PlatformBuffer.utf8(): String = readText(remaining())
 }

@@ -1,14 +1,16 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalBufferApi::class)
 
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicIntArray
@@ -24,13 +26,35 @@ internal interface ChunkMemory {
     fun free(buffer: PlatformBuffer)
 }
 
-/** [ChunkMemory] from a [BufferFactory]; a chunk is freed with [PlatformBuffer.freeNativeMemory]. */
+/**
+ * [ChunkMemory] from a [BufferFactory]; a chunk is freed with [PlatformBuffer.freeNativeMemory]. A factory that answers more
+ * than was asked (a pool of 64 KiB runs, for a 4 KiB chunk) is cut to the size asked, because the lane reads into a chunk's
+ * whole capacity and the pool's bound on held bytes is `capacity * chunkSize`; freeing the cut chunk frees what it was cut from.
+ */
 internal class FactoryChunkMemory(
     private val factory: BufferFactory,
 ) : ChunkMemory {
-    override fun allocate(size: Int): PlatformBuffer = factory.allocate(size.bytes)
+    override fun allocate(size: Int): PlatformBuffer {
+        val whole = factory.allocate(size.bytes)
+        if (whole.capacity == size) return whole
+        whole.position(0)
+        whole.setLimit(size)
+        return Cut(whole.slice(), whole)
+    }
 
     override fun free(buffer: PlatformBuffer) = buffer.freeNativeMemory()
+
+    /** [view] of the first bytes of [whole]; freeing it frees [whole]. */
+    @OptIn(InternalBufferApi::class)
+    private class Cut(
+        private val view: PlatformBuffer,
+        private val whole: PlatformBuffer,
+    ) : PlatformBuffer by view,
+        BufferWrapper {
+        override fun wrapped(): PlatformBuffer = view
+
+        override fun freeNativeMemory() = whole.freeNativeMemory()
+    }
 }
 
 /** A chunk released more often than it was held, or a [Kept] released twice: the holder's bug, never the pool's. */
@@ -233,7 +257,7 @@ internal class ReceiveChunk internal constructor(
     fun keep(
         offset: Int,
         length: Int,
-    ): Kept = keep(offset, length, Uncounted, NoWake)
+    ): ByteSegments = keep(offset, length, Uncounted, NoWake)
 
     /** As [keep], and its release adds [length] to [credit] and, when that was empty, calls [wake]. */
     fun keep(
@@ -241,11 +265,12 @@ internal class ReceiveChunk internal constructor(
         length: Int,
         credit: Credit,
         wake: LaneWake,
-    ): Kept {
+    ): ByteSegments {
         retain()
         val slice = popSpare() ?: KeptSlice(this, wholeView())
         slice.open(offset, length, credit, wake)
-        return slice
+        // One run over the slice: closing the segments frees the slice, which pays the credit and returns the chunk.
+        return byteSegmentsOfChunk(slice)
     }
 
     /** Single consumer (the lane), so a pop cannot meet a node popped and pushed back under it. */
@@ -268,7 +293,7 @@ internal class ReceiveChunk internal constructor(
     }
 
     /** A view over all of [buffer] sharing its memory, made with [buffer]'s position and limit put back. */
-    private fun wholeView(): ReadBuffer {
+    private fun wholeView(): PlatformBuffer {
         val position = buffer.position()
         val limit = buffer.limit()
         buffer.position(0)
@@ -284,12 +309,16 @@ internal class ReceiveChunk internal constructor(
     }
 }
 
-/** A [Kept] over part of a [ReceiveChunk]. Pooled on its chunk, so a keep in steady state allocates nothing. */
+/**
+ * The one run of the [ByteSegments] a [ReceiveChunk.keep] answers: part of the chunk, read in place. The segments free
+ * it ([freeNativeMemory]) when they are closed or the reader has read past it; that is the release that pays the
+ * credit and drops the chunk's holder. Pooled on its chunk, so a keep in steady state allocates nothing.
+ */
 @OptIn(ExperimentalAtomicApi::class)
 internal class KeptSlice(
     private val chunk: ReceiveChunk,
-    private val view: ReadBuffer,
-) : Kept {
+    private val view: PlatformBuffer,
+) : PlatformBuffer by view {
     private val open = AtomicInt(0)
 
     // Set by the lane before the release that reads them can see the slice (its open store publishes them).
@@ -299,8 +328,6 @@ internal class KeptSlice(
 
     /** The next spare slice of [chunk]; meaningful only while this one is spare. */
     internal var nextSpare: KeptSlice? = null
-
-    override val bytes: ReadBuffer get() = view
 
     internal fun open(
         offset: Int,
@@ -316,7 +343,9 @@ internal class KeptSlice(
         open.store(1)
     }
 
-    override fun release() {
+    override fun freeNativeMemory() = release()
+
+    fun release() {
         if (!open.compareAndSet(1, 0)) throw ReleasedTwice(chunk.index)
         // Read before the push: once spare, the lane may open this slice again for another flow.
         val bytes = length

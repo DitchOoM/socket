@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.CompletableDeferred
@@ -68,7 +68,7 @@ class IoUringConcurrentSendersKeepTheirOptionsTests {
                     repeat(2) {
                         val received = assertIs<DatagramReadResult.Received>(withTimeout(5_000) { receiver.channel.receive() })
                         val datagram = received.datagram
-                        hopLimitOf[datagram.payload.readString(1)] = datagram.hopLimit.value
+                        hopLimitOf[datagram.payload.readText(1)] = datagram.hopLimit.value
                     }
                     assertEquals(
                         mapOf("A" to 7, "B" to 9),

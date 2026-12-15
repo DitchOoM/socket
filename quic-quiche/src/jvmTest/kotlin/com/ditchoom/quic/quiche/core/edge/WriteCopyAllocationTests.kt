@@ -1,16 +1,15 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
@@ -98,12 +97,12 @@ class WriteCopyAllocationTests {
         shape: Shape,
         size: Int,
     ): Counted {
-        val client = connectCore(port, loops = loops, factory = BufferFactory.network())
+        val client = connectCore(port, loops = loops, factory = BufferPool.io)
         val dispatcher = Counting(CALLER)
         val done = CompletableFuture<kotlin.Result<Pair<String, Counted>>>()
         suspend {
             val source =
-                BufferFactory.network().allocate(size.bytes).apply {
+                BufferPool.io.allocate(size.bytes).apply {
                     repeat(size) { writeByte(it.toByte()) }
                     resetForRead()
                 }
@@ -116,7 +115,7 @@ class WriteCopyAllocationTests {
                                 .public()
                                 .openStream()
                                 .getOrElse { fail("not opened: $it") }
-                        val mine = BufferFactory.network().allocate(size.bytes)
+                        val mine = BufferPool.io.allocate(size.bytes)
                         val w: suspend () -> Unit = {
                             fill(mine, source)
                             if (stream.send.seam.write(mine) !== StreamWrite.Written) fail("not written")
@@ -125,10 +124,10 @@ class WriteCopyAllocationTests {
                     }
                     Shape.InPlace -> {
                         val stream = client.connection.openStream()
-                        val mine = BufferFactory.network().allocate(size.bytes)
+                        val mine = BufferPool.io.allocate(size.bytes)
                         val w: suspend () -> Unit = {
                             fill(mine, source)
-                            while (mine.remaining() > 0) stream.write(mine, 10.seconds)
+                            while (mine.remaining() > 0) stream.writeAvailable(mine, 10.seconds)
                         }
                         w
                     }
@@ -138,7 +137,7 @@ class WriteCopyAllocationTests {
                                 .public()
                                 .openStream()
                                 .getOrElse { fail("not opened: $it") }
-                        val mine = BufferFactory.network().allocate(size.bytes)
+                        val mine = BufferPool.io.allocate(size.bytes)
                         val w: suspend () -> Unit = {
                             fill(mine, source)
                             if (stream.send.seam.writeValue(mine, Remaining) !== StreamWrite.Written) fail("not sent")

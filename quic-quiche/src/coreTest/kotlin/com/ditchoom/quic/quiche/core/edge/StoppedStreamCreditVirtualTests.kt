@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.testkit.isPeerReset
@@ -12,7 +12,6 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.transport.ApplicationProtocol
@@ -64,7 +63,7 @@ class StoppedStreamCreditVirtualTests {
             launch {
                 repeat(STREAMS) {
                     val stream = pair.client.connection.openStream()
-                    stream.write(payload(), 1.seconds)
+                    stream.writeAvailable(payload(), 1.seconds)
                     val got = stream.read(1.seconds)
                     got.freeIfData()
                     assertTrue(got.isPeerReset(), "the peer's reset reached the reader: $got")
@@ -92,7 +91,7 @@ class StoppedStreamCreditVirtualTests {
                         val gate = CompletableDeferred<Unit>().also { gates.addLast(it) }
                         launch {
                             stream.read(1.seconds) { }
-                            stream.write(payload(), 1.seconds)
+                            stream.writeAvailable(payload(), 1.seconds)
                             (stream as HalfCloseable).finishWriting()
                             // Reset once our answer, FIN included, is acknowledged: our side is over before the peer's.
                             gate.await()
@@ -106,7 +105,7 @@ class StoppedStreamCreditVirtualTests {
                 var closed = false
                 launch {
                     val stream = pair.client.connection.openStream()
-                    stream.write(payload(), 1.seconds)
+                    stream.writeAvailable(payload(), 1.seconds)
                     while (stream.read(1.seconds).also { got -> got.freeIfData() }.fold({ true }, { false })) {
                         Unit
                     }
@@ -124,7 +123,7 @@ class StoppedStreamCreditVirtualTests {
         }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+        BufferPool.io.allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

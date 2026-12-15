@@ -12,9 +12,8 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.buffer.writeString
 import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.SizedEncoder
 
@@ -35,7 +34,7 @@ internal object Framed : Codec<String>, FrameDetector {
     ) {
         val start = buffer.position()
         buffer.writeShort(0)
-        buffer.writeString(value)
+        buffer.writeText(value)
         val end = buffer.position()
         buffer.position(start)
         buffer.writeShort((end - start - HEAD).toShort())
@@ -45,7 +44,7 @@ internal object Framed : Codec<String>, FrameDetector {
     override fun decode(
         buffer: ReadBuffer,
         context: DecodeContext,
-    ): String = buffer.readString(buffer.readShort().toInt() and MASK)
+    ): String = buffer.readText(buffer.readShort().toInt() and MASK)
 
     override fun frameSize(
         stream: StreamProcessor,

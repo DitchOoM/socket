@@ -1,7 +1,7 @@
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
@@ -44,7 +44,7 @@ class HarnessConformanceTests {
                         val socket = this
                         socket.writeString(payload, Charset.UTF8, 2.seconds)
                         val buf = socket.readBuffer(2.seconds)
-                        buf.readString(buf.remaining())
+                        buf.readText(buf.remaining())
                     }.orReturn { error("no connection: $it") }
             assertTrue(
                 echoed.startsWith(payload),
@@ -70,7 +70,7 @@ class HarnessConformanceTests {
                         val request =
                             "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
                                 .toReadBuffer()
-                        socket.write(request, 2.seconds)
+                        socket.writeAvailable(request, 2.seconds)
                         val firstChunk = socket.readBuffer(5.seconds)
                         buildString {
                             repeat(minOf(5, firstChunk.remaining())) {

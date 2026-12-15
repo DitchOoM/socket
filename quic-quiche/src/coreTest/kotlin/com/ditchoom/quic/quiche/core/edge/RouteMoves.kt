@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
@@ -10,7 +11,6 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.FlightSize
@@ -78,7 +78,7 @@ internal suspend fun connectMoving(
     options: QuicOptions = coreTestOptions,
     host: String = RouteMover.LOOPBACK,
     api: QuicheApi = platformQuicheApi(),
-    factory: BufferFactory = BufferFactory.network(),
+    factory: BufferFactory = BufferPool.io,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     flight: FlightSize = MOVE_FLIGHT,
 ): CoreClient =

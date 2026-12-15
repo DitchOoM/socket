@@ -19,11 +19,11 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.read
-import com.ditchoom.io.receive
-import com.ditchoom.io.send
 import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.DatagramSupport
@@ -33,7 +33,6 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.allocation.Rig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -63,7 +62,7 @@ class CoreAllocationGates {
     fun anEchoOnOneStream() =
         recordedBlocking {
             withCoreEchoServer { server ->
-                val client = connectCore(server.port, factory = BufferFactory.network())
+                val client = connectCore(server.port, factory = BufferPool.io)
                 val stream = client.connection.openStream()
                 val payload = payloadOf(ECHO_PAYLOAD)
                 gate.check(
@@ -81,7 +80,7 @@ class CoreAllocationGates {
         recordedBlocking {
             val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled())
             withCoreServer(options = on, onConnection = { echoDatagrams(it.datagramChannel()) }) { server ->
-                val client = connectCore(server.port, factory = BufferFactory.network(), options = on)
+                val client = connectCore(server.port, factory = BufferPool.io, options = on)
                 val channel = client.connection.datagramChannel()
                 val payload = payloadOf(ECHO_PAYLOAD)
                 gate.check(
@@ -99,7 +98,7 @@ class CoreAllocationGates {
     fun aPublicEchoOnOneStream() =
         recordedBlocking {
             withCoreEchoServer { server ->
-                val client = connectCore(server.port, factory = BufferFactory.network())
+                val client = connectCore(server.port, factory = BufferPool.io)
                 val (send, receive) =
                     client.connection
                         .public()
@@ -122,7 +121,7 @@ class CoreAllocationGates {
     fun aValueSendOfOneKib() =
         recordedBlocking {
             withCoreServer(onConnection = { drain(it) }) { server ->
-                val client = connectCore(server.port, factory = BufferFactory.network())
+                val client = connectCore(server.port, factory = BufferPool.io)
                 val stream =
                     client.connection
                         .public()
@@ -155,7 +154,7 @@ class CoreAllocationGates {
         batch: Int,
     ) = recordedBlocking {
         withCoreServer(onConnection = { echoFrames(it) }) { server ->
-            val client = connectCore(server.port, factory = BufferFactory.network())
+            val client = connectCore(server.port, factory = BufferPool.io)
             val (send, receive) =
                 client.connection
                     .public()
@@ -210,7 +209,7 @@ class CoreAllocationGates {
     /** Wire memory, and a caller's source that has neither address nor array, positioned at [FROM] of a slice. */
     private fun indexedCopyParts(): Pair<NativeBytes, ReadBuffer> {
         val memory =
-            when (val made = NativeBytes.of(BufferFactory.network().allocate(COPY_MEMORY.bytes))) {
+            when (val made = NativeBytes.of(BufferPool.io.allocate(COPY_MEMORY.bytes))) {
                 is Addressed.Native -> made.bytes
                 is Addressed.NotAddressable -> fail("network memory without an address")
             }
@@ -248,8 +247,8 @@ class CoreAllocationGates {
         connection.public().handleStreams {
             val (send, receive) = this as QuicStream
             while (true) {
-                val tick = receive.receive(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
-                send.send(tick, TickCodec)
+                val tick = receive.read(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
+                send.write(tick, TickCodec)
             }
             send.finish()
         }
@@ -310,7 +309,7 @@ internal interface AllocationGate {
 
 /** [size] bytes counting up, ready to read; a pool's buffer may be larger than asked, so its limit is what is sent. */
 private fun payloadOf(size: Int): PlatformBuffer =
-    BufferFactory.network().allocate(size.bytes).apply {
+    BufferPool.io.allocate(size.bytes).apply {
         repeat(size) { writeByte(it.toByte()) }
         resetForRead()
     }
@@ -321,7 +320,7 @@ private suspend fun roundTrip(
     payload: PlatformBuffer,
 ) {
     payload.position(0)
-    stream.write(payload, 10.seconds)
+    stream.writeAvailable(payload, 10.seconds)
     var received = 0
     while (received < payload.limit()) {
         val result = stream.read(10.seconds)
@@ -338,7 +337,7 @@ private suspend fun publicRoundTrip(
     payload: PlatformBuffer,
 ) {
     payload.position(0)
-    send.send(payload).orReturn { fail("not sent: $it") }
+    send.write(payload).orReturn { fail("not sent: $it") }
     var received = 0
     while (received < payload.limit()) {
         received += receive.read { remaining.also { skip() } }.getOrElse { fail("the echo ended early: $it") }
@@ -350,7 +349,7 @@ private suspend fun valueSend(
     stream: QuicStream,
     source: PlatformBuffer,
 ) {
-    stream.send.send(source, WholeBuffer).orReturn { fail("not sent: $it") }
+    stream.send.write(source, WholeBuffer).orReturn { fail("not sent: $it") }
 }
 
 /** A buffer's bytes from zero to its limit, its size stated. */
@@ -390,9 +389,9 @@ private suspend fun frameEcho(
     receive: QuicReceiveStream,
     batch: Int,
 ) {
-    for (i in 0 until batch) send.send(Tick(i.toLong()), TickCodec).orReturn { fail("not sent: $it") }
+    for (i in 0 until batch) send.write(Tick(i.toLong()), TickCodec).orReturn { fail("not sent: $it") }
     for (i in 0 until batch) {
-        if (receive.receive(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { fail("no echo: $it") }.n !=
+        if (receive.read(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { fail("no echo: $it") }.n !=
             i.toLong()
         ) {
             fail("echo $i")

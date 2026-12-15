@@ -5,9 +5,9 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.tcp.internal.seat.Whose
@@ -68,15 +68,17 @@ internal class JvmTlsHandler(
     private val config: TlsConfig,
     private val hostname: String?,
     private val port: Int,
-    private val rawRead: suspend (BaseJvmBuffer, Duration) -> Int,
+    private val rawRead: suspend (CiphertextRoom, Duration) -> Int,
     private val rawWrite: suspend (BaseJvmBuffer, Duration) -> Int,
-    private val bufferFactory: BufferFactory = BufferFactory.Default,
+    private val bufferFactory: BufferFactory = TransportConfig.Default.bufferFactory,
     /** Where lent reads' plaintext goes ([TlsRecords]): pooled chunks, back in the pool when the read's block is done. */
     private val plaintexts: ReadBufferSource = ReadBufferSource(TransportConfig.Default.withBufferFactory(bufferFactory)),
     /** Room for one read's ciphertext ([TlsRecords]): the transport's read size. */
     private val ciphertextBytes: Int =
         TransportConfig.Default.io.readBufferSize
             .toIntClamped(),
+    /** Where the part of a record that has not all arrived waits ([TlsRecords]): small buffers. */
+    private val partials: ReadBufferSource = plaintexts,
     /** Where the sessions are: a reconnect resumes through the context the earlier connection used. */
     private val contexts: TlsClientContexts = TlsClientContexts.Process,
     /** Seam for tests: the engine the handshake drives, given the one built from [config]. */
@@ -112,7 +114,7 @@ internal class JvmTlsHandler(
                     },
                 ).also { it.beginHandshake() }
             }
-        records = TlsRecords(engine, rawRead, rawWrite, bufferFactory, plaintexts, ciphertextBytes)
+        records = TlsRecords(engine, rawRead, rawWrite, bufferFactory, plaintexts, ciphertextBytes, partials)
         try {
             doHandshake(timeout)
         } catch (e: javax.net.ssl.SSLHandshakeException) {
@@ -309,6 +311,11 @@ internal class JvmTlsHandler(
     /** A read's plaintext, done with ([TlsRecords.giveBack]). */
     fun giveBack(bytes: ReadBuffer) = records.giveBack(bytes)
 
+    /** The connection closed: what the record layer keeps goes back to the pool ([TlsRecords.release]). */
+    fun release() {
+        if (::records.isInitialized) records.release()
+    }
+
     fun closeOutbound() {
         if (::engine.isInitialized) {
             engine.closeOutbound()
@@ -319,12 +326,9 @@ internal class JvmTlsHandler(
     suspend fun sendCloseNotify(timeout: Duration) = records.sendCloseNotify(timeout)
 
     private suspend fun doHandshake(timeout: Duration) {
-        // One buffer holds every ciphertext read of the handshake (a record at a time, what a read brings past it kept
-        // for the next), freed when it ends: a fresh one a read was a native segment zero-filled and left to the GC. Its
-        // own, not lent: a server answering a thousand handshakes at once would hold a pooled chunk (64 KiB) each.
-        val inbound = allocateBuffer(engine.session.packetBufferSize)
-        inbound.resetForRead()
-        inbound.byteBuffer.limit(0)
+        // One buffer holds the ciphertext of the handshake's reads (a record at a time, what a read brings past it kept for
+        // the next), from the pool and only while it holds bytes: a connection waiting for the peer's next flight holds none.
+        val inbound = HandshakeInbound(plaintexts, engine.session.packetBufferSize)
         try {
             val emptyBuffer = emptyPlainText()
             while (engine.handshakeStatus != SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING) {
@@ -337,17 +341,17 @@ internal class JvmTlsHandler(
                         }
                     else -> { // UNWRAP + UNWRAP AGAIN
                         if (!inbound.hasRemaining()) {
-                            inbound.resetForWrite()
+                            inbound.release()
                             rawRead(inbound, timeout)
-                            inbound.resetForRead()
+                            inbound.readable()
                         }
-                        val result = engine.unwrap(inbound.byteBuffer, emptyBuffer.byteBuffer)
+                        val result = engine.unwrap(inbound.buffer().byteBuffer, emptyBuffer.byteBuffer)
                         when (checkNotNull(result.status)) {
                             SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
                                 // Part of a record: the rest of it after what is kept.
-                                inbound.compact()
+                                inbound.buffer().compact()
                                 rawRead(inbound, timeout)
-                                inbound.resetForRead()
+                                inbound.readable()
                             }
                             SSLEngineResult.Status.BUFFER_OVERFLOW ->
                                 throw IllegalStateException("Unwrap Buffer Overflow")
@@ -360,13 +364,46 @@ internal class JvmTlsHandler(
             }
             // Records the server wrote right after its Finished (a TLS 1.3 NewSessionTicket, or data) can share the
             // handshake's last read; they are the next records to open, so the read path starts with them.
-            if (inbound.hasRemaining()) records.readAhead(inbound)
+            if (inbound.hasRemaining()) records.readAhead(inbound.buffer())
         } finally {
-            inbound.freeIfNeeded()
+            inbound.release()
         }
     }
 
-    private fun allocateBuffer(size: Int): BaseJvmBuffer = bufferFactory.allocate(size.bytes).unwrapFully() as BaseJvmBuffer
+    /**
+     * The handshake's ciphertext buffer: taken from [source] when a read has bytes for it ([room]), given back when every
+     * byte in it was opened or the handshake ends.
+     */
+    private class HandshakeInbound(
+        private val source: ReadBufferSource,
+        private val size: Int,
+    ) : CiphertextRoom {
+        private var lease: PlatformBuffer? = null
+
+        /** The buffer; an empty one while no read has asked for room (a read that gave no bytes). */
+        fun buffer(): BaseJvmBuffer = lease?.let { it.unwrapFully() as BaseJvmBuffer } ?: emptyPlainText()
+
+        fun hasRemaining(): Boolean = buffer().hasRemaining()
+
+        /** In read mode after the read that filled it, whether or not that read failed. */
+        fun readable() {
+            if (lease != null) buffer().resetForRead()
+        }
+
+        override fun room(): BaseJvmBuffer {
+            // After a partial record the buffer is the one already holding it, compacted into write mode.
+            if (lease == null) {
+                lease = source.takeRaw(size.bytes)
+                buffer().resetForWrite()
+            }
+            return buffer()
+        }
+
+        fun release() {
+            lease?.let { source.giveBackRaw(it) }
+            lease = null
+        }
+    }
 }
 
 /**

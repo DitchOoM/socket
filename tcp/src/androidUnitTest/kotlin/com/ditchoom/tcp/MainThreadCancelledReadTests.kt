@@ -6,7 +6,7 @@ import android.os.Looper
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
@@ -96,8 +96,8 @@ class MainThreadCancelledReadTests {
                 client.open(server.port(), "127.0.0.1")
                 val peer = withTimeout(10.seconds) { accepted.await() }
                 try {
-                    cancelledAsBytesArrive(client) { peer.send(bytesOf("first")).fold({ }, { error("$it") }) }
-                    peer.send(bytesOf("second")).fold({ }, { error("$it") })
+                    cancelledAsBytesArrive(client) { peer.write(bytesOf("first")).fold({ }, { error("$it") }) }
+                    peer.write(bytesOf("second")).fold({ }, { error("$it") })
                     assertEquals("first", read(client), verb)
                     assertEquals("second", read(client), verb)
                 } finally {
@@ -124,8 +124,8 @@ class MainThreadCancelledReadTests {
                             error("no connection: $it")
                         }
                 try {
-                    cancelledAsBytesArrive(client) { client.send(bytesOf("first")).fold({ }, { error("$it") }) }
-                    client.send(bytesOf("second")).fold({ }, { error("$it") })
+                    cancelledAsBytesArrive(client) { client.write(bytesOf("first")).fold({ }, { error("$it") }) }
+                    client.write(bytesOf("second")).fold({ }, { error("$it") })
                     assertEquals("first", read(client), verb)
                     assertEquals("second", read(client), verb)
                 } finally {
@@ -149,7 +149,7 @@ class MainThreadCancelledReadTests {
                     ).orReturn {
                         error("no connection: $it")
                     }
-            cancelledAsBytesArrive(client) { client.send(bytesOf("first")).fold({ }, { error("$it") }) }
+            cancelledAsBytesArrive(client) { client.write(bytesOf("first")).fold({ }, { error("$it") }) }
             client.close()
             assertEquals<Any>(LinkFailures.weClosed, client.read { }.fold({ error("read") }, { it }))
             server.close()

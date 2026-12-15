@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import kotlin.test.Test
@@ -15,9 +15,9 @@ import kotlin.test.assertFailsWith
  */
 class SendChunksBoundsTests {
     private class Chunks : SendChunks() {
-        override fun free(chunk: PlatformBuffer) = Unit
+        override fun free(chunk: ReadBuffer) = Unit
 
-        override fun addressOf(chunk: PlatformBuffer): Long = 0L
+        override fun addressOf(chunk: ReadBuffer): Long = 0L
     }
 
     @Test
@@ -25,7 +25,7 @@ class SendChunksBoundsTests {
         val chunks = Chunks()
         val chunk = BufferFactory.managed().allocate(CAPACITY.bytes)
         chunk.position(CAPACITY)
-        chunks.publish(chunk, CAPACITY + PAST, ChunkKind.Copies)
+        chunks.publishCopy(chunk, CAPACITY + PAST)
         val past = assertFailsWith<SendPastChunkEnd> { chunks.waiting() }
         assertEquals(CAPACITY + PAST, past.length.toInt())
         assertEquals(CAPACITY, past.bound)
@@ -37,7 +37,7 @@ class SendChunksBoundsTests {
         val chunks = Chunks()
         val chunk = BufferFactory.managed().allocate(CAPACITY.bytes)
         chunk.position(BYTES)
-        chunks.publish(chunk, BYTES, ChunkKind.Copies)
+        chunks.publishCopy(chunk, BYTES)
         assertEquals(BYTES, chunks.waiting())
         chunks.took(BYTES - 1)
         assertEquals(1, chunks.waiting())

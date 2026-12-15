@@ -156,7 +156,7 @@ class QpackFieldSectionCodecTests {
     fun unpairedSurrogate_encodesAsReplacementAndStaysSelfConsistent() {
         // An unpaired surrogate is not representable in UTF-8, and the three parties that have to
         // agree about it used to disagree: utf8Size()/qpackUtf8ByteLength charged 3 bytes (the
-        // U+FFFD substitution cost), the raw branch called writeString — which SUBSTITUTES on
+        // U+FFFD substitution cost), the raw branch called writeText — which SUBSTITUTES on
         // Apple/JS but THROWS on the JVM, after the length prefix was already written, leaving a
         // truncated field section on the wire — and the Huffman branch emitted the surrogate as
         // itself, a CESU-8 ED A0 80 that is not well-formed UTF-8 at all.

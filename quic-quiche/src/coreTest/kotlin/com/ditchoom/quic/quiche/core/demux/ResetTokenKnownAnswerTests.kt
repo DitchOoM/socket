@@ -1,8 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.sha256Into
@@ -53,11 +52,11 @@ class ResetTokenKnownAnswerTests {
         longs: LongArray,
         tail: List<Byte>,
     ): List<Byte> {
-        val input = BufferFactory.network().allocate((longs.size * Long.SIZE_BYTES + tail.size).bytes)
+        val input = BufferPool.io.allocate((longs.size * Long.SIZE_BYTES + tail.size).bytes)
         for (word in longs) input.writeLong(word)
         for (b in tail) input.writeByte(b)
         input.resetForRead()
-        val digest = BufferFactory.network().allocate(DIGEST_BYTES.bytes)
+        val digest = BufferPool.io.allocate(DIGEST_BYTES.bytes)
         sha256Into(input, digest)
         digest.resetForRead()
         return List(DIGEST_BYTES) { digest.readByte() }

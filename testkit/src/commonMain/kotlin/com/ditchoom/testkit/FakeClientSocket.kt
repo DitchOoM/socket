@@ -6,7 +6,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
@@ -90,7 +90,7 @@ open class FakeClientSocket internal constructor(
     val sent: ReadBuffer get() = link.sent
 
     /** Everything sent so far, as UTF-8 text. */
-    fun sentText(): String = sent.let { it.readString(it.remaining()) }
+    fun sentText(): String = sent.let { it.readText(it.remaining()) }
 
     /** Sends wait from now on, for [resumeSends] or their deadline, which fails the send as on a socket: [afterBytes] of it have gone by then. */
     fun stallSends(afterBytes: ByteCount = 0.bytes) = link.stallSends(afterBytes.toIntOrThrow().bytes)
@@ -100,7 +100,7 @@ open class FakeClientSocket internal constructor(
 
     override val isOpen: Boolean get() = open
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = link.write(buffer, deadline)

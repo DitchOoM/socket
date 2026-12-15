@@ -10,6 +10,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.channels.Channel
@@ -58,7 +59,7 @@ private class MemoryByteStream(
             }
         }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
@@ -41,7 +41,7 @@ internal suspend fun QuicSendStream.finishOrFail() {
 internal suspend fun QuicReceiveStream.readText(deadline: Duration): String {
     val text = StringBuilder()
     while (true) {
-        seam.read(Deadline.Within(deadline)) { text.append(it.readString(it.remaining())) }.fold(
+        seam.read(Deadline.Within(deadline)) { text.append(it.readText(it.remaining())) }.fold(
             { },
             { why ->
                 if (why == ScopedRead.End.PeerFinished) return text.toString()

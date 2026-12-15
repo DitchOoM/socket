@@ -49,7 +49,7 @@ class MockSocketTests {
             buffer.writeByte(43)
             buffer.resetForRead()
 
-            val written = mock.write(buffer, 1.seconds).wroteBytes()
+            val written = mock.writeAvailable(buffer, 1.seconds).wroteBytes()
             assertEquals(2, written)
             mock.verifyWriteCount(1)
 

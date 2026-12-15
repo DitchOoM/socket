@@ -13,7 +13,6 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
-import com.ditchoom.io.send
 import com.ditchoom.io.write
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
@@ -174,7 +173,7 @@ class CodecWriteAbMeasurement {
                     scratch.resetForWrite()
                     codec.encode(scratch, i, EncodeContext.Empty)
                     scratch.resetForRead()
-                    link.send(scratch).fold({ }, { error("$it") })
+                    link.write(scratch).fold({ }, { error("$it") })
                 }
             } else {
                 for (i in 0 until burst) link.write(i, codec).fold({ }, { error("$it") })

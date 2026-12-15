@@ -1,9 +1,8 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
 import com.ditchoom.quic.quiche.core.edge.CoreServer
@@ -55,7 +54,7 @@ class CoreWildcardReplySourceTests {
                         port = server.port,
                         serverName = "localhost",
                         options = coreTestOptions,
-                        factory = BufferFactory.network(),
+                        factory = BufferPool.io,
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(10.seconds),
                         readPolicy = Deadline.Within(10.seconds),

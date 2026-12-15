@@ -1,7 +1,11 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.io
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.sansio.LinkMemory
 
 /**
  * The receiving half of a link of ordered bytes. Read it with [read], [readEach], [receive] and [receiveEach].
@@ -28,11 +32,14 @@ interface ByteIn {
  */
 @OptIn(InternalIoApi::class)
 @SubclassOptInRequired(InternalIoApi::class)
-interface ByteOut {
+interface ByteOut : LinkMemory {
     /** How long a send waits for the peer to take bytes when the call names no other policy. */
     val writePolicy: Deadline
 
     /** What the send verbs are inlined over. */
     @InternalIoApi
     val scopedSends: ScopedSends
+
+    /** Where this link's writes are built: the memory it hands to the operating system ([ScopedSends.memory]). */
+    override val memory: BufferFactory get() = scopedSends.memory
 }

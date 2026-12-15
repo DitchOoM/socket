@@ -1,14 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.PerfGates
@@ -41,7 +40,7 @@ import kotlin.time.Duration.Companion.seconds
  * What the core client allocates per 64-byte echo against the 4.x server, split into the loop thread and the caller's
  * thread, measured with the JVM's per-thread allocation counter after warm-up; the server's threads are not counted.
  *
- * The harness is built not to allocate on its own account: buffers come from `BufferFactory.network()`, whose pool turns
+ * The harness is built not to allocate on its own account: buffers come from `BufferPool.io`, whose pool turns
  * a result buffer into a reuse, and the caller's thread takes tasks from a bounded array queue, which allocates no node
  * per hand-off. What is left is what a call forces on any host, all of it on the caller's thread: the continuations of
  * each suspend call, the operation object that carries a call into the connection, a parked read's wait and the watch on
@@ -118,10 +117,10 @@ class CoreQuicAllocationTests {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(CoreQuicAllocationTests::class) {
                 withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferFactory.network())
+                    val client = connectCore(port, factory = BufferPool.io)
                     val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
                     val payload =
-                        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+                        BufferPool.io.allocate(PAYLOAD.bytes).apply {
                             repeat(PAYLOAD) { writeByte(it.toByte()) }
                             resetForRead()
                         }
@@ -283,7 +282,7 @@ private suspend fun roundTrip(
     payload: PlatformBuffer,
 ) {
     payload.position(0)
-    stream.write(payload, 10.seconds)
+    stream.writeAvailable(payload, 10.seconds)
     var received = 0
     while (received < payload.limit()) {
         val result = stream.read(10.seconds)

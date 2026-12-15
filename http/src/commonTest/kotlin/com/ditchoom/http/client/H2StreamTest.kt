@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -19,7 +20,6 @@ import com.ditchoom.http.h2.H2Stream
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,7 +49,7 @@ class H2StreamTest {
     ) : ResponseEvents<ReceivedHead> {
         override fun head(response: ReceivedHead) = Unit
 
-        override fun piece(content: Kept) = body.offer(TURN, content).let { }
+        override fun piece(content: ByteSegments) = body.offer(TURN, content).let { }
 
         override fun ended(
             end: End,
@@ -63,9 +63,9 @@ class H2StreamTest {
 
         override fun head(response: ReceivedHead) = Unit
 
-        override fun piece(content: Kept) {
-            bytes += content.bytes.remaining()
-            content.release()
+        override fun piece(content: ByteSegments) {
+            bytes += content.size.inWholeBytes.toInt()
+            content.close()
         }
 
         override fun ended(
@@ -137,7 +137,7 @@ class H2StreamTest {
             // The handler suspends for a second of virtual time per piece: the test's clock moves only when it says so.
             val consumer =
                 async {
-                    body.receiveEach { chunk ->
+                    body.readEach { chunk ->
                         seen.add(chunk.remaining())
                         delay(SECOND_MS)
                     }
@@ -176,7 +176,7 @@ class H2StreamTest {
             val boom = Boom()
             val consumer =
                 async {
-                    runCatching { body.receiveEach { throw boom } }
+                    runCatching { body.readEach { throw boom } }
                 }
             rig.feed(data(1, 10_000) + data(1, 5_000))
             runCurrent()
@@ -200,7 +200,7 @@ class H2StreamTest {
             val body = BodyStream().also { it.begin(TURN) }
             rig.open(Streamed(body))
             rig.feed(headers(1))
-            val consumer = async { body.receiveEach { awaitCancellation() } }
+            val consumer = async { body.readEach { awaitCancellation() } }
             rig.feed(data(1, 5_000) + data(1, 5_000) + data(1, 5_000))
             runCurrent()
             assertEquals(3, rig.h.keptOutstanding)

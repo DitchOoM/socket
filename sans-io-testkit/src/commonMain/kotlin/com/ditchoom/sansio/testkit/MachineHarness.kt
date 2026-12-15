@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.BufferFactory
@@ -6,15 +8,15 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
@@ -149,12 +151,12 @@ public class MachineHarness(
         object : Inlet {
             override val bytes: ReadBuffer get() = if (metering == Metering.Examined) inSeen else inView
 
-            override fun keep(length: Int): Kept = keepSlice(length, Uncounted)
+            override fun keep(length: Int): ByteSegments = keepSlice(length, Uncounted)
 
             override fun keep(
                 length: Int,
                 credit: Credit,
-            ): Kept = keepSlice(length, credit)
+            ): ByteSegments = keepSlice(length, credit)
         }
 
     private val outlet =
@@ -174,12 +176,13 @@ public class MachineHarness(
             }
 
             override fun link(
-                body: ChainedBytes,
+                body: ByteSegments,
                 mark: Mark,
             ): Put {
                 if (ourEnd != Phase.Open) violation(ContractRule.WroteAfterFinished, "link() after cut(Mark.Finished)")
-                if (body.remaining() > outBuf.remaining()) return Put.Full
-                outBuf.write(body)
+                if (body.size.inWholeBytes > outBuf.remaining()) return Put.Full
+                body.forEachRun { outBuf.write(it) }
+                body.close()
                 cut(mark)
                 return Put.Taken
             }
@@ -296,7 +299,7 @@ public class MachineHarness(
     public fun written(): String {
         outBuf.position(0)
         outBuf.setLimit(outLen)
-        val text = outBuf.readString(outLen)
+        val text = outBuf.readText(outLen)
         discardOutput()
         return text
     }
@@ -518,7 +521,7 @@ public class MachineHarness(
     private fun keepSlice(
         length: Int,
         credit: Credit,
-    ): Kept {
+    ): ByteSegments {
         val at = inView.position()
         if (length < 0 || length > inView.remaining()) {
             violation(ContractRule.KeptPastOffered, "keep($length) with ${inView.remaining()} unread")
@@ -529,7 +532,7 @@ public class MachineHarness(
         inView.position(at + length)
         keptCount++
         keptBytes += length
-        return k
+        return byteSegmentsOfChunk(k)
     }
 
     /** Doubles the pool: the new slices are free below, the lent ones move up. Allocates only past the high-water mark. */
@@ -593,11 +596,14 @@ public class MachineHarness(
 /** The credit of a slice kept without one: a release adds nothing to it and wakes nobody. */
 private val Uncounted = Credit()
 
-/** A kept slice from the harness's pool: a whole-buffer view narrowed to the kept bytes. */
+/**
+ * The one run of a kept [ByteSegments] from the harness's pool: a whole-buffer view narrowed to the kept bytes. The
+ * segments free it ([freeNativeMemory]) once, when they are closed or read past; that is the release.
+ */
 internal class PooledKept(
     private val harness: MachineHarness,
     private val view: PlatformBuffer,
-) : Kept {
+) : PlatformBuffer by view {
     var start = 0
         private set
     var end = 0
@@ -620,10 +626,11 @@ internal class PooledKept(
         view.position(from)
     }
 
-    override val bytes: ReadBuffer get() = view
+    override fun freeNativeMemory() = release()
 
-    override fun release() {
-        if (lent == 0) harness.violation(ContractRule.ReleasedTwice, "a kept slice of ${end - start} bytes released twice")
+    private fun release() {
+        // The segments free their run once, however often they are closed: a second release is the harness's own bug.
+        check(lent == 1) { "a kept slice of ${end - start} bytes freed twice by its segments" }
         lent = 0
         // Read before the slice goes back to the pool, where the next keep may lend it with another credit.
         val to = credit

@@ -1,6 +1,16 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.io.chunk
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.ReleasedWhileInUse
+import com.ditchoom.buffer.StrictBorrows
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LentAfterScope
 import kotlin.concurrent.Volatile
@@ -18,7 +28,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * stacks, a link always using one, so links on different threads rarely meet; a stack's top carries a count that makes
  * its compare-and-set fail when the same slot left and came back meanwhile.
  */
-@OptIn(ExperimentalAtomicApi::class)
+@OptIn(ExperimentalAtomicApi::class, InternalBufferApi::class)
 @InternalIoApi
 class LeaseTable(
     private val firstSlots: Int,
@@ -38,9 +48,15 @@ class LeaseTable(
         @Volatile
         var bytes: ReadBuffer = ReadBuffer.EMPTY_BUFFER
 
+        /** Who lent them, asked by [retain] to hand them over. Set with [bytes]. */
+        var keeper: LentKeeper = CopiesLent
+
         /** The next free slot's place in its stack (index + 1), 0 at the bottom. */
         @Volatile
         var below = 0
+
+        /** Strict mode ([StrictBorrows]): reads of the lent bytes under way; an end that finds one is refused. */
+        val pins = AtomicInt(0)
     }
 
     private val slots = AtomicReference<Array<Slot>>(emptyArray())
@@ -50,30 +66,81 @@ class LeaseTable(
     /** A link's stripe, given once. */
     fun stripe(): Int = links.fetchAndAdd(1) and (STRIPES - 1)
 
-    /** Lends [bytes]; [end] ends it, once. */
+    /** Lends [bytes]; [end] ends it, once. [keeper] is asked when the block keeps them ([retain]). */
     fun lend(
         bytes: ReadBuffer,
         stripe: Int,
+        keeper: LentKeeper = CopiesLent,
     ): Long {
         val slot = take(stripe)
         val lease = slot.last + (1L shl INDEX_BITS)
         slot.last = lease
         slot.bytes = bytes
+        slot.keeper = keeper
         slot.open = lease
         return lease
+    }
+
+    /**
+     * The unread bytes [lease] lends, kept past its block as segments the caller owns: the lender hands its memory over
+     * when it can, and copies otherwise. The lease lends nothing more after. Throws [LentAfterScope] once it ended.
+     */
+    fun retain(lease: Long): ByteSegments {
+        val slot = slots.load()[indexOf(lease)]
+        val bytes = slot.bytes
+        if (slot.open != lease) throw LentAfterScope()
+        val kept = slot.keeper.keep(bytes)
+        slot.bytes = ReadBuffer.EMPTY_BUFFER
+        return kept
     }
 
     fun end(lease: Long) {
         val slot = slots.load()[indexOf(lease)]
         if (slot.open != lease) throw LentAfterScope()
         slot.open = OVER
+        // Strict: over first, then looked: a read that pins after this sees it over, one that pinned before is seen here. A
+        // refused end keeps the slot and its bytes out, so the read under way never meets the next lending's.
+        if (StrictBorrows.enabled && slot.pins.load() != 0) {
+            val failure = ReleasedWhileInUse("lent bytes")
+            StrictBorrows.failed(failure)
+            throw failure
+        }
         slot.bytes = ReadBuffer.EMPTY_BUFFER
+        slot.keeper = CopiesLent
         give(slot)
     }
 
     /** Throws [LentAfterScope] once [lease] ended. */
     fun check(lease: Long) {
         if (!isOpen(lease)) throw LentAfterScope()
+    }
+
+    /**
+     * Runs [op] on the bytes [lease] lends; [LentAfterScope] once it ended. In strict mode ([StrictBorrows]) the lease is
+     * pinned for [op]'s length, so an [end] on another thread meanwhile throws [ReleasedWhileInUse] instead of letting [op]
+     * read bytes that went back. Off, one static load more than [bytes].
+     */
+    inline fun <R> use(
+        lease: Long,
+        op: (ReadBuffer) -> R,
+    ): R {
+        if (!StrictBorrows.enabled) return op(bytes(lease))
+        pin(lease)
+        try {
+            return op(bytes(lease))
+        } finally {
+            unpin(lease)
+        }
+    }
+
+    @PublishedApi
+    internal fun pin(lease: Long) {
+        slots.load()[indexOf(lease)].pins.fetchAndAdd(1)
+    }
+
+    @PublishedApi
+    internal fun unpin(lease: Long) {
+        slots.load()[indexOf(lease)].pins.fetchAndAdd(-1)
     }
 
     fun isOpen(lease: Long): Boolean = slots.load()[indexOf(lease)].open == lease
@@ -150,3 +217,20 @@ internal class TooManyLeases : IllegalStateException()
 
 /** The process's. */
 @InternalIoApi val Leases = LeaseTable(firstSlots = 16)
+
+/** What lent bytes come from, asked to keep them past their block ([LeaseTable.retain]). */
+@InternalIoApi
+fun interface LentKeeper {
+    /** [bytes]' unread bytes as segments the caller owns: handed over in place when this can, else copied. Moves past them. */
+    fun keep(bytes: ReadBuffer): ByteSegments
+}
+
+/** A lender that cannot hand its memory over: the kept bytes are a copy, in a heap buffer of their own. */
+@InternalIoApi
+val CopiesLent: LentKeeper =
+    LentKeeper { bytes ->
+        val copy = BufferFactory.managed().allocate(bytes.remaining().bytes)
+        copy.write(bytes)
+        copy.resetForRead()
+        byteSegmentsOfChunk(copy)
+    }

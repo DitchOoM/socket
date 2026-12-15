@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.network.NetworkId
@@ -9,7 +10,6 @@ import com.ditchoom.quic.LinkClass
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StandbyLink
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -656,7 +656,7 @@ internal class VirtualPair private constructor(
             /** The server's own options, made from [options]: a test may give the ends different idle timeouts. */
             serverOptions: (QuicOptions) -> QuicOptions = { it },
             sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
-            serverFactory: BufferFactory = BufferFactory.network(),
+            serverFactory: BufferFactory = BufferPool.io,
             /** The payload both ends' interfaces carry, which they advertise and probe up to; unknown sizes them by [options]. */
             ceiling: PathCeiling = PathCeiling.Unknown,
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
@@ -683,7 +683,7 @@ internal class VirtualPair private constructor(
                     replayClient(
                         clientApi(pair.CountingClientApi(api)),
                         pair.isolated(options),
-                        BufferFactory.network(),
+                        BufferPool.io,
                         pair.Socket(End.Client),
                         pair.clock,
                         pair.server.port,
@@ -736,7 +736,7 @@ internal class VirtualPair private constructor(
             replayClient(
                 wrapApi(CountingClientApi(api)),
                 isolated(options),
-                BufferFactory.network(),
+                BufferPool.io,
                 Socket(End.Client),
                 clock,
                 server.port,
@@ -765,7 +765,7 @@ internal class VirtualPair private constructor(
         stopServer()
         loseInFlight(End.Server)
         loseInFlight(End.Client)
-        server = replayServer(api, options, BufferFactory.network(), Socket(End.Server), clock, platformTlsConfig())
+        server = replayServer(api, options, BufferPool.io, Socket(End.Server), clock, platformTlsConfig())
         serverKey = pathKeyOf(LOCALHOST, server.port)
     }
 

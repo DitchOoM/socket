@@ -198,7 +198,7 @@ class WriteTimeoutContractTests {
                 )
                 val second =
                     runCatching {
-                        client.write("after-write-timeout".toReadBuffer(), deadline)
+                        client.writeAvailable("after-write-timeout".toReadBuffer(), deadline)
                     }
                 assertTrue(
                     second.exceptionOrNull() is SocketClosedException,
@@ -235,7 +235,7 @@ class WriteTimeoutContractTests {
                         withTimeoutOrNull(deadline) {
                             while (true) {
                                 chunk.position(0)
-                                client.write(chunk, watchdog)
+                                client.writeAvailable(chunk, watchdog)
                             }
                         }
                     }

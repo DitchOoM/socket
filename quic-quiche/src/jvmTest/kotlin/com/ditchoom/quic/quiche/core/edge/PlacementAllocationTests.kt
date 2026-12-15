@@ -1,14 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.SERVER_LOOP_THREAD
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -72,17 +71,17 @@ class PlacementAllocationTests {
                             stream.close()
                         }
                     }) { server ->
-                        val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
+                        val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
                         val stream = client.connection.openStream()
                         val payload =
-                            BufferFactory.network().allocate(ECHO_BYTES.bytes).apply {
+                            BufferPool.io.allocate(ECHO_BYTES.bytes).apply {
                                 repeat(ECHO_BYTES) { writeByte(it.toByte()) }
                                 resetForRead()
                             }
 
                         suspend fun echo() {
                             payload.position(0)
-                            stream.write(payload, 10.seconds)
+                            stream.writeAvailable(payload, 10.seconds)
                             var received = 0
                             while (received < ECHO_BYTES) {
                                 val read = stream.read(10.seconds)
@@ -129,14 +128,14 @@ class PlacementAllocationTests {
                             handled.incrementAndGet()
                         }
                     }) { server ->
-                        val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
-                        val payload = BufferFactory.network().allocate(1.bytes).apply { writeByte(1) }
+                        val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
+                        val payload = BufferPool.io.allocate(1.bytes).apply { writeByte(1) }
 
                         suspend fun oneStream() {
                             val target = handled.get() + 1
                             val stream = client.connection.openStream()
                             payload.position(0)
-                            stream.write(payload, 10.seconds)
+                            stream.writeAvailable(payload, 10.seconds)
                             stream.close()
                             when (val awaited = awaitCount(handled, target, 15.seconds)) {
                                 is CountAwaited.Reached -> Unit

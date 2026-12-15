@@ -4,9 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.use
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramReceive
@@ -27,7 +28,6 @@ import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.HandshakeHold
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.QuicheApi
@@ -119,7 +119,7 @@ class CoreEarlyEdgeTests {
                 val received =
                     coreDatagrams.receiveBatch { batch ->
                         val payload = StringBuilder()
-                        batch.forEach { payload.append(it.readString(it.remaining())) }
+                        batch.forEach { payload.append(it.readText(it.remaining())) }
                         SeenDatagram(payload.toString(), hold.holding, state.value)
                     }
                 when (received) {
@@ -319,7 +319,7 @@ class CoreEarlyEdgeTests {
                 bind = loopbackV4(),
                 tls = platformTlsConfig(),
                 options = options,
-                factory = BufferFactory.network(),
+                factory = BufferPool.io,
                 api = api,
                 readPolicy = Deadline.Within(STEP),
                 writePolicy = Deadline.Within(STEP),
@@ -393,13 +393,13 @@ class CoreEarlyEdgeTests {
 
     private fun text(payload: String): ReadBuffer {
         val out = BufferFactory.deterministic().allocate(payload.length.bytes)
-        out.writeString(payload)
+        out.writeText(payload)
         out.resetForRead()
         return out
     }
 
     private fun textOf(buffer: com.ditchoom.buffer.PlatformBuffer): String {
-        val text = buffer.readString(buffer.remaining())
+        val text = buffer.readText(buffer.remaining())
         buffer.freeNativeMemory()
         return text
     }
@@ -444,7 +444,7 @@ internal class TrustingApi(
 private fun withPath(
     path: String,
     load: (Long) -> Int,
-): Int = nullTerminated(path, BufferFactory.network()).use { load(addressOf(it)) }
+): Int = nullTerminated(path, BufferPool.io).use { load(addressOf(it)) }
 
 /**
  * A client's quiche that queues one datagram of [payload] as soon as it holds 0-RTT keys, from inside the loop's own
@@ -472,8 +472,8 @@ internal class EarlyDatagramApi(
     }
 
     private fun queue(conn: QuicheConn) {
-        val buffer = BufferFactory.network().allocate(payload.length.bytes)
-        buffer.writeString(payload)
+        val buffer = BufferPool.io.allocate(payload.length.bytes)
+        buffer.writeText(payload)
         when (val memory = NativeBytes.of(buffer)) {
             is Addressed.Native -> if (inner.connDgramSend(conn, memory.bytes.address, payload.length) == payload.length) queued.store(1)
             is Addressed.NotAddressable -> Unit

@@ -111,7 +111,7 @@ class RetryTableTest {
             async {
                 val ex = http.begin(route)
                 ex.path("/a")
-                ex.receive(Bodies.Text)
+                ex.read(Bodies.Text)
             }
         repeat(8) {
             runCurrent()

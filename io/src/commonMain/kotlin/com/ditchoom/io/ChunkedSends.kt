@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.PendingRuns
@@ -32,18 +33,26 @@ import kotlin.coroutines.CoroutineContext
 open class ChunkedSends(
     private val route: WriteRoute,
     private val failures: ThrownFailures,
-    /** Where the memory of codec writes comes from, read at the first one: the link's own factory, never a private allocator. */
-    private val memory: () -> BufferFactory = { BufferFactory.Default },
+    /** Where staging and codec writes take memory from, read at the first one: the link's own factory, never a private allocator. */
+    private val memoryOf: () -> BufferFactory = { BufferFactory.Default },
     /** How much a link may owe the peer from codec writes before a writer waits. */
     private val budget: () -> SendBudget = { SendBudget.Default },
     /** Where a value too large for a run is encoded. */
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) : ScopedSends() {
+    // Read at the first write, as [memory] is: a transport hands its factory over before its config is set.
+    private val staging by lazy(LazyThreadSafetyMode.PUBLICATION) { Staging(memoryOf()) }
+
+    final override val memory: BufferFactory get() = memoryOf()
+
+    // A builder writes into the same memory the link stages in.
+    final override fun chain(): ChainedWriteBuffer = staging.chain()
+
     // Made by the first codec write: a link that never writes one holds nothing for it.
     private val pending = AtomicReference<PendingRuns?>(null)
 
     private fun runs(): PendingRuns =
-        pending.load() ?: PendingRuns(memory(), budget(), route, failures, worker, ::counted).let {
+        pending.load() ?: PendingRuns(memoryOf(), budget(), route, failures, worker, ::counted).let {
             if (pending.compareAndSet(null, it)) it else pending.load()!!
         }
 
@@ -82,7 +91,7 @@ open class ChunkedSends(
     final override fun <T> valueNow(
         value: T,
         encoder: Encoder<T>,
-    ): Any = Staging.encoded(value, encoder)
+    ): Any = staging.encoded(value, encoder)
 
     final override fun <T> appendNow(
         codec: Codec<T>,
@@ -117,7 +126,7 @@ open class ChunkedSends(
         policy: Deadline,
     ): Any = NotNow
 
-    final override fun sendDone(bytes: PlatformBuffer) = Staging.giveBack(bytes)
+    final override fun sendDone(bytes: PlatformBuffer) = staging.giveBack(bytes)
 
     /** [bytes] are handed to the link: a transport counts them for its observer. */
     protected open fun counted(bytes: ReadBuffer) {}

@@ -13,7 +13,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.DatagramCloseReason
@@ -121,7 +120,7 @@ internal class PosixUdpDatagramChannel(
     private val fd: Int,
     override val localAddress: SocketAddress,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
-    private val bufferFactory: BufferFactory = BufferFactory.deterministic(),
+    private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     private val beforeDispatch: suspend () -> Unit = {},
 ) : AddressedDatagramChannel {
     /** Who releases the descriptors and the dispatcher — the last party out — in one CAS; see [LastOutHandoff]. */

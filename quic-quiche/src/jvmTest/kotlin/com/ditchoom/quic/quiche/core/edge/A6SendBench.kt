@@ -11,7 +11,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicSendStream
@@ -277,7 +277,7 @@ class A6SendBench {
         ) {
             val start = buffer.position()
             buffer.writeInt(0)
-            buffer.writeString(value as String)
+            buffer.writeText(value as String)
             val end = buffer.position()
             buffer.position(start)
             buffer.writeInt(end - start - Int.SIZE_BYTES)

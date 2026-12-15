@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.testkit.isPeerFinished
@@ -9,7 +9,6 @@ import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
@@ -122,7 +121,7 @@ class StreamHandlersTests {
                         server.handlers.observe { seen.add(it) }
                         val client = connectCore(server.port, loops = loops)
                         val failing = client.connection.openStream()
-                        failing.write(bufferOf(byteArrayOf(BOOM, 1, 2)), 10.seconds)
+                        failing.writeAvailable(bufferOf(byteArrayOf(BOOM, 1, 2)), 10.seconds)
                         val answer = failing.read(10.seconds)
                         assertTrue(answer.isPeerReset(), "$rule: the failed handler's stream is reset")
                         val other = client.connection.openStream()
@@ -146,7 +145,7 @@ class StreamHandlersTests {
                         bind = loopbackV4(),
                         tls = platformTlsConfig(),
                         options = coreTestOptions,
-                        factory = BufferFactory.network(),
+                        factory = BufferPool.io,
                         api = platformQuicheApi(),
                         readPolicy = Deadline.Within(10.seconds),
                         writePolicy = Deadline.Within(10.seconds),
@@ -215,12 +214,12 @@ class StreamHandlersTests {
                         server.handlers.observe { seen.add(it) }
                         val client = connectCore(server.port, loops = loops)
                         val failing = client.connection.openStream()
-                        failing.write(bufferOf(byteArrayOf(BOOM)), 10.seconds)
+                        failing.writeAvailable(bufferOf(byteArrayOf(BOOM)), 10.seconds)
                         assertTrue(failing.read(10.seconds).isPeerReset(), "the stream of a handler that threw an Error is reset")
                         assertIs<AssertionError>(assertIs<HandlerObservation.Failed>(seen.single()).thrown.throwable)
                         assertIs<AssertionError>(uncaught.single(), "an Error also reaches the thread's uncaught handler")
                         val other = client.connection.openStream()
-                        other.write(bufferOf(byteArrayOf(1)), 10.seconds)
+                        other.writeAvailable(bufferOf(byteArrayOf(1)), 10.seconds)
                         assertTrue(other.read(10.seconds).isPeerFinished(), "the connection and its other streams go on")
                         client.connection.close(QuicError.NoError)
                     }
@@ -263,7 +262,7 @@ class StreamHandlersTests {
             bind = loopbackV4(),
             tls = platformTlsConfig(),
             options = coreTestOptions,
-            factory = BufferFactory.network(),
+            factory = BufferPool.io,
             api = platformQuicheApi(),
             readPolicy = Deadline.Within(10.seconds),
             writePolicy = Deadline.Within(10.seconds),
@@ -276,7 +275,7 @@ class StreamHandlersTests {
     }
 
     private fun bufferOf(bytes: ByteArray) =
-        BufferFactory.network().allocate(bytes.size.bytes).apply {
+        BufferPool.io.allocate(bytes.size.bytes).apply {
             writeBytes(bytes)
             resetForRead()
         }

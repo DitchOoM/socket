@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicCloseException
@@ -11,7 +11,6 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.demux.ResetKey
 import com.ditchoom.quic.quiche.core.demux.ResetTokens
@@ -158,10 +157,10 @@ class CoreResumedResetTokenTests {
 
     private suspend fun CoreConnection.echoOnce() {
         val stream = openStream()
-        val out = BufferFactory.network().allocate(PAYLOAD.length.bytes)
-        out.writeString(PAYLOAD)
+        val out = BufferPool.io.allocate(PAYLOAD.length.bytes)
+        out.writeText(PAYLOAD)
         out.resetForRead()
-        stream.write(out, WAIT)
+        stream.writeAvailable(out, WAIT)
         val back = stream.read(WAIT)
         val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
         backBytes.freeIfNeeded()

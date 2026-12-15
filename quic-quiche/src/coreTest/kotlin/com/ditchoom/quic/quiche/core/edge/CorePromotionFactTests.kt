@@ -1,17 +1,16 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
@@ -127,7 +126,7 @@ class CorePromotionFactTests {
     /** Writes [PAYLOAD] bytes on a new stream and answers how many came back before the server's FIN. */
     private suspend fun echo(pair: VirtualPair): Int {
         val stream = pair.client.connection.openStream()
-        stream.write(payload(), 1.seconds)
+        stream.writeAvailable(payload(), 1.seconds)
         (stream as HalfCloseable).finishWriting()
         var got = 0
         while (true) {
@@ -146,7 +145,7 @@ class CorePromotionFactTests {
         launch {
             while (true) {
                 when (val read = stream.read(2.seconds).bufferOrNull()) {
-                    is ReadBuffer -> stream.write(read, 1.seconds)
+                    is ReadBuffer -> stream.writeAvailable(read, 1.seconds)
                     else -> break
                 }
             }
@@ -155,7 +154,7 @@ class CorePromotionFactTests {
     }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+        BufferPool.io.allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

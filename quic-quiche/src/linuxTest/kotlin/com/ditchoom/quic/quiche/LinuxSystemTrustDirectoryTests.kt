@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -12,7 +11,7 @@ class LinuxSystemTrustDirectoryTests {
         val api = CinteropQuicheApi
         val config = api.configNew(1)
         try {
-            assertEquals(0, loadAnchorDirectory(api, config, "/etc/ssl/certs", BufferFactory.network()))
+            assertEquals(0, loadAnchorDirectory(api, config, "/etc/ssl/certs", BufferPool.io))
         } finally {
             api.configFree(config)
         }

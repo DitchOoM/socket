@@ -5,8 +5,6 @@ import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
 import com.ditchoom.io.read
-import com.ditchoom.io.receive
-import com.ditchoom.io.send
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -181,7 +179,7 @@ internal class ByteVerbsModel(
     private suspend fun receive(): Boolean {
         val frame = starts.indexOf(at)
         if (frame < 0) return false
-        val text = input.receive(TextCodec) { text: String -> text.also { used(frames[frame].length, 0) } }
+        val text = input.read(TextCodec) { text: String -> text.also { used(frames[frame].length, 0) } }
         assertEquals(frames[frame].drop(2), text.fold({ it }, { error("failed: $it") }))
         return true
     }

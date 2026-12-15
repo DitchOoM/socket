@@ -71,7 +71,7 @@ class PartialBufferWriteTests {
             scratch.position(8)
             scratch.setLimit(22)
 
-            val bytesWritten = client.write(scratch, 5.seconds).wroteBytes()
+            val bytesWritten = client.writeAvailable(scratch, 5.seconds).wroteBytes()
             assertEquals(14, bytesWritten, "write() should report bytes written = remaining() = 14")
             assertEquals(22, scratch.position(), "write() should advance position() by bytesWritten")
 
@@ -121,14 +121,14 @@ class PartialBufferWriteTests {
 
             scratch.position(10)
             scratch.setLimit(14)
-            client.write(scratch, 5.seconds)
+            client.writeAvailable(scratch, 5.seconds)
 
             // Reset the window before advancing past the previous limit — JVM's NIO-backed
             // buffer enforces `newPosition <= limit`, so widen the limit first.
             scratch.setLimit(64)
             scratch.position(30)
             scratch.setLimit(33)
-            client.write(scratch, 5.seconds)
+            client.writeAvailable(scratch, 5.seconds)
 
             dataReady.lockWithTimeout()
             client.close()

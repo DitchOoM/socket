@@ -33,6 +33,7 @@ import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -62,7 +63,7 @@ class WebTransportStreamAllocationTest {
     fun aValueTriedOnASessionStreamAllocatesNothing() =
         session { core, quic ->
             val send = (core.streams.openUni() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
-            check(send.send(Tick, TickCodec) === WebTransportWrite.Written)
+            check(send.write(Tick, TickCodec) === WebTransportWrite.Written)
             var sent = 0
             val rounds =
                 (1..WARM_UP + ROUNDS).map {
@@ -82,7 +83,7 @@ class WebTransportStreamAllocationTest {
     fun aValueSentOnASessionStreamAllocatesTheCoresSendAndNoMore() =
         session { core, quic ->
             val send = (core.streams.openUni() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
-            check(send.send(Tick, TickCodec) === WebTransportWrite.Written)
+            check(send.write(Tick, TickCodec) === WebTransportWrite.Written)
             val raw = quic.openSendStream().getOrElse { fail("no stream was opened: $it") }
             val ours = ArrayList<Long>()
             val cores = ArrayList<Long>()
@@ -92,7 +93,7 @@ class WebTransportStreamAllocationTest {
                 if (round >= WARM_UP) cores += allocated() - before
                 delay(DRAIN)
                 before = allocated()
-                repeat(SENDS) { check(send.send(Tick, TickCodec) === WebTransportWrite.Written) }
+                repeat(SENDS) { check(send.write(Tick, TickCodec) === WebTransportWrite.Written) }
                 if (round >= WARM_UP) ours += allocated() - before
                 delay(DRAIN)
             }
@@ -104,7 +105,7 @@ class WebTransportStreamAllocationTest {
         session { core, quic ->
             val stream = (core.streams.openBidi() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
             // Each stream's first value (ours with the header) has the peer answer with every frame of the test.
-            check(stream.send.send(Tick, TickCodec, SendEnd.Finish) === WebTransportWrite.Written)
+            check(stream.send.write(Tick, TickCodec, SendEnd.Finish) === WebTransportWrite.Written)
             val (rawSend, raw) = quic.openStream().getOrElse { fail("no stream was opened: $it") }
             check(rawSend.seam.writeValue(Tick, TickCodec, SendEnd.Finish) === StreamWrite.Written)
             var got = 0L
@@ -114,11 +115,11 @@ class WebTransportStreamAllocationTest {
                 var before = allocated()
                 repeat(
                     RECEIVES,
-                ) { raw.seam.receive(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
+                ) { raw.seam.read(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
                 if (round >= WARM_UP) cores += allocated() - before
                 before = allocated()
                 repeat(RECEIVES) {
-                    stream.receive.receive(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") })
+                    stream.receive.read(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") })
                 }
                 if (round >= WARM_UP) ours += allocated() - before
             }
@@ -131,7 +132,7 @@ class WebTransportStreamAllocationTest {
     fun aReadOnASessionStreamLendsGuardedBytesAndAllocatesNothing() =
         session { core, quic ->
             val stream = (core.streams.openBidi() as? WebTransportStreamOpen.Opened)?.stream ?: fail("no stream was opened")
-            check(stream.send.send(Tick, TickCodec, SendEnd.Finish) === WebTransportWrite.Written)
+            check(stream.send.write(Tick, TickCodec, SendEnd.Finish) === WebTransportWrite.Written)
             val (rawSend, raw) = quic.openStream().getOrElse { fail("no stream was opened: $it") }
             check(rawSend.seam.writeValue(Tick, TickCodec, SendEnd.Finish) === StreamWrite.Written)
             var oursTaken = 0L

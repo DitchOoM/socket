@@ -2,13 +2,16 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InPlaceReads
 import com.ditchoom.io.LocalStall
@@ -174,6 +177,8 @@ class QuicStreamTransportTests {
         val session = Session(factory, Limits.Default, Reconnect.Never)
         val transport =
             object : Transport {
+                override val memory: BufferFactory = BufferFactory.managed()
+
                 override val clock: Clock get() = MonotonicClock
 
                 override suspend fun run(session: Driven): Failure =
@@ -198,7 +203,7 @@ class QuicStreamTransportTests {
             now: Nanos,
         ): Want {
             val b = input.bytes
-            text.append(b.readString(b.remaining()))
+            text.append(b.readText(b.remaining()))
             if (mark == Mark.Finished) finish = true
             if (text.endsWith("!abort")) abort = true
             if (text.endsWith("!stop")) {
@@ -214,7 +219,7 @@ class QuicStreamTransportTests {
         ): Next {
             if (abort) return Next.abort(RawCode(7))
             if (say.isNotEmpty()) {
-                out.buffer().writeString(say)
+                out.buffer().writeText(say)
                 say = ""
             }
             if (finish && !finished) {
@@ -253,16 +258,20 @@ internal class ScriptedStream : QuicStream {
 
     override val send: QuicSendStream =
         object : QuicSends(), QuicSendStream {
+            override val memory: BufferFactory = BufferFactory.managed()
+
             override val id: QuicStreamId get() = this@ScriptedStream.id
             override val writePolicy: Deadline get() = Deadline.UntilClosed
             override val scopedSends: QuicSends get() = this
             override val seam: QuicSendSeam get() = throw UnsupportedOperationException()
 
+            override fun chain(): ChainedWriteBuffer = throw UnsupportedOperationException()
+
             override fun sendNow(
                 bytes: ReadBuffer,
                 end: SendEnd,
             ): Any {
-                this@ScriptedStream.sent.append(bytes.readString(bytes.remaining()))
+                this@ScriptedStream.sent.append(bytes.readText(bytes.remaining()))
                 return Unit
             }
 

@@ -1,11 +1,14 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalIoApi::class)
 
 package com.ditchoom.io
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.coroutines.coroutineContext
@@ -17,7 +20,7 @@ import kotlin.coroutines.coroutineContext
  * The failure is the [com.ditchoom.outcome.End] the link came to, or [com.ditchoom.outcome.DeadlinePassed] once [policy]'s
  * bound passed, which closes the link: part of [bytes] may have gone.
  */
-suspend inline fun ByteOut.send(
+suspend inline fun ByteOut.write(
     bytes: ReadBuffer,
     policy: Deadline = writePolicy,
 ): Outcome<Unit> {
@@ -28,16 +31,85 @@ suspend inline fun ByteOut.send(
 }
 
 /**
+ * Writes every byte of [segments] and takes them over at the call, whatever the outcome: nothing to close, and a later use
+ * of [segments] throws `SegmentsGone`. The runs are written in place, no copy of this function's own, and go back to their
+ * memory once the link has taken them. Safe from any number of coroutines: each call's bytes go out whole.
+ *
+ * The failure is the [com.ditchoom.outcome.End] the link came to, or [com.ditchoom.outcome.DeadlinePassed] once [policy]'s
+ * bound passed, which closes the link: part of [segments] may have gone.
+ */
+suspend inline fun ByteOut.write(
+    segments: ByteSegments,
+    policy: Deadline = writePolicy,
+): Outcome<Unit> {
+    val sends = scopedSends
+    try {
+        var at = 0
+        segments.forEachRun { run ->
+            var sent = sends.sendRunNow(segments, at++, run, policy)
+            if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, run, policy)
+            if (sent is Failure) return Outcome.failed(sent)
+        }
+        return Outcome.Ok
+    } finally {
+        segments.close()
+    }
+}
+
+/**
+ * Builds one write in this link's own [memory][ByteOut.memory] and sends it whole: the bytes are written where [build]
+ * put them, nothing copied on the way to the operating system. On a datagram link it is one datagram, on a stream one
+ * write that no other caller's bytes interleave.
+ *
+ * ```
+ * socket.write { writeInt(42); writeText("hi") }.orReturn { why -> return why }
+ * ```
+ *
+ * What [build] throws is thrown unchanged, with nothing sent and the memory given back.
+ */
+suspend inline fun ByteOut.write(
+    policy: Deadline = writePolicy,
+    build: WriteBuffer.() -> Unit,
+): Outcome<Unit> {
+    val chain = scopedSends.chain()
+    try {
+        chain.build()
+    } catch (e: Throwable) {
+        chain.release()
+        throw e
+    }
+    return write(byteSegmentsOf(chain.sealHandle()), policy)
+}
+
+/**
+ * Forwards the next bytes of this link to [out] in place, as a proxy does: one [read] whose block writes what it was lent,
+ * nothing copied and nothing allocated. Answers the read's failure, or the write's.
+ *
+ * ```
+ * while (true) client.forwardTo(server).orReturn { why -> return why }
+ * ```
+ */
+suspend inline fun ByteIn.forwardTo(
+    out: ByteOut,
+    policy: Deadline = readPolicy,
+): Outcome<Unit> {
+    var failed: Failure? = null
+    val read = read(policy) { out.write(this).fold({ }, { failed = it }) }
+    val why = failed
+    return if (why != null) Outcome.failed(why) else read
+}
+
+/**
  * Sends the lent bytes of a read in place, as an echo or a proxy does (`readEach { send(this) }`): every remaining byte of
  * [lent], moved past; no copy of this function's own. They are still lent: valid only while the read's block runs.
  */
-suspend inline fun ByteOut.send(
+suspend inline fun ByteOut.write(
     lent: Lent,
     policy: Deadline = writePolicy,
-): Outcome<Unit> = send(lent.unguarded(), policy)
+): Outcome<Unit> = write(lent.unguarded(), policy)
 
-/** [value] as [encoder] writes it, sent as [send] sends bytes. What [encoder] throws is thrown unchanged, with nothing sent. */
-suspend inline fun <T> ByteOut.send(
+/** [value] as [encoder] writes it, sent as [write] sends bytes. What [encoder] throws is thrown unchanged, with nothing sent. */
+suspend inline fun <T> ByteOut.write(
     value: T,
     encoder: Encoder<T>,
     policy: Deadline = writePolicy,

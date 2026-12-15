@@ -33,7 +33,7 @@ abstract fun interface com.ditchoom.http.h1/ResponseContent { // com.ditchoom.ht
 abstract interface com.ditchoom.http.h1/RequestEvents { // com.ditchoom.http.h1/RequestEvents|null[0]
     abstract fun contentEnded(com.ditchoom.outcome/End, com.ditchoom.sansio/Fields) // com.ditchoom.http.h1/RequestEvents.contentEnded|contentEnded(com.ditchoom.outcome.End;com.ditchoom.sansio.Fields){}[0]
     abstract fun ended(com.ditchoom.outcome/End) // com.ditchoom.http.h1/RequestEvents.ended|ended(com.ditchoom.outcome.End){}[0]
-    abstract fun piece(com.ditchoom.sansio/Kept) // com.ditchoom.http.h1/RequestEvents.piece|piece(com.ditchoom.sansio.Kept){}[0]
+    abstract fun piece(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.http.h1/RequestEvents.piece|piece(com.ditchoom.buffer.pool.ByteSegments){}[0]
 }
 
 final class com.ditchoom.http.h1/AlreadyAnswered : kotlin/IllegalStateException { // com.ditchoom.http.h1/AlreadyAnswered|null[0]

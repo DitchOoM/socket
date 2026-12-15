@@ -3,6 +3,7 @@ package com.ditchoom.http.h1
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
@@ -10,9 +11,9 @@ import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.sansio.testkit.view
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -36,10 +37,10 @@ class ClientServerTest {
             val method = request.method
             val body = StringBuilder()
             return object : RequestEvents {
-                override fun piece(content: Kept) {
-                    val b = content.bytes
+                override fun piece(content: ByteSegments) {
+                    val b = content.view()
                     while (b.hasRemaining()) body.append((b.readByte().toInt() and 0xFF).toChar())
-                    content.release()
+                    content.close()
                 }
 
                 override fun contentEnded(
@@ -177,7 +178,7 @@ class ClientServerTest {
                     serverAbove,
                 )
                 object : RequestEvents {
-                    override fun piece(content: Kept) = content.release()
+                    override fun piece(content: ByteSegments) = content.close()
 
                     override fun contentEnded(
                         end: End,

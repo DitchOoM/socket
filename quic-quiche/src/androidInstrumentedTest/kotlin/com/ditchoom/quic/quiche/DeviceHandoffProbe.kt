@@ -25,8 +25,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.testkit.echo.DeviceSignals
 import com.ditchoom.io.testkit.echo.EchoFailure
@@ -79,6 +79,7 @@ import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
 import com.ditchoom.quic.trySend
+import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.migration.PoolProbeHistory
 import com.ditchoom.testkit.migration.PoolRecoveryVerdict
@@ -1152,7 +1153,7 @@ private class QuicEchoStream(
         // 10-byte-per-round leak is still a leak.
         val out = factory.allocate(payload.length.bytes)
         try {
-            out.writeString(payload)
+            out.writeText(payload)
             out.resetForRead()
             val total = out.remaining()
             // Never a bare write: a partial one dropped this record's tail on the 10-26 walk. The stream's own
@@ -1184,7 +1185,7 @@ private class QuicEchoStream(
     override suspend fun read(deadline: Duration): StreamReply =
         stream.receive
             .seam
-            .read(Deadline.Within(deadline)) { it.readString(it.remaining()) }
+            .read(Deadline.Within(deadline)) { it.readText(it.remaining()) }
             .fold(
                 { StreamReply.Echoed(it) },
                 { noData ->

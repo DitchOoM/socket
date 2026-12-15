@@ -1,11 +1,11 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.QuicheApi
@@ -50,7 +50,7 @@ internal suspend fun withCoreEchoServer(
     api: QuicheApi = platformQuicheApi(),
     onAccepted: (CoreConnection) -> Unit = {},
     unsolicited: suspend CoreConnection.() -> Unit = {},
-    factory: BufferFactory = BufferFactory.network(),
+    factory: BufferFactory = BufferPool.io,
     options: QuicOptions = coreTestOptions,
     sends: SendRule = sendRuleOfThisRuntime,
     body: suspend CoroutineScope.(CoreServer) -> Unit,
@@ -81,7 +81,7 @@ internal suspend fun withCoreStreamServer(
     api: QuicheApi = platformQuicheApi(),
     onAccepted: (CoreConnection) -> Unit = {},
     unsolicited: suspend CoreConnection.() -> Unit = {},
-    factory: BufferFactory = BufferFactory.network(),
+    factory: BufferFactory = BufferPool.io,
     options: QuicOptions = coreTestOptions,
     sends: SendRule = sendRuleOfThisRuntime,
     opBound: Duration = ECHO_OP_BOUND,

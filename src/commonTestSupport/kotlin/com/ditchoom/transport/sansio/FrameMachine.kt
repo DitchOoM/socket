@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.transport.sansio
 
@@ -6,13 +6,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.foreignByteSegments
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.MachineFactory
@@ -49,7 +50,7 @@ internal class Frames(
 ) : MachineFactory {
     val events = Channel<String>(Channel.UNLIMITED)
     val received = Channel<ReadBuffer>(Channel.UNLIMITED)
-    val kept = Channel<Kept>(Channel.UNLIMITED)
+    val kept = Channel<ByteSegments>(Channel.UNLIMITED)
     val ends = CompletableDeferred<Failure>()
     val built = AtomicInt(0)
     val zeroRoomSeen = CompletableDeferred<Unit>()
@@ -109,7 +110,7 @@ internal class FrameMachine(
             copy.write(view)
             copy.resetForRead()
             bytes.position(at + 4 + length)
-            when (val text = if (length <= 8) copy.slice().readString(length) else "") {
+            when (val text = if (length <= 8) copy.slice().readText(length) else "") {
                 "abort" -> abortOwed = true
                 "throw" -> throw MachineBug()
                 "stop" -> {
@@ -152,7 +153,10 @@ internal class FrameMachine(
                     break
                 }
                 buffer.writeInt(size)
-                if (out.link(send.body.slice(), Mark.EndOfMessage) == Put.Full) {
+                // The test's own body for the test's whole life: lent to the link as foreign runs that release nothing.
+                val body = foreignByteSegments(listOf(send.body.slice())) {}
+                if (out.link(body, Mark.EndOfMessage) == Put.Full) {
+                    body.close()
                     buffer.position(buffer.position() - 4)
                     roomOut()
                     break

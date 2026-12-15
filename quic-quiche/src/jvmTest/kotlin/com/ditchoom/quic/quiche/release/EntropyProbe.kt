@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche.release
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.AddressValidation
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -100,9 +99,9 @@ internal object EntropyProbe {
                         wrapIo = { SendTap(it, fromClient) },
                     )
                 val stream = client.connection.openStream()
-                val payload = BufferFactory.network().allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
+                val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
                 payload.resetForRead()
-                stream.write(payload, 10.seconds)
+                stream.writeAvailable(payload, 10.seconds)
                 val back = stream.read(10.seconds)
                 val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
                 backBytes.freeIfNeeded()

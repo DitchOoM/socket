@@ -3,12 +3,12 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.WorkInbox
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReceiver
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamRecvStep
@@ -55,7 +55,7 @@ class StreamInboxAgainTests {
         api.streamRecvSteps.addLast(StreamRecvStep.data(100, false))
         inbox.retry(table)
         // The writer queues bytes: the send queue's feed goes into the inbox.
-        outbox.queue(BufferFactory.network().allocate(1_000.bytes), 0, WriteEnd.More)
+        outbox.queue(BufferPool.io.allocate(1_000.bytes), 0, WriteEnd.More)
         val feed = assertIs<OutboxFeed>(host.handed.single())
         // The lane's call returns and hands the inbox's read-again work to the loop.
         lane.runNext()
@@ -76,7 +76,7 @@ class StreamInboxAgainTests {
     private class LoopInboxHost :
         OutboxHost,
         InboxHost {
-        override val bufferFactory: BufferFactory = BufferFactory.network()
+        override val bufferFactory: BufferFactory = BufferPool.io
         override val clocks: com.ditchoom.io.Clocks = com.ditchoom.io.Clocks.System
         override var decodePolicy: com.ditchoom.io.decode.DecodePolicy = com.ditchoom.io.decode.DecodePolicy.Measured
         override val decodePlacement: com.ditchoom.io.decode.DecodeDemotions =

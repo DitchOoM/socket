@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
@@ -13,7 +13,6 @@ import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.ServerPhase
@@ -111,7 +110,7 @@ class ClosePointVirtualTests {
             }
             pair.runUntil { returned }
             assertIs<EdgeEnd.Ended>(pair.client.connection.end(), "close returned: the connection has ended")
-            val after = assertFailsWith<QuicCloseException> { stream.write(bytes(1), 1.hours) }
+            val after = assertFailsWith<QuicCloseException> { stream.writeAvailable(bytes(1), 1.hours) }
             assertEquals<QuicCloseCircumstance>(
                 QuicCloseCircumstance.Ended,
                 after.circumstance,
@@ -305,7 +304,7 @@ class ClosePointVirtualTests {
     private class Writer(
         private val stream: QuicByteStream,
     ) {
-        private val chunk: PlatformBuffer = BufferFactory.network().allocate(CHUNK.bytes)
+        private val chunk: PlatformBuffer = BufferPool.io.allocate(CHUNK.bytes)
         var accepted = 0L
         var refusedAt = -1L
         var refusedAgainAt = -1L
@@ -332,7 +331,7 @@ class ClosePointVirtualTests {
         private suspend fun write(): Int {
             chunk.position(0)
             chunk.setLimit(CHUNK)
-            return stream.write(chunk, 1.hours).wroteBytes()
+            return stream.writeAvailable(chunk, 1.hours).wroteBytes()
         }
     }
 
@@ -362,7 +361,7 @@ class ClosePointVirtualTests {
     }
 
     private fun bytes(size: Int) =
-        BufferFactory.network().allocate(size.bytes).apply {
+        BufferPool.io.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

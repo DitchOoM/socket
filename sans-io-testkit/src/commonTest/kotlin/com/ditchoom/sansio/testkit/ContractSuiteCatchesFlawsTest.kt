@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.End
@@ -17,9 +18,7 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.NotNegotiated
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
-import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -119,10 +118,14 @@ class ContractSuiteCatchesFlawsTest {
                     LIMIT,
                     IDLE.inWholeNanoseconds,
                     object : LengthPrefixedEvents {
+                        // Reads the kept bytes and never closes them: the planted leak.
                         override fun piece(
-                            kept: Kept,
+                            kept: ByteSegments,
                             mark: Mark,
-                        ) = log.piece(kept.bytes, mark)
+                        ) {
+                            kept.forEachRun { log.piece(it, Mark.None) }
+                            log.piece(ReadBuffer.EMPTY_BUFFER, mark)
+                        }
 
                         override fun ended(end: Failure) = log.ended(end)
                     },
@@ -146,7 +149,7 @@ class ContractSuiteCatchesFlawsTest {
                             override fun cut(mark: Mark) {}
 
                             override fun link(
-                                body: ChainedBytes,
+                                body: ByteSegments,
                                 mark: Mark,
                             ): Put = Put.Taken
                         }

@@ -6,7 +6,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.getOrElse
@@ -245,7 +245,7 @@ abstract class NetworkHarnessTestSuite {
                                     }
                                     receive
                                         .seam
-                                        .read(Deadline.Within(5.seconds.scaled)) { it.readString(it.remaining()) }
+                                        .read(Deadline.Within(5.seconds.scaled)) { it.readText(it.remaining()) }
                                         .getOrElse { throw AssertionError("quic-echo returned no data: $it") }
                                 }.getOrElse { throw AssertionError("no stream opened: $it") }
                         }

@@ -2,9 +2,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -39,7 +39,7 @@ class OutboxFeedSettlesTests {
     private val outbox = StreamOutbox(host, stream, SenderGate())
 
     private class Host : OutboxHost {
-        override val bufferFactory: BufferFactory = BufferFactory.network()
+        override val bufferFactory: BufferFactory = BufferPool.io
         val handed = ArrayList<ConnWork>()
 
         override fun end(): EdgeEnd = EdgeEnd.Open
@@ -51,7 +51,7 @@ class OutboxFeedSettlesTests {
 
     @Test
     fun aFeedThatParkedBlockedAndThenTakesTheFinLeavesNoWriterAndTheSpentStreamIsCollected() {
-        outbox.queue(BufferFactory.network().allocate(64.bytes), 0, WriteEnd.Finish)
+        outbox.queue(BufferPool.io.allocate(64.bytes), 0, WriteEnd.Finish)
         val feed = host.handed.filterIsInstance<OutboxFeed>().first()
         api.connStreamSendResult = QUICHE_ERR_DONE
         feed.drainAndPark(table)

@@ -2,12 +2,11 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -37,7 +36,7 @@ internal suspend fun lentClient(
         port = port,
         serverName = "localhost",
         options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
-        factory = BufferFactory.network(),
+        factory = BufferPool.io,
         api = platformQuicheApi(),
         deadline = ConnectDeadline.after(LENT_WAIT),
         readPolicy = Deadline.Within(LENT_WAIT),

@@ -36,7 +36,7 @@ class QuicByteStreamTests {
             val buf = BufferFactory.Default.allocate(5.bytes)
             buf.writeBytes("hello".encodeToByteArray())
             buf.resetForRead()
-            server.write(buf)
+            server.writeAvailable(buf)
 
             val result = stream.read(5.seconds)
             assertIs<ReadBuffer>(result.bufferOrNull())
@@ -73,7 +73,7 @@ class QuicByteStreamTests {
             buf.writeBytes("hello".encodeToByteArray())
             buf.resetForRead()
 
-            val written = stream.write(buf, 5.seconds)
+            val written = stream.writeAvailable(buf, 5.seconds)
             assertEquals(5, written.wroteBytes())
 
             val result = server.read(5.seconds)
@@ -91,7 +91,7 @@ class QuicByteStreamTests {
             buf.resetForRead()
 
             assertFailsWith<IllegalStateException> {
-                stream.write(buf, 5.seconds)
+                stream.writeAvailable(buf, 5.seconds)
             }
         }
 

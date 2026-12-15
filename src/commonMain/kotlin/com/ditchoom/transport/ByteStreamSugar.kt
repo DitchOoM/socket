@@ -4,7 +4,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.text.readString
+import com.ditchoom.buffer.text.readText
 import com.ditchoom.buffer.text.toReadBuffer
 import com.ditchoom.io.ByteSink
 import com.ditchoom.io.ByteSource
@@ -46,7 +46,7 @@ suspend fun ByteSource.readString(
 ): String {
     val buffer = readBuffer(deadline)
     return try {
-        buffer.readString(buffer.remaining(), charset)
+        buffer.readText(buffer.remaining(), charset)
     } finally {
         buffer.freeIfNeeded()
     }
@@ -101,7 +101,7 @@ fun ByteSource.readFlowString(
 ): Flow<String> =
     readFlow(deadline).map {
         try {
-            it.readString(it.remaining(), charset)
+            it.readText(it.remaining(), charset)
         } finally {
             it.freeIfNeeded()
         }

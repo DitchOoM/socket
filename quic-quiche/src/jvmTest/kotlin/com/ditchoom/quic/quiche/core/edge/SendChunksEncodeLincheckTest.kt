@@ -5,6 +5,7 @@ import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
@@ -133,11 +134,11 @@ abstract class SendChunksEncodeModel internal constructor(
     private val q = Cells()
 
     private inner class Cells : ValueChunks() {
-        override fun free(chunk: PlatformBuffer) {
+        override fun free(chunk: ReadBuffer) {
             (chunk as EncodeCell).frees.incrementAndGet()
         }
 
-        override fun addressOf(chunk: PlatformBuffer): Long = (chunk as EncodeCell).id shl SHIFT
+        override fun addressOf(chunk: ReadBuffer): Long = (chunk as EncodeCell).id shl SHIFT
 
         override fun fresh(size: Int): PlatformBuffer =
             EncodeCell(ids.incrementAndGet().toLong(), maxOf(size, CHUNK), violations).also { cells[it.id] = it }

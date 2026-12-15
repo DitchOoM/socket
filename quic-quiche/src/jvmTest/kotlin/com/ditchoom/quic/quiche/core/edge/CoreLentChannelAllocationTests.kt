@@ -2,12 +2,11 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
@@ -62,7 +61,7 @@ class CoreLentChannelAllocationTests {
                         coroutineScope {
                             // The demultiplexer reads on the default dispatcher: this test's own thread blocks while it measures.
                             val demux = CoroutineScope(coroutineContext + Dispatchers.Default)
-                            val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(demux)
+                            val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(demux)
                             val loops = LoopSet(1, stack = testNetStack)
                             try {
                                 val client =
@@ -72,7 +71,7 @@ class CoreLentChannelAllocationTests {
                                         port = server.port,
                                         serverName = "localhost",
                                         options = on,
-                                        factory = BufferFactory.network(),
+                                        factory = BufferPool.io,
                                         api = platformQuicheApi(),
                                         deadline = ConnectDeadline.after(10.seconds),
                                         readPolicy = Deadline.Within(10.seconds),

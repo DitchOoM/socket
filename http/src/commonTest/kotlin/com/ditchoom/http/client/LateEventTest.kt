@@ -1,13 +1,15 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.pool.foreignByteSegments
+import com.ditchoom.buffer.readText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
@@ -59,7 +61,7 @@ class LateEventTest {
                 ex: Exchange,
                 got: StringBuilder,
             ): Outcome<Unit> =
-                ex.receive(Bodies.Text).fold({
+                ex.read(Bodies.Text).fold({
                     got.append(it)
                     Outcome.Ok
                 }, { Outcome.failed(it) })
@@ -68,13 +70,13 @@ class LateEventTest {
             override suspend fun from(
                 ex: Exchange,
                 got: StringBuilder,
-            ): Outcome<Unit> = ex.receiveEach { got.append(it.text()) }
+            ): Outcome<Unit> = ex.readEach { got.append(it.text()) }
         },
         OnLane {
             override suspend fun from(
                 ex: Exchange,
                 got: StringBuilder,
-            ): Outcome<Unit> = ex.receiveEach(PieceDelivery.ConnectionThread { got.append(it.text()) })
+            ): Outcome<Unit> = ex.readEach(PieceDelivery.ConnectionThread { got.append(it.text()) })
         }, ;
 
         abstract suspend fun from(
@@ -148,7 +150,7 @@ class LateEventTest {
                     val ex = o.http.intercept(again).begin(Origin.POST)
                     ex.path("/")
                     ex.body(Bodies.PlainText, "the content")
-                    ex.receive(Bodies.Text)
+                    ex.read(Bodies.Text)
                 }
             runCurrent()
             assertTrue(o.open().written().endsWith("\r\n\r\nthe content"))
@@ -180,7 +182,7 @@ class LateEventTest {
                 async {
                     val ex = o.http.intercept(twice).begin(Origin.GET)
                     ex.path("/")
-                    ex.receive(Bodies.Text)
+                    ex.read(Bodies.Text)
                 }
             runCurrent()
             o.open().feed(Origin.ok("one"))
@@ -217,7 +219,7 @@ class LateEventTest {
             val o = Origin()
             val ex = o.http.begin(Origin.GET)
             ex.path("/a")
-            val call = async { ex.receive(Bodies.Text) }
+            val call = async { ex.read(Bodies.Text) }
             runCurrent()
             val conn = ex.conn as Conn
             val link = o.open()
@@ -245,9 +247,10 @@ class LateEventTest {
             assertTrue(r.isReusable)
             r.begin(conn, ex.lease, handler, NoPieceHandler)
             val before = o.pool.refusedLate
-            val late = Counted()
+            var released = 0
+            val late = foreignByteSegments(listOf(ReadBuffer.EMPTY_BUFFER)) { released++ }
             r.piece(over, late)
-            assertEquals(1, late.released)
+            assertEquals(1, released)
             r.settle(over, Reception.O_ANSWERED, End.PeerFinished)
             r.finish(over).let { }
             r.endStream(over, End.PeerFinished)
@@ -257,15 +260,6 @@ class LateEventTest {
             assertTrue(!r.stream.isEnded, "the next call's stream goes on")
             assertTrue(!r.isReusable, "and its turn is still the lane's")
         }
-
-    private class Counted : Kept {
-        var released = 0
-        override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
-
-        override fun release() {
-            released++
-        }
-    }
 }
 
-private fun ReadBuffer.text(): String = readString(remaining())
+private fun ReadBuffer.text(): String = readText(remaining())

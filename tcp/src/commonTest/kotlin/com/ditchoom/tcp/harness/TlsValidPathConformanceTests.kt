@@ -5,8 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.harnessHost
@@ -121,7 +120,7 @@ class TlsValidPathConformanceTests {
                     val readBuffer = writeBuffer as PlatformBuffer
                     readBuffer.setLimit(readBuffer.position())
                     readBuffer.position(0)
-                    val text = readBuffer.readString(readBuffer.remaining())
+                    val text = readBuffer.readText(readBuffer.remaining())
                     assertTrue(
                         text.startsWith("HTTP/"),
                         "WriteBuffer path should return decrypted HTTP response, got: ${text.take(50)}",
@@ -170,7 +169,7 @@ class TlsValidPathConformanceTests {
                         val readBuffer = writeBuffer as PlatformBuffer
                         readBuffer.setLimit(readBuffer.position())
                         readBuffer.position(0)
-                        readBuffer.readString(readBuffer.remaining())
+                        readBuffer.readText(readBuffer.remaining())
                     }.orReturn { error("no connection: $it") }
 
             assertTrue(response1.startsWith("HTTP/"), "read(timeout) should return HTTP response")
@@ -259,7 +258,7 @@ class TlsValidPathConformanceTests {
                     val response = socket.readBuffer(5.seconds)
                     val remaining = response.remaining()
                     assertTrue(remaining > 0, "first read should return data, not empty (NewSessionTicket)")
-                    val text = response.readString(remaining)
+                    val text = response.readText(remaining)
                     assertTrue(text.startsWith("HTTP/"), "first read should be the HTTP response, got: ${text.take(40)}")
                 }.orReturn { error("no connection: $it") }
         }
@@ -337,7 +336,7 @@ class TlsValidPathConformanceTests {
                             val chunk = socket.readBuffer(5.seconds)
                             val remaining = chunk.remaining()
                             if (remaining <= 0) break
-                            collected.append(chunk.readString(remaining))
+                            collected.append(chunk.readText(remaining))
                             readCount++
                         } catch (_: SocketClosedException) {
                             break

@@ -1,7 +1,7 @@
 package com.ditchoom.sansio
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import java.lang.management.ManagementFactory
@@ -103,7 +103,7 @@ class SessionAllocationTest {
         override fun cut(mark: Mark) = Unit
 
         override fun link(
-            body: ReadBuffer,
+            body: ByteSegments,
             mark: Mark,
         ): Put = Put.Full
     }

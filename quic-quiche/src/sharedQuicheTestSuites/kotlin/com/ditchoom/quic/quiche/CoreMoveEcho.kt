@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
@@ -88,7 +88,7 @@ private suspend fun echoOnce(
         while (echoed.length < text.length) {
             receive
                 .seam
-                .read { echoed.append(it.readString(it.remaining())) }
+                .read { echoed.append(it.readText(it.remaining())) }
                 .getOrElse { throw AssertionError("the echo of '$text' ended $it after '$echoed'") }
         }
     }

@@ -161,6 +161,7 @@ dexlib2 = "3.0.9"
 [libraries]
 buffer = { module = "com.ditchoom:buffer", version.ref = "buffer" }
 buffer-text = { module = "com.ditchoom:buffer-text", version.ref = "buffer" }
+buffer-pool = { module = "com.ditchoom:buffer-pool", version.ref = "buffer" }
 buffer-codec = { module = "com.ditchoom:buffer-codec", version.ref = "buffer" }
 buffer-codec-processor = { module = "com.ditchoom:buffer-codec-processor", version.ref = "buffer" }
 buffer-crypto = { module = "com.ditchoom:buffer-crypto", version.ref = "buffer" }

@@ -5,6 +5,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
+import com.ditchoom.io.chunk.Staging
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
@@ -30,6 +32,12 @@ internal interface SendOutbox : RoomSource {
     /** The stream's one-sender gate: the sender waits on it, and the queue wakes it. */
     val gate: SenderGate
 
+    /** The connection's memory, where this stream's writes are built: asked of the queue, which has the host, so a stream holds no field for it. */
+    val bufferFactory: BufferFactory
+
+    /** A chain to build one write in, over the connection's memory: shared by the connection's streams, not held by each. */
+    fun chain(): ChainedWriteBuffer
+
     /** The queue's state now, in words: read for a failure's report only, never on a send. */
     fun report(): String
 
@@ -43,6 +51,13 @@ internal interface SendOutbox : RoomSource {
         from: Int,
         end: WriteEnd,
     ): Queued
+
+    /**
+     * Takes [chunk], native memory the caller owns and gives up, as the next queued piece, its unread bytes `[position, limit)`
+     * sent from where they lie: nothing is copied. [Queued.All] when queued (the queue frees [chunk] once quiche took it);
+     * anything else when it was not, [chunk] untouched and still the caller's. The default queues nothing, so the bytes are copied.
+     */
+    fun adopt(chunk: ReadBuffer): Queued = Queued.Part
 
     /** The count the next queued byte gets: moved only by the sender, so the sender reads what its queueing took. */
     fun queuedEver(): Long
@@ -119,6 +134,9 @@ internal interface SendOutbox : RoomSource {
 internal interface OutboxHost {
     /** The pool a queue's memory comes from. */
     val bufferFactory: BufferFactory
+
+    /** A chain over [bufferFactory] to build one write in; a host that makes writes keeps one memory for all its streams. */
+    fun chain(): ChainedWriteBuffer = Staging(bufferFactory).chain()
 
     /** Where the queue's chunks come from: [bufferFactory], or a factory of its own that is told they are send chunks ([PurposeFactory]). */
     val chunkFactory: BufferFactory get() = bufferFactory

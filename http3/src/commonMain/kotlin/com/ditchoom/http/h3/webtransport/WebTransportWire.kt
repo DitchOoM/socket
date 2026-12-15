@@ -216,7 +216,7 @@ internal object WebTransportWire {
         val reasonBytes = valueLength - 4
         // draft §6: the reason is UTF-8, and invalid UTF-8 is a protocol violation rather than a
         // decoded string. [Utf8.Strict] is what makes that one behaviour everywhere: it raises the
-        // common, typed MalformedTextException on every target and rejects atomically. `readString`
+        // common, typed MalformedTextException on every target and rejects atomically. `readText`
         // could not — it surfaced the failure as whatever the host decoder raised, a
         // MalformedInputException on the JVM but a raw JS TypeError on JS/wasmJs, and a JS TypeError
         // is a Throwable that is NOT a Kotlin Exception, so this had to `catch (Throwable)` and hope.

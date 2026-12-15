@@ -1,7 +1,6 @@
 package com.ditchoom.tcp
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.ditchoom.buffer.writeString
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn

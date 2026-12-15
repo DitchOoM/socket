@@ -1,13 +1,15 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalBufferApi::class)
 
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.isolateSegmentTable
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -30,6 +32,14 @@ import kotlin.test.assertFailsWith
  * so a lane that keeps it again in between redirects the credit. It MUST fail.
  */
 abstract class KeptCreditModel {
+    // Every run keeps its slices in a segment table of its own. The process-wide table's free stack, stripe cells and slot
+    // generations are atomics a model checker does not rewind, so a table that outlived a run reached the next one half
+    // rewound and Lincheck reported "Non-determinism found" about buffer's code, not this model's. The table has its own
+    // model check in buffer (ByteSegmentsLincheckTest); here only the chunk pool's interleavings are checked.
+    init {
+        isolateSegmentTable()
+    }
+
     protected val woken = AtomicBoolean()
     protected val wake = LaneWake { woken.set(true) }
     protected val creditA = Credit()
@@ -95,7 +105,7 @@ class RealKeptCreditModel : KeptCreditModel() {
         credit: Credit,
     ): Any = chunk.keep(0, length, credit, wake)
 
-    override fun release(slice: Any) = (slice as Kept).release()
+    override fun release(slice: Any) = (slice as ByteSegments).close()
 }
 
 /** The control: back on the spare list first, its credit and length read after. */

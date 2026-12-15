@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.managed
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkReads
@@ -15,7 +16,6 @@ import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
-import com.ditchoom.io.receive
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -35,6 +35,7 @@ import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.testkit.view
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
@@ -196,17 +197,17 @@ class SocketTransportTests {
             // 4 chunks of 1 KiB: at most 4 KiB can be held at once.
             val transport = BoundedTransport(server.port(), Limits.Default.withMaxHeldBytes(4096.bytes), chunkBytes = 1024)
             val closed = async(Dispatchers.Default) { session.runOn(transport) }
-            val held = ArrayList<com.ditchoom.sansio.Kept>()
+            val held = ArrayList<com.ditchoom.buffer.pool.ByteSegments>()
             // Hold everything: the pump runs out of chunks and stops reading.
             while (withTimeoutOrNull(500.milliseconds) { frames.kept.receive() }?.also { held += it } != null) Unit
             assertTrue(held.size in 1..4, "with 4 KiB of chunks held, at most 4 frames of 1000 bytes are read; got ${held.size}")
             // Release them: reading resumes, and every frame arrives whole and in order.
             var next = 0
 
-            fun check(k: com.ditchoom.sansio.Kept) {
-                assertTrue(isPattern(k.bytes, 1000, next), "kept frame $next intact")
+            fun check(k: com.ditchoom.buffer.pool.ByteSegments) {
+                assertTrue(isPattern(k.view(), 1000, next), "kept frame $next intact")
                 next++
-                k.release()
+                k.close()
             }
             held.forEach(::check)
             while (next < count) check(withTimeout(10.seconds) { frames.kept.receive() })
@@ -518,7 +519,7 @@ class SocketTransportTests {
 
     private suspend fun ClientSocket.writeFully(buffer: ReadBuffer) {
         while (buffer.hasRemaining()) {
-            write(buffer, Duration.INFINITE)
+            writeAvailable(buffer, Duration.INFINITE)
         }
     }
 
@@ -569,6 +570,8 @@ internal class BoundedTransport(
     private val limits: Limits,
     private val chunkBytes: Int,
 ) : Transport {
+    override val memory: BufferFactory = BufferFactory.managed()
+
     override val clock: Clock get() = MonotonicClock
 
     override suspend fun run(session: Driven): Failure {
@@ -591,6 +594,8 @@ internal class BoundedTransport(
 private class ThrowingReaderTransport(
     private val bug: Throwable,
 ) : Transport {
+    override val memory: BufferFactory = BufferFactory.managed()
+
     override val clock: Clock get() = MonotonicClock
 
     override suspend fun run(session: Driven): Failure =

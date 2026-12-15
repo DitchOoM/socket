@@ -5,8 +5,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.server.withHttp3Server
 import com.ditchoom.http.h3.webtransport.WebTransportStream
 import com.ditchoom.http.h3.webtransport.WebTransportUse
@@ -45,11 +45,11 @@ class Http3WebTransportFacadeTest {
 
     private fun text(value: String): ReadBuffer =
         BufferFactory.managed().allocate(value.length.bytes).also {
-            it.writeString(value)
+            it.writeText(value)
             it.resetForRead()
         }
 
-    private fun ReadBuffer.string(): String = readString(remaining())
+    private fun ReadBuffer.string(): String = readText(remaining())
 
     /** A server whose sessions echo the first bidirectional stream as `echo:` + its text and echo datagrams as `pong:`. */
     private suspend fun <R> echoServer(
