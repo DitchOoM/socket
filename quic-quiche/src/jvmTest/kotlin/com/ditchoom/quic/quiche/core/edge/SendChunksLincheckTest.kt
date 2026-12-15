@@ -299,6 +299,65 @@ class SendChunksSmallerNextLincheckTest : SendChunksModel(closeIgnoringTheGate =
     }
 }
 
+/**
+ * The slot array is full and the loop freed its first chunks: the next chunk takes a freed place, wrapping, while the loop
+ * drains. Nothing the loop still reads is overwritten, and every chunk goes back once.
+ */
+class SendChunksWrapAroundLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
+    @Test
+    fun aChunkQueuedIntoAFreedPlaceWhileTheLoopDrainsOverwritesNothingItReads() {
+        ModelCheckingOptions()
+            .sequentialSpecification(SendChunksSpec::class.java)
+            .addCustomScenario {
+                initial {
+                    repeat(4) { actor(SendChunksWrapAroundLincheckTest::copy) }
+                    actor(SendChunksWrapAroundLincheckTest::drain)
+                }
+                parallel {
+                    thread {
+                        repeat(4) { actor(SendChunksWrapAroundLincheckTest::copy) }
+                    }
+                    thread {
+                        actor(SendChunksWrapAroundLincheckTest::drain)
+                        actor(SendChunksWrapAroundLincheckTest::drain)
+                    }
+                }
+                post { actor(SendChunksWrapAroundLincheckTest::drain) }
+            }.iterations(0)
+            .invocationsPerIteration(LincheckBudget.scaled(3_000))
+            .check(this::class)
+    }
+}
+
+/**
+ * The queue closes while the sender is inside, joining bytes to the open chunk or queuing the next one: the sender's leave
+ * frees the chunks, the chunk it joined included, once, and nothing is joined after it went back.
+ */
+class SendChunksShutDuringAJoinLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
+    @Test
+    fun aCloseWhileTheSenderJoinsFreesEveryChunkOnceAfterTheSenderLeaves() {
+        ModelCheckingOptions()
+            .sequentialSpecification(SendChunksSpec::class.java)
+            .addCustomScenario {
+                initial { actor(SendChunksShutDuringAJoinLincheckTest::copy) }
+                parallel {
+                    thread {
+                        actor(SendChunksShutDuringAJoinLincheckTest::copy)
+                        actor(SendChunksShutDuringAJoinLincheckTest::copy)
+                        actor(SendChunksShutDuringAJoinLincheckTest::copy)
+                    }
+                    thread {
+                        actor(SendChunksShutDuringAJoinLincheckTest::drain)
+                        actor(SendChunksShutDuringAJoinLincheckTest::shut)
+                        actor(SendChunksShutDuringAJoinLincheckTest::drain)
+                    }
+                }
+            }.iterations(0)
+            .invocationsPerIteration(LincheckBudget.scaled(3_000))
+            .check(this::class)
+    }
+}
+
 /** The control: a loop that loses a byte of an own chunk. The byte-order audit must catch it. */
 class SendChunksLosingAByteLincheckTest : SendChunksModel(closeIgnoringTheGate = false, records = LoopRecords.SkipsAnOwnChunkByte) {
     @Test
