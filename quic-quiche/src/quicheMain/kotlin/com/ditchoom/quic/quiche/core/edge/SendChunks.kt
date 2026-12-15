@@ -151,6 +151,8 @@ internal abstract class SendChunks {
         chunk: PlatformBuffer,
         length: Int,
     ) {
+        sealOpen()
+        // After the old open chunk is sealed, before the slot is published: a loop that sees the slot reads this chunk as the open one.
         if (copying.isEmpty()) copying = arrayOf(chunk) else copying[0] = chunk
         publish(chunk, length, ChunkKind.Copies)
     }
@@ -159,7 +161,14 @@ internal abstract class SendChunks {
     fun publishOwn(
         chunk: ReadBuffer,
         length: Int,
-    ) = publish(chunk, length, ChunkKind.Own)
+    ) {
+        sealOpen()
+        publish(chunk, length, ChunkKind.Own)
+    }
+
+    private fun sealOpen() {
+        if (open != NONE_OPEN) seal(openChunk())
+    }
 
     private fun publish(
         chunk: ReadBuffer,
@@ -167,7 +176,6 @@ internal abstract class SendChunks {
         kind: ChunkKind,
     ) {
         val slot = slotTail
-        if (open != NONE_OPEN) seal(openChunk())
         val into = room(slot, chunk)
         val at = (slot % into.size).toInt()
         into[at] = chunk
