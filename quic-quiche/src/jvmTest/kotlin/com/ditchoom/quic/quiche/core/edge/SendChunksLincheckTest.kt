@@ -48,7 +48,7 @@ class Piece(
 /** How a model's loop records the bytes it hands quiche. */
 enum class LoopRecords { EveryByte, SkipsAnOwnChunkByte }
 
-/** How large the model's copy chunks are: all the same, each new one smaller than the first, or cycling through three sizes. */
+/** How large the model's copy chunks are: all the same, each new one smaller than the first, or cycling through sizes 2, 3 and 4. */
 enum class CopySizes { Same, Shrinking, Varied }
 
 /**
@@ -176,7 +176,7 @@ abstract class SendChunksModel(
         when (sizes) {
             CopySizes.Same -> COPY_CAPACITY
             CopySizes.Shrinking -> if (queued.isEmpty()) COPY_CAPACITY else 1
-            CopySizes.Varied -> 1 + queued.size % 3
+            CopySizes.Varied -> 2 + queued.size % 3
         }
 
     private fun piece(
