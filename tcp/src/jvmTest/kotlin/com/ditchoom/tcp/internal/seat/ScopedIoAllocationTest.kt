@@ -32,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.StandardSocketOptions
 import java.nio.ByteBuffer
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
@@ -64,7 +65,11 @@ open class ScopedIoAllocationTest {
     ) = runBlocking {
         ServerSocketChannel.open().use { server ->
             server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
-            val channel = SocketChannel.open(server.localAddress)
+            // The receive window is set before the connect, where it is the TCP window: BIG unread bytes must queue on the
+            // link's end, and a host's default (Windows loopback: 64 KiB) holds fewer, which no pause would change.
+            val channel = SocketChannel.open()
+            channel.setOption(StandardSocketOptions.SO_RCVBUF, RECEIVE_WINDOW)
+            channel.connect(server.localAddress)
             received = channel
             // Not the default factory itself, whose shared pool's buffers would take a whole round in one read.
             val config =
@@ -282,6 +287,7 @@ open class ScopedIoAllocationTest {
         const val BIG = 100_000
         const val WARM_UP = 200
         const val ROUNDS = 8
+        const val RECEIVE_WINDOW = 1024 * 1024
         const val SETTLE_MILLIS = 1L
         const val ARRIVAL_NANOS = 10_000_000_000L
 
