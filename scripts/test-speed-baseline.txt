@@ -99,4 +99,3 @@ testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicIdleTimeoutTestS
 testsuite/src/jvmTest/kotlin/com/ditchoom/testsuite/quic/StallDumpTests.kt|Thread.sleep(400)  // then assertFalse("STALL-DUMP" in printed, "a disarmed dump printed:\n$printed")
 udp/src/jvmTest/kotlin/com/ditchoom/transport/SocketAddressAllocationTest.kt|allocation read outside AllocationWindows: val before = bean.getThreadAllocatedBytes(tid)
 udp/src/jvmTest/kotlin/com/ditchoom/udp/DatagramValueClassAllocationTest.kt|allocation read outside AllocationWindows: val before = bean.getThreadAllocatedBytes(tid)
-udp/src/linuxTest/kotlin/com/ditchoom/udp/IoUringDatagramWithoutWaitingTests.kt|delay(50)  // then assertEquals("later", received.await().text())

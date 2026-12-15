@@ -15,7 +15,6 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import platform.posix.POLLIN
@@ -98,8 +97,8 @@ class IoUringDatagramWithoutWaitingTests {
                 val receiver = boundLoopbackIoUringChannel()
                 try {
                     val received = async(start = CoroutineStart.UNDISPATCHED) { receiver.channel.receive() }
+                    // Undispatched: the receive is submitted and suspended when async returns, before the datagram is sent.
                     assertFalse(received.isCompleted, "a receive from an empty socket returned without a datagram")
-                    delay(50)
                     sender.channel.send(payload("later"), receiver.channel.localAddress, DatagramSendOptions())
                     assertEquals("later", received.await().text())
                 } finally {
