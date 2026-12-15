@@ -80,7 +80,9 @@ class TlsBulkReadTests {
             val records =
                 TlsRecords(
                     client,
-                    rawRead = { buffer, _ ->
+                    rawRead = { room, _ ->
+                        // The room is asked for when bytes are given, as the socket does.
+                        val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         if (delivered) awaitCancellation()
                         delivered = true
                         buffer.byteBuffer.put(last)
@@ -119,7 +121,9 @@ class TlsBulkReadTests {
             val records =
                 TlsRecords(
                     client,
-                    rawRead = { buffer, _ ->
+                    rawRead = { room, _ ->
+                        // The room is asked for when bytes are given, as the socket does.
+                        val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         val bytes = reads.removeFirstOrNull() ?: throw SocketClosedException.EndOfStream("the test's stream ended")
                         buffer.byteBuffer.put(bytes)
                         bytes.size
@@ -136,8 +140,10 @@ class TlsBulkReadTests {
             assertEquals(HALF, held.remaining())
             for (i in 0 until HALF) assertEquals(i.toByte(), held[i], "the held read's byte $i, after the next read")
             records.giveBack(held)
+            val allocatedBefore = plaintexts.allocated
             val third = records.unwrap(Duration.INFINITE, Whose.Librarys) as PlatformBuffer
-            assertTrue(third.unwrapFully() === heldStorage, "a chunk given back is the next read's")
+            // The ciphertext room comes from the same pool, so the chunk given back may be the room and not the plaintext.
+            assertEquals(allocatedBefore, plaintexts.allocated, "a chunk given back is the next read's: the read allocated none")
             for (i in 0 until HALF) assertEquals((2 + i).toByte(), third[i], "the reused buffer holds the third record")
             records.giveBack(second)
             records.giveBack(third)
@@ -173,7 +179,9 @@ class TlsBulkReadTests {
             val records =
                 TlsRecords(
                     client,
-                    rawRead = { buffer, _ ->
+                    rawRead = { room, _ ->
+                        // The room is asked for when bytes are given, as the socket does.
+                        val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         if (!wire.hasRemaining()) throw SocketClosedException.EndOfStream("the test's stream ended")
                         socketReads++
                         val into = buffer.byteBuffer
@@ -219,7 +227,9 @@ class TlsBulkReadTests {
             val records =
                 TlsRecords(
                     client,
-                    rawRead = { buffer, _ ->
+                    rawRead = { room, _ ->
+                        // The room is asked for when bytes are given, as the socket does.
+                        val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         val bytes = reads.removeFirst()
                         if (bytes.isEmpty()) throw SocketTimeoutException(TimeoutContext.Read(Duration.ZERO), LocalStall.Unsupported)
                         buffer.byteBuffer.put(bytes)
@@ -305,7 +315,9 @@ class TlsBulkReadTests {
         val records =
             TlsRecords(
                 client,
-                rawRead = { buffer, _ ->
+                rawRead = { room, _ ->
+                    // The room is asked for when bytes are given, as the socket does.
+                    val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                     val chunk =
                         head?.takeIf { it.hasRemaining() }
                             ?: reads.receiveCatching().getOrNull()?.let { ByteBuffer.wrap(it).also { b -> head = b } }

@@ -26,6 +26,7 @@ import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.WRITE_EXPIRED
 import com.ditchoom.tcp.internal.nio.moveInto
 import com.ditchoom.tcp.internal.nio.util.remoteAddressOrNull
@@ -237,6 +238,23 @@ internal abstract class SeatClientSocket(
             }
         }
 
+    /**
+     * TLS's raw read when the seat can wait with no buffer: the room is asked for after the bytes arrive, so a parked read
+     * holds nothing; then as [read], the rest of what the seat read staying the seat's.
+     */
+    override suspend fun readCiphertext(
+        room: CiphertextRoom,
+        timeout: Duration,
+    ): Int =
+        readMutex.withLock {
+            offTheAndroidMainThread {
+                val bytes = seat.reader.takeAheadOr { awaitBytes(timeout) }
+                val n = bytes.moveInto(room.room())
+                if (bytes.hasRemaining()) seat.reader.unread(bytes) else seat.chunks.giveBack(bytes)
+                n
+            }
+        }
+
     override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
@@ -330,3 +348,11 @@ internal abstract class SeatClientSocket(
 
 /** The read buffers of every seat on the default factory: what one connection's read gave back, the next one's takes. */
 internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TransportConfig.Default) }
+
+/**
+ * The part of a TLS record that has not all arrived, shared by the process's connections: its smallest buffer is 4 KiB, so
+ * the part of a record a connection waits with is about that part's size, not a read's (64 KiB).
+ */
+internal val sharedPartialRecords: ReadBufferSource by lazy {
+    ReadBufferSource(TransportConfig.Default.withIo(TransportConfig.Default.io.withReadBufferSize(4_096.bytes)))
+}

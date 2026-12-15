@@ -126,7 +126,9 @@ internal object HandshakeRig {
                 config = config,
                 hostname = input.host,
                 port = 443,
-                rawRead = { buffer, _ ->
+                rawRead = { room, _ ->
+                    // The room is asked for when bytes are given, as the socket does.
+                    val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                     val chunk =
                         head?.takeIf { it.hasRemaining() }
                             ?: ByteBuffer

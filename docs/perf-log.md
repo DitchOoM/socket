@@ -2308,3 +2308,38 @@ Two causes, both a field every stream pays:
   QUIC streams included. A volatile field would still be 4 B in every stream (the superclass), so `chain()` is abstract: `ChunkedSends`
   answers from its `staging`, a QUIC stream from its connection's one `Staging` (`OutboxHost.chain()`, kept lazily by `CoreConnection`).
 After: caller 1591.2, 1591.7, 1591.2 B/op (lane 48, loop 16), the gate unchanged at 1596. 1640 -> 1591 B per new stream.
+
+## 2026-12-15 TLS borrows ciphertext and plaintext from the shared pool only while bytes are pending (a7/tls-pool)
+
+Goal (owner): 1M idle TCP+TLS connections on 8 GB, at most about 10 KB of library memory per idle TLS connection.
+Change: `TlsRecords` no longer owns a 64 KiB ciphertext buffer for the connection's life. A read parks holding nothing; the
+seat's read asks the record layer for room (`CiphertextRoom.room()`) only after bytes arrived, which takes a pooled buffer
+(the pool the plain seat uses), opens every record in it and gives it back. A pass that ends inside a record keeps only
+those bytes in a small pooled buffer (4 KiB floor, `sharedPartialRecords`) until the next arrival. The handshake's inbound
+buffer is pooled the same way (given back whenever it holds no bytes).
+
+Retained per idle connection, `:tcp:retainedMemoryTest` slope 1,000 -> 10,000 connections, Mac, JDK 25, heap / direct bytes:
+
+| case | old (b919768ca) | new |
+|---|---|---|
+| tls-client-idle | 8,057-8,214 / 65,536 | 8,060 / 0 |
+| tls-client-parked-read | 9,520-9,663 / 131,072 | 9,050 / 0 |
+| tls-server-no-read | 8,895 / 65,536 | 8,978 / 0 |
+| tls-server-parked-read | 9,928 / 131,072 | 9,637 / 0 |
+
+Gates lowered: direct 69,632 / 135,168 -> 4,096; heap gates to measured +10%.
+
+A/B, `TlsServerBench ours ours` (echo, full and resumed handshake, one JVM per round, old and new alternated, 6 rounds, Mac,
+JDK 25, loopback), median [min..max]:
+
+| cell | old p50 us | new p50 us | old alloc B/op | new alloc B/op |
+|---|---|---|---|---|
+| echo 64 B | 61.7 [60.8..64.5] | 61.0 [58.2..63.8] | 10,826 | 10,719 |
+| echo 16 KiB | 72.3 [71.5..75.0] | 73.3 [71.3..77.5] | 21,211 | 21,182 |
+| full handshake | 2,001 [1,870..2,063] | 1,944 [1,875..2,030] | 438,469 | 436,865 |
+| resumed handshake | 1,053 [1,010..1,132] | 1,059 [991..1,105] | 384,346 | 382,769 |
+
+`TlsBulkBench jsse` (64 MiB from `openssl s_server`, 5 alternated rounds x 3 downloads): 1,068 [852..1,722] -> 1,127 [908..1,722]
+MiB/s; client CPU 2.75 -> 3.03 ms/MiB median with fully overlapping spreads (1.14-5.78 vs 1.03-5.83): no difference beyond noise.
+The extra cost on a record-split read is one copy of the partial record into and out of the small buffer (at most 16 KiB per
+64 KiB read). Not run here: TcpGatheredRoundTrip (JMH), alien Linux numbers.

@@ -139,7 +139,7 @@ internal class InMemoryTlsPair {
             config = TlsConfig.Insecure,
             hostname = null,
             port = 443,
-            rawRead = { buffer, _ -> clientRead(buffer) },
+            rawRead = { room, _ -> clientRead(room.room()) },
             rawWrite = { buffer, _ -> clientWrite(buffer) },
         )
 

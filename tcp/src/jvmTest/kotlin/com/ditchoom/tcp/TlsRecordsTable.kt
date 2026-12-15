@@ -190,7 +190,9 @@ internal class TlsRecordsTable : ConformanceTable<StreamReads>("tls-records") {
             val records =
                 TlsRecords(
                     client,
-                    rawRead = { into, _ ->
+                    rawRead = { room, _ ->
+                        // The room is asked for when bytes are given, as the socket does.
+                        val into by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         when (val next = pieces.firstOrNull()) {
                             null, End.Fin -> throw SocketClosedException.EndOfStream()
                             End.Rst -> throw SocketClosedException.ConnectionReset("reset")

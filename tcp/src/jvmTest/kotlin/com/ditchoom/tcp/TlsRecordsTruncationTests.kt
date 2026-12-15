@@ -78,7 +78,9 @@ class TlsRecordsTruncationTests {
             val records =
                 TlsRecords(
                     client,
-                    rawRead = { into, _ ->
+                    rawRead = { room, _ ->
+                        // The room is asked for when bytes are given, as the socket does.
+                        val into by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         if (arriving == Arriving.OneByOnePastDeadlines) inTime = !inTime
                         if (!inTime) throw SocketTimeoutException(TimeoutContext.Read(Duration.ZERO), LocalStall.Unsupported)
                         if (!source.hasRemaining()) throw end()
@@ -184,7 +186,9 @@ class TlsRecordsTruncationTests {
             val records =
                 TlsRecords(
                     w.client,
-                    rawRead = { into, _ ->
+                    rawRead = { room, _ ->
+                        // The room is asked for when bytes are given, as the socket does.
+                        val into by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         into.byteBuffer.put(bad)
                         bad.size
                     },

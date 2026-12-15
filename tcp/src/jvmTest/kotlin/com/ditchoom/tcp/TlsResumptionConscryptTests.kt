@@ -78,7 +78,7 @@ class TlsResumptionConscryptTests {
                 config = config,
                 hostname = hostname,
                 port = port,
-                rawRead = { buffer, _ -> channel.read(buffer.byteBuffer) },
+                rawRead = { room, _ -> channel.read(room.room().byteBuffer) },
                 rawWrite = { buffer, _ -> channel.write(buffer.byteBuffer) },
                 contexts = contexts,
             )

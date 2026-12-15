@@ -52,7 +52,9 @@ class TlsHandshakeReadAheadTests {
                         config = TlsConfig.Insecure,
                         hostname = null,
                         port = 443,
-                        rawRead = { buffer, _ ->
+                        rawRead = { room, _ ->
+                            // The room is asked for when bytes are given, as the socket does.
+                            val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                             val chunk = head?.takeIf { it.hasRemaining() } ?: ByteBuffer.wrap(toClient.receive()).also { head = it }
                             val into = buffer.byteBuffer
                             val n = minOf(into.remaining(), chunk.remaining())
