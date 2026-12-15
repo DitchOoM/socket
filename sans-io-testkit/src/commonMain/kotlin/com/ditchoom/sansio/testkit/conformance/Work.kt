@@ -34,6 +34,14 @@ public class Work internal constructor() {
     public var flushes: Long = 0
         internal set
 
+    /** The most buffer capacity, in bytes, the run held at once: buffers a [HeldBuffers] made and nobody had freed. */
+    public var heldPeak: Long = 0
+        internal set
+
+    /** The buffer capacity, in bytes, still held when the run ended: zero for a machine that gave back everything. */
+    public var heldAtEnd: Long = 0
+        internal set
+
     /** Units a table charged for work only it can see. */
     public var charged: Long = 0
         internal set
@@ -42,7 +50,7 @@ public class Work internal constructor() {
     public val total: Long get() = steps + bytesFed + offers + offeredBytes + examinedBytes + flushes + charged
 
     override fun toString(): String =
-        "$total units (steps $steps, bytes fed $bytesFed, offers $offers, offered bytes $offeredBytes, examined bytes $examinedBytes, flushes $flushes, charged $charged)"
+        "$total units (steps $steps, bytes fed $bytesFed, offers $offers, offered bytes $offeredBytes, examined bytes $examinedBytes, flushes $flushes, charged $charged); held peak $heldPeak bytes, held at end $heldAtEnd bytes"
 }
 
 /**
@@ -81,6 +89,12 @@ public object WorkMeter {
     internal fun offeredExamined(examined: Long) {
         current.offers++
         current.examinedBytes += examined
+    }
+
+    internal fun heldChanged(delta: Long) {
+        val work = current
+        work.heldAtEnd += delta
+        if (work.heldAtEnd > work.heldPeak) work.heldPeak = work.heldAtEnd
     }
 
     internal fun flushed() {
@@ -123,4 +137,24 @@ public class WorkBudget(
     public fun allowed(bytes: Int): Long = base + perByte * bytes + squaredPermille * bytes * bytes / 1000
 
     override fun toString(): String = "$base + $perByte/byte" + (if (squaredPermille > 0) " + $squaredPermille/1000/byte^2" else "")
+}
+
+/**
+ * What a run of a case with [bytes] peer bytes may hold: `base + perByte * bytes` bytes of buffer capacity at its peak. The bytes
+ * of a case are the most a peer can have sent and a machine still be waiting for, so [perByte] says how many times over a
+ * machine may hold what is waiting (a copy is 1, a buffer per piece is not a number), and [base] the buffers it keeps whatever
+ * is waiting (one pooled buffer, however short the input). Capacity counts, not length: a 64 KiB buffer holding one byte is 64 KiB.
+ */
+public class HeldBudget(
+    public val base: Long,
+    public val perByte: Long,
+) {
+    init {
+        require(base >= 0 && perByte >= 0) { "a held budget is not negative" }
+    }
+
+    /** The most bytes of capacity a run of [bytes] peer bytes may hold at once. */
+    public fun allowed(bytes: Int): Long = base + perByte * bytes
+
+    override fun toString(): String = "$base + $perByte/byte"
 }

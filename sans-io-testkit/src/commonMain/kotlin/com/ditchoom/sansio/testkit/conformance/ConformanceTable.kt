@@ -56,6 +56,14 @@ public abstract class ConformanceTable<V : Any>(
      */
     public open val workBudget: WorkBudget get() = WorkBudget(base = DEFAULT_BASE, perByte = DEFAULT_PER_BYTE)
 
+    /**
+     * The most buffer capacity a run may hold at once, by the bytes of its case, and it must give everything back by the end.
+     * It counts what a [HeldBuffers] made, so a table whose machine takes its buffers from one answers for them; a table that
+     * uses none holds nothing and the default (nothing) fits it. A machine that keeps a buffer for each piece it is sent holds
+     * more the smaller the pieces: the byte-by-byte run is the one that exceeds this.
+     */
+    public open val heldBudget: HeldBudget get() = HeldBudget(base = 0, perByte = 0)
+
     @Test
     @JupiterTest
     public fun everyCaseHoldsAtEverySplit() {
@@ -132,6 +140,21 @@ public abstract class ConformanceTable<V : Any>(
                 work,
                 "FAILED ${case.id.source} at ${split.source}: work $work is over its budget of $allowed units " +
                     "($workBudget for ${peerBytes(case)} peer bytes)\n  ${replayOf(case, split)}",
+            )
+        }
+        val heldAllowed = heldBudget.allowed(peerBytes(case))
+        if (work.heldPeak > heldAllowed) {
+            return RowRun.Failed(
+                work,
+                "FAILED ${case.id.source} at ${split.source}: held ${work.heldPeak} bytes of buffer at once, over its budget of " +
+                    "$heldAllowed ($heldBudget for ${peerBytes(case)} peer bytes)\n  ${replayOf(case, split)}",
+            )
+        }
+        if (work.heldAtEnd != 0L) {
+            return RowRun.Failed(
+                work,
+                "FAILED ${case.id.source} at ${split.source}: ${work.heldAtEnd} bytes of buffer not given back at the end " +
+                    "(peak ${work.heldPeak})\n  ${replayOf(case, split)}",
             )
         }
         if (observed == case.verdict) return RowRun.Held(work)
