@@ -62,7 +62,7 @@ internal abstract class WireBench(
     unit: String = "ops",
 ) : Bench(name, kind, unitsPerOp, unit)
 
-private fun Config.peer(): Pair<String, Int> = (host ?: error("--host is required")) to port
+internal fun Config.peer(): Pair<String, Int> = (host ?: error("--host is required")) to port
 
 private val CONNECT = TransportConfig.Default.withConnectTimeout(60.seconds)
 
@@ -421,6 +421,7 @@ internal suspend fun serveWire(
                 }
             }
         }
+        launch(Dispatchers.Default) { serveCodecEcho(bind, port + 3) }
         launch(Dispatchers.Default) {
             val echo: AddressedDatagramChannel = UdpSocket.bind(bind, port + 1)
             while (true) {

@@ -31,6 +31,8 @@ internal val WIRE: List<() -> Bench> =
         { WireQuicHandshake(8) },
         { WireQuicPeers(256) },
         { WireTcpBulk() },
+        { WireTcpCodecEcho(56) },
+        { WireTcpCodecEcho(65536) },
         { WireUdpEcho(64) },
         { WireUdpWindow(64, 32) },
     )

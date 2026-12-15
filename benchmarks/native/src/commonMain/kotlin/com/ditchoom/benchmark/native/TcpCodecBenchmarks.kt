@@ -116,3 +116,44 @@ internal class TcpCodecEcho(
         }
     }
 }
+
+/** [TcpCodecEcho] against the `--serve` process's codec echo on its port + 3: the wire between two machines, both ends' `receive(codec)`. */
+internal class WireTcpCodecEcho(
+    private val payload: Int,
+) : WireBench("wireTcpCodecEcho$payload", Kind.Latency) {
+    private lateinit var client: ClientSocket
+    private val message = Blob(1, payload)
+
+    override suspend fun setUp(config: Config) {
+        val (host, port) = config.peer()
+        client = ClientSocket.connect(host, port + 3).orReturn { error("no tcp connection: $it") }
+    }
+
+    override suspend fun tearDown() {
+        client.close()
+    }
+
+    override suspend fun op() {
+        client.send(message, BlobCodec).orReturn { error("send failed: $it") }
+        client.receive(BlobCodec) { it.payload }.orReturn { error("receive failed: $it") }
+    }
+}
+
+/** The far end of [WireTcpCodecEcho]: every message received with the codec is sent back. */
+internal suspend fun serveCodecEcho(
+    bind: String?,
+    port: Int,
+) {
+    val tcp = ServerSocket.bind(port, host = bind ?: "::").orReturn { error("tcp codec echo not bound: $it") }
+    tcp.serve {
+        val peer = this
+        try {
+            while (true) {
+                val got = peer.receive(BlobCodec) { it }.fold({ it }, { break })
+                peer.send(got, BlobCodec).fold({ }, { break })
+            }
+        } finally {
+            peer.close()
+        }
+    }
+}

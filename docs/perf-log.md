@@ -60,6 +60,28 @@ Set in `DecodePolicy.Measured`: Parse 2 ns/B (was 1; K/N release reads 1.6, so 1
 
 **Native TCP places frames too, and a decoder that keeps overrunning is demoted.** The Apple `NWConnection` receive callback and the io_uring completion (`SubmissionRequest.onCompleted`, run by `IoUringPoller` before the reader resumes) offer the read's bytes to the parked receive's `LoopFrameAsk` through `OwnedChunks.arrived`, in common code; Node stays off (one thread). `TcpFramePlacementTests` is common now and counts frames decoded at arrival versus by the reader: green on JVM, macosArm64 and linuxX64 (alien), compiled for JS. `LoopFrameAsk` demotes a decoder to the reader after three overruns in a row (a good decode clears the count; one slow decode is a cold class). QUIC does not demote: `ReadInbox.decodeOnLoop` counts overruns and records flight evidence only. The 18 `CoreDefaultsCheck` violations were this branch's own first commit; the core's ask is now `FrameAsk` (a `@CallerSide` class armed per receive, clocks injected) and the check reports 0.
 
+**The native hooks, old against new (74afb1902 against the commit that adds this).** `knbench` release binaries built from each commit with the same harness (`tcpCodecEcho56` and `tcpCodecEcho65536`: one codec message sent, received by the server's `receive(codec)`, sent back, received; both ends are parked on a receive, so the hook fires on both). Interleaved rounds, the order alternating; one process holds client and server on loopback.
+
+| rig | metric | 56 B old / new | 64 KiB old / new |
+|---|---|---|---|
+| macOS K/N, 3 rounds, load 6 to 9 | p50 us | 54.1 / 53.7 | 215.4 / 215.9 |
+| | p99 us | 65.0 / 67.5 (ranges 64.5-137 and 65.4-139) | 312 / 253 |
+| | objects/op | 68.03 / 66.03 (2 fewer) | 84.35 / 84.36 |
+| | CPU us/op (process user+sys over ops) | 62 / 60 | 232 / 230 |
+| Linux K/N (alien, cores 4-11), 9 rounds, load 3.5 to 14 | p50 us | 203.7 / 209.2 | 359.8 / 348.7 |
+| | p99 us | 458 / 424 | 697 / 726 |
+| | objects/op | 106.1 / 105.7 | 122.9 / 128.5 (ranges 119.7-130.3 and 123-142.8, neutral by the range rule) |
+| | CPU us/op, 56 B, 6 more rounds | 99 / 93 (one new round starved at 201 while old had the same hiccup earlier) | |
+| laptop client, Studio server over the 2.5 GbE wire, K/N macOS both ends, 3 rounds | p50 us | 191-295 / 191-285 | 850-864 / 844-874 |
+| | p99 us | 322-382 / 271-330 (and one 6979 us sample in a loaded round) | 887-916 / 895-1012 |
+| | client CPU us/op | 52-98 / 52-120 | 268-281 / 274-285 |
+
+Verdict: neutral in latency and CPU on all three rigs, and 2 objects an op fewer on macOS at 56 B (the ask is answered on the callback instead of a second pass). The first run of this A/B was not neutral: 64 KiB on macOS read 2 more objects an op and a p99 of 374 us against 303 us. The cause was `OwnedChunks` making a wrapper object for each wait (a 64 KiB frame waits once a chunk, two receives a round trip); it now holds the `LoopFrameAsk` itself, and the rerun above is the one that counts. No JIT or GC row applies to K/N; the noise is the other agents' load on the rigs, recorded above.
+
+**One placement rule.** `DecodeDemotions` (io, common) is the rule both transports use: `place` is `DecodePolicy.place` unless the decoder has been taken back, and `settle` counts a decode that overran its class (`DecodePolicy.overran`) and takes the decoder back on the third overrun in a row (a good decode clears the run). TCP's `LoopFrameAsk` holds one per link, QUIC's `CoreConnection` one per connection (`ReadInbox.decodeOnLoop`); QUIC keeps its flight evidence of the overrun and counts the demotion in `ConnCounts.decodersDemoted`. Tests: `DecodeDemotionsTests` (the rule), `LoopFrameAskDemotionTests` (TCP), `CoreDecodePlacementTests` (QUIC: three overrunning frames on the loop, the next two the reader's).
+
+**A gate this branch had been over since its first checkpoint.** `ReceiverAllocationTests.aNewStreamPerEchoWithAReceiverCostsItsOpenAndLittleElse` read 1599.4 to 1599.8 B/op against its 1596 gate, from `ae934faff` on (bisected: `6fbf0cba9` and the base pass). The stream inbox carried an `Int` call count for the loop-callback sampling, 4 to 8 bytes in every stream. The count is on the connection's counters now; the gate is unchanged and passes.
+
 **The loop's turn budget.** `LoopTurnBudgetMeasureTests`: one client loop carries a closed-loop 64 B ping-pong (connection A) and a second connection (B) the server pushes a 64 B frame to every millisecond, whose codec spins X us per decode ON the loop (none by the reader: 83k decoded inside, 0 by the reader on macOS). A's p99 per round trip, median of 3 repeats of 20k round trips, order alternating:
 
 | X (us of B's decode on the shared loop) | Studio JVM p99 (ratio to X=0) | macOS K/N (debug test binary) | Linux JVM |
