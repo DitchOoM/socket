@@ -37,6 +37,15 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-14: loop-callback codec views are checked (`LoopView`), strict mode off costs one static load (a7/segments-safety; base `c71fbed39` + buffer `2af9a4a3`, new `25177a734` + buffer `c81963a79`)
+
+Perf: QUIC same-pass `receiveFrames(ViewCodec) { value, reply -> }` 64 B echo (DecodePlacementAb quic-cb), old -> new: p50 43.4-46.3 -> 44.8-46.4 us (medians 45.4 -> 45.8), p99 58-151 -> 82-131 us, client CPU 36.0-38.3 -> 35.6-39.8, server CPU 21.2-24.6 -> 20.7-23.6 us per echo; within noise.
+Perf: buffer `ChainCompactBenchmark.sendAtOnce` 64 B (seal, `forEachRun`, close: the strict flag's two reads) median 85.2 -> 85.9 ns/op over 9 rounds (ranges 76.1-94.0 and 81.6-90.9), 0 B/op both; `heldThenClosed` 84.7-84.9 -> 84.5-85.7 ns/op (3 rounds), 24 B/op both; within noise.
+Perf: allocation, `LoopCallbackTests` (receive, decode through the view, callback, reply) 0 B on C2, on C1 (`TieredStopAtLevel=1`) and under `-Xbatch`, old and new; buffer `LoopViewAllocationTest` (1,000 64 B frames decoded and bulk-copied through the view) 0 B on C2, C1 and without escape analysis, and 80,000 B without the `ViewWrapper` hook in `unwrapFully` (a `readByteArray` per copy: the reason for the hook).
+Rig: Studio JVM (Apple M-series, JDK 25), loopback, load 5 to 9 from other work; quic-cb 3 rounds, arms interleaved, order reversed on even rounds, 10k warm-up and 40k timed echoes; JMH 1 fork, 3x1 s warm-up, 5x1 s, interleaved. Not measured: Linux, Android, K/N (the view is common code; its per-read cost is one volatile load and a compare).
+
+Seen while measuring: `LoopCallbackTests.receivingAndDecodingAViewFrameOnTheLoopAllocatesNothing` reads 128 B in one call about 1 run in 6 to 10 on the base as well (base 2 of 12, new 2 of about 17, the same 128 B); never under `-Xbatch` or C1 on either. A compile landing inside the measured window, pre-existing, not this change; flight bundle kept.
+
 ## 2026-12-14: decode placement per message: measured rates and turn budget, and a TCP receive decodes a small whole frame on the loop (a7/wiresize-decode; base `60fd7baaf`, new `8117838ce`)
 
 Perf: TCP 64 B fixed-frame echo, old -> new placement: p50 38.0 -> 39.7 us (Studio, loaded), 173 -> 172 us (Linux), 70.0 -> 67.8 us (TB5); p99 69 -> 88 us, 360 -> 308 us, 123 -> 123 us; client/server CPU 17.5/20.9 -> 17.8/24.0 (Studio), 31.0/36.0 -> 25.8/32.5 (Linux), 17.3/24.5 -> 17.0/22.5 us per echo (TB5); within noise on all three (ranges overlap), none worse than the noise.
