@@ -5,6 +5,7 @@ import com.ditchoom.io.ByteSink
 import com.ditchoom.io.ByteSource
 import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Resettable
+import com.ditchoom.outcome.End
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -103,8 +104,18 @@ interface WebTransportSession {
     /** Non-null once the session has ended; null while open. */
     val closeInfo: WebTransportCloseInfo?
 
-    /** Suspends until the session ends, returning why. */
+    /**
+     * Suspends until the session ends, returning the close code and reason. A session that ended without a close
+     * (a lost connection, a reset or a violation) answers code 0 and no reason, the same as a clean close: use
+     * [awaitEnd] to tell them apart.
+     */
     suspend fun awaitClosed(): WebTransportCloseInfo
+
+    /**
+     * Suspends until the session ends, returning how: [End.PeerClosed] or [End.WeClosed] for a close with a code,
+     * [End.PeerReset] when the peer reset the session, [End.Lost], [End.Violated] or [End.Threw] when nobody closed it.
+     */
+    suspend fun awaitEnd(): End
 
     /** Open a bidirectional WebTransport stream (draft §4.2). Resettable + half-closeable at runtime. */
     suspend fun openBidiStream(): ByteStream

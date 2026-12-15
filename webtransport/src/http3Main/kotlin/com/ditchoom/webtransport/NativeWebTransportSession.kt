@@ -4,6 +4,7 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.h3.webtransport.SessionDatagrams
+import com.ditchoom.http.h3.webtransport.WebTransportAbort
 import com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode
 import com.ditchoom.http.h3.webtransport.WebTransportClose
 import com.ditchoom.http.h3.webtransport.WebTransportCloseOf
@@ -20,6 +21,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportSessionEnd
 import com.ditchoom.http.h3.webtransport.WebTransportStream
 import com.ditchoom.http.h3.webtransport.WebTransportStreamCode
 import com.ditchoom.http.h3.webtransport.WebTransportStreamOpen
+import com.ditchoom.http.h3.webtransport.WebTransportViolation
 import com.ditchoom.http.h3.webtransport.WebTransportWrite
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.ByteSink
@@ -32,8 +34,12 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.RawCode
 import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.asEnd
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -96,6 +102,8 @@ internal class NativeWebTransportSession(
 
     override suspend fun awaitClosed(): WebTransportCloseInfo = session.awaitEnd().toCloseInfo()
 
+    override suspend fun awaitEnd(): End = session.awaitEnd().toEnd()
+
     override suspend fun openBidiStream(): ByteStream =
         when (val opened = session.openStream()) {
             is WebTransportStreamOpen.Opened -> NeutralBidiStream(opened.stream, CompletableDeferred())
@@ -151,6 +159,26 @@ internal class NativeWebTransportSession(
         }
     }
 }
+
+/** How the session ended, in the library's own ends: a close keeps its code; a lost connection, a violation or a reset does not look like one. */
+@OptIn(InternalQuicApi::class)
+internal fun WebTransportSessionEnd.toEnd(): End =
+    when (this) {
+        is WebTransportSessionEnd.ByPeer -> End.PeerClosed(RawCode(close.code.toLong()), PeerReason.of(close.reason))
+        is WebTransportSessionEnd.ByLocal -> End.WeClosed(RawCode(close.code.toLong()))
+        is WebTransportSessionEnd.AbortedByPeer -> End.PeerReset(code)
+        is WebTransportSessionEnd.AbortedByLocal ->
+            when (val why = why) {
+                is WebTransportAbort.HandlerFailed -> End.Threw(why.thrown)
+                else -> End.WeReset(EndCode.None)
+            }
+        is WebTransportSessionEnd.PeerViolated ->
+            when (val violation = violation) {
+                is WebTransportViolation.Framing -> violation.violation
+                else -> End.Lost(LossKind.Other)
+            }
+        is WebTransportSessionEnd.ConnectionEnded -> end.asEnd()
+    }
 
 private fun WebTransportSessionEnd.toCloseInfo(): WebTransportCloseInfo =
     when (this) {
