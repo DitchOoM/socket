@@ -105,7 +105,7 @@ open class LinuxSocketWrapper : ClientSocket {
     override val scopedReads: ScopedReads get() = linkReads
 
     @InternalSocketApi
-    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write, ::writeGathered, ::packerNow), linkReads, { config.sendBudget }) { config.bufferFactory }
+    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::writeAvailable, ::writeGathered, ::packerNow), linkReads, { config.sendBudget }) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
@@ -196,7 +196,7 @@ open class LinuxSocketWrapper : ClientSocket {
         throw ex
     }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = writePacked(buffer, deadline)

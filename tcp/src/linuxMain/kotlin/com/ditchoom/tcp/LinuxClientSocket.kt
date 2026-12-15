@@ -618,7 +618,7 @@ class LinuxClientSocket internal constructor(
     @InternalSocketApi
     override val scopedSends: ScopedSends =
         ScopedSends(
-            LinuxWrites(::write, ::writeGathered, ::packerNow) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls },
+            LinuxWrites(::writeAvailable, ::writeGathered, ::packerNow) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls },
             linkReads,
             { config.sendBudget },
         ) { config.bufferFactory }
@@ -754,7 +754,7 @@ class LinuxClientSocket internal constructor(
         throw ex
     }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult =
