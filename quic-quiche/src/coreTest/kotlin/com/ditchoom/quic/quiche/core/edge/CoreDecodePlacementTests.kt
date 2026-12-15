@@ -27,9 +27,9 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.receive
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
@@ -135,7 +135,8 @@ class CoreDecodePlacementTests {
     fun closeLoops() = loops.close()
 
     @Test
-    fun aSmallExactFrameIsDecodedInsideTheConnectionNotByTheReader() = smallFramesDecodedInside(readerLag = Duration.ZERO, decodeTook = QUICK_NANOS)
+    fun aSmallExactFrameIsDecodedInsideTheConnectionNotByTheReader() =
+        smallFramesDecodedInside(readerLag = Duration.ZERO, decodeTook = QUICK_NANOS)
 
     /**
      * The reader takes its time between frames, as a loaded emulator's handler thread does (run 49480255916, API 29: 3 of 6 inside
