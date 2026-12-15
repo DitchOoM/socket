@@ -40,7 +40,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /** Closing a server, and what one connection's failure does to the others. */
 class CoreServerCloseTests {
@@ -54,8 +53,8 @@ class CoreServerCloseTests {
     fun closeLoops() = loops.close()
 
     private companion object {
-        /** Finite, for a close the flood would hold forever; far past what a loaded runner adds to a prompt one. */
-        val CLOSE_BOUND = 10.seconds
+        /** A hang guard, finite for a close the flood would hold forever; it bounds nothing a test asserts. */
+        val CLOSE_BOUND = 60.seconds
     }
 
     @Test
@@ -73,15 +72,15 @@ class CoreServerCloseTests {
                 // slowly the host ran the flooding thread.
                 withTimeout(30.seconds) { while (sent.get() <= 1_000) delay(1.milliseconds) }
 
-                val started = TimeSource.Monotonic.markNow()
-                server.close()
-                val took = started.elapsedNow()
-                flooding.stop()
-                flooder.join(5_000)
-
                 // The flood stops only once close returned, so a close held behind it would never return: the bound turns
-                // that hang into a failure, and only needs to be finite. 10 s leaves a loaded runner its scheduling.
-                assertTrue(took < CLOSE_BOUND, "close returned in $took while ${sent.get()} datagrams were sent at the server")
+                // that hang into a failure, and only needs to be finite. Nothing reads how long the close took.
+                val closing = async(Dispatchers.IO) { server.close() }
+                try {
+                    withTimeout(CLOSE_BOUND) { closing.await() }
+                } finally {
+                    flooding.stop()
+                    flooder.join(5_000)
+                }
                 assertTrue(liveServerLoops() == 0, "the loop thread ended")
                 val closed = withTimeout(5.seconds) { client.connection.state.first { it is ConnectionPhase.Closed } }
                 assertIs<ConnectionPhase.Closed>(closed)

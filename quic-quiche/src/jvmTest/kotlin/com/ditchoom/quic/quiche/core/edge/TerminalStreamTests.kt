@@ -102,17 +102,21 @@ class TerminalStreamTests {
     }
 
     private fun assertLiveAtMost(client: CoreClient) {
-        // The peer's frames for the last streams may still be in flight: wait until the count settles under the bound.
+        val live = liveOnceSettled(client)
+        assertTrue(live <= LIVE_AT_MOST, "$live of $STREAMS ended streams still hold an entry")
+    }
+
+    /** The peer's frames for the last streams may still be in flight: the live count once it settles under the bound. */
+    private fun liveOnceSettled(client: CoreClient): Int {
         val giveUp = System.nanoTime() + 10.seconds.inWholeNanoseconds
         var live: Int
-        do {
+        while (true) {
             val probe = LiveProbe()
             client.conn.submit(probe, CallerPlace.HandToLoop)
             live = probe.count.get(10, TimeUnit.SECONDS)
-            if (live <= LIVE_AT_MOST) break
+            if (live <= LIVE_AT_MOST || System.nanoTime() >= giveUp) return live
             Thread.sleep(20)
-        } while (System.nanoTime() < giveUp)
-        assertTrue(live <= LIVE_AT_MOST, "$live of $STREAMS ended streams still hold an entry")
+        }
     }
 
     private fun Outcome<ReadBuffer>.release() {

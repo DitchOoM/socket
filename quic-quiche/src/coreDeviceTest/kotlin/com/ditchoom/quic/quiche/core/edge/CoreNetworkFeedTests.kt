@@ -225,8 +225,11 @@ class CoreNetworkFeedTests {
                     val payload = Random(7).nextBytes(2_000)
                     val stream = client.connection.openStream()
                     val echo = async { echoOver(stream, payload) }
-                    // Long enough for quiche's probe timer to back off past a second.
-                    delay(3_000)
+                    // The probe timer backs off with every one that fires unanswered: wait for the backoffs, not for a time.
+                    val outage = flightOf(client).count { it is TraceEvent.TimerFired }
+                    withTimeout(60.seconds) {
+                        while (flightOf(client).count { it is TraceEvent.TimerFired } - outage < BACKOFFS) delay(10.milliseconds)
+                    }
                     monitor.state.value = WIFI_AFTER
                     assertContentEquals(payload, echo.await())
 
@@ -466,6 +469,9 @@ class CoreNetworkFeedTests {
         /** An address of TEST-NET-1 (RFC 5737), which no host of the suite holds: a socket cannot be bound to it. */
         val UNHELD = RouteSource.Resolved("192.0.2.1")
         val ROUTE_ANSWER = 100.milliseconds
+
+        /** Unanswered timer fires after which quiche's next one is more than a second off (each doubles the one before). */
+        const val BACKOFFS = 6
 
         /** Past three failed validations of a move and the waits between them, on real time. */
         val MOVE_GIVEN_UP = 30.seconds

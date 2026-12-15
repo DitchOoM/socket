@@ -24,6 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** The handler pool on its own threads: lazy start and stop, connection-serial steps, a blocked handler's reach. */
 class HandlerPoolThreadTests {
@@ -35,7 +36,7 @@ class HandlerPoolThreadTests {
     ) {
         val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         while (!condition()) {
-            assertTrue(System.nanoTime() < until, what)
+            if (System.nanoTime() >= until) fail(what) // the hang guard: nothing asserts how long the wait took
             Thread.sleep(5)
         }
     }
@@ -306,22 +307,30 @@ class HandlerPoolThreadTests {
                         release.await()
                     }
             }
-            assertTrue(blocked.await(10, TimeUnit.SECONDS), "every thread holds a blocked handler")
-            for (i in HandlerPool.SERVER_THREADS until CONNECTIONS) jobs += ticker(lanes[i], ticks[i])
-            Thread.sleep(WINDOW_MS)
-            // The documented limit: with every thread held, no handler of any connection runs.
-            assertEquals(0L, ticks.sumOf { it.get() }, "a handler ran while every pool thread was held")
-            for (i in HandlerPool.SERVER_THREADS until CONNECTIONS) {
-                // Each connection's one coroutine was resumed from the timer thread, again and again: one step waits for it.
-                assertTrue(lanes[i].pending() <= 1, "connection $i queued ${lanes[i].pending()} steps for its one coroutine")
+            try {
+                assertTrue(blocked.await(10, TimeUnit.SECONDS), "every thread holds a blocked handler")
+                for (i in HandlerPool.SERVER_THREADS until CONNECTIONS) jobs += ticker(lanes[i], ticks[i])
+                // Every connection's first step is queued behind the held threads, and none of them ran: the documented limit.
+                waitFor("every connection's first step is queued") {
+                    (HandlerPool.SERVER_THREADS until CONNECTIONS).all { lanes[it].pending() >= 1 }
+                }
+                assertEquals(0L, ticks.sumOf { it.get() }, "a handler ran while every pool thread was held")
+                for (i in HandlerPool.SERVER_THREADS until CONNECTIONS) {
+                    // Each connection's one coroutine was resumed from the timer thread, again and again: one step waits for it.
+                    assertTrue(lanes[i].pending() <= 1, "connection $i queued ${lanes[i].pending()} steps for its one coroutine")
+                }
+                release.countDown()
+                waitFor("every connection runs again once the threads are free") {
+                    (HandlerPool.SERVER_THREADS until CONNECTIONS).all { ticks[it].get() > 0 }
+                }
+                jobs.forEach { it.cancel() }
+                jobs.joinAll()
+                repeat(CONNECTIONS) { pool.leave() }
+            } finally {
+                // A failed assertion above must not leave the held handlers and the tickers running.
+                release.countDown()
+                jobs.forEach { it.cancel() }
             }
-            release.countDown()
-            waitFor("every connection runs again once the threads are free") {
-                (HandlerPool.SERVER_THREADS until CONNECTIONS).all { ticks[it].get() > 0 }
-            }
-            jobs.forEach { it.cancel() }
-            jobs.joinAll()
-            repeat(CONNECTIONS) { pool.leave() }
             pool.stop()
         }
 
@@ -340,7 +349,6 @@ class HandlerPoolThreadTests {
         const val CONNECTIONS = 64
         const val STREAMS = 8
         const val STEPS = 200
-        const val WINDOW_MS = 500L
         const val LIVENESS_BOUND_MS = 30_000L
         const val CONTROL_WAIT_MS = 200L
         const val LOOP_LANES = 16

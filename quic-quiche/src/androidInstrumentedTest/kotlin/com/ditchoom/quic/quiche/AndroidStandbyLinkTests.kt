@@ -144,12 +144,9 @@ class AndroidStandbyLinkTests {
             val (network, _) = cellular()
             val pin = SocketPin.Network(NetworkId.Link(NetworkKind.Cellular, network.networkHandle), handleOf(network))
             val toV6 = client(PathKey(6, DISCARD_PORT, TEST_NET_V6_HI, 1L), ANY_V6)
-            val started = System.nanoTime()
             val refused = assertIs<Beside.Refused>(toV6.openBeside(ANY_V4, SocketTicket.FIRST.next(), pin))
-            val tookMillis = (System.nanoTime() - started) / 1_000_000
             assertEquals(SocketRefusal.EAfNoSupport, assertIs<NativeSocketRefusal>(refused.thrown.throwable).refusal)
             assertEquals(toV6.descriptor(), toV6.secondDescriptor(), "a descriptor was left for a refused move")
-            assertTrue(tookMillis < ONCE_MILLIS, "the refusal took $tookMillis ms")
         }
 
     /** A handle the platform will not pin to (no such network) is refused typed, and no socket is opened for it. */

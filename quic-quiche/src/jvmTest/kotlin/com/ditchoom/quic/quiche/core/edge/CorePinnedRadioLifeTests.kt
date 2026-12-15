@@ -61,9 +61,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * A pinned connection's radio request and network over its whole life: let go exactly once however the connect or the
@@ -170,11 +168,12 @@ class CorePinnedRadioLifeTests {
                 val radios = FakeRadios()
                 val client = pinnedConnect(server.port, pinnedWifi, radios.source, jdkLoops)
                 val public = client.connection.public()
-                val lost = TimeSource.Monotonic.markNow()
                 radios.states.value = RadioNow.Lost
                 val end = withTimeout(RIG_WAIT) { public.awaitEnd() }
-                assertIs<QuicConnectionEnd.Network.Lost>(end, "a pinned connection whose radio is gone ends as the network lost")
-                assertTrue(lost.elapsedNow() < 5.seconds, "it ends at once, not at its 10 s idle timeout")
+                assertIs<QuicConnectionEnd.Network.Lost>(
+                    end,
+                    "a pinned connection whose radio is gone ends as the network lost, not as its idle timeout",
+                )
                 val atEnd = assertIs<NetworkAtClose.Observed>(assertIs<QuicConnectionLife.Ended>(public.life()).network)
                 assertEquals(NetworkState.Offline, atEnd.observation.state)
             }

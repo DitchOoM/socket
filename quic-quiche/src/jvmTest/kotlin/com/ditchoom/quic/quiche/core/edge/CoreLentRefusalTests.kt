@@ -21,11 +21,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * A connect over a lent channel whose options cannot be honoured is refused before anything of the runtime loads: it
- * never reaches the setup lane, so a lane held by a blocking step does not delay the refusal, and the channel stays free.
+ * never reaches the setup lane, so a lane held by a blocking step does not delay the refusal (the lane is let go only once the refusal came), and the channel stays free.
  */
 class CoreLentRefusalTests {
     @Test
@@ -37,14 +36,11 @@ class CoreLentRefusalTests {
                 val pinned = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi))
                 val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), UNUSED_PORT)
                 withLaneHeld {
-                    val started = TimeSource.Monotonic.markNow()
                     val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(channel, at, "localhost", pinned, TIMEOUT) }
-                    val took = started.elapsedNow()
                     assertEquals<QuicRefusal>(
                         QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.EngineCannotPin),
                         assertIs<QuicConnect.Refused>(connect).refusal,
                     )
-                    assertTrue(took < SLACK, "the refusal waited for nothing, the held lane least of all: it took $took")
                 }
                 assertTrue(claimable(channel), "the refused connect left the channel free")
             } finally {
@@ -56,6 +52,5 @@ class CoreLentRefusalTests {
         const val UNUSED_PORT = 9
         val TIMEOUT = 2.seconds
         val HANG_GUARD = 20.seconds
-        val SLACK = 1.seconds
     }
 }

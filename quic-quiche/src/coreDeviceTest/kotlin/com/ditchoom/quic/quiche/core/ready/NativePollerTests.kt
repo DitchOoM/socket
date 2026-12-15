@@ -94,7 +94,6 @@ class NativePollerTests {
             val now = MonotonicClock.now()
             poller.await(NextDue.at(now.value + 100_000_000L), ready, now)
             for (i in 0 until ready.count) seen.add(ready.tokenAt(i))
-            Thread.sleep(2)
         }
         assertEquals(setOf(3, 9), seen)
         poller.interest(9, WriteInterest.None)

@@ -16,6 +16,7 @@ import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAccept
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCandidate
+import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
@@ -66,7 +67,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * The public entry points on the core: a raced connect, a listener's accept and its handlers, refusals as values, the
@@ -101,7 +101,6 @@ class CoreEntryTests {
             serving(serverOptions) { listener ->
                 val dead = QuicCandidate(ResolvedAddress("2001:db8::1", IpFamily.V6), listener.port)
                 val live = local(listener.port)
-                val started = TimeSource.Monotonic.markNow()
                 val connected =
                     connectQuicOnCore(
                         QuicPeer.Candidates(listOf(dead, live), "localhost"),
@@ -109,11 +108,11 @@ class CoreEntryTests {
                         TransportConfig.Default,
                         30.seconds,
                     )
-                val elapsed = started.elapsedNow()
                 val race = assertIs<QuicCandidateRace.Raced>(assertIs<QuicConnect.Connected<QuicConnection>>(connected).race)
                 assertEquals(live, race.winner, "the documentation address routes nowhere; lost: ${race.lost}")
                 assertEquals(listOf(dead), race.lost.map { it.endpoint })
-                assertTrue(elapsed < 15.seconds, "a dead first candidate must cost one attempt, not the budget: $elapsed")
+                // Still handshaking when the live one won: it cost one attempt, not the budget (which would end it as HandshakeFailed).
+                assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "lost: ${race.lost}")
                 connected.value.close(QuicCloseChoice.Immediate())
             }
         }

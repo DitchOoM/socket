@@ -252,7 +252,10 @@ class LoopCallbackTests {
                 try {
                     stream.send.trySend(PingView(), codec)
                     withTimeout(30.seconds) { done.await() }
-                    kotlinx.coroutines.delay(100)
+                    // The count is bumped after the callback returned: wait for the count, which is what is asserted.
+                    withTimeout(30.seconds) {
+                        while (client.connection.counts.callbackAllocationOverruns < 1) kotlinx.coroutines.delay(5)
+                    }
                     val counts = client.connection.counts
                     assertTrue(counts.callbackAllocationOverruns >= 1, "overruns ${counts.callbackAllocationOverruns}")
                     assertTrue(counts.callbackAllocatedBytes >= 4096, "bytes ${counts.callbackAllocatedBytes}")

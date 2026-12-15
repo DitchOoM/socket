@@ -33,7 +33,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * A graceful close with writers on other threads parked mid-write, over a real loopback socket, on every platform: the
@@ -91,13 +90,11 @@ class CoreClosePointTests {
                 assertTrue(eventually(within = 10.seconds) { allParked(writers) }, "every writer parked on its stream's full window")
 
                 closing.complete(Unit)
-                val began = TimeSource.Monotonic.markNow()
                 val outcome = client.connection.close(CloseChoice.Graceful(LIMIT.inWholeNanoseconds, DrainUntil.Acknowledged))
-                val took = began.elapsedNow()
                 val written = writing.map { it.await() }
 
+                // Drained, not the limit expiring: the close ended by the peer's acknowledgement of everything accepted.
                 assertSame(CloseOutcome.Drained, outcome, "everything accepted before the close point was acknowledged")
-                assertTrue(took < LIMIT, "close returned in $took; its limit is $LIMIT")
                 for (writer in written) {
                     assertEquals<QuicCloseCircumstance>(QuicCloseCircumstance.Ended, writer.refusal, "a write parked at the close point")
                 }
