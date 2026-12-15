@@ -1222,6 +1222,23 @@ final class com.ditchoom.io.datagram/PeerKey { // com.ditchoom.io.datagram/PeerK
     }
 }
 
+final class com.ditchoom.io.decode/DecodeDemotions { // com.ditchoom.io.decode/DecodeDemotions|null[0]
+    constructor <init>() // com.ditchoom.io.decode/DecodeDemotions.<init>|<init>(){}[0]
+
+    final var demotions // com.ditchoom.io.decode/DecodeDemotions.demotions|{}demotions[0]
+        final fun <get-demotions>(): kotlin/Long // com.ditchoom.io.decode/DecodeDemotions.demotions.<get-demotions>|<get-demotions>(){}[0]
+    final var overruns // com.ditchoom.io.decode/DecodeDemotions.overruns|{}overruns[0]
+        final fun <get-overruns>(): kotlin/Long // com.ditchoom.io.decode/DecodeDemotions.overruns.<get-overruns>|<get-overruns>(){}[0]
+
+    final fun place(com.ditchoom.io.decode/DecodePolicy, com.ditchoom.buffer.codec/Decoder<*>, kotlin/Int): com.ditchoom.io.decode/DecodePlace // com.ditchoom.io.decode/DecodeDemotions.place|place(com.ditchoom.io.decode.DecodePolicy;com.ditchoom.buffer.codec.Decoder<*>;kotlin.Int){}[0]
+    final fun settle(com.ditchoom.io.decode/DecodePolicy, com.ditchoom.buffer.codec/Decoder<*>, kotlin/Int, kotlin/Long): kotlin/Boolean // com.ditchoom.io.decode/DecodeDemotions.settle|settle(com.ditchoom.io.decode.DecodePolicy;com.ditchoom.buffer.codec.Decoder<*>;kotlin.Int;kotlin.Long){}[0]
+
+    final object Companion { // com.ditchoom.io.decode/DecodeDemotions.Companion|null[0]
+        final const val STRIKES_TO_DEMOTE // com.ditchoom.io.decode/DecodeDemotions.Companion.STRIKES_TO_DEMOTE|{}STRIKES_TO_DEMOTE[0]
+            final fun <get-STRIKES_TO_DEMOTE>(): kotlin/Int // com.ditchoom.io.decode/DecodeDemotions.Companion.STRIKES_TO_DEMOTE.<get-STRIKES_TO_DEMOTE>|<get-STRIKES_TO_DEMOTE>(){}[0]
+    }
+}
+
 final class com.ditchoom.io.decode/DecodePolicy { // com.ditchoom.io.decode/DecodePolicy|null[0]
     constructor <init>(kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long) // com.ditchoom.io.decode/DecodePolicy.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
 
@@ -1261,17 +1278,19 @@ final class com.ditchoom.io.decode/LoopFrameAsk { // com.ditchoom.io.decode/Loop
 
     final val armed // com.ditchoom.io.decode/LoopFrameAsk.armed|{}armed[0]
         final fun <get-armed>(): kotlin/Boolean // com.ditchoom.io.decode/LoopFrameAsk.armed.<get-armed>|<get-armed>(){}[0]
+    final val demotions // com.ditchoom.io.decode/LoopFrameAsk.demotions|{}demotions[0]
+        final fun <get-demotions>(): kotlin/Long // com.ditchoom.io.decode/LoopFrameAsk.demotions.<get-demotions>|<get-demotions>(){}[0]
+    final val overruns // com.ditchoom.io.decode/LoopFrameAsk.overruns|{}overruns[0]
+        final fun <get-overruns>(): kotlin/Long // com.ditchoom.io.decode/LoopFrameAsk.overruns.<get-overruns>|<get-overruns>(){}[0]
+    final val placement // com.ditchoom.io.decode/LoopFrameAsk.placement|{}placement[0]
+        final fun <get-placement>(): com.ditchoom.io.decode/DecodeDemotions // com.ditchoom.io.decode/LoopFrameAsk.placement.<get-placement>|<get-placement>(){}[0]
 
     final var answer // com.ditchoom.io.decode/LoopFrameAsk.answer|{}answer[0]
         final fun <get-answer>(): com.ditchoom.io.decode/LoopFrameAsk.Answer // com.ditchoom.io.decode/LoopFrameAsk.answer.<get-answer>|<get-answer>(){}[0]
     final var decodedHere // com.ditchoom.io.decode/LoopFrameAsk.decodedHere|{}decodedHere[0]
         final fun <get-decodedHere>(): kotlin/Long // com.ditchoom.io.decode/LoopFrameAsk.decodedHere.<get-decodedHere>|<get-decodedHere>(){}[0]
-    final var demotions // com.ditchoom.io.decode/LoopFrameAsk.demotions|{}demotions[0]
-        final fun <get-demotions>(): kotlin/Long // com.ditchoom.io.decode/LoopFrameAsk.demotions.<get-demotions>|<get-demotions>(){}[0]
     final var frameBytes // com.ditchoom.io.decode/LoopFrameAsk.frameBytes|{}frameBytes[0]
         final fun <get-frameBytes>(): kotlin/Int // com.ditchoom.io.decode/LoopFrameAsk.frameBytes.<get-frameBytes>|<get-frameBytes>(){}[0]
-    final var overruns // com.ditchoom.io.decode/LoopFrameAsk.overruns|{}overruns[0]
-        final fun <get-overruns>(): kotlin/Long // com.ditchoom.io.decode/LoopFrameAsk.overruns.<get-overruns>|<get-overruns>(){}[0]
 
     final fun arm(com.ditchoom.buffer.codec/Decoder<*>, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int) // com.ditchoom.io.decode/LoopFrameAsk.arm|arm(com.ditchoom.buffer.codec.Decoder<*>;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int){}[0]
     final fun disarm() // com.ditchoom.io.decode/LoopFrameAsk.disarm|disarm(){}[0]

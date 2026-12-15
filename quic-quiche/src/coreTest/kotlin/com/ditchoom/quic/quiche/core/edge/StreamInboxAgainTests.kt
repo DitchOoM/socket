@@ -79,6 +79,9 @@ class StreamInboxAgainTests {
         override val bufferFactory: BufferFactory = BufferPool.io
         override val clocks: com.ditchoom.io.Clocks = com.ditchoom.io.Clocks.System
         override var decodePolicy: com.ditchoom.io.decode.DecodePolicy = com.ditchoom.io.decode.DecodePolicy.Measured
+        override val decodePlacement: com.ditchoom.io.decode.DecodeDemotions =
+            com.ditchoom.io.decode
+                .DecodeDemotions()
 
         override fun overranOnLoop(): String = "test"
 

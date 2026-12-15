@@ -1435,6 +1435,19 @@ public final class com/ditchoom/io/decode/DecodeCost : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/decode/DecodeCost;
 }
 
+public final class com/ditchoom/io/decode/DecodeDemotions {
+	public static final field Companion Lcom/ditchoom/io/decode/DecodeDemotions$Companion;
+	public static final field STRIKES_TO_DEMOTE I
+	public fun <init> ()V
+	public final fun getDemotions ()J
+	public final fun getOverruns ()J
+	public final fun place (Lcom/ditchoom/io/decode/DecodePolicy;Lcom/ditchoom/buffer/codec/Decoder;I)Lcom/ditchoom/io/decode/DecodePlace;
+	public final fun settle (Lcom/ditchoom/io/decode/DecodePolicy;Lcom/ditchoom/buffer/codec/Decoder;IJ)Z
+}
+
+public final class com/ditchoom/io/decode/DecodeDemotions$Companion {
+}
+
 public final class com/ditchoom/io/decode/DecodePlace : java/lang/Enum {
 	public static final field Loop Lcom/ditchoom/io/decode/DecodePlace;
 	public static final field Worker Lcom/ditchoom/io/decode/DecodePlace;
@@ -1491,6 +1504,7 @@ public final class com/ditchoom/io/decode/LoopFrameAsk {
 	public final fun getDemotions ()J
 	public final fun getFrameBytes ()I
 	public final fun getOverruns ()J
+	public final fun getPlacement ()Lcom/ditchoom/io/decode/DecodeDemotions;
 	public final fun offer (Lcom/ditchoom/buffer/ReadBuffer;)Z
 	public final fun takeFailure ()Ljava/lang/Exception;
 	public final fun takeValue ()Ljava/lang/Object;

@@ -17,6 +17,9 @@ internal interface InboxHost {
     /** Where a frame is decoded and how long a call on the loop may take. */
     val decodePolicy: com.ditchoom.io.decode.DecodePolicy
 
+    /** Strikes and demotion of the decoders placed on the loop, shared by this connection's streams. */
+    val decodePlacement: com.ditchoom.io.decode.DecodeDemotions
+
     /** A call or decode on the loop overran what it was allowed: counted, and the connection's name for the evidence. */
     fun overranOnLoop(): String
 
