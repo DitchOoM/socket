@@ -1,4 +1,8 @@
-@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(
+    com.ditchoom.buffer.InternalBufferApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+)
 
 package com.ditchoom.tcp.internal.seat
 
@@ -8,6 +12,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.ScopedReads
@@ -144,6 +150,11 @@ internal abstract class SeatClientSocket(
                 else -> bytes.freeIfNeeded()
             }
         }
+
+        // Kept past a read's block: the seat's own pooled chunk as it is, or a raw read buffer moved into one (one copy).
+        // TLS plaintext stays with its handler, which reuses it: the reader copies it.
+        override fun handOver(bytes: ReadBuffer): ByteSegments? =
+            if (tlsHandler == null && bytes is PlatformBuffer) byteSegmentsOfChunk(seat.chunks.owned(bytes)) else null
     }
 
     /** Scoped sends: straight to the seat's writer when the link is free, else as any write. */

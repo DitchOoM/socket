@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.readString
 import com.ditchoom.io.chunk.Leases
 import kotlin.jvm.JvmInline
@@ -70,6 +71,18 @@ value class Lent
             own.resetForRead()
             return own
         }
+
+        /**
+         * Keeps every unread byte past the block, as [ByteSegments] the caller owns and must close (or write, which takes
+         * them over). The link's own memory is handed over when it can let it go, so nothing is copied; otherwise the bytes
+         * are copied once. Lends nothing more after.
+         *
+         * ```
+         * val kept = socket.read { retain() }.orReturn { why -> return why }
+         * other.write(kept) // takes them over; a caller that does not write them closes them
+         * ```
+         */
+        fun retain(): ByteSegments = Leases.retain(lease)
 
         override fun toString(): String = if (Leases.isOpen(lease)) "Lent($remaining bytes)" else "Lent(over)"
 

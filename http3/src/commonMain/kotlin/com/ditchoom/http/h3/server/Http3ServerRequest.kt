@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.H3Body
 import com.ditchoom.http.h3.Http3Frame
@@ -69,6 +70,9 @@ class Http3ServerRequest internal constructor(
 
         // The payload is the reader's, not ours to free.
         override fun giveBack(bytes: ReadBuffer) = Unit
+
+        // The stream's own bytes, reused for its next piece: a reader that keeps them copies them.
+        override fun handOver(bytes: ReadBuffer): ByteSegments? = null
     }
 
     private suspend fun pullChunk(): ReadBuffer? {

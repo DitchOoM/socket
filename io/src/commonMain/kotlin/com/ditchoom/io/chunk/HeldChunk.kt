@@ -2,6 +2,7 @@ package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.io.InternalIoApi
 
 /**
@@ -72,6 +73,19 @@ import com.ditchoom.io.InternalIoApi
         larger.resetForRead()
         drop()
         held = Held.Staged(larger)
+    }
+
+    /**
+     * Every held byte, kept by the reader past its block: the link's own buffer handed over when the link lets it go
+     * ([ChunkReads.handOver]), else null and nothing changes. Holds nothing after a hand-over.
+     */
+    fun handOver(): ByteSegments? {
+        val was = held
+        if (was !is Held.FromLink) return null
+        val kept = source.handOver(was.bytes) ?: return null
+        was.bytes = ReadBuffer.EMPTY_BUFFER
+        held = Held.Nothing
+        return kept
     }
 
     /** Holds nothing more; the buffer goes back where it came from. */

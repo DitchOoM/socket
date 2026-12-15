@@ -77,4 +77,14 @@ internal class RawChunks(
     override fun got(bytes: Int) = sizing.observe(bytes)
 
     override fun giveBack(buffer: PlatformBuffer) = source.giveBackRaw(buffer)
+
+    // A raw buffer goes back raw, so one a caller keeps is a pooled copy (the default, the buffer itself, would be freed
+    // as if it were pooled).
+    override fun owned(buffer: PlatformBuffer): PlatformBuffer {
+        val own = source.acquire(buffer.remaining().bytes)
+        own.write(buffer)
+        own.resetForRead()
+        source.giveBackRaw(buffer)
+        return own
+    }
 }

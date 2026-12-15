@@ -57,6 +57,55 @@ class ScopedReadsTests {
         }
 
     @Test
+    fun aBlockThatRetainsKeepsTheLinksOwnBufferUntilItClosesThem() =
+        runTest {
+            chunks.send("hello")
+            val kept = link.read { retain() }.value()
+            assertTrue(chunks.back.isEmpty(), "kept, not given back at the end of the block")
+            var runs = 0
+            kept.forEachRun {
+                assertSame(chunks.given[0], it, "the link's own buffer, handed over: no copy")
+                assertEquals("hello", it.readString(it.remaining()))
+                runs++
+            }
+            assertEquals(1, runs)
+            kept.close()
+            everyChunkWentBackOnce()
+            kept.close()
+            everyChunkWentBackOnce()
+        }
+
+    @Test
+    fun retainedBytesAreMovedPastAndTheNextReadWaitsForMore() =
+        runTest {
+            chunks.send("abc")
+            assertEquals('a'.code.toByte(), link.read { readByte() }.value())
+            val kept = link.read { retain() }.value()
+            assertEquals(2L, kept.size.inWholeBytes, "the unread bytes only")
+            chunks.send("d")
+            assertEquals("d", link.read { readString(1) }.value())
+            kept.close()
+            // The kept chunk goes back when it is closed, after the later one: each once, in the order they were let go.
+            assertEquals(2, chunks.back.size)
+            assertTrue(chunks.given.all { g -> chunks.back.count { it === g } == 1 })
+        }
+
+    @Test
+    fun lentBytesUsedAfterTheirBlockThrow() =
+        runTest {
+            chunks.send("abc")
+            var escaped: Lent? = null
+            link
+                .read {
+                    escaped = this
+                    skip()
+                }.value()
+            assertFailsWith<LentAfterScope> { escaped!!.remaining }
+            assertFailsWith<LentAfterScope> { escaped!!.retain() }
+            everyChunkWentBackOnce()
+        }
+
+    @Test
     fun whatABlockLeavesIsTheNextReadsInTheSameBufferAndWhatItSkipsIsGone() =
         runTest {
             chunks.send("abcdef")
