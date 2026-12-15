@@ -2277,3 +2277,22 @@ p50 us (round 1, 2, 3), then median; B/op in brackets.
 An earlier set (all sizes adopted, 3 rounds, same rig): bulk 1,008 -> 941 MiB/s median with ranges overlapping (870-1,022 vs 888-1,011), builder 64 B 44.7 -> 46.5 us, 64 KiB 163 -> 157 us:
 noise-dominated. The reading rests on B/op: nothing the change touches moves it except the +300 B an adopted run, which only a run of 16 KiB or more pays.
 `coreAllocationTest` is unchanged (it sends buffers and values, not runs).
+## 2026-12-14: S6 REJECTED, a frame that spans reads looked for across held runs in a StreamProcessor (`a7/segpass-s6`, base a835c6924)
+
+Change (reverted, not merged): `HeldChunk` keeps a second read's bytes as runs of a `StreamProcessor` (via `ChunkReads.handOver`) instead of copying
+held + new into a staged buffer; `HeldFrames.find` peeks across the runs; a whole frame is taken as one buffer (the run
+itself, or one copy across runs). Single-run path unchanged.
+
+JVM (Mac Studio, JDK 25, JMH `-prof gc`, 3 interleaved rounds, load 14-30, so latency spreads are wide): B/op unchanged on
+TcpRoundTrip 64/1024 (2742/2773 | 2750/2771), TcpGathered 1024/64 KiB (2190/2230 | 2204/2223), ReadDeadlineMeasure (88 | 88 after
+the fix below; +16 B before it). TcpCodecRoundTrip (new bench, frames that straddle reads): 56 B 1604 | 1622, 64 KiB p50 183 | 196 us
+(inside the ranges), B/op 3014 | 3179 (+5.5%), 256 KiB p50 434 | 423 us. No latency win and no deterministic loss.
+knbench linuxX64 (alien, 3 rounds): tcpRoundTrip64 146 | 155 us (+5.8%, ranges overlap), objects/op 104.4 | 104.4; tcpGathered1024 158 | 144;
+tcpGathered65536 258 | 273 (+5.5%, overlap); tcpCodecEcho56 172 | 174, 99.5 | 99.5 objects/op; tcpCodecEcho65536 1104 | 1136 us (+2.9%),
+objects/op 174.7 | 200.3 (+14.6%).
+Verdict: REJECTED for the TCP seat today (transport commits reverted; kept: the bench codec fix, TcpCodecRoundTrip, the test). The seat's plain-link chunks are raw (no handle), so `handOver` copies each chunk into
+an owned run: the copy S6 removes comes back, with a segment handle per chunk. The win needs reads that arrive as runs (S7 Apple NW
+regions, S9 provided buffer rings). Rejected: a `Held.remaining` member on the held-state interface: it cost the bounded read +16 B under C2.
+Found on the way: `tcpCodecEcho65536` (native) never ran (its codec skipped the payload with `position`, which a chained write buffer
+refuses), fixed with a written filler; buffer-pool `SegTable.retainedSlice` casts a run to `PlatformBuffer`, which an Apple NW slice is not (the
+transport keeps the staged copy for non-`PlatformBuffer` chunks until buffer takes a `ReadBuffer`).

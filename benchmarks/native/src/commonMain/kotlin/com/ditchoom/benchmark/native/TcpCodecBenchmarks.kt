@@ -42,6 +42,7 @@ internal object BlobCodec :
     FrameDetector,
     DeclaresDecodeCost {
     private const val HEADER = 8
+    private const val FILLER = 0x7272727272727272L
     override val wireSize: WireSize = WireSize.atLeast(HEADER.bytes)
     override val decodeCost: DecodeCost = DecodeCost.Parse
 
@@ -52,7 +53,7 @@ internal object BlobCodec :
     ) {
         buffer.writeInt(HEADER + value.payload)
         buffer.writeInt(value.id)
-        buffer.position(buffer.position() + value.payload)
+        repeat(value.payload / Long.SIZE_BYTES) { buffer.writeLong(FILLER) }
     }
 
     override fun wireSize(
