@@ -28,6 +28,12 @@ REGRESSION. A cell whose expectation no longer matches (a known failure that pas
 now runs) is STALE: the file must be updated, so it is never silently out of date. A cell that ran but has no
 expectation is NEW. REGRESSION, NEW and MISSING always fail the gate; STALE fails it with --stale=fail.
 
+A test run under a scenario that loses or corrupts datagrams at random (the evidence's runner.scenario is drop-rate or
+corrupt-rate) is judged from the packet ledger instead of by luck: quic-interop-verdict.py reads the simulator's two captures
+and our qlog and names OurFault (blocks), Unexplained (blocks), ExplainedByLoss and PeerFault (do not). It decides a cell
+expected to pass that failed, and a flaky or known-failure cell whose signature did not match; a signature that matches is
+accepted as before. Every failed attempt is listed, with the ledger facts, in the job summary. The one retry stays.
+
 Subcommands:
   retry <expectations> <direction> <peer> <runner.json>   tests to run once more: expected to pass, did not
   ran <runner.json>                                       exits 1 when every test was skipped (the runner found the
@@ -38,6 +44,7 @@ Subcommands:
                                                           which judge reads as it reads an unsharded run
 """
 import enum
+import importlib.util
 import json
 from dataclasses import dataclass
 import os
@@ -50,6 +57,20 @@ CELL_FILE = re.compile(r"((?:[a-z0-9]+-)*our-(?:client-migrating|client|server-r
 STREAM_LIMIT_ERROR = 0x4
 FRAME_ENCODING_ERROR = 0x7
 SIGNAL_EXIT_BASE = 128
+
+
+_SIBLINGS = {}
+
+
+def sibling(name):
+    """A script of this directory loaded as a module, once (their file names have dashes)."""
+    if name in _SIBLINGS:
+        return _SIBLINGS[name]
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _SIBLINGS[name] = module
+    return module
 
 
 def qlog_whole(c):
@@ -1516,6 +1537,37 @@ def judge_failure(kind, reason, attempts, role):
     return f"{kind} (signature)", True, "; ".join(f"{label}: {text}" for (label, _), text in zip(attempts, shown))
 
 
+class GateChecks:
+    """The connection checks this gate already makes, handed to quic-interop-verdict.py so it judges with them and
+    does not restate them."""
+
+    qlog_whole = staticmethod(qlog_whole)
+    failed_here = staticmethod(failed_here)
+    answered_every_request = staticmethod(answered_every_request)
+
+
+def random_loss_verdicts(test_evidence, retry_result, role):
+    """[(attempt label, [verdict])] of every failed attempt of a test run under a scenario that loses or corrupts
+    datagrams at random (the scenario the runner printed, in the evidence); None for any other test or no evidence.
+    The verdicts are quic-interop-verdict.py's: OurFault and Unexplained block, ExplainedByLoss and PeerFault do not."""
+    verdict = sibling("quic-interop-verdict")
+    if test_evidence is None or test_evidence.get("runner", {}).get("scenario") not in verdict.RANDOM_SCENARIOS:
+        return None
+    return [(label, verdict.judge(evidence, role, GateChecks)) for label, evidence in failed_attempts(test_evidence, retry_result)]
+
+
+def random_loss_outcome(attempts):
+    """(verdict, accepted, note) for [attempts] from random_loss_verdicts: it blocks when any attempt's verdicts do."""
+    blocked = any(any(v.blocks for v in vs) for _, vs in attempts)
+    names = sorted({type(v).__name__ for _, vs in attempts for v in vs})
+    note = "; ".join(f"{label}: " + " | ".join(describe_verdict(v) for v in vs) for label, vs in attempts)
+    return ("REGRESSION" if blocked else "random loss: " + "+".join(names)), not blocked, note
+
+
+def describe_verdict(v):
+    return sibling("quic-interop-verdict").describe(v)
+
+
 def judge_pass(reason, test_evidence, role):
     """(verdict, accepted, note) for a passed flaky cell whose reason carries a pass signature."""
     if test_evidence is None:
@@ -1604,6 +1656,7 @@ def cmd_judge(args):
 
     rows = []
     symbols = {}
+    loss_report = []
     failing = 0
     for (direction, peer, test), (result, detail) in sorted(cells.items()):
         kind, reason = expectation(exp, direction, peer, test)
@@ -1611,15 +1664,26 @@ def cmd_judge(args):
         # The active-migration pseudo-test is judged on the transfer it ran in.
         ran = "transfer" if test == MIGRATION_TEST else test
         test_evidence = evidence.get((direction, peer), {}).get(ran)
+        loss = None
+        if result in ("failed", "retried") and test != MIGRATION_TEST:
+            retried_as = retry_results(results_dir, direction, peer).get(test) if result == "failed" else None
+            loss = random_loss_verdicts(test_evidence, retried_as, peer_role(direction))
         if kind in ("known-failure", "flaky") and result == "failed":
             attempts = failed_attempts(test_evidence, retry_results(results_dir, direction, peer).get(test))
             verdict, accepted, note = judge_failure(kind, reason, attempts, peer_role(direction))
+            if verdict == "REGRESSION" and loss:
+                # No signature of the cell shows the failure; the ledger's verdict decides.
+                verdict, accepted, note = random_loss_outcome(loss)
+        elif kind == "pass" and result == "failed" and loss:
+            verdict, accepted, note = random_loss_outcome(loss)
         elif kind == "flaky" and reason.pass_signature is not None and result in ("succeeded", "retried"):
             verdict, accepted, note = judge_pass(reason, test_evidence, peer_role(direction))
         else:
             verdict, accepted = judge_cell(kind, result)
         if verdict == "STALE" and stale == "warn":
             accepted = True
+        if loss:
+            loss_report.append((direction, peer, test, result, accepted, loss))
         if not accepted:
             failing += 1
         symbols[(direction, peer, test)] = cell_symbol(verdict, accepted, result, kind)
@@ -1660,6 +1724,21 @@ def cmd_judge(args):
         for r in noteworthy:
             note = r[6].replace("|", "\\|")
             print(f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} | {r[4]} | {r[5]} | {note} |")
+        print()
+
+    if loss_report:
+        print(f"### Random-loss failures: what the packet ledger shows ({len(loss_report)})")
+        print()
+        print("Every attempt that failed under a scenario that drops or corrupts datagrams at random, judged from the "
+              "simulator's captures and our qlog (quic-interop-verdict.py). OurFault and Unexplained block; "
+              "ExplainedByLoss and PeerFault do not.")
+        print()
+        for direction, peer, test, result, accepted, attempts in loss_report:
+            outcome = "retried and passed" if result == "retried" else "failed"
+            print(f"- **{direction} / {peer} / {test}** ({outcome}; {'accepted' if accepted else 'BLOCKS'})")
+            for label, verdicts in attempts:
+                for v in verdicts:
+                    print(f"  - {label}: {describe_verdict(v)}")
         print()
 
     if unproven:

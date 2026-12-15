@@ -49,6 +49,11 @@ anti-amplification limit. A connection's "peer_stateless_resets" counts the peer
 that end in a stateless reset token it gave that connection (RFC 9000 §10.3), with the sequence numbers of the ids
 those tokens came with; the tokens themselves are read from our qlog and never written out.
 
+A test run under a scenario that drops or corrupts datagrams at random (the runner's "Using scenario:" line) also gets a
+"ledger" (quic-interop-ledger.py): every datagram each side sent per connection, what the link did with it, and the frames it
+carried, read from both captures with the key logs; "late_probe_windows" and the wire's "capture_minus_qlog_ms" tie our qlog
+to it. quic-interop-verdict.py judges the failure from them. A ledger that cannot be built is {"missing": reason}.
+
 The output maps test -> {"connections": [...], "exits": {"client": n, "server": n}, "migrations": [...]}. A
 connection, exit or summary the logs do not show is absent, never written as a placeholder. A test the cell's job
 ran again (the runner's retry logs, the optional fifth argument) carries the retry attempt's own record of the same
@@ -64,6 +69,8 @@ import struct
 import subprocess
 import sys
 
+SCENARIO_LINE = re.compile(r"\bUsing scenario: (\S+)")
+WRONG_CONTENT = re.compile(r"File contents of .* do not match")
 EXIT_LINE = re.compile(r"\b(client|server|sim) exited with code (\d+)")
 HANDSHAKES = re.compile(r"Expected (?:exactly )?(\d+) handshakes?\. Got: (\d+)")
 TIME_LIMIT = re.compile(r"took longer than (\d+)s")
@@ -93,6 +100,22 @@ TRANSPORT_SPACE = "transport"
 RESET_TOKEN_LENGTH = 16
 SMALLEST_STATELESS_RESET = 21  # RFC 9000 §10.3: 5 unpredictable bytes before the token
 LONG_HEADER = 0x80
+
+
+RANDOM_SCENARIOS = ("drop-rate", "corrupt-rate")  # what the simulator's scenario is called in the runner's output
+_LEDGER = []
+
+
+def ledger_module():
+    """quic-interop-ledger.py, loaded once from beside this script."""
+    if not _LEDGER:
+        import importlib.util
+        here = os.path.dirname(os.path.abspath(__file__))
+        spec = importlib.util.spec_from_file_location("quic_interop_ledger", os.path.join(here, "quic-interop-ledger.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _LEDGER.append(module)
+    return _LEDGER[0]
 
 
 def our_side(direction):
@@ -603,6 +626,8 @@ def wire_facts(records, side, facts, captures):
                 delivered.append((arrived[d[5]].pop(0), d[5]))
     return {
         "port": our_port if side == "client" else peer_port,
+        "scid": scid.hex(),
+        "capture_minus_qlog_ms": round(offset, 3),
         "peer_sent_after_last_rx": sent_after,
         "peer_delivered_after_last_rx": sum(
             1 for t, payload in delivered if last_rx + WIRE_SLACK_MS < t <= end
@@ -665,12 +690,12 @@ def unread_packets(records, side, delivered, short_dcid_length):
     return sum(1 for space, times in unmatched.items() for t in times if t < last_read.get(space, float("-inf")))
 
 
-def probe_facts(records, side):
+def probe_detail(records, side):
     """(probe bursts after our last receipt that left out a space with unacknowledged CRYPTO or STREAM data, probe
     waits longer than PTO x 2^expiries): our retransmission timer judged against RFC 9002 §6.2 from our qlog."""
     timed = [r for r in records if isinstance(r.get("time"), (int, float))]
     if not timed:
-        return 0, 0
+        return 0, 0, []
     received = [float(r["time"]) for r in timed if r.get("name", "").endswith("packet_received")]
     last_rx = received[-1] if received else float("-inf")
     end = float(timed[-1]["time"])
@@ -758,6 +783,7 @@ def probe_facts(records, side):
     # and did not shows as the next burst, or the end, coming late.
     # The PTO is the one the RTT estimate gives when the timer fires: samples taken after the send re-arm it.
     missing = late = 0
+    windows = []  # [when the probe was due, when it came (or the connection ended)], qlog ms, of each late one
     if last_eliciting is not None:
         # With nothing ack-eliciting in flight, a client the server has not yet validated arms its anti-deadlock
         # timer from now (RFC 9002 §6.2.2.1, A.8): from its last receipt.
@@ -766,13 +792,21 @@ def probe_facts(records, side):
             due = backed_off(pto_ms(before), expiries)
             if probe:
                 missing += bool(owed - carried)
-                late += at - ref > due * PTO_TOLERANCE + PTO_SLACK_MS
+                if at - ref > due * PTO_TOLERANCE + PTO_SLACK_MS:
+                    late += 1
+                    windows.append([round(ref + due, 3), round(at, 3)])
                 expiries += 1
             if arms:
                 ref = at
         if in_flight > 0 and not closed and end - ref > backed_off(pto_ms(rtt), expiries) * PTO_TOLERANCE + PTO_SLACK_MS:
             late += 1
-    return missing, late
+            windows.append([round(ref + backed_off(pto_ms(rtt), expiries), 3), round(end, 3)])
+    return missing, late, windows
+
+
+def probe_facts(records, side):
+    """(probe bursts that left out a space with data owed, late probes) of probe_detail."""
+    return probe_detail(records, side)[:2]
 
 
 def data_units(frames):
@@ -1015,6 +1049,11 @@ def runner_output(output_txt, side):
                     data = sorted({challenge_data(c) for c in m.group(1).split(",") if c.strip()})
                     runner["unanswered_path_challenges"] = len(data)
                     runner["unanswered_path_challenge_data"] = data
+                m = SCENARIO_LINE.search(line)
+                if m:
+                    runner["scenario"] = m.group(1)
+                if WRONG_CONTENT.search(line):
+                    runner["wrong_content_downloads"] = runner.get("wrong_content_downloads", 0) + 1
                 if DOWNLOADS_VERIFIED.search(line):
                     runner["download_checks_passed"] = runner.get("download_checks_passed", 0) + 1
                 if DOWNLOAD_CHECK_FAILED.search(line):
@@ -1190,7 +1229,7 @@ def timer_and_wire(path, side, captures, gave_up, handshake_timeouts, peer_conne
     and the peer's report on it."""
     facts = connection_facts(path, side)
     records = list(qlog_records(path))
-    facts["probes_missing_a_space"], facts["late_probes"] = probe_facts(records, side)
+    facts["probes_missing_a_space"], facts["late_probes"], facts["late_probe_windows"] = probe_detail(records, side)
     facts["peer_handshake_timeouts"] = [
         {"received": handshake_timeouts[i.hex()]} for i in sorted(peer_connection_ids(records)) if i.hex() in handshake_timeouts
     ]
@@ -1262,6 +1301,11 @@ def evidence(logs, direction, peer):
             "peer_new_destinations": peer_new_destinations(captures, side, tokens),
             "peer_backend_unanswered": peer_backend_unanswered(os.path.join(test_dir, "server", "log.txt")) if side == "client" else [],
         }
+        if runner.get("scenario") in RANDOM_SCENARIOS:
+            # The scenario drops or corrupts datagrams at random, so what the link did is not a fixed schedule: the
+            # ledger records it, datagram by datagram, for quic-interop-verdict.py.
+            built = ledger_module().build(test_dir, side, sys.modules[__name__])
+            tests[test]["ledger"] = {"missing": built.reason} if isinstance(built, ledger_module().Missing) else built
         path_frames = wire_path_frames(test_dir, side)
         if path_frames is not None:
             tests[test]["wire_path_frames"] = path_frames

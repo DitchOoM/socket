@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Writes the evidence of one random-loss test as the gate's tests build it, for quic-interop-gate.test.sh.
+
+Usage: quic-interop-loss-cases.py <out dir> <direction> <case>
+
+Every case starts from a base in which a connection fails because the data it needed was lost, and changes one thing:
+the base is ExplainedByLoss, each mutation is the named verdict. The ledger is written as quic-interop-ledger.py writes it.
+"""
+import json
+import sys
+
+OUR_SCID = "aa" * 8
+
+
+def pk(space, pn, *frames):
+    return {"space": space, "pn": pn, "frames": [list(f) for f in frames]}
+
+
+def dg(t, sender, fate, packets, size=1200, arrived=None):
+    return {"t": t, "from": sender, "fate": fate, "bytes": size, "packets": packets,
+            "arrived": (t + 15.0 if arrived is None and fate != "lost" else arrived)}
+
+
+def connection(**changes):
+    c = {
+        "qlog": "quiche-x.sqlog", "qlog_end": "whole", "close_reason": "Failed to establish connection",
+        "our_streams_unfinished": 0, "fin_sent_streams": 0, "peer_bidi_streams_opened": 0, "peer_unfinished_streams": 0,
+        "late_probes": 0, "probes_missing_a_space": 0, "local_closes": [], "rx_initial_crypto": 1,
+        "wire": {"port": 40000, "scid": OUR_SCID, "capture_minus_qlog_ms": 0.0, "peer_packets_unread": 0},
+    }
+    c.update(changes)
+    return c
+
+
+def client_base():
+    """Our client; the peer's Handshake flight (CRYPTO 0..725) is sent three times and lost three times."""
+    return [
+        dg(0, "us", "delivered", [pk("initial", 0, ("crypto", 0, 250))]),
+        dg(100, "peer", "delivered", [pk("initial", 0, ("crypto", 0, 90))]),
+        dg(100.1, "peer", "lost", [pk("handshake", 0, ("crypto", 0, 725))]),
+        dg(300, "us", "delivered", [pk("initial", 1, ("ack", [[0, 0]]), ("ping",))]),
+        dg(1100, "peer", "lost", [pk("handshake", 1, ("crypto", 0, 725))]),
+        dg(1300, "us", "delivered", [pk("initial", 2, ("ack", [[0, 0]]), ("ping",))]),
+        dg(3100, "peer", "lost", [pk("handshake", 2, ("crypto", 0, 725))]),
+        dg(3300, "us", "delivered", [pk("initial", 3, ("ack", [[0, 0]]), ("ping",))]),
+    ]
+
+
+def server_base():
+    """Our server answered a request (stream 0, 1024 bytes); every copy of the answer was lost."""
+    return [
+        dg(0, "peer", "delivered", [pk("initial", 0, ("crypto", 0, 250))]),
+        dg(20, "us", "delivered", [pk("initial", 0, ("ack", [[0, 0]]), ("crypto", 0, 90)), pk("handshake", 0, ("crypto", 0, 700))]),
+        dg(40, "peer", "delivered", [pk("handshake", 0, ("ack", [[0, 0]]), ("crypto", 0, 36)), pk("1RTT", 0, ("stream", 0, 0, 26, True))]),
+        dg(60, "us", "delivered", [pk("1RTT", 0, ("ack", [[0, 0]]), ("handshake_done",))]),
+        dg(80, "us", "lost", [pk("1RTT", 1, ("stream", 0, 0, 1024, True))]),
+        dg(1100, "us", "lost", [pk("1RTT", 2, ("stream", 0, 0, 1024, True))]),
+        dg(1200, "peer", "delivered", [pk("1RTT", 1, ("ack", [[0, 0]]), ("ping",))]),
+        dg(3100, "us", "lost", [pk("1RTT", 3, ("ack", [[0, 1]]), ("stream", 0, 0, 1024, True))]),
+        dg(3200, "peer", "delivered", [pk("1RTT", 2, ("ack", [[0, 0]]), ("ping",))]),
+    ]
+
+
+def build(direction, case):
+    server = direction.endswith("server")
+    datagrams = server_base() if server else client_base()
+    c = connection(**({"close_reason": "idle", "fin_sent_streams": 1, "peer_bidi_streams_opened": 1, "our_streams_unfinished": 1} if server else {}))
+    runner = {"scenario": "drop-rate"}
+    exits = {"server" if server else "client": 1}
+    ledger = None
+
+    if case == "base":
+        pass
+    elif case == "late-probe":
+        c["late_probes"], c["late_probe_windows"] = 1, [[1000.0, 4000.0]]
+    elif case == "probe-missing-data":
+        c["probes_missing_a_space"] = 1
+    elif case == "read-intact":
+        c["wire"]["peer_packets_unread"] = 1
+    elif case == "no-ack":
+        # Our acknowledgements cover nothing the peer sent; it sent an ack-eliciting packet that reached us.
+        for d in datagrams:
+            for p in d["packets"]:
+                p["frames"] = [["ack", [[9, 9]]] if f[0] == "ack" and d["from"] == "us" else f for f in p["frames"]]
+    elif case == "no-response":
+        c.update(fin_sent_streams=0)
+    elif case == "wrong-content":
+        runner["wrong_content_downloads"] = 1
+    elif case == "crash":
+        exits = {"server" if server else "client": 139}
+    elif case == "close-error":
+        c["local_closes"] = [{"space": "transport", "code": 10}]
+    elif case == "peer-ignores":
+        # The peer received our packet and acknowledged nothing of ours, yet kept sending in that space.
+        for d in datagrams:
+            if d["from"] == "peer":
+                for p in d["packets"]:
+                    p["frames"] = [["ack", [[9, 9]]] if f[0] == "ack" else f for f in p["frames"]]
+        datagrams.append(dg(3400, "peer", "delivered", [pk("1RTT" if server else "initial", 7, ("ack", [[9, 9]]), ("ping",))]))
+        datagrams.append(dg(0.5, "us", "delivered", [pk("1RTT" if server else "initial", 20, ("ping",))]))
+    elif case == "truncated-qlog":
+        c["qlog_end"] = "truncated"
+    elif case == "no-keys":
+        ledger = {"missing": "no TLS key log"}
+    elif case == "no-capture":
+        ledger = {"missing": "a simulator capture is absent"}
+    elif case == "no-ledger":
+        ledger = False
+    elif case == "undecodable":
+        datagrams.append(dg(3400, "us", "delivered", [{"space": "1RTT", "pn": None, "frames": None}]))
+    elif case == "all-delivered":
+        for d in datagrams:
+            if d["fate"] == "lost":
+                d["fate"], d["arrived"] = "delivered", d["t"] + 15.0
+    elif case == "deterministic":
+        runner["scenario"] = "simple-p2p"
+    elif case in ("amplification", "amplification-validated", "amplification-room", "nothing-owed"):
+        # A server holding three datagrams (3 x 1200 received) answered with three (3600), and its next probe, due at
+        # 4000 ms, never went before the connection ended at 9000 ms.
+        datagrams = [
+            dg(0, "peer", "delivered", [pk("initial", 0, ("crypto", 0, 250))]),
+            dg(20, "us", "lost", [pk("initial", 0, ("ack", [[0, 0]]), ("crypto", 0, 90)), pk("handshake", 0, ("crypto", 0, 700))]),
+            dg(1000, "us", "lost", [pk("initial", 1, ("crypto", 0, 90))]),
+            dg(2000, "us", "lost", [pk("initial", 2, ("crypto", 0, 90))]),
+            dg(2500, "peer", "lost", [pk("handshake", 0, ("crypto", 0, 36))]),
+        ]
+        c = connection(close_reason="Failed to establish connection", late_probes=1, late_probe_windows=[[4000.0, 9000.0]])
+        if case == "amplification-validated":
+            # A Handshake packet validated the address; its acknowledgement covers none of our data.
+            datagrams.append(dg(1500, "peer", "delivered", [pk("handshake", 1, ("ack", [[9, 9]]))], size=60))
+        if case == "nothing-owed":
+            # The same, but it acknowledges our Handshake CRYPTO: nothing is left to probe with.
+            datagrams.append(dg(1500, "peer", "delivered", [pk("handshake", 1, ("ack", [[0, 0]]))], size=60))
+        if case == "amplification-room":
+            datagrams.append(dg(3000, "peer", "delivered", [pk("initial", 5, ("ping",))], size=1200))
+    else:
+        raise SystemExit(f"unknown case {case}")
+
+    if ledger is None:
+        ledger = {"origin_ms": 0.0, "connections": {"1": {"port": 40000, "cids": [OUR_SCID], "datagrams": sorted(datagrams, key=lambda d: d["t"])}}}
+    test = {"connections": [c], "exits": exits, "migrations": [], "runner": runner}
+    if ledger is not False:
+        test["ledger"] = ledger
+    return test
+
+
+def main(argv):
+    out, direction, case = argv[1:4]
+    peer = "peer"
+    with open(f"{out}/{direction}__{peer}.evidence.json", "w") as f:
+        json.dump({"direction": direction, "peer": peer, "tests": {"handshakeloss": build(direction, case)}}, f)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

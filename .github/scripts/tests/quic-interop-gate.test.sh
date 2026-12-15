@@ -1546,5 +1546,136 @@ dup_out="$(python3 "$script" merge "$tmp/sh/dup" "$tmp/sh/a" "$tmp/sh/b" 2>&1)"
 expect_rc "a test that ran in two shards is an error" $? 1
 expect "...and names the test" "$(grep -c "tests \['transfer'\] ran in two shards" <<<"$dup_out")" "1"
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Tests under a scenario that loses or corrupts datagrams at random (drop-rate, corrupt-rate): the verdict comes from the
+# packet ledger (quic-interop-ledger.py) and our qlog, judged by quic-interop-verdict.py. OurFault and Unexplained block;
+# ExplainedByLoss and PeerFault do not. A deterministic scenario is judged as before.
+cases="$here/fixtures/quic-interop-loss-cases.py"
+printf '%s' '{"our-client": {"peer": {"handshakeloss": "pass"}}}' >"$tmp/loss-exp-client.json"
+printf '%s' '{"our-server": {"peer": {"handshakeloss": "pass"}}}' >"$tmp/loss-exp-server.json"
+loss() { # <direction> <case> [retry-result]   -> $out, $rc
+  local direction=$1 case=$2 dir="$tmp/loss-$1-$2"
+  rm -rf "$dir"; mkdir -p "$dir"
+  python3 "$cases" "$dir" "$direction" "$case"
+  runner "$dir/${direction}__peer.json" handshakeloss:failed
+  if [ -n "${3:-}" ]; then runner "$dir/${direction}__peer.retry" "handshakeloss:$3"; fi
+  out="$(python3 "$script" judge "$tmp/loss-exp-${direction#our-}.json" "$dir")"
+  rc=$?
+}
+blocked() { # <direction> <case> <named verdict> <text>
+  loss "$1" "$2"
+  expect_rc "$1 $2 blocks" $rc 1
+  expect "$1 $2 is $3" "$out" "attempt 1: $3"
+  expect "$1 $2 names it" "$out" "$4"
+  expect "$1 $2 is a regression row" "$out" "| REGRESSION | $1 | peer | handshakeloss | failed | pass |"
+}
+
+loss our-client base
+expect_rc "client: data lost in every copy is explained, not blocking" $rc 0
+expect "client: explained by the ledger facts" "$out" "ExplainedByLoss: quiche-x.sqlog: peer to us crypto/handshake [0, 725): 3 copies sent, none delivered (last at 3.100 s)"
+expect "client: the section lists the failure" "$out" "- **our-client / peer / handshakeloss** (failed; accepted)"
+expect "client: the row names the outcome" "$out" "| random loss: ExplainedByLoss | our-client | peer | handshakeloss | failed | pass |"
+loss our-server base
+expect_rc "server: our answer lost in every copy is explained" $rc 0
+expect "server: explained by the ledger facts" "$out" "us to peer stream/0 [0, 1024): 3 copies sent, none delivered (last at 3.100 s)"
+
+blocked our-client late-probe OurFault "OurFault(probe-on-time)"
+blocked our-client probe-missing-data OurFault "OurFault(probe-outstanding-data)"
+blocked our-client read-intact OurFault "OurFault(read-intact-datagrams)"
+blocked our-client no-ack OurFault "OurFault(acknowledge)"
+blocked our-server no-ack OurFault "OurFault(acknowledge)"
+blocked our-server no-response OurFault "OurFault(respond)"
+blocked our-client wrong-content OurFault "OurFault(content)"
+blocked our-client crash OurFault "OurFault(process): our client exited with 139"
+blocked our-server crash OurFault "OurFault(process): our server exited with 139"
+blocked our-client close-error OurFault "OurFault(close)"
+
+blocked our-client truncated-qlog Unexplained "our qlog is truncated"
+blocked our-client no-keys Unexplained "no packet ledger: no TLS key log"
+blocked our-client no-capture Unexplained "no packet ledger: a simulator capture is absent"
+blocked our-client no-ledger Unexplained "the evidence holds no packet ledger"
+blocked our-client undecodable Unexplained "1 packet(s) of the ledger could not be decrypted"
+blocked our-client all-delivered Unexplained "every datum the failure needed reached its receiver"
+
+loss our-client peer-ignores
+expect_rc "a peer that ignored our packet does not block" $rc 0
+expect "the peer's fault is named with the packet" "$out" "PeerFault(acknowledge)"
+expect "...and reported with the loss" "$out" "ExplainedByLoss"
+loss our-server peer-ignores
+expect_rc "a peer that ignored our packet does not block (server)" $rc 0
+expect "the peer's fault is named (server)" "$out" "PeerFault(acknowledge): quiche-x.sqlog: our packet 20 reached the peer intact in the 1RTT space"
+
+# The anti-amplification limit (RFC 9000 §8.1) holds a server's probe back: a late probe it explains is no fault; the same
+# probe is one when the address was validated, when the allowance had room, and always for a client.
+loss our-server amplification
+expect_rc "a probe held back by the amplification limit is not a fault" $rc 0
+expect "...the allowance is shown" "$out" "could not go before the connection ended at 9.000 s: the anti-amplification allowance (RFC 9000 §8.1) was 0 bytes, 1200 needed"
+blocked our-server amplification-validated OurFault "OurFault(probe-on-time)"
+loss our-server nothing-owed
+expect_rc "a probe with nothing outstanding to carry is no fault" $rc 0
+expect "...and says why" "$out" "had nothing to carry: every CRYPTO, STREAM and HANDSHAKE_DONE byte of ours in a space we held keys for was acknowledged"
+blocked our-server amplification-room OurFault "OurFault(probe-on-time)"
+
+# A deterministic scenario is judged as it always was: no ledger is read and the row is today's.
+loss our-client deterministic
+expect_rc "a failed deterministic cell still blocks" $rc 1
+expect "...as a plain regression" "$out" "| REGRESSION | our-client | peer | handshakeloss | failed | pass |"
+expect "...with no ledger section" "$(grep -c 'Random-loss failures' <<<"$out")" "0"
+
+# Both attempts are judged, and a missing retry's evidence is not a pass.
+loss our-client base failed
+expect "the retry attempt has no evidence" "$out" "attempt 2: Unexplained: no evidence of this attempt"
+expect_rc "...and blocks" $rc 1
+# A cell that passed on its retry stays accepted; its first attempt's verdict is reported.
+rm -rf "$tmp/loss-retried"; mkdir "$tmp/loss-retried"
+python3 "$cases" "$tmp/loss-retried" our-client late-probe
+runner "$tmp/loss-retried/our-client__peer.json" handshakeloss:failed
+runner "$tmp/loss-retried/our-client__peer.retry" handshakeloss:succeeded
+out="$(python3 "$script" judge "$tmp/loss-exp-client.json" "$tmp/loss-retried")"
+expect_rc "a retried cell is still accepted" $? 0
+expect "its first attempt's verdict is reported" "$out" "- **our-client / peer / handshakeloss** (retried and passed; accepted)"
+expect "...with the fault the ledger shows" "$out" "attempt 1: OurFault(probe-on-time)"
+
+# A flaky cell whose signature does not match the failure falls to the ledger's verdict instead of a bare regression.
+printf '%s' '{"our-client": {"peer": {"handshakeloss": {"flaky": {"why": "peer: never re-sends", "signature": {"kind": "peer-never-resent-server-hello"}}}}}}' >"$tmp/loss-flaky.json"
+loss our-client base
+out="$(python3 "$script" judge "$tmp/loss-flaky.json" "$tmp/loss-our-client-base")"
+expect_rc "a flaky cell, signature unmatched, explained by the ledger, passes" $? 0
+python3 "$cases" "$tmp/loss-our-client-late-probe" our-client late-probe
+out="$(python3 "$script" judge "$tmp/loss-flaky.json" "$tmp/loss-our-client-late-probe")"
+expect_rc "a flaky cell with our fault in the ledger blocks" $? 1
+
+# The scenarios that lose or corrupt at random are exactly the four tests the runner defines with a rate: the evidence
+# reads the scenario from the runner's output, and this fails when the runner gains or loses one.
+expect "random scenarios of the vendored runner" "$(python3 - "$here/../../../test-harness/quic-interop/runner/testcases_quic.py" <<'PY'
+import re, sys
+text = open(sys.argv[1]).read()
+found = []
+for cls in re.split(r"\nclass ", text)[1:]:
+    name = re.search(r'def name\(\):\s+return "([^"]+)"', cls)
+    scenario = re.search(r'return "(drop-rate|corrupt-rate) ', cls)
+    if name and scenario:
+        found.append(name.group(1))
+print(",".join(sorted(found)))
+PY
+)" "handshakecorruption,handshakeloss,transfercorruption,transferloss"
+
+# The ledger's reading of the two captures and of tshark's frames (quic-interop-ledger.py).
+expect "ledger: delivered, corrupted and lost datagrams, and the frames of an ACK" "$(python3 - "$here/../quic-interop-ledger.py" <<'PY'
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("ledger", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+dgram = lambda t, payload: (t, "193.167.0.100", 5000, "193.167.100.100", 443, payload)
+sent = [dgram(0.0, b"aaaa"), dgram(1.0, b"bbbb"), dgram(2.0, b"cccc"), dgram(3.0, b"dd")]
+arrived = [dgram(15.0, b"aaaa"), dgram(17.0, b"bXbb")]
+print([f for f, _ in m.fates(sent, arrived)])
+frame = json.loads('{"quic.frame_type": "0x2", "quic.ack.largest_acknowledged": "20", "quic.ack.first_ack_range": "1", "quic.ack.ack_range_count": "2", "x": {"quic.ack.gap": "0", "quic.ack.ack_range": "3"}, "y": {"quic.ack.gap": "4", "quic.ack.ack_range": "0"}}')
+print(m.frame_of(frame))
+packed = json.loads('{"quic": {"a": "1"}, "quic": {"b": "2"}}', object_pairs_hook=m.keep_duplicates)
+print(len(packed["quic"]))
+PY
+)" "['delivered', 'corrupted', 'lost', 'lost']
+['ack', [[19, 20], [14, 17], [8, 8]]]
+2"
+
 echo "quic-interop-gate: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
