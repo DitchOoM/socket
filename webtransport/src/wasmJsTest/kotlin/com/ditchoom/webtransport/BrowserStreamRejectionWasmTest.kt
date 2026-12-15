@@ -4,9 +4,13 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.io.testkit.isPeerReset
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.WireCode
+import kotlinx.coroutines.CompletableDeferred
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestResult
@@ -17,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -55,13 +60,76 @@ class BrowserStreamRejectionWasmTest {
         }
 
     @Test
-    fun read_resetStreamWithCode_isReset() = onEventLoop { assertTrue(readRejectedWith(resetStreamError(487)).isPeerReset()) }
+    fun read_resetStreamWithCode_carriesTheCode() =
+        onEventLoop {
+            val end = readEndOf(readRejectedWith(resetStreamError(487)))
+            assertEquals(487L, ((end as End.PeerReset).code as WireCode).wire)
+        }
 
     @Test
-    fun read_chromeCodelessRemoteAbort_isReset() = onEventLoop { assertTrue(readRejectedWith(chromeRemoteAbort()).isPeerReset()) }
+    fun read_chromeCodelessRemoteAbort_isResetWithNoCode() =
+        onEventLoop {
+            val end = readEndOf(readRejectedWith(chromeRemoteAbort()))
+            assertEquals(EndCode.None, (end as End.PeerReset).code)
+        }
 
     @Test
-    fun read_sessionClosed_isEnd() = onEventLoop { assertTrue(readRejectedWith(sessionClosedError()).isPeerFinished()) }
+    fun read_resetWithCodeZero_isNotNone() =
+        onEventLoop {
+            val end = readEndOf(readRejectedWith(resetStreamError(0)))
+            assertEquals(0L, ((end as End.PeerReset).code as WireCode).wire)
+        }
+
+    @Test
+    fun read_sessionClosedBeforeTheSessionEndIsKnown_isLostNotFinished() =
+        onEventLoop {
+            val end = readEndOf(readRejectedWith(sessionClosedError()))
+            assertTrue(end is End.Lost, "a rejected read is not the peer finishing: $end")
+        }
+
+    @Test
+    fun read_sessionClosed_answersTheSessionsEnd() =
+        onEventLoop {
+            val sessionEnd = End.PeerClosed(EndCode.None, PeerReason.None)
+            val ended = CompletableDeferred<End>().also { it.complete(sessionEnd) }
+            val end = readEndOf(BrowserReceiveStream(rejectingReader(sessionClosedError()), ended).read())
+            assertSame(sessionEnd, end)
+        }
+
+    @Test
+    fun read_localAbort_isNotFinished() =
+        onEventLoop {
+            val end = readEndOf(readRejectedWith(localAbort()))
+            assertFalse(end is End.PeerFinished, "a rejected read is not the peer finishing: $end")
+        }
+
+    @Test
+    fun read_doneIsTheOnlyPeerFinished() =
+        onEventLoop {
+            assertTrue(readEndOf(BrowserReceiveStream(doneReader()).read()) is End.PeerFinished)
+        }
+
+    @Test
+    fun read_afterAFailure_repeatsTheFailure() =
+        onEventLoop {
+            val stream = BrowserReceiveStream(rejectingReader(resetStreamError(487)))
+            val first = readEndOf(stream.read())
+            val second = readEndOf(stream.read())
+            assertEquals(487L, ((second as End.PeerReset).code as WireCode).wire)
+            assertSame(first, second)
+        }
+
+    @Test
+    fun bidiRead_afterAFailure_repeatsTheFailureNotFinished() =
+        onEventLoop {
+            val stream = BrowserBidiStream(bidiOf(rejectingReader(sessionClosedError())))
+            val first = readEndOf(stream.read())
+            val second = readEndOf(stream.read())
+            assertTrue(second is End.Lost, "a read after a failure repeats it: $second")
+            assertSame(first, second)
+        }
+
+    private fun readEndOf(read: Outcome<ReadBuffer>): End = read.fold({ error("expected an end, read bytes") }, { it as End })
 
     private suspend fun writeRejectedWith(reason: JsAny) {
         BrowserSendStream(rejectingWriter(reason)).writeAvailable("x".toReadBuffer())
@@ -98,3 +166,9 @@ private fun sessionClosedError(): JsAny =
 
 /** blink `OutgoingStream::CreateAbortException(local)`: the page's own abort. */
 private fun localAbort(): JsAny = js("new DOMException('The stream was aborted locally', 'AbortError')")
+
+private fun doneReader(): ReadableStreamDefaultReaderJs =
+    js("({ read: function () { return Promise.resolve({ done: true, value: undefined }); }, cancel: function () { return Promise.resolve(); } })")
+
+private fun bidiOf(reader: ReadableStreamDefaultReaderJs): WebTransportBidirectionalStreamJs =
+    js("({ readable: { getReader: function () { return reader; } }, writable: { getWriter: function () { return {}; } } })")
