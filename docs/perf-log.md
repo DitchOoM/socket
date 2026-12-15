@@ -53,6 +53,8 @@ write rate was -2.4% in the first 10 rounds on both runtimes and then -0.7% (K/N
 figure was the load of the other agents. Not measured: Linux, Android, Windows (a test matrix held the Linux box); the per-chunk object was not
 recycled (it would need a hand-off of a mutable entry between the sender and the loop).
 
+Re-measured, 24 interleaved rounds, JVM (JDK 25, FFM), fresh process each, order alternating, 3 s warm-up both sides, jars of `0fdfef921` and `653a9fe46` (docs only since), with an old-against-old control of 24 rounds. The 1 KiB echo p50 +11% above was noise: old 44.4 us, new 44.2 us, paired new-minus-old median -0.5 us (IQR -2.5..+3.0, new slower in 10 of 24 rounds, sign test p=0.54); the control's paired median is 0.0 us (IQR -2.2..+4.5, 12 of 24, p=1.0). 64 B echo p50 41.6 -> 43.4 us, paired median +0.1 (IQR -4.4..+4.4, 12 of 24); CPU an op 1 KiB 53.4 -> 54.3 us, 64 B 49.3 -> 51.4 us, paired medians -0.3 and +0.3. p99 spreads (one round in 24 reaches 0.6-1.2 ms on both sides) are wider than any difference. Raw: `scratchpad/a7sendq2/{on,oo}/runs.jsonl`.
+
 ## 2026-12-14: `Lent` reads go through the lease's strict pin (off: one static load); a value that is the view itself becomes this frame's slice (a7/segments-safety; base `03e4a96b7`)
 
     Perf: guarded 64 B Lent datagram read 9.07 -> 8.99 ns/op (median of 3; old 9.03-9.13, new 8.97-9.03), 0 B/op on C2 and C1; within noise
