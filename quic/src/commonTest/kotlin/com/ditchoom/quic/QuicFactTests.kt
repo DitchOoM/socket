@@ -3,6 +3,7 @@
 package com.ditchoom.quic
 
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
@@ -20,10 +21,19 @@ class QuicFactTests {
     }
 
     @Test
-    fun aStreamThatAHandlerThrewFromIsItsTypeNeverItsMessage() {
+    fun aStreamThatAHandlerThrewFromIsItsTypeAndTheSizeOfItsMessageInProduction() {
         val line = StreamEnded(End.Threw(IllegalStateException("token=k3y9pqMARKED")), Where.Stream(at, 4)).toString()
-        assertEquals("Problem quic#7/s4 StreamEnded(end=Threw(cause=IllegalStateException))", line)
+        assertEquals("Problem quic#7/s4 StreamEnded(end=Threw(cause=IllegalStateException(<18 B>)))", line)
         assertFalse(line.contains("k3y9pqMARKED"))
+    }
+
+    @Test
+    fun theSameStreamInATestShowsTheMessage() {
+        val fact = StreamEnded(End.Threw(IllegalStateException("token=k3y9pqMARKED")), Where.Stream(at, 4))
+        assertEquals(
+            "Problem quic#7/s4 StreamEnded(end=Threw(cause=IllegalStateException(token=k3y9pqMARKED)))",
+            Disclosure.Everything.print(fact),
+        )
     }
 
     @Test

@@ -18,6 +18,17 @@ public value class Shown(
     override fun toString(): String = text
 }
 
+/**
+ * Text that came from outside and can name anything: a peer's close reason, a platform's error string, an exception's
+ * message. A [FactWriter] prints it as the fact's [Disclosure] decides: the text where everything is shown, `<12 B>`
+ * elsewhere, so the text is never copied into a line that hides it.
+ */
+@ExperimentalSansIoApi
+@JvmInline
+public value class Foreign(
+    public val text: String,
+)
+
 /** A value that is not shown, known only by its size in UTF-8 bytes: `<12 B>`. */
 @ExperimentalSansIoApi
 public class Sized internal constructor(
@@ -69,6 +80,15 @@ public annotation class ShowsSecrets
 public sealed class Disclosure {
     /** [text] as a credential: [Secret.Hidden], or [Secret.Revealed] where everything is shown. */
     public abstract fun secret(text: String): Secret
+
+    /** [text] as it is where everything is shown, its size elsewhere: what a [FactWriter] prints of a [Foreign]. */
+    internal abstract fun appendForeign(
+        out: StringBuilder,
+        text: Foreign,
+    )
+
+    /** [fact] as a line under this disclosure, whatever it was made under. */
+    public fun print(fact: Fact): String = fact.printedAs(this)
 
     /** The request target of [verb] ([Shown] `GET`, or empty) at [host] and [path], with its raw [query] string (without `?`). */
     public fun target(
@@ -131,6 +151,13 @@ public sealed class Disclosure {
 
         override fun secret(text: String): Secret = Secret.Hidden
 
+        override fun appendForeign(
+            out: StringBuilder,
+            text: Foreign,
+        ) {
+            out.append('<').append(utf8Size(text.text)).append(" B>")
+        }
+
         override fun equals(other: Any?): Boolean =
             other is Production && other.shownQuery == shownQuery && other.shownHeaders == shownHeaders
 
@@ -162,6 +189,13 @@ public sealed class Disclosure {
     /** A simulation's (`FakeNetwork`, `VirtualTransport`) and an opted-in run's: everything is shown. */
     public object Everything : Disclosure() {
         override fun secret(text: String): Secret = Secret.Revealed(Shown(text))
+
+        override fun appendForeign(
+            out: StringBuilder,
+            text: Foreign,
+        ) {
+            out.append(text.text)
+        }
 
         override fun toString(): String = "Disclosure.Everything"
 

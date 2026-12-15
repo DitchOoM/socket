@@ -67,10 +67,15 @@ abstract interface com.ditchoom.sansio/Clock { // com.ditchoom.sansio/Clock|null
     abstract suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio/Clock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
 }
 
+abstract interface com.ditchoom.sansio/Described { // com.ditchoom.sansio/Described|null[0]
+    abstract fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.sansio/Described.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 abstract interface com.ditchoom.sansio/FactWriter { // com.ditchoom.sansio/FactWriter|null[0]
     abstract fun begin(kotlin/String, com.ditchoom.sansio/Shown) // com.ditchoom.sansio/FactWriter.begin|begin(kotlin.String;com.ditchoom.sansio.Shown){}[0]
     abstract fun end() // com.ditchoom.sansio/FactWriter.end|end(){}[0]
     abstract fun put(kotlin/String, com.ditchoom.buffer/ByteCount) // com.ditchoom.sansio/FactWriter.put|put(kotlin.String;com.ditchoom.buffer.ByteCount){}[0]
+    abstract fun put(kotlin/String, com.ditchoom.sansio/Foreign) // com.ditchoom.sansio/FactWriter.put|put(kotlin.String;com.ditchoom.sansio.Foreign){}[0]
     abstract fun put(kotlin/String, com.ditchoom.sansio/Headers) // com.ditchoom.sansio/FactWriter.put|put(kotlin.String;com.ditchoom.sansio.Headers){}[0]
     abstract fun put(kotlin/String, com.ditchoom.sansio/Secret) // com.ditchoom.sansio/FactWriter.put|put(kotlin.String;com.ditchoom.sansio.Secret){}[0]
     abstract fun put(kotlin/String, com.ditchoom.sansio/Shown) // com.ditchoom.sansio/FactWriter.put|put(kotlin.String;com.ditchoom.sansio.Shown){}[0]
@@ -318,6 +323,7 @@ abstract class com.ditchoom.sansio/Fact : com.ditchoom.sansio/Observed { // com.
     constructor <init>() // com.ditchoom.sansio/Fact.<init>|<init>(){}[0]
 
     abstract fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.sansio/Fact.write|write(com.ditchoom.sansio.FactWriter){}[0]
+    final fun disclosedBy(com.ditchoom.sansio/Disclosure) // com.ditchoom.sansio/Fact.disclosedBy|disclosedBy(com.ditchoom.sansio.Disclosure){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio/Fact.toString|toString(){}[0]
 }
 
@@ -744,6 +750,17 @@ final value class com.ditchoom.sansio/FieldName { // com.ditchoom.sansio/FieldNa
     final fun toString(): kotlin/String // com.ditchoom.sansio/FieldName.toString|toString(){}[0]
 }
 
+final value class com.ditchoom.sansio/Foreign { // com.ditchoom.sansio/Foreign|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.sansio/Foreign.<init>|<init>(kotlin.String){}[0]
+
+    final val text // com.ditchoom.sansio/Foreign.text|{}text[0]
+        final fun <get-text>(): kotlin/String // com.ditchoom.sansio/Foreign.text.<get-text>|<get-text>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/Foreign.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.sansio/Foreign.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio/Foreign.toString|toString(){}[0]
+}
+
 final value class com.ditchoom.sansio/Level { // com.ditchoom.sansio/Level|null[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/Level.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.sansio/Level.hashCode|hashCode(){}[0]
@@ -1033,6 +1050,7 @@ final value class com.ditchoom.sansio/Want { // com.ditchoom.sansio/Want|null[0]
 sealed class com.ditchoom.sansio/Disclosure { // com.ditchoom.sansio/Disclosure|null[0]
     abstract fun secret(kotlin/String): com.ditchoom.sansio/Secret // com.ditchoom.sansio/Disclosure.secret|secret(kotlin.String){}[0]
     final fun headers(kotlin.collections/List<kotlin/Pair<kotlin/String, kotlin/String>>): com.ditchoom.sansio/Headers // com.ditchoom.sansio/Disclosure.headers|headers(kotlin.collections.List<kotlin.Pair<kotlin.String,kotlin.String>>){}[0]
+    final fun print(com.ditchoom.sansio/Fact): kotlin/String // com.ditchoom.sansio/Disclosure.print|print(com.ditchoom.sansio.Fact){}[0]
     final fun target(com.ditchoom.sansio/Shown, com.ditchoom.sansio/Shown, com.ditchoom.sansio/Shown, kotlin/String): com.ditchoom.sansio/Target // com.ditchoom.sansio/Disclosure.target|target(com.ditchoom.sansio.Shown;com.ditchoom.sansio.Shown;com.ditchoom.sansio.Shown;kotlin.String){}[0]
 
     final class Production : com.ditchoom.sansio/Disclosure { // com.ditchoom.sansio/Disclosure.Production|null[0]

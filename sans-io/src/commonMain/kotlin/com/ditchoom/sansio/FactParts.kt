@@ -7,8 +7,9 @@ import com.ditchoom.outcome.describe
 import com.ditchoom.outcome.render
 
 /**
- * [failure] by what it is. The text a peer sent with a close is its size, a thrown cause is its type ([put] of a
- * `Throwable`); every other [Failure] is typed values whose `toString` names a path and numbers.
+ * [failure] by what it is. The text a peer sent with a close is a [Foreign], a thrown cause goes through [put] of a
+ * `Throwable`; a [Described] one puts its own typed parts, and any other [Failure] is typed values whose `toString`
+ * names a path and numbers.
  */
 @ExperimentalSansIoApi
 public fun FactWriter.put(
@@ -22,13 +23,20 @@ public fun FactWriter.put(
                 put("code", Shown(failure.code.describe()))
                 when (val reason = failure.reason) {
                     is PeerReason.None -> Unit
-                    is PeerReason.Text -> put("reason", Sized(utf8Size(reason.text)))
+                    is PeerReason.Text -> put("reason", Foreign(reason.text))
                 }
             }
         failure is Throwable -> put(name, failure as Throwable)
         failure is End.Violated -> put(name, Shown(failure.render()))
-        else -> put(name, Shown(failure.toString()))
+        failure is Described -> group(name, Shown(failure::class.simpleName ?: "Failure")) { failure.describe(this) }
+        else -> put(name, Shown(typedLine(failure)))
     }
+}
+
+/** What a [Failure]'s `toString` says, where it names its path (`Failure/Rejected/...`); a type that does not is printed as its own name. */
+private fun typedLine(failure: Failure): String {
+    val text = failure.toString()
+    return if (text.startsWith("Failure/")) text else failure::class.simpleName ?: "Failure"
 }
 
 /** [state] by its case and what the case holds. */

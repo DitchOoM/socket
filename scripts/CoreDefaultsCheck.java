@@ -208,6 +208,7 @@ public class CoreDefaultsCheck {
                 System.exit(1);
             }
             findings.addAll(ruleFacts(facts));
+            findings.addAll(ruleFailures(facts));
             findings.addAll(speedFindings(Path.of(root)));
         } else {
             for (Path file : files) {
@@ -1610,6 +1611,135 @@ public class CoreDefaultsCheck {
         return out;
     }
 
+    // ------------------------------------------------------------------------------------------------------------
+    // failure: every concrete type that is a `Failure` (directly, or through a sealed parent such as `HttpUnavailable`)
+    // prints itself: a fact prints a failure through its toString, so a leaf without one prints `Name@1f3a`, and a toString
+    // that interpolates a message or a cause prints whatever that text names. Production sources only. A leaf that holds
+    // foreign text implements `Described` and puts it as a `Foreign`, which the line's disclosure decides.
+    // ------------------------------------------------------------------------------------------------------------
+
+    static final Set<String> FAILURE_ROOTS = Set.of("Failure", "Unavailable", "Rejected");
+    static final Pattern FAILURE_IMPORT = Pattern.compile("(?m)^import\\s+com\\.ditchoom\\.outcome\\.(Failure|Unavailable|Rejected)\\s*$");
+    static final Pattern OUTCOME_PACKAGE = Pattern.compile("(?m)^package\\s+com\\.ditchoom\\.outcome\\s*$");
+    static final Pattern TEXT_IN_TO_STRING = Pattern.compile("\\$\\{?\\w*(message|cause|detail|raw)\\b(?!::)|\\.message\\b");
+
+    static boolean isProductionPath(String path) {
+        String[] parts = path.split("/");
+        return parts.length >= 4 && parts[1].equals("src") && parts[2].endsWith("Main") && path.endsWith(".kt")
+            || parts.length >= 3 && parts[0].equals("src") && parts[1].endsWith("Main") && path.endsWith(".kt");
+    }
+
+    static String keyOf(FactDecl d) {
+        return d.path() + "#" + d.name() + ":" + d.line();
+    }
+
+    /** The declarations a parent name means to [d]: the one in its own file if there is one, else every one of that name. */
+    static List<FactDecl> resolve(String parent, FactDecl d, List<FactDecl> decls) {
+        List<FactDecl> same = new ArrayList<>();
+        List<FactDecl> all = new ArrayList<>();
+        for (FactDecl p : decls) {
+            if (!p.name().equals(parent)) continue;
+            all.add(p);
+            if (p.path().equals(d.path())) same.add(p);
+        }
+        return same.isEmpty() ? all : same;
+    }
+
+    static boolean isFailure(FactDecl d, List<FactDecl> decls, Set<String> family) {
+        for (String parent : d.supers()) {
+            if (FAILURE_ROOTS.contains(parent) && d.seesObserved()) return true;
+            for (FactDecl p : resolve(parent, d, decls)) if (family.contains(keyOf(p))) return true;
+        }
+        return false;
+    }
+
+    /** Whether a class above [d] (a sealed or abstract class, not an interface) declares the toString [d] prints with. */
+    static boolean inheritsToString(FactDecl d, List<FactDecl> decls, Set<String> seen) {
+        for (String parent : d.supers()) {
+            if (!seen.add(parent)) continue;
+            for (FactDecl p : decls) {
+                if (!p.name().equals(parent)) continue;
+                if (p.kind().equals("class") && p.ownToString() || inheritsToString(p, decls, seen)) return true;
+            }
+        }
+        return false;
+    }
+
+    static List<Finding> ruleFailures(List<Source> sources) {
+        List<FactDecl> decls = new ArrayList<>();
+        Map<String, String[]> lines = new HashMap<>();
+        for (Source source : sources) {
+            if (!isProductionPath(source.path())) continue;
+            String code = strip(source.text());
+            boolean outcome = FAILURE_IMPORT.matcher(code).find() || OUTCOME_PACKAGE.matcher(code).find();
+            for (FactDecl d : declsOf(source)) decls.add(new FactDecl(d.path(), d.line(), d.kind(), d.name(), d.supers(), d.ownToString(), outcome));
+            lines.put(source.path(), source.text().split("\n", -1));
+        }
+        Set<String> family = new HashSet<>();
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (FactDecl d : decls) {
+                if (family.contains(keyOf(d))) continue;
+                if (isFailure(d, decls, family)) grew |= family.add(keyOf(d));
+            }
+        }
+        List<Finding> out = new ArrayList<>();
+        for (FactDecl d : decls) {
+            if (d.kind().equals("interface") || FAILURE_ROOTS.contains(d.name())) continue;
+            if (!family.contains(keyOf(d))) continue;
+            String[] own = lines.get(d.path());
+            if (own[d.line() - 1].matches(".*\\bdata\\s+(class|object)\\b.*") || d.kind().equals("class") && own[d.line() - 1].contains("enum class")) continue;
+            if (!d.ownToString() && inheritsToString(d, decls, new HashSet<>())) continue;
+            if (!d.ownToString()) {
+                out.add(new Finding(d.path(), d.line(), "failure", d.name() + " is a Failure and declares no toString: a fact prints it through toString"));
+                continue;
+            }
+            String[] raw = lines.get(d.path());
+            for (int i = d.line() - 1; i < raw.length; i++) {
+                if (!raw[i].contains("override fun toString")) continue;
+                String text = raw[i] + (i + 1 < raw.length ? raw[i + 1] : "");
+                if (TEXT_IN_TO_STRING.matcher(text).find()) {
+                    out.add(new Finding(d.path(), i + 1, "failure", d.name() + " prints a message or a cause from toString: put it as a Foreign in describe"));
+                }
+                break;
+            }
+        }
+        return out;
+    }
+
+    static int selfTestFailures() {
+        int failures = 0;
+        String outcome = "import com.ditchoom.outcome.Unavailable\n";
+        String path = "http/src/commonMain/kotlin/F.kt";
+        List<List<Source>> planted = List.of(
+            List.of(new Source(path, outcome + "class Bare : Unavailable")),
+            List.of(new Source(path, outcome + "sealed interface HttpUnavailable : Unavailable\n\nclass Leaf(val a: Int) : HttpUnavailable {\n}")),
+            List.of(new Source(path, "import com.ditchoom.outcome.Rejected\nclass Leaf(val cause: Throwable) : Rejected {\n    override fun toString(): String = \"Failure/Leaf(cause=$cause)\"\n}")),
+            List.of(new Source("outcome/src/commonMain/kotlin/O.kt", "package com.ditchoom.outcome\nclass Leaf : Failure")));
+        List<List<Source>> clean = List.of(
+            List.of(new Source(path, outcome + "class Leaf(val n: Int) : Unavailable {\n    override fun toString(): String = \"Failure/Leaf(n=$n)\"\n}")),
+            List.of(new Source(path, "class Leaf : Unavailable")),
+            List.of(new Source("http/src/commonTest/kotlin/F.kt", outcome + "class Bare : Unavailable")),
+            List.of(new Source(path, outcome + "interface Parent : Unavailable")),
+            List.of(new Source(path, outcome + "sealed interface P : Unavailable\n\nobject Leaf : P {\n    override fun toString(): String = \"Failure/Leaf\"\n}")));
+        for (int i = 0; i < planted.size(); i++) {
+            if (ruleFailures(planted.get(i)).isEmpty()) {
+                System.err.println("SELFTEST: rule failure missed " + planted.get(i));
+                failures++;
+            }
+        }
+        for (List<Source> sources : clean) {
+            List<Finding> found = ruleFailures(sources);
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: rule failure flagged " + found);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule failure: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
     static List<Source> factScope(Path root) throws IOException {
         List<Source> out = new ArrayList<>();
         try (Stream<Path> walk = Files.walk(root)) {
@@ -2274,6 +2404,12 @@ public class CoreDefaultsCheck {
         return findings;
     }
 
+    /**
+     * The only source allowed to read an exception's message, once: it hands the text on as a `Foreign`, which the fact's
+     * disclosure prints or hides. Any other read, or a second one here, is a finding.
+     */
+    static final String MESSAGE_READER = "sans-io/src/commonMain/kotlin/com/ditchoom/sansio/ThrownDisclosure.kt";
+
     /** The seven defaults and the contract's own rules on one sans-io source; [path] is relative to the repository root. */
     static List<Finding> checkSansIo(String path, String source) {
         boolean kit = path.startsWith("sans-io-testkit/");
@@ -2281,7 +2417,14 @@ public class CoreDefaultsCheck {
             ? Set.of("throw-outside-edge", "suspend-outside-edge", "own-buffer-factory", "message-exception", "message-exception-literal")
             : Set.of("throw-outside-edge", "suspend-outside-edge");
         List<Finding> findings = new ArrayList<>();
-        for (Finding f : check(path, "sans-io", source, skip)) if (!skip.contains(f.rule())) findings.add(f);
+        int messageReads = 0;
+        for (Finding f : check(path, "sans-io", source, skip)) {
+            if (skip.contains(f.rule())) continue;
+            // The one place that decides what a line may do with an exception's message: exactly one read, no more.
+            if (path.equals(MESSAGE_READER) && f.rule().equals("message-exception-literal") && MESSAGE_READ.matcher(f.text()).find()
+                && messageReads++ == 0) continue;
+            findings.add(f);
+        }
         String[] raw = source.split("\n", -1);
         String[] code = strip(source).split("\n", -1);
         for (int i = 0; i < code.length; i++) {
@@ -2357,6 +2500,19 @@ public class CoreDefaultsCheck {
         }
         if (inDataScope("sans-io/src/commonMain/kotlin/com/ditchoom/sansio/Session.kt")) {
             System.err.println("SELFTEST: rule K scans sans-io, whose R2 forbids the data classes K asks for");
+            failures++;
+        }
+        String reader = "private fun messageOf(thrown: Throwable): String = thrown.message.orEmpty()\n";
+        if (!checkSansIo(MESSAGE_READER, reader).isEmpty()) {
+            System.err.println("SELFTEST: the one message reader was flagged");
+            failures++;
+        }
+        if (checkSansIo(MESSAGE_READER, reader + reader).isEmpty()) {
+            System.err.println("SELFTEST: a second message read in the reader was not flagged");
+            failures++;
+        }
+        if (checkSansIo("sans-io/src/commonMain/kotlin/com/ditchoom/sansio/Other.kt", reader).isEmpty()) {
+            System.err.println("SELFTEST: a message read outside the reader was not flagged");
             failures++;
         }
         if (failures == 0) System.out.println("  sans-io: planted " + planted.size() + "/" + planted.size() + " + kit data class, clean 2/2, rule K excludes it");
@@ -2492,6 +2648,7 @@ public class CoreDefaultsCheck {
         failures += selfTestIdleEquality();
         failures += selfTestPackage();
         failures += selfTestFacts();
+        failures += selfTestFailures();
         failures += selfTestSpeed();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();

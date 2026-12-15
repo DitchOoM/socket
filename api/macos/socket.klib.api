@@ -3416,7 +3416,7 @@ final class com.ditchoom.transport/NoCommonProtocol : com.ditchoom.outcome/Rejec
     final fun toString(): kotlin/String // com.ditchoom.transport/NoCommonProtocol.toString|toString(){}[0]
 }
 
-final class com.ditchoom.transport/NotBound : com.ditchoom.outcome/Unavailable { // com.ditchoom.transport/NotBound|null[0]
+final class com.ditchoom.transport/NotBound : com.ditchoom.outcome/Unavailable, com.ditchoom.sansio/Described { // com.ditchoom.transport/NotBound|null[0]
     constructor <init>(kotlin/Int, com.ditchoom.transport/ConnectionFailureReason) // com.ditchoom.transport/NotBound.<init>|<init>(kotlin.Int;com.ditchoom.transport.ConnectionFailureReason){}[0]
 
     final val port // com.ditchoom.transport/NotBound.port|{}port[0]
@@ -3424,6 +3424,7 @@ final class com.ditchoom.transport/NotBound : com.ditchoom.outcome/Unavailable {
     final val why // com.ditchoom.transport/NotBound.why|{}why[0]
         final fun <get-why>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/NotBound.why.<get-why>|<get-why>(){}[0]
 
+    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotBound.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotBound.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotBound.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/NotBound.toString|toString(){}[0]
@@ -3785,12 +3786,13 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
     }
 }
 
-final class com.ditchoom.transport/Unreachable : com.ditchoom.outcome/Unavailable { // com.ditchoom.transport/Unreachable|null[0]
+final class com.ditchoom.transport/Unreachable : com.ditchoom.outcome/Unavailable, com.ditchoom.sansio/Described { // com.ditchoom.transport/Unreachable|null[0]
     constructor <init>(com.ditchoom.transport/ConnectionFailureReason) // com.ditchoom.transport/Unreachable.<init>|<init>(com.ditchoom.transport.ConnectionFailureReason){}[0]
 
     final val why // com.ditchoom.transport/Unreachable.why|{}why[0]
         final fun <get-why>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/Unreachable.why.<get-why>|<get-why>(){}[0]
 
+    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Unreachable.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Unreachable.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/Unreachable.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/Unreachable.toString|toString(){}[0]
@@ -3884,11 +3886,13 @@ sealed class com.ditchoom.transport/SocketConnectionException : com.ditchoom.tra
     }
 }
 
-sealed class com.ditchoom.transport/SocketException : com.ditchoom.transport/PlatformIOException { // com.ditchoom.transport/SocketException|null[0]
+sealed class com.ditchoom.transport/SocketException : com.ditchoom.sansio/Described, com.ditchoom.transport/PlatformIOException { // com.ditchoom.transport/SocketException|null[0]
     open val cause // com.ditchoom.transport/SocketException.cause|{}cause[0]
         open fun <get-cause>(): kotlin/Throwable? // com.ditchoom.transport/SocketException.cause.<get-cause>|<get-cause>(){}[0]
     open val message // com.ditchoom.transport/SocketException.message|{}message[0]
         open fun <get-message>(): kotlin/String // com.ditchoom.transport/SocketException.message.<get-message>|<get-message>(){}[0]
+
+    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/SocketException.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final object com.ditchoom.transport/LinkNames { // com.ditchoom.transport/LinkNames|null[0]
@@ -3925,9 +3929,11 @@ final fun (com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ReadBuffer>).com.dit
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/AttemptResult) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.AttemptResult){}[0]
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/ConnectPhase) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.ConnectPhase){}[0]
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/ConnectTiming) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.ConnectTiming){}[0]
+final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/ConnectionFailureReason) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.ConnectionFailureReason){}[0]
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/LinkTotals) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.LinkTotals){}[0]
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/PhaseKind) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.PhaseKind){}[0]
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/Tls) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.Tls){}[0]
+final fun (com.ditchoom.transport/SocketException).com.ditchoom.transport/describeTo(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/describeTo|describeTo@com.ditchoom.transport.SocketException(com.ditchoom.sansio.FactWriter){}[0]
 final fun (com.ditchoom.transport/TlsConfig).com.ditchoom.transport/agreedOn(kotlin/String, kotlin/Function1<com.ditchoom.transport/ApplicationProtocol, kotlin/String> = ...): com.ditchoom.transport/ProtocolNegotiation.Agreed // com.ditchoom.transport/agreedOn|agreedOn@com.ditchoom.transport.TlsConfig(kotlin.String;kotlin.Function1<com.ditchoom.transport.ApplicationProtocol,kotlin.String>){}[0]
 final fun (com.ditchoom.transport/TlsConfig).com.ditchoom.transport/noneAgreed(): com.ditchoom.transport/ProtocolNegotiation // com.ditchoom.transport/noneAgreed|noneAgreed@com.ditchoom.transport.TlsConfig(){}[0]
 final fun (kotlin.coroutines/CoroutineContext).com.ditchoom.transport/attemptLog(): com.ditchoom.transport/AttemptLog // com.ditchoom.transport/attemptLog|attemptLog@kotlin.coroutines.CoroutineContext(){}[0]

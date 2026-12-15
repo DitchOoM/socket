@@ -4,6 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
+import com.ditchoom.sansio.Foreign
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.group
 import com.ditchoom.sansio.put
@@ -107,5 +108,49 @@ fun FactWriter.put(
     group(name, Shown("Totals")) {
         put("in", totals.bytesIn)
         put("out", totals.bytesOut)
+    }
+}
+
+/** [reason] by its case; the platform's own words for a case we do not classify are a [Foreign]. */
+@InternalSocketApi
+fun FactWriter.put(
+    name: String,
+    reason: ConnectionFailureReason,
+) {
+    when (reason) {
+        is ConnectionFailureReason.Unknown -> group(name, Shown("Unknown")) { put("raw", Foreign(reason.raw)) }
+        else -> put(name, Shown(reason.toString()))
+    }
+}
+
+/**
+ * What a [SocketException] says in typed parts: the reason it carries, the host, port and deadline it names. Its message
+ * is the line's to show or hide; nothing here reads it.
+ */
+@InternalSocketApi
+fun SocketException.describeTo(out: FactWriter) {
+    if (this is ConnectionFailure) out.put("reason", reason)
+    when (this) {
+        is SocketConnectionException.Refused -> {
+            if (host != null) out.put("host", Shown(host))
+            out.put("port", port)
+            if (platformError != null) out.put("platformError", Foreign(platformError))
+        }
+        is SocketUnknownHostException -> if (hostname != null) out.put("host", Shown(hostname))
+        is SocketTimeoutException -> {
+            when (val timeout = context) {
+                is TimeoutContext.Connect -> {
+                    if (timeout.host != null) out.put("host", Shown(timeout.host))
+                    out.put("port", timeout.port)
+                    out.put("deadline", timeout.deadline)
+                }
+                is TimeoutContext.Read -> out.put("readDeadline", timeout.deadline)
+                is TimeoutContext.Write -> out.put("writeDeadline", timeout.deadline)
+                is TimeoutContext.StreamOpen -> out.put("streamOpenDeadline", timeout.deadline)
+                is TimeoutContext.Platform -> out.put("platform", Foreign(timeout.detail))
+            }
+        }
+        is NoApplicationProtocolException -> out.put("offered", Shown(offered.toString()))
+        else -> Unit
     }
 }

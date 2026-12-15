@@ -17,10 +17,21 @@ import kotlin.time.Duration
  */
 @ExperimentalSansIoApi
 public abstract class Fact : Observed {
+    private var disclosure: Disclosure = Disclosure.Default
+
     /** Hands each part of this fact to [out], in the order they read. */
     public abstract fun write(out: FactWriter)
 
-    final override fun toString(): String {
+    /**
+     * Made where [by] decides what it shows: [toString] prints as [by] says from now on. Set once, by the watch that
+     * offers the fact, before any observer can see it; a fact made anywhere else prints as [Disclosure.Default].
+     */
+    @PublishedApi
+    internal fun disclosedBy(by: Disclosure) {
+        disclosure = by
+    }
+
+    internal fun printedAs(by: Disclosure): String {
         val line =
             StringBuilder()
                 .append(level)
@@ -29,9 +40,11 @@ public abstract class Fact : Observed {
                 .append(' ')
                 .append(this::class.simpleName ?: "Fact")
                 .append('(')
-        write(LineWriter(line))
+        write(LineWriter(line, by))
         return line.append(')').toString()
     }
+
+    final override fun toString(): String = printedAs(disclosure)
 }
 
 /**
@@ -84,7 +97,19 @@ public interface FactWriter {
         value: Headers,
     )
 
-    /** A thrown [value] by its type: its message can name anything. */
+    /**
+     * [value] as the line decides: its text where everything is shown, its size where it is not. For text that came from
+     * outside and can name anything: a peer's close reason, a platform's error string.
+     */
+    public fun put(
+        name: String,
+        value: Foreign,
+    )
+
+    /**
+     * A thrown [value]: its type, and the chain of its causes by type. Where everything is shown each also has its message;
+     * elsewhere each message is its size, `IllegalStateException(<34 B>)`. A [Described] one also puts its own typed parts.
+     */
     public fun put(
         name: String,
         value: Throwable,
@@ -120,6 +145,7 @@ public inline fun FactWriter.group(
 /** The one-line form of a fact: `name=value, name=value`. */
 internal class LineWriter(
     private val line: StringBuilder,
+    private val disclosure: Disclosure,
 ) : FactWriter {
     private fun label(name: String) {
         if (line.last() != '(') line.append(", ")
@@ -196,10 +222,18 @@ internal class LineWriter(
 
     override fun put(
         name: String,
+        value: Foreign,
+    ) {
+        label(name)
+        disclosure.appendForeign(line, value)
+    }
+
+    override fun put(
+        name: String,
         value: Throwable,
     ) {
         label(name)
-        line.append(value::class.simpleName ?: "Throwable")
+        appendThrown(line, value, disclosure)
     }
 
     override fun begin(

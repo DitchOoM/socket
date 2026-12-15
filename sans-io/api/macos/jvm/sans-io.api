@@ -49,9 +49,14 @@ public final class com/ditchoom/sansio/Credit {
 	public final fun take-6dmygjs ()J
 }
 
+public abstract interface class com/ditchoom/sansio/Described {
+	public abstract fun describe (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public abstract class com/ditchoom/sansio/Disclosure {
 	public static final field Companion Lcom/ditchoom/sansio/Disclosure$Companion;
 	public final fun headers (Ljava/util/List;)Lcom/ditchoom/sansio/Headers;
+	public final fun print (Lcom/ditchoom/sansio/Fact;)Ljava/lang/String;
 	public abstract fun secret (Ljava/lang/String;)Lcom/ditchoom/sansio/Secret;
 	public final fun target-d8A9GPc (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/sansio/Target;
 }
@@ -104,6 +109,7 @@ public abstract interface annotation class com/ditchoom/sansio/ExperimentalSansI
 
 public abstract class com/ditchoom/sansio/Fact : com/ditchoom/sansio/Observed {
 	public fun <init> ()V
+	public final fun disclosedBy (Lcom/ditchoom/sansio/Disclosure;)V
 	public final fun toString ()Ljava/lang/String;
 	public abstract fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
@@ -130,6 +136,7 @@ public abstract interface class com/ditchoom/sansio/FactWriter {
 	public abstract fun put-HG0u8IE (Ljava/lang/String;J)V
 	public abstract fun put-IKPSbEI (Ljava/lang/String;J)V
 	public abstract fun put-Pr8DtHQ (Ljava/lang/String;Ljava/lang/String;)V
+	public abstract fun put-bHhnlKY (Ljava/lang/String;Ljava/lang/String;)V
 }
 
 public final class com/ditchoom/sansio/FactWriter$DefaultImpls {
@@ -191,6 +198,20 @@ public final class com/ditchoom/sansio/Fields$Companion {
 public abstract interface class com/ditchoom/sansio/FieldsWriter {
 	public abstract fun add-kN7b4hw (Ljava/lang/String;Ljava/lang/CharSequence;)V
 	public abstract fun addBinary-kN7b4hw (Ljava/lang/String;Lcom/ditchoom/buffer/ReadBuffer;)V
+}
+
+public final class com/ditchoom/sansio/Foreign {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/sansio/Foreign;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/Headers {

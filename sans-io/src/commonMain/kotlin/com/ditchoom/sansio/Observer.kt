@@ -239,5 +239,9 @@ public sealed class Watch {
  */
 @ExperimentalSansIoApi
 public inline fun Watch.tell(make: Disclosure.() -> Fact) {
-    if (this is Watch.On) lane.offer(disclosure.make())
+    if (this is Watch.On) {
+        val fact = disclosure.make()
+        fact.disclosedBy(disclosure)
+        lane.offer(fact)
+    }
 }

@@ -1,7 +1,12 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+
 package com.ditchoom.transport
 
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.Described
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
 
 /**
  * No link was made, for [why]: refused, no route, no such host, no answer in time, a handshake that failed. TCP and QUIC
@@ -11,7 +16,10 @@ class Unreachable
     @InternalSocketApi
     constructor(
         val why: ConnectionFailureReason,
-    ) : Unavailable {
+    ) : Unavailable,
+        Described {
+        override fun describe(out: FactWriter) = out.put("why", why)
+
         override fun equals(other: Any?): Boolean = other is Unreachable && why == other.why
 
         override fun hashCode(): Int = why.hashCode()
@@ -86,7 +94,13 @@ class NotBound
     constructor(
         val port: Int,
         val why: ConnectionFailureReason,
-    ) : Unavailable {
+    ) : Unavailable,
+        Described {
+        override fun describe(out: FactWriter) {
+            out.put("port", port)
+            out.put("why", why)
+        }
+
         override fun equals(other: Any?): Boolean = other is NotBound && port == other.port && why == other.why
 
         override fun hashCode(): Int = 31 * port + why.hashCode()

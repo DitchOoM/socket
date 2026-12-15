@@ -5,11 +5,13 @@ package com.ditchoom.sansio
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
 
 /** The design's `CallStarted`: a target, header fields and a content size, told as they are decided to be shown. */
 internal class CallStarted(
@@ -65,7 +67,7 @@ class FactTests {
     @Test
     fun unknownHeaderValuesAreSizedAndSafeOnesShown() {
         val headers = Disclosure.Default.headers(fields)
-        val line = StringBuilder().also { LineWriter(it.append('(')).put("h", headers) }.toString()
+        val line = StringBuilder().also { LineWriter(it.append('('), Disclosure.Default).put("h", headers) }.toString()
         assertEquals("(authorization=<secret>, content-type=application/json, x-trace=<12 B>", line)
         val shown = Disclosure.Default.showingHeaders("x-trace").headers(fields)
         assertTrue(shown.toString().contains("x-trace=abcdef012345"))
@@ -77,62 +79,137 @@ class FactTests {
         assertEquals(4, utf8Size("😀"), "a surrogate pair is one 4 byte point")
     }
 
+    private val planted = "password=k3y9pqMARKED"
+
+    private fun thrown(cause: Throwable) = Defect(cause)
+
     @Test
-    fun aThrownValueIsItsTypeNeverItsMessage() {
-        val line = Defect("hunter2 is the password").toString()
-        assertFalse(line.contains("hunter2"), line)
-        assertTrue(line.contains("IllegalStateException"), line)
+    fun aForeignExceptionInProductionIsItsTypeAndTheSizeOfItsMessage() {
+        assertEquals(
+            "Problem network Defect(cause=IllegalStateException(<21 B>))",
+            Disclosure.Default.print(thrown(IllegalStateException(planted))),
+        )
     }
 
     @Test
-    fun aPeersCloseTextIsItsSizeOnly() {
-        val line =
+    fun aForeignExceptionInATestIsItsTypeItsMessageAndItsCauses() {
+        val wrapped = RuntimeException("connect failed", IllegalStateException(planted))
+        assertEquals(
+            "Problem network Defect(cause=RuntimeException(connect failed) caused by IllegalStateException($planted))",
+            Disclosure.Everything.print(thrown(wrapped)),
+        )
+    }
+
+    @Test
+    fun theChainOfCausesIsKeptInProductionByTypeAndSize() {
+        val wrapped = RuntimeException("connect failed", IllegalStateException(planted))
+        val line = Disclosure.Default.print(thrown(wrapped))
+        assertEquals("Problem network Defect(cause=RuntimeException(<14 B>) caused by IllegalStateException(<21 B>))", line)
+        assertFalse(line.contains("MARKED"), line)
+    }
+
+    @Test
+    fun anExceptionWithNoMessageIsItsTypeAlone() {
+        assertEquals("Problem network Defect(cause=IllegalStateException)", Disclosure.Default.print(thrown(IllegalStateException())))
+        assertEquals("Problem network Defect(cause=IllegalStateException)", Disclosure.Everything.print(thrown(IllegalStateException())))
+    }
+
+    @Test
+    fun aCauseThatIsItsOwnCauseEndsTheChain() {
+        class Loop : Exception("again") {
+            override val cause: Throwable get() = this
+        }
+        assertEquals("Problem network Defect(cause=Loop(<5 B>))", Disclosure.Default.print(thrown(Loop())))
+    }
+
+    @Test
+    fun anOwnTypedExceptionPutsItsPartsInBothModesAndItsMessageAsTheModeSays() {
+        val refused = Refusal(443, "refused: $planted")
+        assertEquals("Problem network Defect(cause=Refusal(port=443, message=<30 B>))", Disclosure.Default.print(thrown(refused)))
+        assertEquals(
+            "Problem network Defect(cause=Refusal(port=443, message=refused: $planted))",
+            Disclosure.Everything.print(thrown(refused)),
+        )
+    }
+
+    @Test
+    fun aPeersCloseTextIsItsSizeInProductionAndItsTextInATest() {
+        val closed =
             Closed(
                 End.PeerClosed(
                     com.ditchoom.outcome.EndCode.None,
                     com.ditchoom.outcome.PeerReason
                         .of("secret-reason"),
                 ),
-            ).toString()
-        assertFalse(line.contains("secret-reason"), line)
-        assertTrue(line.contains("reason=<13 B>"), line)
+            )
+        assertEquals("Info network Closed(end=PeerClosed(code=NONE, reason=<13 B>))", Disclosure.Default.print(closed))
+        assertEquals("Info network Closed(end=PeerClosed(code=NONE, reason=secret-reason))", Disclosure.Everything.print(closed))
     }
 
     @Test
-    fun noSessionFactPrintsWhatAnExceptionOrAPeerSaid() {
-        val marker = "k3y9pqMARKED"
-        val threw = End.Threw(IllegalStateException("token=$marker"))
-        val closed =
-            End.PeerClosed(
-                com.ditchoom.outcome.EndCode.None,
-                com.ditchoom.outcome.PeerReason
-                    .of("reason $marker"),
-            )
-        val at = Where.Session("session#3")
-        val facts =
-            listOf(
-                SessionChanged(SessionState.Waiting(1.seconds, threw), at),
-                SessionChanged(SessionState.Closed(closed), at),
-                SessionChanged(SessionState.Live(RungName("tcp")), at),
-                SessionChanged(SessionState.Connecting(2), at),
-            )
-        for (fact in facts) assertFalse(fact.toString().contains(marker), "$fact")
+    fun aThrowingEndPrintsItsCauseThroughTheSameRule() {
+        val closed = Closed(End.Threw(IllegalStateException(planted)))
+        assertEquals("Info network Closed(end=Threw(cause=IllegalStateException(<21 B>)))", Disclosure.Default.print(closed))
+        assertEquals("Info network Closed(end=Threw(cause=IllegalStateException($planted)))", Disclosure.Everything.print(closed))
+    }
+
+    @Test
+    fun aFailureWhoseTextDoesNotNameItsPathPrintsAsItsTypeNotItsText() {
+        class Careless : Rejected {
+            override fun toString(): String = planted
+        }
+        val line = Disclosure.Everything.print(Failed(Careless()))
+        assertEquals("Info network Failed(failure=Careless)", line)
+    }
+
+    @Test
+    fun aFailureThatDescribesItselfPutsItsTypedPartsAndItsForeignTextAsTheModeSays() {
+        class Unreachable :
+            Unavailable,
+            Described {
+            override fun describe(out: FactWriter) {
+                out.put("port", 443)
+                out.put("platform", Foreign(planted))
+            }
+        }
+        assertEquals("Info network Failed(failure=Unreachable(port=443, platform=<21 B>))", Disclosure.Default.print(Failed(Unreachable())))
         assertEquals(
-            "Warning session#3 SessionChanged(state=Waiting(retryIn=1s, last=Threw(cause=IllegalStateException)))",
-            facts[0].toString(),
+            "Info network Failed(failure=Unreachable(port=443, platform=$planted))",
+            Disclosure.Everything.print(Failed(Unreachable())),
         )
-        assertEquals("Info session#3 SessionChanged(state=Connecting(attempt=2))", facts[3].toString())
     }
 
     @Test
-    fun aDroppedCountPrintsAsACount() {
-        assertEquals("Warning delivery Dropped(count=3)", Dropped(3).toString())
+    fun theWatchThatOffersAFactDecidesWhatItsToStringShows() {
+        val seen = mutableListOf<Observed>()
+        val production = Watch.of({ e -> seen.add(e) }, { lane -> lane.drain() })
+        production.tell { thrown(IllegalStateException(planted)) }
+        production.disclosing(Disclosure.Everything).tell { thrown(IllegalStateException(planted)) }
+        assertEquals(
+            listOf(
+                "Problem network Defect(cause=IllegalStateException(<21 B>))",
+                "Problem network Defect(cause=IllegalStateException($planted))",
+            ),
+            seen.map { it.toString() },
+        )
+    }
+
+    @Test
+    fun aFactMadeOutsideAWatchPrintsAsProduction() {
+        assertEquals("Problem network Defect(cause=IllegalStateException(<21 B>))", thrown(IllegalStateException(planted)).toString())
+    }
+
+    private class Refusal(
+        val port: Int,
+        message: String,
+    ) : Exception(message),
+        Described {
+        override fun describe(out: FactWriter) = out.put("port", port)
     }
 
     private class Defect(
-        message: String,
+        private val cause: Throwable,
     ) : Fact() {
-        private val cause = IllegalStateException(message)
         override val level: Level get() = Level.Problem
         override val at: Where get() = Where.Network
 
@@ -146,5 +223,14 @@ class FactTests {
         override val at: Where get() = Where.Network
 
         override fun write(out: FactWriter): Unit = out.put("end", end)
+    }
+
+    private class Failed(
+        val failure: Failure,
+    ) : Fact() {
+        override val level: Level get() = Level.Info
+        override val at: Where get() = Where.Network
+
+        override fun write(out: FactWriter): Unit = out.put("failure", failure)
     }
 }

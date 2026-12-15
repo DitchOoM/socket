@@ -56,7 +56,7 @@ class ToleranceAllocationTest {
     fun theToleratedCheckWithoutDetailAllocatesNothingWithAnObserver() = gate { check(observed.tolerated(ToyViolation.Soft)) }
 
     /**
-     * The fact an observer was promised is the whole cost: the 24 B `PeerRuleTolerated` (header, rule, place, detail) and
+     * The fact an observer was promised is the whole cost: the 32 B `PeerRuleTolerated` (header, disclosure, rule, place, detail) and
      * nothing around it. The detail here is a literal, so no string is built; the inline lambdas capture nothing, and no
      * argument is boxed. The exact least of the rounds, not a range.
      */
@@ -99,7 +99,7 @@ class ToleranceAllocationTest {
         const val PER_ROUND = 5_000
 
         /** An object of three references: a 12 B header and three 4 B compressed references, 8-aligned. */
-        const val FACT_BYTES = 24L
+        const val FACT_BYTES = 32L
 
         /** A `String`: header, hash, coder, hash-is-zero flag and the array reference, 8-aligned. */
         const val STRING_OBJECT_BYTES = 24L

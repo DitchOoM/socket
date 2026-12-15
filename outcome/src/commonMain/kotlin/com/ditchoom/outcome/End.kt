@@ -117,7 +117,7 @@ public sealed interface End : Failure {
     public class Threw(
         public val cause: Throwable,
     ) : Broke {
-        override fun toString(): String = "Failure/End/Broke/Threw(cause=$cause)"
+        override fun toString(): String = "Failure/End/Broke/Threw(cause=${cause::class.simpleName})"
     }
 }
 

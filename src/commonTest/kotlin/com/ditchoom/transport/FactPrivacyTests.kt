@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.io.LocalStall
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.PeerReason
@@ -109,5 +110,84 @@ class FactPrivacyTests {
                 .withSecretsShown()
                 .watch
         assertSame(Disclosure.Everything, (on as com.ditchoom.sansio.Watch.On).disclosure)
+    }
+
+    private val timing = ConnectTiming(start, 9.milliseconds, emptyList())
+
+    @Test
+    fun aRefusedHandshakeInProductionNamesItsTypedPartsAndTheSizeOfItsMessage() {
+        val fact = HandshakeRefused(443, SSLHandshakeFailedException("handshake refused: $marker"), at)
+        assertEquals(
+            "Warning tcp#1 HandshakeRefused(remotePort=443, failure=SSLHandshakeFailedException(reason=TlsHandshake, message=<31 B>))",
+            Disclosure.Default.print(fact),
+        )
+        assertEquals(
+            "Warning tcp#1 HandshakeRefused(remotePort=443, failure=SSLHandshakeFailedException(reason=TlsHandshake, message=handshake refused: $marker))",
+            Disclosure.Everything.print(fact),
+        )
+    }
+
+    @Test
+    fun aFailedConnectIsDiagnosableFromItsLineInBothModes() {
+        val refused = ConnectFailed(Unreachable(ConnectionFailureReason.Refused), timing, at)
+        val unclassified = ConnectFailed(Unreachable(ConnectionFailureReason.Unknown("errno 61 $marker")), timing, at)
+        assertEquals(
+            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Refused), timing=Timing(total=9ms))",
+            Disclosure.Default.print(refused),
+        )
+        assertEquals(
+            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Unknown(raw=<21 B>)), timing=Timing(total=9ms))",
+            Disclosure.Default.print(unclassified),
+        )
+        assertEquals(
+            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Unknown(raw=errno 61 $marker)), timing=Timing(total=9ms))",
+            Disclosure.Everything.print(unclassified),
+        )
+    }
+
+    @Test
+    fun anOwnTimeoutNamesItsHostPortAndDeadlineButItsPlatformTextIsForeign() {
+        val connect =
+            SocketTimeoutException(
+                TimeoutContext.Connect(5.seconds, "api.example.com", 443),
+                LocalStall.Unsupported,
+                "api.example.com",
+                443,
+            )
+        val platform = SocketTimeoutException("ETIMEDOUT $marker", LocalStall.Unsupported)
+        assertEquals(
+            "Problem tcp#1 Defect(cause=SocketTimeoutException(reason=Timeout, host=api.example.com, port=443, deadline=5s, message=<52 B>))",
+            Disclosure.Default.print(Defect(connect, at)),
+        )
+        assertEquals(
+            "Problem tcp#1 Defect(cause=SocketTimeoutException(reason=Timeout, platform=<22 B>, message=<22 B>))",
+            Disclosure.Default.print(Defect(platform, at)),
+        )
+    }
+
+    @Test
+    fun aHandlerThatThrewEndsTheLinkWithItsTypeInProductionAndItsMessageInATest() {
+        val fact = Ended(threw, LinkTotals(1, 2), 1.seconds, at)
+        assertEquals(
+            "Problem tcp#1 Ended(end=Threw(cause=IllegalStateException(<21 B>)), totals=Totals(in=1, out=2), lifetime=1s)",
+            Disclosure.Default.print(fact),
+        )
+        assertEquals(
+            "Problem tcp#1 Ended(end=Threw(cause=IllegalStateException(password=$marker)), totals=Totals(in=1, out=2), lifetime=1s)",
+            Disclosure.Everything.print(fact),
+        )
+    }
+
+    @Test
+    fun aPeersCloseReasonIsItsSizeInProductionAndItsTextInATest() {
+        val fact = Ended(closedWithText, LinkTotals(1, 2), 1.seconds, at)
+        assertEquals(
+            "Info tcp#1 Ended(end=PeerClosed(code=NONE, reason=<19 B>), totals=Totals(in=1, out=2), lifetime=1s)",
+            Disclosure.Default.print(fact),
+        )
+        assertEquals(
+            "Info tcp#1 Ended(end=PeerClosed(code=NONE, reason=reason $marker), totals=Totals(in=1, out=2), lifetime=1s)",
+            Disclosure.Everything.print(fact),
+        )
     }
 }
