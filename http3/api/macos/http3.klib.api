@@ -3492,6 +3492,25 @@ final object com.ditchoom.http.h3/Http3Fault { // com.ditchoom.http.h3/Http3Faul
         final fun values(): kotlin/Array<com.ditchoom.http.h3/Http3Fault.FieldValueFault> // com.ditchoom.http.h3/Http3Fault.FieldValueFault.values|values#static(){}[0]
     }
 
+    final class CancelPushAboveAllowed : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed|null[0]
+        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+        final val allowed // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.allowed|{}allowed[0]
+            final fun <get-allowed>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.allowed.<get-allowed>|<get-allowed>(){}[0]
+        final val errorCode // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val pushId // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.pushId|{}pushId[0]
+            final fun <get-pushId>(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.pushId.<get-pushId>|<get-pushId>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.component2|component2(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.copy|copy(kotlin.Long;kotlin.Long){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Fault.CancelPushAboveAllowed.toString|toString(){}[0]
+    }
+
     final class CancelPushNotPromised : com.ditchoom.http.h3/Http3Violation { // com.ditchoom.http.h3/Http3Fault.CancelPushNotPromised|null[0]
         constructor <init>(kotlin/Long) // com.ditchoom.http.h3/Http3Fault.CancelPushNotPromised.<init>|<init>(kotlin.Long){}[0]
 
