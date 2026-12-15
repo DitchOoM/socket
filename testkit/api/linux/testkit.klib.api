@@ -1740,7 +1740,7 @@ open class com.ditchoom.testkit/FakeClientSocket : com.ditchoom.transport/Client
     open suspend fun close() // com.ditchoom.testkit/FakeClientSocket.close|close(){}[0]
     open suspend fun localPort(): kotlin/Int // com.ditchoom.testkit/FakeClientSocket.localPort|localPort(){}[0]
     open suspend fun remotePort(): kotlin/Int // com.ditchoom.testkit/FakeClientSocket.remotePort|remotePort(){}[0]
-    open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io/WriteResult // com.ditchoom.testkit/FakeClientSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+    open suspend fun writeAvailable(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io/WriteResult // com.ditchoom.testkit/FakeClientSocket.writeAvailable|writeAvailable(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
 
 final object com.ditchoom.testkit.fault/FaultScheduleCodec { // com.ditchoom.testkit.fault/FaultScheduleCodec|null[0]

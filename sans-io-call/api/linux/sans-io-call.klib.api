@@ -23,7 +23,7 @@ abstract interface <#A: in kotlin/Any?> com.ditchoom.sansio.call/SendStream { //
         abstract fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.sansio.call/StreamState> // com.ditchoom.sansio.call/SendStream.state.<get-state>|<get-state>(){}[0]
 
     abstract suspend fun finish(com.ditchoom.sansio/Fields): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.sansio.call/SendStream.finish|finish(com.ditchoom.sansio.Fields){}[0]
-    abstract suspend fun send(#A): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.sansio.call/SendStream.send|send(1:0){}[0]
+    abstract suspend fun write(#A): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.sansio.call/SendStream.write|write(1:0){}[0]
 }
 
 abstract interface <#A: out kotlin/Any?> com.ditchoom.sansio.call/Attempt { // com.ditchoom.sansio.call/Attempt|null[0]
@@ -35,8 +35,8 @@ abstract interface <#A: out kotlin/Any?> com.ditchoom.sansio.call/ReceiveStream 
     abstract val state // com.ditchoom.sansio.call/ReceiveStream.state|{}state[0]
         abstract fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.sansio.call/StreamState> // com.ditchoom.sansio.call/ReceiveStream.state.<get-state>|<get-state>(){}[0]
 
-    abstract suspend fun <#A1: kotlin/Any?> receive(kotlin.coroutines/SuspendFunction1<#A, #A1>): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.sansio.call/ReceiveStream.receive|receive(kotlin.coroutines.SuspendFunction1<1:0,0:0>){0§<kotlin.Any?>}[0]
-    abstract suspend fun receiveEach(kotlinx.coroutines.flow/FlowCollector<#A>): com.ditchoom.outcome/End // com.ditchoom.sansio.call/ReceiveStream.receiveEach|receiveEach(kotlinx.coroutines.flow.FlowCollector<1:0>){}[0]
+    abstract suspend fun <#A1: kotlin/Any?> read(kotlin.coroutines/SuspendFunction1<#A, #A1>): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.sansio.call/ReceiveStream.read|read(kotlin.coroutines.SuspendFunction1<1:0,0:0>){0§<kotlin.Any?>}[0]
+    abstract suspend fun readEach(kotlinx.coroutines.flow/FlowCollector<#A>): com.ditchoom.outcome/End // com.ditchoom.sansio.call/ReceiveStream.readEach|readEach(kotlinx.coroutines.flow.FlowCollector<1:0>){}[0]
 }
 
 abstract interface com.ditchoom.sansio.call/CallInfo { // com.ditchoom.sansio.call/CallInfo|null[0]

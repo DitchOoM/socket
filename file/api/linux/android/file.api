@@ -342,6 +342,7 @@ public abstract interface class com/ditchoom/file/FileUnavailable : com/ditchoom
 }
 
 public final class com/ditchoom/file/FileWriter : com/ditchoom/io/ByteOut {
+	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getPosition-6waQE_Y ()J
 	public fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
 	public fun getWritePolicy ()Lcom/ditchoom/io/Deadline;

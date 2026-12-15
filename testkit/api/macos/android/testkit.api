@@ -8,6 +8,7 @@ public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/transport/Clie
 	public final fun enqueue (Ljava/lang/String;)V
 	public final fun finish ()V
 	public fun getMaxFrameBytes-6dmygjs ()J
+	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
 	public fun getScopedReads ()Lcom/ditchoom/io/ScopedReads;
 	public fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
@@ -25,8 +26,8 @@ public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/transport/Clie
 	public final fun stallReads ()V
 	public final fun stallSends-LRkh7Os (J)V
 	public static synthetic fun stallSends-LRkh7Os$default (Lcom/ditchoom/testkit/FakeClientSocket;JILjava/lang/Object;)V
-	public fun write (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeAvailable (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeAvailable-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeGathered-ZI32KNc (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeGathered-ogkYw7w (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

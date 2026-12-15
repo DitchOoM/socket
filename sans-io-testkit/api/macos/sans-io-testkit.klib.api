@@ -617,6 +617,12 @@ final class com.ditchoom.sansio.testkit.conformance/WorkBudget { // com.ditchoom
     final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/WorkBudget.toString|toString(){}[0]
 }
 
+final class com.ditchoom.sansio.testkit/ConstantBody { // com.ditchoom.sansio.testkit/ConstantBody|null[0]
+    constructor <init>(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.sansio.testkit/ConstantBody.<init>|<init>(com.ditchoom.buffer.ReadBuffer){}[0]
+
+    final fun segments(): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.sansio.testkit/ConstantBody.segments|segments(){}[0]
+}
+
 final class com.ditchoom.sansio.testkit/ContractViolation : kotlin/AssertionError { // com.ditchoom.sansio.testkit/ContractViolation|null[0]
     constructor <init>(com.ditchoom.sansio.testkit/ContractRule, kotlin/String) // com.ditchoom.sansio.testkit/ContractViolation.<init>|<init>(com.ditchoom.sansio.testkit.ContractRule;kotlin.String){}[0]
 
@@ -638,8 +644,8 @@ final class com.ditchoom.sansio.testkit/EventLog { // com.ditchoom.sansio.testki
 
     final fun ended(com.ditchoom.outcome/Failure) // com.ditchoom.sansio.testkit/EventLog.ended|ended(com.ditchoom.outcome.Failure){}[0]
     final fun event(kotlin/String) // com.ditchoom.sansio.testkit/EventLog.event|event(kotlin.String){}[0]
+    final fun piece(com.ditchoom.buffer.pool/ByteSegments, com.ditchoom.sansio/Mark) // com.ditchoom.sansio.testkit/EventLog.piece|piece(com.ditchoom.buffer.pool.ByteSegments;com.ditchoom.sansio.Mark){}[0]
     final fun piece(com.ditchoom.buffer/ReadBuffer, com.ditchoom.sansio/Mark) // com.ditchoom.sansio.testkit/EventLog.piece|piece(com.ditchoom.buffer.ReadBuffer;com.ditchoom.sansio.Mark){}[0]
-    final fun piece(com.ditchoom.sansio/Kept, com.ditchoom.sansio/Mark) // com.ditchoom.sansio.testkit/EventLog.piece|piece(com.ditchoom.sansio.Kept;com.ditchoom.sansio.Mark){}[0]
     final fun transcript(): kotlin/String // com.ditchoom.sansio.testkit/EventLog.transcript|transcript(){}[0]
 }
 
@@ -748,12 +754,15 @@ final class com.ditchoom.sansio.testkit/VirtualRun { // com.ditchoom.sansio.test
 
 final class com.ditchoom.sansio.testkit/VirtualTransport : com.ditchoom.sansio/Transport { // com.ditchoom.sansio.testkit/VirtualTransport|null[0]
     constructor <init>(com.ditchoom.sansio.testkit/VirtualClock) // com.ditchoom.sansio.testkit/VirtualTransport.<init>|<init>(com.ditchoom.sansio.testkit.VirtualClock){}[0]
-    constructor <init>(com.ditchoom.sansio.testkit/VirtualClock, com.ditchoom.sansio/LinkInfo, kotlin/Int) // com.ditchoom.sansio.testkit/VirtualTransport.<init>|<init>(com.ditchoom.sansio.testkit.VirtualClock;com.ditchoom.sansio.LinkInfo;kotlin.Int){}[0]
+    constructor <init>(com.ditchoom.sansio.testkit/VirtualClock, com.ditchoom.buffer/BufferFactory) // com.ditchoom.sansio.testkit/VirtualTransport.<init>|<init>(com.ditchoom.sansio.testkit.VirtualClock;com.ditchoom.buffer.BufferFactory){}[0]
+    constructor <init>(com.ditchoom.sansio.testkit/VirtualClock, com.ditchoom.sansio/LinkInfo, kotlin/Int, com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.sansio.testkit/VirtualTransport.<init>|<init>(com.ditchoom.sansio.testkit.VirtualClock;com.ditchoom.sansio.LinkInfo;kotlin.Int;com.ditchoom.buffer.BufferFactory){}[0]
 
     final val clock // com.ditchoom.sansio.testkit/VirtualTransport.clock|{}clock[0]
         final fun <get-clock>(): com.ditchoom.sansio.testkit/VirtualClock // com.ditchoom.sansio.testkit/VirtualTransport.clock.<get-clock>|<get-clock>(){}[0]
     final val link // com.ditchoom.sansio.testkit/VirtualTransport.link|{}link[0]
         final fun <get-link>(): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.link.<get-link>|<get-link>(){}[0]
+    final val memory // com.ditchoom.sansio.testkit/VirtualTransport.memory|{}memory[0]
+        final fun <get-memory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.sansio.testkit/VirtualTransport.memory.<get-memory>|<get-memory>(){}[0]
     final val redial // com.ditchoom.sansio.testkit/VirtualTransport.redial|{}redial[0]
         final fun <get-redial>(): com.ditchoom.sansio/Redial // com.ditchoom.sansio.testkit/VirtualTransport.redial.<get-redial>|<get-redial>(){}[0]
     final val waiting // com.ditchoom.sansio.testkit/VirtualTransport.waiting|{}waiting[0]
@@ -797,8 +806,6 @@ final value class com.ditchoom.sansio.testkit/ContractRule { // com.ditchoom.san
             final fun <get-NotRefusedFromHeader>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.NotRefusedFromHeader.<get-NotRefusedFromHeader>|<get-NotRefusedFromHeader>(){}[0]
         final val ReadPastOffered // com.ditchoom.sansio.testkit/ContractRule.Companion.ReadPastOffered|{}ReadPastOffered[0]
             final fun <get-ReadPastOffered>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.ReadPastOffered.<get-ReadPastOffered>|<get-ReadPastOffered>(){}[0]
-        final val ReleasedTwice // com.ditchoom.sansio.testkit/ContractRule.Companion.ReleasedTwice|{}ReleasedTwice[0]
-            final fun <get-ReleasedTwice>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.ReleasedTwice.<get-ReleasedTwice>|<get-ReleasedTwice>(){}[0]
         final val Spin // com.ditchoom.sansio.testkit/ContractRule.Companion.Spin|{}Spin[0]
             final fun <get-Spin>(): com.ditchoom.sansio.testkit/ContractRule // com.ditchoom.sansio.testkit/ContractRule.Companion.Spin.<get-Spin>|<get-Spin>(){}[0]
         final val SplitChangedResult // com.ditchoom.sansio.testkit/ContractRule.Companion.SplitChangedResult|{}SplitChangedResult[0]
@@ -820,6 +827,7 @@ final object com.ditchoom.sansio.testkit.conformance/WorkMeter { // com.ditchoom
     final fun charge(kotlin/Long) // com.ditchoom.sansio.testkit.conformance/WorkMeter.charge|charge(kotlin.Long){}[0]
 }
 
+final fun (com.ditchoom.buffer.pool/ByteSegments).com.ditchoom.sansio.testkit/view(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio.testkit/view|view@com.ditchoom.buffer.pool.ByteSegments(){}[0]
 final fun (com.ditchoom.sansio/Session).com.ditchoom.sansio.testkit/startOn(com.ditchoom.sansio.testkit/VirtualTransport): com.ditchoom.sansio.testkit/VirtualRun // com.ditchoom.sansio.testkit/startOn|startOn@com.ditchoom.sansio.Session(com.ditchoom.sansio.testkit.VirtualTransport){}[0]
 final fun <#A: com.ditchoom.sansio/Violation> com.ditchoom.sansio.testkit.conformance/checkToleranceLedger(com.ditchoom.sansio/Conformance<#A>, kotlin.collections/Collection<com.ditchoom.sansio/Violation>, com.ditchoom.sansio/PeerPolicy<#A>) // com.ditchoom.sansio.testkit.conformance/checkToleranceLedger|checkToleranceLedger(com.ditchoom.sansio.Conformance<0:0>;kotlin.collections.Collection<com.ditchoom.sansio.Violation>;com.ditchoom.sansio.PeerPolicy<0:0>){0§<com.ditchoom.sansio.Violation>}[0]
 final fun com.ditchoom.sansio.testkit.conformance/ledger(kotlin/String, kotlin.collections/List<com.ditchoom.sansio.testkit.conformance/CaseId.External> = ..., kotlin/Function1<com.ditchoom.sansio.testkit.conformance/LedgerBuilder, kotlin/Unit>): com.ditchoom.sansio.testkit.conformance/Ledger // com.ditchoom.sansio.testkit.conformance/ledger|ledger(kotlin.String;kotlin.collections.List<com.ditchoom.sansio.testkit.conformance.CaseId.External>;kotlin.Function1<com.ditchoom.sansio.testkit.conformance.LedgerBuilder,kotlin.Unit>){}[0]

@@ -81,8 +81,8 @@ public final class com/ditchoom/sansio/call/ObservedSessionKt {
 
 public abstract interface class com/ditchoom/sansio/call/ReceiveStream {
 	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;
-	public abstract fun receive-ogkYw7w (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun receiveEach (Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun read-ogkYw7w (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun readEach (Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/sansio/call/Repeat {
@@ -218,7 +218,7 @@ public final class com/ditchoom/sansio/call/RetrySetting$Companion {
 public abstract interface class com/ditchoom/sansio/call/SendStream {
 	public abstract fun finish-ogkYw7w (Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;
-	public abstract fun send-ogkYw7w (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun write-ogkYw7w (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/sansio/call/SessionStates : com/ditchoom/sansio/SessionStateSink {

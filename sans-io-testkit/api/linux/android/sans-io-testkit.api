@@ -1,3 +1,8 @@
+public final class com/ditchoom/sansio/testkit/ConstantBody {
+	public fun <init> (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun segments-ttxrByg ()J
+}
+
 public final class com/ditchoom/sansio/testkit/ContractRule {
 	public static final field Companion Lcom/ditchoom/sansio/testkit/ContractRule$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/sansio/testkit/ContractRule;
@@ -20,7 +25,6 @@ public final class com/ditchoom/sansio/testkit/ContractRule$Companion {
 	public final fun getLeaked-Ef7lv5M ()I
 	public final fun getNotRefusedFromHeader-Ef7lv5M ()I
 	public final fun getReadPastOffered-Ef7lv5M ()I
-	public final fun getReleasedTwice-Ef7lv5M ()I
 	public final fun getSpin-Ef7lv5M ()I
 	public final fun getSplitChangedResult-Ef7lv5M ()I
 	public final fun getStalled-Ef7lv5M ()I
@@ -65,7 +69,7 @@ public final class com/ditchoom/sansio/testkit/EventLog {
 	public final fun getEndCount ()I
 	public final fun getLastEnd ()Lcom/ditchoom/outcome/Failure;
 	public final fun piece-N9xIxOM (Lcom/ditchoom/buffer/ReadBuffer;I)V
-	public final fun piece-N9xIxOM (Lcom/ditchoom/sansio/Kept;I)V
+	public final fun piece-tZIMz8I (JI)V
 	public final fun transcript ()Ljava/lang/String;
 }
 
@@ -133,6 +137,10 @@ public final class com/ditchoom/sansio/testkit/SessionStillRunning : java/lang/I
 	public fun <init> ()V
 }
 
+public final class com/ditchoom/sansio/testkit/TestSegmentsKt {
+	public static final fun view-XKxGLLw (J)Lcom/ditchoom/buffer/ReadBuffer;
+}
+
 public final class com/ditchoom/sansio/testkit/VirtualClock : com/ditchoom/sansio/Clock {
 	public fun <init> ()V
 	public final fun advance (J)V
@@ -150,13 +158,16 @@ public final class com/ditchoom/sansio/testkit/VirtualRun {
 
 public final class com/ditchoom/sansio/testkit/VirtualTransport : com/ditchoom/sansio/Transport {
 	public fun <init> (Lcom/ditchoom/sansio/testkit/VirtualClock;)V
-	public fun <init> (Lcom/ditchoom/sansio/testkit/VirtualClock;Lcom/ditchoom/sansio/LinkInfo;I)V
+	public fun <init> (Lcom/ditchoom/sansio/testkit/VirtualClock;Lcom/ditchoom/buffer/BufferFactory;)V
+	public fun <init> (Lcom/ditchoom/sansio/testkit/VirtualClock;Lcom/ditchoom/sansio/LinkInfo;ILcom/ditchoom/buffer/BufferFactory;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/testkit/VirtualClock;Lcom/ditchoom/sansio/LinkInfo;ILcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun advance (J)V
 	public final fun getAtIdle ()Lkotlin/jvm/functions/Function1;
 	public synthetic fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public fun getClock ()Lcom/ditchoom/sansio/testkit/VirtualClock;
 	public final fun getDials ()I
 	public final fun getLink ()Lcom/ditchoom/sansio/testkit/MachineHarness;
+	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getRedial ()Lcom/ditchoom/sansio/Redial;
 	public final fun getWaiting ()I
 	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

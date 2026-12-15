@@ -1002,7 +1002,7 @@ final class com.ditchoom.udp/SocketAddressCodec : com.ditchoom.buffer.codec/Code
 
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): com.ditchoom.transport/SocketAddress // com.ditchoom.udp/SocketAddressCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
     final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.transport/SocketAddress, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.udp/SocketAddressCodec.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.transport.SocketAddress;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    final fun wireSize(com.ditchoom.transport/SocketAddress): com.ditchoom.buffer.codec/WireSize // com.ditchoom.udp/SocketAddressCodec.wireSize|wireSize(com.ditchoom.transport.SocketAddress){}[0]
+    final fun wireSize(com.ditchoom.transport/SocketAddress, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.udp/SocketAddressCodec.wireSize|wireSize(com.ditchoom.transport.SocketAddress;com.ditchoom.buffer.codec.EncodeContext){}[0]
 }
 
 final class com.ditchoom.udp/UdpBindException : kotlin/RuntimeException { // com.ditchoom.udp/UdpBindException|null[0]
