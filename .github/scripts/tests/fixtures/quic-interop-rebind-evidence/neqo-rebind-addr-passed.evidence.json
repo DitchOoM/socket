@@ -1,0 +1,125 @@
+{
+ "connections": [
+  {
+   "bytes_in_flight_at_end": 0,
+   "bytes_in_flight_before_close": 0,
+   "dropped_0rtt_packets": 0,
+   "end_ms": 9103.42,
+   "fin_sent_streams": 1,
+   "first_request_ms": 35.543,
+   "first_stream_ack_ms": 70.686,
+   "first_stream_tx_ms": 38.756,
+   "handshake_done_sent_ms": 36.291,
+   "last_rx_ms": 9103.42,
+   "late_probe_windows": [],
+   "late_probes": 0,
+   "local_closes": [],
+   "local_initial_max_streams_bidi": 100,
+   "longest_wait_in_flight_ms": 21.338999999999942,
+   "max_answer_ms": 3.213000000000001,
+   "max_stream_copies": 1,
+   "max_streams_bidi_sent": 0,
+   "new_connection_ids_tx": 7,
+   "our_streams_unfinished": 0,
+   "our_unacked_streams": [],
+   "path_challenges_rx": 0,
+   "path_challenges_tx": 4,
+   "path_responses_rx": 4,
+   "path_responses_tx": 0,
+   "peer_bidi_streams_opened": 1,
+   "peer_closes": [
+    {
+     "code": 0,
+     "space": "application"
+    }
+   ],
+   "peer_gave_up_requests": 0,
+   "peer_handshake_timeouts": [],
+   "peer_resets": [],
+   "peer_retired_connection_ids": 0,
+   "peer_source_cid_lengths": [
+    0
+   ],
+   "peer_stateless_resets": {
+    "datagrams": 0,
+    "id_seqs": []
+   },
+   "peer_unasked_retirements": 0,
+   "peer_unfinished_stream_bytes": [],
+   "peer_unfinished_streams": 0,
+   "probes_missing_a_space": 0,
+   "pto_expiries_after_last_tx": 0,
+   "qlog": "quiche-server-6d6a3ce33a4b6feabd22edc7ac1d67cc.sqlog",
+   "qlog_end": "whole",
+   "remote_active_connection_id_limit": 8,
+   "remote_disable_active_migration": false,
+   "rx_0rtt_packets": 0,
+   "rx_handshake_acks": 1,
+   "rx_handshake_crypto": 1,
+   "rx_initial_acks": 1,
+   "rx_initial_crypto": 2,
+   "rx_initial_crypto_end": 1546,
+   "rx_initial_unlogged": 0,
+   "rx_packets": 3849,
+   "rx_stream_gaps": [],
+   "tx_after_last_rx": 0,
+   "tx_crypto": 3,
+   "wire": {
+    "capture_minus_qlog_ms": 1797360312956.951,
+    "ours_delivered_after_last_rx": 0,
+    "ours_sent": 0,
+    "ours_sent_after_last_rx": 0,
+    "peer_delivered_after_last_rx": 0,
+    "peer_packets_unread": 0,
+    "peer_sent_after_last_rx": 0,
+    "port": 42651,
+    "scid": "6d6a3ce33a4b6feabd22edc7ac1d67cc"
+   }
+  }
+ ],
+ "exits": {
+  "client": 0,
+  "server": 0,
+  "sim": 143
+ },
+ "migrations": [],
+ "our_destinations": [
+  "193.167.0.100:42651",
+  "193.167.0.224:59022",
+  "193.167.0.71:39968"
+ ],
+ "peer_backend_unanswered": [],
+ "peer_connections": [],
+ "peer_new_destinations": [],
+ "peer_source_addresses": [
+  "193.167.0.100:42651",
+  "193.167.0.224:59022",
+  "193.167.0.71:39968"
+ ],
+ "peer_unanswered_requests": 0,
+ "requests_served": [
+  {
+   "path": "warm.txt",
+   "session": "e77557b96c12995e17f31bfa5b411284"
+  },
+  {
+   "path": "jubilant-lonely-folder",
+   "session": "6d6a3ce33a4b6feabd22edc7ac1d67cc"
+  }
+ ],
+ "runner": {
+  "download_checks_passed": 4,
+  "scenario": "rebind",
+  "sim_old_binding_drops": 30,
+  "sim_rebindings": 2
+ },
+ "sim_droplist_from_peer": 0,
+ "sim_from_peer": [],
+ "sim_to_peer": [],
+ "sim_to_us": [],
+ "wire_path_frames": {
+  "challenges_reached_us": [],
+  "our_responses": [],
+  "peer_sent_challenges": []
+ }
+}

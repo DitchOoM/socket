@@ -77,6 +77,10 @@ TIME_LIMIT = re.compile(r"took longer than (\d+)s")
 UNANSWERED_PATH_CHALLENGE = re.compile(r"PATH_CHALLENGE without a PATH_RESPONSE: \[(.*)\]")
 NO_PATH_CHALLENGE = re.compile(r"First server packet on new path .* did not contain a PATH_CHALLENGE frame")
 EMPTY_DOWNLOAD = re.compile(r"doesn't match\. Original: \d+ bytes, downloaded: 0 bytes")
+EMPTY_DOWNLOAD_FILE = re.compile(r"File size of \S*?([^/\s]+) doesn't match\. Original: \d+ bytes, downloaded: 0 bytes")
+SIM_REBINDING = re.compile(r"\brebinding: ([\d.]+:\d+) -> ([\d.]+:\d+)")
+SIM_UNKNOWN_BINDING = re.compile(r"unknown binding for destination ([\d.]+:\d+), dropping packet")
+NGINX_NO_CLIENT_ID = re.compile(r"quic no available client ids for new path")
 DOWNLOADS_VERIFIED = re.compile(r"Check of downloaded files succeeded\.")
 DOWNLOAD_CHECK_FAILED = re.compile(r"Missing files|File size of .* doesn't match|File contents of .* do not match")
 MISSING_FILES = re.compile(r"Missing files: \[(.*)\]")
@@ -276,6 +280,9 @@ def connection_facts(path, side):
     retire_prior_to_sent = 0
     sent_streams, sent_resets = {}, set()
     acked_application = set()
+    rx_ranges, rx_final = {}, {}  # per stream: the byte ranges we received, and the final size once a FIN arrived
+    rx_pns, acked_by_us = set(), set()  # application packet numbers of the peer's that we received and that our ACKs covered
+    new_ids_sent, retired_by_peer = set(), set()  # sequence numbers of our NEW_CONNECTION_IDs and of the ids the peer retired
     pto_count, expiries, expiries_before = 0, 0, {}  # quiche's count, the times it rose, and those before each packet
     for record in qlog_records(path):
         name = record.get("name", "")
@@ -306,6 +313,8 @@ def connection_facts(path, side):
             space = (data.get("header") or {}).get("packet_type", "")
             facts["rx_0rtt_packets"] += space == "0RTT"
             frames = {f.get("frame_type") for f in data.get("frames") or []}
+            if space in APPLICATION_SPACES and "packet_number" in (data.get("header") or {}):
+                rx_pns.add(int(data["header"]["packet_number"]))
             if space == "initial" and "packet_number" in (data.get("header") or {}):
                 initial_rx.add(int(data["header"]["packet_number"]))
             if space in ("initial", "handshake"):
@@ -333,6 +342,11 @@ def connection_facts(path, side):
                     first_rx.setdefault(int(frame.get("stream_id", 0)), at)
                     if frame.get("fin"):
                         fin_rx.add(int(frame.get("stream_id", 0)))
+                    start = int(frame.get("offset", 0))
+                    end = start + int(frame.get("length", (frame.get("raw") or {}).get("payload_length", 0)))
+                    rx_ranges.setdefault(int(frame.get("stream_id", 0)), []).append((start, end))
+                    if frame.get("fin"):
+                        rx_final[int(frame.get("stream_id", 0))] = end
                 elif frame.get("frame_type") == "reset_stream":
                     reset_rx.add(int(frame.get("stream_id", 0)))
                     facts["peer_resets"].append(
@@ -348,6 +362,12 @@ def connection_facts(path, side):
                         for r in frame.get("acked_ranges") or []:
                             if r:
                                 initial_acked.update(range(int(r[0]), int(r[-1]) + 1))
+            if header.get("packet_type") in APPLICATION_SPACES:
+                for frame in data.get("frames") or []:
+                    if frame.get("frame_type") == "ack":
+                        for r in frame.get("acked_ranges") or []:
+                            if r:
+                                acked_by_us.update(range(int(r[0]), int(r[-1]) + 1))
             carries_stream = any(f.get("frame_type") == "stream" for f in data.get("frames") or [])
             if carries_stream and header.get("packet_type") == "1RTT" and "packet_number" in header:
                 stream_packets.add(int(header["packet_number"]))
@@ -389,6 +409,7 @@ def connection_facts(path, side):
                 kind = frame.get("frame_type")
                 if kind == "new_connection_id":
                     retire_prior_to_sent = max(retire_prior_to_sent, int(frame.get("retire_prior_to", 0)))
+                    new_ids_sent.add(int(frame.get("sequence_number", 0)))
                 elif kind == "max_streams" and frame.get("stream_type") == "bidirectional":
                     facts["max_streams_bidi_sent"] = max(facts["max_streams_bidi_sent"], int(frame.get("maximum", 0)))
                 elif kind == "connection_close":
@@ -405,6 +426,8 @@ def connection_facts(path, side):
                 facts["peer_source_cid_lengths"].append(int(header["scil"]))
             for frame in data.get("frames") or []:
                 # A retirement of an id of ours that no Retire Prior To we had sent asked for (RFC 9000 §19.16).
+                if frame.get("frame_type") == "retire_connection_id":
+                    retired_by_peer.add(int(frame.get("sequence_number", 0)))
                 if frame.get("frame_type") == "retire_connection_id" and int(frame.get("sequence_number", 0)) >= retire_prior_to_sent:
                     facts["peer_unasked_retirements"] += 1
                 if frame.get("frame_type") == "stream":
@@ -412,6 +435,27 @@ def connection_facts(path, side):
                     if stream_id % 4 == remainder:
                         facts["peer_bidi_streams_opened"] = max(facts["peer_bidi_streams_opened"], stream_id // 4 + 1)
     facts["fin_sent_streams"] = len(fin_sent)
+    facts["new_connection_ids_tx"] = len(new_ids_sent)
+    facts["peer_retired_connection_ids"] = len(retired_by_peer)
+    # The bytes of each request the peer began and never finished (no FIN, no reset), from offset 0 without a gap.
+    facts["peer_unfinished_stream_bytes"] = sorted(
+        contiguous_end(rx_ranges.get(s, []))
+        for s in first_rx
+        if s % 4 == remainder and s not in fin_rx and s not in reset_rx
+    )
+    # The byte ranges a finished stream of the peer's lacks below its final size: data the peer never delivered. The
+    # packet numbers behind "_" names stay in this process: gap_sends() turns them into what the peer's own qlog says.
+    gaps = []
+    for stream_id, final in sorted(rx_final.items()):
+        at = 0
+        for start, end in merged(rx_ranges[stream_id]):
+            if start > at:
+                gaps.append((stream_id, at, start))
+            at = max(at, end)
+        if at < final:
+            gaps.append((stream_id, at, final))
+    facts["rx_stream_gaps"] = [{"stream_id": s, "range": [lo, hi]} for s, lo, hi in gaps]
+    facts["_gaps"], facts["_rx_pns"], facts["_acked_by_us"] = gaps, rx_pns, acked_by_us
     facts["our_unacked_streams"] = unacked_streams(sent_streams, acked_application, sent_resets)
     for stream in facts["our_unacked_streams"]:
         stream["ptos_that_left_it_out"] = ptos_that_left_out(stream, sent_streams[stream["stream_id"]], expiries_before, expiries)
@@ -1067,6 +1111,18 @@ def runner_output(output_txt, side):
                     runner["one_rtt_overrun"] = True
                 if EMPTY_DOWNLOAD.search(line):
                     runner["empty_downloads"] = runner.get("empty_downloads", 0) + 1
+                m = EMPTY_DOWNLOAD_FILE.search(line)
+                if m:
+                    runner.setdefault("empty_download_files", []).append(m.group(1))
+                # The simulator's rebinding tests: each move of the client's address, and each datagram it dropped
+                # because the address it was sent to no longer exists (a NAT forgetting the old binding).
+                for _ in SIM_REBINDING.finditer(line):
+                    runner["sim_rebindings"] = runner.get("sim_rebindings", 0) + 1
+                dropped = len(SIM_UNKNOWN_BINDING.findall(line))
+                if dropped:
+                    runner["sim_old_binding_drops"] = runner.get("sim_old_binding_drops", 0) + dropped
+                if NGINX_NO_CLIENT_ID.search(line):
+                    runner["peer_no_client_id_for_new_path"] = runner.get("peer_no_client_id_for_new_path", 0) + 1
                 m = MISSING_FILES.search(line)
                 if m:
                     runner["missing_downloads"] = runner.get("missing_downloads", 0) + len(re.findall(r"'[^']*'", m.group(1)))
@@ -1188,6 +1244,19 @@ def peer_new_destinations(captures, side, tokens):
     ]
 
 
+def addresses_on_our_side(captures, side):
+    """([address:port of each source the peer's datagrams reached our side of the link from], [address:port of each
+    destination of our datagrams]), each in the order first seen: a peer client whose address changed shows more than
+    one source, and where our server answered shows in the second list. Both lists are empty without our capture."""
+    ours = OUR_ADDRESS[side]
+    sources, destinations = [], []
+    for _, source, source_port, destination, destination_port, _ in captures[side]:
+        key, seen = (f"{destination}:{destination_port}", destinations) if source == ours else (f"{source}:{source_port}", sources)
+        if key not in seen:
+            seen.append(key)
+    return sources, destinations
+
+
 def peer_reset_tokens(records):
     """{token: sequence number of the peer's id it came with} of every stateless reset token the peer gave this
     connection: its transport parameters' (id 0) and each NEW_CONNECTION_ID frame's."""
@@ -1257,6 +1326,53 @@ def attribute_by_elimination(connections, side, gave_up, unanswered):
             c["peer_gave_up_requests"] = 1
 
 
+def gap_sends(peer_qlog, gaps, rx_pns, acked_by_us):
+    """What the peer's own qlog shows about each byte range [gaps] ((stream id, start, end), from our receipts) it never
+    delivered: how many of its packets carried any of those bytes, how many of those packets we received or
+    acknowledged (none, or the bytes would not be missing), whether it sent a PATH_CHALLENGE after its first such packet
+    (it had seen our address change) and how many packets numbered above that challenge carried the bytes again. A peer
+    that lost the data with a packet to an address we had left and never sent it again leaves the last at 0."""
+    sends, challenges = {}, []
+    for record in qlog_records(peer_qlog):
+        data = record.get("data") or {}
+        header = data.get("header") or {}
+        if not record.get("name", "").endswith("packet_sent") or header.get("packet_type") not in APPLICATION_SPACES:
+            continue
+        number = header.get("packet_number")
+        if number is None:
+            continue
+        for frame in data.get("frames") or []:
+            if frame.get("frame_type") == "path_challenge":
+                challenges.append(int(number))
+            elif frame.get("frame_type") == "stream":
+                start = int(frame.get("offset", 0))
+                end = start + int(frame.get("length", (frame.get("raw") or {}).get("payload_length", 0)))
+                sends.setdefault(int(frame.get("stream_id", 0)), []).append((int(number), start, end))
+    out = []
+    for stream_id, lo, hi in gaps:
+        carrying = sorted({n for n, start, end in sends.get(stream_id, []) if start < hi and lo < end})
+        challenge = min((c for c in challenges if carrying and c > carrying[0]), default=None)
+        out.append({
+            "stream_id": stream_id,
+            "range": [lo, hi],
+            "peer_sends": len(carrying),
+            "peer_sends_we_received_or_acked": len([n for n in carrying if n in rx_pns or n in acked_by_us]),
+            "challenge_after_first_send": challenge is not None,
+            "peer_sends_after_that_challenge": len([n for n in carrying if challenge is not None and n > challenge]),
+        })
+    return out
+
+
+def attach_gap_sends(connections, peer_qlog_dir):
+    """Replaces each connection's "rx_stream_gaps" by [gap_sends] when the peer left a qlog of the one connection;
+    drops the private "_" facts either way."""
+    peer_qlogs = sorted(f for f in os.listdir(peer_qlog_dir) if f.endswith(".sqlog")) if os.path.isdir(peer_qlog_dir) else []
+    for c in connections:
+        gaps, rx_pns, acked_by_us = c.pop("_gaps", []), c.pop("_rx_pns", set()), c.pop("_acked_by_us", set())
+        if gaps and len(connections) == 1 and len(peer_qlogs) == 1:
+            c["rx_stream_gaps"] = gap_sends(os.path.join(peer_qlog_dir, peer_qlogs[0]), gaps, rx_pns, acked_by_us)
+
+
 def evidence(logs, direction, peer):
     side = our_side(direction)
     pair = f"ditchoom_{peer}" if side == "server" else f"{peer}_ditchoom"
@@ -1278,6 +1394,7 @@ def evidence(logs, direction, peer):
         handshake_timeouts = peer_handshake_timeouts(os.path.join(test_dir, "client" if side == "server" else "server"))
         theirs = peer_connections(os.path.join(test_dir, "client", "log.txt")) if side == "server" else []
         connections = [timer_and_wire(os.path.join(qlog_dir, q), side, captures, gave_up, handshake_timeouts, theirs) for q in qlogs]
+        attach_gap_sends(connections, os.path.join(test_dir, "server" if side == "client" else "client", "qlog"))
         tokens = {t: s for q in qlogs for t, s in peer_reset_tokens(qlog_records(os.path.join(qlog_dir, q))).items()}
         unanswered = peer_idle_timeouts(
             os.path.join(test_dir, "client" if side == "server" else "server", "log.txt"), os.path.join(test_dir, "output.txt")
@@ -1301,6 +1418,8 @@ def evidence(logs, direction, peer):
             "peer_new_destinations": peer_new_destinations(captures, side, tokens),
             "peer_backend_unanswered": peer_backend_unanswered(os.path.join(test_dir, "server", "log.txt")) if side == "client" else [],
         }
+        if side == "server":
+            tests[test]["peer_source_addresses"], tests[test]["our_destinations"] = addresses_on_our_side(captures, side)
         if runner.get("scenario") in RANDOM_SCENARIOS:
             # The scenario drops or corrupts datagrams at random, so what the link did is not a fixed schedule: the
             # ledger records it, datagram by datagram, for quic-interop-verdict.py.
