@@ -452,7 +452,13 @@ check_kind "a path well under the limit is not one held at it" "$unval" our-clie
 check_kind "too few bytes is not the signature" "$unval" our-client-migrating "$(held 3000 1000 true 20)" NotMatched
 check_kind "a path the peer left is not the last one" "$unval" our-client-migrating "$(held 112523 37552 false 20)" NotMatched
 expect "nginx's migrating transfer expects the reset after an unvalidated move" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client-migrating"]["nginx"]["transfer"]["flaky"]["signature"]; print(s["kind"], s["min_kb"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-reset-path-it-never-validated 64"
-expect "xquic handshakecorruption expects the empty-download signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server"]["xquic"]["handshakecorruption"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-left-a-download-empty', 'runner-time-limit-while-we-answered']"
+expect "xquic handshakecorruption expects the empty-download signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server"]["xquic"]["handshakecorruption"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-left-a-download-empty', 'peer-request-never-arrived', 'runner-time-limit-while-we-answered']"
+# Run 49559431540: one connection of 50 lost every copy of the xquic client's request to the simulator (9 of 16 datagrams corrupted);
+# our server confirmed the handshake and read 5 packets, none opening a stream, and the client exited 0 with the download empty.
+expect "xquic handshakecorruption expects the lost-request connection signature" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server"]["xquic"]["handshakecorruption"]["flaky"]["signature"]["signatures"]; print([x for x in s if x["kind"]=="peer-request-never-arrived"])' "$here/../../../test-harness/quic-interop/expectations.json")" "[{'kind': 'peer-request-never-arrived', 'min_packets': 5}]"
+# Run 49559431540, our client against mvfst, handshakeloss: the simulator lost all five datagrams carrying our Finished (the first
+# and four PTO re-sends) while the 1-RTT datagrams beside them arrived; mvfst had nothing in flight and sent nothing more.
+expect "mvfst handshakeloss expects the probed-on-time idle-out as flaky" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["mvfst"]["handshakeloss"]["flaky"]["signature"]; print(s["kind"], s["ended_by"], s["idle_s"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-packets-lost-while-we-probed-on-time our-idle-timeout 30"
 # Run 44402991044, our-server-raised-streams against the stock quiche client: 1999 requests opened, 1992 answered, the
 # other 7 began as short STREAM frames (3 bytes, no FIN: the client's send said Done) and were never finished; the
 # client logged "completed 1992/1999 requests" after its idle timeout and exited 254.
@@ -465,8 +471,17 @@ check_kind "no unfinished stream is not the signature" "$unf" our-server "{\"con
 check_kind "a connection we closed is not the signature" "$unf" our-server "{\"connections\":[$(hconn a "$unfin" | sed 's/"fin_sent_streams":1,//;s/"peer_bidi_streams_opened":0,//;s/"local_closes":\[\]/"local_closes":[{"space":"transport","code":4}]/')],\"exits\":{\"client\":254},\"peer_unanswered_requests\":7}" NotMatched
 expect "quiche multiplexing expects the unfinished-request signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server-raised-streams"]["quiche"]["multiplexing"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-left-a-download-empty', 'peer-left-a-request-unfinished']"
 never='{"kind":"peer-request-never-arrived","min_packets":5}'
-check_kind "a confirmed connection that never got a request" "$never" our-server "{\"connections\":[$(hconn a '"handshake_done_sent_ms":35' | sed 's/"fin_sent_streams":1/"fin_sent_streams":0/;s/"rx_packets":5/"rx_packets":10/')]}" Matched
-check_kind "a connection with a request is not the signature" "$never" our-server "{\"connections\":[$(hconn a '"handshake_done_sent_ms":35,"first_request_ms":40' | sed 's/"fin_sent_streams":1/"fin_sent_streams":0/;s/"rx_packets":5/"rx_packets":10/')]}" NotMatched
+# Run 49559431540: the simulator corrupted 9 of the 16 datagrams the xquic client sent from one port; the server
+# confirmed the handshake and read 5 packets, none opening a stream.
+lostreq='"handshake_done_sent_ms":35,"wire":{"port":60387,"peer_sent_after_last_rx":0,"peer_delivered_after_last_rx":0,"peer_packets_unread":0}'
+nostream="$(hconn a "$lostreq" | sed 's/"fin_sent_streams":1/"fin_sent_streams":0/;s/"rx_packets":5/"rx_packets":10/')"
+cut60387='"sim_from_peer":[{"port":60387,"datagrams":16,"delivered":7}]'
+check_kind "a confirmed connection that never got a request, the simulator losing the client's datagrams" "$never" our-server "{\"connections\":[$nostream],$cut60387}" Matched
+check_kind "a connection with a request is not the signature" "$never" our-server "{\"connections\":[$(hconn a "${lostreq/\"handshake_done_sent_ms\":35,/\"handshake_done_sent_ms\":35,\"first_request_ms\":40,}" | sed 's/"fin_sent_streams":1/"fin_sent_streams":0/;s/"rx_packets":5/"rx_packets":10/')],$cut60387}" NotMatched
+check_kind "nothing lost on the client's port is not the signature" "$never" our-server "{\"connections\":[$nostream],${cut60387/\"delivered\":7/\"delivered\":16}}" NotMatched
+check_kind "no simulator evidence for the port is not the signature" "$never" our-server "{\"connections\":[$nostream]}" NotMatched
+check_kind "a stream the peer opened and we left unanswered is not the signature" "$never" our-server "{\"connections\":[${nostream/\"peer_bidi_streams_opened\":0/\"peer_bidi_streams_opened\":1}],$cut60387}" NotMatched
+check_kind "a stream the peer began and never finished is not the signature" "$never" our-server "{\"connections\":[${nostream/\"peer_bidi_streams_opened\":0/\"peer_bidi_streams_opened\":0,\"peer_unfinished_streams\":1}],$cut60387}" NotMatched
 nohs='{"kind":"peer-handshake-packets-never-arrived","min_lost":5}'
 stuck="$(hconn a '"close_reason":"Failed to establish connection"' | sed 's/"rx_handshake_crypto":1/"rx_handshake_crypto":0/;s/"rx_handshake_acks":1/"rx_handshake_acks":0/;s/"tx_crypto":1/"tx_crypto":19/')"
 check_kind "no Handshake packet arrived while the simulator lost the client's" "$nohs" our-server "{\"connections\":[$stuck],\"sim_from_peer\":[{\"port\":34091,\"datagrams\":22,\"delivered\":12}]}" Matched

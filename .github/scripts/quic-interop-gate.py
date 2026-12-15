@@ -725,7 +725,9 @@ class PeerLeftARequestUnfinished:
 
 class PeerRequestNeverArrived:
     """A connection whose handshake our server confirmed (HANDSHAKE_DONE sent), on which the peer kept sending
-    packets, but no request ever arrived: the client never sent it, or never sent it again after losing it."""
+    packets, but no request ever arrived: not one stream of the peer's was opened on it, and the simulator lost
+    at least one of the datagrams the peer sent from that connection's port, so the request, sent more than once,
+    was among those lost. A stream we received and did not answer, or a path that lost nothing, is no match."""
 
     kind = "peer-request-never-arrived"
 
@@ -733,10 +735,16 @@ class PeerRequestNeverArrived:
         self.min_packets = positive_int(self.kind, fields, "min_packets")
 
     def match(self, test_evidence, peer_role):
+        lost = {p["port"]: p["datagrams"] - p["delivered"] for p in test_evidence.get("sim_from_peer", [])}
         for c in test_evidence.get("connections", []):
             confirmed = "handshake_done_sent_ms" in c
-            if confirmed and "first_request_ms" not in c and c["fin_sent_streams"] == 0 and c["rx_packets"] >= self.min_packets:
-                return Matched(f"{c['qlog']}: {c['rx_packets']} packets from the peer after our HANDSHAKE_DONE, no request")
+            nothing_opened = c["fin_sent_streams"] == 0 and c["peer_bidi_streams_opened"] == 0 and c.get("peer_unfinished_streams", 0) == 0
+            lost_here = lost.get(c.get("wire", {}).get("port"), 0)
+            if confirmed and "first_request_ms" not in c and nothing_opened and c["rx_packets"] >= self.min_packets and lost_here > 0:
+                return Matched(
+                    f"{c['qlog']}: {c['rx_packets']} packets from the peer after our HANDSHAKE_DONE, no stream opened, no request; "
+                    f"the simulator lost {lost_here} of the datagrams from port {c['wire']['port']}"
+                )
         return NotMatched()
 
 

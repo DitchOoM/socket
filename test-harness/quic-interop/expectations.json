@@ -460,7 +460,16 @@
       "goodput": "pass",
       "handshake": "pass",
       "handshakecorruption": "pass",
-      "handshakeloss": "pass",
+      "handshakeloss": {
+        "flaky": {
+          "why": "peer and simulator: the mvfst server's flight is acknowledged and it has nothing in flight, so it never sends again until our Finished arrives; the simulator lost every datagram carrying our Finished (the first and four PTO re-sends, at 0.4, 1.4, 3.5, 7.7 and 16.2 s: five of five, while the 1-RTT datagrams sent beside them arrived and mvfst buffered them for lack of keys), and our client, every probe on time with its Handshake CRYPTO, idles out 30 s after its last receipt; the retry failed on another connection on which the simulator lost all seven datagrams carrying the server's ServerHello while its ack-only Initials arrived, so no server CRYPTO reached us (run 49559431540, attempt 1 and retry; at 30% loss a connection loses five of five with probability 0.3^5, about 1 in 400, and a cell runs about 38 connections)",
+          "signature": {
+            "kind": "peer-packets-lost-while-we-probed-on-time",
+            "ended_by": "our-idle-timeout",
+            "idle_s": 30
+          }
+        }
+      },
       "ipv6": "pass",
       "keyupdate": "unsupported",
       "longrtt": "pass",
@@ -1648,7 +1657,7 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "peer: the xquic client waits about 10 s on each stream-close and draining timer, so 50 connections outlast the runner's 300 s while our server answers each request in milliseconds (run 43553738743); or the simulator corrupts every one of our answer's data-carrying copies (four of four 1055 and 1200-byte packets, sent 1, 2, 4 and 8 s after the request, the RFC 9002 PTOs of a connection that never got an RTT sample), the client sends nothing while it waits, idles out 30 s after its last receipt and exits 0 with that download empty, while our server answered on every connection (run 46735687126; the other 49 connections of that run, 282 s in all, finished)",
+          "why": "peer: the xquic client waits about 10 s on each stream-close and draining timer, so 50 connections outlast the runner's 300 s while our server answers each request in milliseconds (run 43553738743); or the simulator corrupts every one of our answer's data-carrying copies (four of four 1055 and 1200-byte packets, sent 1, 2, 4 and 8 s after the request, the RFC 9002 PTOs of a connection that never got an RTT sample), the client sends nothing while it waits, idles out 30 s after its last receipt and exits 0 with that download empty, while our server answered on every connection (run 46735687126; the other 49 connections of that run, 282 s in all, finished); or the simulator corrupts nine of the 16 datagrams the client sent on one connection, and none of the three copies of its request the client logged reached our server (our server confirmed the handshake at 1.0 s, read the 5 packets that arrived, none opening a stream, the client's later packets carried only ACK and connection-id frames, and the connection idled out 30 s after its last receipt), and the client exits 0 with that download empty (run 49559431540)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -1658,6 +1667,10 @@
               },
               {
                 "kind": "peer-left-a-download-empty"
+              },
+              {
+                "kind": "peer-request-never-arrived",
+                "min_packets": 5
               }
             ]
           }
