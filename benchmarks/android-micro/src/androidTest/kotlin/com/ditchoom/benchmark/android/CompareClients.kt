@@ -224,7 +224,7 @@ internal class OursH1Client(
         var total = 0L
         val ex = http.begin(route)
         ex.path(path)
-        val result = ex.receiveEach { total += it.remaining() }
+        val result = ex.readEach { total += it.remaining() }
         check(result == com.ditchoom.outcome.Outcome.Ok) { "h1 GET: $result" }
         return total
     }
@@ -282,8 +282,8 @@ internal class OursH2Client(
         }
 
         override fun piece(content: ByteSegments) {
-            bytes += content.bytes.remaining()
-            content.release()
+            bytes += content.size.inWholeBytes
+            content.close()
         }
 
         /** The session's end; the exchange's is the one with trailers. Either finishes the call. */
