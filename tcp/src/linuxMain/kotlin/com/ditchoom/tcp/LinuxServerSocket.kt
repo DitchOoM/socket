@@ -117,6 +117,7 @@ class LinuxServerSocket internal constructor(
         // Apply the server's injected config so accepted sockets obey the same read/write policy + buffer factory as clients.
         // The same descriptor mode a client's connect leaves (and the TLS path sets): accept4 hands over a blocking one.
         setNonBlocking(fd)
+        applySocketOptions(fd, config.io)
         val wrapper = LinuxSocketWrapper()
         wrapper.configure(config)
         wrapper.adopt(fd)
@@ -138,6 +139,7 @@ class LinuxServerSocket internal constructor(
                     // The TLS library reads and writes the descriptor itself, and waits on io_uring only when it says so (want read /
                     // want write): a blocking descriptor would park a thread in SSL_accept.
                     setNonBlocking(fd)
+                    applySocketOptions(fd, config.io)
                     deliver(AcceptedFd(fd, getRemotePort(fd)))
                 }
             },
