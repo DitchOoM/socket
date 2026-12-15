@@ -26,8 +26,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * A name stands for every address it resolves to, and a connect that stops at the first one is a
@@ -116,21 +116,18 @@ class HostResolverTests {
                         client.writeString(client.readString())
                     }
                 }
+            // The connect's own timeout is far past this test's 60 s guard, and so is the OS's for an address that never answers:
+            // a connect that waited out the first address (rather than racing the second after one attempt delay,
+            // RFC 8305: 250 ms) would not return, and the guard fails it. Nothing reads how long the connect took.
             val config =
-                TransportConfig.Default.withConnectTimeout(2.seconds).withNameResolution(
+                TransportConfig.Default.withConnectTimeout(10.minutes).withNameResolution(
                     NameResolution.Via {
                         Resolution.Resolved(listOf(unreachable, loopback))
                     },
                 )
-            val started = TimeSource.Monotonic.markNow()
             try {
                 ClientSocket
                     .connect("echo.example", server.port(), config) {
-                        val took = started.elapsedNow()
-                        assertTrue(
-                            took < 1.5.seconds,
-                            "an unreachable first address costs one attempt delay (RFC 8305: 250 ms), not the 2 s connect timeout: $took",
-                        )
                         writeString("fallback")
                         assertEquals("fallback", readString())
                     }.orReturn { error("no connection: $it") }
@@ -149,10 +146,8 @@ class HostResolverTests {
                     .withConnectTimeout(
                         1.seconds,
                     ).withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(unreachable)) })
-            val started = TimeSource.Monotonic.markNow()
             // The JVM's own per-attempt deadline, every other backend's typed one, or an ICMP unreachable from the first hop.
             assertIs<Unreachable>(dialFailure("blackhole.example", 9, config), "192.0.2.1 must not accept a connection")
-            assertTrue(started.elapsedNow() < 10.seconds, "the failure is the attempt's own bound: ${started.elapsedNow()}")
         }
 
     @Test

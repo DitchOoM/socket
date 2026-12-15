@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
+import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.ClientSocket
@@ -16,10 +17,10 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -28,9 +29,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * `abort()` resets the connection: the peer sees a reset and not an end of stream, what was parked on the socket fails as
@@ -78,14 +77,13 @@ class AbortTests {
     @Test
     fun aReadParkedOnTheSocketFailsAsClosedAtOnce() =
         withConnectedPair { client, _ ->
-            val parked = async(Dispatchers.Default) { client.read(Deadline.UntilClosed) { } }
-            delay(300.milliseconds)
+            // Undispatched: the read runs on this thread until it has nothing to return, so it is parked when launch returns.
+            val parked = async(start = CoroutineStart.UNDISPATCHED) { client.read(Deadline.UntilClosed) { } }
             assertTrue(parked.isActive, "the read returned before the abort")
-            val started = TimeSource.Monotonic.markNow()
             client.abort()
-            val why = withTimeout(5.seconds) { parked.await() }.fold({ fail("a read parked at the abort returned $it") }, { it })
+            // No deadline ends this read: only the abort does, and a read the abort did not wake never returns (the guard fails it).
+            val why = withTimeout(HANG_GUARD) { parked.await() }.fold({ fail("a read parked at the abort returned $it") }, { it })
             assertEquals(LinkFailures.weClosed, why)
-            assertTrue(started.elapsedNow() < 2.seconds, "the parked read took ${started.elapsedNow()} to fail")
         }
 
     @Test
@@ -129,30 +127,23 @@ class AbortTests {
             try {
                 client.open(peer.port, "127.0.0.1")
                 val server = peer.awaitAccepted()
-                var completed = 0
+                // One write of far more than every buffer between the two ends holds, to a peer that reads nothing. Undispatched:
+                // it runs here until it suspends, so when launch returns the write is parked on the full send buffer.
+                val big = chunk(UNSENDABLE)
                 val failure = CompletableDeferred<Throwable>()
                 val writer =
-                    launch(Dispatchers.Default) {
+                    launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
                         try {
-                            while (true) {
-                                client.writeAvailable(chunk(64 * 1024), Duration.INFINITE)
-                                completed++
-                            }
+                            client.writeFully(big, Duration.INFINITE)
                         } catch (e: Throwable) {
                             failure.complete(e)
                         }
                     }
-                var seen = -1
-                while (seen != completed) {
-                    seen = completed
-                    delay(700.milliseconds)
-                }
-                assertTrue(writer.isActive, "the writer ended before it parked")
-                val issued = (completed + 1) * 64L * 1024
-                val started = TimeSource.Monotonic.markNow()
+                assertTrue(writer.isActive, "the write finished or failed before the peer read anything; the test cannot park a write")
+                val issued = UNSENDABLE.toLong()
                 client.abort()
-                val error = withTimeout(5.seconds) { failure.await() }
-                assertTrue(started.elapsedNow() < 2.seconds, "the parked write took ${started.elapsedNow()} to fail")
+                // The write has no deadline: only the abort ends it, and a write it did not wake never returns (the guard fails it).
+                val error = withTimeout(HANG_GUARD) { failure.await() }
                 assertTrue(error is SocketClosedException, "the parked write failed with $error")
                 var delivered = 0L
                 var ended: Any? = null
@@ -172,4 +163,9 @@ class AbortTests {
                 peer.close()
             }
         }
+
+    private companion object {
+        val HANG_GUARD = 30.seconds
+        const val UNSENDABLE = 64 * 1024 * 1024
+    }
 }

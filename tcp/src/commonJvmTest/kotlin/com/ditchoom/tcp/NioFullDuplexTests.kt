@@ -11,6 +11,7 @@ import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -79,8 +80,7 @@ class NioFullDuplexTests {
         val clientWrote = CountDownLatch(1)
         Peer { s ->
             s.getInputStream().read() // the client's byte...
-            clientWrote.countDown()
-            Thread.sleep(300) // ...then the peer answers, so the read has been parked throughout
+            clientWrote.countDown() // ...then the peer answers, after the write: the read is parked on OP_READ throughout
             s.getOutputStream().write(7)
             s.getOutputStream().flush()
             s.getInputStream().read() // hold the connection until the client closes
@@ -89,8 +89,8 @@ class NioFullDuplexTests {
             try {
                 val socket = SeatClientToServerSocket(TransportConfig.Default)
                 runBlocking { socket.connectTo(peer.port) }
-                val read = scope.async { socket.read(Deadline.Within(30.seconds)) { consume() } }
-                Thread.sleep(200) // the read is parked on OP_READ before the write starts
+                // Undispatched: the read runs here until it parks on OP_READ, so it is parked before the write starts.
+                val read = scope.async(start = CoroutineStart.UNDISPATCHED) { socket.read(Deadline.Within(30.seconds)) { consume() } }
                 runBlocking { socket.writeAvailable(payload(1, 1), 5.seconds) }
                 assertTrue(clientWrote.await(5, TimeUnit.SECONDS), "the peer never received the client's byte")
                 val result = runBlocking { withTimeoutOrNull(5.seconds) { runCatching { read.await() } } }
