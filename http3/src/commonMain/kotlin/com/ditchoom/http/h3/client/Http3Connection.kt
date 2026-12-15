@@ -272,8 +272,26 @@ class Http3Connection private constructor(
      */
     val connectionError: Http3StreamException? get() = connectionErrorOrNull
 
-    /** Suspends until a fatal connection-level protocol error is detected, then returns it. */
+    /**
+     * Suspends until a fatal connection-level protocol error is detected, then returns it. A connection that ends
+     * without one never completes this: use [awaitEnd] to wait for either.
+     */
     suspend fun awaitConnectionError(): Http3StreamException = connectionErrorDeferred.await()
+
+    /** Suspends until the connection ends, as a protocol error this endpoint detected or as the transport's own end. */
+    suspend fun awaitEnd(): Http3ConnectionEnd =
+        coroutineScope {
+            val transportEnd = async { link.awaitEnd() }
+            select {
+                connectionErrorDeferred.onAwait { error ->
+                    transportEnd.cancel()
+                    Http3ConnectionEnd.ProtocolError(error)
+                }
+                transportEnd.onAwait { end ->
+                    connectionErrorOrNull?.let { Http3ConnectionEnd.ProtocolError(it) } ?: Http3ConnectionEnd.Ended(end)
+                }
+            }
+        }
 
     // --- QPACK (RFC 9204) ---
     // Our decoder is live from bootstrap (the peer's encoder stream populates it; it decodes responses
