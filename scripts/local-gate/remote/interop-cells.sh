@@ -5,6 +5,10 @@
 #
 #   env: CELLS="our-client:quic-go our-server:ngtcp2 ..."  TESTS="" or a comma list  IMAGE=<our endpoint image>
 #        WORK=<shared dir>  REPO=<checkout of the commit under test>  RESULTS=<dir>
+#   A parallel run (interop-run.sh with GATE_INTEROP_PARALLEL above 1) hands each container one job, a part of one cell's tests,
+#   as CI's shards are: JOB_TESTS (comma list; replaces the cell's test list), JOB_EXTRAS=1|0 (whether this job also runs the
+#   cell's extra runs: raised streams, migrating client), JOB_TAG (names the kept logs, so two jobs of a cell do not meet).
+#   TESTS stays what the lane was given: only an empty TESTS lets a job retry its expected-to-pass failures, as an unsharded cell does.
 set -uo pipefail
 cd "$WORK" || exit 1
 rm -rf runner && cp -R /opt/runner runner
@@ -96,7 +100,7 @@ for cell in $CELLS; do
     our-client) roles=(-c ditchoom -s "$PEER") ;;
     our-server) roles=(-s ditchoom -c "$PEER") ;;
   esac
-  tests=${TESTS:-$default_tests}
+  tests=${JOB_TESTS:-${TESTS:-$default_tests}}
   run_pair "$tests" "$I/logs" "$RESULTS/${DIRECTION}__${PEER}.json" "${roles[@]}"
   if [ -z "$TESTS" ] && [ -s "$RESULTS/${DIRECTION}__${PEER}.json" ]; then
     again=$(python3 "$gate" retry "$exp" "$DIRECTION" "$PEER" "$RESULTS/${DIRECTION}__${PEER}.json")
@@ -106,9 +110,9 @@ for cell in $CELLS; do
     fi
   fi
   # GATE_INTEROP_KEEP_LOGS=1: the cell's whole log directory (and the retry's) is kept beside the results.
-  [ "${GATE_INTEROP_KEEP_LOGS:-0}" != 1 ] || cp -R "$I" "$RESULTS/logs__${DIRECTION}__${PEER}"
+  [ "${GATE_INTEROP_KEEP_LOGS:-0}" != 1 ] || cp -R "$I" "$RESULTS/logs__${DIRECTION}__${PEER}${JOB_TAG:+__$JOB_TAG}"
   python3 -I "$evidence" "$I/logs" "$DIRECTION" "$PEER" "$RESULTS/${DIRECTION}__${PEER}.evidence.json" "$I/logs-retry"
-  if [ "$DIRECTION" = our-server ] && [ -z "$TESTS" ]; then
+  if [ "$DIRECTION" = our-server ] && [ -z "$TESTS" ] && [ "${JOB_EXTRAS:-1}" = 1 ]; then
     export SERVER_PARAMS=streams=raised
     raised="our-server-raised-streams"
     run_pair multiplexing "$I/logs-raised-streams" "$RESULTS/${raised}__${PEER}.json" "${roles[@]}"
@@ -119,7 +123,7 @@ for cell in $CELLS; do
     unset SERVER_PARAMS
     python3 -I "$evidence" "$I/logs-raised-streams" "$raised" "$PEER" "$RESULTS/${raised}__${PEER}.evidence.json" "$I/logs-raised-streams-retry"
   fi
-  if [ "$DIRECTION" = our-client ] && [ -z "$TESTS" ]; then
+  if [ "$DIRECTION" = our-client ] && [ -z "$TESTS" ] && [ "${JOB_EXTRAS:-1}" = 1 ]; then
     export CLIENT_PARAMS=migrate=active
     run_pair transfer "$I/logs-migrating" "$RESULTS/our-client-migrating__${PEER}.json" "${roles[@]}"
     unset CLIENT_PARAMS

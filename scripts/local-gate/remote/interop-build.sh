@@ -4,7 +4,7 @@
 # needs jq, git, the Launchpad PPA reachable) and tags it ditchoom-gate-runner:current.
 # Needs a JDK 21, gradle's prerequisites and docker. Everything it writes is under ~/ditchoom-gate.
 #
-#   interop-build.sh <source archive>   (lane-interop.sh has put interop-runner.Dockerfile in ~/ditchoom-gate/in/lg-remote)
+#   interop-build.sh <source archive>   (lane-interop.sh has put interop-runner.Dockerfile in $GATE_LG_REMOTE, default ~/ditchoom-gate/in/lg-remote)
 set -euo pipefail
 archive=$1
 base=$HOME/ditchoom-gate
@@ -30,7 +30,7 @@ cp .github/scripts/fetch-ppa-tshark.sh "$ctx/"
 if [ -d "$base/tshark-last-good" ]; then LAST_GOOD="$base/tshark-last-good" .github/scripts/fetch-ppa-tshark.sh "$ctx/tshark-debs"
 else .github/scripts/fetch-ppa-tshark.sh "$ctx/tshark-debs"; fi
 rm -rf "$base/tshark-last-good"; cp -R "$ctx/tshark-debs" "$base/tshark-last-good"
-cp "$base/in/lg-remote/interop-runner.Dockerfile" "$ctx/Dockerfile"
+cp "${GATE_LG_REMOTE:-$base/in/lg-remote}/interop-runner.Dockerfile" "$ctx/Dockerfile"
 tag=ditchoom-gate-runner:$(cat "$ctx/tshark-debs/VERSION" | tr -c 'A-Za-z0-9.\n' '-')-${runner_sha:0:10}
 docker image inspect "$tag" >/dev/null 2>&1 || docker build -q -t "$tag" "$ctx"
 

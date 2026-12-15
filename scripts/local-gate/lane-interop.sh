@@ -17,8 +17,11 @@
 # GATE_INTEROP_PEERS, GATE_INTEROP_TESTS and GATE_INTEROP_CELLS (comma lists; a cell is our-client:<peer> or our-server:<peer>) narrow a run; GATE_INTEROP_KEEP_LOGS=1 brings each
 # cell's runner logs (both endpoints' output, qlogs, key logs, pcaps) home in results/logs__<direction>__<peer>, for a failure to be read from.
 # GATE_GRADLE_EXTRA is added to the endpoint jar build's gradle command line (-PbufferVersion=<version> for a buffer that is only in the build host's ~/.m2).
-# CI runs each cell on its own VM at once; the runner's docker networks are fixed, so here the cells run one after another
-# (a full run is hours; quick and standard are the loop).
+# CI runs each cell on its own VM at once; the runner's docker networks are fixed, so by default the cells run one after another
+# (a full run is hours; quick and standard are the loop). GATE_INTEROP_PARALLEL=N (N > 1) runs N jobs at once, each on a docker
+# daemon of its own (a docker-in-docker slot), so nothing is shared between two cells; the tests that depend on timing (goodput,
+# longrtt, blackhole, loss, corruption, rebind: GATE_INTEROP_SERIAL_TESTS, `-` for none) run afterwards, one job at a time, on
+# every cpu. GATE_INTEROP_SLOT_CPUS is the cpus of each parallel slot. See remote/interop-run.sh.
 set -uo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -32,7 +35,9 @@ SSHB=(ssh "${SSHO[@]}" "$build_host")
 started=$SECONDS
 mkdir -p "$GATE_LANE_DIR/results"
 sha12=${GATE_COMMIT:0:12}
-remote_out="\$HOME/ditchoom-gate/interop-out/$sha12-$$"
+runid=$sha12-$$
+remote_out="\$HOME/ditchoom-gate/interop-out/$runid"
+lg_remote="\$HOME/ditchoom-gate/in/lg-remote-$runid"
 peers_json=$GATE_SRC/test-harness/quic-interop/peers.json
 
 case "$GATE_MODE" in
@@ -51,7 +56,8 @@ done
 [ -n "${GATE_INTEROP_CELLS:-}" ] && cells=" ${GATE_INTEROP_CELLS//,/ }"
 gate_log "interop lane: $GATE_MODE; cells:$cells; tests: $tests"
 
-cleanup() { "${SSH[@]}" "docker ps -q --filter name=ditchoom-gate-runner- | xargs -r docker rm -f >/dev/null 2>&1"; }
+# Only what this run started: its containers carry its label (remote/interop-run.sh).
+cleanup() { "${SSH[@]}" "docker ps -aq --filter label=ditchoom-gate-run=$runid | xargs -r docker rm -f >/dev/null 2>&1; rm -rf $lg_remote"; "${SSHB[@]}" "rm -rf $lg_remote" 2>/dev/null; }
 trap 'gate_run_cleanups' EXIT
 trap 'gate_log interrupted; exit 143' TERM INT
 gate_on_cleanup cleanup
@@ -64,11 +70,11 @@ for h in "${hosts[@]}"; do
 done
 # The gate's own remote scripts come from this checkout, not from the commit under test (an older commit has none).
 for h in "${hosts[@]}"; do
-  ssh "${SSHO[@]}" "$h" 'rm -rf ~/ditchoom-gate/in/lg-remote && mkdir -p ~/ditchoom-gate/in/lg-remote && tar -xf - -C ~/ditchoom-gate/in/lg-remote' \
-    < <(tar -cf - -C "$here/remote" interop-cells.sh interop-runner.Dockerfile) || { gate_verdict error "upload failed"; exit 1; }
+  ssh "${SSHO[@]}" "$h" "rm -rf $lg_remote && mkdir -p $lg_remote && tar -xf - -C $lg_remote" \
+    < <(tar -cf - -C "$here/remote" interop-cells.sh interop-jobs.py interop-runner.Dockerfile) || { gate_verdict error "upload failed"; exit 1; }
 done
 # 1. our endpoint image and the runner image, on the build host; 2. streamed to the docker host when that is another machine.
-"${SSHB[@]}" "GATE_MAX_WORKERS=$(gate_gradle_workers) GATE_GRADLE_EXTRA='${GATE_GRADLE_EXTRA:-}' nice -n 10 bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz" \
+"${SSHB[@]}" "GATE_LG_REMOTE=$lg_remote GATE_MAX_WORKERS=$(gate_gradle_workers) GATE_GRADLE_EXTRA='${GATE_GRADLE_EXTRA:-}' nice -n 10 bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz" \
   < "$here/remote/interop-build.sh" 2>&1 | sed 's/^/[interop-build] /'
 [ "${PIPESTATUS[0]}" = 0 ] || { gate_verdict error "building the endpoint image failed"; exit 1; }
 if [ "$build_host" != "$host" ]; then
@@ -76,7 +82,7 @@ if [ "$build_host" != "$host" ]; then
   "${SSHB[@]}" 'docker save ditchoom-gate-interop:local ditchoom-gate-runner:current' | "${SSH[@]}" 'docker load' >/dev/null \
     || { gate_verdict error "streaming the endpoint and runner images failed"; exit 1; }
 fi
-env_remote="GATE_INTEROP_CPUS=${GATE_INTEROP_CPUS:-} GATE_INTEROP_CLEAN_IMAGES=${GATE_INTEROP_CLEAN_IMAGES:-0} GATE_INTEROP_MIN_FREE_GB=${GATE_INTEROP_MIN_FREE_GB:-10} GATE_INTEROP_KEEP_LOGS=${GATE_INTEROP_KEEP_LOGS:-0} GATE_INTEROP_NOFILE=${GATE_INTEROP_NOFILE:-1048576}"
+env_remote="GATE_INTEROP_CPUS=${GATE_INTEROP_CPUS:-} GATE_INTEROP_CLEAN_IMAGES=${GATE_INTEROP_CLEAN_IMAGES:-0} GATE_INTEROP_MIN_FREE_GB=${GATE_INTEROP_MIN_FREE_GB:-10} GATE_INTEROP_KEEP_LOGS=${GATE_INTEROP_KEEP_LOGS:-0} GATE_INTEROP_NOFILE=${GATE_INTEROP_NOFILE:-1048576} GATE_INTEROP_PARALLEL=${GATE_INTEROP_PARALLEL:-1} GATE_INTEROP_SERIAL_TESTS=${GATE_INTEROP_SERIAL_TESTS-goodput,longrtt,blackhole,handshakeloss,transferloss,handshakecorruption,transfercorruption,rebind-port,rebind-addr} GATE_INTEROP_SLOT_CPUS=${GATE_INTEROP_SLOT_CPUS:-} GATE_INTEROP_RUNID=$runid GATE_LG_REMOTE=$lg_remote"
 "${SSH[@]}" "$env_remote nice -n 10 bash -s -- \$HOME/ditchoom-gate/in/interop-src-$sha12.tgz $remote_out '$tests' $cells" \
   < "$here/remote/interop-run.sh" 2>&1 | sed 's/^/[interop] /'
 rc=${PIPESTATUS[0]}

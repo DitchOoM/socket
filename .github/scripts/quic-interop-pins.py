@@ -57,6 +57,23 @@ def pinned(tag, digest):
     return f"{tag}@{digest}"
 
 
+def with_init(compose):
+    """The server and client services run under docker's init process (compose `init: true`).
+
+    `docker compose up --abort-on-container-exit --timeout 10` stops the other containers with SIGTERM when the first one
+    exits, and SIGKILLs a container still running after 10 s. An endpoint image whose entrypoint is not a signal handler
+    (a script or an interpreter that runs as PID 1) never sees that SIGTERM: the kernel drops a signal with no handler sent
+    to PID 1 of a container. Every test of such a peer's server then waits the full 10 s and ends with exit code 137. The
+    init process is PID 1 and forwards the signal to the entrypoint, which is no longer PID 1, so the signal has its default
+    action. An endpoint that handles SIGTERM (ours flushes its key log, then exits 0) handles it as before."""
+    for service in ("server", "client"):
+        anchor = f"    container_name: {service}\n"
+        if compose.count(anchor) != 1:
+            sys.exit(f"docker-compose.yml no longer has exactly one service named {service}")
+        compose = compose.replace(anchor, anchor + "    init: true\n")
+    return compose
+
+
 def apply(pins_path, runner):
     pins = json.load(open(pins_path))
     tree = tree_id(runner)
@@ -81,6 +98,7 @@ def apply(pins_path, runner):
         if f"image: {image}\n" not in compose:
             sys.exit(f"docker-compose.yml no longer names {image}")
         compose = compose.replace(f"image: {image}\n", f"image: {pinned(pin['tag'], pin['digest'])}\n")
+    compose = with_init(compose)
     open(compose_path, "w").write(compose)
     for name in sorted(impl):
         print(f"{name}: {impl[name]['image']}")
