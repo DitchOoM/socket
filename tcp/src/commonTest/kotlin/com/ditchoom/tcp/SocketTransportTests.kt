@@ -176,11 +176,10 @@ class SocketTransportTests {
                     redial.dialNow()
                 }
             val session = Session(frames, Limits.Default, Reconnect.with(plan))
-            val started = TimeSource.Monotonic.markNow()
+            // The two 60 s waits, if slept, would outlast this test's 60 s guard: nothing reads how long the run took.
             val closed = session.runOn(ClientSocket.transport("127.0.0.1", REFUSED_PORT, TransportConfig.Default.withRedialHints(hints)))
             assertTrue(waits >= 2, "each wait between the three dials went to the config's hints: $waits")
             assertIs<Unreachable>(closed.last, "was ${closed.last}")
-            assertTrue(started.elapsedNow() < 30.seconds, "the plan's 60 s waits were not slept")
         }
 
     @Test

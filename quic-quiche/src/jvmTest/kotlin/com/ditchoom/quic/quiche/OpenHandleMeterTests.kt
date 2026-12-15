@@ -4,7 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * A meter's external command is bounded. Its wait is a plain JVM wait: unbounded, a slow command holds a
@@ -14,13 +13,10 @@ import kotlin.time.TimeSource
 class OpenHandleMeterTests {
     @Test
     fun aMeterCommandThatDoesNotFinishFailsWithinItsBudgetInsteadOfHoldingTheTest() {
-        val started = TimeSource.Monotonic.markNow()
         val failure =
             failIfStuck(STUCK_AFTER, "a meter command that never finishes") {
                 assertFailsWith<MeterCommandTimedOutException> { runMeterCommand(NEVER_FINISHES) }
             }
-        val took = started.elapsedNow()
-        assertTrue(took < STUCK_AFTER, "the command was abandoned after $took")
         assertTrue(failure.command == NEVER_FINISHES, "the failure names the command it gave up on: ${failure.message}")
     }
 

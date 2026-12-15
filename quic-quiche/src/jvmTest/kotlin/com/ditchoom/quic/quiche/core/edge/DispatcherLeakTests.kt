@@ -32,15 +32,22 @@ class DispatcherLeakTests {
                 onConnection = { core -> core.public().handleStreams { } },
             ) { server ->
                 val seen = List(CONNECTIONS) { used(server.port) }
-                val alive = { seen.count { it.get() != null } }
-                for (i in 0 until COLLECTIONS) {
-                    if (alive() <= LATEST) break
-                    System.gc()
-                    delay(50)
-                }
-                assertTrue(alive() <= LATEST, "${alive()} of $CONNECTIONS ended connections are still reachable")
+                val stillReachable = collectedDown(seen)
+                assertTrue(stillReachable <= LATEST, "$stillReachable of $CONNECTIONS ended connections are still reachable")
             }
         }
+
+    /** Collects until at most [LATEST] of [seen] are reachable, or the collections ran out; how many still are. */
+    private suspend fun collectedDown(seen: List<WeakReference<QuicConnection>>): Int {
+        var alive = seen.count { it.get() != null }
+        var collections = 0
+        while (alive > LATEST && collections++ < COLLECTIONS) {
+            System.gc()
+            delay(50)
+            alive = seen.count { it.get() != null }
+        }
+        return alive
+    }
 
     private suspend fun used(port: Int): WeakReference<QuicConnection> {
         val connection = connectCore(port, loops = loops).connection.public()

@@ -5,7 +5,10 @@ import com.ditchoom.quic.quiche.trace.TraceDeliveryQueue
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -62,11 +65,14 @@ class OffLoopTraceSinkTests {
             sink.emit(event(0))
             assertTrue(entered.await(5, TimeUnit.SECONDS), "the first event never reached the sink")
             // The sink is now blocked holding event 0. Every emit must still return at once.
-            val started = System.nanoTime()
-            for (n in 1..TOTAL) sink.emit(event(n))
-            val emitting = (System.nanoTime() - started).nanoseconds
-            assertTrue(emitting < 2.seconds, "$TOTAL emits behind a blocked sink took $emitting: emit must never wait for the sink")
-            release.countDown()
+            // The sink is let go only after the emits returned, so an emit that waited for it never returns: the guard fails that.
+            try {
+                hangGuarded(
+                    "$TOTAL emits behind a blocked sink: emit must never wait for the sink",
+                ) { for (n in 1..TOTAL) sink.emit(event(n)) }
+            } finally {
+                release.countDown()
+            }
             assertTrue(sink.flush(10.seconds))
 
             // Event 0, then one overflow report, then the newest CAPACITY events, oldest first.
@@ -119,15 +125,27 @@ class OffLoopTraceSinkTests {
             val sink = OffLoopTraceSink(TraceSink { release.await() }, TraceDeliveryQueue(Dispatchers.IO))
             sink.emit(event(0))
             sink.emit(event(1))
-            val started = System.nanoTime()
-            val done = sink.flush(100.milliseconds)
-            val waited = (System.nanoTime() - started).nanoseconds
-            release.countDown()
+            // The sink is let go only after the flush returned, so a flush that waited for it past its bound never returns.
+            val done =
+                try {
+                    hangGuarded("flush waited on a stuck sink past its bound") { sink.flush(100.milliseconds) }
+                } finally {
+                    release.countDown()
+                }
             assertEquals(false, done)
-            assertTrue(waited < 5.seconds, "flush waited $waited on a stuck sink")
         }
 
+    /** Runs [body] on another thread and fails by [what] if it does not return: a hang guard, nothing reads how long it took. */
+    private suspend fun <T : Any> hangGuarded(
+        what: String,
+        body: suspend () -> T,
+    ): T {
+        val running = CoroutineScope(Dispatchers.IO).async { body() }
+        return withTimeoutOrNull(HANG_GUARD) { running.await() } ?: throw AssertionError("never returned: $what")
+    }
+
     private companion object {
+        val HANG_GUARD = 60.seconds
         const val CAPACITY = 64
         const val TOTAL = 20_000
     }

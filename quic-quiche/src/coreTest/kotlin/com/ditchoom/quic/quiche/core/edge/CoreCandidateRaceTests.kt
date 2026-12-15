@@ -59,7 +59,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * Racing QUIC handshakes across a peer's candidate endpoints on the core, against real quiche and real UDP sockets:
@@ -92,17 +91,16 @@ class CoreCandidateRaceTests {
                         .withNameResolution(
                             NameResolution.Via(resolver),
                         ).withConnectPacing(ConnectPacing.Staggered.RECOMMENDED)
-                val started = TimeSource.Monotonic.markNow()
                 val connected =
                     assertIs<QuicConnect.Connected<QuicConnection>>(
                         connectQuicOnCore(QuicPeer.Named(NAME, listener.port), options, config, 30.seconds),
                     )
-                val elapsed = started.elapsedNow()
                 assertEquals(NAME, withTimeout(1.seconds) { asked.await() }, "the name went through the transport's resolver")
                 val race = assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were resolved, so this was a race")
                 assertEquals(QuicCandidate(v4(LOOPBACK), listener.port), race.winner, "lost: ${race.lost}")
                 assertEquals(listOf(QuicCandidate(v4(BLACKHOLE), listener.port)), race.lost.map { it.endpoint })
-                assertTrue(elapsed < 15.seconds, "a candidate that never answers costs one attempt delay, not the 30s budget: $elapsed")
+                // Still handshaking when the live one won: it cost its attempt delay, not the budget (which would end it as HandshakeFailed).
+                assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "lost: ${race.lost}")
                 assertEquals(
                     ApplicationProtocol("test"),
                     connected.value.handshake.applicationProtocol,

@@ -12,6 +12,7 @@ import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -71,7 +72,6 @@ class AppleTcpInFlightOwnershipTests {
             peer.writeAvailable(bytesOf("A"), 5.seconds)
             delay(300.milliseconds) // "A" reaches the receive the cancelled reader left outstanding
             peer.writeAvailable(bytesOf("B"), 5.seconds)
-            delay(300.milliseconds)
 
             assertEquals("AB", client.readUpTo(2), "bytes collected by the cancelled reader's receive were lost")
             client.close()
@@ -96,8 +96,9 @@ class AppleTcpInFlightOwnershipTests {
             val big = BufferFactory.Default.allocate(size.bytes)
             big.position(size)
             big.resetForRead()
-            val writer = launch(Dispatchers.Default) { client.writeAvailable(big, Duration.INFINITE) }
-            delay(500.milliseconds) // the peer reads nothing: the send is parked on back-pressure
+            // Undispatched: the send is posted to Network.framework when launch returns, and the peer reads nothing, so it is
+            // parked on back-pressure (64 MiB past every buffer between the two).
+            val writer = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { client.writeAvailable(big, Duration.INFINITE) }
             assertTrue(writer.isActive, "the write finished before the peer read anything; the test cannot park a send")
             writer.cancelAndJoin()
             assertEquals(0, big.position(), "the cancelled write moved the position before any completion")
@@ -108,7 +109,8 @@ class AppleTcpInFlightOwnershipTests {
                 while (drained < size) drained += peer.readBuffer(2.seconds).remaining()
             } catch (_: SocketTimeoutException) {
             }
-            delay(500.milliseconds)
+            // Sends complete in the order they were posted: once a later send has completed, every earlier completion has run.
+            client.writeAvailable(bytesOf("end"), 5.seconds)
             assertEquals(0, big.position(), "a late send completion advanced a buffer the caller owns again (drained=$drained)")
             client.close()
             peer.close()

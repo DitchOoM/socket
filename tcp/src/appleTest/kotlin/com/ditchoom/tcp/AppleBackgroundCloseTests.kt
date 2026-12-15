@@ -96,9 +96,8 @@ class AppleBackgroundCloseTests {
             val client = connect(peer, Deadline.UntilClosed)
             fillUntilParked(client)
             val own = NwConnectionRelease.unreleased.value - 1
-            val started = TimeSource.Monotonic.markNow()
+            // The peer reads nothing, so a close that waited for the drain would never return: the test's own timeout fails it.
             client.close()
-            assertTrue(started.elapsedNow() < 1.seconds, "close waited: ${started.elapsedNow()}")
             assertTrue(!awaitUnreleased(own, 1.seconds), "the drain cancelled the connection while the peer had read nothing")
             assertFailsWith<SocketClosedException> { client.writeAvailable(chunk(16), Duration.INFINITE) }
             peer.close()
