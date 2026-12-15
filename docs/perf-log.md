@@ -2343,3 +2343,10 @@ JDK 25, loopback), median [min..max]:
 MiB/s; client CPU 2.75 -> 3.03 ms/MiB median with fully overlapping spreads (1.14-5.78 vs 1.03-5.83): no difference beyond noise.
 The extra cost on a record-split read is one copy of the partial record into and out of the small buffer (at most 16 KiB per
 64 KiB read). Not run here: TcpGatheredRoundTrip (JMH), alien Linux numbers.
+
+Follow-up (same day), what the first entry did not have:
+
+- Alien Linux (JDK 25, retained slope 200 -> 1,200 connections: its ephemeral range is 4,096 ports, so the 1,000 -> 10,000 slope cannot run there), heap / direct bytes, old b919768ca -> new:
+  tls-client-idle 8,508 / 65,536 -> 8,123 / 0; tls-client-parked-read 9,427 / 65,536 -> 9,021 / 0; tls-server-no-read 9,201 / 65,536 -> 8,892 / 0; tls-server-parked-read 10,210 / 65,536 -> 9,476 / 0.
+- `TcpGatheredRoundTrip` tls=true, JMH sample mode, 1 fork, 3 x 1 s warm-up, 6 x 1 s, old and new alternated for 6 rounds, Mac JDK 25: p50 1 KiB 43.8 [43.5..44.4] -> 43.8 [43.5..44.3] us; 64 KiB 120.1 [114.6..129.7] -> 120.1 [115.2..123.1] us.
+- `:http:jvmTest` TLS/HTTPS tests and every `.github/scripts/tests/*.test.sh` pass.
