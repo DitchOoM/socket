@@ -44,7 +44,7 @@ internal suspend inline fun submitOnRing(
     prepareOp: SqePreparer,
 ): Int =
     try {
-        IoUringManager.submitAndWait(timeout, marks, abandoned, prepareOp)
+        IoUringManager.submitAndWait(timeout, marks, abandoned, prepareOp = prepareOp)
     } catch (e: IoUringFailure) {
         throw IoUringUnavailableException(e.errno, e.message ?: "io_uring is unavailable (errno=${e.errno})")
     }

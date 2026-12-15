@@ -77,6 +77,20 @@ class StreamInboxAgainTests {
         OutboxHost,
         InboxHost {
         override val bufferFactory: BufferFactory = BufferFactory.network()
+        override val clocks: com.ditchoom.io.Clocks = com.ditchoom.io.Clocks.System
+        override var decodePolicy: com.ditchoom.io.decode.DecodePolicy = com.ditchoom.io.decode.DecodePolicy.Measured
+        override val decodePlacement: com.ditchoom.io.decode.DecodeDemotions =
+            com.ditchoom.io.decode
+                .DecodeDemotions()
+
+        override fun overranOnLoop(): String = "test"
+
+        override fun overranSession(): String = "test"
+
+        override val counts: com.ditchoom.quic.quiche.core.observe.ConnCounts =
+            com.ditchoom.quic.quiche.core.observe
+                .ConnCounts()
+
         val loop = WorkInbox<ConnWork, ConnEnd>()
         val handed = ArrayList<ConnWork>()
 

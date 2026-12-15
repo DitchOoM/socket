@@ -1,0 +1,302 @@
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.FrameSize
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.decode.DeclaresDecodeCost
+import com.ditchoom.io.decode.DecodeCost
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.network
+import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.receive
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.trace.BlockedLoop
+import com.ditchoom.trace.FlightEvidence
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** A message: its id and the size of its payload; on the wire a 4-byte total, a 4-byte id, then the payload. */
+private class Msg(
+    val id: Int,
+    val payload: Int,
+)
+
+/**
+ * A codec that frames by its 4-byte total. What it claims ([range], [decodeCost]) and what its decode does ([onDecode]) are the
+ * test's to set, so the placement rule and the watchdog can be driven apart.
+ */
+private class MsgCodec(
+    override val wireSize: WireSize,
+    override val decodeCost: DecodeCost = DecodeCost.Parse,
+    private val onDecode: (Msg) -> Unit = {},
+) : Codec<Msg>,
+    FrameDetector,
+    DeclaresDecodeCost {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: Msg,
+        context: EncodeContext,
+    ) {
+        buffer.writeInt(HEADER + value.payload)
+        buffer.writeInt(value.id)
+        repeat(value.payload) { buffer.writeByte(0) }
+    }
+
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): Msg {
+        val total = buffer.readInt()
+        val id = buffer.readInt()
+        buffer.position(buffer.position() + total - HEADER)
+        return Msg(id, total - HEADER).also(onDecode)
+    }
+
+    override fun frameSize(
+        stream: StreamProcessor,
+        baseOffset: Int,
+    ): FrameSize =
+        if (stream.available() < baseOffset + 4) {
+            FrameSize.NeedsMoreData
+        } else {
+            FrameSize.declared(0, stream.peekInt(baseOffset).toLong())
+        }
+
+    companion object {
+        const val HEADER = 8
+    }
+}
+
+/**
+ * Where a received frame is decoded: a small exact frame inside the connection in the pass that read it, a large or
+ * open-ended one by the reader on a worker; the order of a stream's frames is its sender's across both; a codec that claims
+ * small and decodes slowly is reported.
+ */
+class CoreDecodePlacementTests {
+    private val loops = LoopSet(1, stack = testNetStack)
+
+    @AfterTest
+    fun closeLoops() = loops.close()
+
+    @Test
+    fun aSmallExactFrameIsDecodedInsideTheConnectionNotByTheReader() =
+        recordedBlocking {
+            val codec = MsgCodec(WireSize.exact(64.bytes))
+            lateinit var served: CoreConnection
+            val done = CompletableDeferred<Unit>()
+            withCoreServer(onConnection = { core ->
+                served = core
+                core.public().handleStreams {
+                    val stream = this as QuicStream
+                    repeat(ROUNDS) {
+                        stream.receive.seam
+                            .receive(codec, codec, MAX) { it }
+                            .getOrElse { error("no frame") }
+                    }
+                    done.complete(Unit)
+                    stream.send.finish()
+                }
+            }) { server ->
+                val client = connect(server.port)
+                val (send, _) = client.openStream().getOrElse { error("no stream") }
+                repeat(ROUNDS) {
+                    assertIs<StreamWrite.Written>(send.seam.write(frame(it, 56)))
+                    // The reader is parked again before the next frame arrives.
+                    kotlinx.coroutines.delay(20.milliseconds)
+                }
+                withTimeout(WAIT) { done.await() }
+                assertTrue(served.counts.framesDecodedInside >= ROUNDS - 1, "inside ${served.counts.framesDecodedInside}")
+                client.close()
+            }
+        }
+
+    @Test
+    fun aLargeFrameOfACostlyClassIsLeftToTheReader() =
+        recordedBlocking {
+            val codec = MsgCodec(WireSize.atLeast(8.bytes), DecodeCost.Transform)
+            lateinit var served: CoreConnection
+            val done = CompletableDeferred<Unit>()
+            withCoreServer(onConnection = { core ->
+                served = core
+                core.public().handleStreams {
+                    val stream = this as QuicStream
+                    stream.receive.seam
+                        .receive(codec, codec, MAX) { it }
+                        .getOrElse { error("no frame") }
+                    done.complete(Unit)
+                }
+            }) { server ->
+                val client = connect(server.port)
+                val (send, _) = client.openStream().getOrElse { error("no stream") }
+                // 8 KiB at the Transform rate is over the loop's turn.
+                assertIs<StreamWrite.Written>(send.seam.write(frame(1, 8 * 1024)))
+                withTimeout(WAIT) { done.await() }
+                assertEquals(0L, served.counts.framesDecodedInside, "a frame over the turn is not decoded inside")
+                assertEquals(1L, served.counts.framesDecodedByReader)
+                client.close()
+            }
+        }
+
+    @Test
+    fun framesOfMixedPlacementArriveInTheOrderTheyWereSent() =
+        recordedBlocking {
+            val seen = ArrayList<Int>()
+            val release = CompletableDeferred<Unit>()
+            val entered = CompletableDeferred<Unit>()
+            val codec =
+                MsgCodec(WireSize.atLeast(8.bytes), DecodeCost.Transform) { msg ->
+                    seen += msg.id
+                    // The large frame's decode, on the reader, is held until the frames behind it have all arrived.
+                    if (msg.payload > 4096) {
+                        entered.complete(Unit)
+                        waitFor(release)
+                    }
+                }
+            val done = CompletableDeferred<List<Int>>()
+            withCoreServer(onConnection = { core ->
+                core.public().handleStreams {
+                    val stream = this as QuicStream
+                    val got = ArrayList<Int>()
+                    repeat(4) {
+                        got.add(
+                            stream.receive.seam
+                                .receive(codec, codec, MAX) { m: Msg -> m.id }
+                                .getOrElse { error("no frame") },
+                        )
+                    }
+                    done.complete(got)
+                }
+            }) { server ->
+                val client = connect(server.port)
+                val (send, _) = client.openStream().getOrElse { error("no stream") }
+                assertIs<StreamWrite.Written>(send.seam.write(frame(0, 16)))
+                assertIs<StreamWrite.Written>(send.seam.write(frame(1, 8 * 1024)))
+                withTimeout(WAIT) { entered.await() }
+                // The reader is inside the large frame's decode: these two arrive while it is.
+                assertIs<StreamWrite.Written>(send.seam.write(frame(2, 16)))
+                assertIs<StreamWrite.Written>(send.seam.write(frame(3, 16)))
+                kotlinx.coroutines.delay(100.milliseconds)
+                release.complete(Unit)
+                assertEquals(listOf(0, 1, 2, 3), withTimeout(WAIT) { done.await() })
+                assertEquals(listOf(0, 1, 2, 3), seen)
+                client.close()
+            }
+        }
+
+    @Test
+    fun aCodecThatClaimsSmallAndDecodesSlowlyIsReportedByTheWatchdog() =
+        recordedBlocking {
+            val codec =
+                MsgCodec(WireSize.exact(16.bytes)) { spin(150.milliseconds) }
+            lateinit var served: CoreConnection
+            val done = CompletableDeferred<Unit>()
+            withCoreServer(onConnection = { core ->
+                served = core
+                core.public().handleStreams {
+                    val stream = this as QuicStream
+                    repeat(2) {
+                        stream.receive.seam
+                            .receive(codec, codec, MAX) { it }
+                            .getOrElse { error("no frame") }
+                    }
+                    done.complete(Unit)
+                }
+            }) { server ->
+                val client = connect(server.port)
+                val (send, _) = client.openStream().getOrElse { error("no stream") }
+                assertIs<StreamWrite.Written>(send.seam.write(frame(1, 8)))
+                kotlinx.coroutines.delay(300.milliseconds)
+                assertIs<StreamWrite.Written>(send.seam.write(frame(2, 8)))
+                withTimeout(WAIT) { done.await() }
+                assertTrue(served.counts.decodeOverruns >= 1, "overruns ${served.counts.decodeOverruns}")
+                val blocked = FlightEvidence.kept().filterIsInstance<BlockedLoop>()
+                assertTrue(blocked.any { "16-byte frame" in it.code && it.held >= 100.milliseconds }, "$blocked")
+                client.close()
+            }
+        }
+
+    @Test
+    fun aCodecThatOverrunsThreeTimesRunningIsTakenBackByTheReaderAsTcpDoes() =
+        recordedBlocking {
+            val codec = MsgCodec(WireSize.exact(16.bytes)) { spin(5.milliseconds) }
+            lateinit var served: CoreConnection
+            val done = CompletableDeferred<Unit>()
+            withCoreServer(onConnection = { core ->
+                served = core
+                core.public().handleStreams {
+                    val stream = this as QuicStream
+                    repeat(5) {
+                        stream.receive.seam
+                            .receive(codec, codec, MAX) { it }
+                            .getOrElse { error("no frame") }
+                    }
+                    done.complete(Unit)
+                }
+            }) { server ->
+                val client = connect(server.port)
+                val (send, _) = client.openStream().getOrElse { error("no stream") }
+                for (id in 1..5) {
+                    assertIs<StreamWrite.Written>(send.seam.write(frame(id, 8)))
+                    // The reader parks again before the next frame arrives, so each is offered to the loop.
+                    kotlinx.coroutines.delay(300.milliseconds)
+                }
+                withTimeout(WAIT) { done.await() }
+                assertEquals(3L, served.counts.decodeOverruns, "the loop decoded three frames and overran each")
+                assertEquals(1L, served.counts.decodersDemoted)
+                assertEquals(3L, served.counts.framesDecodedInside, "the fourth and fifth frames are the reader's")
+                assertTrue(served.counts.framesDecodedByReader >= 2, "by the reader ${served.counts.framesDecodedByReader}")
+                client.close()
+            }
+        }
+
+    private fun spin(time: kotlin.time.Duration) {
+        val since = TimeSource.Monotonic.markNow()
+        while (since.elapsedNow() < time) Unit
+    }
+
+    private fun waitFor(release: CompletableDeferred<Unit>) {
+        val since = TimeSource.Monotonic.markNow()
+        while (!release.isCompleted && since.elapsedNow() < WAIT) Unit
+    }
+
+    private fun frame(
+        id: Int,
+        payload: Int,
+    ): ReadBuffer =
+        BufferFactory.network().allocate((MsgCodec.HEADER + payload).bytes).apply {
+            writeInt(MsgCodec.HEADER + payload)
+            writeInt(id)
+            repeat(payload) { writeByte(0) }
+            resetForRead()
+        }
+
+    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
+
+    private companion object {
+        val MAX: ByteCount = 64.bytes * 1024
+        val WAIT = 20.seconds
+        const val ROUNDS = 6
+    }
+}

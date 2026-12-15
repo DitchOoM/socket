@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAppErrorCode
@@ -79,10 +80,17 @@ internal class CoreConnection(
     /** What its streams keep unread, and the largest message their `receive` takes by default. */
     maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     /** The clocks its streams measure what is left of a read's bound on: its connect's or its server's. */
-    internal val clocks: Clocks,
+    override val clocks: Clocks,
 ) : CoroutineScope by scope,
     OutboxHost,
     InboxHost {
+    override fun overranSession(): String = identity.session.hex
+
+    override fun overranOnLoop(): String {
+        conn.counts.decodeOverran()
+        return identity.session.hex
+    }
+
     override val chunkFactory: BufferFactory
         get() {
             val made = bufferFactory
@@ -101,6 +109,17 @@ internal class CoreConnection(
                 HandshakeRecord.Pending -> QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered)
             }
 
+    /**
+     * Where a received frame is decoded: on the loop in the pass that read it, or by the reader, as its size and its codec's
+     * cost class say. Fixed for the connection; a test sets another to place frames by other rates.
+     */
+    override val decodePolicy: DecodePolicy = DecodePolicy.Measured
+
+    /** The rule that takes a decoder back from the loop after a run of overruns: the one every transport's link uses. */
+    override val decodePlacement: com.ditchoom.io.decode.DecodeDemotions =
+        com.ditchoom.io.decode
+            .DecodeDemotions()
+
     /** The deadlines of this connection's operations that park with a bound, lent from inside. */
     internal val deadlines = OpDeadlines(conn)
 
@@ -111,7 +130,7 @@ internal class CoreConnection(
     fun datagramChannel(): ConnectedDatagramChannel = coreDatagrams
 
     /** What the connection counted, any thread: the datagrams it dropped or refused among them. */
-    internal val counts: ConnCounts get() = conn.counts
+    override val counts: ConnCounts get() = conn.counts
 
     /** How the connection stands: open, or ended and how. */
     override fun end(): EdgeEnd = edge.end()

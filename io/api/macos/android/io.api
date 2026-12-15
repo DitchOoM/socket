@@ -116,7 +116,11 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	public final fun frameDone ()V
 	public final fun frameNow-IKPSbEI (Lcom/ditchoom/buffer/codec/Decoder;J)Ljava/lang/Object;
 	public final fun frameWaiting-bf4m0lg (Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getArrivalDecodesOverran ()J
 	public final fun getDecoded ()Ljava/lang/Object;
+	public final fun getDecodersDemoted ()J
+	public final fun getFramesDecodedAtArrival ()J
+	public final fun getFramesDecodedByReader ()J
 	public final fun getLent-Qf91F-g ()J
 	public final fun getMostUnused-6dmygjs ()J
 	protected final fun getOurSide ()Lcom/ditchoom/io/OurSide;
@@ -712,16 +716,20 @@ public final class com/ditchoom/io/chunk/CancelledCaller : java/lang/Enum {
 }
 
 public abstract interface class com/ditchoom/io/chunk/ChunkReads {
+	public fun getPlacesFrames ()Z
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public fun late ()Lcom/ditchoom/buffer/ReadBuffer;
 	public abstract fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
+	public fun placing (Lcom/ditchoom/io/decode/LoopFrameAsk;)V
 }
 
 public final class com/ditchoom/io/chunk/ChunkReads$DefaultImpls {
+	public static fun getPlacesFrames (Lcom/ditchoom/io/chunk/ChunkReads;)Z
 	public static fun giveBack (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/buffer/ReadBuffer;)V
 	public static fun late (Lcom/ditchoom/io/chunk/ChunkReads;)Lcom/ditchoom/buffer/ReadBuffer;
 	public static fun now (Lcom/ditchoom/io/chunk/ChunkReads;)Ljava/lang/Object;
+	public static fun placing (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/decode/LoopFrameAsk;)V
 }
 
 public final class com/ditchoom/io/chunk/ChunkReadsKt {
@@ -782,6 +790,7 @@ public final class com/ditchoom/io/chunk/HeldChunk {
 
 public final class com/ditchoom/io/chunk/HeldFrames {
 	public fun <init> ()V
+	public final fun adopt (Ljava/lang/Object;)V
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/Decoder;J)V
 	public final fun enter (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun find-7y6eFX0 (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/FrameDetector;J)Lcom/ditchoom/io/chunk/HeldFrames$Next;
@@ -831,11 +840,16 @@ public final class com/ditchoom/io/chunk/NowWrite : com/ditchoom/io/chunk/Pendin
 }
 
 public final class com/ditchoom/io/chunk/OwnedChunks : com/ditchoom/io/chunk/ChunkReads {
-	public fun <init> (Lkotlin/jvm/functions/Function2;)V
+	public fun <init> (Lkotlin/jvm/functions/Function2;Z)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function2;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun arrived (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun arrivedIn (Lcom/ditchoom/buffer/ReadBuffer;I)V
+	public fun getPlacesFrames ()Z
 	public fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public fun late ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun next-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now ()Ljava/lang/Object;
+	public fun placing (Lcom/ditchoom/io/decode/LoopFrameAsk;)V
 }
 
 public final class com/ditchoom/io/chunk/PackingWriter {
@@ -1372,5 +1386,107 @@ public final class com/ditchoom/io/datagram/SendResult$Refused : com/ditchoom/io
 public final class com/ditchoom/io/datagram/SendResult$Took : com/ditchoom/io/datagram/SendResult {
 	public fun <init> (I)V
 	public final fun getCount ()I
+}
+
+public abstract interface class com/ditchoom/io/decode/DeclaresDecodeCost {
+	public abstract fun getDecodeCost ()Lcom/ditchoom/io/decode/DecodeCost;
+}
+
+public final class com/ditchoom/io/decode/DecodeCost : java/lang/Enum {
+	public static final field Copy Lcom/ditchoom/io/decode/DecodeCost;
+	public static final field Parse Lcom/ditchoom/io/decode/DecodeCost;
+	public static final field Transform Lcom/ditchoom/io/decode/DecodeCost;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/decode/DecodeCost;
+	public static fun values ()[Lcom/ditchoom/io/decode/DecodeCost;
+}
+
+public final class com/ditchoom/io/decode/DecodeDemotions {
+	public static final field Companion Lcom/ditchoom/io/decode/DecodeDemotions$Companion;
+	public static final field STRIKES_TO_DEMOTE I
+	public fun <init> ()V
+	public final fun getDemotions ()J
+	public final fun getOverruns ()J
+	public final fun place (Lcom/ditchoom/io/decode/DecodePolicy;Lcom/ditchoom/buffer/codec/Decoder;I)Lcom/ditchoom/io/decode/DecodePlace;
+	public final fun settle (Lcom/ditchoom/io/decode/DecodePolicy;Lcom/ditchoom/buffer/codec/Decoder;IJ)Z
+}
+
+public final class com/ditchoom/io/decode/DecodeDemotions$Companion {
+}
+
+public final class com/ditchoom/io/decode/DecodePlace : java/lang/Enum {
+	public static final field Loop Lcom/ditchoom/io/decode/DecodePlace;
+	public static final field Worker Lcom/ditchoom/io/decode/DecodePlace;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/decode/DecodePlace;
+	public static fun values ()[Lcom/ditchoom/io/decode/DecodePlace;
+}
+
+public final class com/ditchoom/io/decode/DecodePlacementKt {
+	public static final fun decodeCost (Lcom/ditchoom/buffer/codec/Decoder;)Lcom/ditchoom/io/decode/DecodeCost;
+}
+
+public final class com/ditchoom/io/decode/DecodePolicy {
+	public static final field Companion Lcom/ditchoom/io/decode/DecodePolicy$Companion;
+	public static final field OVERRUN_FACTOR J
+	public static final field OVERRUN_FLOOR_NANOS J
+	public fun <init> (JJJJ)V
+	public final fun estimateNanos (Lcom/ditchoom/io/decode/DecodeCost;I)J
+	public final fun getTurnBudgetNanos ()J
+	public final fun overran (Lcom/ditchoom/io/decode/DecodeCost;IJ)Z
+	public final fun picosPerByte (Lcom/ditchoom/io/decode/DecodeCost;)J
+	public final fun place (Lcom/ditchoom/buffer/codec/Decoder;I)Lcom/ditchoom/io/decode/DecodePlace;
+}
+
+public final class com/ditchoom/io/decode/DecodePolicy$Companion {
+	public final fun getMeasured ()Lcom/ditchoom/io/decode/DecodePolicy;
+}
+
+public final class com/ditchoom/io/decode/FrameLook {
+	public static final field Companion Lcom/ditchoom/io/decode/FrameLook$Companion;
+	public static final field NOT_DECLARED J
+	public fun <init> ()V
+	public final fun declaredBytes (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/FrameDetector;)J
+	public final fun wholeBytes (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/FrameDetector;I)I
+}
+
+public final class com/ditchoom/io/decode/FrameLook$Companion {
+}
+
+public final class com/ditchoom/io/decode/FrameLookKt {
+	public static final fun decodedAs (Lcom/ditchoom/buffer/codec/Decoder;Ljava/lang/Object;)Ljava/lang/Object;
+	public static final fun keptAcross (Lcom/ditchoom/buffer/codec/Decoder;Ljava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/decode/LoopFrameAsk {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/io/decode/DecodePolicy;Lcom/ditchoom/sansio/Clock;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/decode/DecodePolicy;Lcom/ditchoom/sansio/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun arm (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;I)V
+	public final fun disarm ()V
+	public final fun getAnswer ()Lcom/ditchoom/io/decode/LoopFrameAsk$Answer;
+	public final fun getArmed ()Z
+	public final fun getDecodedHere ()J
+	public final fun getDemotions ()J
+	public final fun getFrameBytes ()I
+	public final fun getOverruns ()J
+	public final fun getPlacement ()Lcom/ditchoom/io/decode/DecodeDemotions;
+	public final fun offer (Lcom/ditchoom/buffer/ReadBuffer;)Z
+	public final fun takeFailure ()Ljava/lang/Exception;
+	public final fun takeValue ()Ljava/lang/Object;
+}
+
+public final class com/ditchoom/io/decode/LoopFrameAsk$Answer : java/lang/Enum {
+	public static final field Decoded Lcom/ditchoom/io/decode/LoopFrameAsk$Answer;
+	public static final field None Lcom/ditchoom/io/decode/LoopFrameAsk$Answer;
+	public static final field Rejected Lcom/ditchoom/io/decode/LoopFrameAsk$Answer;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/decode/LoopFrameAsk$Answer;
+	public static fun values ()[Lcom/ditchoom/io/decode/LoopFrameAsk$Answer;
+}
+
+public final class com/ditchoom/io/decode/ThreadAllocation_androidKt {
+	public static final fun getThreadAllocationMeasured ()Z
+	public static final fun threadAllocatedBytes ()J
 }
 

@@ -35,7 +35,7 @@ internal suspend fun runCli(
     }
     val config = Config(certDir, options["host"], options["port"]?.toInt() ?: 0)
     val wanted = (options["bench"] ?: "all").split(',')
-    val chosen = (ALL + WIRE + extra).map { it() }.filter { if ("all" in wanted) it !is WireBench else it.name in wanted }
+    val chosen = (ALL + WIRE + DECODE + extra).map { it() }.filter { if ("all" in wanted) it !is WireBench && it !is DecodeBench else it.name in wanted }
     check(chosen.isNotEmpty()) { "no benchmark named $wanted; --list and --list-wire name them" }
     check(chosen.none { it is WireBench } || config.host != null) { "a wire benchmark needs --host and --port" }
     for (bench in chosen) {

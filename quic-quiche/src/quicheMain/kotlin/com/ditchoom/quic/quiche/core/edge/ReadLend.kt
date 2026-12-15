@@ -149,8 +149,10 @@ internal class ReadLend(
         from: Int,
         until: Int,
         how: ReadHold,
+        decoded: Boolean = false,
     ): Landed {
-        bytes.shows(from, until)
+        // A frame the loop decoded has moved the position past itself: the bytes are shown as they stand.
+        if (decoded) bytes.holds(from, until) else bytes.shows(from, until)
         return wake(waiting, how, bytes.answer) { connection.edge.handed.add(stream, inbox) }
     }
 

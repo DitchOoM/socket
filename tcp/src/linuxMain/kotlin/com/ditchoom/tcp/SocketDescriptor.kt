@@ -130,13 +130,15 @@ internal class SocketDescriptor(
      * Submits one operation on [fd] — the descriptor this caller holds through [withOpen] — and suspends
      * until it completes. The poller prepares it only if closing has not begun; otherwise it prepares a no-op
      * and this throws [SocketClosedException], so the operation never names the descriptor after [close].
-     * [abandoned] receives the result of an operation whose caller was cancelled, as [IoUringManager.submitAndWait].
+     * [abandoned] receives the result of an operation whose caller was cancelled, as [IoUringManager.submitAndWait]; [onCompleted] is
+     * run on the ring's thread with a positive result, before the caller is resumed.
      */
     suspend fun submit(
         fd: Int,
         lane: Lane,
         timeout: Duration?,
         abandoned: (result: Int) -> Unit = {},
+        onCompleted: (result: Int) -> Unit = {},
         prepare: (sqe: CPointer<io_uring_sqe>, fd: Int) -> Unit,
     ): Int {
         val slot = inFlight[lane.ordinal]
@@ -149,6 +151,7 @@ internal class SocketDescriptor(
                     clocks().marks,
                     // A refused operation's 0 is the no-op's, not a result of the operation.
                     abandoned = { result -> if (refused.value == 0) abandoned(result) },
+                    onCompleted = onCompleted,
                 ) { sqe, userData ->
                     // Publish, then check: [close] sets the bit, then reads the slot. Each side writes before it
                     // reads, so at least one sees the other — this prepares a no-op, or [close] cancels this

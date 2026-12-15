@@ -201,6 +201,11 @@ public final class com/ditchoom/quic/EarlyDataRefused : com/ditchoom/outcome/Una
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/quic/FrameCallbacksKt {
+	public static final fun receiveFrames-4LXO5EI (Lcom/ditchoom/quic/QuicStream;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/quic/QuicFrameCallback;)Lcom/ditchoom/quic/StreamReceive;
+	public static synthetic fun receiveFrames-4LXO5EI$default (Lcom/ditchoom/quic/QuicStream;Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/quic/QuicFrameCallback;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamReceive;
+}
+
 public class com/ditchoom/quic/FrameSlot : com/ditchoom/quic/ReceivedFrame {
 	public fun <init> ()V
 	public final fun getValue ()Ljava/lang/Object;
@@ -1982,6 +1987,10 @@ public final class com/ditchoom/quic/QuicErrorCode : com/ditchoom/outcome/WireCo
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/quic/QuicFrameCallback {
+	public abstract fun onFrame (Ljava/lang/Object;Lcom/ditchoom/quic/QuicSendStream;)V
+}
+
 public abstract interface class com/ditchoom/quic/QuicFrameFailure {
 }
 
@@ -3091,6 +3100,11 @@ public final class com/ditchoom/quic/QuicStreamReadException : java/lang/Excepti
 public abstract interface class com/ditchoom/quic/QuicStreamReceiver {
 	public abstract fun onBytes (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public abstract fun onEnd (Lcom/ditchoom/outcome/End;)V
+	public fun placeFor (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/quic/ReceiverPlace;
+}
+
+public final class com/ditchoom/quic/QuicStreamReceiver$DefaultImpls {
+	public static fun placeFor (Lcom/ditchoom/quic/QuicStreamReceiver;Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/quic/ReceiverPlace;
 }
 
 public final class com/ditchoom/quic/QuicStreamSeamKt {
@@ -3294,6 +3308,14 @@ public final class com/ditchoom/quic/ReadAtLeast$Companion {
 
 public abstract interface class com/ditchoom/quic/ReceivedFrame : com/ditchoom/quic/NextFrame {
 	public abstract fun getValue ()Ljava/lang/Object;
+}
+
+public final class com/ditchoom/quic/ReceiverPlace : java/lang/Enum {
+	public static final field Handlers Lcom/ditchoom/quic/ReceiverPlace;
+	public static final field Loop Lcom/ditchoom/quic/ReceiverPlace;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/quic/ReceiverPlace;
+	public static fun values ()[Lcom/ditchoom/quic/ReceiverPlace;
 }
 
 public final class com/ditchoom/quic/ScopedRead {

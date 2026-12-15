@@ -605,7 +605,8 @@ class LinuxClientSocket internal constructor(
         throw SSLHandshakeFailedException(Exception("Poll failed: ${strerror(errorCode)?.toKString()}"))
     }
 
-    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic)
+    private val chunks = OwnedChunks(::readForScopes, arrivals = true)
+    private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
@@ -731,6 +732,8 @@ class LinuxClientSocket internal constructor(
             SocketDescriptor.Lane.Read,
             timeout,
             abandoned = { received -> if (received > 0) salvage.hold(buffer, received) },
+            // The ring's thread has the bytes: a receive parked for a small whole frame has it decoded here, before it is resumed.
+            onCompleted = { received -> chunks.arrivedIn(buffer, received) },
         ) { sqe, open ->
             io_uring_prep_recv(sqe, open, ptr, size.convert(), 0)
         }
