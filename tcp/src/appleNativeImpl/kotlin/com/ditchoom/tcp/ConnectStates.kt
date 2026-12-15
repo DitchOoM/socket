@@ -1,0 +1,75 @@
+package com.ditchoom.tcp
+
+import com.ditchoom.transport.SocketIOException
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.concurrent.AtomicReference
+
+/**
+ * The state handler of one client connection, installed before it starts and never replaced: a `failed` reaches
+ * [release] whenever it arrives, before the connect settles or long after (Network.framework delivers state changes on a
+ * concurrent queue and does not replay the current state to a handler installed later, so a handler swapped in after `ready`
+ * could miss one). It holds the connect's continuation only until the connect settles, so a socket the caller drops stays
+ * collectable.
+ */
+internal class ConnectStates(
+    private val release: NwConnectionRelease,
+    private val trace: NwStateTrace,
+) {
+    private sealed interface Connect {
+        data object NotStarted : Connect
+
+        class Awaiting(
+            val continuation: CancellableContinuation<Unit>,
+            val refusal: (errorDomain: Int, errorCode: Int, errorDesc: String?) -> Throwable,
+        ) : Connect
+
+        data object Settled : Connect
+    }
+
+    private val connect = AtomicReference<Connect>(Connect.NotStarted)
+
+    /**
+     * Suspends until the connection is ready; a waiting, failed or cancelled one resumes with its error, a waiting or failed one
+     * with what [refusal] makes of the error domain, code and description. [start] begins the connection.
+     */
+    suspend fun awaitReady(
+        refusal: (errorDomain: Int, errorCode: Int, errorDesc: String?) -> Throwable,
+        start: () -> Unit,
+    ) = suspendCancellableCoroutine<Unit> { continuation ->
+        connect.value = Connect.Awaiting(continuation, refusal)
+        start()
+        trace.mark("started")
+    }
+
+    /** A state change: 1 waiting, 3 ready, 4 failed, 5 cancelled (Network.framework's `nw_connection_state_t`). */
+    fun onState(
+        state: Int,
+        errorDomain: Int,
+        errorCode: Int,
+        errorDesc: String?,
+        nwEntryNs: Long,
+    ) {
+        trace.connectionState("client", state, errorDomain, errorCode, errorDesc, nwEntryNs)
+        if (state == STATE_FAILED) release.failed()
+        if (state != STATE_READY && state != STATE_WAITING && state != STATE_FAILED && state != STATE_CANCELLED) return
+        // Two state changes can run at once (a TLS `waiting`, then the `cancelled` our own cleanup causes): one settles.
+        val awaiting = connect.value as? Connect.Awaiting ?: return
+        if (!connect.compareAndSet(awaiting, Connect.Settled)) return
+        awaiting.continuation.resumeWith(
+            when (state) {
+                STATE_READY -> Result.success(Unit)
+                // waiting or failed: the user's settings first, since a denied app also sees no route
+                STATE_WAITING, STATE_FAILED -> Result.failure(awaiting.refusal(errorDomain, errorCode, errorDesc))
+                else -> Result.failure(SocketIOException(errorDesc ?: "Connection cancelled"))
+            },
+        )
+    }
+
+    private companion object {
+        const val STATE_WAITING = 1
+        const val STATE_READY = 3
+        const val STATE_FAILED = 4
+        const val STATE_CANCELLED = 5
+    }
+}

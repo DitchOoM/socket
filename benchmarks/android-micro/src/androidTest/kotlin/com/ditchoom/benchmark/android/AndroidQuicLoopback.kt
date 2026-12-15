@@ -9,6 +9,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -34,8 +35,8 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.QuicheBinding
 import com.ditchoom.quic.quiche.loadedQuicheBinding
-import com.ditchoom.quic.send
 import com.ditchoom.quic.tuning.FlowControl
+import com.ditchoom.quic.write
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -165,7 +166,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
                             first = false
                             echo = this[0] == ECHO_MARKER
                         }
-                        if (echo) incoming.send.send(unguarded(), Deadline.Within(IO_TIMEOUT))
+                        if (echo) incoming.send.write(unguarded(), Deadline.Within(IO_TIMEOUT))
                         skip()
                     }
                 if (read.fold({ false }, { true })) break
@@ -178,10 +179,10 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
 internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
 
 /** One write bounded by [IO_TIMEOUT], the bound the byte-stream benchmarks wrote with. */
-internal suspend fun QuicSendStream.writeBounded(buffer: ReadBuffer) = send(buffer, Deadline.Within(IO_TIMEOUT))
+internal suspend fun QuicSendStream.writeBounded(buffer: ReadBuffer) = write(buffer, Deadline.Within(IO_TIMEOUT))
 
 /** The last write of a stream, with its FIN, bounded by [IO_TIMEOUT]. */
-internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: ReadBuffer) = send(buffer, SendEnd.Finish, Deadline.Within(IO_TIMEOUT))
+internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: ReadBuffer) = write(buffer, SendEnd.Finish, Deadline.Within(IO_TIMEOUT))
 
 /** Reads until [expected] bytes have arrived; a stream that ends or stalls first stops the benchmark. */
 internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {

@@ -17,6 +17,7 @@ import com.ditchoom.http.h3.DecoderStreamWrite
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3DataPiece
 import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3FrameType
@@ -49,6 +50,7 @@ import com.ditchoom.http.h3.alreadyGone
 import com.ditchoom.http.h3.checkFieldSectionSendable
 import com.ditchoom.http.h3.endOnOurBug
 import com.ditchoom.http.h3.isMalformedInput
+import com.ditchoom.http.h3.loweringFrom
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.server.Http3PromisedRequest
@@ -88,7 +90,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
@@ -272,8 +273,26 @@ class Http3Connection private constructor(
      */
     val connectionError: Http3StreamException? get() = connectionErrorOrNull
 
-    /** Suspends until a fatal connection-level protocol error is detected, then returns it. */
+    /**
+     * Suspends until a fatal connection-level protocol error is detected, then returns it. A connection that ends
+     * without one never completes this: use [awaitEnd] to wait for either.
+     */
     suspend fun awaitConnectionError(): Http3StreamException = connectionErrorDeferred.await()
+
+    /** Suspends until the connection ends, as a protocol error this endpoint detected or as the transport's own end. */
+    suspend fun awaitEnd(): Http3ConnectionEnd =
+        coroutineScope {
+            val transportEnd = async { link.awaitEnd() }
+            select {
+                connectionErrorDeferred.onAwait { error ->
+                    transportEnd.cancel()
+                    Http3ConnectionEnd.ProtocolError(error)
+                }
+                transportEnd.onAwait { end ->
+                    connectionErrorOrNull?.let { Http3ConnectionEnd.ProtocolError(it) } ?: Http3ConnectionEnd.Ended(end)
+                }
+            }
+        }
 
     // --- QPACK (RFC 9204) ---
     // Our decoder is live from bootstrap (the peer's encoder stream populates it; it decodes responses
@@ -956,6 +975,7 @@ class Http3Connection private constructor(
     private suspend fun readPeerDecoderInstructions(stream: H3Stream) =
         readCriticalQpackStream(QpackStream.DECODER) {
             val reader = QpackInstructionReader.decoder(stream)
+            val noInsertsEncoder = QpackEncoderDriver(0.bytes) {}
             while (true) {
                 // No deadline, for the same reason as the encoder pump above.
                 val instruction = reader.next()
@@ -966,8 +986,9 @@ class Http3Connection private constructor(
                     criticalStreamClosed(CriticalStreamType.QPACK_DECODER)
                     break
                 }
-                // The peer only acks entries our encoder inserted, so the encoder exists by now; guard anyway.
-                encoder?.processDecoderInstruction(instruction)
+                // With no encoder these acknowledge insertions never made: read against a table that holds none, so
+                // an increment or a section acknowledgment is the peer's QPACK_DECODER_STREAM_ERROR (RFC 9204 §4.4).
+                (encoder ?: noInsertsEncoder).processDecoderInstruction(instruction)
             }
         }
 
@@ -1072,7 +1093,7 @@ class Http3Connection private constructor(
                 // GOAWAY (RFC 9114 §7.2.6): the server is going away; surface the last processable
                 // stream id. Ids are non-increasing across repeated GOAWAYs — keep the lowest.
                 is Http3Frame.GoAway -> {
-                    _goAway.update { current -> if (current == null) frame.id else minOf(current, frame.id) }
+                    _goAway.value = frame.loweringFrom(_goAway.value ?: Long.MAX_VALUE)
                     when (val wt = webTransport) {
                         WebTransportRouting.Off -> Unit
                         is WebTransportRouting.On -> wt.endpoint.connectionGoingAway()
@@ -1080,7 +1101,12 @@ class Http3Connection private constructor(
                 }
                 // CANCEL_PUSH from the server withdraws a push it promised (RFC 9114 §7.2.3): fail the
                 // matching push so an awaiting Http3ServerPush.response() unblocks.
-                is Http3Frame.CancelPush -> onServerCancelPush(frame.pushId)
+                // A push id above the maximum this client allowed is H3_ID_ERROR; one not yet promised is only reordering (§7.2.3).
+                is Http3Frame.CancelPush -> {
+                    val allowed = pushMutex.withLock { currentMaxPushId }
+                    if (frame.pushId > allowed) throw Http3StreamException(Http3Fault.CancelPushAboveAllowed(frame.pushId, allowed))
+                    onServerCancelPush(frame.pushId)
+                }
                 // MAX_PUSH_ID is client→server only; a server sending one is a violation (RFC 9114 §7.2.7).
                 is Http3Frame.MaxPushId ->
                     throw Http3StreamException(Http3Violation.MaxPushIdFromServer)

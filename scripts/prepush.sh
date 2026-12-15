@@ -131,6 +131,7 @@ lane_command() {
         ":webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:linuxX64Test :webtransport:ktlintCheck" \
         ":udp:jvmTest :udp:lincheckTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:linuxX64Test :udp:ktlintCheck" \
         ":udp-natives:jvmTest :udp-natives:testDebugUnitTest :udp-natives:ktlintCheck :udp-natives:verifyRuntimeGraph" \
+        ":benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin" \
         "-PjvmTestLauncher=25 --no-configuration-cache" ;;
     jni) echo "./gradlew $SUBSET_ARGS :quic-quiche:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
     # qnetSelftest tests the C datagram layer, the same for every JVM leg: jni runs it once. Its GRO case

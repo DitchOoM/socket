@@ -129,6 +129,10 @@ for cell in $CELLS; do
     unset CLIENT_PARAMS
     python3 -I "$evidence" "$I/logs-migrating" our-client-migrating "$PEER" "$RESULTS/our-client-migrating__${PEER}.evidence.json"
   fi
+  # Whatever the KEEP_LOGS setting: each test that failed or whose result differs from the expectation keeps its log directory
+  # (capped and compressed, a cut said loudly), in $RESULTS/failed-logs. A test that passed as expected keeps nothing.
+  python3 -I "$REPO/.github/scripts/quic-interop-keep-logs.py" "$exp" "$RESULTS" "$I" "$RESULTS/failed-logs" "--direction=$DIRECTION" "--peer=$PEER" \
+    || echo "KEEP-LOGS FAILED: the failed tests' logs of $DIRECTION · $PEER were not kept"
   [ "${#not_run[@]}" -eq 0 ] || { echo "no test ran in: ${not_run[*]}"; rc_all=1; }
 done
 exit $rc_all

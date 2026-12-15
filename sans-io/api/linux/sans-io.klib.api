@@ -971,6 +971,7 @@ final val com.ditchoom.sansio/NoLimit // com.ditchoom.sansio/NoLimit|{}NoLimit[0
 
 final fun (com.ditchoom.buffer/BufferFactory).com.ditchoom.sansio/ownedCopy(com.ditchoom.buffer/ReadBuffer): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.sansio/ownedCopy|ownedCopy@com.ditchoom.buffer.BufferFactory(com.ditchoom.buffer.ReadBuffer){}[0]
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.sansio/asEnd(): com.ditchoom.outcome/End // com.ditchoom.sansio/asEnd|asEnd@com.ditchoom.outcome.Failure(){}[0]
+final fun (com.ditchoom.sansio/Nanos).com.ditchoom.sansio/after(kotlin.time/Duration): com.ditchoom.sansio/Nanos // com.ditchoom.sansio/after|after@com.ditchoom.sansio.Nanos(kotlin.time.Duration){}[0]
 final fun com.ditchoom.sansio/peerReasonOf(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/PeerReason // com.ditchoom.sansio/peerReasonOf|peerReasonOf(com.ditchoom.buffer.ReadBuffer){}[0]
 final inline fun (com.ditchoom.sansio/Watch).com.ditchoom.sansio/tell(kotlin/Function0<com.ditchoom.sansio/Observed>) // com.ditchoom.sansio/tell|tell@com.ditchoom.sansio.Watch(kotlin.Function0<com.ditchoom.sansio.Observed>){}[0]
 final inline fun <#A: kotlin/Any?> (com.ditchoom.sansio/OrderedRing).com.ditchoom.sansio/settleAfter(com.ditchoom.sansio/Seq, kotlin/Function0<#A>): #A // com.ditchoom.sansio/settleAfter|settleAfter@com.ditchoom.sansio.OrderedRing(com.ditchoom.sansio.Seq;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]

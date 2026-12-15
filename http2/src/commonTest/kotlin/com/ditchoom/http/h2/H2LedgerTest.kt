@@ -53,6 +53,11 @@ internal class H2LedgerTest : LedgerSuite() {
             inProcess("h2", CaseId.Rfc(9113, "6.10", "CONTINUATION without a HEADERS"))
             inProcess("h2", CaseId.Rfc(9113, "6.10", "another frame inside a header block"))
             inProcess("h2", CaseId.Rfc(9113, "6.10", "CONTINUATION of another stream"))
+            inProcess("h2", CaseId.Rfc(9113, "4.2", "a DATA frame of exactly MAX_FRAME_SIZE is read whole however it arrives"))
+            inProcess(
+                "h2",
+                CaseId.Rfc(9113, "6.10", "a header block of 12000 bytes continued across frames is decoded whole however it arrives"),
+            )
             inProcess("h2", CaseId.Rfc(9113, "8.3.2", "no :status"))
             inProcess("h2", CaseId.Rfc(9113, "8.3.2", "two :status"))
             inProcess("h2", CaseId.Rfc(9113, "8.3.2", ":status not three digits"))

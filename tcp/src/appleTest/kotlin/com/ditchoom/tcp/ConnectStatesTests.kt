@@ -1,0 +1,64 @@
+package com.ditchoom.tcp
+
+import com.ditchoom.transport.SocketIOException
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+class ConnectStatesTests {
+    private fun states(release: NwConnectionRelease) = ConnectStates(release, NwStateTrace("test"))
+
+    private suspend fun ConnectStates.awaitReady(start: () -> Unit) =
+        awaitReady({ _, _, desc -> SocketIOException(desc ?: "refused") }, start)
+
+    private fun ConnectStates.deliver(state: Int) = onState(state, errorDomain = 0, errorCode = 0, errorDesc = null, nwEntryNs = 0)
+
+    /**
+     * `failed` arriving straight after `ready`, before the connect has so much as resumed, still reaches the release: the one
+     * handler a connection has for its life tells it, so a close that drains afterwards is not left waiting for an answer.
+     */
+    @Test
+    fun aFailureRightAfterReadyReachesTheReleaseSoALaterDrainEndsAtOnce() {
+        val base = NwConnectionRelease.unreleased.value
+        val release = NwConnectionRelease(null)
+        val states = states(release)
+        runBlocking {
+            states.awaitReady {
+                states.deliver(3)
+                states.deliver(4)
+            }
+        }
+        assertEquals(base + 1, NwConnectionRelease.unreleased.value, "cancelled with nothing draining")
+        release.cancelWhenFailed()
+        assertEquals(base, NwConnectionRelease.unreleased.value, "a drain begun on a connection that failed after ready did not end")
+    }
+
+    /** A failure after the connect has settled is still the release's, and the connect keeps its first answer. */
+    @Test
+    fun aFailureAfterTheConnectSettledStillReachesTheRelease() {
+        val base = NwConnectionRelease.unreleased.value
+        val release = NwConnectionRelease(null)
+        val states = states(release)
+        runBlocking { states.awaitReady { states.deliver(3) } }
+        states.deliver(4)
+        release.cancelWhenFailed()
+        assertEquals(base, NwConnectionRelease.unreleased.value, "a failure after the connect settled did not reach the release")
+    }
+
+    /** A connection that fails before it is ready fails the connect with the refusal, once. */
+    @Test
+    fun aFailureBeforeReadyFailsTheConnect() {
+        val release = NwConnectionRelease(null)
+        val states = states(release)
+        assertFailsWith<SocketIOException> {
+            runBlocking {
+                states.awaitReady {
+                    states.deliver(4)
+                    states.deliver(3)
+                }
+            }
+        }
+        release.abort()
+    }
+}

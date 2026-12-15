@@ -4,11 +4,15 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.http.h3.CountedPool
 import com.ditchoom.http.h3.EndpointDid
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3FrameType
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.TrackingBuffers
 import com.ditchoom.http.h3.bufferOf
 import com.ditchoom.http.h3.capsule
 import com.ditchoom.http.h3.closeCapsule
@@ -22,6 +26,8 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
+import com.ditchoom.sansio.testkit.conformance.HeldBudget
+import com.ditchoom.sansio.testkit.conformance.HeldBuffers
 import com.ditchoom.sansio.testkit.conformance.Split
 import com.ditchoom.sansio.testkit.conformance.Step
 import com.ditchoom.sansio.testkit.conformance.WorkBudget
@@ -457,6 +463,10 @@ private fun connectionEnded(): ConnectVerdict {
 internal class WebTransportConnectStreamConformanceTest : ConformanceTable<ConnectVerdict>("webtransport-connect-stream") {
     override val workBudget get() = WorkBudget(base = 16, perByte = 3)
 
+    // Two pooled buffers of the library's default size are the base: the one the stream lends a read in and the one a capsule is
+    // held in. The capsule itself is held at most twice over, while it moves into the next piece's buffer.
+    override val heldBudget get() = HeldBudget(base = 2L * 64 * 1024, perByte = 4)
+
     private val table = rows()
 
     override val cases: List<Case<ConnectVerdict>> =
@@ -490,7 +500,9 @@ internal class WebTransportConnectStreamConformanceTest : ConformanceTable<Conne
         steps: List<Step>,
     ): ConnectVerdict {
         val scope = TestScope()
-        val running = scope.runSession()
+        val buffers = TrackingBuffers(HeldBuffers())
+        val counted = CountedPool(buffers, BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 0, factory = buffers))
+        val running = scope.runSession(counted = counted)
         scope.runCurrent()
         for (step in steps) {
             when (step) {

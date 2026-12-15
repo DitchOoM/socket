@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.writeFully
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
@@ -12,6 +13,7 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -67,6 +69,20 @@ class AppleBackgroundCloseTests {
             delay(700.milliseconds)
         }
         assertTrue(job.isActive, "the writer ended before it parked")
+    }
+
+    /**
+     * One send of far more than every buffer between the two ends holds, to a peer that reads nothing. Undispatched: it runs
+     * here until it suspends, so when this returns the send is posted to Network.framework and parked on back-pressure.
+     */
+    private fun kotlinx.coroutines.CoroutineScope.startUnsendable(client: ClientSocket) {
+        launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+            // Ends by the close failing the parked write: not this test's failure.
+            try {
+                client.writeFully(chunk(64 * 1024 * 1024), Duration.INFINITE)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private suspend fun awaitUnreleased(
@@ -190,4 +206,59 @@ class AppleBackgroundCloseTests {
             for (peer in peers) peer.close()
             assertTrue(awaitUnreleased(base, 15.seconds), "connections still held: ${NwConnectionRelease.unreleased.value - base}")
         }
+
+    /**
+     * Network.framework fails a connection whose peer went (`failed`, ECONNRESET) and, on the iOS simulator, did not answer the
+     * 64 MiB send in flight on it; the drain waiting for that answer held the connection for good. The failure itself ends it.
+     */
+    @Test
+    fun largeSendsInFlightAreReleasedWhenTheirPeersGo() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val base = NwConnectionRelease.unreleased.value
+            val peers = List(8) { NonDrainingPeer.start() }
+            for (peer in peers) {
+                val client = connect(peer, Deadline.UntilClosed)
+                startUnsendable(client)
+                client.close()
+            }
+            assertTrue(NwConnectionRelease.unreleased.value > base, "no drain was running")
+            for (peer in peers) peer.close()
+            assertTrue(awaitUnreleased(base, 15.seconds), "connections still held: ${NwConnectionRelease.unreleased.value - base}")
+        }
+
+    /** Whichever of the connection failing and the close draining comes first, the connection is cancelled once both have. */
+    @Test
+    fun aFailedConnectionIsCancelledWhateverOrderTheFailureAndTheDrainComeIn() {
+        val base = NwConnectionRelease.unreleased.value
+        val drainFirst = NwConnectionRelease(null)
+        drainFirst.cancelWhenFailed()
+        assertEquals(base + 1, NwConnectionRelease.unreleased.value, "cancelled before the connection failed")
+        drainFirst.failed()
+        assertEquals(base, NwConnectionRelease.unreleased.value, "a failure during the drain did not cancel")
+
+        val failureFirst = NwConnectionRelease(null)
+        failureFirst.failed()
+        assertEquals(base + 1, NwConnectionRelease.unreleased.value, "cancelled with nothing draining")
+        failureFirst.cancelWhenFailed()
+        assertEquals(base, NwConnectionRelease.unreleased.value, "a drain begun on a failed connection did not cancel")
+    }
+
+    /** The deadline, the answered sends, the failure and an abort may all come, in any order: the connection is released once. */
+    @Test
+    fun aConnectionIsReleasedOnceWhateverEndsItFirst() {
+        val base = NwConnectionRelease.unreleased.value
+        val orders: List<List<(NwConnectionRelease) -> Unit>> =
+            listOf(
+                listOf({ it.cancelWhenFailed() }, { it.cancel() }, { it.failed() }, { it.abort() }, { it.cancel() }),
+                listOf({ it.failed() }, { it.cancel() }, { it.cancelWhenFailed() }, { it.cancelGracefully() }, { it.abort() }),
+                listOf({ it.abort() }, { it.failed() }, { it.cancelWhenFailed() }, { it.cancel() }, { it.cancelGracefully() }),
+                listOf({ it.cancelGracefully() }, { it.cancelWhenFailed() }, { it.failed() }, { it.cancel() }, { it.abort() }),
+            )
+        for (order in orders) {
+            val release = NwConnectionRelease(null)
+            assertEquals(base + 1, NwConnectionRelease.unreleased.value, "a new release is held")
+            for (step in order) step(release)
+            assertEquals(base, NwConnectionRelease.unreleased.value, "released other than once")
+        }
+    }
 }

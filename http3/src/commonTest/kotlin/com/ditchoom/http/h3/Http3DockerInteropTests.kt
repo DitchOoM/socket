@@ -6,12 +6,16 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.withHttp3Connection
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testkit.skip.SkipGate
+import com.ditchoom.testkit.skip.SkipReason
+import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -52,6 +56,9 @@ class Http3DockerInteropTests {
             .withPeerVerification(PeerVerification.Skipped)
 // the local server uses a self-signed cert; we are testing QPACK, not PKI
             .withIdleTimeout(IdleTimeout.After(20.seconds))
+            // A server that is not there never refuses a UDP client: the handshake runs to its bound. The running one
+            // answers in milliseconds, so the bound is what a missing server costs.
+            .withHandshakePolicy(HandshakePolicy.Bounded(4.seconds))
 
     // Zero-copy stream I/O reads each buffer's native address ⇒ native-memory factory on K/N.
     private val connectionOptions = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
@@ -64,8 +71,7 @@ class Http3DockerInteropTests {
                 try {
                     // `timeout` caps the WHOLE operation (handshake + all 64 round-trips + teardown), so
                     // it must absorb CI/full-suite CPU + single-process-aioquic contention, not just the
-                    // handshake — 30s is generous headroom over the ~0.5s isolated run. A genuinely down
-                    // server still fails instantly (connection refused), so the skip path stays fast.
+                    // handshake — 30s is generous headroom over the ~0.5s isolated run.
                     withHttp3Connection(Quiche, host, port, quicOptions, connectionOptions.withConnectTimeout(30.seconds)) {
                         // Let the server SETTINGS (its QPACK_MAX_TABLE_CAPACITY) arrive so our encoder
                         // activates its dynamic table before we start issuing requests.
@@ -113,9 +119,12 @@ class Http3DockerInteropTests {
                     }.getOrElse { why -> throw IllegalStateException("not connected: $why") }
                 } catch (t: Throwable) {
                     if (connected) throw t // a post-handshake failure is a real eviction/QPACK regression
-                    println(
-                        "[Http3DockerInteropTests] SKIP $host:$port — ${t::class.simpleName}: ${t.message} " +
-                            "(start the server: http3/docker-interop/run-server.sh)",
+                    recordSkip(
+                        Http3DockerInteropTests::class,
+                        SkipReason.ServerNotRunning(
+                            "$host:$port did not answer (${t.message}); start it with http3/docker-interop/run-server.sh",
+                        ),
+                        SkipGate.HostCannotProvideIt("the interop server container, which the lane starts"),
                     )
                 }
             }

@@ -80,6 +80,26 @@ public final class com/ditchoom/http/h3/Http3Fault {
 	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3Fault;
 }
 
+public final class com/ditchoom/http/h3/Http3Fault$CancelPushAboveAllowed : com/ditchoom/http/h3/Http3Violation {
+	public fun <init> (JJ)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun copy (JJ)Lcom/ditchoom/http/h3/Http3Fault$CancelPushAboveAllowed;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/Http3Fault$CancelPushAboveAllowed;JJILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Fault$CancelPushAboveAllowed;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAllowed ()J
+	public fun getAt-Sj986dQ ()I
+	public fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun getErrorCode ()J
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public fun getPath ()Ljava/lang/String;
+	public final fun getPushId ()J
+	public fun getSpec-DIBllUo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/h3/Http3Fault$CancelPushNotPromised : com/ditchoom/http/h3/Http3Violation {
 	public fun <init> (J)V
 	public final fun component1 ()J
@@ -2100,6 +2120,7 @@ public final class com/ditchoom/http/h3/VarIntCodec : com/ditchoom/buffer/codec/
 public final class com/ditchoom/http/h3/client/Http3Connection {
 	public static final field Companion Lcom/ditchoom/http/h3/client/Http3Connection$Companion;
 	public final fun awaitConnectionError (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun connectWebTransport (Lcom/ditchoom/http/h3/webtransport/WebTransportRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun connectWebTransport (Lcom/ditchoom/http/h3/webtransport/WebTransportRequest;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
@@ -2117,6 +2138,31 @@ public final class com/ditchoom/http/h3/client/Http3Connection$Companion {
 
 public final class com/ditchoom/http/h3/client/Http3Connection$Http3RequestBody {
 	public final fun write (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/h3/client/Http3ConnectionEnd {
+}
+
+public final class com/ditchoom/http/h3/client/Http3ConnectionEnd$Ended : com/ditchoom/http/h3/client/Http3ConnectionEnd {
+	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/quic/QuicConnectionEnd;
+	public final fun copy (Lcom/ditchoom/quic/QuicConnectionEnd;)Lcom/ditchoom/http/h3/client/Http3ConnectionEnd$Ended;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/client/Http3ConnectionEnd$Ended;Lcom/ditchoom/quic/QuicConnectionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/client/Http3ConnectionEnd$Ended;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/client/Http3ConnectionEnd$ProtocolError : com/ditchoom/http/h3/client/Http3ConnectionEnd {
+	public fun <init> (Lcom/ditchoom/http/h3/Http3StreamException;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/Http3StreamException;
+	public final fun copy (Lcom/ditchoom/http/h3/Http3StreamException;)Lcom/ditchoom/http/h3/client/Http3ConnectionEnd$ProtocolError;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/client/Http3ConnectionEnd$ProtocolError;Lcom/ditchoom/http/h3/Http3StreamException;ILjava/lang/Object;)Lcom/ditchoom/http/h3/client/Http3ConnectionEnd$ProtocolError;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getError ()Lcom/ditchoom/http/h3/Http3StreamException;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h3/client/Http3Request {

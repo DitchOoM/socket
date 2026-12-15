@@ -846,6 +846,18 @@ public final class com/ditchoom/testkit/skip/SkipReason$OptInLaneNotRequested : 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/testkit/skip/SkipReason$ServerNotRunning : com/ditchoom/testkit/skip/SkipReason {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/testkit/skip/SkipReason$ServerNotRunning;
+	public static synthetic fun copy$default (Lcom/ditchoom/testkit/skip/SkipReason$ServerNotRunning;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/testkit/skip/SkipReason$ServerNotRunning;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDetail ()Ljava/lang/String;
+	public fun getLabel ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/testkit/skip/SkipReason$SimulatorLacksFixtures : com/ditchoom/testkit/skip/SkipReason {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;

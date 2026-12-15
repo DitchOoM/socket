@@ -103,12 +103,24 @@ internal class ServerConn {
 
     fun spareIds(): Long = conn?.let { api.connAvailableDcids(it) } ?: -1L
 
+    /** quiche's counts for the server's path [index], or none when it holds no such path. */
+    fun pathStats(index: Long): com.ditchoom.quic.quiche.QuicPathStats? = conn?.let { api.connPathStats(it, index) }
+
     /** quiche's own error, once it closed the connection itself; null while it has not. */
     fun localError() = conn?.let { api.connLocalError(it) }
+
+    /** How many times the core freed the server's quiche connection. */
+    @Volatile var freed = 0
+        private set
 
     fun over(inner: QuicheApi): QuicheApi {
         api = inner
         return object : QuicheApi by inner {
+            override fun connFree(conn: QuicheConn) {
+                freed++
+                inner.connFree(conn)
+            }
+
             override fun connRecv(
                 conn: QuicheConn,
                 buf: Long,

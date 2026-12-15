@@ -173,10 +173,27 @@ public object Http3Fault {
         override fun describe(): String = "CANCEL_PUSH for push id $pushId, which no PUSH_PROMISE has mentioned"
     }
 
+    /** A CANCEL_PUSH for [pushId], above the [allowed] maximum push id the client has granted: -1 when it granted none (§7.2.3). */
+    public data class CancelPushAboveAllowed(
+        val pushId: Long,
+        val allowed: Long,
+    ) : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.ID_ERROR
+
+        override fun describe(): String = "CANCEL_PUSH for push id $pushId, above the allowed maximum $allowed"
+    }
+
     /** A client opened a push stream: only a server does (§6.2.2). */
     public data object PushStreamFromClient : Http3Violation {
         override val errorCode: Long get() = Http3ErrorCode.STREAM_CREATION_ERROR
 
         override fun describe(): String = "a client opened a push stream"
     }
+}
+
+/** The identifier a peer's GOAWAY carries, which never rises above [previous] (RFC 9114 §5.2): else H3_ID_ERROR. */
+@InternalHttpApi
+internal fun Http3Frame.GoAway.loweringFrom(previous: Long): Long {
+    if (id > previous) throw Http3StreamException(Http3Fault.GoawayIncreased(previous, id))
+    return id
 }

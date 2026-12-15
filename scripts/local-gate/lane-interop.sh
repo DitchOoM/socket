@@ -15,7 +15,9 @@
 # in all; GATE_INTEROP_CLEAN_IMAGES=1 removes every image the run added; GATE_INTEROP_MIN_FREE_GB (default 10) refuses to start
 # when the host has less free; everything remote runs under `nice -n 10`. Nothing the lane did not create is touched.
 # GATE_INTEROP_PEERS, GATE_INTEROP_TESTS and GATE_INTEROP_CELLS (comma lists; a cell is our-client:<peer> or our-server:<peer>) narrow a run; GATE_INTEROP_KEEP_LOGS=1 brings each
-# cell's runner logs (both endpoints' output, qlogs, key logs, pcaps) home in results/logs__<direction>__<peer>, for a failure to be read from.
+# cell's runner logs (both endpoints' output, qlogs, key logs, pcaps) home in results/logs__<direction>__<peer>. Without it, every test that
+# failed or whose result differs from expectations.json still brings its own log directory home, compressed and capped, in
+# results/failed-logs/<direction>__<peer>/<test>.tar.gz (quic-interop-keep-logs.py); a test that passed as expected keeps nothing.
 # GATE_GRADLE_EXTRA is added to the endpoint jar build's gradle command line (-PbufferVersion=<version> for a buffer that is only in the build host's ~/.m2).
 # CI runs each cell on its own VM at once; the runner's docker networks are fixed, so by default the cells run one after another
 # (a full run is hours; quick and standard are the loop). GATE_INTEROP_PARALLEL=N (N > 1) runs N jobs at once, each on a docker

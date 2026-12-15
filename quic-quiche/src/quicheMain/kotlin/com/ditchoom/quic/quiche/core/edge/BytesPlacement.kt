@@ -22,8 +22,7 @@ internal inline fun SendChunks.copyWhole(
     finishAt(tailCount() + length)
     val from = bytes.position()
     if (joining > 0) {
-        copyInto(bytes, from, openChunk(), joining)
-        extend(joining)
+        joinOpen(bytes, from, joining)
     }
     if (rest > OUTBOX_CAPACITY) {
         val own = fresh(rest)

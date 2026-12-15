@@ -48,9 +48,13 @@ class Piece(
 /** How a model's loop records the bytes it hands quiche. */
 enum class LoopRecords { EveryByte, SkipsAnOwnChunkByte }
 
+/** How large the model's copy chunks are: all the same, each new one smaller than the first, or cycling through sizes 2, 3 and 4. */
+enum class CopySizes { Same, Shrinking, Varied }
+
 /**
- * [SendChunks] as a stream's send queue uses it: one sender hands chunks over whole and copies
- * bytes into the queue's own chunk; the loop takes what waits and closes the queue. The audit, after everything ran,
+ * [SendChunks] as a stream's send queue uses it: one sender hands chunks of one or two bytes over whole, some starting
+ * past the memory's first byte as an adopted run does, and copies one or two bytes at a time into the queue's own chunk,
+ * whose size varies; the loop takes what waits and closes the queue. The audit, after everything ran,
  * the loop took what was left and the queue closed: every chunk queued went back exactly once, no refused chunk went
  * back, nobody touched a chunk after it went back, and the loop handed quiche exactly the bytes queued, in order, each
  * from its own chunk, all of them unless the queue was closed first.
@@ -58,6 +62,7 @@ enum class LoopRecords { EveryByte, SkipsAnOwnChunkByte }
 abstract class SendChunksModel(
     private val closeIgnoringTheGate: Boolean,
     private val records: LoopRecords = LoopRecords.EveryByte,
+    private val sizes: CopySizes = CopySizes.Varied,
 ) {
     private val ids = AtomicInteger()
     private val pieces = ConcurrentHashMap<Long, Piece>()
@@ -82,14 +87,16 @@ abstract class SendChunksModel(
 
     @Operation(nonParallelGroup = "sender")
     fun ownChunk() {
-        val piece = piece(position = 0, limit = 1)
+        val start = ids.get() % 2
+        val length = 1 + ids.get() % 2
+        val piece = piece(position = start, limit = start + length)
         if (q.enter(SendChunks.SENDER) == GateEntry.Closed) return refused.plusAssign(piece)
         if (q.slotsFree() == 0) {
             refused += piece
         } else {
             queued += piece
-            expected += byteOf(piece.id, 0)
-            q.publishOwn(piece, 1)
+            for (at in start until start + length) expected += byteOf(piece.id, at)
+            q.publishOwn(piece, length)
         }
         q.leaveFreeing(SendChunks.SENDER)
     }
@@ -98,13 +105,14 @@ abstract class SendChunksModel(
     fun copy() {
         if (q.enter(SendChunks.SENDER) == GateEntry.Closed) return
         if (q.openRoom() > 0) {
-            val piece = q.openChunk() as Piece
+            val piece = (q.open() as CopyChunk).memory as Piece
             if (piece.frees.get() != 0) violations.incrementAndGet()
-            expected += byteOf(piece.id, piece.position())
-            piece.position(piece.position() + 1)
-            q.extend(1)
+            val joined = minOf(q.openRoom(), 1 + q.tailCount().toInt() % 2)
+            for (at in piece.position() until piece.position() + joined) expected += byteOf(piece.id, at)
+            piece.position(piece.position() + joined)
+            q.extend(joined)
         } else if (q.slotsFree() > 0) {
-            val piece = piece(position = 1, limit = COPY_CAPACITY)
+            val piece = piece(position = 1, limit = copyCapacity())
             queued += piece
             expected += byteOf(piece.id, 0)
             q.publishCopy(piece, 1)
@@ -163,6 +171,13 @@ abstract class SendChunksModel(
         check(queued.all { it.frees.get() == 1 }) { "a queued chunk went back ${queued.map { it.frees.get() }} times" }
         check(refused.all { it.frees.get() == 0 }) { "a refused chunk went back" }
     }
+
+    private fun copyCapacity(): Int =
+        when (sizes) {
+            CopySizes.Same -> COPY_CAPACITY
+            CopySizes.Shrinking -> if (queued.isEmpty()) COPY_CAPACITY else 1
+            CopySizes.Varied -> 2 + queued.size % 3
+        }
 
     private fun piece(
         position: Int,
@@ -252,6 +267,90 @@ class SendChunksSealLincheckTest : SendChunksModel(closeIgnoringTheGate = false)
                 post {
                     actor(SendChunksSealLincheckTest::copy)
                     actor(SendChunksSealLincheckTest::drain)
+                }
+            }.iterations(0)
+            .invocationsPerIteration(LincheckBudget.scaled(3_000))
+            .check(this::class)
+    }
+}
+
+/**
+ * While the loop looks at a full open chunk, the sender queues a smaller one after it. The loop bounds the bytes it
+ * hands on by the chunk that holds them, not by the one the sender now copies into.
+ */
+class SendChunksSmallerNextLincheckTest : SendChunksModel(closeIgnoringTheGate = false, sizes = CopySizes.Shrinking) {
+    @Test
+    fun aChunkIsBoundedByItsOwnMemoryWhileASmallerOneIsQueued() {
+        ModelCheckingOptions()
+            .sequentialSpecification(SendChunksSpec::class.java)
+            .addCustomScenario {
+                initial {
+                    actor(SendChunksSmallerNextLincheckTest::copy)
+                    actor(SendChunksSmallerNextLincheckTest::copy)
+                }
+                parallel {
+                    thread { actor(SendChunksSmallerNextLincheckTest::copy) }
+                    thread { actor(SendChunksSmallerNextLincheckTest::drain) }
+                }
+                post { actor(SendChunksSmallerNextLincheckTest::drain) }
+            }.iterations(0)
+            .invocationsPerIteration(LincheckBudget.scaled(3_000))
+            .check(this::class)
+    }
+}
+
+/**
+ * The slot array is full and the loop freed its first chunks: the next chunk takes a freed place, wrapping, while the loop
+ * drains. Nothing the loop still reads is overwritten, and every chunk goes back once.
+ */
+class SendChunksWrapAroundLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
+    @Test
+    fun aChunkQueuedIntoAFreedPlaceWhileTheLoopDrainsOverwritesNothingItReads() {
+        ModelCheckingOptions()
+            .sequentialSpecification(SendChunksSpec::class.java)
+            .addCustomScenario {
+                initial {
+                    repeat(4) { actor(SendChunksWrapAroundLincheckTest::copy) }
+                    actor(SendChunksWrapAroundLincheckTest::drain)
+                }
+                parallel {
+                    thread {
+                        repeat(4) { actor(SendChunksWrapAroundLincheckTest::copy) }
+                    }
+                    thread {
+                        actor(SendChunksWrapAroundLincheckTest::drain)
+                        actor(SendChunksWrapAroundLincheckTest::drain)
+                    }
+                }
+                post { actor(SendChunksWrapAroundLincheckTest::drain) }
+            }.iterations(0)
+            .invocationsPerIteration(LincheckBudget.scaled(3_000))
+            .check(this::class)
+    }
+}
+
+/**
+ * The queue closes while the sender is inside, joining bytes to the open chunk or queuing the next one: the sender's leave
+ * frees the chunks, the chunk it joined included, once, and nothing is joined after it went back.
+ */
+class SendChunksShutDuringAJoinLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
+    @Test
+    fun aCloseWhileTheSenderJoinsFreesEveryChunkOnceAfterTheSenderLeaves() {
+        ModelCheckingOptions()
+            .sequentialSpecification(SendChunksSpec::class.java)
+            .addCustomScenario {
+                initial { actor(SendChunksShutDuringAJoinLincheckTest::copy) }
+                parallel {
+                    thread {
+                        actor(SendChunksShutDuringAJoinLincheckTest::copy)
+                        actor(SendChunksShutDuringAJoinLincheckTest::copy)
+                        actor(SendChunksShutDuringAJoinLincheckTest::copy)
+                    }
+                    thread {
+                        actor(SendChunksShutDuringAJoinLincheckTest::drain)
+                        actor(SendChunksShutDuringAJoinLincheckTest::shut)
+                        actor(SendChunksShutDuringAJoinLincheckTest::drain)
+                    }
                 }
             }.iterations(0)
             .invocationsPerIteration(LincheckBudget.scaled(3_000))
