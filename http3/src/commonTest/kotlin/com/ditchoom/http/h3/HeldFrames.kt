@@ -139,6 +139,8 @@ internal class HeldView(
 
     override fun readBuffer(size: Int): ReadBuffer = bytes.readBytes(size)
 
+    override fun readSegments(size: Int): ByteSegments = throw UnsupportedOperationException("frame detection only peeks")
+
     override fun <T> readBufferScoped(
         size: Int,
         block: ReadBuffer.() -> T,

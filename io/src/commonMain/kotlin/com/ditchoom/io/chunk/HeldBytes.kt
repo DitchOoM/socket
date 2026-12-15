@@ -56,6 +56,9 @@ internal class HeldBytes(
 
     override fun readBuffer(size: Int): ReadBuffer = bytes.readBytes(size)
 
+    // Frame detection only peeks: nothing is taken out of a receive's held bytes as owned segments.
+    override fun readSegments(size: Int): ByteSegments = throw UnsupportedOperationException("frame detection only peeks")
+
     override fun <T> readBufferScoped(
         size: Int,
         block: ReadBuffer.() -> T,
