@@ -461,14 +461,26 @@ expect "xquic handshakecorruption expects the lost-request connection signature"
 expect "mvfst handshakeloss expects the probed-on-time idle-out as flaky" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["mvfst"]["handshakeloss"]["flaky"]["signature"]; print(s["kind"], s["ended_by"], s["idle_s"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-packets-lost-while-we-probed-on-time our-idle-timeout 30"
 # Run 44402991044, our-server-raised-streams against the stock quiche client: 1999 requests opened, 1992 answered, the
 # other 7 began as short STREAM frames (3 bytes, no FIN: the client's send said Done) and were never finished; the
-# client logged "completed 1992/1999 requests" after its idle timeout and exited 254.
-unfin='"fin_sent_streams":1992,"peer_bidi_streams_opened":1999,"peer_unfinished_streams":7'
+# client logged "completed 1992/1999 requests" after its idle timeout and exited 254. Each unfinished stream is a
+# nonempty prefix of its request line (`GET /<file>` and a CRLF) and the runner reports one empty download per stream.
+unfin='"fin_sent_streams":1992,"peer_bidi_streams_opened":1999,"peer_unfinished_streams":7,"peer_unfinished_stream_bytes":[3,3,3,3,3,3,3]'
 unf='{"kind":"peer-left-a-request-unfinished"}'
-check_kind "requests begun and never finished, the rest answered" "$unf" our-server "{\"connections\":[$(hconn a "$unfin" | sed 's/"fin_sent_streams":1,//;s/"peer_bidi_streams_opened":0,//')],\"exits\":{\"client\":254},\"peer_unanswered_requests\":7}" Matched
-check_kind "the peer not reporting a gave-up request is not the signature" "$unf" our-server "{\"connections\":[$(hconn a "$unfin" | sed 's/"fin_sent_streams":1,//;s/"peer_bidi_streams_opened":0,//')],\"exits\":{\"client\":254}}" NotMatched
-check_kind "a whole request we left unanswered is not the signature" "$unf" our-server "{\"connections\":[$(hconn a "$unfin" | sed 's/"fin_sent_streams":1,//;s/"peer_bidi_streams_opened":0,//;s/"fin_sent_streams":1992/"fin_sent_streams":1991/')],\"exits\":{\"client\":254},\"peer_unanswered_requests\":7}" NotMatched
-check_kind "no unfinished stream is not the signature" "$unf" our-server "{\"connections\":[$(hconn a "$unfin" | sed 's/"fin_sent_streams":1,//;s/"peer_bidi_streams_opened":0,//;s/"peer_unfinished_streams":7/"peer_unfinished_streams":0/')],\"exits\":{\"client\":254},\"peer_unanswered_requests\":7}" NotMatched
-check_kind "a connection we closed is not the signature" "$unf" our-server "{\"connections\":[$(hconn a "$unfin" | sed 's/"fin_sent_streams":1,//;s/"peer_bidi_streams_opened":0,//;s/"local_closes":\[\]/"local_closes":[{"space":"transport","code":4}]/')],\"exits\":{\"client\":254},\"peer_unanswered_requests\":7}" NotMatched
+unfconn() { hconn a "$1" | sed 's/"fin_sent_streams":1,//;s/"peer_bidi_streams_opened":0,//'; }
+files7='"runner":{"empty_download_files":["aa","bb","cc","dd","ee","ff","gg"]}'
+check_kind "requests begun and never finished, the rest answered" "$unf" our-server "{\"connections\":[$(unfconn "$unfin")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":7,$files7}" Matched
+check_kind "the peer not reporting a gave-up request is not the signature" "$unf" our-server "{\"connections\":[$(unfconn "$unfin")],\"exits\":{\"client\":254},$files7}" NotMatched
+check_kind "a whole request we left unanswered is not the signature" "$unf" our-server "{\"connections\":[$(unfconn "$unfin" | sed 's/"fin_sent_streams":1992/"fin_sent_streams":1991/')],\"exits\":{\"client\":254},\"peer_unanswered_requests\":7,$files7}" NotMatched
+check_kind "no unfinished stream is not the signature" "$unf" our-server "{\"connections\":[$(unfconn "$unfin" | sed 's/"peer_unfinished_streams":7/"peer_unfinished_streams":0/')],\"exits\":{\"client\":254},\"peer_unanswered_requests\":7,$files7}" NotMatched
+check_kind "a connection we closed is not the signature" "$unf" our-server "{\"connections\":[$(unfconn "$unfin" | sed 's/"local_closes":\[\]/"local_closes":[{"space":"transport","code":4}]/')],\"exits\":{\"client\":254},\"peer_unanswered_requests\":7,$files7}" NotMatched
+# Run of 2026-12-15 (commit a6e46bc22), the stock quiche client, stream 1164: 23 of the 29 bytes of "GET /surprised-many-tractor\r\n"
+# (the client's stream_send returned 23 and its HTTP/0.9 code drops the return value) and no FIN; 1998 of 1999 answered.
+cut23="\"fin_sent_streams\":1998,\"peer_bidi_streams_opened\":1999,\"peer_unfinished_streams\":1,\"peer_unfinished_stream_bytes\":[23]"
+check_kind "a request cut after 23 of its 29 bytes, the rest answered" "$unf" our-server "{\"connections\":[$(unfconn "$cut23")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\"]}}" Matched
+check_kind "an unfinished stream holding a whole request line is not a cut" "$unf" our-server "{\"connections\":[$(unfconn "$cut23" | sed 's/\[23\]/[29]/')],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\"]}}" NotMatched
+check_kind "an unfinished stream with no bytes is not a cut" "$unf" our-server "{\"connections\":[$(unfconn "$cut23" | sed 's/\[23\]/[0]/')],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\"]}}" NotMatched
+check_kind "an unfinished stream the runner does not report as an empty download is not a cut" "$unf" our-server "{\"connections\":[$(unfconn "$cut23")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1}" NotMatched
+check_kind "two empty downloads for one unfinished stream is another failure" "$unf" our-server "{\"connections\":[$(unfconn "$cut23")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\",\"another\"]}}" NotMatched
+check_kind "the signature is about the peer client" "$unf" our-client "{\"connections\":[$(unfconn "$cut23")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\"]}}" NotMatched
 expect "quiche multiplexing expects the unfinished-request signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server-raised-streams"]["quiche"]["multiplexing"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-left-a-download-empty', 'peer-left-a-request-unfinished']"
 never='{"kind":"peer-request-never-arrived","min_packets":5}'
 # Run 49559431540: the simulator corrupted 9 of the 16 datagrams the xquic client sent from one port; the server
@@ -1676,6 +1688,93 @@ PY
 )" "['delivered', 'corrupted', 'lost', 'lost']
 ['ack', [[19, 20], [14, 17], [8, 8]]]
 2"
+
+# Rebinding tests against the stock quiche server, nginx and neqo (runs of 2026-12-15, commit a6e46bc22). The extractor
+# reads what the simulator did to the client's address (each move, each datagram sent to an address it no longer
+# routes), the runner's empty downloads by file name, nginx's own log line, how many connection ids we issued and the
+# peer retired, the bytes each unfinished request stream held, and, from the peer's qlog, where each byte range our
+# received response lacks was sent and whether it ever was again.
+d8="$tmp/logs8/quiche_ditchoom/rebind-port"
+mkdir -p "$d8/client/qlog" "$d8/server/qlog"
+cat >"$d8/output.txt" <<'EOF'
+sim     | Packets: 3 1s:  rebinding: 193.167.0.100:1000 -> 193.167.0.100:2000
+sim     | 1.5s: unknown binding for destination 193.167.0.100:1000, dropping packet
+sim     | 1.6s: unknown binding for destination 193.167.0.100:1000, dropping packet
+server  | 2026/12/15 18:52:31 [info] 22#0: *2 quic no available client ids for new path while handling decrypted packet, client: 193.167.0.100
+2026-12-15 19:55:08,890 File size of /tmp/client_download_x/surprised-many-tractor doesn't match. Original: 32 bytes, downloaded: 0 bytes.
+2026-12-15 19:55:08,890 Test failed: took longer than 60s.
+EOF
+{
+  # We received stream 0's bytes 0-10 and 30-50 (FIN at 50) in packets 1 and 3; the peer's packet 2 (bytes 10-30) never arrived.
+  printf '\x1e{"time":1,"name":"quic:packet_received","data":{"header":{"packet_type":"1RTT","packet_number":1},"frames":[{"frame_type":"stream","stream_id":0,"offset":0,"raw":{"payload_length":10}}]}}\n'
+  printf '\x1e{"time":2,"name":"quic:packet_received","data":{"header":{"packet_type":"1RTT","packet_number":3},"frames":[{"frame_type":"stream","stream_id":0,"offset":30,"fin":true,"raw":{"payload_length":20}}]}}\n'
+  printf '\x1e{"time":3,"name":"quic:packet_sent","data":{"header":{"packet_type":"1RTT","packet_number":9},"frames":[{"frame_type":"ack","acked_ranges":[[1],[3]]},{"frame_type":"new_connection_id","sequence_number":1,"retire_prior_to":0}]}}\n'
+  printf '\x1e{"time":4,"name":"quic:packet_received","data":{"header":{"packet_type":"1RTT","packet_number":5},"frames":[{"frame_type":"stream","stream_id":1,"offset":0,"raw":{"payload_length":23}}]}}\n'
+} >"$d8/client/qlog/quiche-client-1.sqlog"
+{
+  printf '\x1e{"time":1,"name":"quic:packet_sent","data":{"header":{"packet_type":"1RTT","packet_number":1},"frames":[{"frame_type":"stream","stream_id":0,"offset":0,"raw":{"payload_length":10}}]}}\n'
+  printf '\x1e{"time":1,"name":"quic:packet_sent","data":{"header":{"packet_type":"1RTT","packet_number":2},"frames":[{"frame_type":"stream","stream_id":0,"offset":10,"raw":{"payload_length":20}}]}}\n'
+  printf '\x1e{"time":2,"name":"quic:packet_sent","data":{"header":{"packet_type":"1RTT","packet_number":3},"frames":[{"frame_type":"stream","stream_id":0,"offset":30,"fin":true,"raw":{"payload_length":20}}]}}\n'
+  printf '\x1e{"time":2,"name":"quic:packet_sent","data":{"header":{"packet_type":"1RTT","packet_number":4},"frames":[{"frame_type":"path_challenge"}]}}\n'
+} >"$d8/server/qlog/quiche-server-1.sqlog"
+python3 -I "$extract" "$tmp/logs8" our-client quiche "$tmp/ev8.json"
+expect_rc "the extractor reads a rebinding test with a gap in the response" $? 0
+ev="$(python3 -c '
+import json,sys
+t=json.load(open(sys.argv[1]))["tests"]["rebind-port"]
+c=t["connections"][0]
+print(t["runner"]["sim_rebindings"], t["runner"]["sim_old_binding_drops"], t["runner"]["peer_no_client_id_for_new_path"], t["runner"]["empty_download_files"])
+print(c["new_connection_ids_tx"], c["peer_retired_connection_ids"], c["peer_unfinished_stream_bytes"])
+print(c["rx_stream_gaps"])
+print([k for k in c if k.startswith("_")])' "$tmp/ev8.json")"
+expect "the extractor counts the simulator's moves and its drops to the old address, the peer's log line and the empty download" "$ev" "1 2 1 ['surprised-many-tractor']"
+expect "the extractor counts our NEW_CONNECTION_IDs, the peer's retirements and the bytes of the unfinished request" "$ev" "1 0 [23]"
+expect "a gap of the response is the bytes sent once in packet 2 before the peer's challenge in packet 4, never received or acknowledged" "$ev" "[{'challenge_after_first_send': True, 'peer_sends': 1, 'peer_sends_after_that_challenge': 0, 'peer_sends_we_received_or_acked': 0, 'range': [10, 30], 'stream_id': 0}]"
+expect "the extractor keeps its private working facts out of the evidence" "$ev" "[]"
+
+# The committed expectations name each of these failures by a signature the evidence must show.
+rb="$here/fixtures/quic-interop-rebind-evidence"
+old='{"kind":"peer-old-path-data-never-resent"}'
+for t in rebind-port rebind-addr; do
+  check_kind "stock quiche, $t: the bytes sent to the old address were never sent again" "$old" our-client "$(cat "$rb/quiche-$t.evidence.json")" Matched
+  expect "our-client quiche $t expects the old-path signature" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["quiche"][sys.argv[2]]["known-failure"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "peer-old-path-data-never-resent"
+done
+q="$rb/quiche-rebind-port.evidence.json"
+check_kind "a resend of the lost bytes after the challenge is another failure" "$old" our-client "$(sed 's/"peer_sends_after_that_challenge": 0/"peer_sends_after_that_challenge": 1/' "$q")" NotMatched
+check_kind "a packet we received or acknowledged is our failure to deliver" "$old" our-client "$(sed 's/"peer_sends_we_received_or_acked": 0/"peer_sends_we_received_or_acked": 1/' "$q")" NotMatched
+check_kind "a gap with no challenge after its send is not the move" "$old" our-client "$(sed 's/"challenge_after_first_send": true/"challenge_after_first_send": false/' "$q")" NotMatched
+check_kind "no datagram dropped by the simulator is not the move" "$old" our-client "$(sed 's/"sim_old_binding_drops": [0-9]*/"sim_old_binding_drops": 0/' "$q")" NotMatched
+check_kind "a client that exited is not stuck" "$old" our-client "$(sed 's/"exits": {}/"exits": {"client": 1}/' "$q")" NotMatched
+check_kind "a gap the peer's qlog does not explain is not the signature" "$old" our-client "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); [g.pop("peer_sends") for g in t["connections"][0]["rx_stream_gaps"]]; print(json.dumps(t))' "$q")" NotMatched
+check_kind "a response with no gap is not the signature" "$old" our-client "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["connections"][0]["rx_stream_gaps"]=[]; print(json.dumps(t))' "$q")" NotMatched
+check_kind "a challenge that reached us and went unanswered on the wire is ours" "$old" our-client "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["wire_path_frames"]["our_responses"]=t["wire_path_frames"]["our_responses"][1:]; print(json.dumps(t))' "$q")" NotMatched
+check_kind "the signature is about the peer server" "$old" our-server "$(cat "$q")" NotMatched
+
+noid='{"kind":"peer-no-spare-client-id-for-new-path"}'
+for t in rebind-port rebind-addr; do
+  check_kind "nginx, $t: its second move found no client id and it reset the connection" "$noid" our-client "$(cat "$rb/nginx-$t.evidence.json")" Matched
+  expect "our-client nginx $t expects the no-spare-id signature" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["nginx"][sys.argv[2]]["known-failure"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "peer-no-spare-client-id-for-new-path"
+done
+n="$rb/nginx-rebind-port.evidence.json"
+check_kind "an id the peer retired is a slot it gave back" "$noid" our-client "$(sed 's/"peer_retired_connection_ids": 0/"peer_retired_connection_ids": 1/' "$n")" NotMatched
+check_kind "an id we did not issue is ours" "$noid" our-client "$(sed 's/"new_connection_ids_tx": 1/"new_connection_ids_tx": 0/' "$n")" NotMatched
+check_kind "a failure without the peer's own log line is another failure" "$noid" our-client "$(sed 's/"peer_no_client_id_for_new_path": 1,//' "$n")" NotMatched
+check_kind "a connection that did not end in a reset is another failure" "$noid" our-client "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["connections"][0]["peer_stateless_resets"]["datagrams"]=0; print(json.dumps(t))' "$n")" NotMatched
+check_kind "a client that exited 0 is not the signature" "$noid" our-client "$(sed 's/"client": 1/"client": 0/' "$n")" NotMatched
+check_kind "a challenge of the peer's we did not answer is ours" "$noid" our-client "$(sed 's/"path_challenges_rx": 0/"path_challenges_rx": 1/' "$n")" NotMatched
+check_kind "the signature is about the peer server" "$noid" our-server "$(cat "$n")" NotMatched
+
+before='{"kind":"peer-rebound-before-our-handshake-ended"}'
+ne="$rb/neqo-rebind-addr.evidence.json"
+check_kind "neqo: the client moved at 1 s, inside the handshake; we answered only the first address" "$before" our-server "$(cat "$ne")" Matched
+check_kind "the retry, whose handshake ended before the move, is not the signature" "$before" our-server "$(cat "$rb/neqo-rebind-addr-passed.evidence.json")" NotMatched
+check_kind "a handshake we confirmed is not the signature" "$before" our-server "$(sed 's/"fin_sent_streams": 0/"fin_sent_streams": 0, "handshake_done_sent_ms": 40/' "$ne")" NotMatched
+check_kind "an answer to the new address is not the pinned server" "$before" our-server "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["our_destinations"].append(t["peer_source_addresses"][1]); print(json.dumps(t))' "$ne")" NotMatched
+check_kind "a client that never moved is not the signature" "$before" our-server "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["peer_source_addresses"]=t["peer_source_addresses"][:1]; print(json.dumps(t))' "$ne")" NotMatched
+check_kind "no move by the simulator is not the signature" "$before" our-server "$(sed 's/"sim_rebindings": [0-9]*/"sim_rebindings": 0/' "$ne")" NotMatched
+check_kind "a close with an error is not the signature" "$before" our-server "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["connections"][0]["local_closes"]=[{"space":"transport","code":10}]; print(json.dumps(t))' "$ne")" NotMatched
+check_kind "the signature is about the peer client" "$before" our-client "$(cat "$ne")" NotMatched
+expect "our-server neqo rebind-addr expects the rebound-during-handshake signature" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-server"]["neqo"]["rebind-addr"]["flaky"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-rebound-before-our-handshake-ended"
 
 echo "quic-interop-gate: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
