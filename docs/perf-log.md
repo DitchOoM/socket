@@ -2296,3 +2296,15 @@ regions, S9 provided buffer rings). Rejected: a `Held.remaining` member on the h
 Found on the way: `tcpCodecEcho65536` (native) never ran (its codec skipped the payload with `position`, which a chained write buffer
 refuses), fixed with a written filler; buffer-pool `SegTable.retainedSlice` casts a run to `PlatformBuffer`, which an Apple NW slice is not (the
 transport keeps the staged copy for non-`PlatformBuffer` chunks until buffer takes a `ReadBuffer`).
+
+## 2026-12-14: a QUIC stream held 40 + 8 B more than it did before the segments pass (`ReceiverAllocationTests.aNewStreamPerEchoWithAReceiverCostsItsOpenAndLittleElse`, gate 1596)
+
+Red on a835c6924 and on the assembled pass: caller 1640 B per new stream, gate 1596. Bisected over the pass's first-parent commits
+with the test (3 runs each, JVM, caller thread): 33c6aacc2 1592, 2b6a1dc3d 1600, 3061cc6ab 1600, af6f4dba6 1599.4, eb98899ea 1639.7.
+Two causes, both a field every stream pays:
+- 2b6a1dc3d (+8): `CoreSendStream` kept its `connection` (a `private val` constructor parameter, so one more reference) to answer
+  `memory`; the object crossed its 8 B alignment. Now the stream asks its outbox (`SendOutbox.bufferFactory`), which already has the host.
+- eb98899ea (+40): `ScopedSends.chain()` got a `private val builds by lazy { Staging(memory) }`: a `Lazy` and its lambda in every link,
+  QUIC streams included. A volatile field would still be 4 B in every stream (the superclass), so `chain()` is abstract: `ChunkedSends`
+  answers from its `staging`, a QUIC stream from its connection's one `Staging` (`OutboxHost.chain()`, kept lazily by `CoreConnection`).
+After: caller 1591.2, 1591.7, 1591.2 B/op (lane 48, loop 16), the gate unchanged at 1596. 1640 -> 1591 B per new stream.

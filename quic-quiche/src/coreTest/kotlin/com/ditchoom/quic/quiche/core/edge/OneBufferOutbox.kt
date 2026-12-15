@@ -2,12 +2,14 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
@@ -30,6 +32,10 @@ internal class OneBufferOutbox(
     override val gate: SenderGate,
     private val capacity: Int = OUTBOX_CAPACITY,
 ) : SendOutbox {
+    override val bufferFactory: BufferFactory get() = host.bufferFactory
+
+    override fun chain(): ChainedWriteBuffer = host.chain()
+
     private val lock = SynchronizedObject()
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
     private val feed = OutboxFeed(this, host)

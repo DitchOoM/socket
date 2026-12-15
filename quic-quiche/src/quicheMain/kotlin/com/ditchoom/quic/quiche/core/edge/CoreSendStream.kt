@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.segmentsRunSlice
 import com.ditchoom.io.Deadline
@@ -40,13 +41,15 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 @Published
 internal class CoreSendStream(
-    private val connection: CoreConnection,
+    connection: CoreConnection,
     private val half: SendHalf,
     val codes: QuicAbortCodes,
 ) : QuicSends(),
     QuicSendStream {
     /** The connection's memory, where its packets are made. */
-    override val memory: BufferFactory get() = connection.bufferFactory
+    override val memory: BufferFactory get() = outbox.bufferFactory
+
+    override fun chain(): ChainedWriteBuffer = outbox.chain()
 
     /** The stream's send queue; its receive direction listens to it for room. */
     val outbox: SendOutbox = StreamOutbox(connection, half.id, SenderGate())

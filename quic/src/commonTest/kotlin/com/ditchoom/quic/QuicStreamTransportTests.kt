@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeString
@@ -177,6 +178,8 @@ class QuicStreamTransportTests {
         val transport =
             object : Transport {
                 override val memory: BufferFactory = BufferFactory.managed()
+
+                override fun chain(): ChainedWriteBuffer = throw UnsupportedOperationException()
 
                 override val clock: Clock get() = MonotonicClock
 

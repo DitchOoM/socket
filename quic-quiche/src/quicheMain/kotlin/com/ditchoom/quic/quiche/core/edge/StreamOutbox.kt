@@ -2,12 +2,14 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
@@ -37,6 +39,10 @@ internal class StreamOutbox(
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
     private val feed = OutboxFeed(this, host)
     private val listener = AtomicReference<RoomListener>(NoRoomListener)
+
+    override val bufferFactory: BufferFactory get() = host.bufferFactory
+
+    override fun chain(): ChainedWriteBuffer = host.chain()
 
     override fun listen(room: RoomListener) = listener.store(room)
 

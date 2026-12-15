@@ -8,7 +8,6 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.chunk.NotNow
-import com.ditchoom.io.chunk.Staging
 import com.ditchoom.outcome.Failure
 import kotlin.coroutines.CoroutineContext
 
@@ -23,12 +22,10 @@ abstract class ScopedSends protected constructor() {
 
     /**
      * A chain to build one write in, over the link's [memory], for [ByteOut.write] with a builder: sealed, its runs are
-     * handed over to the link as they are, so the bytes are written where they were built.
+     * handed over to the link as they are, so the bytes are written where they were built. A link answers it from memory it
+     * already holds ([com.ditchoom.io.chunk.Staging]), not from a field of its own: a field is paid by every stream.
      */
-    open fun chain(): ChainedWriteBuffer = builds.chain()
-
-    // Made at the first builder write: a link that never builds one holds nothing for it.
-    private val builds by lazy(LazyThreadSafetyMode.PUBLICATION) { Staging(memory) }
+    abstract fun chain(): ChainedWriteBuffer
 
     /** Sends [bytes] now: [Unit], the [Failure] why not, or what [sendWaiting] goes on with, which must then be called. */
     abstract fun sendNow(
