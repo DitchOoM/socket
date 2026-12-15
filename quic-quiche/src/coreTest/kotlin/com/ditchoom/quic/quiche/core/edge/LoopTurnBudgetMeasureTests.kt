@@ -13,13 +13,13 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.receive
@@ -168,7 +168,7 @@ class LoopTurnBudgetMeasureTests {
         }
 
     private fun frame(): ReadBuffer =
-        BufferFactory.network().allocate(64.bytes).apply {
+        BufferPool.io.allocate(64.bytes).apply {
             writeInt(64)
             repeat(60) { writeByte(0) }
             resetForRead()

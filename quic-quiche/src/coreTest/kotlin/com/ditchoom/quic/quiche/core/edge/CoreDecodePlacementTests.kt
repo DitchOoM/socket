@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
@@ -19,7 +20,6 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.receive
@@ -251,7 +251,7 @@ class CoreDecodePlacementTests {
         id: Int,
         payload: Int,
     ): ReadBuffer =
-        BufferFactory.network().allocate((MsgCodec.HEADER + payload).bytes).apply {
+        BufferPool.io.allocate((MsgCodec.HEADER + payload).bytes).apply {
             writeInt(MsgCodec.HEADER + payload)
             writeInt(id)
             repeat(payload) { writeByte(0) }

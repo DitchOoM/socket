@@ -109,7 +109,7 @@ class CodecWriteTests {
         scope: TestScope,
     ): ByteOut {
         val sends =
-            ChunkedSends(route, { throw it }, { BufferFactory.Default }, budget, StandardTestDispatcher(scope.testScheduler))
+            ChunkedSends(route, { throw it }, BufferFactory.Default, budget, StandardTestDispatcher(scope.testScheduler))
         return object : ByteOut {
             override val writePolicy: Deadline = Deadline.UntilClosed
             override val scopedSends: ScopedSends = sends
