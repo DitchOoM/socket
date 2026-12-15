@@ -406,6 +406,16 @@ abstract interface com.ditchoom.transport/DialTarget { // com.ditchoom.transport
         abstract fun <get-dialPort>(): kotlin/Int // com.ditchoom.transport/DialTarget.dialPort.<get-dialPort>|<get-dialPort>(){}[0]
 }
 
+abstract interface com.ditchoom.transport/LinkCounts { // com.ditchoom.transport/LinkCounts|null[0]
+    abstract fun received(kotlin/Long) // com.ditchoom.transport/LinkCounts.received|received(kotlin.Long){}[0]
+    abstract fun sent(kotlin/Long) // com.ditchoom.transport/LinkCounts.sent|sent(kotlin.Long){}[0]
+
+    final object Off : com.ditchoom.transport/LinkCounts { // com.ditchoom.transport/LinkCounts.Off|null[0]
+        final fun received(kotlin/Long) // com.ditchoom.transport/LinkCounts.Off.received|received(kotlin.Long){}[0]
+        final fun sent(kotlin/Long) // com.ditchoom.transport/LinkCounts.Off.sent|sent(kotlin.Long){}[0]
+    }
+}
+
 abstract interface com.ditchoom.transport/ServerSocket { // com.ditchoom.transport/ServerSocket|null[0]
     abstract fun isListening(): kotlin/Boolean // com.ditchoom.transport/ServerSocket.isListening|isListening(){}[0]
     abstract fun port(): kotlin/Int // com.ditchoom.transport/ServerSocket.port|port(){}[0]
@@ -3536,6 +3546,19 @@ final class com.ditchoom.transport/SocketIOException : com.ditchoom.transport/So
         final fun <get-cause>(): kotlin/Throwable? // com.ditchoom.transport/SocketIOException.cause.<get-cause>|<get-cause>(){}[0]
     final val message // com.ditchoom.transport/SocketIOException.message|{}message[0]
         final fun <get-message>(): kotlin/String // com.ditchoom.transport/SocketIOException.message.<get-message>|<get-message>(){}[0]
+}
+
+final class com.ditchoom.transport/SocketLinkTurn : com.ditchoom.sansio/LinkTurn, com.ditchoom.transport/LinkCounts { // com.ditchoom.transport/SocketLinkTurn|null[0]
+    final fun negotiated(com.ditchoom.transport/Tls) // com.ditchoom.transport/SocketLinkTurn.negotiated|negotiated(com.ditchoom.transport.Tls){}[0]
+    final fun over(com.ditchoom.outcome/Failure) // com.ditchoom.transport/SocketLinkTurn.over|over(com.ditchoom.outcome.Failure){}[0]
+    final fun received(kotlin/Long) // com.ditchoom.transport/SocketLinkTurn.received|received(kotlin.Long){}[0]
+    final fun sent(kotlin/Long) // com.ditchoom.transport/SocketLinkTurn.sent|sent(kotlin.Long){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport/SocketLinkTurn.toString|toString(){}[0]
+    final fun up() // com.ditchoom.transport/SocketLinkTurn.up|up(){}[0]
+
+    final object Companion { // com.ditchoom.transport/SocketLinkTurn.Companion|null[0]
+        final fun of(com.ditchoom.sansio/Transport, com.ditchoom.sansio/Watch, com.ditchoom.io/Clocks, kotlin/String, com.ditchoom.sansio/Driven): com.ditchoom.sansio/LinkTurn // com.ditchoom.transport/SocketLinkTurn.Companion.of|of(com.ditchoom.sansio.Transport;com.ditchoom.sansio.Watch;com.ditchoom.io.Clocks;kotlin.String;com.ditchoom.sansio.Driven){}[0]
+    }
 }
 
 final class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads { // com.ditchoom.transport/SocketReads|null[0]

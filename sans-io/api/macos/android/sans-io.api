@@ -86,6 +86,8 @@ public abstract interface class com/ditchoom/sansio/DrainStart {
 
 public abstract class com/ditchoom/sansio/Driven : com/ditchoom/sansio/Machine {
 	public abstract fun attempt ()Lcom/ditchoom/sansio/Driven;
+	public abstract fun getAt ()Lcom/ditchoom/sansio/Where$Session;
+	public abstract fun getTurn ()Lcom/ditchoom/sansio/LinkTurn;
 	public abstract fun opened-Lu0fVzo (Lcom/ditchoom/sansio/LinkInfo;Lcom/ditchoom/sansio/LaneWake;J)V
 	public abstract fun under (Lcom/ditchoom/sansio/Carrier;)Lcom/ditchoom/sansio/Driven;
 }
@@ -149,6 +151,7 @@ public final class com/ditchoom/sansio/Fallback : com/ditchoom/sansio/Transport 
 	public fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun link (Lcom/ditchoom/sansio/Driven;)Lcom/ditchoom/sansio/LinkTurn;
 	public fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
 }
@@ -225,6 +228,16 @@ public abstract interface class com/ditchoom/sansio/Inlet {
 	public abstract fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public abstract fun keep-8af2A1s (ILcom/ditchoom/sansio/Credit;)J
 	public abstract fun keep-wlGDZ5Q (I)J
+}
+
+public final class com/ditchoom/sansio/Joined : com/ditchoom/sansio/Fact, com/ditchoom/sansio/SessionObserved {
+	public fun <init> (Lcom/ditchoom/sansio/Where;Lcom/ditchoom/sansio/Where;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getOn ()Lcom/ditchoom/sansio/Where;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public abstract interface class com/ditchoom/sansio/LaneWake {
@@ -316,6 +329,18 @@ public abstract interface class com/ditchoom/sansio/LinkMemory {
 
 public final class com/ditchoom/sansio/LinkNotOpen : java/lang/IllegalStateException {
 	public fun <init> ()V
+}
+
+public abstract interface class com/ditchoom/sansio/LinkTurn {
+	public abstract fun over (Lcom/ditchoom/outcome/Failure;)V
+	public abstract fun up ()V
+}
+
+public final class com/ditchoom/sansio/LinkTurn$None : com/ditchoom/sansio/LinkTurn {
+	public static final field INSTANCE Lcom/ditchoom/sansio/LinkTurn$None;
+	public fun over (Lcom/ditchoom/outcome/Failure;)V
+	public fun toString ()Ljava/lang/String;
+	public fun up ()V
 }
 
 public abstract interface class com/ditchoom/sansio/Machine {
@@ -919,12 +944,14 @@ public abstract interface class com/ditchoom/sansio/Transport : com/ditchoom/san
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
 	public abstract fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun link (Lcom/ditchoom/sansio/Driven;)Lcom/ditchoom/sansio/LinkTurn;
 	public abstract fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/sansio/Transport$DefaultImpls {
 	public static fun disclosure (Lcom/ditchoom/sansio/Transport;Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
 	public static fun idle-fv4YsJA (Lcom/ditchoom/sansio/Transport;JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun link (Lcom/ditchoom/sansio/Transport;Lcom/ditchoom/sansio/Driven;)Lcom/ditchoom/sansio/LinkTurn;
 }
 
 public final class com/ditchoom/sansio/Unretired {

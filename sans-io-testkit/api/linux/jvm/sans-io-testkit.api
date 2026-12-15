@@ -172,6 +172,7 @@ public final class com/ditchoom/sansio/testkit/VirtualTransport : com/ditchoom/s
 	public final fun getRedial ()Lcom/ditchoom/sansio/Redial;
 	public final fun getWaiting ()I
 	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun link (Lcom/ditchoom/sansio/Driven;)Lcom/ditchoom/sansio/LinkTurn;
 	public final fun open ()Lcom/ditchoom/sansio/testkit/MachineHarness;
 	public final fun open (I)Lcom/ditchoom/sansio/testkit/MachineHarness;
 	public final fun refuse (Lcom/ditchoom/outcome/Failure;)V
