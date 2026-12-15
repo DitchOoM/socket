@@ -93,7 +93,7 @@ class NscChainRejection {
         try {
             val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
             ex.path("/1k")
-            val why = runBlocking { ex.receiveEach { }.fold({ "ok" }, { it }) }
+            val why = runBlocking { ex.readEach { }.fold({ "ok" }, { it }) }
             assertTrue("$why", why is Untrusted)
         } finally {
             http.close()

@@ -1145,6 +1145,8 @@ jobs:
           grep -E '^(MemTotal|MemAvailable|Mlocked|Committed_AS)' /proc/meminfo || true
           echo "nproc: $(nproc)"
 
+      # The benchmark modules sit outside `check` and every test task: only the nightly and the emulator lanes built them, so
+      # an API change could leave them uncompilable for days. Compiled here, with the sources the checks run on.
       # Compile and link everything the next step runs, then save the PR's build cache before the
       # tests: a push to the PR cancels the run in flight (concurrency), and a save placed after the
       # test run never executed whenever a push landed during the tests, so every run stayed cold.
@@ -1153,6 +1155,7 @@ jobs:
         timeout-minutes: 45
         run: >-
           .github/scripts/gradle-retry.sh testClasses linuxX64TestBinaries
+          :benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # The single Linux writer of the PR-scoped build cache, and only when its exact key missed.

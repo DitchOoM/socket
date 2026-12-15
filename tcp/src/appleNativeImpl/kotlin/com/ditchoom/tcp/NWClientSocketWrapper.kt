@@ -7,7 +7,6 @@ import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsChainOnly
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsUnchecked
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_tcp_connection
-import com.ditchoom.tcp.nwhelpers.nw_helper_force_cancel
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_protocol
@@ -34,11 +33,9 @@ import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.noneAgreed
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.Foundation.NSNumber
 import platform.Network.nw_connection_t
-import kotlin.concurrent.AtomicInt
 
 /**
  * Client socket implementation using Apple's Network.framework.
@@ -163,6 +160,14 @@ class NWClientSocketWrapper internal constructor(
                 identity = identity,
             ) ?: throw SocketIOException("Failed to create NW connection")
         trace.mark("created")
+        // One state handler for the connection's whole life, installed before it starts: a `failed` that arrives right after
+        // `ready` reaches the release however far the connect has got. It holds the continuation only until the connect settles,
+        // so a socket the caller drops is collectable and its connection released.
+        val release = NwConnectionRelease(conn)
+        val states = ConnectStates(release, trace)
+        nw_helper_set_state_handler(conn) { state, errorDomain, errorCode, errorDesc, nwEntryNs ->
+            states.onState(state, errorDomain, errorCode, errorDesc, nwEntryNs.toLong())
+        }
 
         try {
             // Network.framework's own connection timeout (set in create_tcp_parameters) covers the TCP
@@ -170,7 +175,19 @@ class NWClientSocketWrapper internal constructor(
             // nothing holds the connection in `preparing` for as long as the peer stays silent. So the
             // whole establishment, TCP and TLS together, is bounded here — the same bound the JVM and
             // Linux connects put on their TLS handshake.
-            withTimeoutOrNull(config.connectTimeout) { awaitReady(conn, hostname, trace) }
+            withTimeoutOrNull(config.connectTimeout) {
+                states.awaitReady(
+                    refusal = { errorDomain, errorCode, errorDesc ->
+                        when (val withheld = withheldAccess(nw_helper_unsatisfied_reason(conn))) {
+                            WithheldAccess.None ->
+                                alpnRefusal(errorDomain, errorCode)
+                                    ?: mapSocketException(errorDomain, errorDesc, hostname = hostname, errorCode = errorCode)
+                            is WithheldAccess.Known -> withheld.connectFailure(hostname)
+                        }
+                    },
+                    start = { nw_helper_start(conn) },
+                )
+            }
                 ?: run {
                     trace.mark("connect timeout (${config.connectTimeout}) elapsed")
                     throw SocketTimeoutException(
@@ -181,55 +198,12 @@ class NWClientSocketWrapper internal constructor(
                     )
                 }
         } catch (e: Throwable) {
-            nw_helper_force_cancel(conn)
+            release.abort()
             // A failed connect carries its NW timeline; a cancellation is the caller's, not ours to annotate.
             if (e !is kotlinx.coroutines.CancellationException) e.addSuppressed(NwStateTimeline(trace.render()))
             throw e
         }
-        // The connect's handler captures its continuation, which reaches this socket. Network.framework
-        // keeps the handler for the connection's life, so a ready connection gets one that holds the trace
-        // only; otherwise a socket the caller drops is never collectable and its connection never released.
-        val release = NwConnectionRelease(conn)
-        nw_helper_set_state_handler(conn) { state, errorDomain, errorCode, errorDesc, nwEntryNs ->
-            trace.connectionState("client", state, errorDomain, errorCode, errorDesc, nwEntryNs.toLong())
-            if (state == 4) release.failed()
-        }
         return ReadyConnection(conn, release)
-    }
-
-    /** Suspends until [conn] is ready; a waiting, failed or cancelled connection resumes with its error. */
-    private suspend fun awaitReady(
-        conn: nw_connection_t,
-        hostname: String,
-        trace: NwStateTrace,
-    ) = suspendCancellableCoroutine<Unit> { continuation ->
-        // NW calls the handler on a concurrent queue, so two state changes (a TLS `waiting`, then the
-        // `cancelled` our own cleanup causes) can run at once: claim the single resume atomically.
-        val resumed = AtomicInt(0)
-
-        nw_helper_set_state_handler(conn) { state, errorDomain, errorCode, errorDesc, nwEntryNs ->
-            trace.connectionState("client", state, errorDomain, errorCode, errorDesc, nwEntryNs.toLong())
-            val outcome: Result<Unit>? =
-                when (state) {
-                    3 -> Result.success(Unit) // ready
-                    // waiting or failed: the user's settings first, since a denied app also sees no route
-                    1, 4 ->
-                        Result.failure(
-                            when (val withheld = withheldAccess(nw_helper_unsatisfied_reason(conn))) {
-                                WithheldAccess.None ->
-                                    alpnRefusal(errorDomain, errorCode)
-                                        ?: mapSocketException(errorDomain, errorDesc, hostname = hostname, errorCode = errorCode)
-                                is WithheldAccess.Known -> withheld.connectFailure(hostname)
-                            },
-                        )
-                    5 -> Result.failure(SocketIOException(errorDesc ?: "Connection cancelled")) // cancelled
-                    else -> null
-                }
-            if (outcome != null && resumed.compareAndSet(0, 1)) continuation.resumeWith(outcome)
-        }
-
-        nw_helper_start(conn)
-        trace.mark("started")
     }
 }
 
