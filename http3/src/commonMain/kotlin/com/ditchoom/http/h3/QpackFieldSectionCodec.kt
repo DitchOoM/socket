@@ -12,7 +12,6 @@ import com.ditchoom.buffer.codec.DecodeKey
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.utf8Size
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.InternalHttpApi
 
@@ -89,7 +88,7 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
         buffer: WriteBuffer,
         name: String,
     ) {
-        val raw = name.utf8Size()
+        val raw = Utf8.Lenient.size(name)
         val huffman = QpackHuffman.huffmanByteLength(name)
         if (huffman < raw) {
             QpackPrefixedInteger.encode(
@@ -113,7 +112,7 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
         buffer: WriteBuffer,
         string: String,
     ) {
-        val raw = string.utf8Size()
+        val raw = Utf8.Lenient.size(string)
         val huffman = QpackHuffman.huffmanByteLength(string)
         if (huffman < raw) {
             QpackPrefixedInteger.encode(buffer, huffman.toLong(), prefixBits = 7, firstByteFlags = HUFFMAN_BIT)
@@ -317,7 +316,7 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
      * [wireSize] stays exactly equal to the encoded length.
      */
     private fun encodedStringBytes(string: String): Int {
-        val raw = string.utf8Size()
+        val raw = Utf8.Lenient.size(string)
         return minOf(raw, QpackHuffman.huffmanByteLength(string))
     }
 

@@ -192,7 +192,7 @@ internal object WebTransportWire {
         buffer.writeByte((code ushr 8).toByte())
         buffer.writeByte(code.toByte())
         // Utf8.Lenient because [reasonUtf8Bytes] — already written into the capsule's Length above —
-        // comes from `utf8Size()`, which is this policy's `size`. Buffer guarantees the two agree
+        // comes from `Utf8.Lenient.size()`, this policy's own. Buffer guarantees the two agree
         // byte-for-byte on every platform, so the Length cannot describe a different number of bytes
         // than the value that follows it.
         if (reasonUtf8Bytes > 0) buffer.writeText(reason, Utf8.Lenient)

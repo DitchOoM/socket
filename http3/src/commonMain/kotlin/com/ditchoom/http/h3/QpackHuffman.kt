@@ -95,7 +95,7 @@ internal object QpackHuffman {
      * Invokes [action] for each UTF-8 octet of [value] without allocating a buffer or ByteArray.
      * The octets both [encode] and [huffmanByteLength] give the code.
      *
-     * The octets are exactly the ones `writeText(value, Utf8.Lenient)` emits and `utf8Size()`
+     * The octets are exactly the ones `writeText(value, Utf8.Lenient)` emits and `Utf8.Lenient.size()`
      * counts, which is what lets the Huffman and raw branches of a string literal be compared and
      * length-prefixed with the same arithmetic. That includes **substituting U+FFFD for an unpaired
      * surrogate**: encoding such a char as itself would emit a 3-byte CESU-8 sequence (`ED A0 80`

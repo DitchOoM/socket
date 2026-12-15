@@ -1,8 +1,8 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.utf8Size
 import com.ditchoom.http.h3.Framing
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3FrameContext
@@ -35,7 +35,7 @@ class WebTransportClose private constructor(
             code: UInt,
             reason: String = "",
         ): WebTransportCloseOf {
-            val bytes = reason.utf8Size()
+            val bytes = Utf8.Lenient.size(reason)
             return if (bytes > WebTransportWire.MAX_CLOSE_REASON_BYTES) {
                 WebTransportCloseOf.ReasonTooLong(bytes.toLong().bytes)
             } else {

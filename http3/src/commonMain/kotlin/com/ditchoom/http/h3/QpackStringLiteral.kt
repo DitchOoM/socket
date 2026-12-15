@@ -6,7 +6,6 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.buffer.utf8Size
 import com.ditchoom.buffer.writeText
 
 /**
@@ -20,7 +19,7 @@ import com.ditchoom.buffer.writeText
  * expressed by [prefixBits]; [flags] carries any representation pattern bits *above* the `H` bit.
  *
  * Raw literals transcode under [Utf8.Lenient] in **both** directions. That is the policy whose
- * `size` is `utf8Size()`, so the length prefix written here cannot disagree with the bytes that
+ * `size` is what is charged, so the length prefix written here cannot disagree with the bytes that
  * follow it — the two are the same function by construction, on every platform.
  */
 internal object QpackStringLiteral {
@@ -30,7 +29,7 @@ internal object QpackStringLiteral {
         prefixBits: Int,
         flags: Int = 0,
     ) {
-        val raw = string.utf8Size()
+        val raw = Utf8.Lenient.size(string)
         val huffman = QpackHuffman.huffmanByteLength(string)
         val huffmanBit = 1 shl prefixBits
         if (huffman < raw) {
@@ -47,7 +46,7 @@ internal object QpackStringLiteral {
         string: String,
         prefixBits: Int,
     ): Int {
-        val bytes = minOf(string.utf8Size(), QpackHuffman.huffmanByteLength(string))
+        val bytes = minOf(Utf8.Lenient.size(string), QpackHuffman.huffmanByteLength(string))
         return QpackPrefixedInteger.encodedLength(bytes.toLong(), prefixBits) + bytes
     }
 

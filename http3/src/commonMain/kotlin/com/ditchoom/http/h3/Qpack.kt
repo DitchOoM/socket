@@ -5,7 +5,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.readText
-import com.ditchoom.buffer.utf8Size
 import com.ditchoom.http.InternalHttpApi
 
 // Shared QPACK (RFC 9204) helpers used across the field-section codec, the dynamic table, and the
@@ -32,7 +31,7 @@ internal class FieldSectionOverrun : Exception("field section over the limit")
 /**
  * Size an entry contributes to the dynamic table: name + value octets + 32 (RFC 9204 §3.2.1).
  *
- * [utf8Size] is [Utf8.Lenient]'s `size`, which buffer guarantees equals the bytes
+ * This is [Utf8.Lenient]'s `size`, which buffer guarantees equals the bytes
  * `writeText(text, Utf8.Lenient)` emits — so the octet count charged here is the same function that
  * produces the string literal's length prefix, on every platform.
  */
@@ -40,7 +39,7 @@ internal class FieldSectionOverrun : Exception("field section over the limit")
 public fun qpackEntrySize(
     name: String,
     value: String,
-): Long = name.utf8Size().toLong() + value.utf8Size().toLong() + QPACK_ENTRY_OVERHEAD
+): Long = Utf8.Lenient.size(name).toLong() + Utf8.Lenient.size(value).toLong() + QPACK_ENTRY_OVERHEAD
 
 /**
  * Decode [length] bytes at the cursor as a QPACK string, rejecting ill-formed UTF-8 as a typed
