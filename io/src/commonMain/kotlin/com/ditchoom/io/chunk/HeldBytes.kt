@@ -1,7 +1,9 @@
 package com.ditchoom.io.chunk
 
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 
@@ -56,8 +58,9 @@ internal class HeldBytes(
 
     override fun readBuffer(size: Int): ReadBuffer = bytes.readBytes(size)
 
-    // Frame detection only peeks: nothing is taken out of a receive's held bytes as owned segments.
-    override fun readSegments(size: Int): ByteSegments = throw UnsupportedOperationException("frame detection only peeks")
+    // A run over the held bytes themselves, no copy; its close frees the slice (a no-op unless the bytes are pooled).
+    @OptIn(InternalBufferApi::class)
+    override fun readSegments(size: Int): ByteSegments = byteSegmentsOfChunk(bytes.readBytes(size))
 
     override fun <T> readBufferScoped(
         size: Int,

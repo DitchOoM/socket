@@ -57,6 +57,15 @@ public final class com/ditchoom/testkit/StrictNativeMemoryKt {
 	public static final fun strictNoManagedCopies (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/BufferFactory;
 }
 
+public final class com/ditchoom/testkit/StrictSegmentsError : java/lang/AssertionError {
+	public final fun getLeaked ()Ljava/util/List;
+	public final fun getMisuses ()Ljava/util/List;
+}
+
+public final class com/ditchoom/testkit/StrictSegmentsKt {
+	public static final fun strictSegments (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/testkit/TestTimeScaleKt {
 	public static final field TEST_TIME_SCALE_ENV Ljava/lang/String;
 	public static final fun getScaled-LRDsOJo (J)J

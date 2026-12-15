@@ -1059,6 +1059,8 @@ final class com.ditchoom.io.chunk/LeaseTable { // com.ditchoom.io.chunk/LeaseTab
     final fun lend(com.ditchoom.buffer/ReadBuffer, kotlin/Int, com.ditchoom.io.chunk/LentKeeper = ...): kotlin/Long // com.ditchoom.io.chunk/LeaseTable.lend|lend(com.ditchoom.buffer.ReadBuffer;kotlin.Int;com.ditchoom.io.chunk.LentKeeper){}[0]
     final fun retain(kotlin/Long): com.ditchoom.buffer.pool/ByteSegments // com.ditchoom.io.chunk/LeaseTable.retain|retain(kotlin.Long){}[0]
     final fun stripe(): kotlin/Int // com.ditchoom.io.chunk/LeaseTable.stripe|stripe(){}[0]
+    final fun unpin(kotlin/Long) // com.ditchoom.io.chunk/LeaseTable.unpin|unpin(kotlin.Long){}[0]
+    final inline fun <#A1: kotlin/Any?> use(kotlin/Long, kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A1>): #A1 // com.ditchoom.io.chunk/LeaseTable.use|use(kotlin.Long;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>){0§<kotlin.Any?>}[0]
 }
 
 final class com.ditchoom.io.chunk/NowWrite : com.ditchoom.io.chunk/PendingWrite { // com.ditchoom.io.chunk/NowWrite|null[0]

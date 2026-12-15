@@ -3,7 +3,10 @@
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.ReleasedWhileInUse
+import com.ditchoom.buffer.StrictBorrows
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
@@ -25,7 +28,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * stacks, a link always using one, so links on different threads rarely meet; a stack's top carries a count that makes
  * its compare-and-set fail when the same slot left and came back meanwhile.
  */
-@OptIn(ExperimentalAtomicApi::class)
+@OptIn(ExperimentalAtomicApi::class, InternalBufferApi::class)
 @InternalIoApi
 class LeaseTable(
     private val firstSlots: Int,
@@ -51,6 +54,9 @@ class LeaseTable(
         /** The next free slot's place in its stack (index + 1), 0 at the bottom. */
         @Volatile
         var below = 0
+
+        /** Strict mode ([StrictBorrows]): reads of the lent bytes under way; an end that finds one is refused. */
+        val pins = AtomicInt(0)
     }
 
     private val slots = AtomicReference<Array<Slot>>(emptyArray())
@@ -92,6 +98,13 @@ class LeaseTable(
         val slot = slots.load()[indexOf(lease)]
         if (slot.open != lease) throw LentAfterScope()
         slot.open = OVER
+        // Strict: over first, then looked: a read that pins after this sees it over, one that pinned before is seen here. A
+        // refused end keeps the slot and its bytes out, so the read under way never meets the next lending's.
+        if (StrictBorrows.enabled && slot.pins.load() != 0) {
+            val failure = ReleasedWhileInUse("lent bytes")
+            StrictBorrows.failed(failure)
+            throw failure
+        }
         slot.bytes = ReadBuffer.EMPTY_BUFFER
         slot.keeper = CopiesLent
         give(slot)
@@ -100,6 +113,34 @@ class LeaseTable(
     /** Throws [LentAfterScope] once [lease] ended. */
     fun check(lease: Long) {
         if (!isOpen(lease)) throw LentAfterScope()
+    }
+
+    /**
+     * Runs [op] on the bytes [lease] lends; [LentAfterScope] once it ended. In strict mode ([StrictBorrows]) the lease is
+     * pinned for [op]'s length, so an [end] on another thread meanwhile throws [ReleasedWhileInUse] instead of letting [op]
+     * read bytes that went back. Off, one static load more than [bytes].
+     */
+    inline fun <R> use(
+        lease: Long,
+        op: (ReadBuffer) -> R,
+    ): R {
+        if (!StrictBorrows.enabled) return op(bytes(lease))
+        pin(lease)
+        try {
+            return op(bytes(lease))
+        } finally {
+            unpin(lease)
+        }
+    }
+
+    @PublishedApi
+    internal fun pin(lease: Long) {
+        slots.load()[indexOf(lease)].pins.fetchAndAdd(1)
+    }
+
+    @PublishedApi
+    internal fun unpin(lease: Long) {
+        slots.load()[indexOf(lease)].pins.fetchAndAdd(-1)
     }
 
     fun isOpen(lease: Long): Boolean = slots.load()[indexOf(lease)].open == lease
