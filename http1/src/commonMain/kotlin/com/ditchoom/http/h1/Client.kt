@@ -36,6 +36,7 @@ import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.after
 import com.ditchoom.sansio.asEnd
 
 /** The parts of an HTTP/1.1 message a truncation names ([End.Truncated.at]). */
@@ -77,7 +78,7 @@ public class H1Client(
 ) : Machine {
     private val parser = ResponseParser(settings.headLimits)
     private val chunks = ChunkedDecoder(settings.headLimits)
-    private val continueNanos = settings.continueWait.inWholeNanoseconds
+    private val continueWait = settings.continueWait
 
     // ── the exchange in flight ───────────────────────────────────────────────────────────────────────────────────
     private var request: RequestHead = NoRequest.head
@@ -271,7 +272,7 @@ public class H1Client(
                 when {
                     content === RequestContent.None -> R_DONE
                     expects == EXPECT_CONTINUE -> {
-                        continueAt = now.raw + continueNanos
+                        continueAt = now.after(continueWait).raw
                         R_CONTINUE
                     }
                     else -> R_CONTENT

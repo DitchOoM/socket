@@ -792,6 +792,10 @@ public final class com/ditchoom/sansio/Unretired$Companion {
 	public final fun getOpen-n2naghs ()I
 }
 
+public final class com/ditchoom/sansio/ValuesKt {
+	public static final fun after-MgngOOw (JJ)J
+}
+
 public abstract interface class com/ditchoom/sansio/Violation : com/ditchoom/outcome/End$Violated {
 }
 

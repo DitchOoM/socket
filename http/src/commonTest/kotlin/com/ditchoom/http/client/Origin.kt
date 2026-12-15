@@ -24,8 +24,10 @@ internal class Origin(
     wait: Deadline = Deadline.UntilClosed,
     maxContentBytes: Long = 8L * 1024 * 1024,
     pause: (Int) -> Unit = Pool.NoPause,
+    limits: PoolLimits = PoolLimits.Default,
+    startAt: Long = 0,
 ) {
-    val clock = VirtualClock()
+    val clock = VirtualClock().also { it.advance(startAt) }
     val net = VirtualTransport(clock)
     val http =
         httpForTest(
@@ -35,7 +37,7 @@ internal class Origin(
             HttpSettings.Default
                 .withMaxContentBytes(maxContentBytes.bytes)
                 .withDispatcher(Dispatchers.Unconfined)
-                .withPool(PoolLimits.Default.withMaxConnections(maxConnections).withWait(wait)),
+                .withPool(limits.withMaxConnections(maxConnections).withWait(wait)),
             pause,
         )
     val pool: Pool get() = http.core.pool
