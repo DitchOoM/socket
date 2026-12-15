@@ -202,6 +202,12 @@ public class CoreDefaultsCheck {
                 System.exit(1);
             }
             findings.addAll(rulePackage(packaged));
+            List<Source> facts = factScope(Path.of(root));
+            if (facts.stream().noneMatch(f -> f.text().contains("abstract class Fact"))) {
+                System.err.println("CoreDefaultsCheck: rule fact found no Fact under " + root + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            findings.addAll(ruleFacts(facts));
             findings.addAll(speedFindings(Path.of(root)));
         } else {
             for (Path file : files) {
@@ -1502,6 +1508,159 @@ public class CoreDefaultsCheck {
         return failures;
     }
 
+    // ------------------------------------------------------------------------------------------------------------
+    // fact: an observable event is a Fact. `Observed` (com.ditchoom.sansio) is what an Observer sees; every class or object
+    // that implements it, directly or through a sealed parent (`SocketObserved`, `QuicObserved`, an app's `ChatObserved`),
+    // extends `Fact`, whose toString is final and goes through a FactWriter that takes no plain String, and declares no
+    // toString of its own. Any source set, tests included: a test event printing itself bypasses the same rule.
+    // ------------------------------------------------------------------------------------------------------------
+
+    /** One class, object or interface of a source: its direct supertypes (simple names) and whether its own body declares toString. */
+    record FactDecl(String path, int line, String kind, String name, List<String> supers, boolean ownToString, boolean seesObserved) {}
+
+    static final Pattern DECL_START = Pattern.compile("(?<![\\w.])(?:(class|object|interface)\\s+(\\w+)|object\\s*(?=:))");
+    static final Pattern OBSERVED_IMPORT = Pattern.compile("(?m)^import\\s+com\\.ditchoom\\.sansio\\.Observed\\s*$");
+    static final Pattern SANSIO_PACKAGE = Pattern.compile("(?m)^package\\s+com\\.ditchoom\\.sansio\\s*$");
+    static final Pattern OWN_TO_STRING = Pattern.compile("override\\s+fun\\s+toString\\s*\\(");
+
+    static List<FactDecl> declsOf(Source source) {
+        String code = strip(source.text());
+        boolean sees = OBSERVED_IMPORT.matcher(code).find() || SANSIO_PACKAGE.matcher(code).find();
+        List<FactDecl> out = new ArrayList<>();
+        Matcher m = DECL_START.matcher(code);
+        while (m.find()) {
+            String kind = m.group(1) == null ? "object" : m.group(1);
+            String name = m.group(2) == null ? "<anonymous>" : m.group(2);
+            int i = m.end();
+            int parens = 0;
+            int angles = 0;
+            int colon = -1;
+            int end = code.length();
+            boolean body = false;
+            for (int k = i; k < code.length(); k++) {
+                char c = code.charAt(k);
+                if (c == '(') parens++;
+                else if (c == ')') parens--;
+                else if (c == '<') angles++;
+                else if (c == '>' && angles > 0 && code.charAt(k - 1) != '-') angles--;
+                else if (parens == 0 && angles == 0) {
+                    if (c == ':' && colon < 0 && code.charAt(k + 1) != ':') colon = k + 1;
+                    else if (c == '{') { end = k; body = true; break; }
+                    else if (c == '}' || c == '=') { end = k; break; }
+                    else if (c == '\n' && code.startsWith("\n", k + 1) || c == '\n' && code.substring(k + 1).matches("(?s)\\s*\\n.*")) { end = k; break; }
+                }
+                if (parens < 0) { end = k; break; }
+            }
+            List<String> supers = new ArrayList<>();
+            if (colon >= 0 && colon < end) {
+                int depth = 0;
+                StringBuilder piece = new StringBuilder();
+                String list = code.substring(colon, end);
+                for (int k = 0; k <= list.length(); k++) {
+                    char c = k < list.length() ? list.charAt(k) : ',';
+                    if (c == '(' || c == '<') depth++;
+                    else if ((c == ')' || c == '>') && depth > 0) depth--;
+                    if (c == ',' && depth == 0) {
+                        String t = piece.toString().strip().split("[\\s(<]")[0];
+                        if (!t.isEmpty()) supers.add(t.substring(t.lastIndexOf('.') + 1));
+                        piece.setLength(0);
+                    } else piece.append(c);
+                }
+            }
+            boolean own = false;
+            if (body) {
+                int depth = 0;
+                for (int k = end; k < code.length(); k++) {
+                    char c = code.charAt(k);
+                    if (c == '{') depth++;
+                    else if (c == '}') {
+                        depth--;
+                        if (depth == 0) break;
+                    } else if (depth == 1 && c == 'o' && OWN_TO_STRING.matcher(code).region(k, code.length()).lookingAt()) {
+                        own = true;
+                        break;
+                    }
+                }
+            }
+            out.add(new FactDecl(source.path(), lineOf(code, m.start()), kind, name, supers, own, sees));
+        }
+        return out;
+    }
+
+    static List<Finding> ruleFacts(List<Source> sources) {
+        List<FactDecl> decls = new ArrayList<>();
+        for (Source source : sources) decls.addAll(declsOf(source));
+        Set<String> family = new HashSet<>();
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (FactDecl d : decls) {
+                if (!d.kind().equals("interface") || family.contains(d.name())) continue;
+                if (d.supers().stream().anyMatch(t -> t.equals("Observed") ? d.seesObserved() : family.contains(t))) grew |= family.add(d.name());
+            }
+        }
+        List<Finding> out = new ArrayList<>();
+        for (FactDecl d : decls) {
+            if (d.kind().equals("interface") || d.name().equals("Fact")) continue;
+            boolean observable = d.supers().stream().anyMatch(t -> t.equals("Observed") ? d.seesObserved() : family.contains(t));
+            if (!observable) continue;
+            if (!d.supers().contains("Fact")) out.add(new Finding(d.path(), d.line(), "fact", d.name() + " is observable and not a Fact"));
+            if (d.ownToString()) out.add(new Finding(d.path(), d.line(), "fact", d.name() + " writes its own toString; a Fact prints through write"));
+        }
+        return out;
+    }
+
+    static List<Source> factScope(Path root) throws IOException {
+        List<Source> out = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(root)) {
+            for (Path p : walk.filter(Files::isRegularFile).filter(f -> f.toString().endsWith(".kt")).sorted().toList()) {
+                String rel = root.relativize(p).toString().replace('\\', '/');
+                boolean skipped = false;
+                for (String part : rel.split("/")) {
+                    if (part.startsWith(".") || part.equals("build") || part.equals("node_modules") || part.equals("kotlin-js-store")) skipped = true;
+                }
+                if (!skipped) out.add(new Source(rel, Files.readString(p)));
+            }
+        }
+        return out;
+    }
+
+    static int selfTestFacts() {
+        int failures = 0;
+        String sees = "import com.ditchoom.sansio.Observed\n";
+        String family = sees + "sealed interface HttpObserved : Observed\n";
+        List<List<Source>> planted = List.of(
+            List.of(new Source("a/A.kt", sees + "class A : Observed {\n    override val level = 1\n}")),
+            List.of(new Source("a/A.kt", sees + "data object A : Observed")),
+            List.of(new Source("a/A.kt", family + "\ndata class CallStarted(val a: Int) : HttpObserved {\n    override val level = 1\n}")),
+            List.of(new Source("a/A.kt", family), new Source("b/B.kt", "class CallEnded(\n    val a: Int,\n) : HttpObserved,\n    Other {\n}")),
+            List.of(new Source("a/A.kt", family + "\nclass B : Fact(), HttpObserved {\n    override fun toString(): String = \"x\"\n}")),
+            List.of(new Source("a/A.kt", sees + "val e = object : Observed {\n    override val level = 1\n}")),
+            List.of(new Source("sans/S.kt", "package com.ditchoom.sansio\n\nsealed interface SessionObserved : Observed\n\nclass Changed(val a: Int) : SessionObserved {\n}")));
+        List<List<Source>> clean = List.of(
+            List.of(new Source("a/A.kt", family + "\nclass A : Fact(), HttpObserved {\n    override fun write(out: FactWriter) = Unit\n}")),
+            List.of(new Source("a/A.kt", family), new Source("b/B.kt", "class CallEnded(\n    val a: Int,\n) : Fact(),\n    HttpObserved {\n    override fun write(out: FactWriter) = Unit\n}")),
+            List.of(new Source("n/N.kt", "sealed interface InternetAccess {\n    sealed interface Observed : InternetAccess\n\n    data object Confirmed : Observed\n}")),
+            List.of(new Source("s/F.kt", "package com.ditchoom.sansio\n\nabstract class Fact : Observed {\n    final override fun toString(): String = \"\"\n}")),
+            List.of(new Source("a/A.kt", family + "\nclass A : Fact(), HttpObserved {\n    class Inner {\n        override fun toString(): String = \"i\"\n    }\n\n    override fun write(out: FactWriter) = Unit\n}")),
+            List.of(new Source("a/A.kt", sees + "class Totals(val n: Int) {\n    override fun toString(): String = \"n=$n\"\n}")));
+        for (List<Source> sources : planted) {
+            if (ruleFacts(sources).isEmpty()) {
+                System.err.println("SELFTEST: rule fact missed " + sources);
+                failures++;
+            }
+        }
+        for (List<Source> sources : clean) {
+            List<Finding> found = ruleFacts(sources);
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: rule fact flagged " + found);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule fact: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
     /** The modules whose tests open QUIC connections. */
     static final List<String> QUIC_MODULES = List.of(
         "quic", "quic-quiche", "quic-quiche-sim", "http3", "webtransport", "testsuite");
@@ -2332,6 +2491,7 @@ public class CoreDefaultsCheck {
         failures += selfTestLoopSize();
         failures += selfTestIdleEquality();
         failures += selfTestPackage();
+        failures += selfTestFacts();
         failures += selfTestSpeed();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
