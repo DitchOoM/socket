@@ -723,7 +723,8 @@ class PeerLeftARequestUnfinished:
     arrived, no FIN, no reset) while every request that did arrive whole was answered: the peer wrote a partial
     request, a short write it never resumed, so there was nothing complete for us to answer. What arrived of each
     unfinished stream is a nonempty prefix, shorter than every request line the runner reports it left empty (`GET
-    /<file>` and a CRLF, the stock quiche client's HTTP/0.9 request), and there are as many of them as empty downloads."""
+    /<file>` and a CRLF, the stock quiche client's HTTP/0.9 request). The runner compares the downloads in turn and stops
+    at the first wrong one (`_check_files`), so it names at least one empty download and never more than were cut."""
 
     kind = "peer-left-a-request-unfinished"
 
@@ -743,7 +744,7 @@ class PeerLeftARequestUnfinished:
         files = test_evidence.get("runner", {}).get("empty_download_files", [])
         shortest = min((len(f"GET /{name}\r\n") for name in files), default=0)
         cuts = [b for c in connections for b in c.get("peer_unfinished_stream_bytes", [])]
-        prefixes = len(files) == unanswered == len(cuts) and all(0 < b < shortest for b in cuts)
+        prefixes = 1 <= len(files) <= unanswered == len(cuts) and all(0 < b < shortest for b in cuts)
         if unanswered and accounted and prefixes:
             return Matched(
                 f"peer gave up on {unanswered} request(s) after its idle timeout; we answered the {connections[0]['fin_sent_streams']} "

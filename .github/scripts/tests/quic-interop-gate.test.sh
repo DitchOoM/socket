@@ -462,7 +462,7 @@ expect "mvfst handshakeloss expects the probed-on-time idle-out as flaky" "$(pyt
 # Run 44402991044, our-server-raised-streams against the stock quiche client: 1999 requests opened, 1992 answered, the
 # other 7 began as short STREAM frames (3 bytes, no FIN: the client's send said Done) and were never finished; the
 # client logged "completed 1992/1999 requests" after its idle timeout and exited 254. Each unfinished stream is a
-# nonempty prefix of its request line (`GET /<file>` and a CRLF) and the runner reports one empty download per stream.
+# nonempty prefix of its request line (`GET /<file>` and a CRLF); the runner names at least one of the empty downloads.
 unfin='"fin_sent_streams":1992,"peer_bidi_streams_opened":1999,"peer_unfinished_streams":7,"peer_unfinished_stream_bytes":[3,3,3,3,3,3,3]'
 unf='{"kind":"peer-left-a-request-unfinished"}'
 unfconn() { hconn a "$1" | sed 's/"fin_sent_streams":1,//;s/"peer_bidi_streams_opened":0,//'; }
@@ -479,6 +479,10 @@ check_kind "a request cut after 23 of its 29 bytes, the rest answered" "$unf" ou
 check_kind "an unfinished stream holding a whole request line is not a cut" "$unf" our-server "{\"connections\":[$(unfconn "$cut23" | sed 's/\[23\]/[29]/')],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\"]}}" NotMatched
 check_kind "an unfinished stream with no bytes is not a cut" "$unf" our-server "{\"connections\":[$(unfconn "$cut23" | sed 's/\[23\]/[0]/')],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\"]}}" NotMatched
 check_kind "an unfinished stream the runner does not report as an empty download is not a cut" "$unf" our-server "{\"connections\":[$(unfconn "$cut23")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1}" NotMatched
+# Run of 2026-12-15, the same client: two requests cut, after 7 and 25 bytes; the runner stops at the first wrong download and names only that.
+cut2="\"fin_sent_streams\":1997,\"peer_bidi_streams_opened\":1999,\"peer_unfinished_streams\":2,\"peer_unfinished_stream_bytes\":[7,25]"
+check_kind "two requests cut, only the first empty download named" "$unf" our-server "{\"connections\":[$(unfconn "$cut2")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":2,\"runner\":{\"empty_download_files\":[\"monstrous-savory-computer\"]}}" Matched
+check_kind "two requests cut, one of them unexplained by the client's count" "$unf" our-server "{\"connections\":[$(unfconn "$cut2")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"monstrous-savory-computer\"]}}" NotMatched
 check_kind "two empty downloads for one unfinished stream is another failure" "$unf" our-server "{\"connections\":[$(unfconn "$cut23")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\",\"another\"]}}" NotMatched
 check_kind "the signature is about the peer client" "$unf" our-client "{\"connections\":[$(unfconn "$cut23")],\"exits\":{\"client\":254},\"peer_unanswered_requests\":1,\"runner\":{\"empty_download_files\":[\"surprised-many-tractor\"]}}" NotMatched
 expect "quiche multiplexing expects the unfinished-request signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server-raised-streams"]["quiche"]["multiplexing"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-left-a-download-empty', 'peer-left-a-request-unfinished']"
