@@ -121,7 +121,9 @@ class Http3DockerInteropTests {
                     if (connected) throw t // a post-handshake failure is a real eviction/QPACK regression
                     recordSkip(
                         Http3DockerInteropTests::class,
-                        SkipReason.ServerNotRunning("$host:$port did not answer (${t.message}); start it with http3/docker-interop/run-server.sh"),
+                        SkipReason.ServerNotRunning(
+                            "$host:$port did not answer (${t.message}); start it with http3/docker-interop/run-server.sh",
+                        ),
                         SkipGate.HostCannotProvideIt("the interop server container, which the lane starts"),
                     )
                 }

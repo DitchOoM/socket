@@ -553,6 +553,21 @@ sealed interface com.ditchoom.testkit.skip/SkipReason { // com.ditchoom.testkit.
         final fun toString(): kotlin/String // com.ditchoom.testkit.skip/SkipReason.OptInLaneNotRequested.toString|toString(){}[0]
     }
 
+    final class ServerNotRunning : com.ditchoom.testkit.skip/SkipReason { // com.ditchoom.testkit.skip/SkipReason.ServerNotRunning|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.testkit.skip/SkipReason.ServerNotRunning.<init>|<init>(kotlin.String){}[0]
+
+        final val detail // com.ditchoom.testkit.skip/SkipReason.ServerNotRunning.detail|{}detail[0]
+            final fun <get-detail>(): kotlin/String // com.ditchoom.testkit.skip/SkipReason.ServerNotRunning.detail.<get-detail>|<get-detail>(){}[0]
+        final val label // com.ditchoom.testkit.skip/SkipReason.ServerNotRunning.label|{}label[0]
+            final fun <get-label>(): kotlin/String // com.ditchoom.testkit.skip/SkipReason.ServerNotRunning.label.<get-label>|<get-label>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.testkit.skip/SkipReason.ServerNotRunning.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.testkit.skip/SkipReason.ServerNotRunning // com.ditchoom.testkit.skip/SkipReason.ServerNotRunning.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.skip/SkipReason.ServerNotRunning.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.skip/SkipReason.ServerNotRunning.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.skip/SkipReason.ServerNotRunning.toString|toString(){}[0]
+    }
+
     final class SimulatorLacksFixtures : com.ditchoom.testkit.skip/SkipReason { // com.ditchoom.testkit.skip/SkipReason.SimulatorLacksFixtures|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.testkit.skip/SkipReason.SimulatorLacksFixtures.<init>|<init>(kotlin.String){}[0]
 
