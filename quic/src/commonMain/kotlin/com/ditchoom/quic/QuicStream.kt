@@ -94,6 +94,15 @@ interface QuicSendStream : ByteOut {
  */
 interface QuicStreamReceiver {
     /**
+     * Where the next [onBytes] runs, asked on the network loop with [held] showing the bytes it would be given (peek, do not
+     * move them) and answered at once. The default is [ReceiverPlace.Handlers], this interface's rule above.
+     * [ReceiverPlace.Loop] runs [onBytes] on the loop's own thread in the pass that read the bytes, so what it queues with
+     * [QuicSendStream.trySend] leaves in that same pass: for a callback that is quick and never blocks, since while it runs no
+     * connection on the loop is served. The loop times it and reports one that held the loop past its turn.
+     */
+    fun placeFor(held: ReadBuffer): ReceiverPlace = ReceiverPlace.Handlers
+
+    /**
      * The stream's next bytes: what an earlier call or read left, then everything that arrived since.
      * Lent: valid until this returns. Take what you can by reading [bytes] forward; its position when this returns says how much was taken.
      * The rest is offered again: at once when this call took some, else with the next bytes that arrive or once the
@@ -103,6 +112,15 @@ interface QuicStreamReceiver {
 
     /** No more bytes will come, as [end] says. Called once, last; not called after [QuicReceiveStream.stop]. */
     fun onEnd(end: End)
+}
+
+/** Where a [QuicStreamReceiver] is called. */
+enum class ReceiverPlace {
+    /** On the connection's handler lane: the default, where code may take its time. */
+    Handlers,
+
+    /** On the network loop's thread, in the pass that read the bytes: only for a callback that is quick and never blocks. */
+    Loop,
 }
 
 /** What [QuicReceiveStream.receive] came to. */

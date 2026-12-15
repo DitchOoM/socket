@@ -281,6 +281,31 @@ final class com.ditchoom.trace/BlockedLoop : com.ditchoom.trace/KeptRecord { // 
     final fun toString(): kotlin/String // com.ditchoom.trace/BlockedLoop.toString|toString(){}[0]
 }
 
+final class com.ditchoom.trace/CallbackAllocated : com.ditchoom.trace/KeptRecord { // com.ditchoom.trace/CallbackAllocated|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/Long, kotlin/Long) // com.ditchoom.trace/CallbackAllocated.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.Long;kotlin.Long){}[0]
+
+    final val budget // com.ditchoom.trace/CallbackAllocated.budget|{}budget[0]
+        final fun <get-budget>(): kotlin/Long // com.ditchoom.trace/CallbackAllocated.budget.<get-budget>|<get-budget>(){}[0]
+    final val bytes // com.ditchoom.trace/CallbackAllocated.bytes|{}bytes[0]
+        final fun <get-bytes>(): kotlin/Long // com.ditchoom.trace/CallbackAllocated.bytes.<get-bytes>|<get-bytes>(){}[0]
+    final val code // com.ditchoom.trace/CallbackAllocated.code|{}code[0]
+        final fun <get-code>(): kotlin/String // com.ditchoom.trace/CallbackAllocated.code.<get-code>|<get-code>(){}[0]
+    final val connection // com.ditchoom.trace/CallbackAllocated.connection|{}connection[0]
+        final fun <get-connection>(): kotlin/String // com.ditchoom.trace/CallbackAllocated.connection.<get-connection>|<get-connection>(){}[0]
+    final val loop // com.ditchoom.trace/CallbackAllocated.loop|{}loop[0]
+        final fun <get-loop>(): kotlin/String // com.ditchoom.trace/CallbackAllocated.loop.<get-loop>|<get-loop>(){}[0]
+
+    final fun component1(): kotlin/String // com.ditchoom.trace/CallbackAllocated.component1|component1(){}[0]
+    final fun component2(): kotlin/String // com.ditchoom.trace/CallbackAllocated.component2|component2(){}[0]
+    final fun component3(): kotlin/String // com.ditchoom.trace/CallbackAllocated.component3|component3(){}[0]
+    final fun component4(): kotlin/Long // com.ditchoom.trace/CallbackAllocated.component4|component4(){}[0]
+    final fun component5(): kotlin/Long // com.ditchoom.trace/CallbackAllocated.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.trace/CallbackAllocated // com.ditchoom.trace/CallbackAllocated.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.Long;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/CallbackAllocated.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.trace/CallbackAllocated.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.trace/CallbackAllocated.toString|toString(){}[0]
+}
+
 final class com.ditchoom.trace/EndedFlight : com.ditchoom.trace/KeptRecord { // com.ditchoom.trace/EndedFlight|null[0]
     constructor <init>(com.ditchoom.trace/FlightSide, kotlin.collections/List<com.ditchoom.transport.trace/TraceEvent>, kotlin/String) // com.ditchoom.trace/EndedFlight.<init>|<init>(com.ditchoom.trace.FlightSide;kotlin.collections.List<com.ditchoom.transport.trace.TraceEvent>;kotlin.String){}[0]
 
@@ -444,4 +469,32 @@ final object com.ditchoom.trace/LiveFlights { // com.ditchoom.trace/LiveFlights|
     final fun start() // com.ditchoom.trace/LiveFlights.start|start(){}[0]
     final fun state(): com.ditchoom.trace/LiveWatch // com.ditchoom.trace/LiveFlights.state|state(){}[0]
     final fun stop() // com.ditchoom.trace/LiveFlights.stop|stop(){}[0]
+}
+
+final object com.ditchoom.trace/LoopCallbackWatch { // com.ditchoom.trace/LoopCallbackWatch|null[0]
+    final const val DEFAULT_BUDGET_BYTES // com.ditchoom.trace/LoopCallbackWatch.DEFAULT_BUDGET_BYTES|{}DEFAULT_BUDGET_BYTES[0]
+        final fun <get-DEFAULT_BUDGET_BYTES>(): kotlin/Long // com.ditchoom.trace/LoopCallbackWatch.DEFAULT_BUDGET_BYTES.<get-DEFAULT_BUDGET_BYTES>|<get-DEFAULT_BUDGET_BYTES>(){}[0]
+    final const val DEFAULT_SAMPLE_EVERY // com.ditchoom.trace/LoopCallbackWatch.DEFAULT_SAMPLE_EVERY|{}DEFAULT_SAMPLE_EVERY[0]
+        final fun <get-DEFAULT_SAMPLE_EVERY>(): kotlin/Int // com.ditchoom.trace/LoopCallbackWatch.DEFAULT_SAMPLE_EVERY.<get-DEFAULT_SAMPLE_EVERY>|<get-DEFAULT_SAMPLE_EVERY>(){}[0]
+
+    final fun budgetBytes(): kotlin/Long // com.ditchoom.trace/LoopCallbackWatch.budgetBytes|budgetBytes(){}[0]
+    final fun restore(com.ditchoom.trace/LoopCallbackWatch.Settings) // com.ditchoom.trace/LoopCallbackWatch.restore|restore(com.ditchoom.trace.LoopCallbackWatch.Settings){}[0]
+    final fun sampleEvery(): kotlin/Int // com.ditchoom.trace/LoopCallbackWatch.sampleEvery|sampleEvery(){}[0]
+    final fun set(kotlin/Long, kotlin/Int): com.ditchoom.trace/LoopCallbackWatch.Settings // com.ditchoom.trace/LoopCallbackWatch.set|set(kotlin.Long;kotlin.Int){}[0]
+
+    final class Settings { // com.ditchoom.trace/LoopCallbackWatch.Settings|null[0]
+        constructor <init>(kotlin/Long, kotlin/Int) // com.ditchoom.trace/LoopCallbackWatch.Settings.<init>|<init>(kotlin.Long;kotlin.Int){}[0]
+
+        final val budgetBytes // com.ditchoom.trace/LoopCallbackWatch.Settings.budgetBytes|{}budgetBytes[0]
+            final fun <get-budgetBytes>(): kotlin/Long // com.ditchoom.trace/LoopCallbackWatch.Settings.budgetBytes.<get-budgetBytes>|<get-budgetBytes>(){}[0]
+        final val sampleEvery // com.ditchoom.trace/LoopCallbackWatch.Settings.sampleEvery|{}sampleEvery[0]
+            final fun <get-sampleEvery>(): kotlin/Int // com.ditchoom.trace/LoopCallbackWatch.Settings.sampleEvery.<get-sampleEvery>|<get-sampleEvery>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.trace/LoopCallbackWatch.Settings.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.trace/LoopCallbackWatch.Settings.component2|component2(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/Int = ...): com.ditchoom.trace/LoopCallbackWatch.Settings // com.ditchoom.trace/LoopCallbackWatch.Settings.copy|copy(kotlin.Long;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/LoopCallbackWatch.Settings.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.trace/LoopCallbackWatch.Settings.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.trace/LoopCallbackWatch.Settings.toString|toString(){}[0]
+    }
 }

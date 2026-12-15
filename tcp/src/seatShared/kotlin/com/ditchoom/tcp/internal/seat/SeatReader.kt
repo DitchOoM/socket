@@ -3,6 +3,7 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.decode.LoopFrameAsk
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -35,6 +36,18 @@ internal class SeatReader(
     private val slot = ReadState.Slot()
     private val aheadArmed = ReadState.Ahead(ReadState.Idle.Armed, slot)
     private val aheadUnarmed = ReadState.Ahead(ReadState.Idle.Unarmed, slot)
+
+    /**
+     * The frame the parked reader asked the loop to decode for it, set by the reader before it waits and cleared when the wait
+     * ended; read on the loop only while the state shows a reader waiting, which orders it after the set.
+     */
+    @Volatile
+    private var ask: LoopFrameAsk? = null
+
+    /** Reader only: the next wait may have the loop decode a small whole frame ([LoopFrameAsk]); null when it may not. */
+    fun placing(ask: LoopFrameAsk?) {
+        this.ask = ask
+    }
 
     /** The latest deadline that expired a wait, by the due it named; only the loop writes it. */
     @Volatile
@@ -222,6 +235,8 @@ internal class SeatReader(
             return false
         }
         if (buffer !is PlatformBuffer) return true
+        // A reader that waits for a frame: a small whole one is decoded here, in the pass that read it, and the reader takes the value.
+        ask?.offer(buffer)
         // A full chunk likely left more queued: the reader takes it inline, so interest goes off rather than wake the
         // loop again for bytes the reader will have taken. A short one drained the channel: interest stays for the next wait.
         val ahead = if (buffer.limit() < buffer.capacity) aheadArmed else aheadUnarmed

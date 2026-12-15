@@ -455,3 +455,15 @@ tasks.register("shrunkConsumerProbe") {
         if (failed.isNotEmpty()) throw GradleException("ShrunkConsumerProbe failed from: ${failed.joinToString { it.first }}")
     }
 }
+
+tasks.register<Sync>("remoteDist") {
+    description = "The benchmark main (DecodePlacementAb) and its runtime classpath in build/remote, to run on another machine."
+    from(tasks.named("jar")) { into("lib") }
+    from(configurations.runtimeClasspath.map { cp -> cp.filter { it.name.endsWith(".jar") } }) { into("lib") }
+    from(stagedQuicheNatives) { into("natives") }
+    from(certDir) {
+        into("certs")
+        include("cert.crt", "cert.key")
+    }
+    into(layout.buildDirectory.dir("remote"))
+}

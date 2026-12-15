@@ -54,6 +54,7 @@ kotlin {
             implementation(project(":udp"))
             implementation(project(":quic-quiche"))
             implementation(libs.buffer)
+            implementation(libs.buffer.crypto)
             implementation(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies {

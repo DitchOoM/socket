@@ -261,29 +261,32 @@ object IoUringManager {
     suspend fun submitAndWait(
         abandoned: (result: Int) -> Unit = {},
         prepareOp: SqePreparer,
-    ): Int = submit(Expiry.Never, abandoned, prepareOp)
+    ): Int = submit(Expiry.Never, abandoned, NoCompletion, prepareOp)
 
     /**
      * As [submitAndWait] with no bound, but the operation is cancelled once [timeout] has passed on [marks]: the clock the
-     * caller's configuration holds, which the kernel does not read (see [expiryAfter]).
+     * caller's configuration holds, which the kernel does not read (see [expiryAfter]). [onCompleted] runs on the event loop's
+     * thread with the result, before the caller is resumed, when the operation completed with a result above zero.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun submitAndWait(
         timeout: Duration,
         marks: TimeSource,
         abandoned: (result: Int) -> Unit = {},
+        onCompleted: (result: Int) -> Unit = NoCompletion,
         prepareOp: SqePreparer,
-    ): Int = submit(expiryAfter(timeout, marks), abandoned, prepareOp)
+    ): Int = submit(expiryAfter(timeout, marks), abandoned, onCompleted, prepareOp)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun submit(
         expiry: Expiry,
         abandoned: (result: Int) -> Unit,
+        onCompleted: (result: Int) -> Unit,
         prepareOp: SqePreparer,
     ): Int {
         val userData = nextUserData()
         val deferred = CompletableDeferred<Int>()
-        enqueue(SubmissionRequest(userData, deferred, expiry, SubmissionKind.Awaited, prepareOp))
+        enqueue(SubmissionRequest(userData, deferred, expiry, SubmissionKind.Awaited, onCompleted, prepareOp))
         return awaitCompletion(userData, deferred, abandoned)
     }
 
@@ -311,7 +314,7 @@ object IoUringManager {
                 deferred,
                 expiryAfter(timeout, marks),
                 SubmissionKind.Awaited,
-                SqePreparer { sqe, _ -> prepareOp(sqe) },
+                prepareOp = SqePreparer { sqe, _ -> prepareOp(sqe) },
             ),
         )
         return awaitCompletion(userData, deferred, abandoned = {})

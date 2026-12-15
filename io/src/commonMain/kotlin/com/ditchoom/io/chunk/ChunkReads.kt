@@ -3,6 +3,7 @@ package com.ditchoom.io.chunk
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.time.Duration
@@ -26,6 +27,16 @@ interface ChunkReads {
     /** After [next] was cancelled: the bytes it had got by then, once; empty when none. */
     fun late(): ReadBuffer = ReadBuffer.EMPTY_BUFFER
 
+    /**
+     * The reader's, just before a [next] that waits for a frame: [ask] (null when the wait is for something else, or ends) may be
+     * offered the bytes by the thread that reads them, which decodes a small whole frame there; see [LoopFrameAsk]. A source
+     * with no thread of its own to decode on ignores it.
+     */
+    fun placing(ask: LoopFrameAsk?) {}
+
+    /** Whether [placing] does anything: a link whose receives are never offered a frame makes no ask. */
+    val placesFrames: Boolean get() = false
+
     /** A buffer [now], [next] or [late] answered is done with. Called once for each. */
     fun giveBack(bytes: ReadBuffer) = bytes.freeIfNeeded()
 }
@@ -48,10 +59,58 @@ fun outcomeOf(answer: Any): Outcome<ReadBuffer> =
 @InternalIoApi
 object NotNow
 
-/** The bytes a link's owned read ([read]) answers, freed once read. */
+/**
+ * The bytes a link's owned read ([read]) answers, freed once read. A link whose transport completes a read on a thread of its own
+ * (the ring's poller, Network.framework's queue) sets [arrivals] and calls [arrived] there, with the bytes, before it resumes the
+ * reader: a parked receive's ask decodes a small whole frame on that thread, in the pass that read it.
+ */
 @InternalIoApi
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 class OwnedChunks(
     private val read: suspend (Duration) -> Outcome<ReadBuffer>,
+    private val arrivals: Boolean = false,
 ) : ChunkReads {
+    private val asking = kotlin.concurrent.atomics.AtomicReference<AskedFrames>(NoFrameAsked)
+
+    override val placesFrames: Boolean get() = arrivals
+
+    override fun placing(ask: LoopFrameAsk?) {
+        asking.store(if (ask == null) NoFrameAsked else AskedFrames.Wanted(ask))
+    }
+
+    /** The thread that completed a read: [bytes] hold the read's, from their position. Offers them to the receive parked on them. */
+    fun arrived(bytes: ReadBuffer) {
+        when (val wanted = asking.load()) {
+            is AskedFrames.Wanted -> wanted.ask.offer(bytes)
+            NoFrameAsked -> Unit
+        }
+    }
+
+    /** As [arrived], for a buffer the transport filled to [received] bytes and has not yet flipped for reading. */
+    fun arrivedIn(
+        bytes: ReadBuffer,
+        received: Int,
+    ) {
+        if (asking.load() !is AskedFrames.Wanted) return
+        val position = bytes.position()
+        val limit = bytes.limit()
+        bytes.setLimit(position + received)
+        try {
+            arrived(bytes)
+        } finally {
+            bytes.setLimit(limit)
+            bytes.position(position)
+        }
+    }
+
     override suspend fun next(deadline: Duration): Any = read(deadline).erased()
 }
+
+/** Whether a receive is parked on a link's [OwnedChunks] and asked to have its frame decoded where the bytes arrive. */
+private sealed interface AskedFrames {
+    class Wanted(
+        val ask: LoopFrameAsk,
+    ) : AskedFrames
+}
+
+private object NoFrameAsked : AskedFrames

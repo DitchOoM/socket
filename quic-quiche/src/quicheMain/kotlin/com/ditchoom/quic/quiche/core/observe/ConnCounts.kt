@@ -26,6 +26,12 @@ internal class ConnCounts {
     private val expiredIn = Counter()
     private val droppedAtClose = Counter()
     private val unheld = Counter()
+    private val onLoop = Counter()
+    private val byReader = Counter()
+    private val overran = Counter()
+    private val callbackBytes = Counter()
+    private val callbackSampled = Counter()
+    private val callbackOver = Counter()
 
     /** Times a caller entered a free connection and served it on its own thread. */
     val enteredInPlace: Long get() = entered.value()
@@ -81,8 +87,39 @@ internal class ConnCounts {
      */
     val datagramsUnheldAtEnd: Long get() = unheld.value()
 
+    /** Received frames a receive's codec decoded inside the connection while the read was parked: on the loop in the pass that received them, or by the caller that entered the free connection to park the read. */
+    val framesDecodedInside: Long get() = onLoop.value()
+
+    /** Received frames the reading coroutine decoded itself: placed on a worker by their size, or the loop had none to serve. */
+    val framesDecodedByReader: Long get() = byReader.value()
+
+    /** Loop decodes that took longer than their codec's cost class said they would: a codec that describes itself wrongly. */
+    val decodeOverruns: Long get() = overran.value()
+
+    /** Bytes the loop's callbacks allocated in the calls that were measured (JVM only; see [callbacksMeasured]). */
+    val callbackAllocatedBytes: Long get() = callbackBytes.value()
+
+    /** Callback calls whose allocation was measured: one in every `LoopCallbackWatch.sampleEvery`. */
+    val callbacksMeasured: Long get() = callbackSampled.value()
+
+    /** Measured callback calls that allocated more than the budget. */
+    val callbackAllocationOverruns: Long get() = callbackOver.value()
+
     /** Datagrams whose due time quiche stamped on a clock the loop does not read: each was sent at once, unpaced. */
     val pacingClockMismatches: Long get() = mismatched.value()
+
+    fun frameDecodedInside() = onLoop.increment()
+
+    fun frameDecodedByReader() = byReader.increment()
+
+    fun callbackMeasured(bytes: Long) {
+        callbackSampled.increment()
+        callbackBytes.add(bytes)
+    }
+
+    fun callbackAllocationOverran() = callbackOver.increment()
+
+    fun decodeOverran() = overran.increment()
 
     fun enteredInPlace() = entered.increment()
 

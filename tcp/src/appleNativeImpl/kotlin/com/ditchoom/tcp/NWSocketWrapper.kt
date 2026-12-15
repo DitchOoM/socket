@@ -139,8 +139,8 @@ open class NWSocketWrapper(
             nw_helper_remote_port(it).toInt()
         } ?: -1
 
-    private val linkReads =
-        ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
+    private val chunks = OwnedChunks(::readForScopes, arrivals = true)
+    private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
@@ -221,6 +221,8 @@ open class NWSocketWrapper(
                     val buffer = NSDataBuffer(data, ByteOrder.BIG_ENDIAN)
                     buffer.position(data.length.toInt())
                     buffer.resetForRead()
+                    // Network.framework's queue has the bytes: a receive parked for a small whole frame has it decoded here, before it is resumed.
+                    chunks.arrived(buffer)
                     deferred.complete(buffer)
                 }
                 // This side's close ended the receive: NW completes a pending receive on cancel with

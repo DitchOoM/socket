@@ -98,14 +98,8 @@ open class LinuxSocketWrapper : ClientSocket {
 
     override suspend fun remotePort(): Int = descriptor.withOpenNowOr(-1, ::getRemotePort)
 
-    private val linkReads =
-        ScopedReads(
-            OwnedChunks(::readForScopes),
-            Leases,
-            config.maxFrameBytes,
-            config.clocks.monotonic,
-            config.bufferFactory,
-        )
+    private val chunks = OwnedChunks(::readForScopes, arrivals = true)
+    private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
@@ -190,6 +184,8 @@ open class LinuxSocketWrapper : ClientSocket {
             SocketDescriptor.Lane.Read,
             timeout,
             abandoned = { received -> if (received > 0) salvage.hold(buffer, received) },
+            // The ring's thread has the bytes: a receive parked for a small whole frame has it decoded here, before it is resumed.
+            onCompleted = { received -> chunks.arrivedIn(buffer, received) },
         ) { sqe, open ->
             io_uring_prep_recv(sqe, open, ptr, size.convert(), 0)
         }
