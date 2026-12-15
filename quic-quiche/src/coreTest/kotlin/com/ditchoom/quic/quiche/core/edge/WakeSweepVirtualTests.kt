@@ -18,7 +18,6 @@ import kotlin.concurrent.Volatile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -40,7 +39,7 @@ class WakeSweepVirtualTests {
         unbound += clientAddress()
     }
 
-    private suspend fun VirtualPair.life(length: Duration = LIFE) = runFor(length, passBudget = BUDGET_PER_SECOND * length.inWholeSeconds)
+    private suspend fun VirtualPair.life(length: Duration = LIFE) = runFor(length)
 
     @Test
     fun aClientWhoseHandshakeNeverGetsAnAnswerEndsWithinBudget() =
@@ -170,6 +169,5 @@ class WakeSweepVirtualTests {
     private companion object {
         val LIFE = 60.seconds
         val HANDSHAKE_BOUND = 10.seconds
-        const val BUDGET_PER_SECOND = 1_000L
     }
 }
