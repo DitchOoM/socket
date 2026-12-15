@@ -19,7 +19,9 @@
 # scripts/local-gate/local-gate.env.example). The gate never registers a GitHub runner, and everything it starts is
 # stopped when it ends: a lane's cleanup stops only the processes that lane started.
 #
-# Exit status: 0 when every lane passed, 1 when any failed or errored, 2 for usage.
+# Verdicts: passed | failed | error, and two that are not a pass: incomplete (a shard that needs a simulator runtime this Mac
+# lacks was NOT RUN, named in the detail) and rig-fault (the Windows host's policy blocked quiche_jni.dll: the QUIC tests are NOT RUN).
+# Exit status: 0 when every lane passed, 1 when any lane is anything else, 2 for usage.
 [ "${BASH_VERSINFO[0]}" -ge 4 ] || { echo "local-gate needs bash 4 or newer (brew install bash)" >&2; exit 2; }
 set -uo pipefail
 

@@ -85,6 +85,33 @@ done
 title="Windows JVM Tests"
 [ "$GATE_MODE" = full ] && title="Windows JVM Tests (3 legs)"
 gate_junit "$GATE_LANE_DIR/results" "$title" windows "$status" "-PquicheJvmBackend=jni"
+# A Windows application-control policy that refuses to load quiche_jni.dll is a fault of the rig, not of the tests: every QUIC
+# test fails the same way before it runs. Those test cases are reported as NOT RUN (never as passed), the fault is named, and
+# any other failure stays a failure. The policy itself is the host owner's: this lane never changes or works around it.
+rig_marker="An Application Control policy has blocked this file"
+rig_fault=
+if out=$(python3 -I "$here/not-run.py" blocked "$GATE_LANE_DIR/junit-summary.json" "$GATE_LANE_DIR/results" "$rig_marker" "QUIC tests (quiche_jni.dll blocked)" 2>>"$GATE_LANE_DIR/lane.log"); then
+  read -r blocked_n other_n <<< "$out"
+  if [ "${blocked_n:-0}" -gt 0 ]; then
+    rig_fault="RIG FAULT: Windows blocked quiche_jni.dll (\"$rig_marker\"); $blocked_n QUIC test cases NOT RUN"
+    gate_log "$rig_fault"
+    # What the gradle runs failed with, beyond failing tests: a build or compile failure is not explained by the policy.
+    others=$(grep -A1 'What went wrong:' "$GATE_LANE_DIR/lane.log" | grep -c 'Execution failed for task' || true)
+    failing=$(grep -c 'There were failing tests' "$GATE_LANE_DIR/lane.log" || true)
+    jsum=$(python3 -I -c "import json;t=json.load(open('$GATE_LANE_DIR/junit-summary.json'))['totals'];print(t['failed'])" 2>/dev/null || echo 1)
+    # The failing-test tasks are all ones that hold test failures we have now classified; if none is left, the verdict is the rig's.
+    if [ "$jsum" = 0 ] && [ "$others" -le "$failing" ]; then
+      overall=rig-fault
+    else
+      overall=failed
+    fi
+  fi
+fi
+if [ -n "$rig_fault" ]; then
+  detail="$rig_fault; $(python3 -I -c "import json;t=json.load(open('$GATE_LANE_DIR/junit-summary.json'))['totals'];print('%d passed, %d failed, %d skipped, %d not run'%(t['passed'],t['failed'],t['skipped'],t.get('not_run',0)))" 2>/dev/null || echo 'no summary')"
+  gate_verdict "$overall" "$detail"
+  exit 0
+fi
 jv=$(python3 -I -c "import json;print(json.load(open('$GATE_LANE_DIR/junit-summary.json'))['verdict'])" 2>/dev/null || echo none)
 [ "$jv" = passed ] || overall=failed
 gate_verdict "$overall" "$jv; $(python3 -I -c "import json;t=json.load(open('$GATE_LANE_DIR/junit-summary.json'))['totals'];print('%d passed, %d failed, %d skipped, %.0fs'%(t['passed'],t['failed'],t['skipped'],t['seconds']))" 2>/dev/null || echo 'no summary')"

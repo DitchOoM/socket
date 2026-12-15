@@ -6,7 +6,8 @@
 # the root build forwards the ones it needs.
 #   quick     :tcp and :udp iosSimulatorArm64Test
 #   standard  both CI shards: ":quic-quiche:iosSimulatorArm64Test" and "iosSimulatorArm64Test -x :quic-quiche:iosSimulatorArm64Test"
-#   full      standard + the tvOS and watchOS simulator shards
+#   full      standard + the tvOS and watchOS simulator shards; a shard whose simulator runtime is not installed is NOT RUN
+#             (named in the verdict and junit-summary.md; the verdict is then "incomplete", never "passed")
 # The simulator is created, booted and, at the end, shut down and deleted by this lane; no other device is touched.
 set -uo pipefail
 # shellcheck source=lib.sh
@@ -50,6 +51,16 @@ retry=.github/scripts/gradle-retry.sh
 export GRADLE_RETRY_COMMAND=./gradlew
 
 rc=0
+not_run=()
+# Whether a simulator runtime of this platform ("tvOS", "watchOS") is installed and usable. A shard without one cannot start:
+# Xcode reports it as a build failure, which it is not, so the lane names the shard as NOT RUN instead of running it.
+have_runtime() {
+  xcrun simctl list runtimes -j 2>/dev/null | python3 -I -c '
+import json, sys
+want = sys.argv[1]
+rts = json.load(sys.stdin).get("runtimes", [])
+sys.exit(0 if any(r.get("isAvailable") and want in r.get("identifier", "") for r in rts) else 1)' "$1"
+}
 run_shard() { # <name> <link tasks> <test tasks> [test args]
   local n=$1 link=$2 tasks=$3
   shift 3
@@ -68,18 +79,35 @@ case "$GATE_MODE" in
     run_shard "iOS simulator (quiche)" ":quic-quiche:linkDebugTestIosSimulatorArm64" ":quic-quiche:iosSimulatorArm64Test" --max-workers=1 --continue
     run_shard "iOS simulator" "linkDebugTestIosSimulatorArm64 -x :quic-quiche:linkDebugTestIosSimulatorArm64" "iosSimulatorArm64Test -x :quic-quiche:iosSimulatorArm64Test" --max-workers=1 --continue
     if [ "$GATE_MODE" = full ]; then
-      run_shard "tvOS simulator" "" "tvosSimulatorArm64Test" --continue
-      run_shard "watchOS simulator" "" "watchosSimulatorArm64Test" --continue
+      if have_runtime tvOS; then
+        run_shard "tvOS simulator" "" "tvosSimulatorArm64Test" --continue
+      else
+        gate_log "NOT RUN: tvOS simulator (no tvOS simulator runtime is installed)"
+        not_run+=("tvOS simulator")
+      fi
+      if have_runtime watchOS; then
+        run_shard "watchOS simulator" "" "watchosSimulatorArm64Test" --continue
+      else
+        gate_log "NOT RUN: watchOS simulator (no watchOS simulator runtime is installed)"
+        not_run+=("watchOS simulator")
+      fi
     fi ;;
 esac
 
 gate_collect_results "$wt" "$GATE_LANE_DIR/results"
 status=success; [ "$rc" = 0 ] || status=failure
 gate_junit "$GATE_LANE_DIR/results" "K/N iOS simulator" ios "$status"
+[ "${#not_run[@]}" = 0 ] || python3 -I "$(dirname "${BASH_SOURCE[0]}")/not-run.py" named "$GATE_LANE_DIR/junit-summary.json" "simulator runtime not installed" "${not_run[@]}"
 skips=$(python3 -I -c "import json;print(json.load(open('$GATE_LANE_DIR/junit-summary.json'))['totals']['skipped'])" 2>/dev/null || echo ?)
 jv=$(python3 -I -c "import json;print(json.load(open('$GATE_LANE_DIR/junit-summary.json'))['verdict'])" 2>/dev/null || echo none)
 # CI's iOS shards skip nothing (run 48847395058: 0 of 3265): a skip here means the simulator lacks the network again.
 verdict=passed
 [ "$jv" = passed ] || verdict=failed
 if [ "$skips" != 0 ] && [ "$GATE_MODE" != quick ]; then verdict=failed; jv="$jv, $skips skipped (CI: 0)"; fi
+# A shard that did not run is not a pass: the lane is incomplete (not passed), and names what it did not run.
+if [ "${#not_run[@]}" != 0 ]; then
+  names=$(printf '%s, ' "${not_run[@]}"); names=${names%, }
+  [ "$verdict" = passed ] && verdict=incomplete
+  jv="$jv; NOT RUN: $names (simulator runtime not installed)"
+fi
 gate_verdict "$verdict" "$jv; booted simulator $name; $((SECONDS - started))s"
