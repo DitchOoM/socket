@@ -61,6 +61,7 @@ internal class ConnTimer(
                 WakeState.Asked -> if (wait == NO_TIMEOUT_NANOS || offered.value < now.value + wait) offered else now + wait
                 WakeState.NotAsked -> if (wait == NO_TIMEOUT_NANOS) return else now + wait
             }
+        if (due.value <= now.value) counts.overdue()
         val made = made(fire)
         if (made.wanted().fold(none = { false }, at = { it <= due.value })) return
         counts.moved()

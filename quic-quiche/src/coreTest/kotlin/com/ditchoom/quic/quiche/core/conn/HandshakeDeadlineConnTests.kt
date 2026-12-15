@@ -55,6 +55,7 @@ class HandshakeDeadlineConnTests {
         assertEquals(10.seconds, end.progress.waited)
         assertEquals(HandshakeReached.PeerAnswered, end.progress.reached)
         assertEquals(listOf<QuicError>(QuicError.NoError), api.closeErrors, "the peer is told")
+        assertEquals(0L, rig.conn.counts.timer.arrearsRearms, "a re-arm found a wake already due")
     }
 
     /** The bound is for the handshake, as the caller sees it complete: a withheld HANDSHAKE_DONE is silence, which the idle timeout owns. */
