@@ -4403,7 +4403,7 @@ final class com.ditchoom.quic/InvalidSessionTicketKeyException : kotlin/IllegalA
         final fun <get-length>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/InvalidSessionTicketKeyException.length.<get-length>|<get-length>(){}[0]
 }
 
-final class com.ditchoom.quic/ManagedMemoryStaged : com.ditchoom.quic/QuicObserved { // com.ditchoom.quic/ManagedMemoryStaged|null[0]
+final class com.ditchoom.quic/ManagedMemoryStaged : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/ManagedMemoryStaged|null[0]
     constructor <init>(kotlin/String, com.ditchoom.sansio/Where) // com.ditchoom.quic/ManagedMemoryStaged.<init>|<init>(kotlin.String;com.ditchoom.sansio.Where){}[0]
 
     final val at // com.ditchoom.quic/ManagedMemoryStaged.at|{}at[0]
@@ -4418,7 +4418,7 @@ final class com.ditchoom.quic/ManagedMemoryStaged : com.ditchoom.quic/QuicObserv
     final fun copy(kotlin/String = ..., com.ditchoom.sansio/Where = ...): com.ditchoom.quic/ManagedMemoryStaged // com.ditchoom.quic/ManagedMemoryStaged.copy|copy(kotlin.String;com.ditchoom.sansio.Where){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ManagedMemoryStaged.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/ManagedMemoryStaged.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.quic/ManagedMemoryStaged.toString|toString(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/ManagedMemoryStaged.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.quic/NoTrustAnchorsException : kotlin/IllegalStateException { // com.ditchoom.quic/NoTrustAnchorsException|null[0]
@@ -4428,7 +4428,7 @@ final class com.ditchoom.quic/NoTrustAnchorsException : kotlin/IllegalStateExcep
         final fun <get-searched>(): kotlin.collections/List<kotlin/String> // com.ditchoom.quic/NoTrustAnchorsException.searched.<get-searched>|<get-searched>(){}[0]
 }
 
-final class com.ditchoom.quic/PathChanged : com.ditchoom.quic/QuicObserved { // com.ditchoom.quic/PathChanged|null[0]
+final class com.ditchoom.quic/PathChanged : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/PathChanged|null[0]
     constructor <init>(com.ditchoom.quic/PathChange, com.ditchoom.sansio/Where) // com.ditchoom.quic/PathChanged.<init>|<init>(com.ditchoom.quic.PathChange;com.ditchoom.sansio.Where){}[0]
 
     final val at // com.ditchoom.quic/PathChanged.at|{}at[0]
@@ -4443,10 +4443,10 @@ final class com.ditchoom.quic/PathChanged : com.ditchoom.quic/QuicObserved { // 
     final fun copy(com.ditchoom.quic/PathChange = ..., com.ditchoom.sansio/Where = ...): com.ditchoom.quic/PathChanged // com.ditchoom.quic/PathChanged.copy|copy(com.ditchoom.quic.PathChange;com.ditchoom.sansio.Where){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PathChanged.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/PathChanged.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.quic/PathChanged.toString|toString(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/PathChanged.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.quic/PathFailed : com.ditchoom.quic/QuicObserved { // com.ditchoom.quic/PathFailed|null[0]
+final class com.ditchoom.quic/PathFailed : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/PathFailed|null[0]
     constructor <init>(com.ditchoom.quic/PathFailure, com.ditchoom.sansio/Where) // com.ditchoom.quic/PathFailed.<init>|<init>(com.ditchoom.quic.PathFailure;com.ditchoom.sansio.Where){}[0]
 
     final val at // com.ditchoom.quic/PathFailed.at|{}at[0]
@@ -4461,7 +4461,7 @@ final class com.ditchoom.quic/PathFailed : com.ditchoom.quic/QuicObserved { // c
     final fun copy(com.ditchoom.quic/PathFailure = ..., com.ditchoom.sansio/Where = ...): com.ditchoom.quic/PathFailed // com.ditchoom.quic/PathFailed.copy|copy(com.ditchoom.quic.PathFailure;com.ditchoom.sansio.Where){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PathFailed.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/PathFailed.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.quic/PathFailed.toString|toString(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/PathFailed.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.quic/PinnedRadioUnavailableException : kotlin/RuntimeException { // com.ditchoom.quic/PinnedRadioUnavailableException|null[0]
@@ -4516,7 +4516,7 @@ final class com.ditchoom.quic/QuicCloseException : com.ditchoom.transport/Socket
         final fun <get-quicError>(): com.ditchoom.quic/QuicError // com.ditchoom.quic/QuicCloseException.quicError.<get-quicError>|<get-quicError>(){}[0]
 }
 
-final class com.ditchoom.quic/QuicConnected : com.ditchoom.quic/QuicObserved, com.ditchoom.transport/ConnectSummary { // com.ditchoom.quic/QuicConnected|null[0]
+final class com.ditchoom.quic/QuicConnected : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact, com.ditchoom.transport/ConnectSummary { // com.ditchoom.quic/QuicConnected|null[0]
     final val at // com.ditchoom.quic/QuicConnected.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.quic/QuicConnected.at.<get-at>|<get-at>(){}[0]
     final val facts // com.ditchoom.quic/QuicConnected.facts|{}facts[0]
@@ -4531,7 +4531,7 @@ final class com.ditchoom.quic/QuicConnected : com.ditchoom.quic/QuicObserved, co
     final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.quic/QuicConnected.component3|component3(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicConnected.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicConnected.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.quic/QuicConnected.toString|toString(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/QuicConnected.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.quic/QuicConnectionIdentity { // com.ditchoom.quic/QuicConnectionIdentity|null[0]
@@ -4782,7 +4782,7 @@ final class com.ditchoom.quic/QuicOptions { // com.ditchoom.quic/QuicOptions|nul
     }
 }
 
-final class com.ditchoom.quic/QuicPeerViolated : com.ditchoom.quic/QuicObserved { // com.ditchoom.quic/QuicPeerViolated|null[0]
+final class com.ditchoom.quic/QuicPeerViolated : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/QuicPeerViolated|null[0]
     constructor <init>(com.ditchoom.quic/QuicViolation, com.ditchoom.sansio/Where) // com.ditchoom.quic/QuicPeerViolated.<init>|<init>(com.ditchoom.quic.QuicViolation;com.ditchoom.sansio.Where){}[0]
 
     final val at // com.ditchoom.quic/QuicPeerViolated.at|{}at[0]
@@ -4797,7 +4797,7 @@ final class com.ditchoom.quic/QuicPeerViolated : com.ditchoom.quic/QuicObserved 
     final fun copy(com.ditchoom.quic/QuicViolation = ..., com.ditchoom.sansio/Where = ...): com.ditchoom.quic/QuicPeerViolated // com.ditchoom.quic/QuicPeerViolated.copy|copy(com.ditchoom.quic.QuicViolation;com.ditchoom.sansio.Where){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicPeerViolated.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicPeerViolated.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.quic/QuicPeerViolated.toString|toString(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/QuicPeerViolated.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.quic/QuicRefusedException : kotlin/UnsupportedOperationException { // com.ditchoom.quic/QuicRefusedException|null[0]
@@ -4875,7 +4875,7 @@ final class com.ditchoom.quic/QuicVarIntOutOfRange : kotlin/IllegalArgumentExcep
         final fun <get-value>(): kotlin/Long // com.ditchoom.quic/QuicVarIntOutOfRange.value.<get-value>|<get-value>(){}[0]
 }
 
-final class com.ditchoom.quic/StreamEnded : com.ditchoom.quic/QuicObserved { // com.ditchoom.quic/StreamEnded|null[0]
+final class com.ditchoom.quic/StreamEnded : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/StreamEnded|null[0]
     constructor <init>(com.ditchoom.outcome/End, com.ditchoom.sansio/Where) // com.ditchoom.quic/StreamEnded.<init>|<init>(com.ditchoom.outcome.End;com.ditchoom.sansio.Where){}[0]
 
     final val at // com.ditchoom.quic/StreamEnded.at|{}at[0]
@@ -4890,7 +4890,7 @@ final class com.ditchoom.quic/StreamEnded : com.ditchoom.quic/QuicObserved { // 
     final fun copy(com.ditchoom.outcome/End = ..., com.ditchoom.sansio/Where = ...): com.ditchoom.quic/StreamEnded // com.ditchoom.quic/StreamEnded.copy|copy(com.ditchoom.outcome.End;com.ditchoom.sansio.Where){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/StreamEnded.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/StreamEnded.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.quic/StreamEnded.toString|toString(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/StreamEnded.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.quic/X509PinFields { // com.ditchoom.quic/X509PinFields|null[0]

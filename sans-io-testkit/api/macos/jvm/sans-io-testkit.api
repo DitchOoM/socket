@@ -162,6 +162,7 @@ public final class com/ditchoom/sansio/testkit/VirtualTransport : com/ditchoom/s
 	public fun <init> (Lcom/ditchoom/sansio/testkit/VirtualClock;Lcom/ditchoom/sansio/LinkInfo;ILcom/ditchoom/buffer/BufferFactory;)V
 	public synthetic fun <init> (Lcom/ditchoom/sansio/testkit/VirtualClock;Lcom/ditchoom/sansio/LinkInfo;ILcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun advance (J)V
+	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
 	public final fun getAtIdle ()Lkotlin/jvm/functions/Function1;
 	public synthetic fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public fun getClock ()Lcom/ditchoom/sansio/testkit/VirtualClock;

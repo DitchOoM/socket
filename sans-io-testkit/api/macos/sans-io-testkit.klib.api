@@ -803,6 +803,7 @@ final class com.ditchoom.sansio.testkit/VirtualTransport : com.ditchoom.sansio/T
         final fun <get-dials>(): kotlin/Int // com.ditchoom.sansio.testkit/VirtualTransport.dials.<get-dials>|<get-dials>(){}[0]
 
     final fun advance(kotlin/Long) // com.ditchoom.sansio.testkit/VirtualTransport.advance|advance(kotlin.Long){}[0]
+    final fun disclosure(com.ditchoom.sansio/Disclosure): com.ditchoom.sansio/Disclosure // com.ditchoom.sansio.testkit/VirtualTransport.disclosure|disclosure(com.ditchoom.sansio.Disclosure){}[0]
     final fun open(): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(){}[0]
     final fun open(kotlin/Int): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(kotlin.Int){}[0]
     final fun refuse(com.ditchoom.outcome/Failure) // com.ditchoom.sansio.testkit/VirtualTransport.refuse|refuse(com.ditchoom.outcome.Failure){}[0]

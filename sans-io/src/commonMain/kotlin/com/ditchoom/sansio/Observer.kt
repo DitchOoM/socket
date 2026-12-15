@@ -10,7 +10,7 @@ import kotlin.jvm.JvmInline
  * stack trace (on Android, a crash).
  *
  * ```
- * val log = Observer { e -> logger.log("${e.level} ${e.at} $e") }
+ * val log = Observer { e -> logger.log("$e") }
  * val config = TransportConfig.Default.withObserver(log + metrics)
  * ```
  */
