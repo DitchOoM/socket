@@ -37,6 +37,19 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-14: `Lent` reads go through the lease's strict pin (off: one static load); a value that is the view itself becomes this frame's slice (a7/segments-safety; base `03e4a96b7`)
+
+    Perf: guarded 64 B Lent datagram read 9.07 -> 8.99 ns/op (median of 3; old 9.03-9.13, new 8.97-9.03), 0 B/op on C2 and C1; within noise
+    Rig: Apple silicon laptop, JDK 25, in-process (ScopeShapeAllocationTest's guarded-datagram report), 3 interleaved rounds a side; base 03e4a96b7, new working tree
+
+`LoopView.valueOf` is an identity compare per frame; it allocates a slice only when a codec's value is the view it was given, so the
+64 B `PingView` loop-callback row stays 0 B (LoopCallbackTests, 6 runs green). Not measured: the QUIC round-trip A/B for the identity
+compare alone (one compare beside the decode; the 2026-12-14 entry below measured the view itself within noise).
+
+LoopCallbackTests' intermittent "128 B in one call" (base and new alike, about 1 run in 4-8) is the compile-request charge: a probe printing
+each measured round showed it only in round 0 of 8 (3 of 12 runs), never later. The gate now holds zero in the smallest of 8 measured rounds
+(budget still 0 B); a real per-frame allocation shows in every round and still fails it.
+
 ## 2026-12-14: loop-callback codec views are checked (`LoopView`), strict mode off costs one static load (a7/segments-safety; base `c71fbed39` + buffer `2af9a4a3`, new `25177a734` + buffer `c81963a79`)
 
 Perf: QUIC same-pass `receiveFrames(ViewCodec) { value, reply -> }` 64 B echo (DecodePlacementAb quic-cb), old -> new: p50 43.4-46.3 -> 44.8-46.4 us (medians 45.4 -> 45.8), p99 58-151 -> 82-131 us, client CPU 36.0-38.3 -> 35.6-39.8, server CPU 21.2-24.6 -> 20.7-23.6 us per echo; within noise.

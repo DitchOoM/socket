@@ -845,7 +845,10 @@ public final class com/ditchoom/io/chunk/LeaseTable {
 	public final fun end (J)V
 	public final fun isOpen (J)Z
 	public final fun lend (Lcom/ditchoom/buffer/ReadBuffer;I)J
+	public final fun pin (J)V
 	public final fun stripe ()I
+	public final fun unpin (J)V
+	public final fun use (JLkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/chunk/LeasesKt {
