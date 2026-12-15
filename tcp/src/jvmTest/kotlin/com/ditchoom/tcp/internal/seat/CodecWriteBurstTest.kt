@@ -36,20 +36,19 @@ class CodecWriteBurstTest {
     private fun withLink(
         config: TransportConfig = TransportConfig.Default,
         test: suspend (ClientSocket, SocketChannel) -> Unit,
-    ) =
-        runBlocking {
-            WriteCounting.enable()
-            ServerSocketChannel.open().use { server ->
-                server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
-                val channel = SocketChannel.open(server.localAddress)
-                val link = SeatServerToClientSocket(channel, config)
-                try {
-                    server.accept().use { peer -> test(link, peer) }
-                } finally {
-                    link.close()
-                }
+    ) = runBlocking {
+        WriteCounting.enable()
+        ServerSocketChannel.open().use { server ->
+            server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
+            val channel = SocketChannel.open(server.localAddress)
+            val link = SeatServerToClientSocket(channel, config)
+            try {
+                server.accept().use { peer -> test(link, peer) }
+            } finally {
+                link.close()
             }
         }
+    }
 
     private class Message(
         val size: Int,
@@ -102,7 +101,9 @@ class CodecWriteBurstTest {
     @Test
     fun aBurstOfOneThousandSmallWritesIsOneOsCall() =
         // The default lets a turn's first run leave early (two calls, EarlyRuns.FirstRun); every run in one gather is EarlyRuns.Never.
-        withLink(TransportConfig.Default.withSendBudget(SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = EarlyRuns.Never))) { link, peer ->
+        withLink(
+            TransportConfig.Default.withSendBudget(SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = EarlyRuns.Never)),
+        ) { link, peer ->
             val codec = Message(64)
             val before = osCalls()
             repeat(1000) { link.write(it, codec).fold({ }, { error("$it") }) }
