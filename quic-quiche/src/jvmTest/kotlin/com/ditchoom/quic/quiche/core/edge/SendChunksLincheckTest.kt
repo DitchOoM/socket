@@ -105,7 +105,7 @@ abstract class SendChunksModel(
     fun copy() {
         if (q.enter(SendChunks.SENDER) == GateEntry.Closed) return
         if (q.openRoom() > 0) {
-            val piece = q.openChunk() as Piece
+            val piece = (q.open() as CopyChunk).memory as Piece
             if (piece.frees.get() != 0) violations.incrementAndGet()
             val joined = minOf(q.openRoom(), 1 + q.tailCount().toInt() % 2)
             for (at in piece.position() until piece.position() + joined) expected += byteOf(piece.id, at)

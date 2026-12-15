@@ -2,12 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.managed
 import com.ditchoom.io.loop.Queue
+import com.ditchoom.quic.quiche.core.udp.ChainLinks
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -24,7 +22,7 @@ internal enum class GateExit { Stay, FreeNow }
  * which chunk it is looking at. A [CopyChunk] is the queue's own memory that copied bytes join while it is the last
  * chunk; an [OwnChunk] is memory sealed whole, adopted or filled by one value.
  */
-internal sealed class SendChunk {
+internal abstract class SendChunk {
     abstract val memory: ReadBuffer
 
     /** The index in [memory] of the chunk's first byte. */
@@ -40,12 +38,54 @@ internal sealed class SendChunk {
     abstract fun joinable(last: Boolean): Boolean
 }
 
+/** The queue's last chunk while copied bytes may join it, or none: what the sender asks of it, so the sender never meets a chunk it cannot join. */
+internal interface OpenChunk {
+    /** The bytes copies may still add. */
+    fun room(): Int
+
+    /** Copies [length] bytes of [from] at [at] after what the chunk holds, and publishes them; [length] is at most [room]. */
+    fun join(
+        from: ReadBuffer,
+        at: Int,
+        length: Int,
+    )
+
+    /** Publishes [length] bytes already written into the chunk's room. */
+    fun grew(length: Int)
+
+    /** Starts [chain] in the chunk's room, or in a fresh chunk when it has none. */
+    fun begin(
+        chain: ChainLinks,
+        hint: Int,
+    )
+
+    /** The last chunk is not one copies join: an own chunk, or none yet. */
+    data object None : OpenChunk {
+        override fun room(): Int = 0
+
+        override fun join(
+            from: ReadBuffer,
+            at: Int,
+            length: Int,
+        ) = Unit
+
+        override fun grew(length: Int) = Unit
+
+        override fun begin(
+            chain: ChainLinks,
+            hint: Int,
+        ) = chain.beginFresh(hint)
+    }
+}
+
 /** A chunk of the queue's own memory, from index zero: [written] is what the sender published of it; it is sealed once another chunk follows. */
+@Queue
 internal class CopyChunk(
     override val memory: PlatformBuffer,
     capacity: Int,
     written: Int,
-) : SendChunk() {
+) : SendChunk(),
+    OpenChunk {
     @Volatile var written = written
         private set
 
@@ -56,12 +96,26 @@ internal class CopyChunk(
 
     override fun joinable(last: Boolean): Boolean = last
 
-    /** The bytes copies may still add. */
-    fun room(): Int = bound - written
+    override fun room(): Int = bound - written
 
-    /** Sender only: [length] more bytes were copied into the memory. */
-    fun grew(length: Int) {
+    override fun join(
+        from: ReadBuffer,
+        at: Int,
+        length: Int,
+    ) {
+        copyInto(from, at, memory, length)
+        grew(length)
+    }
+
+    override fun grew(length: Int) {
         written += length
+    }
+
+    override fun begin(
+        chain: ChainLinks,
+        hint: Int,
+    ) {
+        if (room() == 0) chain.beginFresh(hint) else chain.beginIn(memory, memory.position(), room(), hint)
     }
 }
 
@@ -188,14 +242,24 @@ internal abstract class SendChunks {
     /** The count the next queued byte gets. */
     fun tailCount(): Long = tail
 
-    /** Sender only: the last chunk queued while copies may join it, else [NO_COPY]. */
-    private var copying: CopyChunk = NO_COPY
+    /** Sender only: the last chunk queued while copies may join it, else none. */
+    private var copying: OpenChunk = OpenChunk.None
+
+    /** The last chunk queued, as the sender sees it. */
+    fun open(): OpenChunk = copying
 
     /** The bytes copies may still add to the queue's own chunk: zero when the last chunk is not one. */
     fun openRoom(): Int = copying.room()
 
-    /** The queue's own chunk copies join, its position the write offset; [openRoom] said it has room. */
-    fun openChunk(): PlatformBuffer = copying.memory
+    /** Copies [length] bytes of [from] at [at] into the open chunk, after what it holds, and publishes them. */
+    fun joinOpen(
+        from: ReadBuffer,
+        at: Int,
+        length: Int,
+    ) {
+        copying.join(from, at, length)
+        tail = tail + length
+    }
 
     private fun chunkAt(slot: Long): SendChunk = slots.load().let { it[(slot % it.size).toInt()] }
 
@@ -214,7 +278,7 @@ internal abstract class SendChunks {
         chunk: ReadBuffer,
         length: Int,
     ) {
-        copying = NO_COPY
+        copying = OpenChunk.None
         publish(OwnChunk(chunk, chunk.position(), length, chunk.limit()))
     }
 
@@ -335,6 +399,3 @@ internal abstract class SendChunks {
 
 /** The slots of a queue that never queued a chunk: none, shared, never written. */
 private val NO_SLOTS: Array<SendChunk> = arrayOf()
-
-/** The sender's open chunk when none is: no room, never queued. */
-private val NO_COPY = CopyChunk(BufferFactory.managed().allocate(0.bytes), 0, 0)

@@ -562,6 +562,10 @@ public class CoreDefaultsCheck {
         SEAMS.put("SendChunks", "edge");
         // The same queue as the sender encodes values into it, which a model checker drives with model chunks.
         SEAMS.put("ValueChunks", "edge");
+        // A queued chunk, copy memory or sealed whole: the loop reads each through the same calls, never asking which it is; the
+        // sender's open chunk is the one it may join, or none.
+        SEAMS.put("SendChunk", "edge");
+        SEAMS.put("OpenChunk", "edge");
         // What a stream's receive inbox takes from its connection, which a test drives in a forced order.
         SEAMS.put("InboxHost", "edge");
         // A stream's send queue as the stream and its sender gate use it, and what a queue takes from its connection: a
