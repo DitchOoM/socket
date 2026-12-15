@@ -74,6 +74,8 @@ public abstract class ConformanceTable<V : Any>(
         var worst = 0.0
         var worstAt = "none"
         var total = 0L
+        var mostHeld = 0L
+        var mostHeldAt = "none"
         for (case in cases) {
             if (!seen.add(case.id)) failures += "duplicate id ${case.id.source}"
             for (split in splitsOf(case)) {
@@ -85,13 +87,18 @@ public abstract class ConformanceTable<V : Any>(
                     worst = ratio
                     worstAt = "${case.id.source} at ${split.source}: ${ran.work}"
                 }
+                if (ran.work.heldPeak > mostHeld) {
+                    mostHeld = ran.work.heldPeak
+                    mostHeldAt = "${case.id.source} at ${split.source}"
+                }
                 if (ran is RowRun.Failed) failures += ran.report
             }
         }
         println(
             "conformance $name on ${platformName()}: ${cases.size} cases, $runs runs, $total work units, " +
                 "${started.elapsedNow()} (information only); " +
-                "worst run uses ${(worst * 100).toInt()}% of its budget ($workBudget) at $worstAt",
+                "worst run uses ${(worst * 100).toInt()}% of its budget ($workBudget) at $worstAt; " +
+                "most held $mostHeld bytes of buffer (budget $heldBudget) at $mostHeldAt",
         )
         if (failures.isNotEmpty()) {
             throw AssertionError("conformance $name: ${failures.size} failing\n" + failures.joinToString("\n"))
