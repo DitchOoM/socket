@@ -10685,6 +10685,20 @@ if (androidJniTasks.isNotEmpty()) {
     }
 }
 
+// --- Measurement tests are not lane tests ---
+//
+// DecodeRateMeasureTests and LoopTurnBudgetMeasureTests print tables and assert nothing about them: the numbers are the
+// machine's, and a Kotlin/Native debug test binary is about 100 times slower than the release one, so its numbers are not
+// the policy's source. Run 49446333893 (alpha07) spent 2 and 7.4 minutes of the macOS integration job on them, which then
+// hit its time limit. No lane runs them: the native test tasks and jvmTest leave them out (unless -PrunMeasureTests, for jvmTest),
+// and the non-gating job .github/workflows/measure-tests.yaml runs them on the optimized binaries
+// (macosArm64MeasureTest, linuxX64MeasureTest) and on the JVM, and uploads what they print.
+val measureTestClasses =
+    listOf(
+        "com.ditchoom.quic.quiche.core.edge.DecodeRateMeasureTests",
+        "com.ditchoom.quic.quiche.core.edge.LoopTurnBudgetMeasureTests",
+    )
+
 /** The core's allocation gates: src/allocationGateTest, counted by each platform's own platformAllocationGate. */
 val allocationGateClass = "com.ditchoom.quic.quiche.core.edge.CoreAllocationGates"
 
@@ -11646,6 +11660,12 @@ kotlin {
         }
         linuxX64 {
             configureQNet()
+            // An optimized test binary for the measurement tests: linuxX64MeasureTest (the non-gating measure-tests job).
+            binaries { test(listOf(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE)) }
+            testRuns.create("measure") {
+                setExecutionSourceFrom(binaries.getTest(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE))
+                filter { measureTestClasses.forEach(::includeTestsMatching) }
+            }
             val quicheLibDir = projectDir.resolve("libs/quiche/linux-x64/lib")
             val quicheStatic = quicheLibDir.resolve("libquiche.a")
             val generatedDef = projectDir.resolve("build/generated/cinterop/Quiche-linux-x64.def")
@@ -11895,6 +11915,11 @@ kotlin {
             testRuns.create("allocationGate") {
                 setExecutionSourceFrom(binaries.getTest(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE))
                 filter { includeTestsMatching(allocationGateClass) }
+            }
+            // The measurement tests, on the same optimized binary: macosArm64MeasureTest (the non-gating measure-tests job).
+            testRuns.create("measure") {
+                setExecutionSourceFrom(binaries.getTest(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE))
+                filter { measureTestClasses.forEach(::includeTestsMatching) }
             }
         }
         iosArm64 {
@@ -12695,27 +12720,15 @@ tasks
     .withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>()
     .matching { it.name != "macosArm64AllocationGateTest" }
     .configureEach { filter.excludeTestsMatching(allocationGateClass) }
+tasks
+    .withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>()
+    .matching { !it.name.endsWith("MeasureTest") }
+    .configureEach { measureTestClasses.forEach { filter.excludeTestsMatching(it) } }
+if (!providers.gradleProperty("runMeasureTests").isPresent) {
+    tasks.withType<Test>().configureEach { filter.excludeTestsMatching(measureTestClasses.last()) }
+}
 tasks.matching { it.name == "macosArm64AllocationGateTest" }.configureEach {
     doNotTrackState("an allocation gate measures the run it is in; a cached result is not a measurement")
-}
-
-// --- Measurement tests are not lane tests ---
-//
-// DecodeRateMeasureTests and LoopTurnBudgetMeasureTests print tables and assert nothing about them: the numbers are the
-// machine's, and a Kotlin/Native test binary is a debug build, about 100 times slower than the release one, so its numbers
-// are not the policy's source (benchmarks/native measures the release binary). Run 49446333893 (alpha07) spent 2 and 7.4
-// minutes of the macOS integration job on them, which then hit its time limit; the Linux integration job went from 6 to 15
-// minutes. They run where someone asks for them: -PrunMeasureTests (Gradle), or the test binary with no filter.
-val measureTestClasses =
-    listOf(
-        "com.ditchoom.quic.quiche.core.edge.DecodeRateMeasureTests",
-        "com.ditchoom.quic.quiche.core.edge.LoopTurnBudgetMeasureTests",
-    )
-if (!providers.gradleProperty("runMeasureTests").isPresent) {
-    tasks
-        .withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>()
-        .configureEach { measureTestClasses.forEach { filter.excludeTestsMatching(it) } }
-    tasks.withType<Test>().configureEach { filter.excludeTestsMatching(measureTestClasses.last()) }
 }
 
 tasks.register("nativeAllocationGate") {

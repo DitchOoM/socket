@@ -180,6 +180,10 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   else
     echo "skip: real-crash half: macOS wrote no report for $crash_bin within 30 s (load $(uptime | sed 's/.*averages: //'), $(ls "$real_home"/Library/Logs/DiagnosticReports | grep -c '\.ips$') .ips present); the system reporter declined, not the capture script"
   fi
+  # Back to the sandbox for the rest: the later sections have nothing to wait 30 s for (a collect with no report waits
+  # CAPTURE_CRASH_WAIT_SECONDS), and on a Mac the whole script ran for more than ten minutes.
+  export CAPTURE_DIAG_DIRS="$diag"
+  export CAPTURE_CRASH_WAIT_SECONDS=3
 else
   echo "skip: the real-crash half needs macOS and a C compiler"
 fi

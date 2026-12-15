@@ -3128,6 +3128,51 @@ jobs:
   # silently corrupting state. These suites are in-process (client+server +
   # classpath certs), so `jvmTest`'s best-effort harnessUp bring-up is incidental —
   # the tests themselves need no Docker peer.
+  # NON-GATING: the two measurement tests (DecodeRateMeasureTests, LoopTurnBudgetMeasureTests) print tables and assert
+  # nothing, and every test lane leaves them out (quic-quiche/build.gradle.kts, measureTestClasses). Here they run on
+  # the optimized linuxX64 test binary and on the JVM, and what they print is uploaded. continue-on-error: a red or a
+  # slow run here never blocks the run; the tables are the product.
+  measure-tests:
+    name: "Measurement tables (Linux x64, non-gating)"
+    needs: natives
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          # :quic-quiche:jvmTest is finalized by jvmSimTest and jvmDiagTest, which load this run's simulation and diagnostic natives.
+          simulation-natives: required
+      - name: Measurement tests on the JVM
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          mkdir -p build/measure
+          .github/scripts/gradle-retry.sh :quic-quiche:jvmTest -PrunMeasureTests -PquicheJvmBackend=jni --no-daemon \
+            --tests "com.ditchoom.quic.quiche.core.edge.DecodeRateMeasureTests" \
+            --tests "com.ditchoom.quic.quiche.core.edge.LoopTurnBudgetMeasureTests" \
+            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/jvm.log
+      - name: Measurement tests on the optimized linuxX64 test binary
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          .github/scripts/gradle-retry.sh :quic-quiche:linuxX64MeasureTest --no-configuration-cache ${{ inputs.gradle-args }} \
+            2>&1 | tee build/measure/linuxX64.log
+      - name: Upload the printed tables
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: measure-tables-linux-x64
+          path: |
+            build/measure/
+            quic-quiche/build/test-results/jvmTest/
+            quic-quiche/build/test-results/linuxX64MeasureTest/
+          retention-days: 14
+          if-no-files-found: ignore
+
   malloc-check:
     name: "QUIC malloc-check (Linux x64)"
     needs: natives

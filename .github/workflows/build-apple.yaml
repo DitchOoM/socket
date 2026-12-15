@@ -1218,6 +1218,41 @@ jobs:
           retention-days: 3
           overwrite: true
 
+  # NON-GATING: the two measurement tests (DecodeRateMeasureTests, LoopTurnBudgetMeasureTests) print tables and assert
+  # nothing, and every test lane leaves them out (quic-quiche/build.gradle.kts, measureTestClasses). Here they run on
+  # the optimized macosArm64 test binary (a debug K/N binary is about 100 times slower, so its numbers are not the
+  # policy's source) and what they print is uploaded. continue-on-error: it never blocks the run.
+  measure-macos-arm64:
+    name: "Measurement tables (macOS ARM64, non-gating)"
+    if: ${{ !inputs.natives-only }}
+    runs-on: macos-26
+    # Plus 20 for the wait for `natives`.
+    timeout-minutes: 50
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/apple-quiche-env
+        with:
+          await-natives-producer: "Apple quiche natives"
+          github-token: ${{ github.token }}
+      - name: Measurement tests on the optimized macosArm64 test binary
+        run: |
+          set -o pipefail
+          mkdir -p build/measure
+          .github/scripts/gradle-retry.sh :quic-quiche:macosArm64MeasureTest :quic-quiche:verifyGeneratedTestCerts \
+            -Psocket.skipNativeMetadata=true --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/macosArm64.log
+      - name: Upload the printed tables
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: measure-tables-macos-arm64
+          path: |
+            build/measure/
+            quic-quiche/build/test-results/macosArm64MeasureTest/
+          retention-days: 14
+          if-no-files-found: ignore
+
   # ── Stage 3: run the linked macosArm64 binaries ──────────────────────────────────────────────
   # Split out of the old monolith exactly as integration-linux-{x64,arm64} are: `link` builds the
   # .kexe (self-contained, libquiche.a -force_loaded), this job runs it. The Apple QUIC/H3/
