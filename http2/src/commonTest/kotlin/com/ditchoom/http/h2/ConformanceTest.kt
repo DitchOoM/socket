@@ -55,6 +55,10 @@ internal data class Odd(
 internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
     override val workBudget get() = WorkBudget(base = 16, perByte = 14)
 
+    /** `:status` 200 and a field `x` of 12 000 bytes: the literal's length takes two continuation bytes (RFC 7541 section 5.1). */
+    private val longBlock: ByteArray =
+        status200 + bytes(0x00, 1) + ascii("x") + bytes(0x7F, 0x80 or ((12_000 - 127) and 0x7F), (12_000 - 127) ushr 7) + ascii("a".repeat(12_000))
+
     private val rows =
         listOf<Row>(
             // §3.4, §4: the preface and frame sizes
@@ -376,6 +380,17 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
                 "7541 4.2 table size update at the start",
                 headers(1, END_STREAM, bytes(0x20) + status200),
                 Carried(head = "200 []", end = "PeerFinished"),
+            ),
+            // Long inputs: the byte-by-byte run of these is what a parser that holds or re-reads per arrival fails.
+            Row(
+                "4.2 a DATA frame of exactly MAX_FRAME_SIZE is read whole however it arrives",
+                headers(1, 0, status200) + frame(DATA, 0, 1, ByteArray(16_384)),
+                Carried(head = "200 []"),
+            ),
+            Row(
+                "6.10 a header block of 12000 bytes continued across frames is decoded whole however it arrives",
+                longBlock.let { frame(HEADERS, 0, 1, it.copyOfRange(0, 5_000)) + frame(CONTINUATION, END_HEADERS, 1, it.copyOfRange(5_000, it.size)) },
+                Carried(head = "200 [x=${"a".repeat(12_000)}]"),
             ),
         ) + h2specRows + h2specTwinRows
 
