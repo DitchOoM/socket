@@ -63,6 +63,24 @@ internal abstract class ScopedReceiveTests(
         }
 
     @Test
+    fun bytesAFrameLeftInSeveralReadsAreTheNextReadsInOnePiece() =
+        runTest {
+            // The frame is partial across three reads, held as runs: a receive cancelled there leaves them for a raw read, joined.
+            val wire = framed("hello")
+            val receiving = launch(start = CoroutineStart.UNDISPATCHED) { link.read(TextCodec) { _: String -> error("received") } }
+            for (part in listOf(wire.substring(0, 2), wire.substring(2, 4), wire.substring(4, 6))) {
+                rig.send(part)
+                delay(1)
+            }
+            receiving.cancel()
+            receiving.join()
+            assertEquals(wire.substring(0, 6), link.read { readString() }.value())
+            rig.send(wire.substring(6))
+            assertEquals(wire.substring(6), link.read { readString() }.value())
+            rig.everyChunkWentBack("every run went back")
+        }
+
+    @Test
     fun whatFollowsAFrameIsTheNextReads() =
         runTest {
             rig.send(framed("one") + "raw")

@@ -3,6 +3,8 @@ package com.ditchoom.io.chunk
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.append
 import com.ditchoom.io.InternalIoApi
 
 /**
@@ -26,6 +28,11 @@ import com.ditchoom.io.InternalIoApi
             override val bytes: PlatformBuffer,
         ) : Held
 
+        /** The held runs joined into one buffer, for a read that needs them in one piece; freed with the buffer's own free. */
+        class Joined(
+            override val bytes: ReadBuffer,
+        ) : Held
+
         /** The link's own buffer; one of these, reused for every buffer it answers. */
         class FromLink : Held {
             override var bytes: ReadBuffer = ReadBuffer.EMPTY_BUFFER
@@ -34,23 +41,89 @@ import com.ditchoom.io.InternalIoApi
 
     private val fromLink = Held.FromLink()
 
-    val bytes: ReadBuffer get() = held.bytes
+    /**
+     * The runs of a frame that began in one read and goes on in the next, in the order they arrived, when the source lets its
+     * buffers become runs ([ChunkReads.handOver]): a frame is looked for across them and copied once, when it is whole, never
+     * joined while it is partial. Null until a read needed it. The bytes are in it exactly while [chained].
+     */
+    private var runs: StreamProcessor? = null
+    private var chained = false
 
-    val remaining: Int get() = held.bytes.remaining()
+    /** The runs the held bytes are in: ask [frame]s of them, which a held buffer in one piece need not. */
+    val stream: StreamProcessor get() = runs!!
+
+    /** Whether the held bytes are runs in [stream], not one buffer: [bytes] joins them (one copy) when it is asked. */
+    val inRuns: Boolean get() = chained
+
+    val bytes: ReadBuffer get() = if (chained) join() else held.bytes
+
+    val remaining: Int get() = if (chained) runs!!.available() else held.bytes.remaining()
 
     /** Holds [chunk], which the link answered, after what is held already. */
     fun add(chunk: ReadBuffer) {
+        if (chained) {
+            if (runs!!.available() > 0) return appendRun(chunk)
+            chained = false
+        }
         if (remaining == 0) {
             drop()
             fromLink.bytes = chunk
             held = fromLink
             return
         }
+        if (held === fromLink && startRuns(chunk)) return
         try {
             append(chunk)
         } finally {
             source.giveBack(chunk)
         }
+    }
+
+    /** The held link buffer and [chunk] become the first two runs, if the source lets its buffers be runs; false changes nothing. */
+    private fun startRuns(chunk: ReadBuffer): Boolean {
+        val second = source.handOver(chunk) ?: return false
+        val own = runs ?: StreamProcessor.create(staging.pool).also { runs = it }
+        val was = fromLink.bytes
+        val first = source.handOver(was)
+        if (first != null) {
+            fromLink.bytes = ReadBuffer.EMPTY_BUFFER
+        } else {
+            // This buffer cannot leave its source though the next could: it is copied, then goes back as it would have.
+            own.append(staging.owned(was))
+            fromLink.bytes = ReadBuffer.EMPTY_BUFFER
+            source.giveBack(was)
+        }
+        held = Held.Nothing
+        if (first != null) own.append(first)
+        own.append(second)
+        chained = true
+        return true
+    }
+
+    private fun appendRun(chunk: ReadBuffer) {
+        val run = source.handOver(chunk)
+        if (run != null) {
+            runs!!.append(run)
+        } else {
+            runs!!.append(staging.owned(chunk))
+            source.giveBack(chunk)
+        }
+    }
+
+    /** The runs joined into one buffer: they were needed in one piece. */
+    private fun join(): ReadBuffer {
+        val all = runs!!.readBuffer(runs!!.available())
+        chained = false
+        held = Held.Joined(all)
+        return all
+    }
+
+    /** The first [size] bytes of the runs as one buffer, their own bytes when they are in one run, else one copy; [releaseFrame] it. */
+    fun takeFrame(size: Int): ReadBuffer = runs!!.readBuffer(size)
+
+    /** A frame [takeFrame] gave is done with. */
+    fun releaseFrame(frame: ReadBuffer) {
+        (frame as? PlatformBuffer)?.freeNativeMemory()
     }
 
     private fun append(chunk: ReadBuffer) {
@@ -81,7 +154,7 @@ import com.ditchoom.io.InternalIoApi
      */
     fun handOver(): ByteSegments? {
         val was = held
-        if (was !is Held.FromLink) return null
+        if (chained || was !is Held.FromLink) return null
         val kept = source.handOver(was.bytes) ?: return null
         was.bytes = ReadBuffer.EMPTY_BUFFER
         held = Held.Nothing
@@ -90,11 +163,16 @@ import com.ditchoom.io.InternalIoApi
 
     /** Holds nothing more; the buffer goes back where it came from. */
     fun drop() {
+        if (chained) {
+            chained = false
+            runs!!.skip(runs!!.available())
+        }
         val was = held
         held = Held.Nothing
         when (was) {
             Held.Nothing -> Unit
             is Held.Staged -> staging.giveBack(was.bytes)
+            is Held.Joined -> (was.bytes as? PlatformBuffer)?.freeNativeMemory()
             is Held.FromLink -> {
                 val chunk = was.bytes
                 was.bytes = ReadBuffer.EMPTY_BUFFER
@@ -105,6 +183,6 @@ import com.ditchoom.io.InternalIoApi
 
     /** Drops what is held once all of it was read. */
     fun dropIfRead() {
-        if (!held.bytes.hasRemaining()) drop()
+        if (remaining == 0) drop()
     }
 }

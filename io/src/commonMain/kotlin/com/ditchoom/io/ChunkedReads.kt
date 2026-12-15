@@ -324,8 +324,10 @@ open class ChunkedReads(
         return lend()
     }
 
-    private fun lend(): Any {
-        open = Lent(leases.lend(held.bytes, stripe, keeper))
+    private fun lend(): Any = lend(held.bytes)
+
+    private fun lend(bytes: ReadBuffer): Any {
+        open = Lent(leases.lend(bytes, stripe, keeper))
         return this
     }
 
@@ -334,7 +336,9 @@ open class ChunkedReads(
         maxFrameBytes: ByteCount,
     ): Any where D : Decoder<*>, D : FrameDetector {
         while (true) {
-            when (frames.find(held.bytes, decoder, maxFrameBytes)) {
+            // Held in runs, a frame is looked for where the reads left it, and only a whole one is put in one piece.
+            val next = if (held.inRuns) frames.find(held.stream, decoder, maxFrameBytes) else frames.find(held.bytes, decoder, maxFrameBytes)
+            when (next) {
                 HeldFrames.Next.Whole -> return decode(decoder)
                 HeldFrames.Next.TooLong -> return unreadable(End.Overrun(Limit.MessageBytes, maxFrameBytes.inWholeBytes))
                 HeldFrames.Next.Endless -> return unreadable(LinkFailures.endless)
@@ -351,10 +355,11 @@ open class ChunkedReads(
 
     /** Decodes the frame found: this, or why the decoder would not have it, with the frame skipped. */
     private fun decode(decoder: Decoder<*>): Any {
-        frames.enter(held.bytes)
-        lend()
+        val bytes = if (held.inRuns) held.takeFrame(frames.size).also { taken = it } else held.bytes
+        frames.enter(bytes)
+        lend(bytes)
         val ask = frameAsk
-        val placed = if (ask != null && ask.frameBytes == frames.size) ask.answer else LoopFrameAsk.Answer.None
+        val placed = if (ask != null && taken == null && ask.frameBytes == frames.size) ask.answer else LoopFrameAsk.Answer.None
         try {
             when (placed) {
                 // The thread that read these bytes decoded the frame in its own pass: the value is taken, not decoded again.
@@ -362,7 +367,7 @@ open class ChunkedReads(
                 LoopFrameAsk.Answer.Rejected -> throw ask!!.takeFailure()
                 LoopFrameAsk.Answer.None -> {
                     decodedByReader++
-                    frames.decode(held.bytes, decoder, open.lease)
+                    frames.decode(bytes, decoder, open.lease)
                 }
             }
             return this
@@ -375,8 +380,18 @@ open class ChunkedReads(
         }
     }
 
+    /** The frame [decode] took out of the held runs, in one piece, until [leaveFrame]. */
+    private var taken: ReadBuffer? = null
+
     private fun leaveFrame() {
-        frames.leave(held.bytes)
+        val frame = taken
+        if (frame != null) {
+            taken = null
+            frames.leave(frame)
+            held.releaseFrame(frame)
+        } else {
+            frames.leave(held.bytes)
+        }
         held.dropIfRead()
         unused.used()
     }
