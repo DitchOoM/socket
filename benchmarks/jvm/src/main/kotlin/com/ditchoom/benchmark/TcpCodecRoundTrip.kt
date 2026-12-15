@@ -48,6 +48,7 @@ private class Blob(
 
 private object BlobCodec : Codec<Blob>, FrameDetector {
     private const val HEADER = 8
+    private const val FILLER = 0x7272727272727272L
     override val wireSize: WireSize = WireSize.atLeast(HEADER.bytes)
 
     override fun encode(
@@ -57,7 +58,7 @@ private object BlobCodec : Codec<Blob>, FrameDetector {
     ) {
         buffer.writeInt(HEADER + value.payload)
         buffer.writeInt(value.id)
-        buffer.position(buffer.position() + value.payload)
+        repeat(value.payload / Long.SIZE_BYTES) { buffer.writeLong(FILLER) }
     }
 
     override fun wireSize(
