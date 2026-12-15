@@ -57,7 +57,8 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
 
     /** `:status` 200 and a field `x` of 12 000 bytes: the literal's length takes two continuation bytes (RFC 7541 section 5.1). */
     private val longBlock: ByteArray =
-        status200 + bytes(0x00, 1) + ascii("x") + bytes(0x7F, 0x80 or ((12_000 - 127) and 0x7F), (12_000 - 127) ushr 7) + ascii("a".repeat(12_000))
+        status200 + bytes(0x00, 1) + ascii("x") + bytes(0x7F, 0x80 or ((12_000 - 127) and 0x7F), (12_000 - 127) ushr 7) +
+            ascii("a".repeat(12_000))
 
     private val rows =
         listOf<Row>(
@@ -389,7 +390,10 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
             ),
             Row(
                 "6.10 a header block of 12000 bytes continued across frames is decoded whole however it arrives",
-                longBlock.let { frame(HEADERS, 0, 1, it.copyOfRange(0, 5_000)) + frame(CONTINUATION, END_HEADERS, 1, it.copyOfRange(5_000, it.size)) },
+                longBlock.let {
+                    frame(HEADERS, 0, 1, it.copyOfRange(0, 5_000)) +
+                        frame(CONTINUATION, END_HEADERS, 1, it.copyOfRange(5_000, it.size))
+                },
                 Carried(head = "200 [x=${"a".repeat(12_000)}]"),
             ),
         ) + h2specRows + h2specTwinRows

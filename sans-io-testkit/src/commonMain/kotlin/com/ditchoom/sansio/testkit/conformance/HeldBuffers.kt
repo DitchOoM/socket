@@ -20,8 +20,15 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * buffer is held exactly while the machine has it.
  *
  * ```
- * override val heldBudget get() = HeldBudget(base = 64 * 1024, perByte = 2)
- * // in observe: BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 0, factory = HeldBuffers())
+ * // one pooled 64 KiB buffer, and the message held at most twice over
+ * override val heldBudget get() = HeldBudget(base = 64L * 1024, perByte = 2)
+ *
+ * override fun observe(case: Case<Verdict>, steps: List<Step>): Verdict {
+ *     val pool = BufferPool(ThreadingMode.SingleThreaded, maxPoolSize = 0, factory = HeldBuffers())
+ *     val parser = Parser(pool)
+ *     for (step in steps) if (step is Step.Peer) parser.feed(step.bytes)
+ *     return parser.close().also { /* every buffer the parser took is given back here */ }
+ * }
  * ```
  */
 @OptIn(ExperimentalAtomicApi::class, InternalBufferApi::class)

@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadWriteBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import kotlin.test.Test
@@ -22,10 +22,10 @@ private fun message(length: Int): ReadBuffer {
 }
 
 /** A machine that takes its buffers from a pool of [HeldBuffers] and keeps them until the case ends. */
-private class HeldBytes(
-    private val coalesces: Boolean,
-    private val gives: Boolean = true,
-) : ConformanceTable<Int>("held") {
+private fun heldBytes(
+    coalesces: Boolean,
+    gives: Boolean = true,
+) = object : ConformanceTable<Int>("held") {
     override val cases: List<Case<Int>> = listOf(Case(CaseId.Rfc(0, "held", "a 200 byte message"), script { peer(message(200)) }, 200))
 
     // One pooled buffer is the base; the message may be held twice over.
@@ -35,7 +35,8 @@ private class HeldBytes(
         case: Case<Int>,
         steps: List<Step>,
     ): Int {
-        val pool = BufferPool(ThreadingMode.SingleThreaded, maxPoolSize = 0, defaultBufferSize = PIECE_BUFFER.bytes, factory = HeldBuffers())
+        val pool =
+            BufferPool(ThreadingMode.SingleThreaded, maxPoolSize = 0, defaultBufferSize = PIECE_BUFFER.bytes, factory = HeldBuffers())
         var held = pool.allocate(PIECE_BUFFER.bytes)
         var total = 0
         val all = ArrayList<ReadWriteBuffer>()
@@ -44,7 +45,6 @@ private class HeldBytes(
             val n = step.bytes.remaining()
             total += n
             if (!coalesces) all += pool.allocate(PIECE_BUFFER.bytes)
-            held.position(0)
         }
         if (gives) {
             held.freeIfNeeded()
@@ -58,19 +58,25 @@ private class HeldBytes(
 class HeldBuffersTest {
     @Test
     fun aMachineThatHoldsOneBufferHoweverTheInputIsCutHoldsItsBudgetAtEverySplit() {
-        HeldBytes(coalesces = true).everyCaseHoldsAtEverySplit()
+        heldBytes(coalesces = true).everyCaseHoldsAtEverySplit()
     }
 
     @Test
     fun aMachineThatKeepsABufferForEachPieceFailsTheByteByByteRunWithBothNumbers() {
-        val text = assertFailsWith<AssertionError> { HeldBytes(coalesces = false).everyCaseHoldsAtEverySplit() }.message.orEmpty()
+        val text = assertFailsWith<AssertionError> { heldBytes(coalesces = false).everyCaseHoldsAtEverySplit() }.message.orEmpty()
         assertTrue("at Split.ByteByByte: held ${201 * PIECE_BUFFER} bytes" in text, text)
         assertTrue("over its budget of ${PIECE_BUFFER + 2 * 200}" in text, text)
-            }
+    }
 
     @Test
     fun aMachineThatDoesNotGiveItsBuffersBackFailsAtTheEnd() {
-        val text = assertFailsWith<AssertionError> { HeldBytes(coalesces = true, gives = false).everyCaseHoldsAtEverySplit() }.message.orEmpty()
+        val text =
+            assertFailsWith<AssertionError> {
+                heldBytes(
+                    coalesces = true,
+                    gives = false,
+                ).everyCaseHoldsAtEverySplit()
+            }.message.orEmpty()
         assertTrue("not given back at the end" in text, text)
     }
 }

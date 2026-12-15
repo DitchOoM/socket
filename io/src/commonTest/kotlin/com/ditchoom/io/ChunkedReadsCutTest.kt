@@ -15,7 +15,6 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
@@ -85,7 +84,8 @@ private class ScriptedLink(
         }
 
     override val readPolicy: Deadline = Deadline.UntilClosed
-    override val scopedReads: ScopedReads = ChunkedReads(source, memory = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 0, factory = HeldBuffers()))
+    override val scopedReads: ScopedReads =
+        ChunkedReads(source, memory = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 0, factory = HeldBuffers()))
 
     fun close() = scopedReads.close()
 }
@@ -110,7 +110,13 @@ internal class ChunkedReadsCutTest : ConformanceTable<List<Int>>("io-chunked-rea
                 script { peer(bufferOf(frame(10, 1) + frame(300, 2) + frame(1, 3))) },
                 listOf(10 + 10, 300 + 600, 1 + 3),
             ),
-            Case(id("a read that waits for more bytes than any piece holds gets them in one block"), script { peer(bufferOf(ByteArray(5000) { 1 })) }, listOf(5000)),
+            Case(
+                id("a read that waits for more bytes than any piece holds gets them in one block"),
+                script {
+                    peer(bufferOf(ByteArray(5000) { 1 }))
+                },
+                listOf(5000),
+            ),
         )
 
     override fun observe(
