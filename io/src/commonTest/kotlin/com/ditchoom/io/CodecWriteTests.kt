@@ -15,6 +15,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.chunk.EarlyRuns
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
 import kotlinx.coroutines.CompletableDeferred
@@ -175,7 +176,8 @@ class CodecWriteTests {
     fun aBurstPastARunLeavesInOneGatherOfSeveralRuns() =
         runTest {
             val route = FakeRoute(takesAtOnce = true)
-            val out = link(route, scope = this)
+            // The default lets a turn's first run leave early; every run in one gather is EarlyRuns.Never.
+            val out = link(route, SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = EarlyRuns.Never), scope = this)
             val codec = Message(5000)
             launch { repeat(10) { assertTrue(out.write(it, codec).isOk()) } }
             advanceUntilIdle()
