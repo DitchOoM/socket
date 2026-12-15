@@ -37,6 +37,9 @@ private sealed interface Phase {
     }
 
     data object Confirmed : Phase
+
+    /** The deadline passed with the handshake incomplete: the connection is closing, and the deadline offers no wake. */
+    data object TimedOut : Phase
 }
 
 private sealed interface Deadline {
@@ -99,20 +102,21 @@ internal class Handshake(
 
     fun confirmation(): Confirmation =
         when (phase) {
-            is Phase.Pending -> Confirmation.Pending
+            is Phase.Pending, is Phase.TimedOut -> Confirmation.Pending
             is Phase.Confirmed -> Confirmation.Confirmed
         }
 
     /** How far the handshake got as of the last [step]. */
     fun reached(): Progress =
         when (phase) {
-            is Phase.Pending -> pending.progress
+            is Phase.Pending, is Phase.TimedOut -> pending.progress
             is Phase.Confirmed -> Progress.Established
         }
 
     fun step(now: Nanos): HandshakeStep {
         when (phase) {
             is Phase.Confirmed -> return HandshakeStep.Established
+            is Phase.TimedOut -> return HandshakeStep.DeadlinePassed
             is Phase.Pending -> Unit
         }
         val was = pending.progress
@@ -126,7 +130,10 @@ internal class Handshake(
             phase = Phase.Confirmed
             return just
         }
-        if (reached == Progress.Handshaking && passed(now)) return HandshakeStep.DeadlinePassed
+        if (reached == Progress.Handshaking && passed(now)) {
+            phase = Phase.TimedOut
+            return HandshakeStep.DeadlinePassed
+        }
         return when (reached) {
             Progress.Handshaking -> HandshakeStep.Handshaking
             Progress.Established -> just
@@ -158,7 +165,7 @@ internal class Handshake(
             Progress.Handshaking -> Unit
         }
         when (phase) {
-            is Phase.Confirmed -> return
+            is Phase.Confirmed, is Phase.TimedOut -> return
             is Phase.Pending -> Unit
         }
         when (val d = deadline) {

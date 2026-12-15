@@ -139,6 +139,22 @@ internal class VirtualPair private constructor(
     /** Every datagram either end sent, in order, the lost ones included. */
     val sent = ArrayList<Sent>()
 
+    /** One datagram at the server's socket: from [address] when it arrived, or to [address] when the server sent it. */
+    class Hop(
+        val at: Long,
+        val address: PathKey,
+        val size: Int,
+    )
+
+    /** What reached the server's socket, by the address the link says it came from. */
+    val receivedAtServer = ArrayList<Hop>()
+
+    /** What the server sent toward a peer address, whether or not the network had a binding for it. */
+    val repliedTo = ArrayList<Hop>()
+
+    /** Client addresses the network holds no binding for: what the server sends there is lost, as at a NAT's unmapped port. */
+    val unbound = HashSet<PathKey>()
+
     /**
      * What a peer that means to break the protocol does to a datagram [End] sends, before the link carries it: the bytes
      * the other end reads. Null leaves every datagram as sent. [sent] keeps what the end wrote, not what the link carried.
@@ -332,6 +348,9 @@ internal class VirtualPair private constructor(
 
     fun clientScidsLeft(): Long = api.connScidsLeft(clientConn)
 
+    /** The address the server sees the client's datagrams come from now. */
+    fun clientAddress(): PathKey = natSees(clientKey)
+
     /** The port the client's socket is bound to now. */
     fun clientPort(): Int = clientKey.port
 
@@ -366,11 +385,21 @@ internal class VirtualPair private constructor(
         }
     }
 
-    /** Runs [length] of virtual time. */
-    suspend fun runFor(length: Duration) {
+    /**
+     * Runs [length] of virtual time; fails at once when the loops make more than [passBudget] passes in it, as when a wake
+     * stays due and time creeps forward by [MIN_STEP] at a time.
+     */
+    suspend fun runFor(
+        length: Duration,
+        passBudget: Long = Long.MAX_VALUE,
+    ) {
         val until = clock.at.value + length.inWholeNanoseconds
+        val ceiling = if (passBudget == Long.MAX_VALUE) Long.MAX_VALUE else passes + passBudget
         while (true) {
             val due = settle()
+            check(passes <= ceiling) {
+                "more than $passBudget passes in $length of virtual time, at ${now()} ns; the next wake is due at ${due - ORIGIN} ns"
+            }
             if (clock.at.value >= until) return
             advanceTo(minOf(due, nextArrival(), feedTimer.due(), until).coerceAtLeast(clock.at.value + MIN_STEP).coerceAtMost(until))
         }
@@ -390,7 +419,10 @@ internal class VirtualPair private constructor(
                 val datagram = link.takeDue(clock.at.value) ?: break
                 when (val port = deliveredTo(datagram)) {
                     null -> Unit
-                    else -> waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port, datagram.source))
+                    else -> {
+                        if (datagram.to == End.Server) receivedAtServer += Hop(now(), datagram.source, datagram.bytes.size)
+                        waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port, datagram.source))
+                    }
                 }
             }
             val now = clock.at
@@ -459,7 +491,11 @@ internal class VirtualPair private constructor(
                         source.port
                     } else {
                         when (val target = batch.targetOf(n)) {
-                            is SendTarget.ServerReply -> target.to.port
+                            is SendTarget.ServerReply -> {
+                                repliedTo += Hop(now(), target.to, bytes.size)
+                                if (target.to in unbound) continue
+                                target.to.port
+                            }
                             is SendTarget.ConnectedPeer -> clientKey.port
                         }
                     }
