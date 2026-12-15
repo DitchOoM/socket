@@ -39,8 +39,8 @@ fun interface HandedWork {
 
 /** A deadline [LoopUnderTest.arm] armed. */
 fun interface Armed {
-    /** Any thread: it will not run. */
-    fun disarm()
+    /** Any thread: true when it was prevented and will never run; false when it had already run, or was past preventing. */
+    fun disarm(): Boolean
 }
 
 /** What a loop declares beyond the rules every loop keeps. */
@@ -300,12 +300,31 @@ abstract class LoopContract {
     @JupiterTest
     fun aDisarmedDeadlineNeverRuns() =
         rig {
+            // A caller descheduled for longer than DUE_NANOS between arm and disarm finds the deadline already run, and
+            // disarm says so; only an answer of "prevented" promises it never runs. So the rule is held to that answer,
+            // and attempted until one is prevented.
+            var prevented = false
+            var attempts = 0
+            while (!prevented && attempts < DISARM_ATTEMPTS) {
+                attempts++
+                val fired = AtomicInt(0)
+                prevented = loop.arm(loop.now() + DUE_NANOS) { fired.store(1) }.disarm()
+                val later = AtomicInt(0)
+                loop.arm(loop.now() + 3 * DUE_NANOS) { later.store(1) }
+                waitUntil("a later deadline fired") { later.load() == 1 }
+                if (prevented) assertEquals(0, fired.load(), "a deadline disarm prevented ran")
+            }
+            assertTrue(prevented, "no disarm in $DISARM_ATTEMPTS attempts came before its deadline was due")
+        }
+
+    @Test
+    @JupiterTest
+    fun aDeadlineDisarmedAfterItRanSaysItWasTooLate() =
+        rig {
             val fired = AtomicInt(0)
-            loop.arm(loop.now() + DUE_NANOS) { fired.store(1) }.disarm()
-            val later = AtomicInt(0)
-            loop.arm(loop.now() + 3 * DUE_NANOS) { later.store(1) }
-            waitUntil("a later deadline fired") { later.load() == 1 }
-            assertEquals(0, fired.load(), "a disarmed deadline ran")
+            val armed = loop.arm(loop.now() + DUE_NANOS) { fired.store(1) }
+            waitUntil("the deadline fired") { fired.load() == 1 }
+            assertEquals(false, armed.disarm(), "a disarm after the deadline ran said it prevented it")
         }
 
     @Test
@@ -398,6 +417,7 @@ abstract class LoopContract {
         const val HELD = 0
         const val FREE = 1
         const val DUE_NANOS = 20_000_000L
+        const val DISARM_ATTEMPTS = 50
         const val SHORT_NANOS = 1_000_000L
         const val LONG_NANOS = 10_000_000_000L
         const val SETTLE_MILLIS = 50L

@@ -25,8 +25,13 @@ internal class WebTransportSessionControl internal constructor(
     /** Suspends until either side asks to drain, or the session ends first. */
     suspend fun awaitDrain(): WebTransportDrain = core.awaitDrain()
 
-    /** Asks the peer to wind the session down (WT_DRAIN_SESSION, sent once); the session stays usable. */
+    /**
+     * Asks the peer to wind the session down (WT_DRAIN_SESSION, sent once); the session stays usable. A second ask answers
+     * [WebTransportDrainAsk.AlreadyAsked] even if the session has ended since: that is this side's own history, so it does
+     * not depend on whether the peer's close overtook the call.
+     */
     fun drain(): WebTransportDrainAsk {
+        if (core.drainAsked.isCompleted) return WebTransportDrainAsk.AlreadyAsked
         when (val now = core.state()) {
             is SessionState.Ended -> return WebTransportDrainAsk.Ended(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
