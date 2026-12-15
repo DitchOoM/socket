@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.LocalCloseEndedRead
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -18,6 +19,19 @@ internal suspend inline fun <R> ClientSocket.closeAfter(block: () -> R): R =
         withContext(NonCancellable) { close() }
     }
 
-/** Collects accepted sockets, running [handle] on each under [closeAfter]. */
+/**
+ * Collects accepted sockets, running [handle] on each under [closeAfter]. A handler whose read this side's own close ended
+ * (a test closes the server, which closes what it accepted, before it cancels the serving job) is over, not failed: a throw
+ * there would leave the job as an uncaught exception, which on Node lands in whichever test runs next (run 49453471848:
+ * GatheredWriteTests.aHeaderAndASmallBodyArriveBackToBack, then MockSocketTests.mockReadReturnsEnqueuedData).
+ */
 internal suspend fun Flow<ClientSocket>.serveEach(handle: suspend (ClientSocket) -> Unit) =
-    collect { client -> client.closeAfter { handle(client) } }
+    collect { client ->
+        client.closeAfter {
+            try {
+                handle(client)
+            } catch (_: LocalCloseEndedRead) {
+                // Our own teardown ended the read.
+            }
+        }
+    }

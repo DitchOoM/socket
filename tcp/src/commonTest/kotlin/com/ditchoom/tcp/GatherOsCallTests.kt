@@ -55,11 +55,13 @@ class GatherOsCallTests {
             try {
                 val server = ServerSocket.allocate()
                 val flow = server.bindLoopback()
+                val allRead = kotlinx.coroutines.CompletableDeferred<Unit>()
                 val job =
                     kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {
                         flow.serveEach { peer ->
                             var left = 2 * (64 + 1024)
                             while (left > 0) left -= peer.readBuffer(5.seconds).remaining()
+                            allRead.complete(Unit)
                         }
                     }
                 val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
@@ -89,6 +91,8 @@ class GatherOsCallTests {
                     "GATHER-OS-CALLS gather: osCalls=$gatherCalls osBuffers=$gatherBuffers " +
                         "serial: osCalls=$serialCalls osBuffers=$serialBuffers",
                 )
+                // The handler has read what was written before the server is closed: closing it first ended the handler's read.
+                kotlinx.coroutines.withTimeout(10.seconds) { allRead.await() }
                 client.close()
                 server.close()
                 job.cancel()

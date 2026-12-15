@@ -20,6 +20,14 @@ import kotlin.time.Duration
 
 private fun policyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) Deadline.UntilClosed else Deadline.Within(deadline)
 
+/**
+ * A read answered [End.WeClosed]: this side's own `close()` (a test's teardown closing the server and the sockets it accepted) ended it.
+ * A [SocketClosedException] still, and typed so that a server handler a teardown cut short can be told from one that failed.
+ */
+class LocalCloseEndedRead(
+    why: String,
+) : SocketClosedException("A read answered $why")
+
 /** The next chunk, copied; the caller frees it. Throws [SocketClosedException] when the link ended, a timeout when the deadline passed. */
 suspend fun ByteIn.readBuffer(deadline: Duration = defaultDeadline()): PlatformBuffer =
     read(policyOf(deadline)) { copy() }.orReturn { why ->
@@ -27,6 +35,7 @@ suspend fun ByteIn.readBuffer(deadline: Duration = defaultDeadline()): PlatformB
             End.PeerFinished -> throw SocketClosedException.EndOfStream("Stream reached end of input")
             is End.PeerReset -> throw SocketClosedException.ConnectionReset("Stream reset by peer")
             is DeadlinePassed -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
+            is End.WeClosed -> throw LocalCloseEndedRead(why.toString())
             else -> throw SocketClosedException.General("A read answered $why")
         }
     }

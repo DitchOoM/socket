@@ -10,11 +10,14 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
 
 class AcceptedSocketScopeTests {
@@ -50,5 +53,37 @@ class AcceptedSocketScopeTests {
             } finally {
                 server.close()
             }
+        }
+
+    /**
+     * A handler whose read this side's own close ended is over, not failed. Run 49453471848: a test closed its server before the
+     * handler had read, the handler threw, and on Node that uncaught exception failed the next two tests.
+     */
+    @Test
+    fun aHandlerWhoseReadOurOwnCloseEndedLeavesNoUncaughtException() =
+        runTestNoTimeSkipping {
+            if (!tcpAvailable()) return@runTestNoTimeSkipping
+            val server = ServerSocket.allocate()
+            val accepted = server.bind(host = "127.0.0.1")
+            val handling = CompletableDeferred<Unit>()
+            val uncaught = CompletableDeferred<Throwable>()
+            val serverJob =
+                CoroutineScope(Dispatchers.Default + CoroutineExceptionHandler { _, t -> uncaught.complete(t) }).launch {
+                    accepted.serveEach { client ->
+                        handling.complete(Unit)
+                        client.close()
+                        client.readString()
+                    }
+                }
+            try {
+                ClientSocket
+                    .connect("127.0.0.1", server.port()) {
+                        handling.await()
+                    }.orReturn { error("no connection: $it") }
+            } finally {
+                server.close()
+            }
+            kotlinx.coroutines.withTimeout(10.seconds) { serverJob.join() }
+            assertNull(if (uncaught.isCompleted) uncaught.await() else null, "no uncaught exception from the handler")
         }
 }
