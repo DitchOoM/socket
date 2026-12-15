@@ -5,6 +5,7 @@ package com.ditchoom.tcp.internal.seat
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -58,6 +59,8 @@ open class ScopedIoAllocationTest {
 
     private fun withLink(
         adaptive: Boolean = false,
+        factory: BufferFactory = OwnFactory,
+        readRoom: ByteCount = MESSAGE.bytes,
         test: suspend (ClientSocket, SocketChannel) -> Unit,
     ) = runBlocking {
         ServerSocketChannel.open().use { server ->
@@ -68,8 +71,8 @@ open class ScopedIoAllocationTest {
             val config =
                 TransportConfig.Default
                     .withBufferFactory(
-                        OwnFactory,
-                    ).withIo(IoTuning.Default.withReadBufferSize(MESSAGE.bytes))
+                        factory,
+                    ).withIo(IoTuning.Default.withReadBufferSize(readRoom))
             val link = SeatServerToClientSocket(channel, config, adaptiveReads = adaptive)
             if (observed) (link.scopedReads as SocketReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
             try {
@@ -141,6 +144,32 @@ open class ScopedIoAllocationTest {
                             }.fold({ }, { error("$it") })
                     }
                 }
+            nothing("read", rounds)
+        }
+
+    /**
+     * The default factory is `BufferPool.io`, whose 128 KiB class answers the room an adaptive read grows to: a read of a
+     * 100 000 B message that fills the 64 KiB room doubles it, the next such message is one read of more than a run, and a
+     * read that size allocates nothing (a pool of runs only, which held the room at a run, cost a second read each time).
+     */
+    @Test
+    fun aReadWhoseRoomGrewPastARunTakesTheWholeMessageFromTheDefaultPoolAllocatingNothing() =
+        withLink(adaptive = true, factory = TransportConfig.Default.bufferFactory, readRoom = 64.KiB) { link, peer ->
+            val fill = ByteBuffer.allocateDirect(BIG)
+            var largest = 0
+            val rounds =
+                leastPerRound({ peer.fill(fill) }) {
+                    left = BIG
+                    while (left > 0) {
+                        link
+                            .read {
+                                left -= remaining
+                                if (remaining > largest) largest = remaining
+                                skip()
+                            }.fold({ }, { error("$it") })
+                    }
+                }
+            assertTrue(largest > 64.KiB.inWholeBytes, "the room never grew past one run: the largest read was $largest B")
             nothing("read", rounds)
         }
 
@@ -250,6 +279,7 @@ open class ScopedIoAllocationTest {
         const val LOOPBACK = "127.0.0.1"
         const val MESSAGE = 64
         const val OPS = 500
+        const val BIG = 100_000
         const val WARM_UP = 200
         const val ROUNDS = 8
         const val SETTLE_MILLIS = 1L

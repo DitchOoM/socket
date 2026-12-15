@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.secure
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
@@ -19,7 +20,6 @@ import com.ditchoom.quic.P256_MAX_SIGNATURE_BYTES
 import com.ditchoom.quic.PeerCertificateBackend
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.buildOffTheCallersThread
-import com.ditchoom.quic.network
 import com.ditchoom.quic.pem
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration
@@ -261,7 +261,7 @@ private fun generatePeerCertificate(
     validity: PeerCertificateValidity,
     notBefore: Instant,
 ): PeerCertificate {
-    val native = BufferFactory.network()
+    val native = BufferFactory.deterministic()
     val notBeforeDer = Der.time(notBefore)
     val notAfterDer = Der.time(notBefore + validity.duration)
     backend.generateKeyPair().use { keyPair ->

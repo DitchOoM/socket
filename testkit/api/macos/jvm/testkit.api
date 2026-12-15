@@ -31,6 +31,10 @@ public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/transport/Clie
 	public fun writeGathered-ogkYw7w (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/testkit/ManagedCopyException : java/lang/IllegalStateException {
+	public final fun getBytes ()I
+}
+
 public final class com/ditchoom/testkit/NetworkMonitorRecorder {
 	public static final field Companion Lcom/ditchoom/testkit/NetworkMonitorRecorder$Companion;
 	public fun <init> (Lcom/ditchoom/transport/trace/TraceSink;Lkotlin/jvm/functions/Function0;)V
@@ -46,6 +50,10 @@ public final class com/ditchoom/testkit/NetworkMonitorRecorder$Companion {
 public final class com/ditchoom/testkit/NetworkMonitorRecorderKt {
 	public static final fun networkMonitorScriptFromTrace (Ljava/util/List;)Lcom/ditchoom/network/NetworkMonitorScript;
 	public static final fun weakestCapabilityFor (Ljava/util/List;)Lcom/ditchoom/network/MonitorCapability;
+}
+
+public final class com/ditchoom/testkit/StrictNativeMemoryKt {
+	public static final fun strictNoManagedCopies (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/BufferFactory;
 }
 
 public final class com/ditchoom/testkit/TestTimeScaleKt {

@@ -1685,6 +1685,11 @@ final class com.ditchoom.testkit.walk/WalkTargets { // com.ditchoom.testkit.walk
     }
 }
 
+final class com.ditchoom.testkit/ManagedCopyException : kotlin/IllegalStateException { // com.ditchoom.testkit/ManagedCopyException|null[0]
+    final val bytes // com.ditchoom.testkit/ManagedCopyException.bytes|{}bytes[0]
+        final fun <get-bytes>(): kotlin/Int // com.ditchoom.testkit/ManagedCopyException.bytes.<get-bytes>|<get-bytes>(){}[0]
+}
+
 final class com.ditchoom.testkit/NetworkMonitorRecorder { // com.ditchoom.testkit/NetworkMonitorRecorder|null[0]
     constructor <init>(com.ditchoom.transport.trace/TraceSink, kotlin/Function0<kotlin.time/Duration> = ...) // com.ditchoom.testkit/NetworkMonitorRecorder.<init>|<init>(com.ditchoom.transport.trace.TraceSink;kotlin.Function0<kotlin.time.Duration>){}[0]
 
@@ -1778,6 +1783,7 @@ final val com.ditchoom.testkit.walk/token // com.ditchoom.testkit.walk/token|@co
 final val com.ditchoom.testkit/scaled // com.ditchoom.testkit/scaled|@kotlin.time.Duration{}scaled[0]
     final fun (kotlin.time/Duration).<get-scaled>(): kotlin.time/Duration // com.ditchoom.testkit/scaled.<get-scaled>|<get-scaled>@kotlin.time.Duration(){}[0]
 
+final fun (com.ditchoom.buffer/BufferFactory).com.ditchoom.testkit/strictNoManagedCopies(): com.ditchoom.buffer/BufferFactory // com.ditchoom.testkit/strictNoManagedCopies|strictNoManagedCopies@com.ditchoom.buffer.BufferFactory(){}[0]
 final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.testkit.migration/forConnection(com.ditchoom.io.testkit.echo/EchoLivenessVerdict): com.ditchoom.testkit.migration/ConnectionVerdict // com.ditchoom.testkit.migration/forConnection|forConnection@com.ditchoom.testkit.migration.PoolRecoveryVerdict(com.ditchoom.io.testkit.echo.EchoLivenessVerdict){}[0]
 final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.testkit.migration/forRun(kotlin/Int, com.ditchoom.io.testkit.echo/RunLiveness): com.ditchoom.testkit.migration/RunVerdict // com.ditchoom.testkit.migration/forRun|forRun@com.ditchoom.testkit.migration.PoolRecoveryVerdict(kotlin.Int;com.ditchoom.io.testkit.echo.RunLiveness){}[0]
 final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/answers(kotlin/String, kotlin/Int, com.ditchoom.transport/TransportConfig, kotlin.collections/List<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>>) // com.ditchoom.testkit.net/answers|answers@com.ditchoom.testkit.net.FakeNetwork(kotlin.String;kotlin.Int;com.ditchoom.transport.TransportConfig;kotlin.collections.List<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>>){}[0]

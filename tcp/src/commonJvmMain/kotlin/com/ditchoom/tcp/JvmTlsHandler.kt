@@ -70,7 +70,7 @@ internal class JvmTlsHandler(
     private val port: Int,
     private val rawRead: suspend (BaseJvmBuffer, Duration) -> Int,
     private val rawWrite: suspend (BaseJvmBuffer, Duration) -> Int,
-    private val bufferFactory: BufferFactory = BufferFactory.Default,
+    private val bufferFactory: BufferFactory = TransportConfig.Default.bufferFactory,
     /** Where lent reads' plaintext goes ([TlsRecords]): pooled chunks, back in the pool when the read's block is done. */
     private val plaintexts: ReadBufferSource = ReadBufferSource(TransportConfig.Default.withBufferFactory(bufferFactory)),
     /** Room for one read's ciphertext ([TlsRecords]): the transport's read size. */
@@ -366,7 +366,7 @@ internal class JvmTlsHandler(
         }
     }
 
-    private fun allocateBuffer(size: Int): BaseJvmBuffer = bufferFactory.allocate(size.bytes).unwrapFully() as BaseJvmBuffer
+    private fun allocateBuffer(size: Int): BaseJvmBuffer = connectionLong(bufferFactory).allocate(size.bytes).unwrapFully() as BaseJvmBuffer
 }
 
 /**

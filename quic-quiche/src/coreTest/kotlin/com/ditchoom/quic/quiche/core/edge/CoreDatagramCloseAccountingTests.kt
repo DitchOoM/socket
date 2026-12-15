@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
@@ -14,7 +14,6 @@ import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.network
 import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -75,7 +74,7 @@ class CoreDatagramCloseAccountingTests {
     }
 
     private fun payloadOf(size: Int): PlatformBuffer =
-        BufferFactory.network().allocate((maxOf(size, 1)).bytes).apply {
+        BufferPool.io.allocate((maxOf(size, 1)).bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

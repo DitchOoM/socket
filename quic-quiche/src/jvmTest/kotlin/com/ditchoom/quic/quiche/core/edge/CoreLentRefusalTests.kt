@@ -2,14 +2,13 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioRefusal
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicRefusal
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -32,7 +31,7 @@ class CoreLentRefusalTests {
     @Test
     fun aLentConnectWithRefusedOptionsIsRefusedWithoutReachingTheLane() =
         recordedBlocking {
-            val channel = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network())
+            val channel = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io)
             try {
                 // The desktop JVM pins no radio: the verdict refuses the pin.
                 val pinned = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi))

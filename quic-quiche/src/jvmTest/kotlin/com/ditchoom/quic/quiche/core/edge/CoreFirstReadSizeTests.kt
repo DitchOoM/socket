@@ -6,10 +6,10 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.delay
@@ -28,9 +28,9 @@ class CoreFirstReadSizeTests {
         recordedBlocking {
             skipOnMissingNativeLib(CoreFirstReadSizeTests::class) {
                 withEchoServer { port ->
-                    val client = connectCore(port, factory = Oversized(BufferFactory.network()))
+                    val client = connectCore(port, factory = Oversized(BufferPool.io))
                     val stream = client.connection.openStream()
-                    val payload = BufferFactory.network().allocate(PAYLOAD.bytes)
+                    val payload = BufferPool.io.allocate(PAYLOAD.bytes)
                     repeat(PAYLOAD) { payload.writeByte(it.toByte()) }
                     payload.resetForRead()
                     stream.writeFully(payload, 10.seconds)

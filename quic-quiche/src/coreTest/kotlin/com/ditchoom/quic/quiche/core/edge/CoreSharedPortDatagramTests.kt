@@ -2,14 +2,13 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -31,7 +30,7 @@ class CoreSharedPortDatagramTests {
         recordedBlocking {
             val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(), sessionStore = QuicSessionStore.NotKept)
             withCoreServer(options = on, onConnection = { echoAll(it.datagramChannel()) }) { server ->
-                val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
+                val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
                 try {
                     val client =
                         coreConnect(
@@ -39,7 +38,7 @@ class CoreSharedPortDatagramTests {
                             port = server.port,
                             serverName = "localhost",
                             options = on,
-                            factory = BufferFactory.network(),
+                            factory = BufferPool.io,
                             api = platformQuicheApi(),
                             deadline = ConnectDeadline.after(WAIT),
                             readPolicy = Deadline.Within(WAIT),
@@ -51,7 +50,7 @@ class CoreSharedPortDatagramTests {
                     for (n in 0 until ECHOES) {
                         val sent = ByteArray(1 + n * 37 % 1_000) { (it + n).toByte() }
                         channel.send(
-                            BufferFactory.network().allocate(sent.size.bytes).apply {
+                            BufferPool.io.allocate(sent.size.bytes).apply {
                                 writeBytes(sent)
                                 resetForRead()
                             },

@@ -3,6 +3,7 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
@@ -18,7 +19,7 @@ import java.nio.channels.DatagramChannel as NioChannel
  * [com.ditchoom.buffer.BaseJvmBuffer] whose `byteBuffer` the channel receives into, and whose
  * `nativeAddress` downstream FFI reads) — the exact strategy [NioDatagramChannelCore] has always used.
  */
-internal actual val defaultDatagramBufferFactory: BufferFactory = BufferFactory.Default
+internal actual val defaultDatagramBufferFactory: BufferFactory = BufferPool.io
 
 /**
  * JVM/Android [UdpSocket] over NIO [NioChannel]. Shared by both platforms via `commonJvmMain` (NIO is

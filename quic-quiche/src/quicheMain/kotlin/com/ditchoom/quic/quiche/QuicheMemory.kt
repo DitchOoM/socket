@@ -20,6 +20,10 @@ import com.ditchoom.quic.QuicNativeMemoryRequiredException
  * | JDK 21+ (multi-release tier) | `FfmAutoBuffer` (`Arena.ofAuto()`) | the GC — `freeNativeMemory()` is a **no-op** |
  * | JDK 17 / Android | direct `ByteBuffer` | the GC, via the buffer's `Cleaner` |
  *
+ * (A connection's own memory is [com.ditchoom.buffer.pool.BufferPool.io]: runs of a pool-owned arena that stay mapped
+ * for the pool's life, so the pool, not the GC, owns them. The table is what a caller's `BufferFactory.Default`
+ * buffer does, which the rule below still has to hold for.)
+ *
  * So the ordinary way to write on this API —
  *
  * ```kotlin

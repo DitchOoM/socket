@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.nativeShim
@@ -23,7 +22,7 @@ import kotlin.test.assertIs
  * and a kernel that does not grant it says so as a typed setup, never as a silent per-datagram socket.
  */
 class CoreSocketGroTests {
-    private val memory = EdgeMemory(BufferFactory.network())
+    private val memory = EdgeMemory(BufferPool.io)
 
     @AfterTest
     fun freeAll() = memory.freeAll()

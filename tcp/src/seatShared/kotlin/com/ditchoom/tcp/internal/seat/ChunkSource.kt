@@ -1,8 +1,9 @@
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.buffer.pool.isPooledChunk
 import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.ReadBufferSource
 import kotlin.concurrent.Volatile
@@ -62,7 +63,8 @@ internal class PlainChunks(
         return own
     }
 
-    private fun hasHandle(buffer: PlatformBuffer): Boolean = buffer.unwrapFully() !== buffer
+    @OptIn(InternalBufferApi::class) // the wrapper-count test cannot tell a handle from a pooled run, which is itself a wrapper
+    private fun hasHandle(buffer: PlatformBuffer): Boolean = buffer.isPooledChunk()
 }
 
 /** Read buffers with no handle, for a seat whose reads never leave the library: each goes back to [source] exactly once. */

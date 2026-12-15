@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -7,12 +7,14 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.transport.InternalSocketApi
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -104,6 +106,8 @@ internal class StreamOutbox(
         val reach = if (slotsFree() > 0) fits else minOf(fits, joining)
         val taking = minOf(reach, left)
         if (taking <= 0) return Queued.Part
+        // A managed caller buffer crosses into native memory here: counted, and told to a strict test's factory.
+        if (bytes.nativeMemoryAccess == null) host.bufferFactory.copiedAcross(taking)
         val all = taking == left
         if (all && end == WriteEnd.Finish) state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(tailCount() + taking))
         val joined = minOf(joining, taking)

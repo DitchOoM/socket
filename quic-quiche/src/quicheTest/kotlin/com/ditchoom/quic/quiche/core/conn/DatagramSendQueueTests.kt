@@ -12,10 +12,10 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.Bytes
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -86,7 +86,7 @@ class DatagramSendQueueTests {
     ): DatagramSender =
         DatagramRule
             .On(1, AgeBound.Unbounded, depth, overflow, outgoing)
-            .sender(QuicheConnRef(quiche, QuicheConn(1L)), BufferFactory.network(), clock, counts)
+            .sender(QuicheConnRef(quiche, QuicheConn(1L)), BufferPool.io, clock, counts)
             .also { it.readRoom() }
 
     /** quiche writes [count] of the datagrams its queue holds into packets, and the connection is told it wrote. */
@@ -486,7 +486,7 @@ class DatagramSendQueueTests {
     }
 
     /** Makes network buffers, or throws while [failing]. */
-    private class FailingFactory : BufferFactory by BufferFactory.network() {
+    private class FailingFactory : BufferFactory by BufferPool.io {
         var failing = false
 
         override fun allocate(
@@ -494,7 +494,7 @@ class DatagramSendQueueTests {
             byteOrder: com.ditchoom.buffer.ByteOrder,
         ): PlatformBuffer {
             check(!failing) { "the factory fails" }
-            return BufferFactory.network().allocate(size, byteOrder)
+            return BufferPool.io.allocate(size, byteOrder)
         }
     }
 
@@ -514,7 +514,7 @@ class DatagramSendQueueTests {
         }
 
     private fun bufferOf(vararg bytes: Int): PlatformBuffer =
-        BufferFactory.network().allocate((maxOf(bytes.size, 1)).bytes).apply {
+        BufferPool.io.allocate((maxOf(bytes.size, 1)).bytes).apply {
             bytes.forEach { writeByte(it.toByte()) }
             resetForRead()
         }

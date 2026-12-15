@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.edge.LOOP_THREAD
 import com.ditchoom.quic.quiche.core.edge.connectCore
@@ -55,8 +54,8 @@ class CoreManyConnectionsAllocationTests {
     fun echoesOnManyConnectionsAllocateLittleOnTheLoops() =
         recordedBlocking {
             withDescriptorsAbove127 {
-                withCoreEchoServer(factory = BufferFactory.network()) { server ->
-                    val clients = List(CONNECTIONS) { connectCore(server.port, loops = loops, factory = BufferFactory.network()) }
+                withCoreEchoServer(factory = BufferPool.io) { server ->
+                    val clients = List(CONNECTIONS) { connectCore(server.port, loops = loops, factory = BufferPool.io) }
                     val streams = clients.map { it.connection.openStream() }
                     val payloads = List(CONNECTIONS) { payload() }
                     echoes(streams, payloads, WARM_UP)
@@ -95,7 +94,7 @@ class CoreManyConnectionsAllocationTests {
     }
 
     private fun payload(): PlatformBuffer =
-        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+        BufferPool.io.allocate(PAYLOAD.bytes).apply {
             repeat(PAYLOAD) { writeByte(it.toByte()) }
             resetForRead()
         }

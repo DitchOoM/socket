@@ -1,9 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.NativeFootprintMeter
 import com.ditchoom.quic.quiche.settleAndCollect
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -44,8 +43,8 @@ internal object IdleServerChild {
     fun main(args: Array<String>) {
         // Dies with the test: a JVM whose parent is gone has no one to serve.
         ProcessHandle.current().parent().ifPresent { parent -> parent.onExit().thenRun { Runtime.getRuntime().halt(2) } }
-        val counted = FreeCountingFactory(BufferFactory.network(), setOf(FreeCountingFactory.Site.Core))
-        val factory = if (args.firstOrNull() == "counting") counted else BufferFactory.network()
+        val counted = FreeCountingFactory(BufferPool.io, setOf(FreeCountingFactory.Site.Core))
+        val factory = if (args.firstOrNull() == "counting") counted else BufferPool.io
         val offered = AtomicLong()
         val meter = NativeFootprintMeter.forThisProcess()
         recordedBlocking {

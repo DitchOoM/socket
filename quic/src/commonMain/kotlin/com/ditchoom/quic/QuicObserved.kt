@@ -32,6 +32,24 @@ data class QuicConnected internal constructor(
     override fun toString(): String = "$level $at QuicConnected($timing, ${facts.applicationProtocol}, ${facts.resumption})"
 }
 
+/**
+ * The factory this connection was given ([factory], as its `toString` names it) holds managed memory, which native code
+ * cannot read: the connection works, staging what it sends in `BufferPool.io` runs, and every byte sent from a managed
+ * buffer is copied across. Told once per connection, when it is observed. Level [Level.Warning]: it works, and costs a copy
+ * a native factory (`BufferPool.io`, the default) does not.
+ */
+@ConsistentCopyVisibility
+data class ManagedMemoryStaged
+    @InternalQuicApi
+    constructor(
+        val factory: String,
+        override val at: Where,
+    ) : QuicObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun toString(): String = "$level $at ManagedMemoryStaged($factory)"
+    }
+
 /** The connection moved to another path, for [why]. */
 @ConsistentCopyVisibility
 data class PathChanged

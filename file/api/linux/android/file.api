@@ -308,9 +308,10 @@ public final class com/ditchoom/file/FileReader : com/ditchoom/io/ByteIn {
 }
 
 public final class com/ditchoom/file/FileReaderKt {
-	public static final fun read-pNPokN0 (Lcom/ditchoom/file/ReadScope;JJLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun reader-ltTwDYw (Lcom/ditchoom/file/ReadScope;JLcom/ditchoom/io/Extent;)Lcom/ditchoom/file/FileReader;
-	public static synthetic fun reader-ltTwDYw$default (Lcom/ditchoom/file/ReadScope;JLcom/ditchoom/io/Extent;ILjava/lang/Object;)Lcom/ditchoom/file/FileReader;
+	public static final fun read-hIRRxhs (Lcom/ditchoom/file/ReadScope;JJLcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun read-hIRRxhs$default (Lcom/ditchoom/file/ReadScope;JJLcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun reader-jKyDcGM (Lcom/ditchoom/file/ReadScope;JLcom/ditchoom/io/Extent;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/file/FileReader;
+	public static synthetic fun reader-jKyDcGM$default (Lcom/ditchoom/file/ReadScope;JLcom/ditchoom/io/Extent;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/file/FileReader;
 }
 
 public abstract interface class com/ditchoom/file/FileRejected : com/ditchoom/outcome/Rejected {
@@ -400,7 +401,7 @@ public abstract interface class com/ditchoom/file/ReadScope {
 public final class com/ditchoom/file/ScratchChunks {
 	public static final field INSTANCE Lcom/ditchoom/file/ScratchChunks;
 	public final fun giveBack (Lcom/ditchoom/buffer/PlatformBuffer;)V
-	public final fun take (I)Lcom/ditchoom/buffer/PlatformBuffer;
+	public final fun take (ILcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
 }
 
 public abstract interface class com/ditchoom/file/WriteScope : com/ditchoom/file/ReadScope {

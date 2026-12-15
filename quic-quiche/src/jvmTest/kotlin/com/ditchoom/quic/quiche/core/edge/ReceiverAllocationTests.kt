@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.End
@@ -15,7 +15,6 @@ import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.JDK_BOXED_HANDLES_PER_OP
 import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
@@ -219,8 +218,7 @@ class ReceiverAllocationTests {
             }
         }
 
-    private suspend fun connect(port: Int): QuicConnection =
-        connectCore(port, loops = loops, factory = BufferFactory.network()).connection.public()
+    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops, factory = BufferPool.io).connection.public()
 
     /** A stream whose first read is the single byte [DOWNLOAD] gets [CHUNKS] KiB back; any other is echoed until its FIN. */
     private suspend fun serveRawStreams(connection: CoreConnection) {
@@ -340,13 +338,13 @@ class ReceiverAllocationTests {
                 .map { it.id }
 
         fun payloadOf(size: Int) =
-            BufferFactory.network().allocate(size.bytes).apply {
+            BufferPool.io.allocate(size.bytes).apply {
                 repeat(size) { writeByte(it.toByte()) }
                 resetForRead()
             }
 
         fun byteOf(value: Byte) =
-            BufferFactory.network().allocate(1.bytes).apply {
+            BufferPool.io.allocate(1.bytes).apply {
                 writeByte(value)
                 resetForRead()
             }

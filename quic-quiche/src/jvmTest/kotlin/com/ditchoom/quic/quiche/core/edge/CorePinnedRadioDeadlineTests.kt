@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.PinnedRadioUnavailableException
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -68,7 +67,7 @@ class CorePinnedRadioDeadlineTests {
                 port = UNUSED_PORT,
                 serverName = "localhost",
                 options = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Cellular)),
-                factory = BufferFactory.network(),
+                factory = BufferPool.io,
                 api = platformQuicheApi(),
                 deadline = ConnectDeadline.after(TIMEOUT),
                 readPolicy = Deadline.Within(TIMEOUT),

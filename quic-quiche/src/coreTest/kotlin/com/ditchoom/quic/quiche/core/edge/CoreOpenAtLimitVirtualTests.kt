@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.outcome.Outcome
@@ -19,7 +19,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.StreamOpenPolicy
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.transport.ApplicationProtocol
@@ -262,7 +261,7 @@ class CoreOpenAtLimitVirtualTests {
     }
 
     private fun bytes(size: Int): PlatformBuffer =
-        BufferFactory.network().allocate(size.bytes).apply {
+        BufferPool.io.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

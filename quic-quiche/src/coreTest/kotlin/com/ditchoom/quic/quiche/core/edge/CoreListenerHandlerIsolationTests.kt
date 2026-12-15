@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
@@ -14,7 +14,6 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -82,7 +81,7 @@ class CoreListenerHandlerIsolationTests {
                             connectQuicOnCore(peer(listener.port), options, TransportConfig.Default, WAIT) { connection ->
                                 connection
                                     .openStream {
-                                        val out = BufferFactory.network().allocate(4.bytes)
+                                        val out = BufferPool.io.allocate(4.bytes)
                                         out.writeInt(0x0102_0304)
                                         out.resetForRead()
                                         assertEquals(StreamWrite.Written, send.seam.write(out, SendEnd.Finish))

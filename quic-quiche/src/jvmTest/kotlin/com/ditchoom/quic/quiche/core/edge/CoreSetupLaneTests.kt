@@ -1,9 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
@@ -101,7 +100,7 @@ class CoreSetupLaneTests {
             port = port,
             serverName = "localhost",
             options = coreTestOptions,
-            factory = BufferFactory.network(),
+            factory = BufferPool.io,
             api = platformQuicheApi(),
             deadline = ConnectDeadline.after(10.seconds),
             readPolicy = Deadline.Within(10.seconds),

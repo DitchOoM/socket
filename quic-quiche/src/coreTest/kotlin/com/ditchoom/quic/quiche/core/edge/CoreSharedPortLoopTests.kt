@@ -2,13 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -37,7 +36,7 @@ class CoreSharedPortLoopTests {
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
             val loops = LoopSet(1, stack = testNetStack)
-            val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
+            val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
             try {
                 // An owned socket first: its reads arm the loop's receive buffers.
                 val owned = connectCore(listener.port, loops = loops)
@@ -48,7 +47,7 @@ class CoreSharedPortLoopTests {
                         port = listener.port,
                         serverName = "localhost",
                         options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
-                        factory = BufferFactory.network(),
+                        factory = BufferPool.io,
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(WAIT),
                         readPolicy = Deadline.Within(WAIT),

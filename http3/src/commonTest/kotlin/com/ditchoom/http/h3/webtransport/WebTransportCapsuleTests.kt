@@ -9,6 +9,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.append
 import com.ditchoom.buffer.utf8Size
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3Violation

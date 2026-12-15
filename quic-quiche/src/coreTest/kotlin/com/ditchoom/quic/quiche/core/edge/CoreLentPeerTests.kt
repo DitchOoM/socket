@@ -2,11 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveAsk
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
@@ -32,8 +31,8 @@ class CoreLentPeerTests {
     fun aClientAndAServerOnDualStackWildcardChannelsEchoOverIpv4() =
         recordedBlocking {
             // The wildcard bind of each platform: dual-stack `::` where the platform has it, so IPv4 arrives mapped.
-            val server = UdpSocket.bind(bufferFactory = BufferFactory.network()).demultiplex(this)
-            val client = UdpSocket.bind(bufferFactory = BufferFactory.network()).demultiplex(this)
+            val server = UdpSocket.bind(bufferFactory = BufferPool.io).demultiplex(this)
+            val client = UdpSocket.bind(bufferFactory = BufferPool.io).demultiplex(this)
             val (listener, handlers) = echoingListener(server.quic)
             val loops = LoopSet(1, stack = testNetStack)
             try {
@@ -54,13 +53,13 @@ class CoreLentPeerTests {
     fun aStrangersDatagramIsDroppedAndCountedAndAMoveIsRefusedTyped() =
         recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
-            val stranger = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network())
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
+            val stranger = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io)
             val loops = LoopSet(1, stack = testNetStack)
             try {
                 val lent = lentClient(shared.quic, listener.port, loops)
                 stranger.send(
-                    BufferFactory.network().allocate(STRANGER.bytes).apply {
+                    BufferPool.io.allocate(STRANGER.bytes).apply {
                         writeByte(0x40)
                         repeat(STRANGER - 1) { writeByte(0) }
                         resetForRead()

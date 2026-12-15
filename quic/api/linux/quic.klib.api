@@ -4387,6 +4387,24 @@ final class com.ditchoom.quic/InvalidSessionTicketKeyException : kotlin/IllegalA
         final fun <get-length>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/InvalidSessionTicketKeyException.length.<get-length>|<get-length>(){}[0]
 }
 
+final class com.ditchoom.quic/ManagedMemoryStaged : com.ditchoom.quic/QuicObserved { // com.ditchoom.quic/ManagedMemoryStaged|null[0]
+    constructor <init>(kotlin/String, com.ditchoom.sansio/Where) // com.ditchoom.quic/ManagedMemoryStaged.<init>|<init>(kotlin.String;com.ditchoom.sansio.Where){}[0]
+
+    final val at // com.ditchoom.quic/ManagedMemoryStaged.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.quic/ManagedMemoryStaged.at.<get-at>|<get-at>(){}[0]
+    final val factory // com.ditchoom.quic/ManagedMemoryStaged.factory|{}factory[0]
+        final fun <get-factory>(): kotlin/String // com.ditchoom.quic/ManagedMemoryStaged.factory.<get-factory>|<get-factory>(){}[0]
+    final val level // com.ditchoom.quic/ManagedMemoryStaged.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/ManagedMemoryStaged.level.<get-level>|<get-level>(){}[0]
+
+    final fun component1(): kotlin/String // com.ditchoom.quic/ManagedMemoryStaged.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.sansio/Where // com.ditchoom.quic/ManagedMemoryStaged.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., com.ditchoom.sansio/Where = ...): com.ditchoom.quic/ManagedMemoryStaged // com.ditchoom.quic/ManagedMemoryStaged.copy|copy(kotlin.String;com.ditchoom.sansio.Where){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ManagedMemoryStaged.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/ManagedMemoryStaged.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.quic/ManagedMemoryStaged.toString|toString(){}[0]
+}
+
 final class com.ditchoom.quic/NoTrustAnchorsException : kotlin/IllegalStateException { // com.ditchoom.quic/NoTrustAnchorsException|null[0]
     constructor <init>(kotlin.collections/List<kotlin/String>) // com.ditchoom.quic/NoTrustAnchorsException.<init>|<init>(kotlin.collections.List<kotlin.String>){}[0]
 
@@ -5196,8 +5214,6 @@ final val com.ditchoom.quic/serverCertificateConstraintSupport // com.ditchoom.q
 final val com.ditchoom.quic/tlsAlert // com.ditchoom.quic/tlsAlert|@com.ditchoom.transport.TrustFailure{}tlsAlert[0]
     final fun (com.ditchoom.transport/TrustFailure).<get-tlsAlert>(): kotlin/Int // com.ditchoom.quic/tlsAlert.<get-tlsAlert>|<get-tlsAlert>@com.ditchoom.transport.TrustFailure(){}[0]
 
-final fun (com.ditchoom.buffer/BufferFactory).com.ditchoom.quic/requireNativeMemory(): com.ditchoom.buffer/BufferFactory // com.ditchoom.quic/requireNativeMemory|requireNativeMemory@com.ditchoom.buffer.BufferFactory(){}[0]
-final fun (com.ditchoom.buffer/BufferFactory.Companion).com.ditchoom.quic/network(): com.ditchoom.buffer/BufferFactory // com.ditchoom.quic/network|network@com.ditchoom.buffer.BufferFactory.Companion(){}[0]
 final fun (com.ditchoom.quic/QuicConnection).com.ditchoom.quic/streamTransport(com.ditchoom.sansio/Clock = ...): com.ditchoom.sansio/Transport // com.ditchoom.quic/streamTransport|streamTransport@com.ditchoom.quic.QuicConnection(com.ditchoom.sansio.Clock){}[0]
 final fun (com.ditchoom.quic/QuicConnectionEnd).com.ditchoom.quic/asEnd(): com.ditchoom.outcome/End // com.ditchoom.quic/asEnd|asEnd@com.ditchoom.quic.QuicConnectionEnd(){}[0]
 final fun (com.ditchoom.quic/QuicConnectionEnd).com.ditchoom.quic/describe(): kotlin/String // com.ditchoom.quic/describe|describe@com.ditchoom.quic.QuicConnectionEnd(){}[0]

@@ -1,6 +1,7 @@
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 
@@ -9,7 +10,7 @@ internal class HeldBytes(
     private val bytes: ReadBuffer,
 ) : StreamProcessor {
     // Frame detection only peeks: a receive's held bytes take no more through the detector.
-    override fun append(chunk: ReadBuffer) = Unit
+    override fun append(segments: ByteSegments) = Unit
 
     override fun available(): Int = bytes.remaining()
 

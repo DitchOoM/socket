@@ -2,10 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.ScopedRead
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.OpId
 import kotlinx.coroutines.DisposableHandle
@@ -310,7 +309,7 @@ internal class HoldModel(
 
     companion object {
         private const val NOT_GIVEN = -1
-        val LENT = ReadNext.Lent(BufferFactory.network().allocate(1.bytes))
+        val LENT = ReadNext.Lent(BufferPool.io.allocate(1.bytes))
         val END = ReadNext.Ended(ScopedRead.End.PeerFinished)
         val UNMET = ReadNext.Unmet(ScopedRead.End.PeerFinished)
     }

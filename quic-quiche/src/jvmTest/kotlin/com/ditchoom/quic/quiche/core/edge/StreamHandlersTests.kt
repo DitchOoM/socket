@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.testkit.isPeerFinished
@@ -9,7 +9,6 @@ import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
@@ -146,7 +145,7 @@ class StreamHandlersTests {
                         bind = loopbackV4(),
                         tls = platformTlsConfig(),
                         options = coreTestOptions,
-                        factory = BufferFactory.network(),
+                        factory = BufferPool.io,
                         api = platformQuicheApi(),
                         readPolicy = Deadline.Within(10.seconds),
                         writePolicy = Deadline.Within(10.seconds),
@@ -263,7 +262,7 @@ class StreamHandlersTests {
             bind = loopbackV4(),
             tls = platformTlsConfig(),
             options = coreTestOptions,
-            factory = BufferFactory.network(),
+            factory = BufferPool.io,
             api = platformQuicheApi(),
             readPolicy = Deadline.Within(10.seconds),
             writePolicy = Deadline.Within(10.seconds),
@@ -276,7 +275,7 @@ class StreamHandlersTests {
     }
 
     private fun bufferOf(bytes: ByteArray) =
-        BufferFactory.network().allocate(bytes.size.bytes).apply {
+        BufferPool.io.allocate(bytes.size.bytes).apply {
             writeBytes(bytes)
             resetForRead()
         }

@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.DatagramMaxAge
 import com.ditchoom.quic.DatagramOptions
@@ -29,7 +30,6 @@ import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStatsRead
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.DatagramRefusal
 import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.transport.ApplicationProtocol
@@ -359,7 +359,7 @@ class CoreDatagramSendTests {
         size: Int,
         seed: Int = 0,
     ): PlatformBuffer =
-        BufferFactory.network().allocate((maxOf(size, 1)).bytes).apply {
+        BufferPool.io.allocate((maxOf(size, 1)).bytes).apply {
             repeat(size) { writeByte((it + seed).toByte()) }
             resetForRead()
         }

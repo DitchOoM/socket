@@ -2,11 +2,15 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.isPooledChunk
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.tcp.internal.seat.Whose
@@ -169,22 +173,23 @@ internal class TlsRecords(
     ): SentRecord {
         // Borrowed from the pool the reads use, not allocated: a fresh zero-filled 16 KiB native segment per record was a
         // tenth of an echo's CPU on each end, and no connection holds one between writes.
-        // A raw buffer is its own storage (unwrapFully() is itself), so the one local goes back: a second would ride in this
-        // frame across every send.
-        val encrypted = plaintexts.takeRaw(engine.session.packetBufferSize.bytes) as BaseJvmBuffer
-        encrypted.resetForWrite()
+        // The lease goes back, never the unwrapped storage it names (a pooled run is a wrapper over its storage). Only the lease
+        // is kept across the write's suspension, the storage is named again where it is used: a second local live across a
+        // suspension is a second field in the continuation of every send (8 B a send).
+        val lease = plaintexts.takeRaw(engine.session.packetBufferSize.bytes)
+        (lease.unwrapFully() as BaseJvmBuffer).resetForWrite()
         try {
-            val result = seal(plainText, encrypted)
-            encrypted.resetForRead()
-            while (encrypted.hasRemaining()) {
-                rawWrite(encrypted, timeout)
+            val result = seal(plainText, lease.unwrapFully() as BaseJvmBuffer)
+            (lease.unwrapFully() as BaseJvmBuffer).resetForRead()
+            while ((lease.unwrapFully() as BaseJvmBuffer).hasRemaining()) {
+                rawWrite(lease.unwrapFully() as BaseJvmBuffer, timeout)
             }
             return SentRecord(
                 plaintextConsumed = BytesWritten(result.bytesConsumed()),
                 ciphertextSent = BytesWritten(result.bytesProduced()),
             )
         } finally {
-            plaintexts.giveBackRaw(encrypted)
+            plaintexts.giveBackRaw(lease)
         }
     }
 
@@ -341,7 +346,7 @@ internal class TlsRecords(
     /** What the connection's ciphertext buffer holds: [ciphertextBytes], or a whole record when that is more. */
     private fun readRoom(): Int = maxOf(engine.session.packetBufferSize, ciphertextBytes)
 
-    private fun allocateBuffer(size: Int): BaseJvmBuffer = bufferFactory.allocate(size.bytes).unwrapFully() as BaseJvmBuffer
+    private fun allocateBuffer(size: Int): BaseJvmBuffer = connectionLong(bufferFactory).allocate(size.bytes).unwrapFully() as BaseJvmBuffer
 
     /** [plain] in read mode; none at all when it holds nothing (the stream ended), [plain] then back in the pool. */
     private fun handOver(plain: PlatformBuffer): ReadBuffer {
@@ -356,12 +361,20 @@ internal class TlsRecords(
      * lent read's, an owned one ([Whose.Callers], kept for the next read when its own was cancelled) freed through its
      * handle. Once for each.
      */
+    @OptIn(InternalBufferApi::class) // buffer's own test for a pool handle: the wrapper-count test cannot tell one from a pooled run
     fun giveBack(bytes: ReadBuffer) {
         if (bytes === EMPTY_BUFFER) return
         val buffer = bytes as PlatformBuffer
-        if (buffer.unwrapFully() !== buffer) buffer.freeNativeMemory() else plaintexts.giveBackRaw(buffer)
+        if (buffer.isPooledChunk()) buffer.freeNativeMemory() else plaintexts.giveBackRaw(buffer)
     }
 }
+
+/**
+ * The memory for a buffer that lives as long as its connection and is dropped, never returned: TLS's ciphertext room and its
+ * handshake flight. A pool's buffers must be handed back (the pool is the memory's owner, so nothing reclaims one dropped), and
+ * no teardown point is safe from a read still waiting on the buffer, so a pooled [factory] gives way to garbage-collected memory here.
+ */
+internal fun connectionLong(factory: BufferFactory): BufferFactory = if (factory is BufferPool) BufferFactory.Default else factory
 
 internal fun emptyPlainText(): BaseJvmBuffer = EMPTY_BUFFER.unwrapFully() as BaseJvmBuffer
 

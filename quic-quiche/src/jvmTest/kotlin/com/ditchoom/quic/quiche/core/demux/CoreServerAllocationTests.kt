@@ -1,11 +1,10 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -29,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  * is found in the route table by its id without a key object, and quiche reads the datagram where the socket wrote it.
  * About 104 bytes per echo remain, and both are what a suspended read forces on whoever resumes it: the task kotlinx
  * makes to dispatch the resumed read to the application's dispatcher, and the completed-continuation state it keeps so a
- * cancelled read can free its buffer. Buffers come from the pooled `BufferFactory.network()`, so the count does not depend on how the JDK frees a native segment. The gate is twice the measurement, for JIT inlining that differs by JDK and host.
+ * cancelled read can free its buffer. Buffers come from the pooled `BufferPool.io`, so the count does not depend on how the JDK frees a native segment. The gate is twice the measurement, for JIT inlining that differs by JDK and host.
  */
 class CoreServerAllocationTests {
     @get:org.junit.Rule
@@ -45,11 +44,11 @@ class CoreServerAllocationTests {
     fun theServerLoopAllocatesLittlePerEcho() =
         recordedBlocking {
             withDescriptorsAbove127 {
-                withCoreEchoServer(factory = BufferFactory.network()) { server ->
-                    val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
+                withCoreEchoServer(factory = BufferPool.io) { server ->
+                    val client = connectCore(server.port, loops = loops, factory = BufferPool.io)
                     val stream = client.connection.openStream()
                     val payload =
-                        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+                        BufferPool.io.allocate(PAYLOAD.bytes).apply {
                             repeat(PAYLOAD) { writeByte(it.toByte()) }
                             resetForRead()
                         }

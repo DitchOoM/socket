@@ -1,8 +1,10 @@
 package com.ditchoom.io
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.Staging
@@ -21,7 +23,10 @@ import com.ditchoom.outcome.Failure
 open class ChunkedSends(
     private val route: WriteRoute,
     private val failures: ThrownFailures,
+    memory: BufferFactory = BufferPool.io,
 ) : ScopedSends() {
+    private val staging = Staging(memory)
+
     final override fun sendNow(
         bytes: ReadBuffer,
         policy: Deadline,
@@ -55,7 +60,7 @@ open class ChunkedSends(
     final override fun <T> valueNow(
         value: T,
         encoder: Encoder<T>,
-    ): Any = Staging.encoded(value, encoder)
+    ): Any = staging.encoded(value, encoder)
 
     /** Never: [valueNow] answers the buffer. */
     final override suspend fun <T> valueWaiting(
@@ -64,7 +69,7 @@ open class ChunkedSends(
         policy: Deadline,
     ): Any = NotNow
 
-    final override fun sendDone(bytes: PlatformBuffer) = Staging.giveBack(bytes)
+    final override fun sendDone(bytes: PlatformBuffer) = staging.giveBack(bytes)
 
     /** [bytes] are handed to the link: a transport counts them for its observer. */
     protected open fun counted(bytes: ReadBuffer) {}

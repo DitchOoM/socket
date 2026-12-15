@@ -5,8 +5,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -23,7 +23,7 @@ import kotlin.test.Test
 class DatagramMemoryMeasurement {
     /** [real]'s memory, counting the bytes of every allocation. */
     private class Counting(
-        private val real: BufferFactory = BufferFactory.network(),
+        private val real: BufferFactory = BufferPool.io,
     ) : BufferFactory by real {
         val bytes = AtomicLong()
 

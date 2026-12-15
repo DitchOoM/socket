@@ -16,7 +16,7 @@ import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketFault
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.network
+import com.ditchoom.quic.quicBufferFactory
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
 import com.ditchoom.quic.quiche.core.edge.CoreQuicConnection
 import com.ditchoom.quic.quiche.core.edge.connectOnTheCore
@@ -29,13 +29,14 @@ import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.AddressedDatagramChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 
 // The core's entry for connectQuic and serveQuic, which applications call. Each connection and
-// listener takes its memory from BufferFactory.network(), whose buffers quiche reads and writes in place. A connection
+// listener takes its memory from the injected factory (TransportConfig.bufferFactory, BufferPool.io by default), whose buffers quiche reads and writes in place. A connection
 // outcome is answered as a value here; only a cancellation and a programming error raise.
 
 /** Whether this platform can mint a [PeerCertificate], through the platform's own certificate backend. */
@@ -68,7 +69,9 @@ internal suspend fun serveQuicOnCore(
     host: String,
     tls: QuicTlsConfig,
     options: QuicOptions,
-): QuicServe<QuicListener> = if (host == DUAL_STACK_WILDCARD) servedOnBothHalves(port, tls, options) else served(port, host, tls, options)
+    memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
+): QuicServe<QuicListener> =
+    if (host == DUAL_STACK_WILDCARD) servedOnBothHalves(port, tls, options, memory) else served(port, host, tls, options, memory)
 
 /**
  * A serve on `[::]:port` whose IPv4 half no other socket holds: the port is drawn from the IPv4 table first, and drawn
@@ -78,6 +81,7 @@ private suspend fun servedOnBothHalves(
     port: Int,
     tls: QuicTlsConfig,
     options: QuicOptions,
+    memory: BufferFactory,
 ): QuicServe<QuicListener> {
     var draws = if (port == 0) WILDCARD_DRAWS else 1
     while (true) {
@@ -87,7 +91,7 @@ private suspend fun servedOnBothHalves(
                 is Ipv4Half.NotProbed -> half.port
                 is Ipv4Half.Held -> return QuicServe.Failed(QuicSocketFault.OpenRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse)))
             }
-        val served = served(bindPort, DUAL_STACK_WILDCARD, tls, options)
+        val served = served(bindPort, DUAL_STACK_WILDCARD, tls, options, memory)
         draws--
         if (draws == 0 || !inUse(served)) return served
     }
@@ -105,9 +109,10 @@ private suspend fun served(
     host: String,
     tls: QuicTlsConfig,
     options: QuicOptions,
+    memory: BufferFactory,
 ): QuicServe<QuicListener> =
     try {
-        serveOnTheCore(port, host, tls, options, BufferFactory.network())
+        serveOnTheCore(port, host, tls, options, memory)
     } catch (refused: QuicRefusedException) {
         QuicServe.Refused(refused.refusal)
     } catch (thrown: Exception) {
@@ -128,9 +133,10 @@ internal suspend fun <R> serveQuicOnCore(
     host: String,
     tls: QuicTlsConfig,
     options: QuicOptions,
+    memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
     block: suspend (QuicListener) -> R,
 ): QuicServe<R> =
-    when (val serving = serveQuicOnCore(port, host, tls, options)) {
+    when (val serving = serveQuicOnCore(port, host, tls, options, memory)) {
         is QuicServe.NotServing -> serving
         is QuicServe.Serving -> {
             val listener = serving.value
@@ -153,7 +159,7 @@ private suspend fun connected(
     timeout: Duration,
 ): QuicConnect<CoreQuicConnection> =
     answered {
-        connectOnTheCore(peer, options, transport, ConnectDeadline.after(timeout, transport.clocks), BufferFactory.network())
+        connectOnTheCore(peer, options, transport, ConnectDeadline.after(timeout, transport.clocks), transport.quicBufferFactory())
     }
 
 /**
@@ -171,9 +177,10 @@ internal suspend fun connectQuicOnCore(
     options: QuicOptions,
     timeout: Duration,
     clocks: Clocks = Clocks.System,
+    memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
 ): QuicConnect<QuicConnection> =
     answered {
-        connectOverLent(channel, peer, serverName, options, ConnectDeadline.after(timeout, clocks), BufferFactory.network())
+        connectOverLent(channel, peer, serverName, options, ConnectDeadline.after(timeout, clocks), memory.stagedIfManaged())
     }
 
 /**
@@ -186,9 +193,10 @@ internal suspend fun serveQuicOnCore(
     channel: AddressedDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicOptions,
+    memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
 ): QuicServe<QuicListener> =
     try {
-        serveOverLent(channel, tls, options, BufferFactory.network())
+        serveOverLent(channel, tls, options, memory.stagedIfManaged())
     } catch (refused: QuicRefusedException) {
         QuicServe.Refused(refused.refusal)
     }

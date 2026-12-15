@@ -103,7 +103,7 @@ QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
 }
 ```
 
-`bufferFactory` defaults to [`BufferFactory.network()`](./connection#buffers-bufferfactorynetwork) —
+`bufferFactory` defaults to [`BufferPool.io`](./connection#buffers-bufferfactorynetwork) —
 the native-memory factory QUIC needs — unless you override `TransportConfig.bufferFactory`.
 
 ## Next Steps

@@ -9,9 +9,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.Bytes
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
@@ -44,7 +44,7 @@ class DatagramSharedValueTests {
         val pause = Pause()
         val value = gate(heap(VALUE), pause)
         assertNull(value.nativeMemoryAccess, "the value is encoded through the buffer, having no address")
-        val queue = DatagramQueue(DEPTH, Overflow.RefuseNew, BufferFactory.network(), VirtualClock(), ConnCounts())
+        val queue = DatagramQueue(DEPTH, Overflow.RefuseNew, BufferPool.io, VirtualClock(), ConnCounts())
         val failure = AtomicReference<Throwable>()
         val firstDone = CountDownLatch(1)
         val a =

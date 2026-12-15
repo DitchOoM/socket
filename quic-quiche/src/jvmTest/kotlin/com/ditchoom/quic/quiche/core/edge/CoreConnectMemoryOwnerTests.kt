@@ -1,8 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
@@ -42,7 +41,7 @@ class CoreConnectMemoryOwnerTests {
         recordedBlocking {
             // A peer that never answers: only the cancelled connect can end the connection.
             DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
-                val factory = FreeCountingFactory(BufferFactory.network())
+                val factory = FreeCountingFactory(BufferPool.io)
                 val loopThread = CompletableDeferred<Thread>()
                 val cancelled = CountDownLatch(1)
                 val connect =

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
@@ -11,7 +11,6 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicUnreadAtClose
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.read
@@ -97,7 +96,7 @@ class ReplyAtCloseVirtualTests {
         }
 
     private fun bytes(content: ByteArray) =
-        BufferFactory.network().allocate(content.size.bytes).apply {
+        BufferPool.io.allocate(content.size.bytes).apply {
             writeBytes(content)
             resetForRead()
         }

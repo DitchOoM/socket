@@ -2,17 +2,16 @@ package com.ditchoom.quic.quiche.core.edge
 
 import android.os.Debug
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -60,7 +59,7 @@ class AndroidCoreStreamReadMemorySoakTests {
                 withCoreEchoServer(options = options) { server ->
                     val client = connectCore(server.port, loops = loops, options = options)
                     val stream = client.connection.openStream()
-                    val out = BufferFactory.network().allocate(PAYLOAD.length.bytes)
+                    val out = BufferPool.io.allocate(PAYLOAD.length.bytes)
                     try {
                         repeat(WARMUP_READS) { stream.echoRound(out) }
                         val before = settledNativeHeap()

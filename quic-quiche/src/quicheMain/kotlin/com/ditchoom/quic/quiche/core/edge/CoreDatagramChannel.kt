@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class, InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramRoomWait
@@ -47,6 +48,7 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.ConnectedDatagramChannel
@@ -95,6 +97,7 @@ internal class CoreDatagramChannel(
         opened { out, max ->
             val length = payload.remaining()
             if (length > max) return@opened NeverThis.TooLarge(length.bytes, max.bytes)
+            if (payload.nativeMemoryAccess == null) factory.copiedAcross(length)
             answer(out, out.queue.offer(payload, length, queuing), max)
         }
 

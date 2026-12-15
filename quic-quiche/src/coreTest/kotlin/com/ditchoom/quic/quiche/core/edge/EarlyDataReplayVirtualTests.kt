@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.writeFully
@@ -20,7 +21,6 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.ServerEarlyData
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
@@ -238,7 +238,7 @@ class EarlyDataReplayVirtualTests {
     }
 
     private fun text(payload: String): ReadBuffer {
-        val out = BufferFactory.network().allocate(payload.length.bytes)
+        val out = BufferPool.io.allocate(payload.length.bytes)
         out.writeString(payload)
         out.resetForRead()
         return out

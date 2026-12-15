@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicUnreadAtClose
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.conn.HeldReads
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
@@ -28,7 +27,7 @@ class EdgeUnreadAtEndTests {
     fun aStreamWhoseBytesAReadStillHoldsStaysUnreadUntilTheReadReturns() {
         val edge =
             EdgeState(
-                BufferFactory.network().allocate(ALPN.bytes),
+                BufferPool.io.allocate(ALPN.bytes),
                 TraceCapture.Off,
                 TicketHome.NotKept,
                 ChainHome.NotKept,
@@ -47,7 +46,7 @@ class EdgeUnreadAtEndTests {
     fun aReadWhoseCallerTookItsBytesBeforeTheEndWasPublishedLeavesNothingUnread() {
         val edge =
             EdgeState(
-                BufferFactory.network().allocate(ALPN.bytes),
+                BufferPool.io.allocate(ALPN.bytes),
                 TraceCapture.Off,
                 TicketHome.NotKept,
                 ChainHome.NotKept,

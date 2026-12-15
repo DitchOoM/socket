@@ -4,7 +4,7 @@ package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferOverflowException
-import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
@@ -15,14 +15,18 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.io.InternalIoApi
 
 /**
- * Buffers that never leave the library, shared by every link: a value is encoded into one to be sent, and a frame that
- * spans reads is put together in one. Taken and given back on any thread, with no allocation once warm.
+ * Buffers that never leave the library, shared by every link that was given the same [memory]: a value is encoded into
+ * one to be sent, and a frame that spans reads is put together in one. Taken and given back on any thread. When [memory]
+ * is a [BufferPool] the buffers go through its raw take and give-back (no wrapper, no allocation once warm); any other
+ * factory is put behind a pool of its own memory (as `ReadBufferSource` does for reads), so a plain factory costs no
+ * allocation per send either: staging over it allocated 336 B per encoded-value send (`ScopedIoAllocationTest`).
  */
-@InternalIoApi object Staging {
-    private const val SMALLEST = 4 * 1024
-
-    private val pool =
-        BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = SMALLEST.bytes, factory = BufferFactory.Default)
+@InternalIoApi class Staging(
+    private val memory: BufferFactory,
+) {
+    private val pool: BufferPool =
+        memory as? BufferPool
+            ?: BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = STAGING_BYTES, factory = memory)
 
     /** A write-ready buffer of at least [size] bytes; back with [giveBack], once. */
     fun take(size: Int): PlatformBuffer = pool.acquireRaw(size.bytes)
@@ -59,5 +63,8 @@ import com.ditchoom.io.InternalIoApi
         }
     }
 
-    private const val LARGEST = 1 shl 30
+    private companion object {
+        const val LARGEST = 1 shl 30
+        val STAGING_BYTES = 4.KiB
+    }
 }

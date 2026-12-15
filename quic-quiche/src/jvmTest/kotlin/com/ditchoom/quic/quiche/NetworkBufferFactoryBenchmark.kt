@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 import java.lang.management.ManagementFactory
 import java.util.concurrent.ArrayBlockingQueue
 import kotlin.test.Test
@@ -32,7 +32,7 @@ class NetworkBufferFactoryBenchmark {
         listOf(
             "Default" to BufferFactory.Default,
             "deterministic" to BufferFactory.deterministic(),
-            "network" to BufferFactory.network(),
+            "network" to BufferPool.io,
         )
 
     /** Returns ns/op and heap bytes/op summed over both threads. */

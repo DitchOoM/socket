@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
@@ -65,7 +64,7 @@ internal class NwUdpDatagramChannel(
     override val peer: SocketAddress,
     override val localAddress: LocalAddress,
     private val receiveBufferSize: ByteCount = MAX_UDP_PAYLOAD,
-    private val bufferFactory: BufferFactory = BufferFactory.deterministic(),
+    private val bufferFactory: BufferFactory = defaultDatagramBufferFactory,
 ) : ConnectedDatagramChannel {
     private val closedFlag = AtomicInt(0)
 

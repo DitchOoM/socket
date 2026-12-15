@@ -18,6 +18,7 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.writeString
@@ -26,7 +27,6 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
@@ -109,7 +109,7 @@ internal object NoteCodec : Codec<Note>, FrameDetector {
 /** [note] as the bytes a peer's codec writes, in a buffer ready to read. */
 internal fun frameOf(note: Note): PlatformBuffer {
     val size = HEADER_AND_ID + note.text.encodeToByteArray().size
-    val buffer = BufferFactory.network().allocate(size.bytes)
+    val buffer = BufferPool.io.allocate(size.bytes)
     NoteCodec.encode(buffer, note, EncodeContext.Empty)
     buffer.resetForRead()
     return buffer
@@ -117,7 +117,7 @@ internal fun frameOf(note: Note): PlatformBuffer {
 
 /** A frame header that declares [declared] bytes after it, and nothing after. */
 internal fun headerDeclaring(declared: Int): PlatformBuffer =
-    BufferFactory.network().allocate(NoteCodec.HEADER.bytes).also {
+    BufferPool.io.allocate(NoteCodec.HEADER.bytes).also {
         it.writeInt(declared)
         it.resetForRead()
     }
@@ -137,7 +137,7 @@ internal class TrackedFactory(
 
     fun live(): Int = made.load() - freed.load()
 
-    override val allocatesNativeMemory: Boolean get() = BufferFactory.network().allocatesNativeMemory
+    override val allocatesNativeMemory: Boolean get() = BufferPool.io.allocatesNativeMemory
 
     override fun allocate(
         size: ByteCount,
@@ -145,13 +145,13 @@ internal class TrackedFactory(
     ): PlatformBuffer {
         hold.before(size.toIntClamped())
         made.fetchAndAdd(1)
-        return CountedBuffer(BufferFactory.network().allocate(size, byteOrder)) { freed.fetchAndAdd(1) }
+        return CountedBuffer(BufferPool.io.allocate(size, byteOrder)) { freed.fetchAndAdd(1) }
     }
 
     override fun wrap(
         array: ByteArray,
         byteOrder: ByteOrder,
-    ): PlatformBuffer = BufferFactory.network().wrap(array, byteOrder)
+    ): PlatformBuffer = BufferPool.io.wrap(array, byteOrder)
 }
 
 /** What a [TrackedFactory] does on the thread that allocates, before it counts the buffer. */
@@ -219,7 +219,7 @@ internal suspend fun withCoreServer(
     tls: QuicTlsConfig = platformTlsConfig(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     sends: SendRule = sendRuleOfThisRuntime,
-    factory: BufferFactory = BufferFactory.network(),
+    factory: BufferFactory = BufferPool.io,
     stack: NetStack = testNetStack,
     onConnection: suspend CoroutineScope.(CoreConnection) -> Unit,
     body: suspend CoroutineScope.(CoreServer) -> Unit,

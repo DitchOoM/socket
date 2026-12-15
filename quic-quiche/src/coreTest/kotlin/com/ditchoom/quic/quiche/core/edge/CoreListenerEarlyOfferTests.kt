@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.Deadline
@@ -19,7 +20,6 @@ import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.HandshakeHoldApi
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
@@ -123,7 +123,7 @@ class CoreListenerEarlyOfferTests {
             bind = loopbackV4(),
             tls = platformTlsConfig(),
             options = clientOptions.copy(earlyData = ServerEarlyData.Accepted),
-            factory = BufferFactory.network(),
+            factory = BufferPool.io,
             api = hold,
             stack = testNetStack,
             readPolicy = Deadline.Within(STEP),

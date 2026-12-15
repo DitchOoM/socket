@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -22,22 +22,22 @@ import kotlin.test.assertEquals
  */
 class Sha256KnownAnswerTests {
     @Test
-    fun emptyInput() = Sha256Vectors.empty(BufferFactory.network())
+    fun emptyInput() = Sha256Vectors.empty(BufferPool.io)
 
     @Test
-    fun abc() = Sha256Vectors.abc(BufferFactory.network())
+    fun abc() = Sha256Vectors.abc(BufferPool.io)
 
     @Test
-    fun twoBlockInput() = Sha256Vectors.twoBlock(BufferFactory.network())
+    fun twoBlockInput() = Sha256Vectors.twoBlock(BufferPool.io)
 
     @Test
-    fun oneHundredTwelveByteInput() = Sha256Vectors.oneHundredTwelve(BufferFactory.network())
+    fun oneHundredTwelveByteInput() = Sha256Vectors.oneHundredTwelve(BufferPool.io)
 
     @Test
-    fun oneMillionBytes() = Sha256Vectors.oneMillion(BufferFactory.network())
+    fun oneMillionBytes() = Sha256Vectors.oneMillion(BufferPool.io)
 
     @Test
-    fun sliceWithNonZeroPositionIsHashedAndNotConsumed() = Sha256Vectors.positionedSlice(BufferFactory.network())
+    fun sliceWithNonZeroPositionIsHashedAndNotConsumed() = Sha256Vectors.positionedSlice(BufferPool.io)
 }
 
 /** The vectors, shared with the JVM heap-buffer variant. Expected values are FIPS 180-4 / NIST examples. */

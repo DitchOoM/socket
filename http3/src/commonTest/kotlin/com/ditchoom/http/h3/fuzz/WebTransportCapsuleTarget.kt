@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.append
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.webtransport.CapsuleParse
 import com.ditchoom.http.h3.webtransport.WebTransportWire

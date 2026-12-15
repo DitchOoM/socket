@@ -3,6 +3,8 @@
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferWrapper
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -24,13 +26,35 @@ internal interface ChunkMemory {
     fun free(buffer: PlatformBuffer)
 }
 
-/** [ChunkMemory] from a [BufferFactory]; a chunk is freed with [PlatformBuffer.freeNativeMemory]. */
+/**
+ * [ChunkMemory] from a [BufferFactory]; a chunk is freed with [PlatformBuffer.freeNativeMemory]. A factory that answers more
+ * than was asked (a pool of 64 KiB runs, for a 4 KiB chunk) is cut to the size asked, because the lane reads into a chunk's
+ * whole capacity and the pool's bound on held bytes is `capacity * chunkSize`; freeing the cut chunk frees what it was cut from.
+ */
 internal class FactoryChunkMemory(
     private val factory: BufferFactory,
 ) : ChunkMemory {
-    override fun allocate(size: Int): PlatformBuffer = factory.allocate(size.bytes)
+    override fun allocate(size: Int): PlatformBuffer {
+        val whole = factory.allocate(size.bytes)
+        if (whole.capacity == size) return whole
+        whole.position(0)
+        whole.setLimit(size)
+        return Cut(whole.slice(), whole)
+    }
 
     override fun free(buffer: PlatformBuffer) = buffer.freeNativeMemory()
+
+    /** [view] of the first bytes of [whole]; freeing it frees [whole]. */
+    @OptIn(InternalBufferApi::class)
+    private class Cut(
+        private val view: PlatformBuffer,
+        private val whole: PlatformBuffer,
+    ) : PlatformBuffer by view,
+        BufferWrapper {
+        override fun wrapped(): PlatformBuffer = view
+
+        override fun freeNativeMemory() = whole.freeNativeMemory()
+    }
 }
 
 /** A chunk released more often than it was held, or a [Kept] released twice: the holder's bug, never the pool's. */

@@ -64,7 +64,7 @@ class QuicNativeMemoryRequiredException(
                 target,
                 "$where was handed a buffer without native memory ($situation): " +
                     "the QUIC engine reads the buffer's raw address and cannot take a heap buffer on any platform. " +
-                    "Nothing was sent. Allocate outbound buffers from QuicConnection.bufferFactory (BufferFactory.network() " +
+                    "Nothing was sent. Allocate outbound buffers from QuicConnection.bufferFactory (BufferPool.io " +
                     "unless TransportConfig.bufferFactory overrode it) or BufferFactory.deterministic(), and free them " +
                     "once the write returns — e.g. bufferFactory.allocate(n).use { out -> …; stream.write(out) }.",
             )

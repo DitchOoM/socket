@@ -7,7 +7,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.testing.VirtualClock
@@ -74,7 +74,7 @@ class DatagramQueueCloseMemoryTests {
     }
 
     private fun datagram(size: Int): PlatformBuffer =
-        BufferFactory.network().allocate(size.bytes).apply {
+        BufferPool.io.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }
@@ -83,7 +83,7 @@ class DatagramQueueCloseMemoryTests {
      * Network buffers that count their frees; the next allocation can be held, and a free on the [loop] thread is held,
      * so a test can stop either side inside the queue. Only a buffer's first free releases its memory.
      */
-    private class GatedFactory : BufferFactory by BufferFactory.network() {
+    private class GatedFactory : BufferFactory by BufferPool.io {
         val made = ConcurrentLinkedQueue<Counted>()
         val allocating = CountDownLatch(1)
         val loopFreeing = CountDownLatch(1)
@@ -106,7 +106,7 @@ class DatagramQueueCloseMemoryTests {
                 allocating.countDown()
                 allocationGate.await(WAIT_SECONDS, TimeUnit.SECONDS)
             }
-            return Counted(BufferFactory.network().allocate(size, byteOrder)).also { made.add(it) }
+            return Counted(BufferPool.io.allocate(size, byteOrder)).also { made.add(it) }
         }
 
         @OptIn(InternalBufferApi::class)

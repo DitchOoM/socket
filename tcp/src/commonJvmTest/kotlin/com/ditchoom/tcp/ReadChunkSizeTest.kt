@@ -6,11 +6,11 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
-import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
@@ -37,9 +37,11 @@ class ReadChunkSizeTest {
     fun aSmallerChunkIsHonoured() = assertReadsHoldTheChunk(::SeatClientToServerSocket, SMALL_CHUNK)
 
     /**
-     * Owned-loop connections on the default factory read from one shared pool, and a connection waiting on a read holds
-     * no buffer: sixteen connections each read once, one after another, and the pool allocates at most one buffer.
-     * With a pool per connection each would allocate (and then keep) its own.
+     * Owned-loop connections given one pool read from that pool, and a connection waiting on a read holds no buffer:
+     * sixteen connections each read once, one after another, and the pool allocates at most one buffer. With a pool per
+     * connection each would allocate (and then keep) its own. The pool is the test's own, so its misses are this test's
+     * connections' and nobody else's: the process-wide `BufferPool.io` the default factory is counts every transport in
+     * the JVM, which made this count another test's reads.
      */
     @Test
     fun ownedLoopConnectionsShareTheirReadBuffers() {
@@ -56,14 +58,16 @@ class ReadChunkSizeTest {
             }
         }
         runBlocking {
-            val sockets = List(CONNECTIONS) { SeatClientToServerSocket(TransportConfig.Default) }
+            val pool = BufferPool(factory = BufferFactory.Default)
+            val config = TransportConfig.Default.withBufferFactory(pool)
+            val sockets = List(CONNECTIONS) { SeatClientToServerSocket(config) }
             try {
                 sockets.forEach { it.open(server.localPort, "127.0.0.1") }
-                val before = sharedSeatReads.allocated
+                val before = pool.stats().poolMisses
                 sockets.forEach { socket ->
                     socket.read(Deadline.Within(10.seconds)) { skip() }.orReturn { why -> error("unexpected $why") }
                 }
-                val allocated = sharedSeatReads.allocated - before + sockets.sumOf { it.ownReadBuffersAllocated }
+                val allocated = pool.stats().poolMisses - before
                 check(allocated <= 1) { "$CONNECTIONS connections reading in turn allocated $allocated read buffers" }
             } finally {
                 sockets.forEach { it.close() }

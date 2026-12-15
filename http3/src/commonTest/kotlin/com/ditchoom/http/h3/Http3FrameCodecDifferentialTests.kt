@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.append
 import com.ditchoom.testshared.FixtureBuffers
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -253,7 +254,7 @@ class Http3FrameCodecDifferentialTests {
                 }
             } finally {
                 stream.release()
-                pool.clear()
+                pool.trim()
             }
         }
     }

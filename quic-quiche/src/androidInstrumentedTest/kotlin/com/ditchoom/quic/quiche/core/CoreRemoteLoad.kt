@@ -6,8 +6,8 @@ import android.os.Process
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -18,7 +18,6 @@ import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.getOrElse
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
@@ -126,7 +125,7 @@ class CoreRemoteLoad {
             streams.mapIndexed { i, stream ->
                 thread(name = "load-app-$i") {
                     recordedBlocking {
-                        val factory = BufferFactory.network()
+                        val factory = BufferPool.io
                         val request = factory.allocate(64.bytes)
                         while (true) {
                             val t0 = System.nanoTime()

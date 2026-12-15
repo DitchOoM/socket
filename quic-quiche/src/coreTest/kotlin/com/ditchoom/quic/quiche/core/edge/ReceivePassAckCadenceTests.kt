@@ -1,11 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.demux.withCoreStreamServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.MAX_PER_PASS
@@ -112,7 +111,7 @@ class ReceivePassAckCadenceTests {
                     val chunk = ByteArray(STREAM_BYTES) { (it % 251).toByte() }
                     repeat(STREAMS) {
                         client.connection.openStream().writeFully(
-                            BufferFactory.network().allocate(chunk.size.bytes).apply {
+                            BufferPool.io.allocate(chunk.size.bytes).apply {
                                 writeBytes(chunk)
                                 resetForRead()
                             },

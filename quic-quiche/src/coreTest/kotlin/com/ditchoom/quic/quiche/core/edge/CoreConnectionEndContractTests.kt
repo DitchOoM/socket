@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeString
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -24,7 +24,6 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
@@ -175,7 +174,7 @@ class CoreConnectionEndContractTests {
         options: QuicOptions,
         block: suspend (QuicListener) -> Unit,
     ) {
-        assertIs<QuicServe.Serving<Unit>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, block))
+        assertIs<QuicServe.Serving<Unit>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, block = block))
     }
 
     private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
@@ -195,7 +194,7 @@ class CoreConnectionEndContractTests {
         assertIs<QuicConnect.Connected<QuicConnection>>(connect, "$connect").value
 
     private fun text(content: String): ReadBuffer =
-        BufferFactory.network().allocate(content.length.bytes).apply {
+        BufferPool.io.allocate(content.length.bytes).apply {
             writeString(content)
             resetForRead()
         }

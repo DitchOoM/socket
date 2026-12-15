@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.read
 import com.ditchoom.io.send
@@ -23,7 +23,6 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.JDK_BOXED_HANDLES_PER_OP
@@ -273,10 +272,10 @@ class PublicPathAllocationTests {
         val out = StringBuilder()
         recordedBlocking {
             CoreQuicAllocationTests().withClosingEchoServer { port ->
-                val client = connectCore(port, factory = BufferFactory.network())
+                val client = connectCore(port, factory = BufferPool.io)
                 val dispatcher = CountingDispatcher(CALLER_THREAD)
                 val payload =
-                    BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+                    BufferPool.io.allocate(PAYLOAD.bytes).apply {
                         repeat(PAYLOAD) { writeByte(it.toByte()) }
                         resetForRead()
                     }
@@ -419,10 +418,10 @@ class PublicPathAllocationTests {
         withDescriptorsAbove127 {
             skipOnMissingNativeLib(PublicPathAllocationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferFactory.network())
+                    val client = connectCore(port, factory = BufferPool.io)
                     val dispatcher = CountingDispatcher(CALLER_THREAD)
                     val payload =
-                        BufferFactory.network().allocate(PAYLOAD.bytes).apply {
+                        BufferPool.io.allocate(PAYLOAD.bytes).apply {
                             repeat(PAYLOAD) { writeByte(it.toByte()) }
                             resetForRead()
                         }
@@ -539,7 +538,7 @@ class PublicPathAllocationTests {
     private suspend fun connect(
         port: Int,
         observed: Observed = Observed.No,
-    ): QuicConnection = connectCore(port, loops = loops, factory = BufferFactory.network()).connection.public().also { observed.on(it) }
+    ): QuicConnection = connectCore(port, loops = loops, factory = BufferPool.io).connection.public().also { observed.on(it) }
 
     /** Whether a test's connections are observed: by an observer that keeps nothing, so only the library's cost is counted. */
     private enum class Observed(
@@ -679,13 +678,13 @@ class PublicPathAllocationTests {
         const val DOWNLOAD_ROUNDS = 7
 
         fun payloadOf(size: Int) =
-            BufferFactory.network().allocate(size.bytes).apply {
+            BufferPool.io.allocate(size.bytes).apply {
                 repeat(size) { writeByte(it.toByte()) }
                 resetForRead()
             }
 
         fun byteOf(value: Byte) =
-            BufferFactory.network().allocate(1.bytes).apply {
+            BufferPool.io.allocate(1.bytes).apply {
                 writeByte(value)
                 resetForRead()
             }

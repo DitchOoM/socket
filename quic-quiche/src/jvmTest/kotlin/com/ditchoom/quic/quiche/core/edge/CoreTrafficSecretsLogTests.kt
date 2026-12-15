@@ -1,15 +1,14 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.NssKeyLog
 import com.ditchoom.quic.quiche.TraceDecryption
 import com.ditchoom.quic.quiche.core.demux.MutedIo
@@ -197,7 +196,7 @@ class CoreTrafficSecretsLogTests {
         }
 
     private suspend fun CoreConnection.write(text: String) {
-        val out = BufferFactory.network().allocate(text.length.bytes)
+        val out = BufferPool.io.allocate(text.length.bytes)
         out.writeString(text)
         out.resetForRead()
         openStream().write(out, 10.seconds)
@@ -205,7 +204,7 @@ class CoreTrafficSecretsLogTests {
 
     private suspend fun CoreConnection.echo(): String {
         val stream = openStream()
-        val out = BufferFactory.network().allocate(PAYLOAD.length.bytes)
+        val out = BufferPool.io.allocate(PAYLOAD.length.bytes)
         out.writeString(PAYLOAD)
         out.resetForRead()
         stream.write(out, 10.seconds)

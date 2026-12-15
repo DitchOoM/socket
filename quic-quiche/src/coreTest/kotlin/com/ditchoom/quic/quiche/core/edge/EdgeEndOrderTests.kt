@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseException
@@ -9,7 +9,6 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicResumptionOutcome
-import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.HandlerStart
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.LeafCert
@@ -39,7 +38,7 @@ class EdgeEndOrderTests {
         recordedBlocking {
             val edge =
                 EdgeState(
-                    BufferFactory.network().allocate(ALPN.bytes),
+                    BufferPool.io.allocate(ALPN.bytes),
                     TraceCapture.Off,
                     TicketHome.NotKept,
                     ChainHome.NotKept,
@@ -65,7 +64,7 @@ class EdgeEndOrderTests {
     fun anEndThatCarriesACompletedHandshakeStartsItsHandlerAndKeepsWhatTheHandshakeSettled() {
         val edge =
             EdgeState(
-                BufferFactory.network().allocate(ALPN.bytes),
+                BufferPool.io.allocate(ALPN.bytes),
                 TraceCapture.Off,
                 TicketHome.NotKept,
                 ChainHome.NotKept,
@@ -82,7 +81,7 @@ class EdgeEndOrderTests {
     fun anEndThatCarriesNoCompletedHandshakeStartsNoHandler() {
         val edge =
             EdgeState(
-                BufferFactory.network().allocate(ALPN.bytes),
+                BufferPool.io.allocate(ALPN.bytes),
                 TraceCapture.Off,
                 TicketHome.NotKept,
                 ChainHome.NotKept,

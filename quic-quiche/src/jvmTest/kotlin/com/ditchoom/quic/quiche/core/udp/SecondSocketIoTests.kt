@@ -1,8 +1,7 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
-import com.ditchoom.quic.network
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
@@ -223,7 +222,7 @@ class SecondSocketIoTests {
     }
 
     private fun native(size: Int): NativeBytes =
-        assertIs<Addressed.Native>(NativeBytes.of(BufferFactory.network().allocate(size.bytes))).bytes.also { owned.add(it) }
+        assertIs<Addressed.Native>(NativeBytes.of(BufferPool.io.allocate(size.bytes))).bytes.also { owned.add(it) }
 
     private companion object {
         const val DATAGRAM = 64

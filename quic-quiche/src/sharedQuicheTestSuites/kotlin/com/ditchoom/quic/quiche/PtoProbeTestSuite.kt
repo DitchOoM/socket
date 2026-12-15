@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
@@ -11,7 +11,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.forEach
-import com.ditchoom.quic.network
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ApplicationProtocol
@@ -364,7 +363,7 @@ abstract class PtoProbeTestSuite {
         size: Int,
         use: (PlatformBuffer) -> T,
     ): T {
-        val buffer = BufferFactory.network().allocate(size.bytes)
+        val buffer = BufferPool.io.allocate(size.bytes)
         return try {
             use(buffer)
         } finally {
