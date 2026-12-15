@@ -48,20 +48,16 @@ import kotlin.time.Duration
  * on multiple sockets don't interfere with each other.
  */
 @OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
-open class LinuxSocketWrapper : ClientSocket {
-    /**
-     * The injected transport configuration. Server-accepted sockets inherit the default until
-     * a config is applied via [configure]; buffer allocation and read/write policy both read
-     * from here rather than from a mutable per-socket property.
-     */
-    protected var config: TransportConfig = TransportConfig.Default
-
+open class LinuxSocketWrapper(
+    /** The injected transport configuration, fixed for the socket's life: its reads keep the clock and the memory they were made with. */
+    protected val config: TransportConfig = TransportConfig.Default,
+) : ClientSocket {
     override val tls: Tls get() = Tls.None
 
     /**
      * Single per-connection source of io_uring receive buffers — a pool over [config]'s buffer factory
      * so `readRaw` reuses buffers instead of allocating a fresh GC-reclaimed one per read (see
-     * [ReadBufferSource]). Lazy so it captures the [config] applied at open/configure time.
+     * [ReadBufferSource]).
      */
     protected val readBufferSource: ReadBufferSource by lazy { ReadBufferSource(config) }
 
@@ -87,12 +83,6 @@ open class LinuxSocketWrapper : ClientSocket {
     override val maxFrameBytes: ByteCount get() = config.maxFrameBytes
 
     override val writePolicy: Deadline get() = config.writePolicy
-
-    /** Apply a [TransportConfig] to a server-accepted socket. */
-    internal fun configure(config: TransportConfig) {
-        this.config = config
-        linkReads.mostUnused = config.maxFrameBytes
-    }
 
     override suspend fun localPort(): Int = descriptor.withOpenNowOr(-1, ::getLocalPort)
 

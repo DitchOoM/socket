@@ -118,8 +118,7 @@ class LinuxServerSocket internal constructor(
         // The same descriptor mode a client's connect leaves (and the TLS path sets): accept4 hands over a blocking one.
         setNonBlocking(fd)
         applySocketOptions(fd, config.io)
-        val wrapper = LinuxSocketWrapper()
-        wrapper.configure(config)
+        val wrapper = LinuxSocketWrapper(config)
         wrapper.adopt(fd)
         return wrapper
     }
