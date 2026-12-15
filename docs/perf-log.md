@@ -37,6 +37,22 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-15: timer and pacing changes (137075eaf to 330ec7129), old, new and old again, 12 interleaved rounds, JVM, Mac Studio under load
+
+Question: does the wake sweep (a due pacing hold offers no wake, one more compare in `ConnTimer.rearm`, `rearmEnded`, the send queue) lose a wake or slow a path? No row is outside the control's noise, and there is no stall.
+
+| Row | old | new | control |
+|---|---|---|---|
+| echo p50, 64 B | 46.9 us | 43.7 us | 43.7 us |
+| echo p50, 1 KiB | 49.7 us | 45.4 us | 45.6 us |
+| bulk, one stream (paired: new -2.7%, control -3.3%) | 1233 MiB/s | 1096 | 1029 |
+| bulk, eight streams (paired: new -3.8%, control +0.7%) | 1636 MiB/s | 1700 | 1407 |
+| bulk, relay of 24 ms round trip | 279 MiB/s | 282 | 283 |
+| bulk, relay of 50 ms round trip | 175 MiB/s | 173 | 172 |
+| longest gap between deliveries, 24 ms / 50 ms | 8.4 / 22.7 ms | 7.3 / 21.5 | 7.4 / 22.5 |
+
+The spread of raw bulk is about 2x from the machine's load, so only paired differences count. Not measured: Kotlin/Native, a real network path, loss.
+
 ## 2026-12-15: a queued send chunk carries its own memory, bounds and length (a7/send-queue; base `0fdfef921`, new `653a9fe46`)
 
     Perf: QUIC stream writes, Kotlin/Native macOS (JVM), old -> new, medians of 10 interleaved rounds: 1 KiB writes (16 MiB a stream) 814 -> 822 MiB/s (975 -> 985), CPU 3.71 -> 3.60 ms/MiB (2.32 -> 2.20); 64 KiB writes 12 rounds 1,070 -> 1,059 MiB/s (1,196 -> 1,431), CPU 2.71 -> 2.71 ms/MiB (1.87 -> 1.56); 64 B echo p50 74.4 -> 73.3 us (53.6 -> 54.1), p99 120 -> 119 (144 -> 141); 1 KiB echo p50 77.5 -> 78.6 (44.5 -> 49.5), p99 138 -> 134 (128 -> 130); stream per request p50 157 -> 152 (108 -> 116); within noise
