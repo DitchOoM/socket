@@ -10691,15 +10691,12 @@ if (androidJniTasks.isNotEmpty()) {
 // machine's, and a Kotlin/Native debug test binary is about 100 times slower than the release one, so its numbers are not
 // the policy's source. Run 49446333893 (alpha07) spent 2 and 7.4 minutes of the macOS integration job on them, which then
 // hit its time limit. No lane runs them: the native test tasks and jvmTest leave them out (unless -PrunMeasureTests, for jvmTest),
-// and the non-gating job .github/workflows/measure-tests.yaml runs them on the optimized binaries
+// a test.kexe run directly takes scripts/measure-test-filter.sh, and the non-gating job .github/workflows/measure-tests.yaml runs them on the optimized binaries
 // (macosArm64MeasureTest, linuxX64MeasureTest) and on the JVM, and uploads what they print.
-val measureTestClasses =
-    listOf(
-        "com.ditchoom.quic.quiche.core.edge.DecodeRateMeasureTests",
-        "com.ditchoom.quic.quiche.core.edge.LoopTurnBudgetMeasureTests",
-        // JVM only (java.util.zip); it asserts the policy's rates against this machine's, so a shared runner's rate is a red it cannot fix.
-        "com.ditchoom.quic.quiche.core.edge.DecodeInflateMeasureTests",
-    )
+// The classes are listed in measure-test-classes.txt, which scripts/measure-test-filter.sh also reads for the lanes that run a
+// test.kexe directly. DecodeInflateMeasureTests is JVM only (java.util.zip); it asserts the policy's rates against this
+// machine's, so a shared runner's rate is a red it cannot fix.
+val measureTestClasses = file("measure-test-classes.txt").readLines().filter { it.isNotBlank() }
 
 /** The core's allocation gates: src/allocationGateTest, counted by each platform's own platformAllocationGate. */
 val allocationGateClass = "com.ditchoom.quic.quiche.core.edge.CoreAllocationGates"
