@@ -7,7 +7,6 @@ import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.nwhelpers.ServerClientAuthNone
 import com.ditchoom.tcp.nwhelpers.ServerClientAuthRequired
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
-import com.ditchoom.tcp.nwhelpers.nw_helper_cancel
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_tls_listener
 import com.ditchoom.tcp.nwhelpers.nw_helper_force_cancel
 import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
@@ -167,6 +166,7 @@ internal class AppleServerHandshakes(
         }
         val settled = AtomicInt(0)
         val timer = AtomicReference<Job?>(null)
+        val release = NwConnectionRelease(conn)
 
         // Exactly one of ready, failed and timed out settles the connection.
         fun settle(): Boolean {
@@ -182,11 +182,11 @@ internal class AppleServerHandshakes(
                         val socket =
                             try {
                                 NWAcceptedTlsSocket(config, tls.negotiated(conn)).also {
-                                    it.connection = conn
+                                    it.adopt(conn, release)
                                     it.connectionReady = true
                                 }
                             } catch (e: SSLSocketException) {
-                                nw_helper_cancel(conn)
+                                release.cancelGracefully()
                                 refused(remote, e)
                                 null
                             }
@@ -194,8 +194,10 @@ internal class AppleServerHandshakes(
                     }
                 1, 4, 5 ->
                     if (settle()) {
-                        nw_helper_cancel(conn)
+                        release.cancelGracefully()
                         refused(remote, refusalOf(tls, errorDomain, errorCode, errorDesc))
+                    } else if (state == 4) {
+                        release.failed()
                     }
             }
         }
@@ -203,7 +205,7 @@ internal class AppleServerHandshakes(
             timers.launch {
                 delay(config.connectTimeout)
                 if (settle()) {
-                    nw_helper_force_cancel(conn)
+                    release.abort()
                     refused(remote, SSLHandshakeFailedException("The TLS handshake did not finish within ${config.connectTimeout}"))
                 }
             }

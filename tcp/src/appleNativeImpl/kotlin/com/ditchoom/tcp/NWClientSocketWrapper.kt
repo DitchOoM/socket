@@ -78,19 +78,19 @@ class NWClientSocketWrapper internal constructor(
                         candidates = resolution.candidatesFor(host),
                         pacing = config.connectPacing,
                         verdict = AttemptVerdict::of,
-                        close = { nw_helper_force_cancel(it) },
+                        close = { it.release.abort() },
                     ) { candidate -> connectTo(candidate.ip, port, host, identity) }
             }
         config.tls?.let { tls ->
             handshake =
                 try {
-                    nwHandshake(ready, tls)
+                    nwHandshake(ready.conn, tls)
                 } catch (e: Throwable) {
-                    nw_helper_force_cancel(ready)
+                    ready.release.abort()
                     throw e
                 }
         }
-        this.connection = ready
+        adopt(ready.conn, ready.release)
         this.closedLocally = false
         this.connectionReady = true
     }
@@ -122,6 +122,12 @@ class NWClientSocketWrapper internal constructor(
         return Tls.Negotiated(negotiation, TlsVersion.ofWire(nw_helper_tls_negotiated_version(conn)), TlsResumption.Unreported)
     }
 
+    /** A connection that reached ready, and what releases it. */
+    private class ReadyConnection(
+        val conn: nw_connection_t,
+        val release: NwConnectionRelease,
+    )
+
     /**
      * One connect to [endpoint], a name or a literal; [hostname] is the name TLS sends and checks, and what errors name.
      * The ready connection is returned, not adopted; one that failed or was cancelled is cancelled here.
@@ -131,7 +137,7 @@ class NWClientSocketWrapper internal constructor(
         port: Int,
         hostname: String,
         identity: Any?,
-    ): nw_connection_t {
+    ): ReadyConnection {
         val tlsConfig = config.tls
         val useTls = tlsConfig != null
         val trace = NwStateTrace("NW TCP connect to $endpoint:$port (tls=$useTls)")
@@ -183,10 +189,12 @@ class NWClientSocketWrapper internal constructor(
         // The connect's handler captures its continuation, which reaches this socket. Network.framework
         // keeps the handler for the connection's life, so a ready connection gets one that holds the trace
         // only; otherwise a socket the caller drops is never collectable and its connection never released.
+        val release = NwConnectionRelease(conn)
         nw_helper_set_state_handler(conn) { state, errorDomain, errorCode, errorDesc, nwEntryNs ->
             trace.connectionState("client", state, errorDomain, errorCode, errorDesc, nwEntryNs.toLong())
+            if (state == 4) release.failed()
         }
-        return conn
+        return ReadyConnection(conn, release)
     }
 
     /** Suspends until [conn] is ready; a waiting, failed or cancelled connection resumes with its error. */

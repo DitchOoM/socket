@@ -84,10 +84,16 @@ open class NWSocketWrapper(
 ) : ClientSocket {
     override val tls: Tls get() = Tls.None
     internal var connection: nw_connection_t = null
-        set(value) {
-            field = value
-            holding = if (value == null) Holding.Unset else Holding.Connection(NwConnectionRelease(value))
-        }
+        private set
+
+    /** Takes over [conn], released through [release], which the connection's state handler also reports its failure to. */
+    internal fun adopt(
+        conn: nw_connection_t,
+        release: NwConnectionRelease,
+    ) {
+        connection = conn
+        holding = Holding.Connection(release)
+    }
 
     /** What [connection] is released through: by [closeInternal], or by the collector once this socket is unreachable. */
     private var holding: Holding = Holding.Unset
@@ -369,7 +375,7 @@ open class NWSocketWrapper(
      * Returns at once; what is still in flight drains in the background. The socket is closed from here on (reads and writes
      * fail as closed), the writer takes no more bytes, and the connection is cancelled by the first of: every send in flight
      * (and the final context sent after them, on plain TCP) answered, the write policy's deadline (a bounded policy only), or
-     * the connection failing, which answers every send too. A cancel drops the sends Network.framework has not written to the
+     * the connection entering `failed` ([NwConnectionRelease.failed]), which does not always answer the sends in flight. A cancel drops the sends Network.framework has not written to the
      * socket, and a write that returned owes its bytes to the peer, so the connection is not cancelled before they are.
      * The drain holds the connection's release and the send sink, nothing of the caller or of this socket.
      */
@@ -514,6 +520,7 @@ private fun drain(
         release.cancel()
         return
     }
+    release.cancelWhenFailed()
     val timer = if (bound.isInfinite()) null else AppleDeadlineTimer.arm(bound.inWholeNanoseconds) { release.cancel() }
     sent.invokeOnCompletion {
         timer?.dispose()
@@ -534,6 +541,17 @@ internal class NwConnectionRelease(
 ) {
     private val cancelled = AtomicInt(0)
 
+    /** Whether the connection failed, and whether a close is waiting for that: whichever happens second cancels. */
+    private val phase = AtomicReference<Phase>(Phase.Open)
+
+    private sealed interface Phase {
+        data object Open : Phase
+
+        data object Failed : Phase
+
+        data object Draining : Phase
+    }
+
     init {
         unreleased.addAndGet(1)
     }
@@ -544,6 +562,46 @@ internal class NwConnectionRelease(
         val conn = connection ?: return
         nw_helper_cancel(conn)
         nw_helper_force_cancel(conn)
+    }
+
+    /**
+     * The connection entered `failed`. Network.framework then holds it until it is cancelled, and does not always answer the
+     * sends it had in flight (the iOS simulator does not), so a close that is draining them is not waiting for an answer
+     * that will come: it ends here.
+     */
+    fun failed() {
+        while (true) {
+            when (phase.value) {
+                Phase.Open -> if (phase.compareAndSet(Phase.Open, Phase.Failed)) return
+                Phase.Draining -> {
+                    cancel()
+                    return
+                }
+                Phase.Failed -> return
+            }
+        }
+    }
+
+    /** A close is draining the sends in flight: cancels now when the connection already failed, else when it does. */
+    fun cancelWhenFailed() {
+        while (true) {
+            when (phase.value) {
+                Phase.Open -> if (phase.compareAndSet(Phase.Open, Phase.Draining)) return
+                Phase.Failed -> {
+                    cancel()
+                    return
+                }
+                Phase.Draining -> return
+            }
+        }
+    }
+
+    /** Asks the connection to close, which sends what protocol closing owes the peer (a TLS alert), without forcing it. */
+    fun cancelGracefully() {
+        if (!cancelled.compareAndSet(0, 1)) return
+        unreleased.addAndGet(-1)
+        val conn = connection ?: return
+        nw_helper_cancel(conn)
     }
 
     private val aborted = AtomicInt(0)
