@@ -4,14 +4,13 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
-import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.WireCode
-import kotlinx.coroutines.CompletableDeferred
 import com.ditchoom.testkit.flight.recordedTest
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withContext
@@ -166,7 +165,9 @@ private fun sessionClosedError(): dynamic =
 private fun localAbort(): dynamic = js("new DOMException('The stream was aborted locally', 'AbortError')")
 
 private fun doneReader(): ReadableStreamDefaultReaderJs =
-    js("({ read: function () { return Promise.resolve({ done: true, value: undefined }); }, cancel: function () { return Promise.resolve(); } })")
+    js(
+        "({ read: function () { return Promise.resolve({ done: true, value: undefined }); }, cancel: function () { return Promise.resolve(); } })",
+    )
 
 private fun bidiOf(reader: ReadableStreamDefaultReaderJs): WebTransportBidirectionalStreamJs =
     js("({ readable: { getReader: function () { return reader; } }, writable: { getWriter: function () { return {}; } } })")

@@ -8,12 +8,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.server.withHttp3Server
 import com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode
-import com.ditchoom.http.h3.webtransport.WebTransportClose
-import com.ditchoom.http.h3.webtransport.WebTransportCloseOf
-import com.ditchoom.http.h3.webtransport.WebTransportSessionEnd
 import com.ditchoom.http.h3.webtransport.WebTransportStream
 import com.ditchoom.http.h3.webtransport.WebTransportUse
-import com.ditchoom.http.h3.webtransport.WebTransportViolation
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.End
@@ -21,7 +17,6 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.handleStreams
@@ -31,7 +26,6 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 

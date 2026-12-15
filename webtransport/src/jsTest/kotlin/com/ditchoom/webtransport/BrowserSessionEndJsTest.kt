@@ -55,4 +55,5 @@ private fun closedResolving(
     reason: String,
 ): WebTransport = js("({ closed: Promise.resolve({ closeCode: code, reason: reason }), close: function () {} })").unsafeCast<WebTransport>()
 
-private fun closedPending(): WebTransport = js("({ closed: new Promise(function () {}), close: function () {} })").unsafeCast<WebTransport>()
+private fun closedPending(): WebTransport =
+    js("({ closed: new Promise(function () {}), close: function () {} })").unsafeCast<WebTransport>()

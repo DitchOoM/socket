@@ -12,8 +12,8 @@ import com.ditchoom.io.Resettable
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
-import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.RawCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.await
