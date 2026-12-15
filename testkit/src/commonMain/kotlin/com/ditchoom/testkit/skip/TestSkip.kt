@@ -110,6 +110,17 @@ sealed interface SkipReason {
     }
 
     /**
+     * A server a script starts beside the test run (a Docker container the CI lane brings up) was not answering. A UDP
+     * peer that is absent gives a client no refusal, only silence until its handshake bound, so [detail] names the
+     * address tried and the script that starts the server.
+     */
+    data class ServerNotRunning(
+        override val detail: String,
+    ) : SkipReason {
+        override val label = "server-not-running"
+    }
+
+    /**
      * The test would fail on a filed production defect before it reached what it asserts, so on the
      * platforms where that defect lives it does not run — and says which issue is holding it.
      *

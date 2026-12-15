@@ -242,4 +242,23 @@ class AppleBackgroundCloseTests {
         failureFirst.cancelWhenFailed()
         assertEquals(base, NwConnectionRelease.unreleased.value, "a drain begun on a failed connection did not cancel")
     }
+
+    /** The deadline, the answered sends, the failure and an abort may all come, in any order: the connection is released once. */
+    @Test
+    fun aConnectionIsReleasedOnceWhateverEndsItFirst() {
+        val base = NwConnectionRelease.unreleased.value
+        val orders: List<List<(NwConnectionRelease) -> Unit>> =
+            listOf(
+                listOf({ it.cancelWhenFailed() }, { it.cancel() }, { it.failed() }, { it.abort() }, { it.cancel() }),
+                listOf({ it.failed() }, { it.cancel() }, { it.cancelWhenFailed() }, { it.cancelGracefully() }, { it.abort() }),
+                listOf({ it.abort() }, { it.failed() }, { it.cancelWhenFailed() }, { it.cancel() }, { it.cancelGracefully() }),
+                listOf({ it.cancelGracefully() }, { it.cancelWhenFailed() }, { it.failed() }, { it.cancel() }, { it.abort() }),
+            )
+        for (order in orders) {
+            val release = NwConnectionRelease(null)
+            assertEquals(base + 1, NwConnectionRelease.unreleased.value, "a new release is held")
+            for (step in order) step(release)
+            assertEquals(base, NwConnectionRelease.unreleased.value, "released other than once")
+        }
+    }
 }
