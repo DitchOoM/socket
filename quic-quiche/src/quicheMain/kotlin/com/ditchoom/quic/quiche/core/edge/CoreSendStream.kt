@@ -4,9 +4,9 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
-import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.buffer.pool.segmentsRunSlice

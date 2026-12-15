@@ -6,14 +6,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.transport.BoundaryCopies
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.BoundaryCopies
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -25,11 +25,11 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The link's own memory: native pool memory (so nothing is staged) that counts what the transport asked it for and every
+ * The link's own memory: native memory of its own, not a pool's (so nothing is staged, and the link's staging pool takes every run from it) that counts what the transport asked it for and every
  * byte a transport reports having copied across the managed boundary.
  */
 internal class RecordingMemory(
-    private val inner: BufferFactory = BufferPool.io,
+    private val inner: BufferFactory = BufferFactory.deterministic(),
 ) : BufferFactory by inner,
     BoundaryCopies {
     var allocations = 0
@@ -93,6 +93,7 @@ class BuilderWriteZeroCopyTests {
                     if (read < size && !bytes.hasRemaining()) continue
                 }
                 assertEquals(size, read)
+                assertTrue(memory.allocations > 0, "the write was built from the link's own memory")
             } finally {
                 client.close()
                 peer.close()

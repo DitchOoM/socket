@@ -11,6 +11,7 @@ import com.ditchoom.io.forwardTo
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.write
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.file.read as readFile
 
 /**
  * A file goes out over a real loopback socket, and a socket's bytes go into a file, through `read { }` and `forwardTo`: the bytes
@@ -65,15 +67,17 @@ class FileSocketZeroCopyTests {
         fake.put("/www/page.html", text)
         connected(sender, receiver) { socket, remote ->
             val done = CompletableDeferred<String>()
-            val reading = CoroutineScope(Dispatchers.Default).launch {
-                val got = StringBuilder()
-                remote.forwardText(got)
-                done.complete(got.toString())
-            }
+            val reading =
+                CoroutineScope(Dispatchers.Default).launch {
+                    val got = StringBuilder()
+                    remote.forwardText(got)
+                    done.complete(got.toString())
+                }
             fake.system
-                .read(path("/www/page.html")) {
+                .readFile(path("/www/page.html")) {
                     val file = reader()
                     while (file.forwardTo(socket).fold({ true }, { false })) Unit
+                    Outcome.Ok
                 }.fold({ }, { error("$it") })
             socket.close()
             assertEquals(text, done.await())
@@ -90,16 +94,18 @@ class FileSocketZeroCopyTests {
         val fake = FakeFileSystem()
         connected(sender, receiver) { socket, remote ->
             fake.system.createDirectories(path("/in")).fold({ }, { error("$it") })
-            val writing = CoroutineScope(Dispatchers.Default).launch {
-                socket
-                    .write { for (c in text) writeByte(c.code.toByte()) }
-                    .fold({ }, { error("$it") })
-                socket.close()
-            }
+            val writing =
+                CoroutineScope(Dispatchers.Default).launch {
+                    socket
+                        .write { for (c in text) writeByte(c.code.toByte()) }
+                        .fold({ }, { error("$it") })
+                    socket.close()
+                }
             fake.system
                 .write(path("/in/upload.bin"), Create.New) {
                     val file = writer()
                     while (remote.forwardTo(file).fold({ true }, { false })) Unit
+                    Outcome.Ok
                 }.fold({ }, { error("$it") })
             writing.join()
             assertEquals(text, fake.text("/in/upload.bin"))

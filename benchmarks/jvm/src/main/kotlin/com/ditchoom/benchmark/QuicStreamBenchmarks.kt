@@ -16,7 +16,6 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write
-import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
 import kotlinx.coroutines.runBlocking
 import org.openjdk.jmh.annotations.Benchmark
 import org.openjdk.jmh.annotations.BenchmarkMode
@@ -30,6 +29,7 @@ import org.openjdk.jmh.annotations.Setup
 import org.openjdk.jmh.annotations.State
 import org.openjdk.jmh.annotations.TearDown
 import java.util.concurrent.TimeUnit
+import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
 
 /*
  * QUIC over loopback, both ends in this JVM. The QUIC benchmarks use JMH annotations directly (this
