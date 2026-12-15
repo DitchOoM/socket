@@ -983,6 +983,7 @@ public final class com/ditchoom/io/chunk/SendBudget$Companion {
 
 public final class com/ditchoom/io/chunk/Staging {
 	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
+	public final fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
 	public final fun encoded (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public final fun giveBack (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public final fun take (I)Lcom/ditchoom/buffer/PlatformBuffer;

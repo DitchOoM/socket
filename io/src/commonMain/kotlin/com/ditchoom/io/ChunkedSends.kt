@@ -1,11 +1,11 @@
 package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
@@ -34,7 +34,7 @@ open class ChunkedSends(
     private val route: WriteRoute,
     private val failures: ThrownFailures,
     /** Where staging and codec writes take memory from, read at the first one: the link's own factory, never a private allocator. */
-    private val memoryOf: () -> BufferFactory = { BufferPool.io },
+    private val memoryOf: () -> BufferFactory = { BufferFactory.Default },
     /** How much a link may owe the peer from codec writes before a writer waits. */
     private val budget: () -> SendBudget = { SendBudget.Default },
     /** Where a value too large for a run is encoded. */
@@ -45,10 +45,8 @@ open class ChunkedSends(
 
     final override val memory: BufferFactory get() = memoryOf()
 
-    // A builder's pool: the link's memory when it is a pool, else one pool over it, made at the first builder write.
-    private val builds by lazy(LazyThreadSafetyMode.PUBLICATION) { memoryOf().let { it as? BufferPool ?: BufferPool(factory = it) } }
-
-    final override fun chain(): ChainedWriteBuffer = ChainedWriteBuffer(builds)
+    // A builder writes into the same memory the link stages in.
+    final override fun chain(): ChainedWriteBuffer = staging.chain()
 
     // Made by the first codec write: a link that never writes one holds nothing for it.
     private val pending = AtomicReference<PendingRuns?>(null)

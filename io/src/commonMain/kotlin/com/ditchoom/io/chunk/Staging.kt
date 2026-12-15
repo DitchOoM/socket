@@ -10,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.io.InternalIoApi
@@ -32,6 +33,9 @@ import com.ditchoom.io.InternalIoApi
     fun take(size: Int): PlatformBuffer = pool.acquireRaw(size.bytes)
 
     fun giveBack(buffer: PlatformBuffer) = pool.releaseRaw(buffer)
+
+    /** A chain over this memory to build one write in ([com.ditchoom.io.write] with a builder); sealed, its runs leave as they are. */
+    fun chain(): ChainedWriteBuffer = ChainedWriteBuffer(pool)
 
     /** [value] encoded, ready to read; what [encoder] throws is thrown unchanged. */
     fun <T> encoded(

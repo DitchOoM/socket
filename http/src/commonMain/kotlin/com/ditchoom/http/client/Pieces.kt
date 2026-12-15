@@ -14,6 +14,11 @@ internal fun ByteSegments.onlyRun(): ReadBuffer {
         only = it
         runs++
     }
-    check(runs <= 1) { "a content piece is one kept run; this one has $runs" }
+    if (runs > 1) throw PieceOfManyRuns(runs)
     return only
 }
+
+/** A content piece came in [runs] runs: the inlet keeps one run per piece, so the connection's assembly is wrong. */
+internal class PieceOfManyRuns(
+    val runs: Int,
+) : IllegalStateException()

@@ -1170,6 +1170,7 @@ final class com.ditchoom.io.chunk/Staging { // com.ditchoom.io.chunk/Staging|nul
     constructor <init>(com.ditchoom.buffer/BufferFactory) // com.ditchoom.io.chunk/Staging.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
 
     final fun <#A1: kotlin/Any?> encoded(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.io.chunk/Staging.encoded|encoded(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
+    final fun chain(): com.ditchoom.buffer.pool/ChainedWriteBuffer // com.ditchoom.io.chunk/Staging.chain|chain(){}[0]
     final fun giveBack(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.io.chunk/Staging.giveBack|giveBack(com.ditchoom.buffer.PlatformBuffer){}[0]
     final fun take(kotlin/Int): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.io.chunk/Staging.take|take(kotlin.Int){}[0]
 }

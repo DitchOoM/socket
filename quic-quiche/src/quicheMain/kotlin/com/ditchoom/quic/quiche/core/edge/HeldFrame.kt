@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
@@ -6,6 +8,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.FrameSlot
@@ -158,7 +161,8 @@ internal class HeldBytes(
     override fun readBuffer(size: Int): ReadBuffer = bytes.readBytes(size)
 
     // Frame detection only peeks: nothing is taken out of a receive's held bytes as owned segments.
-    override fun readSegments(size: Int): ByteSegments = throw UnsupportedOperationException("frame detection only peeks")
+    // Frame detection only peeks; a read of segments here lends the bytes, which stay the receive's.
+    override fun readSegments(size: Int): ByteSegments = foreignByteSegments(listOf(readBuffer(size))) {}
 
     override fun <T> readBufferScoped(
         size: Int,

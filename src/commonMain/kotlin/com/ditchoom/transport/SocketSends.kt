@@ -3,8 +3,8 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ChunkedSends
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
@@ -30,5 +30,5 @@ fun ScopedSends(
     route: WriteRoute,
     reads: SocketReads,
     budget: () -> SendBudget = { SendBudget.Default },
-    memory: () -> BufferFactory = { BufferPool.io },
+    memory: () -> BufferFactory = { BufferFactory.Default },
 ): SocketSends = SocketSends(route, reads, budget, memory)
