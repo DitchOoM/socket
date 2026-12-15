@@ -861,6 +861,17 @@ check_conn "the same connection whose response arrived whole" "$xa" "$move" 'c["
 check_conn "the Finished of ours lost on every copy while our probes ran on time (run 45038591312, attempt 2)" "$xf" "$probed" 'assert c["bytes_in_flight_before_close"] > 0 and c["probes_missing_a_space"] == 0 and c["late_probes"] == 0' Matched Matched
 check_conn "that connection is not one where the peer's move was missing: our data was in flight" "$xf" "$move" '' NotMatched NotMatched
 check_conn "that connection with a probe that left a space out" "$xf" "$probed" 'c["probes_missing_a_space"] = 1' NotMatched Matched
+# Run 49422321311, our client against kwik, handshakecorruption: five datagrams of ours carrying our Finished were
+# corrupted in a row, so our probes backed off 0.8, 1.6, 3.3, 6.5 and 13.1 s (RFC 9002 s6.2.1) and the handshake finished
+# at 25.6 s; kwik's response, sent on the sixth, was lost too and its next send came 28 s later, after our idle timeout.
+kw="$fx/our-client-kwik-finished-lost-five-times.evidence.json"
+silent14='{"kind":"peer-silent-until-our-timeout","silence_s":25,"our_wait_s":14}'
+check_conn "kwik silent after our Finished was lost five times, our probes doubling to 13.1 s (run 49422321311)" "$kw" "$silent14" 'assert c["bytes_in_flight_at_end"] == 0 and c["longest_wait_in_flight_ms"] > 13000' Matched Matched
+check_conn "the same connection under the 8 s bound the other kwik shape needs" "$kw" "$silent" '' NotMatched Matched
+check_conn "the same connection with a wait past the next doubling (ours late)" "$kw" "$silent14" 'c["longest_wait_in_flight_ms"] = 26200' NotMatched Matched
+check_conn "the same connection with data of ours in flight at the end" "$kw" "$silent14" 'c["bytes_in_flight_at_end"] = 63' NotMatched Matched
+check_conn "the same connection ended before 25 s of the peer's silence" "$kw" "$silent14" 'c["end_ms"] = c["last_rx_ms"] + 24000' NotMatched NotMatched
+expect "kwik handshakecorruption expects the silent signature up to our fifth doubling" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["kwik"]["handshakecorruption"]["flaky"]["signature"]["signatures"][0]; print(s["kind"], s["our_wait_s"])' "$here/../../../test-harness/quic-interop/expectations.json")" "peer-silent-until-our-timeout 14"
 # Run 48533412200, our client against xquic, handshakecorruption: xquic acknowledged our ClientHello and sent its flight
 # four times (0, 0.75, 3.75, 15.75 s; seven 1162-byte datagrams); the simulator delivered none of them, xquic's PTO had
 # backed off 64-fold on an RTT it never sampled, and our client's 60 s handshake deadline came first.

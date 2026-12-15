@@ -250,14 +250,14 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "peer: kwik re-sends a lost response 10 s and then 21 s later; our client, nothing in flight, idles out first (run 43569919260); or it acknowledges our Initials until the 300 s time limit (2578 acknowledgements, answered by our probes) or until our 60 s handshake timeout closes the connection (610 and 497 acknowledgements, our client's qlog has no CRYPTO from it in either space) but stops re-sending the lost ServerHello: kwik sent it 8 times in the first 1.8 s, our client's qlog read none of the 8, and every Initial of kwik's after that carried only acknowledgements (runs 43769452583, 48104379075 and 49347207127); or kwik completes its handshake on our Finished (it answers our request at once, that answer is corrupted), then neither acknowledges a Handshake packet of ours nor sends HANDSHAKE_DONE for 28 s (RFC 9001 §4.1.2) and never re-sends the answer, while our client re-sends its Finished on every PTO, on time, until its idle timeout (run 44690803861)",
+          "why": "peer: kwik re-sends a lost response 10 s and then 21 s later; our client, nothing in flight, idles out first (run 43569919260), and when five datagrams of ours carrying our Finished were corrupted in a row (probes 0.8, 1.6, 3.3, 6.5 and 13.1 s apart, each twice the last, RFC 9002 s6.2.1, so the handshake finished at 25.6 s) and kwik's response, sent when the sixth arrived, was lost too and re-sent 28 s later, our client idled out 30 s after its last acknowledgement from kwik (run 49422321311); or it acknowledges our Initials until the 300 s time limit (2578 acknowledgements, answered by our probes) or until our 60 s handshake timeout closes the connection (610 and 497 acknowledgements, our client's qlog has no CRYPTO from it in either space) but stops re-sending the lost ServerHello: kwik sent it 8 times in the first 1.8 s, our client's qlog read none of the 8, and every Initial of kwik's after that carried only acknowledgements (runs 43769452583, 48104379075 and 49347207127); or kwik completes its handshake on our Finished (it answers our request at once, that answer is corrupted), then neither acknowledges a Handshake packet of ours nor sends HANDSHAKE_DONE for 28 s (RFC 9001 §4.1.2) and never re-sends the answer, while our client re-sends its Finished on every PTO, on time, until its idle timeout (run 44690803861)",
           "signature": {
             "kind": "any-of",
             "signatures": [
               {
                 "kind": "peer-silent-until-our-timeout",
                 "silence_s": 25,
-                "our_wait_s": 8
+                "our_wait_s": 14
               },
               {
                 "kind": "peer-acked-initials-without-server-hello",
