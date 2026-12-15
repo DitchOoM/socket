@@ -11,7 +11,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.read
 import com.ditchoom.io.send
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicAppErrorCode

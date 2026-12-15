@@ -78,8 +78,7 @@ class SocketAddressCodec(
     override fun wireSize(
         value: SocketAddress,
         context: EncodeContext,
-    ): WireSize =
-        WireSize.exact((if (value.family == AddressFamily.IPv6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE).bytes)
+    ): WireSize = WireSize.exact((if (value.family == AddressFamily.IPv6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE).bytes)
 
     override fun encode(
         buffer: WriteBuffer,

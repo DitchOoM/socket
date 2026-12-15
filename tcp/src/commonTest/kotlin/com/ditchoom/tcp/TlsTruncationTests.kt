@@ -6,8 +6,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.read
-import com.ditchoom.io.readEach
 import com.ditchoom.io.send
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure

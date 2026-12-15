@@ -9,7 +9,6 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
-import com.ditchoom.io.read
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.InternalSocketApi

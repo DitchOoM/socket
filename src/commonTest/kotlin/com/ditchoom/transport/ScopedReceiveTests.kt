@@ -14,8 +14,6 @@ import com.ditchoom.io.DecoderFindsNoFrames
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.read
-import com.ditchoom.io.readEach
 import com.ditchoom.io.send
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.outcome.End

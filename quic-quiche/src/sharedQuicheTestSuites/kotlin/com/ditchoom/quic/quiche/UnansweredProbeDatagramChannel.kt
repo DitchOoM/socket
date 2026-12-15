@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
