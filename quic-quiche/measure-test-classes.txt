@@ -1,0 +1,4 @@
+com.ditchoom.quic.quiche.core.edge.DecodeRateMeasureTests
+com.ditchoom.quic.quiche.core.edge.LoopTurnBudgetMeasureTests
+com.ditchoom.quic.quiche.core.edge.DecodeInflateMeasureTests
+com.ditchoom.quic.quiche.core.edge.NativeEchoAllocationReport

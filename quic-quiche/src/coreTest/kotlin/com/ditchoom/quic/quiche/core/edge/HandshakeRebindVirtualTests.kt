@@ -1,10 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
@@ -201,7 +200,7 @@ class HandshakeRebindVirtualTests {
 
     private suspend fun echoOnce(pair: VirtualPair): Int {
         val stream = pair.client.connection.openStream()
-        val out = BufferFactory.Default.allocate(PAYLOAD.bytes)
+        val out = BufferPool.io.allocate(PAYLOAD.bytes)
         repeat(PAYLOAD) { out.writeByte(it.toByte()) }
         out.resetForRead()
         stream.writeAvailable(out, 1.seconds)

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -12,7 +13,7 @@ import kotlin.test.assertTrue
 /** A stream value's writer copies a range of another buffer across its links, and leaves that buffer where it was. */
 class ChainWriterRangeTests {
     @Test
-    fun aRangeOfNativeMemoryLandsAcrossLinksAndTheSourceIsNotMoved() = landsAcrossLinks(BufferFactory.Default)
+    fun aRangeOfNativeMemoryLandsAcrossLinksAndTheSourceIsNotMoved() = landsAcrossLinks(BufferPool.io)
 
     @Test
     fun aRangeOfHeapMemoryLandsAcrossLinksAndTheSourceIsNotMoved() = landsAcrossLinks(BufferFactory.managed())

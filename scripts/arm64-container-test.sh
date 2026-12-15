@@ -111,11 +111,8 @@ for m in "${RUN_MODULES[@]}"; do
   echo "========================================================================"
   echo "[arm64] RUN $m"
   echo "========================================================================"
-  if [ -n "$KTEST_FILTER" ]; then
-    "$RUNTIME" exec -w "/work/$m" "$NAME" ./test.kexe --ktest_filter="$KTEST_FILTER" || rc=1
-  else
-    "$RUNTIME" exec -w "/work/$m" "$NAME" ./test.kexe || rc=1
-  fi
+  # Not the measurement tests unless a filter was asked for (quic-quiche/build.gradle.kts).
+  "$RUNTIME" exec -w "/work/$m" "$NAME" ./test.kexe --ktest_filter="${KTEST_FILTER:-$("$ROOT/scripts/measure-test-filter.sh")}" || rc=1
 done
 
 echo "========================================================================"
