@@ -43,6 +43,8 @@ found missing and its "short_downloads" lists those that arrived partly (file na
 request path with the session id (the qlog's name) our server printed for it. Per test, "peer_new_destinations" lists each address a peer server sent to after its first,
 with whether its first datagram there (its PATH_CHALLENGE at a rebinding or our move) reached the client-side capture.
 "peer_backend_unanswered" lists the requests a haproxy server's log shows its backend closing with no response.
+"peer_recv_failures" lists the packets the stock quiche server's own log says it failed to process (the error's name), and
+"peer_sent_closes" the CONNECTION_CLOSE frames its own qlog shows it sending (error code and space).
 Each destination also carries "peer_bytes" and "our_bytes": the UDP payload bytes the server-side capture shows the
 peer sending there and receiving from there before its first stateless reset, the measure of RFC 9000 §8's
 anti-amplification limit. A connection's "peer_stateless_resets" counts the peer's datagrams on our side of the link
@@ -80,6 +82,7 @@ EMPTY_DOWNLOAD = re.compile(r"doesn't match\. Original: \d+ bytes, downloaded: 0
 EMPTY_DOWNLOAD_FILE = re.compile(r"File size of \S*?([^/\s]+) doesn't match\. Original: \d+ bytes, downloaded: 0 bytes")
 SIM_REBINDING = re.compile(r"\brebinding: ([\d.]+:\d+) -> ([\d.]+:\d+)")
 SIM_UNKNOWN_BINDING = re.compile(r"unknown binding for destination ([\d.]+:\d+), dropping packet")
+QUICHE_SERVER_RECV_FAILED = re.compile(r"\bERROR quiche_server\] [0-9a-f]{20,} recv failed: (\w+)")
 NGINX_NO_CLIENT_ID = re.compile(r"quic no available client ids for new path")
 DOWNLOADS_VERIFIED = re.compile(r"Check of downloaded files succeeded\.")
 DOWNLOAD_CHECK_FAILED = re.compile(r"Missing files|File size of .* doesn't match|File contents of .* do not match")
@@ -1010,6 +1013,32 @@ def gave_up_by_session(output_txt):
     return collections.Counter(session_of[path] for path in failed if path in session_of)
 
 
+def peer_recv_failures(log_txt):
+    """[{"error"}] of each packet the stock quiche server's own log says it failed to process ("recv failed: <error>"),
+    in order: quiche closes the connection with PROTOCOL_VIOLATION for any such error."""
+    out = []
+    if os.path.exists(log_txt):
+        with open(log_txt, errors="replace") as f:
+            out = [{"error": m.group(1)} for line in f for m in [QUICHE_SERVER_RECV_FAILED.search(line)] if m]
+    return out
+
+
+def peer_sent_closes(peer_qlog_dir):
+    """[{"code", "space"}] of each CONNECTION_CLOSE frame the peer's own qlog shows it sending, in order: a peer that
+    ended a connection itself, whether or not the close reached us. [] without exactly one qlog of the peer's."""
+    qlogs = sorted(f for f in os.listdir(peer_qlog_dir) if f.endswith(".sqlog")) if os.path.isdir(peer_qlog_dir) else []
+    if len(qlogs) != 1:
+        return []
+    out = []
+    for record in qlog_records(os.path.join(peer_qlog_dir, qlogs[0])):
+        if not record.get("name", "").endswith("packet_sent"):
+            continue
+        for frame in (record.get("data") or {}).get("frames") or []:
+            if frame.get("frame_type") == "connection_close":
+                out.append({"code": int(frame.get("error_code", 0)), "space": frame.get("error_space", TRANSPORT_SPACE)})
+    return out
+
+
 def peer_backend_unanswered(log_txt):
     """[{"path", "backend_idle_ms"}] of each request the haproxy server's log shows its frontend reading (fe.clireq)
     and its backend closing (be.closed) with no response (be.srvrep), with how long its backend had been idle: from the
@@ -1417,6 +1446,8 @@ def evidence(logs, direction, peer):
             "requests_served": requests_served(os.path.join(test_dir, "output.txt")) if side == "server" else [],
             "peer_new_destinations": peer_new_destinations(captures, side, tokens),
             "peer_backend_unanswered": peer_backend_unanswered(os.path.join(test_dir, "server", "log.txt")) if side == "client" else [],
+            "peer_recv_failures": peer_recv_failures(os.path.join(test_dir, "server", "log.txt")) if side == "client" else [],
+            "peer_sent_closes": peer_sent_closes(os.path.join(test_dir, "server", "qlog")) if side == "client" else [],
         }
         if side == "server":
             tests[test]["peer_source_addresses"], tests[test]["our_destinations"] = addresses_on_our_side(captures, side)
