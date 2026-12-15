@@ -15,7 +15,6 @@ public value class ContractRule private constructor(
             WroteAfterFinished -> "WroteAfterFinished"
             HeldPastBound -> "HeldPastBound"
             KeptPastOffered -> "KeptPastOffered"
-            ReleasedTwice -> "ReleasedTwice"
             Leaked -> "Leaked"
             SplitChangedResult -> "SplitChangedResult"
             NotRefusedFromHeader -> "NotRefusedFromHeader"
@@ -49,8 +48,8 @@ public value class ContractRule private constructor(
         /** `Inlet.keep` asked for more bytes than are unread. */
         public val KeptPastOffered: ContractRule = ContractRule(6)
 
-        /** A kept slice was released twice. */
-        public val ReleasedTwice: ContractRule = ContractRule(7)
+        // 7 was ReleasedTwice: kept bytes are ByteSegments now, whose second close is a no-op and whose use after close
+        // throws SegmentsGone, so there is no second release to report. The id is not reused.
 
         /** A kept slice was not released by the end of the run. */
         public val Leaked: ContractRule = ContractRule(8)

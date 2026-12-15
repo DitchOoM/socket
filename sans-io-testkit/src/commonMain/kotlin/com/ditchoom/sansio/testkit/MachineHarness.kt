@@ -629,7 +629,8 @@ internal class PooledKept(
     override fun freeNativeMemory() = release()
 
     private fun release() {
-        if (lent == 0) harness.violation(ContractRule.ReleasedTwice, "a kept slice of ${end - start} bytes released twice")
+        // The segments free their run once, however often they are closed: a second release is the harness's own bug.
+        check(lent == 1) { "a kept slice of ${end - start} bytes freed twice by its segments" }
         lent = 0
         // Read before the slice goes back to the pool, where the next keep may lend it with another credit.
         val to = credit

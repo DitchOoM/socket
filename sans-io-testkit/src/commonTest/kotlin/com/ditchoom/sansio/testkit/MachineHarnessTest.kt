@@ -2,6 +2,8 @@
 
 package com.ditchoom.sansio.testkit
 
+import kotlin.test.assertTrue
+import com.ditchoom.buffer.pool.SegmentsGone
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.toReadBuffer
@@ -94,5 +96,41 @@ class MachineHarnessTest {
         h.feed("cd".toReadBuffer(), Mark.None)
         h.finish()
         assertEquals("ab<Mark.EndOfMessage>cd<Mark.None><Mark.Finished>", m.seen.toString())
+    }
+
+    /** Keeps each message's bytes, closes them twice, then touches them once more. */
+    private class Keeper : Machine {
+        var afterClose: Throwable? = null
+
+        override fun onBytes(
+            input: Inlet,
+            mark: Mark,
+            now: Nanos,
+        ): Want {
+            val kept = input.keep(input.bytes.remaining())
+            kept.close()
+            kept.close()
+            afterClose = runCatching { kept.size }.exceptionOrNull()
+            return Want.More
+        }
+
+        override fun onFlush(
+            out: Outlet,
+            now: Nanos,
+        ): Next = Next.Idle
+
+        override fun onEnd(
+            end: Failure,
+            now: Nanos,
+        ) {}
+    }
+
+    @Test
+    fun keptBytesClosedTwiceAreReleasedOnceAndAUseAfterCloseThrows() {
+        val m = Keeper()
+        val h = MachineHarness(m)
+        h.feed("kept".toReadBuffer(), Mark.EndOfMessage)
+        assertTrue(m.afterClose is SegmentsGone, "a use after close throws SegmentsGone, not ${m.afterClose}")
+        h.assertNothingKept()
     }
 }
