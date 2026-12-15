@@ -94,6 +94,8 @@ import com.ditchoom.io.InternalIoApi
 
     /** The held link buffer and [chunk] become the first two runs, if the source lets its buffers be runs; false changes nothing. */
     private fun startRuns(chunk: ReadBuffer): Boolean {
+        // A run's slice is taken as a PlatformBuffer (buffer-pool's SegTable.retainedSlice): an Apple NW slice is not one yet.
+        if (chunk !is PlatformBuffer || fromLink.bytes !is PlatformBuffer) return false
         val second = source.handOver(chunk) ?: return false
         val own = runs ?: StreamProcessor.create(staging.pool).also { runs = it }
         val was = fromLink.bytes
