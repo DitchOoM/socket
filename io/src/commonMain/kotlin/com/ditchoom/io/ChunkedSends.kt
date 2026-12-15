@@ -1,13 +1,23 @@
 package com.ditchoom.io
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
+import com.ditchoom.io.chunk.PendingRuns
+import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.outcome.Failure
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The [ScopedSends] of a link that writes one buffer after another through [route]: a socket, a file, an in-memory sink.
@@ -17,17 +27,33 @@ import com.ditchoom.outcome.Failure
  * Every override here is final: an open override of a suspend member spills `this` into its continuation, which measured
  * +16 B a round trip on the JVM against the same code in a final class.
  */
+@OptIn(ExperimentalAtomicApi::class)
 @InternalIoApi
 open class ChunkedSends(
     private val route: WriteRoute,
     private val failures: ThrownFailures,
+    /** Where the memory of codec writes comes from, read at the first one: the link's own factory, never a private allocator. */
+    private val memory: () -> BufferFactory = { BufferFactory.Default },
+    /** How much a link may owe the peer from codec writes before a writer waits. */
+    private val budget: () -> SendBudget = { SendBudget.Default },
+    /** Where a value too large for a run is encoded. */
+    private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) : ScopedSends() {
+    // Made by the first codec write: a link that never writes one holds nothing for it.
+    private val pending = AtomicReference<PendingRuns?>(null)
+
+    private fun runs(): PendingRuns =
+        pending.load() ?: PendingRuns(memory(), budget(), route, failures, worker, ::counted).let {
+            if (pending.compareAndSet(null, it)) it else pending.load()!!
+        }
+
     final override fun sendNow(
         bytes: ReadBuffer,
         policy: Deadline,
     ): Any =
         when {
             !bytes.hasRemaining() -> Unit
+            pending.load()?.owes() == true -> NotNow // bytes appended before this one leave first
             policy == Deadline.UntilClosed -> {
                 counted(bytes)
                 settled(route.now(bytes))
@@ -44,6 +70,7 @@ open class ChunkedSends(
             if (now is NowWrite) {
                 now.await()
             } else {
+                pending.load()?.drained(policy)?.let { return it }
                 counted(bytes)
                 route.write(bytes, policy.toDuration())
             }
@@ -56,6 +83,32 @@ open class ChunkedSends(
         value: T,
         encoder: Encoder<T>,
     ): Any = Staging.encoded(value, encoder)
+
+    final override fun <T> appendNow(
+        codec: Codec<T>,
+        value: T,
+        context: CoroutineContext,
+    ): Any = runs().appendNow(codec, value, context)
+
+    final override suspend fun <T> appendWaiting(
+        codec: Codec<T>,
+        value: T,
+        policy: Deadline,
+        context: CoroutineContext,
+    ): Any =
+        try {
+            runs().appendWaiting(codec, value, policy, context)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException || e is RuntimeException && e !is IllegalStateException) throw e
+            failures.failure(e)
+        }
+
+    final override fun closeAfterFlush(
+        policy: Deadline,
+        then: suspend () -> Unit,
+    ): Boolean = pending.load()?.closeAfterFlush(policy, then) ?: false
+
+    final override suspend fun flushed(policy: Deadline): Any = pending.load()?.drained(policy) ?: Unit
 
     /** Never: [valueNow] answers the buffer. */
     final override suspend fun <T> valueWaiting(

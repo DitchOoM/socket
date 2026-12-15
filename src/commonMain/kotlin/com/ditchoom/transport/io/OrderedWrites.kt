@@ -1,9 +1,13 @@
 package com.ditchoom.transport.io
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.WriteResult
+import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
@@ -16,7 +20,25 @@ import kotlin.time.Duration
 @InternalSocketApi
 class OrderedWrites(
     private val write: suspend (ReadBuffer, Duration) -> WriteResult,
+    /** The link's own gather (`writeGathered`): several buffers in one operating-system call; null writes them one after another. */
+    private val gather: (suspend (List<ReadBuffer>, Duration) -> Outcome<BytesWritten>)? = null,
+    /** The link's packing writer when it is open and can take bytes at once; null otherwise. Used for the runs of codec writes only: a plain send is unchanged. */
+    private val packer: (() -> PackingWriter?)? = null,
 ) : WriteRoute {
+    override fun nowRuns(buffers: List<ReadBuffer>): Any {
+        val writer = packer?.invoke() ?: return NotNow
+        return if (buffers.size == 1) writer.writeNow(buffers[0]) else writer.writeGroupNow(buffers)
+    }
+
+    override suspend fun writeGroup(
+        buffers: List<ReadBuffer>,
+        deadline: Duration,
+    ) {
+        val together = gather
+        if (together == null || buffers.size < 2) return super.writeGroup(buffers, deadline)
+        together.invoke(buffers, deadline).fold({}, { failure -> throw failure.asWriteException(deadline) })
+    }
+
     override suspend fun write(
         bytes: ReadBuffer,
         deadline: Duration,

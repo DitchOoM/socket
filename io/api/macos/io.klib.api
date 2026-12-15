@@ -33,6 +33,17 @@ final enum class com.ditchoom.io.chunk/CancelledCaller : kotlin/Enum<com.ditchoo
     final fun values(): kotlin/Array<com.ditchoom.io.chunk/CancelledCaller> // com.ditchoom.io.chunk/CancelledCaller.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.io.chunk/EarlyRuns : kotlin/Enum<com.ditchoom.io.chunk/EarlyRuns> { // com.ditchoom.io.chunk/EarlyRuns|null[0]
+    enum entry FirstRun // com.ditchoom.io.chunk/EarlyRuns.FirstRun|null[0]
+    enum entry Never // com.ditchoom.io.chunk/EarlyRuns.Never|null[0]
+
+    final val entries // com.ditchoom.io.chunk/EarlyRuns.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io.chunk/EarlyRuns> // com.ditchoom.io.chunk/EarlyRuns.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io.chunk/EarlyRuns // com.ditchoom.io.chunk/EarlyRuns.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io.chunk/EarlyRuns> // com.ditchoom.io.chunk/EarlyRuns.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.io.chunk/Entry : kotlin/Enum<com.ditchoom.io.chunk/Entry> { // com.ditchoom.io.chunk/Entry|null[0]
     enum entry Deferred // com.ditchoom.io.chunk/Entry.Deferred|null[0]
     enum entry Queued // com.ditchoom.io.chunk/Entry.Queued|null[0]
@@ -159,6 +170,9 @@ abstract interface com.ditchoom.io.chunk/GatherSink { // com.ditchoom.io.chunk/G
 abstract interface com.ditchoom.io.chunk/WriteRoute { // com.ditchoom.io.chunk/WriteRoute|null[0]
     abstract suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration) // com.ditchoom.io.chunk/WriteRoute.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
     open fun now(com.ditchoom.buffer/ReadBuffer): kotlin/Any // com.ditchoom.io.chunk/WriteRoute.now|now(com.ditchoom.buffer.ReadBuffer){}[0]
+    open fun nowGroup(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin/Any // com.ditchoom.io.chunk/WriteRoute.nowGroup|nowGroup(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
+    open fun nowRuns(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin/Any // com.ditchoom.io.chunk/WriteRoute.nowRuns|nowRuns(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
+    open suspend fun writeGroup(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration) // com.ditchoom.io.chunk/WriteRoute.writeGroup|writeGroup(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;kotlin.time.Duration){}[0]
 }
 
 abstract interface com.ditchoom.io.chunk/WriteTally { // com.ditchoom.io.chunk/WriteTally|null[0]
@@ -933,6 +947,10 @@ abstract class com.ditchoom.io/ScopedSends { // com.ditchoom.io/ScopedSends|null
     abstract fun sendNow(com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ScopedSends.sendNow|sendNow(com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
     abstract suspend fun <#A1: kotlin/Any?> valueWaiting(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ScopedSends.valueWaiting|valueWaiting(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
     abstract suspend fun sendWaiting(kotlin/Any, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ScopedSends.sendWaiting|sendWaiting(kotlin.Any;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
+    open fun <#A1: kotlin/Any?> appendNow(com.ditchoom.buffer.codec/Codec<#A1>, #A1, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ScopedSends.appendNow|appendNow(com.ditchoom.buffer.codec.Codec<0:0>;0:0;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
+    open fun closeAfterFlush(com.ditchoom.io/Deadline, kotlin.coroutines/SuspendFunction0<kotlin/Unit>): kotlin/Boolean // com.ditchoom.io/ScopedSends.closeAfterFlush|closeAfterFlush(com.ditchoom.io.Deadline;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+    open suspend fun <#A1: kotlin/Any?> appendWaiting(com.ditchoom.buffer.codec/Codec<#A1>, #A1, com.ditchoom.io/Deadline, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ScopedSends.appendWaiting|appendWaiting(com.ditchoom.buffer.codec.Codec<0:0>;0:0;com.ditchoom.io.Deadline;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
+    open suspend fun flushed(com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ScopedSends.flushed|flushed(com.ditchoom.io.Deadline){}[0]
 }
 
 final class com.ditchoom.io.chunk/CountingTally : com.ditchoom.io.chunk/WriteTally { // com.ditchoom.io.chunk/CountingTally|null[0]
@@ -1068,6 +1086,31 @@ final class com.ditchoom.io.chunk/ReadTurn { // com.ditchoom.io.chunk/ReadTurn|n
 
         final fun valueOf(kotlin/String): com.ditchoom.io.chunk/ReadTurn.State // com.ditchoom.io.chunk/ReadTurn.State.valueOf|valueOf#static(kotlin.String){}[0]
         final fun values(): kotlin/Array<com.ditchoom.io.chunk/ReadTurn.State> // com.ditchoom.io.chunk/ReadTurn.State.values|values#static(){}[0]
+    }
+}
+
+final class com.ditchoom.io.chunk/SendBudget { // com.ditchoom.io.chunk/SendBudget|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int = ..., com.ditchoom.io.chunk/EarlyRuns = ...) // com.ditchoom.io.chunk/SendBudget.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;com.ditchoom.io.chunk.EarlyRuns){}[0]
+
+    final val early // com.ditchoom.io.chunk/SendBudget.early|{}early[0]
+        final fun <get-early>(): com.ditchoom.io.chunk/EarlyRuns // com.ditchoom.io.chunk/SendBudget.early.<get-early>|<get-early>(){}[0]
+    final val highBytes // com.ditchoom.io.chunk/SendBudget.highBytes|{}highBytes[0]
+        final fun <get-highBytes>(): kotlin/Int // com.ditchoom.io.chunk/SendBudget.highBytes.<get-highBytes>|<get-highBytes>(){}[0]
+    final val lowBytes // com.ditchoom.io.chunk/SendBudget.lowBytes|{}lowBytes[0]
+        final fun <get-lowBytes>(): kotlin/Int // com.ditchoom.io.chunk/SendBudget.lowBytes.<get-lowBytes>|<get-lowBytes>(){}[0]
+    final val runBytes // com.ditchoom.io.chunk/SendBudget.runBytes|{}runBytes[0]
+        final fun <get-runBytes>(): kotlin/Int // com.ditchoom.io.chunk/SendBudget.runBytes.<get-runBytes>|<get-runBytes>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.chunk/SendBudget.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.chunk/SendBudget.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.io.chunk/SendBudget.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.io.chunk/SendBudget.Companion|null[0]
+        final const val RUN_BYTES // com.ditchoom.io.chunk/SendBudget.Companion.RUN_BYTES|{}RUN_BYTES[0]
+            final fun <get-RUN_BYTES>(): kotlin/Int // com.ditchoom.io.chunk/SendBudget.Companion.RUN_BYTES.<get-RUN_BYTES>|<get-RUN_BYTES>(){}[0]
+
+        final val Default // com.ditchoom.io.chunk/SendBudget.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.io.chunk/SendBudget // com.ditchoom.io.chunk/SendBudget.Companion.Default.<get-Default>|<get-Default>(){}[0]
     }
 }
 
@@ -1328,12 +1371,16 @@ open class com.ditchoom.io/ChunkedReads : com.ditchoom.io/ScopedReads, com.ditch
 }
 
 open class com.ditchoom.io/ChunkedSends : com.ditchoom.io/ScopedSends { // com.ditchoom.io/ChunkedSends|null[0]
-    constructor <init>(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.io/ThrownFailures) // com.ditchoom.io/ChunkedSends.<init>|<init>(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.io.ThrownFailures){}[0]
+    constructor <init>(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.io/ThrownFailures, kotlin/Function0<com.ditchoom.buffer/BufferFactory> = ..., kotlin/Function0<com.ditchoom.io.chunk/SendBudget> = ..., kotlinx.coroutines/CoroutineDispatcher = ...) // com.ditchoom.io/ChunkedSends.<init>|<init>(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.io.ThrownFailures;kotlin.Function0<com.ditchoom.buffer.BufferFactory>;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlinx.coroutines.CoroutineDispatcher){}[0]
 
+    final fun <#A1: kotlin/Any?> appendNow(com.ditchoom.buffer.codec/Codec<#A1>, #A1, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ChunkedSends.appendNow|appendNow(com.ditchoom.buffer.codec.Codec<0:0>;0:0;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
     final fun <#A1: kotlin/Any?> valueNow(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): kotlin/Any // com.ditchoom.io/ChunkedSends.valueNow|valueNow(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
+    final fun closeAfterFlush(com.ditchoom.io/Deadline, kotlin.coroutines/SuspendFunction0<kotlin/Unit>): kotlin/Boolean // com.ditchoom.io/ChunkedSends.closeAfterFlush|closeAfterFlush(com.ditchoom.io.Deadline;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
     final fun sendDone(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.io/ChunkedSends.sendDone|sendDone(com.ditchoom.buffer.PlatformBuffer){}[0]
     final fun sendNow(com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ChunkedSends.sendNow|sendNow(com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
+    final suspend fun <#A1: kotlin/Any?> appendWaiting(com.ditchoom.buffer.codec/Codec<#A1>, #A1, com.ditchoom.io/Deadline, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ChunkedSends.appendWaiting|appendWaiting(com.ditchoom.buffer.codec.Codec<0:0>;0:0;com.ditchoom.io.Deadline;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
     final suspend fun <#A1: kotlin/Any?> valueWaiting(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ChunkedSends.valueWaiting|valueWaiting(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
+    final suspend fun flushed(com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ChunkedSends.flushed|flushed(com.ditchoom.io.Deadline){}[0]
     final suspend fun sendWaiting(kotlin/Any, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ChunkedSends.sendWaiting|sendWaiting(kotlin.Any;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
     open fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io/ChunkedSends.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
 }
@@ -1418,9 +1465,11 @@ final suspend fun (com.ditchoom.io/ByteSink).com.ditchoom.io/writeFully(com.ditc
 final suspend fun com.ditchoom.io/copy(com.ditchoom.io/ByteIn, com.ditchoom.io/ByteOut, com.ditchoom.io/Extent = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<com.ditchoom.buffer/ByteCount> // com.ditchoom.io/copy|copy(com.ditchoom.io.ByteIn;com.ditchoom.io.ByteOut;com.ditchoom.io.Extent;com.ditchoom.io.Deadline){}[0]
 final suspend fun com.ditchoom.io/drive(com.ditchoom.io/ByteLink, com.ditchoom.sansio/Driven, com.ditchoom.sansio/Clock, com.ditchoom.sansio/Limits, com.ditchoom.buffer/ByteCount): com.ditchoom.outcome/End // com.ditchoom.io/drive|drive(com.ditchoom.io.ByteLink;com.ditchoom.sansio.Driven;com.ditchoom.sansio.Clock;com.ditchoom.sansio.Limits;com.ditchoom.buffer.ByteCount){}[0]
 final suspend inline fun (com.ditchoom.io/ByteIn).com.ditchoom.io/readEach(com.ditchoom.io/Deadline = ..., kotlin/Function1<com.ditchoom.io/Lent, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.io/readEach|readEach@com.ditchoom.io.ByteIn(com.ditchoom.io.Deadline;kotlin.Function1<com.ditchoom.io.Lent,kotlin.Unit>){}[0]
+final suspend inline fun (com.ditchoom.io/ByteOut).com.ditchoom.io/flush(com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/flush|flush@com.ditchoom.io.ByteOut(com.ditchoom.io.Deadline){}[0]
 final suspend inline fun (com.ditchoom.io/ByteOut).com.ditchoom.io/send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/send|send@com.ditchoom.io.ByteOut(com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
 final suspend inline fun (com.ditchoom.io/ByteOut).com.ditchoom.io/send(com.ditchoom.io/Lent, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/send|send@com.ditchoom.io.ByteOut(com.ditchoom.io.Lent;com.ditchoom.io.Deadline){}[0]
 final suspend inline fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector, #C: kotlin/Any?> (com.ditchoom.io/ByteIn).com.ditchoom.io/receive(#B, com.ditchoom.buffer/ByteCount = ..., com.ditchoom.io/Deadline = ..., kotlin/Function1<#A, #C>): com.ditchoom.outcome/Outcome<#C> // com.ditchoom.io/receive|receive@com.ditchoom.io.ByteIn(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.io.Deadline;kotlin.Function1<0:0,0:2>){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>;2§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.io/ByteIn).com.ditchoom.io/receiveEach(#B, com.ditchoom.buffer/ByteCount = ..., com.ditchoom.io/Deadline = ..., kotlin/Function1<#A, kotlin/Unit>): com.ditchoom.outcome/Failure // com.ditchoom.io/receiveEach|receiveEach@com.ditchoom.io.ByteIn(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.io.Deadline;kotlin.Function1<0:0,kotlin.Unit>){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteIn).com.ditchoom.io/read(com.ditchoom.io/Deadline = ..., kotlin/Int = ..., kotlin/Function1<com.ditchoom.io/Lent, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.io/read|read@com.ditchoom.io.ByteIn(com.ditchoom.io.Deadline;kotlin.Int;kotlin.Function1<com.ditchoom.io.Lent,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteOut).com.ditchoom.io/send(#A, com.ditchoom.buffer.codec/Encoder<#A>, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/send|send@com.ditchoom.io.ByteOut(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
+final suspend inline fun <#A: kotlin/Any?> (com.ditchoom.io/ByteOut).com.ditchoom.io/write(#A, com.ditchoom.buffer.codec/Codec<#A>, com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.io/write|write@com.ditchoom.io.ByteOut(0:0;com.ditchoom.buffer.codec.Codec<0:0>;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]

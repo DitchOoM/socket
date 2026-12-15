@@ -36,12 +36,16 @@ public abstract interface class com/ditchoom/io/ByteOut {
 }
 
 public final class com/ditchoom/io/ByteOutVerbsKt {
+	public static final fun flush (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun flush$default (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun send (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun send (Lcom/ditchoom/io/ByteOut;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun send$default (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun send$default (Lcom/ditchoom/io/ByteOut;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun send-wU3Zgnw (Lcom/ditchoom/io/ByteOut;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun send-wU3Zgnw$default (Lcom/ditchoom/io/ByteOut;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun write (Lcom/ditchoom/io/ByteOut;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Codec;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun write$default (Lcom/ditchoom/io/ByteOut;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Codec;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/io/ByteSink {
@@ -151,8 +155,13 @@ public final class com/ditchoom/io/ChunkedReads$Kept$None : com/ditchoom/io/Chun
 }
 
 public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
-	public fun <init> (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/io/ThrownFailures;)V
+	public fun <init> (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/io/ThrownFailures;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/io/ThrownFailures;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
+	public final fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun closeAfterFlush (Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;)Z
 	protected fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun flushed (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public final fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public final fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -593,7 +602,10 @@ public final class com/ditchoom/io/OutcomeWrites : com/ditchoom/io/ThrownFailure
 	public fun <init> (Lkotlin/jvm/functions/Function3;)V
 	public fun failure (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/Failure;
 	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
+	public fun nowRuns (Ljava/util/List;)Ljava/lang/Object;
 	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeGroup-8Mi8wO0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/OutcomeWritesKt {
@@ -632,6 +644,10 @@ public abstract class com/ditchoom/io/ScopedReads {
 
 public abstract class com/ditchoom/io/ScopedSends {
 	protected fun <init> ()V
+	public fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
+	public fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun closeAfterFlush (Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;)Z
+	public fun flushed (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public abstract fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public abstract fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -745,6 +761,14 @@ public final class com/ditchoom/io/chunk/CountingTally : com/ditchoom/io/chunk/W
 	public final fun snapshot ()Lcom/ditchoom/io/chunk/TallySnapshot;
 	public fun split ()V
 	public fun writeCall (I)V
+}
+
+public final class com/ditchoom/io/chunk/EarlyRuns : java/lang/Enum {
+	public static final field FirstRun Lcom/ditchoom/io/chunk/EarlyRuns;
+	public static final field Never Lcom/ditchoom/io/chunk/EarlyRuns;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/chunk/EarlyRuns;
+	public static fun values ()[Lcom/ditchoom/io/chunk/EarlyRuns;
 }
 
 public final class com/ditchoom/io/chunk/Entry : java/lang/Enum {
@@ -913,6 +937,24 @@ public final class com/ditchoom/io/chunk/ReadTurn$State : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/chunk/ReadTurn$State;
 }
 
+public final class com/ditchoom/io/chunk/SendBudget {
+	public static final field Companion Lcom/ditchoom/io/chunk/SendBudget$Companion;
+	public static final field RUN_BYTES I
+	public fun <init> (IIILcom/ditchoom/io/chunk/EarlyRuns;)V
+	public synthetic fun <init> (IIILcom/ditchoom/io/chunk/EarlyRuns;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEarly ()Lcom/ditchoom/io/chunk/EarlyRuns;
+	public final fun getHighBytes ()I
+	public final fun getLowBytes ()I
+	public final fun getRunBytes ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/chunk/SendBudget$Companion {
+	public final fun getDefault ()Lcom/ditchoom/io/chunk/SendBudget;
+}
+
 public final class com/ditchoom/io/chunk/Staging {
 	public static final field INSTANCE Lcom/ditchoom/io/chunk/Staging;
 	public final fun encoded (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Lcom/ditchoom/buffer/PlatformBuffer;
@@ -968,11 +1010,17 @@ public final class com/ditchoom/io/chunk/WriteCounting {
 
 public abstract interface class com/ditchoom/io/chunk/WriteRoute {
 	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
+	public fun nowRuns (Ljava/util/List;)Ljava/lang/Object;
 	public abstract fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeGroup-8Mi8wO0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/io/chunk/WriteRoute$DefaultImpls {
 	public static fun now (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+	public static fun nowGroup (Lcom/ditchoom/io/chunk/WriteRoute;Ljava/util/List;)Ljava/lang/Object;
+	public static fun nowRuns (Lcom/ditchoom/io/chunk/WriteRoute;Ljava/util/List;)Ljava/lang/Object;
+	public static fun writeGroup-8Mi8wO0 (Lcom/ditchoom/io/chunk/WriteRoute;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/io/chunk/WriteTally {

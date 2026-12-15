@@ -4,9 +4,11 @@ package com.ditchoom.io
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import kotlin.coroutines.coroutineContext
 
 /**
  * Sends every remaining byte of [bytes], waiting while the peer takes none. They are borrowed until this returns, and their
@@ -51,4 +53,32 @@ suspend inline fun <T> ByteOut.send(
     }
     val sent = if (bytes === Unit || bytes is Failure) bytes else sends.valueWaiting(value, encoder, policy)
     return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
+}
+
+/**
+ * Writes [value] as [codec] encodes it, to leave with the other writes of the same turn in one gather: a small value is
+ * encoded straight into the link's pending run (no handle, no chain, no thread hop, no allocation), and everything written
+ * since the caller's dispatcher last ran leaves when it next does, so a burst is one operating-system call and nothing
+ * waits on a timer. A value over a run is encoded on a worker and written whole, after what was written before it.
+ *
+ * Returns once [value] is owed, not once the peer has it: a failure of the send surfaces from the next write or from [flush].
+ * A writer that finds the link owing its high mark waits until it owes less than its low mark ([policy] bounds the wait).
+ * What [codec] throws is thrown unchanged, with nothing taken. On a link that does not batch this is [send].
+ */
+suspend inline fun <T> ByteOut.write(
+    value: T,
+    codec: Codec<T>,
+    policy: Deadline = writePolicy,
+): Outcome<Unit> {
+    val sends = scopedSends
+    val context = coroutineContext
+    var done = sends.appendNow(codec, value, context)
+    if (done !== Unit && done !is Failure) done = sends.appendWaiting(codec, value, policy, context)
+    return if (done is Failure) Outcome.failed(done) else Outcome.Ok
+}
+
+/** Waits until every [write] before it has left the link, answering the failure of the send that met one. */
+suspend inline fun ByteOut.flush(policy: Deadline = writePolicy): Outcome<Unit> {
+    val done = scopedSends.flushed(policy)
+    return if (done is Failure) Outcome.failed(done) else Outcome.Ok
 }

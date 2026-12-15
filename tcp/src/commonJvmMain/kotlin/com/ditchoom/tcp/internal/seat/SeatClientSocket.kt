@@ -97,7 +97,7 @@ internal abstract class SeatClientSocket(
 
     final override val scopedReads = ScopedReads(SeatChunks(), Leases, config.maxFrameBytes, config.clocks.monotonic)
 
-    final override val scopedSends = ScopedSends(SeatWrites(), scopedReads)
+    final override val scopedSends = ScopedSends(SeatWrites(), scopedReads, { config.sendBudget }) { config.bufferFactory }
 
     private val endOfStream = ::eof
 
@@ -155,6 +155,37 @@ internal abstract class SeatClientSocket(
             if (!isOpen || tlsHandler != null || onAndroidMainThread()) return NotNow
             val jvm = bytes.unwrapFully()
             return if (jvm is BaseJvmBuffer) seat.writer.writeNow(jvm) else NotNow
+        }
+
+        override fun nowGroup(buffers: List<ReadBuffer>): Any {
+            if (!isOpen || tlsHandler != null || onAndroidMainThread() || !::seat.isInitialized) return NotNow
+            val direct = jvmBuffersOf(buffers) ?: return NotNow
+            return seat.writer.writeGroupNow(direct)
+        }
+
+        override suspend fun writeGroup(
+            buffers: List<ReadBuffer>,
+            deadline: Duration,
+        ) {
+            val direct =
+                if (buffers.size < 2 ||
+                    tlsHandler != null ||
+                    onAndroidMainThread() ||
+                    !::seat.isInitialized
+                ) {
+                    null
+                } else {
+                    jvmBuffersOf(buffers)
+                }
+            if (direct == null) {
+                for (i in 0 until buffers.size) write(buffers[i], deadline)
+                return
+            }
+            if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+            if (seat.writer.writeGroupWithin(direct, deadline) == WRITE_EXPIRED) {
+                close()
+                throw SocketTimeoutException(TimeoutContext.Write(deadline), seat.loop.stallNow())
+            }
         }
 
         override suspend fun write(
@@ -270,6 +301,12 @@ internal abstract class SeatClientSocket(
 
     /** The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel, whatever the seat did. */
     override suspend fun close() {
+        // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
+        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
+        closeNow()
+    }
+
+    private suspend fun closeNow() {
         // The reset command owns the channel (it lingers zero, then closes): a graceful close here could win the race and send a FIN.
         if (reset) return
         try {

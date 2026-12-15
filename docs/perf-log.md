@@ -99,6 +99,83 @@ The rule: the budget is the largest X whose neighbour's p99 stays within 1.5x of
 **TCP gets per-message placement.** The JVM seat's read (`SeatReader.readFor`, on the loop thread) offers each chunk it reads to the parked `receive`'s `LoopFrameAsk`: a frame that is whole at the start of the chunk and that `DecodePolicy.place` puts on the loop is decoded there, in the pass that read it, and the reader takes the value (`HeldFrames.adopt`) instead of decoding. A larger frame, or a Transform one past the budget, goes to the reader as before; order is the stream's. `TcpFramePlacementTests`: frames of 64 B, 64 KiB, 64 B, 128 B on an `atLeast(8)` Transform codec decode on `io-loop-*`, off it, `io-loop-*`, off it, with ids 1,2,3,4 (red before the hook: all on `DefaultDispatcher-worker`); an exact-64 Parse codec's five frames all on the loop. `LoopFrameAskLincheckTest` was red on the first ask (a second chunk offered before the reader resumed replaced the first's answer: same size, so the size check passed) and on a first fix whose `disarm` read the state and then shut the ask (an offer slipped between); green on the CAS state machine (ARMED, OFFERING, ANSWERED, one answer an arming, `disarm` waits out an offer in flight). Not hooked: Linux and Apple native TCP, TLS; for TCP an overrun is a counter, not yet a demotion.
 
 **The 16 B in the same-pass callback test was not `trySend`'s outcome.** `ThreadMXBean` deltas on the loop thread for each part of the reply: the gate, `outbox.place`, `submit` and `core.trySend` each 0 B, `trySend` called as a statement 0 B. 16 B a call appeared only when the discarded `Outcome` was the value of an `if` branch in the test's own callback (the compiler boxes it); the 48 B at worst came before C2 compiled the path (`WARM_UP` 1.5k -> 20k calls), and one 48 B on Linux was the test completing a `CompletableDeferred` in its last call (resuming a parked waiter), now a flag. The test holds the receive, decode, callback and reply to 0 B. `write(codec, value)` on `a7/wiresize-write` replaces `trySend`; nothing here depends on it.
+=======
+## 2026-12-14 (follow-up): the first run leaves early, close flushes, the budget is a knob, Apple/Node/Linux gather (a8/wiresize-follow on a7/wiresize-write `243f0047c`)
+
+Questions: (1) a lone close after writes lost the tail: does a background flush fix it? (2) are 256 KiB high / 64 KiB low right, on JVM and Linux? (3) does a burst leave in one OS call on Apple, Node and Linux? (4) the first message of a burst waited for the whole turn: does sending the run that fills first, at once, fix it, and is sending every run as it fills better? (5) over a real link? (6) is a lone `write` slower than `send`?
+
+    Perf: first-message p50 for a 1000 x 512 B burst, Mac JVM 123.8 -> 42.8 us (turn-end 'new' -> first-run-early 'first'), Linux JVM 491.6 -> 345.2 us, laptop to Mac over Thunderbolt 5 148.2 -> 84.1 us (same as old 'send', 107.2), Linux native 3295 -> 666 us; msg/s within 5% of 'new' everywhere (512 B x 1000 Mac JVM 6.33 M vs 6.29 M, TB5 4.94 M vs 4.72 M); OS calls a 1000-burst 1 -> 2 (512 B: 2 -> 4)
+    Perf: every run leaves as it fills ('pip'): Mac JVM 512 B x 1000 6.33 M -> 5.39 M msg/s (-15%; 4 -> 32 calls), Mac JVM run 2 3.16 M vs 4.43 M (-29%), Linux JVM 64 B x 1000 3.84 M vs 3.56 M msg/s (-7%), no first-message gain over 'first'; rejected
+    Perf: budget 256 KiB / 64 KiB kept, Linux JVM and Mac JVM throughput flat from 128/32 to 2048/512 (64 B x 1000: 4.1-4.6 M msg/s, 512 B x 1000 2.1-2.3 M msg/s on Linux), runs retained 4 (64/16), 8 (128/32), 16 (256/64), 32 (512/128), 64 (1024/256), 128 (2048/512) on Linux; below 128/32 a burst of 1 KiB x 4000 is 100 calls and 22% slower on the Mac (2.52 M against 3.25 M msg/s)
+    Perf: single message 64 B: Mac JVM 27.5 k/s ('first') vs 27.2 k/s ('old'), Linux JVM 5.97 k vs 5.66 k, TB5 11.8 k vs 11.7 k; Linux native 3.43 k vs 3.71 k (-7.5%), 512 B 3.31 k vs 3.67 k (-10%): real on K/N Linux, not on any JVM or Apple row
+    Rig: Apple silicon Mac Studio, JDK 25, loopback, 7 rounds (old/new/first/pip interleaved, order alternating each round), 200k messages a cell, writer on a one-thread Dispatchers.Default view, a one-byte ack sink on the peer's side; Linux x86-64 desktop under WSL2 (JDK 25, 40k messages, 9 rounds; K/N 20k messages, 5 rounds); TB5 = two Apple silicon Macs over a Thunderbolt 5 link-local link, split server/client, 7 rounds, both directions; base 243f0047c, new this series
+
+Mac JVM (loopback, 200k messages a cell, 7 rounds): msg/s, OS calls a burst, first-message p50 us.
+
+| cell | old | new (turn end) | first (chosen) | pip (every run) |
+|---|---|---|---|---|
+| 64 B x 1 | 27.2 k, 1, 34.0 | 27.1 k, 1, 34.0 | 27.5 k, 1, 33.7 | 27.1 k, 1, 33.7 |
+| 64 B x 100 | 341 k, 100, 47.5 | 2.23 M, 1, 41.1 | 2.19 M, 1, 41.0 | 2.26 M, 1, 40.5 |
+| 64 B x 1000 | 278 k, 1000, 51.7 | 13.9 M, 1, 65.6 | 14.5 M, 2, 45.1 | 15.8 M, 4, 48.1 |
+| 512 B x 1 | 27.1 k, 1, 34.0 | 27.0 k, 1, 34.2 | 27.2 k, 1, 34.1 | 27.0 k, 1, 33.8 |
+| 512 B x 100 | 353 k, 100, 48.1 | 1.71 M, 1, 54.3 | 1.89 M, 2, 44.7 | 1.85 M, 4, 49.0 |
+| 512 B x 1000 | 356 k, 1000, 49.4 | 6.29 M, 2, 87.5 | 6.33 M, 4, 42.2 | 5.39 M, 32, 50.5 |
+
+Linux x86-64 JVM (40k messages, 9 rounds; the sink's accepted sockets now take `withNoDelay`, see below): msg/s, calls, first p50 us.
+
+| cell | old | new | first | pip |
+|---|---|---|---|---|
+| 64 B x 1 | 5.66 k, 1, 155.7 | 6.19 k, 1, 142.8 | 5.97 k, 1, 152.1 | 6.12 k, 1, 147.6 |
+| 64 B x 100 | 427 k, 100, 169.1 | 463 k, 1, 176.3 | 470 k, 1, 183.8 | 464 k, 1, 169.5 |
+| 64 B x 1000 | 1.59 M, 1000, 215.4 | 3.36 M, 1, 248.7 | 3.84 M, 2, 223.5 | 3.56 M, 4, 223.1 |
+| 512 B x 1 | 5.33 k, 1, 170.6 | 5.83 k, 1, 147.8 | 5.91 k, 1, 153.2 | 6.32 k, 1, 145.6 |
+| 512 B x 100 | 334 k, 100, 179.0 | 381 k, 1, 237.8 | 377 k, 2, 230.8 | 375 k, 4, 235.0 |
+| 512 B x 1000 | 1.10 M, 1000, 238.6 | 1.58 M, 2, 491.6 | 1.73 M, 4, 345.2 | 1.92 M, 32, 276.8 |
+
+On Linux `pip` has the best first message at 512 B x 1000 (276.8 against 345.2 us) and +11% msg/s, so the Linux JVM row does not show the Mac's 15% loss; the Mac and Thunderbolt rows do (32 calls a burst against 4), and the decision is made on the slowest platform for the pipelined variant: `first`.
+
+Thunderbolt 5, Mac JVM both ends (7 rounds, 40k messages): laptop client to Studio server, then Studio client to laptop server; msg/s, calls, first p50 us.
+
+| cell | laptop to Studio: old | new | first | pip | Studio to laptop: old | new | first | pip |
+|---|---|---|---|---|---|---|---|---|
+| 64 B x 1 | 11.7 k, 1, 82.1 | 11.7 k, 1, 82.2 | 11.8 k, 1, 81.1 | 11.8 k, 1, 81.8 | 11.1 k, 1, 82.8 | 11.3 k, 1, 86.2 | 9.1 k, 1, 93.9 | 11.1 k, 1, 82.6 |
+| 64 B x 100 | 424 k, 100, 100.4 | 1.04 M, 1, 92.4 | 1.05 M, 1, 91.2 | 1.04 M, 1, 92.3 | 345 k, 100, 109.4 | 930 k, 1, 100.5 | 973 k, 1, 98.0 | 957 k, 1, 100.5 |
+| 64 B x 1000 | 687 k, 1000, 104.5 | 7.36 M, 1, 130.6 | 8.18 M, 2, 99.9 | 8.46 M, 4, 104.2 | 329 k, 1000, 123.1 | 7.28 M, 1, 130.6 | 8.12 M, 2, 114.7 | 8.07 M, 4, 118.9 |
+| 512 B x 1 | 11.5 k, 1, 83.6 | 11.5 k, 1, 83.9 | 11.7 k, 1, 82.2 | 11.7 k, 1, 82.1 | 10.7 k, 1, 82.8 | 11.3 k, 1, 81.1 | 11.5 k, 1, 80.9 | 11.0 k, 1, 84.8 |
+| 512 B x 100 | 398 k, 100, 113.8 | 876 k, 1, 110.0 | 886 k, 2, 105.2 | 908 k, 4, 105.4 | 278 k, 100, 122.6 | 803 k, 1, 115.1 | 824 k, 2, 117.5 | 819 k, 4, 113.8 |
+| 512 B x 1000 | 622 k, 1000, 107.2 | 4.72 M, 2, 148.2 | 4.94 M, 4, 84.1 | 4.63 M, 32, 111.3 | 211 k, 1000, 147.3 | 4.49 M, 2, 144.2 | 4.27 M, 4, 96.6 | 4.01 M, 32, 120.5 |
+
+`first` at 512 B x 1000 is 4.72 -> 4.94 M msg/s laptop to Studio and 4.49 -> 4.27 M (-5%) the other way, with the first message 148 -> 84 us and 144 -> 97 us. One Studio-client cell (`first` 64 B x 1: 9.1 k against 11.3 k, first p50 93.9 against 86.2 us) is the one outlier in the 24 first cells; the laptop-client row of the same cell is level. TB5 bulk is the host's own cost, not the link's: both ends are the same JVM harness.
+
+Kotlin/Native, loopback, 20k messages, 5 rounds; first-message p50 before and after the Apple packer-now route (`nowRuns`), then Linux:
+
+| cell | macosArm64 old | new | first | linuxX64 old | new | first |
+|---|---|---|---|---|---|---|
+| 64 B x 1 | 12.8 k, 1, 71 | 12.3 k, 1, 75 | 12.3 k, 1, 73 | 3.71 k, 1, 229 | 3.51 k, 1, 246 | 3.43 k, 1, 252 |
+| 64 B x 100 | 113 k, 100, 162 | 251 k, 1, 364 | 265 k, 1, 358 | 157 k, 100, 262 | 214 k, 1, 419 | 214 k, 1, 404 |
+| 64 B x 1000 | 136 k, 1000, 170 | 359 k, 1, 2740 | 358 k, 2, 782 | 260 k, 1000, 296 | 612 k, 1, 1530 | 654 k, 2, 724 |
+| 512 B x 100 | 47.5 k, 100, 124 | 57.2 k, 1, 1697 | 58.6 k, 2, 620 | 95.2 k, 100, 279 | 108 k, 1, 865 | 116 k, 2, 562 |
+| 512 B x 1000 | 49.6 k, 1000, 136 | 63.3 k, 2, 8037 | 62.6 k, 4, 600 | 127 k, 1000, 319 | 176 k, 2, 3295 | 176 k, 4, 666 |
+
+Before the packer-now route, macosArm64 first-message p50 was 7 to 28 ms (64 B x 1000 7287 us, 512 B x 1000 28567 us): a run left only at the turn end through `writeGroup`; with `nowRuns` the early run goes to the connection's packer at once. The gather itself (Apple, Node, Linux native): `CodecWriteGatherTests` pins that 1000 messages over four runs are one OS call naming four buffers with the turn-end budget, and at most two with `first`, on JVM, macosArm64, jsNode and linuxX64; io_uring only on Linux, no epoll path.
+
+Single message (item 6). The alien dip (6.18 k to 5.51 k/s at 64 B) is not reproducible and the K/N dip was noise. Linux JVM: `old` 5.66 k, `new` 6.19 k, `first` 5.97 k. Linux native, first reading (5 rounds): `first` 3.43 k against `old` 3.71 k at 64 B, 3.31 k against 3.67 k at 512 B; the hypothesis was that the turn-end task's dispatch costs a thread wake that an inline `flush()` makes pointless. A variant that never arms it (`firstnoarm`, 9 rounds, linuxX64, 64 B x 1 / 512 B x 1) was not faster: `first` 3661 / 3509, `firstnoarm` 3298 / 3171, `old` 3345 / 3329 msg/s; macosArm64 (9 rounds) `first` 13639 / 10211, `firstnoarm` 12963 / 10631, `old` 13565 / 10643. A 15-round linuxX64 repeat: 64 B `old` 3610, `new` 3423, `first` 3714; 512 B `old` 3606, `new` 3420, `first` 3497 msg/s (CPU a message 209-219 us everywhere). Run to run the same variant moves +-6% on this host (old 3345 -> 3610 -> 3712), so `first` against `send` is level within noise on both K/N targets and the arm is not the cause; no change was made, and the JVM is untouched. The default `new` (turn-end only, `EarlyRuns.Never`) reads 3-5% under `old` in two runs but is not the default.
+
+Fixes found on the way. (a) A server's accepted connection took no TCP options (JVM seat and Linux native; Apple and Node already did): the A/B sink's acks sat behind the delayed-ack timer, so `old`/`new` rows were 40 ms-bound (2.2 k msg/s at 64 B x 100) until `withNoDelay` applied on accept (`AcceptedSocketOptionsTest`). (b) Close: `close()` returns at once and a background flush finishes what was written, then the platform close, then the runs go back; a failed flush reports its failure, does not hang, and returns every run (three tests in `io`, two on the seat, one on every platform). (c) The send budget is a `TransportConfig` knob (`withSendBudget(high, low, run)`), default 256 KiB / 64 KiB.
+
+Rejected: every run leaving as it fills (`pip`, up to 15% less msg/s on the Mac, 8x the OS calls). Not measured: Android devices, TLS writes (the Linux TLS route writes one run at a time), Windows, Linux native on a quiet native box (the K/N rows ran on WSL2), iOS simulator.
+
+## 2026-12-14: `write(value, codec)` appends small values into the link's pending runs; a burst is one OS call (a7/wiresize-write; base `60fd7baaf`)
+
+Question (owner: "why not just wire wiresize into that path now?"): what does it cost and save to encode a codec value by `encodeIfFits` straight into the connection's pending run, flushed once at the end of the writer's dispatcher turn, against encoding into a buffer the caller owns and sending it ([send])? Small = the codec's WireSize fits the open run (16 KiB, from the link's injected buffer factory); a bigger value is `encodeOwned` on a worker and written whole in order. A byte budget (256 KiB high, 64 KiB low) parks a writer that is too far ahead.
+
+    Perf: 64 B x 1000 burst 1.63 -> 13.19 M msg/s, OS calls a burst 1000 -> 1, CPU 0.85 -> 0.07 us/msg; 64 B x 100 burst 1.19 -> 3.88 M msg/s, OS calls 100 -> 1, CPU 1.01 -> 0.23 us/msg; 512 B x 100 1.07 -> 2.11 M msg/s, 100 -> 1 call, 1.21 -> 0.46 us/msg; 512 B x 1000 1.31 -> 3.74 M msg/s, 1000 -> 2 calls, 1.12 -> 0.38 us/msg; single message 64 B 41.9 -> 38.8 k/s and 512 B 42.7 -> 40.8 k/s (within noise, no gain: one message is one call either way); first message p50 (the price of batching) 64 B x 100 13.5 -> 17.2 us, x 1000 17.0 -> 60.3 us, 512 B x 1000 16.8 -> 116.7 us; B/op 0 -> 0 for the write (the 16 B shown in the table is the harness boxing an Int above 127; `CodecWriteAllocationTest` gates exactly 0 B for a burst of 100 and of 200 with a Byte value); clear (ranges of 5 interleaved rounds do not overlap for every burst row)
+    Rig: Apple silicon Mac Studio, JDK 25, loopback, 5 interleaved rounds (old/new swapping who goes first), 200k messages a cell, the peer a blocking reader on its own thread, CPU = whole-process CPU time; Linux x86-64 box (alien), same harness: 64 B x 1000 1.54 -> 3.52 M msg/s, 1000 -> 1 call, 0.55 -> 0.15 us/msg; 64 B x 100 0.32 -> 0.51 M msg/s, 100 -> 1; 512 B x 100 0.30 -> 0.46 M msg/s; 512 B x 1000 1.17 -> 1.51 M msg/s, 1000 -> 2; single message 6.18 -> 5.51 k/s (64 B), 6.17 -> 4.81 k/s (512 B) (a loaded host, loopback round trips of ~100 us); first-message p50 64 B x 100 91 -> 107 us, x 1000 109 -> 178 us; base `60fd7baaf`, new this commit
+
+Where the time goes: a burst's cost per message is the encode into the run (the floor) plus one flush per burst; the old path pays a gather-less `send` per message. A single message pays one dispatch and one flush for nothing, so keep `send` for lone messages. `write` sits at the buffer side's floor shape (encode into a run already held, no per-message handle); it does not use a chain, so no `appendOnceExact`/seal.
+The single-message and first-message rows are the costs: a burst's first message leaves at the end of the turn, not at once.
+Not measured: Kotlin/Native (macosArm64, linuxX64) and JS timing (the common tests pass there; Apple and Node routes use the sequential `writeGroup` default, so a burst over a run is one send per run there), Android, the Thunderbolt link between two hosts, TLS links (they take the existing per-write path through `now`/`write`).
+>>>>>>> origin/a7/wiresize-write
 
 ## 2026-12-13: quiche checks a packet's reserved bits after the AEAD, and answers transport errors it used to swallow (a6/quiche-h3spec-deviations; base `f023b3356`)
 

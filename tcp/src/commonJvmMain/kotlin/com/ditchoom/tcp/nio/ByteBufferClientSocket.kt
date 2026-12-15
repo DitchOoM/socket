@@ -157,17 +157,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      */
     internal val readChunk: Int get() = config.io.readBufferSize.toIntClamped()
 
-    protected fun applySocketOptions(io: IoTuning) {
-        for (option in io.options) {
-            when (option) {
-                TcpOption.NoDelay -> socket.setOption(StandardSocketOptions.TCP_NODELAY, true)
-                TcpOption.ReuseAddress -> socket.setOption(StandardSocketOptions.SO_REUSEADDR, true)
-                TcpOption.KeepAlive -> socket.setOption(StandardSocketOptions.SO_KEEPALIVE, true)
-            }
-        }
-        (io.receiveBuffer as? KernelBuffer.Bytes)?.let { socket.setOption(StandardSocketOptions.SO_RCVBUF, it.size.toIntClamped()) }
-        (io.sendBuffer as? KernelBuffer.Bytes)?.let { socket.setOption(StandardSocketOptions.SO_SNDBUF, it.size.toIntClamped()) }
-    }
+    protected fun applySocketOptions(io: IoTuning) = socket.applyTcpOptions(io)
 
     private sealed interface CloseState {
         data object Open : CloseState
@@ -234,4 +224,17 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
         /** The most bytes [writeAny] stages at once, so a large foreign buffer never holds a large pooled buffer. */
         const val WRITE_STAGING_CHUNK = 64 * 1024
     }
+}
+
+/** The TCP options of [io] on this channel: a connecting socket's, and an accepted one's (`withNoDelay` is a server's too). */
+internal fun NetworkChannel.applyTcpOptions(io: IoTuning) {
+    for (option in io.options) {
+        when (option) {
+            TcpOption.NoDelay -> setOption(StandardSocketOptions.TCP_NODELAY, true)
+            TcpOption.ReuseAddress -> setOption(StandardSocketOptions.SO_REUSEADDR, true)
+            TcpOption.KeepAlive -> setOption(StandardSocketOptions.SO_KEEPALIVE, true)
+        }
+    }
+    (io.receiveBuffer as? KernelBuffer.Bytes)?.let { setOption(StandardSocketOptions.SO_RCVBUF, it.size.toIntClamped()) }
+    (io.sendBuffer as? KernelBuffer.Bytes)?.let { setOption(StandardSocketOptions.SO_SNDBUF, it.size.toIntClamped()) }
 }

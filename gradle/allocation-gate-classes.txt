@@ -12,6 +12,7 @@
 com.ditchoom.http.h2.HpackComparisonTest
 com.ditchoom.testkit.jit.SettledRoundsTests
 com.ditchoom.tcp.ServerTlsPerfTest
+com.ditchoom.tcp.internal.seat.CodecWriteAbMeasurement
 com.ditchoom.quic.quiche.core.edge.A6PlaceMicroBench
 com.ditchoom.quic.quiche.core.edge.A6SendBench
 com.ditchoom.quic.quiche.core.edge.BatchedSendMeasurement
