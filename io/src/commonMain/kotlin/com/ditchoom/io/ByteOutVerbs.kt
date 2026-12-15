@@ -81,6 +81,24 @@ suspend inline fun ByteOut.write(
 }
 
 /**
+ * Forwards the next bytes of this link to [out] in place, as a proxy does: one [read] whose block writes what it was lent,
+ * nothing copied and nothing allocated. Answers the read's failure, or the write's.
+ *
+ * ```
+ * while (true) client.forwardTo(server).orReturn { why -> return why }
+ * ```
+ */
+suspend inline fun ByteIn.forwardTo(
+    out: ByteOut,
+    policy: Deadline = readPolicy,
+): Outcome<Unit> {
+    var failed: Failure? = null
+    val read = read(policy) { out.write(this).fold({ }, { failed = it }) }
+    val why = failed
+    return if (why != null) Outcome.failed(why) else read
+}
+
+/**
  * Sends the lent bytes of a read in place, as an echo or a proxy does (`readEach { send(this) }`): every remaining byte of
  * [lent], moved past; no copy of this function's own. They are still lent: valid only while the read's block runs.
  */

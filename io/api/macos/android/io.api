@@ -43,6 +43,8 @@ public final class com/ditchoom/io/ByteOut$DefaultImpls {
 public final class com/ditchoom/io/ByteOutVerbsKt {
 	public static final fun flush (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun flush$default (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun forwardTo (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun forwardTo$default (Lcom/ditchoom/io/ByteIn;Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun write (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun write (Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun write (Lcom/ditchoom/io/ByteOut;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Codec;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

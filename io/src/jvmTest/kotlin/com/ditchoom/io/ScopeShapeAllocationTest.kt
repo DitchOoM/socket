@@ -168,6 +168,24 @@ class ScopeShapeAllocationTest {
             assertEquals(0L, rounds.min(), "bytes per round of $OPS forwarded reads: $rounds (taken ${sink.taken})")
         }
 
+    /** The documented forwarding shape, [forwardTo]: the write's failure travels without an Outcome boxed in an Outcome. */
+    @Test
+    fun forwardToAllocatesNothing() =
+        runBlocking {
+            val buffer = BufferFactory.Default.allocate(MESSAGE.bytes)
+            repeat(MESSAGE) { buffer.writeByte(1) }
+            buffer.resetForRead()
+            val input = Link(Endless(buffer))
+            val sink = Sink()
+            val output =
+                object : ByteOut {
+                    override val writePolicy: Deadline = Deadline.UntilClosed
+                    override val scopedSends: ScopedSends = ChunkedSends(sink, ThrownFailures { throw it })
+                }
+            val rounds = leastBytes { repeat(OPS) { input.forwardTo(output).fold({ }, { error("$it") }) } }
+            assertEquals(0L, rounds.min(), "bytes per round of $OPS forwardTo calls: $rounds (taken ${sink.taken})")
+        }
+
     /** A datagram receive's guard, as `QuicDatagrams.receiveEach` makes it: one lease per datagram, ended after the block. */
     private inline fun guarded(
         datagram: ReadBuffer,
