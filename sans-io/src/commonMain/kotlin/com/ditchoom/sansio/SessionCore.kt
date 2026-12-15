@@ -78,7 +78,7 @@ public class Session internal constructor(
     /** The federal limits; [Limits.maxInFlightOps] bounds the places. */
     public val limits: Limits,
     private val reconnect: Reconnect,
-    private val watch: Watch,
+    watch: Watch,
     private val states: SessionStateSink,
     pause: Interleave,
 ) {
@@ -113,6 +113,9 @@ public class Session internal constructor(
         states: SessionStateSink,
     ) : this(machines, limits, reconnect, Watch.of(observer, drains), states, Interleave.None)
 
+    /** Where this session's facts go; made as the transport it runs on says ([Transport.disclosure]). */
+    private val watching = AtomicReference<Watch>(watch)
+
     /** The number this session's events name it by. */
     private val serial = SessionNumbers.fetchAndIncrement()
 
@@ -142,7 +145,7 @@ public class Session internal constructor(
     /** Tells the state sink, then the observer when one watches, that the session is now [state]. Lane only. */
     private fun changed(state: SessionState) {
         states.entered(state)
-        watch.tell { SessionChanged(state, Where.Session("session#$serial")) }
+        watching.load().tell { SessionChanged(state, Where.Session("session#$serial")) }
     }
 
     // ── callers, any thread ─────────────────────────────────────────────────────────────────────────────────────────
@@ -276,6 +279,8 @@ public class Session internal constructor(
     @Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
     public suspend fun runOn(transport: Transport): SessionClosed {
         if (!runs.compareAndSet(0, 1)) throw SessionAlreadyRunning()
+        val held = watching.load()
+        if (held is Watch.On) watching.store(held.disclosing(transport.disclosure(held.disclosure)))
         try {
             return loop(transport)
         } catch (e: Throwable) {

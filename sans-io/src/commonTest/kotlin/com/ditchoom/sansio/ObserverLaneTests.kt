@@ -8,15 +8,15 @@ import kotlin.test.assertSame
 /** An event a test offers, by its number. */
 internal class Numbered(
     val n: Int,
-) : Observed {
+) : Fact() {
     override val level: Level get() = Level.Info
     override val at: Where get() = Where.Delivery
+
+    override fun write(out: FactWriter): Unit = out.put("n", n)
 
     override fun equals(other: Any?): Boolean = other is Numbered && other.n == n
 
     override fun hashCode(): Int = n
-
-    override fun toString(): String = "#$n"
 }
 
 /**
@@ -54,7 +54,7 @@ class ObserverLaneTests {
         // The drain never runs while these are offered: an observer that is stuck. Every offer returns at once.
         for (n in 1..10) lane.offer(Numbered(n))
         lane.drain()
-        assertEquals(listOf(Dropped(6), Numbered(1), Numbered(2), Numbered(3), Numbered(4)), seen)
+        assertEquals(listOf<Observed>(Dropped(6), Numbered(1), Numbered(2), Numbered(3), Numbered(4)), seen)
     }
 
     @Test
@@ -79,7 +79,7 @@ class ObserverLaneTests {
         lane.offer(Numbered(1))
         lane.drain()
         assertEquals(1, starts.asked, "offers during a drain start no second one")
-        assertEquals(listOf(Numbered(1), Dropped(4), Numbered(2), Numbered(3), Numbered(4), Numbered(5)), seen)
+        assertEquals(listOf<Observed>(Numbered(1), Dropped(4), Numbered(2), Numbered(3), Numbered(4), Numbered(5)), seen)
     }
 
     @Test
@@ -121,9 +121,9 @@ class ObserverLaneTests {
     @Test
     fun plusTellsBoth_inOrder() {
         val seen = mutableListOf<String>()
-        val both = Observer { seen += "a$it" } + Observer { seen += "b$it" }
+        val both = Observer { seen += "a${(it as Numbered).n}" } + Observer { seen += "b${(it as Numbered).n}" }
         both.seen(Numbered(1))
-        assertEquals(listOf("a#1", "b#1"), seen)
+        assertEquals(listOf("a1", "b1"), seen)
     }
 
     @Test

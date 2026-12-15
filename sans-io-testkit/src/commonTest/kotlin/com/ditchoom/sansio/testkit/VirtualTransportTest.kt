@@ -10,6 +10,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
@@ -161,6 +162,11 @@ class VirtualTransportTest {
             op.seq = seq
             submit(seq).toString()
         }
+
+    @Test
+    fun aVirtualTransportShowsEverythingByItself() {
+        assertEquals(Disclosure.Everything, transport.disclosure(Disclosure.Default))
+    }
 
     @Test
     fun aSessionRunsOnTheVirtualTransportAndAWakeRunsTheLinksTurn() {

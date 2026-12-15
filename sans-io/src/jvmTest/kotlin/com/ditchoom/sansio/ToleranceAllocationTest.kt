@@ -38,7 +38,10 @@ class ToleranceAllocationTest {
     fun theStrictCheckAllocatesNothing() = gate { assertFalse(strict.tolerated(ToyViolation.Soft)) }
 
     @Test
-    fun theStrictCheckAllocatesNothingWithAnObserver() = gate { assertFalse(strictObserved.tolerated(ToyViolation.Soft) { "id ${id++}" }) }
+    fun theStrictCheckAllocatesNothingWithAnObserver() =
+        gate {
+            assertFalse(strictObserved.tolerated(ToyViolation.Soft) { Shown("id ${id++}") })
+        }
 
     @Test
     fun theToleratedCheckAllocatesNothingWithoutAnObserver() = gate { assertTrue(quiet.tolerated(ToyViolation.Soft)) }
@@ -46,7 +49,7 @@ class ToleranceAllocationTest {
     @Test
     fun theToleratedCheckWithDetailAllocatesNothingWithoutAnObserver() =
         gate {
-            assertTrue(quiet.tolerated(ToyViolation.Soft) { "id ${id++}" })
+            assertTrue(quiet.tolerated(ToyViolation.Soft) { Shown("id ${id++}") })
         }
 
     @Test
@@ -59,13 +62,13 @@ class ToleranceAllocationTest {
      */
     @Test
     fun theToleratedCheckWithDetailAllocatesExactlyTheFactWithAnObserver() =
-        gate(expectedPerCheck = FACT_BYTES) { check(observed.tolerated(ToyViolation.Soft) { "late duplicate" }) }
+        gate(expectedPerCheck = FACT_BYTES) { check(observed.tolerated(ToyViolation.Soft) { Shown("late duplicate") }) }
 
     /** What a detail built from the occurrence adds is that string and its bytes, nothing else: here 4 + id digits. */
     @Test
     fun aDetailWithAnIdAddsOnlyItsStringToTheFact() =
         gate(expectedPerCheck = FACT_BYTES + STRING_OBJECT_BYTES + BYTES_OF_TEN_CHARS) {
-            check(observed.tolerated(ToyViolation.Soft) { "id $sevenDigits" })
+            check(observed.tolerated(ToyViolation.Soft) { Shown("id $sevenDigits") })
         }
 
     @Test

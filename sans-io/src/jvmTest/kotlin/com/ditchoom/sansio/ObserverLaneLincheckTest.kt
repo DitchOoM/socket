@@ -29,7 +29,7 @@ abstract class LaneModel {
     protected val dropped = AtomicLong()
     private val offered = AtomicLong()
 
-    protected abstract fun offer(event: Observed)
+    protected abstract fun offer(event: Fact)
 
     protected abstract fun drain()
 
@@ -64,9 +64,11 @@ abstract class LaneModel {
     class Tagged(
         val tag: Int,
         val n: Int,
-    ) : Observed {
+    ) : Fact() {
         override val level: Level get() = Level.Info
         override val at: Where get() = Where.Delivery
+
+        override fun write(out: FactWriter): Unit = out.put("n", n)
     }
 
     companion object {
@@ -77,17 +79,17 @@ abstract class LaneModel {
 class ObserverLaneModel : LaneModel() {
     private val lane = ObserverLane(Observer { seen(it) }, DrainStart { started.set(true) }, capacity = 2)
 
-    override fun offer(event: Observed) = lane.offer(event)
+    override fun offer(event: Fact) = lane.offer(event)
 
     override fun drain() = lane.drain()
 }
 
 /** The control: a start asked for before the event is queued, and a drain that never looks again after it lets go. */
 class WakeBeforePublishModel : LaneModel() {
-    private val queue = ConcurrentLinkedQueue<Observed>()
+    private val queue = ConcurrentLinkedQueue<Fact>()
     private val draining = AtomicBoolean()
 
-    override fun offer(event: Observed) {
+    override fun offer(event: Fact) {
         if (draining.compareAndSet(false, true)) started.set(true)
         queue.add(event)
     }

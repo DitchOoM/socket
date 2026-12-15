@@ -112,8 +112,8 @@ public class PeerRuleTolerated
     internal constructor(
         public val rule: Violation,
         override val at: Where,
-        public val detail: String,
-    ) : Observed {
+        public val detail: Shown,
+    ) : Fact() {
         override val level: Level get() = Level.Warning
 
         override fun equals(other: Any?): Boolean =
@@ -121,7 +121,10 @@ public class PeerRuleTolerated
 
         override fun hashCode(): Int = 31 * (31 * rule.hashCode() + at.hashCode()) + detail.hashCode()
 
-        override fun toString(): String = "$level $at PeerRuleTolerated(${rule.path}${if (detail.isEmpty()) "" else ": $detail"})"
+        override fun write(out: FactWriter) {
+            out.put("rule", Shown(rule.path))
+            if (detail.text.isNotEmpty()) out.put("detail", detail)
+        }
     }
 
 /**
@@ -170,7 +173,7 @@ public class PeerRules<V : Violation>(
     @PublishedApi internal val watch: Watch,
     @PublishedApi internal val where: Where,
 ) {
-    private val bare: Array<PeerRuleTolerated> = Array(tolerance.leaves.size) { PeerRuleTolerated(tolerance.leaves[it], where, "") }
+    private val bare: Array<PeerRuleTolerated> = Array(tolerance.leaves.size) { PeerRuleTolerated(tolerance.leaves[it], where, Shown("")) }
 
     /** True, after telling the observer, when [leaf] is tolerated: the machine then carries on instead of ending the link. */
     public fun <T> tolerated(leaf: T): Boolean where T : Tolerable<V>, T : Violation {
@@ -190,7 +193,7 @@ public class PeerRules<V : Violation>(
      */
     public inline fun <T> tolerated(
         leaf: T,
-        detail: () -> String,
+        detail: () -> Shown,
     ): Boolean where T : Tolerable<V>, T : Violation {
         if (!tolerance.allows(leaf)) return false
         watch.tell { PeerRuleTolerated(leaf, where, detail()) }

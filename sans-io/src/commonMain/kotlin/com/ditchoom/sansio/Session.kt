@@ -38,6 +38,12 @@ public interface Transport : LinkMemory {
     public val clock: Clock
 
     /**
+     * What the facts of a session run on this transport show, given what [chosen] it had: a real transport keeps it, a
+     * simulated one (`VirtualTransport`) shows everything.
+     */
+    public fun disclosure(chosen: Disclosure): Disclosure = chosen
+
+    /**
      * Waits for the session's next dial, due at [until] on [clock]: returns then, or earlier when [redial] was told something
      * (arm it, and disarm when this returns) or may return early for no reason; the session looks again. A transport that
      * knows its network overrides this to feed [redial]. The default sleeps until [until], so the session redials on its
