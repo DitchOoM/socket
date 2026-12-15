@@ -4,12 +4,17 @@ package com.ditchoom.quic
 
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Fact
+import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.put
 import com.ditchoom.transport.ConnectSummary
 import com.ditchoom.transport.ConnectTiming
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.put
 import kotlin.jvm.JvmInline
 
 /**
@@ -25,11 +30,16 @@ data class QuicConnected internal constructor(
     val facts: QuicHandshakeFacts,
     override val timing: ConnectTiming,
     override val at: Where,
-) : QuicObserved,
+) : Fact(),
+    QuicObserved,
     ConnectSummary {
     override val level: Level get() = Level.Info
 
-    override fun toString(): String = "$level $at QuicConnected($timing, ${facts.applicationProtocol}, ${facts.resumption})"
+    override fun write(out: FactWriter) {
+        out.put("timing", timing)
+        out.put("alpn", Shown(facts.applicationProtocol.toString()))
+        out.put("resumption", Shown(facts.resumption.toString()))
+    }
 }
 
 /**
@@ -44,10 +54,11 @@ data class ManagedMemoryStaged
     constructor(
         val factory: String,
         override val at: Where,
-    ) : QuicObserved {
+    ) : Fact(),
+        QuicObserved {
         override val level: Level get() = Level.Warning
 
-        override fun toString(): String = "$level $at ManagedMemoryStaged($factory)"
+        override fun write(out: FactWriter) = out.put("factory", Shown(factory))
     }
 
 /** The connection moved to another path, for [why]. */
@@ -57,10 +68,11 @@ data class PathChanged
     constructor(
         val why: PathChange,
         override val at: Where,
-    ) : QuicObserved {
+    ) : Fact(),
+        QuicObserved {
         override val level: Level get() = Level.Info
 
-        override fun toString(): String = "$level $at PathChanged($why)"
+        override fun write(out: FactWriter) = out.put("why", Shown(why.toString()))
     }
 
 /** A path the connection probed failed, for [why]; the connection stays where it was. */
@@ -70,10 +82,11 @@ data class PathFailed
     constructor(
         val why: PathFailure,
         override val at: Where,
-    ) : QuicObserved {
+    ) : Fact(),
+        QuicObserved {
         override val level: Level get() = Level.Warning
 
-        override fun toString(): String = "$level $at PathFailed($why)"
+        override fun write(out: FactWriter) = out.put("why", Shown(why.toString()))
     }
 
 /**
@@ -86,10 +99,11 @@ data class StreamEnded
     constructor(
         val end: End,
         override val at: Where,
-    ) : QuicObserved {
+    ) : Fact(),
+        QuicObserved {
         override val level: Level get() = if (end is End.Threw) Level.Problem else Level.Info
 
-        override fun toString(): String = "$level $at StreamEnded($end)"
+        override fun write(out: FactWriter) = out.put("end", end)
     }
 
 /** Why a connection changed path. An open set. */

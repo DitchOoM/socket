@@ -7,9 +7,12 @@ import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.SpecRef
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Fact
+import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Violation
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.put
 import com.ditchoom.transport.InternalSocketApi
 
 /**
@@ -40,8 +43,9 @@ data class QuicPeerViolated
     constructor(
         val violation: QuicViolation,
         override val at: Where,
-    ) : QuicObserved {
+    ) : Fact(),
+        QuicObserved {
         override val level: Level get() = Level.Problem
 
-        override fun toString(): String = "$level $at QuicPeerViolated($violation)"
+        override fun write(out: FactWriter) = out.put("violation", violation)
     }

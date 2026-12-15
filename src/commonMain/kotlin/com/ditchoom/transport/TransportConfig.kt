@@ -14,11 +14,13 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LimitOutOfRange
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Redial
+import com.ditchoom.sansio.ShowsSecrets
 import com.ditchoom.sansio.Watch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -76,6 +78,9 @@ class TransportConfig private constructor(
     /** [observer]'s delivery lane, made once per [withObserver]: what connections offer their events to. */
     @property:InternalSocketApi
     val watch: Watch,
+    /** What the facts this config's connections tell show ([withSecretsShown], [withShownQuery]): a real network hides credentials. */
+    @property:ExperimentalSansIoApi
+    val disclosure: Disclosure,
     /** When a dispatcher step counts as held and is reported as [StepHeld]; [SlowStep.Over] 100 ms by default. */
     val slowStep: SlowStep,
     /** Where this configuration's connects and binds get their sockets ([withNetwork]); the transport module reads it. */
@@ -127,6 +132,7 @@ class TransportConfig private constructor(
         maxFrameBytes: ByteCount = this.maxFrameBytes,
         observer: Observer = this.observer,
         watch: Watch = this.watch,
+        disclosure: Disclosure = this.disclosure,
         slowStep: SlowStep = this.slowStep,
         reach: Reach = this.reach,
         descriptorLimit: DescriptorLimitPolicy = this.descriptorLimit,
@@ -147,6 +153,7 @@ class TransportConfig private constructor(
             maxFrameBytes,
             observer,
             watch,
+            disclosure,
             slowStep,
             reach,
             descriptorLimit,
@@ -223,7 +230,42 @@ class TransportConfig private constructor(
      * ```
      */
     @ExperimentalSansIoApi
-    fun withObserver(observer: Observer): TransportConfig = with(observer = observer, watch = Watch.of(observer, ObserverDrains))
+    fun withObserver(observer: Observer): TransportConfig =
+        with(observer = observer, watch = Watch.of(observer, ObserverDrains, disclosure))
+
+    /**
+     * This configuration whose facts show the values of the query parameters [names] (`?page=2`); every other query value
+     * is told by its size, and credentials (`token`, `password`, ...) are never shown. Where everything is already shown
+     * ([withSecretsShown], a simulated network) it changes nothing.
+     */
+    @ExperimentalSansIoApi
+    fun withShownQuery(vararg names: String): TransportConfig =
+        withDisclosure(
+            when (val now = disclosure) {
+                is Disclosure.Production -> now.showingQuery(*names)
+                is Disclosure.Everything -> now
+            },
+        )
+
+    /** This configuration whose facts show the values of the header fields [names]; credentials are never shown. */
+    @ExperimentalSansIoApi
+    fun withShownHeaders(vararg names: String): TransportConfig =
+        withDisclosure(
+            when (val now = disclosure) {
+                is Disclosure.Production -> now.showingHeaders(*names)
+                is Disclosure.Everything -> now
+            },
+        )
+
+    /**
+     * This configuration whose facts carry passwords, tokens and every query and header value in clear text. For an
+     * internal run on a real network; a simulated network ([withNetwork] of a test's `FakeNetwork`) shows everything by itself.
+     */
+    @ShowsSecrets
+    @ExperimentalSansIoApi
+    fun withSecretsShown(): TransportConfig = withDisclosure(Disclosure.Everything)
+
+    private fun withDisclosure(next: Disclosure): TransportConfig = with(disclosure = next, watch = watch.disclosing(next))
 
     /** This configuration reporting a dispatcher step as [StepHeld] as [slowStep] says. */
     fun withSlowStep(slowStep: SlowStep): TransportConfig = with(slowStep = slowStep)
@@ -232,7 +274,12 @@ class TransportConfig private constructor(
      * This configuration with every connect and bind made on [network], a test's [SocketNetwork] such as `:testkit`'s
      * `FakeNetwork`, in place of the operating system's.
      */
-    fun withNetwork(network: SocketNetwork): TransportConfig = with(reach = Reach.Through(network))
+    fun withNetwork(network: SocketNetwork): TransportConfig =
+        with(
+            reach = Reach.Through(network),
+            disclosure = network.disclosure(disclosure),
+            watch = watch.disclosing(network.disclosure(disclosure)),
+        )
 
     /**
      * This configuration with a server's bind doing [policy] about the process's open-file limit. By default
@@ -299,6 +346,7 @@ class TransportConfig private constructor(
             redialHints == other.redialHints &&
             maxFrameBytes == other.maxFrameBytes &&
             observer == other.observer &&
+            disclosure == other.disclosure &&
             slowStep == other.slowStep &&
             descriptorLimit == other.descriptorLimit &&
             clocks === other.clocks &&
@@ -325,6 +373,7 @@ class TransportConfig private constructor(
         h = 31 * h + redialHints.hashCode()
         h = 31 * h + maxFrameBytes.hashCode()
         h = 31 * h + observer.hashCode()
+        h = 31 * h + disclosure.hashCode()
         h = 31 * h + slowStep.hashCode()
         h = 31 * h + descriptorLimit.hashCode()
         h = 31 * h + clocks.hashCode()
@@ -359,6 +408,7 @@ class TransportConfig private constructor(
                 maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
                 observer = Observer.None,
                 watch = Watch.Off,
+                disclosure = Disclosure.Default,
                 slowStep = SlowStep.Over(100.milliseconds),
                 reach = Reach.Os,
                 descriptorLimit = DescriptorLimitPolicy.RaiseToHard,
