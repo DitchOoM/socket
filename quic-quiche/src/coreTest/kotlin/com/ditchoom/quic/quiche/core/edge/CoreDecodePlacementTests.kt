@@ -1,3 +1,9 @@
+@file:OptIn(
+    com.ditchoom.io.InternalIoApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
@@ -12,9 +18,9 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
-import com.ditchoom.io.decode.DecodeDemotions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite
@@ -23,13 +29,18 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.receive
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.BlockedLoop
 import com.ditchoom.trace.FlightEvidence
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,8 +48,28 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+/**
+ * The clock a served connection measures a decode on, moved only by the decode: the codec advances it by what the test says its
+ * decode "took", so whether a decode overran its class is the test's to set, not the machine's speed.
+ */
+private class DecodeTimes : Clock {
+    private val at = AtomicLong(0L)
+
+    fun advance(by: Long): Long = at.addAndFetch(by)
+
+    override fun now(): Nanos = Nanos(at.load())
+
+    override suspend fun sleepUntil(time: Nanos) {
+        val wait = time.raw - at.load()
+        if (wait > 0) delay(wait.nanoseconds)
+    }
+
+    fun clocks(): Clocks = Clocks(this, kotlin.time.Clock.System)
+}
 
 /** A message: its id and the size of its payload; on the wire a 4-byte total, a 4-byte id, then the payload. */
 private class Msg(
@@ -104,64 +135,68 @@ class CoreDecodePlacementTests {
     fun closeLoops() = loops.close()
 
     @Test
-    fun aSmallExactFrameIsDecodedInsideTheConnectionNotByTheReader() = smallFramesDecodedInside(readerLag = Duration.ZERO)
+    fun aSmallExactFrameIsDecodedInsideTheConnectionNotByTheReader() = smallFramesDecodedInside(readerLag = Duration.ZERO, decodeTook = QUICK_NANOS)
 
     /**
      * The reader takes its time between frames, as a loaded emulator's handler thread does (run 49480255916, API 29: 3 of 6 inside
      * after a fixed 20 ms wait): the sender waits for the reader to be about to park, never for a clock.
      */
     @Test
-    fun aSlowReaderIsWaitedForNotGuessedAt() = smallFramesDecodedInside(readerLag = 150.milliseconds)
+    fun aSlowReaderIsWaitedForNotGuessedAt() = smallFramesDecodedInside(readerLag = 150.milliseconds, decodeTook = QUICK_NANOS)
 
-    private fun smallFramesDecodedInside(readerLag: Duration) =
-        recordedBlocking {
-            val codec = MsgCodec(WireSize.exact(64.bytes))
-            lateinit var served: CoreConnection
-            val done = CompletableDeferred<Unit>()
-            val aboutToPark = Channel<Unit>(Channel.UNLIMITED)
-            withCoreServer(onConnection = { core ->
-                served = core
-                core.public().handleStreams {
-                    val stream = this as QuicStream
-                    repeat(ROUNDS) {
-                        kotlinx.coroutines.delay(readerLag)
-                        // The handler runs when the first frame arrives, so the first frame is not waited for.
-                        if (it > 0) aboutToPark.send(Unit)
-                        stream.receive.seam
-                            .receive(codec, codec, MAX) { it }
-                            .getOrElse { error("no frame") }
-                    }
-                    done.complete(Unit)
-                    stream.send.finish()
-                }
-            }) { server ->
-                val client = connect(server.port)
-                val (send, _) = client.openStream().getOrElse { error("no stream") }
+    /** Every decode "takes" far over its class: the third in a row is the last the loop makes (run 49568397947 asserted a device's speed). */
+    @Test
+    fun aDecoderWhoseDecodesOverranThreeTimesRunningIsTheReadersFromTheFourthFrame() =
+        smallFramesDecodedInside(readerLag = Duration.ZERO, decodeTook = OVERRUN_NANOS)
+
+    private fun smallFramesDecodedInside(
+        readerLag: Duration,
+        decodeTook: Long,
+    ) = recordedBlocking {
+        val times = DecodeTimes()
+        val codec = MsgCodec(WireSize.exact(64.bytes)) { times.advance(decodeTook) }
+        lateinit var served: CoreConnection
+        val done = CompletableDeferred<Unit>()
+        val aboutToPark = Channel<Unit>(Channel.UNLIMITED)
+        withCoreServer(config = ServerConfig(clocks = times.clocks()), onConnection = { core ->
+            served = core
+            core.public().handleStreams {
+                val stream = this as QuicStream
                 repeat(ROUNDS) {
-                    if (it > 0) withTimeout(WAIT) { aboutToPark.receive() }
-                    // The reader is a few instructions from parked; this is the time it takes to park, not to be scheduled.
-                    kotlinx.coroutines.delay(20.milliseconds)
-                    assertIs<StreamWrite.Written>(send.seam.write(frame(it, 56)))
+                    kotlinx.coroutines.delay(readerLag)
+                    // The handler runs when the first frame arrives, so the first frame is not waited for.
+                    if (it > 0) aboutToPark.send(Unit)
+                    stream.receive.seam
+                        .receive(codec, codec, MAX) { it }
+                        .getOrElse { error("no frame") }
                 }
-                withTimeout(WAIT) { done.await() }
-                val inside = served.counts.framesDecodedInside
-                if (served.counts.decodersDemoted == 0L) {
-                    assertTrue(inside >= ROUNDS - 1, "inside $inside")
-                } else {
-                    // The rule, not a device's speed: a cold decoder on a slow emulator may overrun its class three times in a row and is
-                    // the reader's until a probe (DecodeDemotions) finds it fast again; the few rounds here end before the first probe, and the frames
-                    // before the demotion were all decoded inside.
-                    assertEquals(1L, served.counts.decodersDemoted, "one decoder, demoted once")
-                    assertEquals(0L, served.counts.decodersRestored, "the rounds end before the first probe")
-                    assertTrue(
-                        served.counts.decodeOverruns >= DecodeDemotions.STRIKES_TO_DEMOTE,
-                        "overruns ${served.counts.decodeOverruns}",
-                    )
-                    assertTrue(inside >= DecodeDemotions.STRIKES_TO_DEMOTE, "inside $inside before the demotion")
-                }
-                client.close()
+                done.complete(Unit)
+                stream.send.finish()
             }
+        }) { server ->
+            val client = connect(server.port)
+            val (send, _) = client.openStream().getOrElse { error("no stream") }
+            repeat(ROUNDS) {
+                if (it > 0) withTimeout(WAIT) { aboutToPark.receive() }
+                // The reader is a few instructions from parked; this is the time it takes to park, not to be scheduled.
+                kotlinx.coroutines.delay(20.milliseconds)
+                assertIs<StreamWrite.Written>(send.seam.write(frame(it, 56)))
+            }
+            withTimeout(WAIT) { done.await() }
+            val inside = served.counts.framesDecodedInside
+            if (decodeTook == QUICK_NANOS) {
+                assertEquals(0L, served.counts.decodeOverruns, "no decode overran: the clock did not move")
+                assertEquals(0L, served.counts.decodersDemoted)
+                assertTrue(inside >= ROUNDS - 1, "inside $inside")
+            } else {
+                assertEquals(3L, served.counts.decodeOverruns, "three loop decodes, each overran")
+                assertEquals(1L, served.counts.decodersDemoted, "one decoder, demoted once")
+                assertEquals(0L, served.counts.decodersRestored, "the rounds end before the first probe")
+                assertEquals(3L, inside, "the fourth frame on is the reader's")
+            }
+            client.close()
         }
+    }
 
     @Test
     fun aLargeFrameOfACostlyClassIsLeftToTheReader() =
@@ -329,5 +364,7 @@ class CoreDecodePlacementTests {
         val MAX: ByteCount = 64.bytes * 1024
         val WAIT = 20.seconds
         const val ROUNDS = 6
+        const val QUICK_NANOS = 0L
+        const val OVERRUN_NANOS = 1_000_000L
     }
 }
