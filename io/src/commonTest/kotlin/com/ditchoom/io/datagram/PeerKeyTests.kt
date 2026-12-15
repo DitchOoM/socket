@@ -30,4 +30,23 @@ class PeerKeyTests {
         val table = mapOf(PeerKey.v4(1, 1L) to "a", PeerKey.v4(2, 1L) to "b")
         assertEquals("b", table[PeerKey.v4(2, 1L)])
     }
+
+    @Test
+    fun aScopeIdTellsApartOneLinkLocalAddressOnTwoInterfaces() {
+        val onEn0 = PeerKey.v6(5353, 0xFE80L shl 48, 7L, scope = 4)
+        val onEn1 = PeerKey.v6(5353, 0xFE80L shl 48, 7L, scope = 5)
+        assertNotEquals(onEn0, onEn1)
+        assertEquals(onEn0, PeerKey.v6(5353, 0xFE80L shl 48, 7L, scope = 4))
+        assertEquals(onEn0.hashCode(), PeerKey.v6(5353, 0xFE80L shl 48, 7L, scope = 4).hashCode())
+        assertEquals(4, onEn0.scope)
+        assertEquals("b", mapOf(onEn0 to "a", onEn1 to "b")[onEn1])
+    }
+
+    @Test
+    fun anUnscopedKeyAndAnIpv4KeyHaveScopeZero() {
+        assertEquals(0, PeerKey.v6(1, 2L, 3L).scope)
+        assertEquals(PeerKey.v6(1, 2L, 3L), PeerKey.v6(1, 2L, 3L, scope = 0))
+        assertEquals(0, PeerKey.v4(1, 3L).scope)
+        assertEquals(0, PeerKey.Unknown.scope)
+    }
 }
