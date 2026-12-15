@@ -116,8 +116,10 @@ final class com.ditchoom.tcp/LinuxServerSocket : com.ditchoom.tcp/TlsTerminating
 
 // Targets: [linux]
 open class com.ditchoom.tcp/LinuxSocketWrapper : com.ditchoom.transport/ClientSocket { // com.ditchoom.tcp/LinuxSocketWrapper|null[0]
-    constructor <init>() // com.ditchoom.tcp/LinuxSocketWrapper.<init>|<init>(){}[0]
+    constructor <init>(com.ditchoom.transport/TransportConfig = ...) // com.ditchoom.tcp/LinuxSocketWrapper.<init>|<init>(com.ditchoom.transport.TransportConfig){}[0]
 
+    final val config // com.ditchoom.tcp/LinuxSocketWrapper.config|{}config[0]
+        final fun <get-config>(): com.ditchoom.transport/TransportConfig // com.ditchoom.tcp/LinuxSocketWrapper.config.<get-config>|<get-config>(){}[0]
     final val readBufferSource // com.ditchoom.tcp/LinuxSocketWrapper.readBufferSource|{}readBufferSource[0]
         final fun <get-readBufferSource>(): com.ditchoom.transport/ReadBufferSource // com.ditchoom.tcp/LinuxSocketWrapper.readBufferSource.<get-readBufferSource>|<get-readBufferSource>(){}[0]
     open val isOpen // com.ditchoom.tcp/LinuxSocketWrapper.isOpen|{}isOpen[0]
@@ -134,10 +136,6 @@ open class com.ditchoom.tcp/LinuxSocketWrapper : com.ditchoom.transport/ClientSo
         open fun <get-tls>(): com.ditchoom.transport/Tls // com.ditchoom.tcp/LinuxSocketWrapper.tls.<get-tls>|<get-tls>(){}[0]
     open val writePolicy // com.ditchoom.tcp/LinuxSocketWrapper.writePolicy|{}writePolicy[0]
         open fun <get-writePolicy>(): com.ditchoom.io/Deadline // com.ditchoom.tcp/LinuxSocketWrapper.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
-
-    final var config // com.ditchoom.tcp/LinuxSocketWrapper.config|{}config[0]
-        final fun <get-config>(): com.ditchoom.transport/TransportConfig // com.ditchoom.tcp/LinuxSocketWrapper.config.<get-config>|<get-config>(){}[0]
-        final fun <set-config>(com.ditchoom.transport/TransportConfig) // com.ditchoom.tcp/LinuxSocketWrapper.config.<set-config>|<set-config>(com.ditchoom.transport.TransportConfig){}[0]
 
     open fun abort() // com.ditchoom.tcp/LinuxSocketWrapper.abort|abort(){}[0]
     open suspend fun close() // com.ditchoom.tcp/LinuxSocketWrapper.close|close(){}[0]
