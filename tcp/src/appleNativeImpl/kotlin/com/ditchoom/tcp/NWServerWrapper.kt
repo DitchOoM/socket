@@ -1,7 +1,6 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
-import com.ditchoom.tcp.nwhelpers.nw_helper_cancel
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_listener
 import com.ditchoom.tcp.nwhelpers.nw_helper_listen_port_probe
 import com.ditchoom.tcp.nwhelpers.nw_helper_listener_cancel
@@ -164,19 +163,24 @@ class NWServerWrapper(
             // it: cancelling it here when the peer resets made the socket's pending read report
             // ECANCELED, as if this side had closed, instead of the peer's ECONNRESET.
             val handedOut = AtomicInt(0)
+            val release = NwConnectionRelease(conn)
             nw_helper_set_state_handler(conn) { state, errorDomain, errorCode, errorDesc, nwEntryNs ->
                 trace.connectionState(arrival, state, errorDomain, errorCode, errorDesc, nwEntryNs.toLong())
                 when (state) {
                     3 -> { // ready
                         if (handedOut.compareAndSet(0, 1)) {
                             val clientSocket = NWSocketWrapper(config)
-                            clientSocket.connection = conn
+                            clientSocket.adopt(conn, release)
                             clientSocket.connectionReady = true
                             channel.handOut(clientSocket)
                         }
                     }
                     1, 4 -> { // waiting or failed before it was ever handed out
-                        if (handedOut.value == 0) nw_helper_cancel(conn)
+                        if (handedOut.value == 0) {
+                            release.cancelGracefully()
+                        } else if (state == 4) {
+                            release.failed()
+                        }
                     }
                 }
             }
