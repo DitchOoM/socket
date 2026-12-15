@@ -117,6 +117,20 @@ class WebTransportSessionLocalEndTests {
         }
 
     @Test
+    fun aSecondAskStaysAlreadyAskedWhenThePeersEndOvertookIt() =
+        recordedTest {
+            val running = runSession()
+            val control = running.control.await()
+            assertEquals(WebTransportDrainAsk.Asked, control.drain())
+            // The forced interleaving behind the alpha06 dry-run red: the peer answers the first ask with its end before the second ask.
+            running.peer.fin()
+            val end = running.end.await()
+
+            assertEquals(WebTransportDrainAsk.AlreadyAsked, control.drain())
+            assertIs<WebTransportSessionEnd.ByPeer>(end)
+        }
+
+    @Test
     fun drainAfterTheEndAnswersTheEnd() =
         recordedTest {
             val running = runSession()
