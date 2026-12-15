@@ -3153,6 +3153,7 @@ jobs:
           .github/scripts/gradle-retry.sh :quic-quiche:jvmTest -PrunMeasureTests -PquicheJvmBackend=jni --no-daemon \
             --tests "com.ditchoom.quic.quiche.core.edge.DecodeRateMeasureTests" \
             --tests "com.ditchoom.quic.quiche.core.edge.LoopTurnBudgetMeasureTests" \
+            --tests "com.ditchoom.quic.quiche.core.edge.DecodeInflateMeasureTests" \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee build/measure/jvm.log
       - name: Measurement tests on the optimized linuxX64 test binary
         timeout-minutes: 15

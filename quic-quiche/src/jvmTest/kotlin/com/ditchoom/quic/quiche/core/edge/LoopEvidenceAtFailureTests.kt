@@ -45,8 +45,12 @@ class LoopEvidenceAtFailureTests {
             assertFailsWith<RecordedFailure> {
                 recordedBlocking {
                     withCoreServer(onConnection = { }) { server ->
-                        // A client loop of another test, or of this one, that ended while the evidence was kept: its end is written too,
-                        // beside the loop that runs (run 49446333893, macOS: the previous test's loop ended in this one's window).
+                        // A client loop of another test that ends while the evidence is kept is written too (run 49480254069, macOS: a
+                        // previous test's loop, 24935 passes, ended in this one's window). It is planted here, started before this
+                        // test's own two, so the test names its own by id and never counts a neighbour's.
+                        val neighbour = LoopSet(1, stack = testNetStack)
+                        connectCore(server.port, loops = neighbour)
+                        neighbour.close()
                         val ended = LoopSet(1, stack = testNetStack)
                         connectCore(server.port, loops = ended)
                         ended.close()
@@ -56,7 +60,13 @@ class LoopEvidenceAtFailureTests {
                 }
             }
         val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
-        val clientLoops = paths.filter { Regex("\\.${LoopSet.THREAD_PREFIX}-\\d+\\.loop$").containsMatchIn(it) }.map { File(it).readText() }
+        val clientFiles = paths.filter { Regex("\\.${LoopSet.THREAD_PREFIX}-\\d+\\.loop$").containsMatchIn(it) }
+
+        fun idOf(path: String) = Regex("${LoopSet.THREAD_PREFIX}-(\\d+)\\.loop$").find(path)!!.groupValues[1].toInt()
+        val neighbours = clientFiles.map(::idOf).sorted().dropLast(2)
+        assertTrue(neighbours.isNotEmpty(), "the planted neighbour's end is in the bundle: $clientFiles")
+        // This test's loops are the two started last: the one it ended and the one that runs.
+        val clientLoops = clientFiles.sortedBy(::idOf).takeLast(2).map { File(it).readText() }
         val text = clientLoops.single { it.startsWith("running at the failure: read from its own thread\n") }
         assertEquals(2, clientLoops.size, "the live loop and the one that ended: ${clientLoops.map { it.take(60) }}")
         assertTrue(Regex("^counts passes=[1-9]", RegexOption.MULTILINE).containsMatchIn(text), "the loop's counts: ${text.take(300)}")

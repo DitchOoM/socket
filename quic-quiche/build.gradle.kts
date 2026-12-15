@@ -10697,6 +10697,8 @@ val measureTestClasses =
     listOf(
         "com.ditchoom.quic.quiche.core.edge.DecodeRateMeasureTests",
         "com.ditchoom.quic.quiche.core.edge.LoopTurnBudgetMeasureTests",
+        // JVM only (java.util.zip); it asserts the policy's rates against this machine's, so a shared runner's rate is a red it cannot fix.
+        "com.ditchoom.quic.quiche.core.edge.DecodeInflateMeasureTests",
     )
 
 /** The core's allocation gates: src/allocationGateTest, counted by each platform's own platformAllocationGate. */
@@ -12263,8 +12265,9 @@ android {
         minSdk = 28
         // Reports the test process's heap first; see HeapCheckedTestRunner in src/androidInstrumentedTest.
         testInstrumentationRunner = "com.ditchoom.quic.quiche.HeapCheckedTestRunner"
-        // The allocation gates run alone, through androidAllocationGate, on a device they were pinned on.
-        testInstrumentationRunnerArguments["notClass"] = allocationGateClass
+        // The allocation gates run alone, through androidAllocationGate, on a device they were pinned on; the measurement tests
+        // run in the non-gating measure jobs only (run 49480255916: an emulator stalled 300 s in LoopTurnBudgetMeasureTests).
+        testInstrumentationRunnerArguments["notClass"] = (listOf(allocationGateClass) + measureTestClasses).joinToString(",")
         // Shipped in the AAR as proguard.txt: keeps JniQuicheApi's by-name JNI binding intact in any app
         // that minifies, whether or not it uses AGP's default rules. Without it (and without AGP's
         // default file) R8 renames the class and every QUIC call fails with UnsatisfiedLinkError —
@@ -12725,7 +12728,7 @@ tasks
     .matching { !it.name.endsWith("MeasureTest") }
     .configureEach { measureTestClasses.forEach { filter.excludeTestsMatching(it) } }
 if (!providers.gradleProperty("runMeasureTests").isPresent) {
-    tasks.withType<Test>().configureEach { filter.excludeTestsMatching(measureTestClasses.last()) }
+    tasks.withType<Test>().configureEach { measureTestClasses.forEach { filter.excludeTestsMatching(it) } }
 }
 tasks.matching { it.name == "macosArm64AllocationGateTest" }.configureEach {
     doNotTrackState("an allocation gate measures the run it is in; a cached result is not a measurement")

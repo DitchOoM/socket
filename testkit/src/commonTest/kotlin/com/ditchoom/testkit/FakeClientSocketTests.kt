@@ -34,7 +34,7 @@ private suspend fun greet(
     return socket.read(atLeast = 3) { readString() }
 }
 
-@OptIn(InternalSocketApi::class)
+@OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
 class FakeClientSocketTests {
     private fun <R> Outcome<R>.value(): R = fold({ it }, { error("failed: $it") })
 
@@ -93,7 +93,7 @@ class FakeClientSocketTests {
     @Test
     fun aDeadlineFollowsTheTestsVirtualTime() =
         runTest {
-            val socket = FakeClientSocket()
+            val socket = FakeClientSocket(Deadline.UntilClosed, Deadline.UntilClosed, testScheduler.virtualClocks())
             val read =
                 socket.read(
                     com.ditchoom.io.Deadline
@@ -172,7 +172,8 @@ class FakeClientSocketTests {
     @Test
     fun aStalledNetworkDeliversNothingUntilResumedAndLaterBytesStillArrive() =
         runTest {
-            val socket = FakeClientSocket()
+            val socket = FakeClientSocket(Deadline.UntilClosed, Deadline.UntilClosed, testScheduler.virtualClocks())
+            // A read's deadline is what is left of it on the fake's clock: the process's own took 3 ms off the 5 s (run 49480254069).
             socket.enqueue("a")
             socket.stallReads()
             socket.enqueue("b")

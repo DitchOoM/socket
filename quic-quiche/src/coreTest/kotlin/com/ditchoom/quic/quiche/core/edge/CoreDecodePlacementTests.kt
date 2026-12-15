@@ -27,12 +27,14 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.BlockedLoop
 import com.ditchoom.trace.FlightEvidence
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -101,16 +103,29 @@ class CoreDecodePlacementTests {
     fun closeLoops() = loops.close()
 
     @Test
-    fun aSmallExactFrameIsDecodedInsideTheConnectionNotByTheReader() =
+    fun aSmallExactFrameIsDecodedInsideTheConnectionNotByTheReader() = smallFramesDecodedInside(readerLag = Duration.ZERO)
+
+    /**
+     * The reader takes its time between frames, as a loaded emulator's handler thread does (run 49480255916, API 29: 3 of 6 inside
+     * after a fixed 20 ms wait): the sender waits for the reader to be about to park, never for a clock.
+     */
+    @Test
+    fun aSlowReaderIsWaitedForNotGuessedAt() = smallFramesDecodedInside(readerLag = 150.milliseconds)
+
+    private fun smallFramesDecodedInside(readerLag: Duration) =
         recordedBlocking {
             val codec = MsgCodec(WireSize.exact(64.bytes))
             lateinit var served: CoreConnection
             val done = CompletableDeferred<Unit>()
+            val aboutToPark = Channel<Unit>(Channel.UNLIMITED)
             withCoreServer(onConnection = { core ->
                 served = core
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     repeat(ROUNDS) {
+                        kotlinx.coroutines.delay(readerLag)
+                        // The handler runs when the first frame arrives, so the first frame is not waited for.
+                        if (it > 0) aboutToPark.send(Unit)
                         stream.receive.seam
                             .receive(codec, codec, MAX) { it }
                             .getOrElse { error("no frame") }
@@ -122,9 +137,10 @@ class CoreDecodePlacementTests {
                 val client = connect(server.port)
                 val (send, _) = client.openStream().getOrElse { error("no stream") }
                 repeat(ROUNDS) {
-                    assertIs<StreamWrite.Written>(send.seam.write(frame(it, 56)))
-                    // The reader is parked again before the next frame arrives.
+                    if (it > 0) withTimeout(WAIT) { aboutToPark.receive() }
+                    // The reader is a few instructions from parked; this is the time it takes to park, not to be scheduled.
                     kotlinx.coroutines.delay(20.milliseconds)
+                    assertIs<StreamWrite.Written>(send.seam.write(frame(it, 56)))
                 }
                 withTimeout(WAIT) { done.await() }
                 assertTrue(served.counts.framesDecodedInside >= ROUNDS - 1, "inside ${served.counts.framesDecodedInside}")
