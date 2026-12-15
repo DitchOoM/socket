@@ -1526,8 +1526,10 @@ expect "the retry of one shard turns its failure into a pass on retry" "$got" "|
 expect "evidence of both shards is kept" "$(jq -c '.tests | keys' "$tmp/sh/merged/our-client__peer.evidence.json")" '["transfer","zerortt"]'
 expect "a log two shards wrote is kept for each" "$(ls "$tmp/sh/merged" | grep -c 'our-client__peer.shard-.*runner.log')" "2"
 printf '{"direction":"our-client","peer":"peer","tests":{"transfer":{}}}' >"$tmp/sh/b/our-client__peer.evidence.json"
-python3 "$script" merge "$tmp/sh/dup" "$tmp/sh/a" "$tmp/sh/b" 2>/dev/null
+# The error annotation goes to stdout: captured here, it must not reach the job log as a red ::error.
+dup_out="$(python3 "$script" merge "$tmp/sh/dup" "$tmp/sh/a" "$tmp/sh/b" 2>&1)"
 expect_rc "a test that ran in two shards is an error" $? 1
+expect "...and names the test" "$(grep -c "tests \['transfer'\] ran in two shards" <<<"$dup_out")" "1"
 
 echo "quic-interop-gate: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

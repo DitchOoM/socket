@@ -2125,45 +2125,49 @@ val harnessDown by tasks.registering {
 // WEBSOCKETS_ONLY and skips via the early-return path — no
 // special-case needed; on Windows CI the harnessUp task is a documented no-op
 // and the tests skip cleanly through isHarnessAvailable().
-listOf("jvmTest", "linuxX64Test", "jsNodeTest").forEach { name ->
-    project(":tcp").tasks.matching { it.name == name }.configureEach {
-        dependsOn(harnessUp)
-        finalizedBy(harnessDown)
-    }
-    // Not :quic-quiche's jsNodeTest: there is no QUIC engine on JS, so none of its tests reaches the harness.
-    project(":quic-quiche").tasks.matching { it.name == name && name != "jsNodeTest" }.configureEach {
-        dependsOn(harnessUp)
-        finalizedBy(harnessDown)
-    }
-    // W6 — :testsuite's own validation tests (NetworkHarnessTestSuite)
-    // exercise the controller + toxiproxy; give them the same lifecycle. With
-    // the harness unavailable they skip cleanly via withNetworkHarness's
-    // skip-on-unreachable, so this stays green everywhere.
-    project(":testsuite").tasks.matching { it.name == name }.configureEach {
-        dependsOn(harnessUp)
-        finalizedBy(harnessDown)
-    }
+//
+// Every task that reaches the stack needs BOTH edges. Gradle runs a shared finalizer only after every
+// task it finalizes, so `harnessDown` waits for all wired consumers — but never for an unwired one.
+// Run 49444767390 (alpha06): `:tcp:testDebugUnitTest` had `harnessUp` neither as a dependency nor a
+// finalizer edge; `:harnessDown` (after the wired `:tcp:jvmTest` & co.) removed the netem-blackhole
+// container and its bridge network at 02:34:45, and the test's real connect at 02:34:50 got EHOSTUNREACH
+// (HostUnreachable) instead of a timeout, after its once-per-process probe had cached "Blackholing"
+// against the live stack. `.github/scripts/tests/harness-down-last.test.sh` pins the edges.
+fun harnessConsumer(
+    project: Project,
+    names: Collection<String>,
+    excluding: Set<String> = emptySet(),
+) {
+    project.tasks
+        .matching { it.name in names && it.name !in excluding }
+        .configureEach {
+            dependsOn(harnessUp)
+            finalizedBy(harnessDown)
+        }
 }
 
-// :testsuite ONLY: also give the macOS-native lanes the harness window, so
-// NetworkHarnessTests runs its live scenarios on developer Macs (Docker Desktop)
-// instead of racing whichever other task holds the stack. Deliberately NOT extended
-// to the root/:quic macos tasks: their TLS harness tests require the
-// harness CA in the macOS keychain (never injected on dev machines — only Linux CI
-// injects it), so a guaranteed-live harness would turn their skip into a guaranteed
-// -9808 trust failure. withNetworkHarness scenarios have no such precondition.
-// On CI macOS runners docker is absent and harnessUp is a documented no-op.
+// jsNodeTest (Phase 5): Node has full socket access (`net.Socket`), so
+// isHarnessAvailable() returns true when the harness is up and Node-targeted
+// harness tests exercise the same conformance suites. Browser/wasmJs stays
+// WEBSOCKETS_ONLY and skips via the early-return path.
 //
-// testDebugUnitTest is here for the same reason: it is the same commonTest on the host
-// JVM, and it is wired into the Linux checks-tests list (#501) — but harnessDown finalizes
-// only the jvmTest-family tasks above, so without its own edge the Android unit run
-// could find the stack already torn down and silently skip every live scenario.
-listOf("macosArm64Test", "testDebugUnitTest").forEach { name ->
-    project(":testsuite").tasks.matching { it.name == name }.configureEach {
-        dependsOn(harnessUp)
-        finalizedBy(harnessDown)
-    }
-}
+// testDebugUnitTest is the same commonTest on the host JVM and is in the Linux checks-tests list
+// (#501); without its own edge it could find the stack already torn down (or never up) and either
+// skip every live scenario or, once a probe had cached a verdict, fail against a half-removed stack.
+//
+// Not :quic-quiche's jsNodeTest: there is no QUIC engine on JS, so none of its tests reaches the harness.
+// :testsuite's own validation tests (NetworkHarnessTestSuite) exercise the controller + toxiproxy.
+val harnessTestTasks = listOf("jvmTest", "linuxX64Test", "jsNodeTest", "testDebugUnitTest")
+harnessConsumer(project(":tcp"), harnessTestTasks)
+harnessConsumer(project(":quic-quiche"), harnessTestTasks, excluding = setOf("jsNodeTest"))
+harnessConsumer(project(":testsuite"), harnessTestTasks)
+
+// :testsuite ONLY: also give the macOS-native lane the harness window, so
+// NetworkHarnessTests runs its live scenarios on developer Macs (Docker Desktop).
+// Deliberately NOT extended to the root/:quic macos tasks: their TLS harness tests require the
+// harness CA in the macOS keychain (never injected on dev machines), so a guaranteed-live harness
+// would turn their skip into a guaranteed -9808 trust failure.
+harnessConsumer(project(":testsuite"), listOf("macosArm64Test"))
 
 // ── CI dependency-cache warming (issue #427) ───────────────────────────────────────────────────
 //
