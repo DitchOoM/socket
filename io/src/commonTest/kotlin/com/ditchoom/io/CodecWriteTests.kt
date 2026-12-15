@@ -1,7 +1,10 @@
-@file:OptIn(InternalIoApi::class, ExperimentalCoroutinesApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalIoApi::class, ExperimentalCoroutinesApi::class)
 
 package com.ditchoom.io
 
+import kotlin.test.assertFailsWith
+import com.ditchoom.buffer.pool.SegmentsGone
+import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -64,6 +67,9 @@ class CodecWriteTests {
         val calls = mutableListOf<ByteArray>()
         val held = mutableListOf<CompletableDeferred<Unit>>()
 
+        /** The buffers handed to [now], by identity: a zero-copy write hands over the caller's own runs. */
+        val seen = mutableListOf<ReadBuffer>()
+
         private fun bytesOf(buffers: List<ReadBuffer>): ByteArray {
             val out = ArrayList<Byte>()
             for (b in buffers) {
@@ -76,6 +82,7 @@ class CodecWriteTests {
 
         override fun now(bytes: ReadBuffer): Any =
             if (takesAtOnce) {
+                seen.add(bytes)
                 calls.add(bytesOf(listOf(bytes)))
                 Unit
             } else {
@@ -169,6 +176,22 @@ class CodecWriteTests {
             advanceUntilIdle()
             assertEquals(1, route.calls.size, "one call for the burst")
             assertEquals((0 until 100).toList(), indexesIn(route.calls.single(), 64))
+        }
+
+    @Test
+    fun segmentsAreWrittenInPlaceInOrderAndTakenOver() =
+        runTest {
+            val route = FakeRoute(takesAtOnce = true)
+            val out = link(route, scope = this)
+            val first = BufferFactory.Default.allocate(3.bytes).apply { writeByte(1); writeByte(2); writeByte(3); resetForRead() }
+            val second = BufferFactory.Default.allocate(2.bytes).apply { writeByte(4); writeByte(5); resetForRead() }
+            var released = 0
+            val segments = foreignByteSegments(listOf(first, second)) { released++ }
+            assertTrue(out.write(segments).isOk())
+            assertEquals(listOf(listOf<Byte>(1, 2, 3), listOf<Byte>(4, 5)), route.calls.map { it.toList() })
+            assertTrue(route.seen[0] === first && route.seen[1] === second, "the runs themselves went to the link: no copy")
+            assertEquals(2, released, "taken over: every run went back once the link had it")
+            assertFailsWith<SegmentsGone> { segments.size }
         }
 
     @Test
