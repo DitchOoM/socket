@@ -8,6 +8,7 @@ import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.describe
 import kotlin.jvm.JvmInline
+import kotlin.time.Duration
 
 /**
  * A reading of the session's one monotonic clock, in nanoseconds. A [Clock] reads from zero or later, so a reading is
@@ -18,6 +19,14 @@ import kotlin.jvm.JvmInline
 public value class Nanos(
     public val raw: Long,
 )
+
+/** This time [wait] later, held at the latest reading instead of wrapping: an infinite or huge wait never falls due. */
+@ExperimentalSansIoApi
+public fun Nanos.after(wait: Duration): Nanos {
+    val delta = wait.inWholeNanoseconds
+    val sum = raw + delta
+    return Nanos(if (delta >= 0 && sum < raw) Long.MAX_VALUE else sum)
+}
 
 /** [code] as [Want] and [Next] carry it: 62 bits, the largest any protocol here puts on the wire. */
 private fun payload(code: WireCode): Long {

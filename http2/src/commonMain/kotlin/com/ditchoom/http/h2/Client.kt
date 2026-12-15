@@ -45,6 +45,7 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.after
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.peerReasonOf
 
@@ -318,7 +319,7 @@ public class H2Client(
             if (!writePreface(out)) return Next.Idle
             prefaceSent = Owed.Yes
             if (conn == Conn.Preface) conn = Conn.Open
-            settingsAt = now.raw + settings.settingsWait.inWholeNanoseconds
+            settingsAt = now.after(settings.settingsWait).raw
         }
         if (!writeControl(out, now)) return deadlines(now)
         if (conn == Conn.Failing) return failFlush(out, now)
@@ -331,7 +332,7 @@ public class H2Client(
             out.cut(Mark.Finished)
             conn = Conn.Closed
             closedInOrder = Owed.Yes
-            closeAt = now.raw + settings.closeWait.inWholeNanoseconds
+            closeAt = now.after(settings.closeWait).raw
             return Next.wakeAt(Nanos(closeAt))
         }
         return deadlines(now)
@@ -798,7 +799,7 @@ public class H2Client(
             frameHeader(w, 8, PING, 0, 0)
             w.writeLong(probePayload)
             ping = PingState.Sent
-            probeAt = now.raw + settings.pingWait.inWholeNanoseconds
+            probeAt = now.after(settings.pingWait).raw
         }
         // Half the window owed back, as usual; or, once held pieces pin part of the window, as much owed as the server has
         // left, so the part they pin never stops the other streams.
@@ -1097,7 +1098,7 @@ public class H2Client(
         if (!writeGoAway(out, failCode)) return Next.Idle
         out.cut(Mark.Finished)
         conn = Conn.Failed
-        closeAt = now.raw + settings.closeWait.inWholeNanoseconds
+        closeAt = now.after(settings.closeWait).raw
         return Next.wakeAt(Nanos(closeAt))
     }
 
