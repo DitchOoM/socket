@@ -145,6 +145,30 @@ class CodecWriteTests {
         }
     }
 
+    /**
+     * Closes the link and lets its flush finish, so the runs it still holds go back: a test that leaves them held fails the
+     * wasm linear-memory guard (run 49446333893: 327688 bytes kept, bound 131072).
+     */
+    private fun TestScope.release(
+        out: ByteOut,
+        route: FakeRoute,
+    ) {
+        out.scopedSends.closeAfterFlush(Deadline.UntilClosed) { }
+        while (true) {
+            advanceUntilIdle()
+            val gate = route.held.firstOrNull { !it.isCompleted } ?: break
+            gate.complete(Unit)
+        }
+    }
+
+    private companion object {
+        /**
+         * More than two runs (16 KiB each), so it is written whole outside them. The buffer library keeps the links it encoded into for the next
+         * message, and the wasm linear-memory guard counts them as kept: 200 000 B was 204 800 kept against a bound of 131 072.
+         */
+        const val LARGE = 40_000
+    }
+
     private fun indexesIn(
         bytes: ByteArray,
         size: Int,
@@ -170,6 +194,7 @@ class CodecWriteTests {
             advanceUntilIdle()
             assertEquals(1, route.calls.size, "one call for the burst")
             assertEquals((0 until 100).toList(), indexesIn(route.calls.single(), 64))
+            release(out, route)
         }
 
     @Test
@@ -183,6 +208,7 @@ class CodecWriteTests {
             advanceUntilIdle()
             assertEquals(1, route.calls.size, "one gather for the runs")
             assertEquals((0 until 10).toList(), indexesIn(route.calls.single(), 5000))
+            release(out, route)
         }
 
     @Test
@@ -191,7 +217,7 @@ class CodecWriteTests {
             val route = FakeRoute(takesAtOnce = true)
             val out = link(route, scope = this)
             val small = Message(64)
-            val large = Message(200_000)
+            val large = Message(LARGE)
             launch {
                 repeat(3) { assertTrue(out.write(it, small).isOk()) }
                 assertTrue(out.write(3, large).isOk())
@@ -210,13 +236,14 @@ class CodecWriteTests {
             val order = mutableListOf<Int>()
             while (at < all.size) {
                 val index = indexesIn(all.copyOfRange(at, at + 4), 4).single()
-                val size = if (index == 3) 200_000 else 64
+                val size = if (index == 3) LARGE else 64
                 order.add(index)
                 sizes.add(size)
                 at += size
             }
             assertEquals((0..6).toList(), order, "order kept across mixed small and large writes")
             assertEquals(all.size, at)
+            release(out, route)
         }
 
     @Test
@@ -249,6 +276,7 @@ class CodecWriteTests {
             }
             val seen = route.calls.fold(ByteArray(0)) { a, b -> a + b }
             assertEquals((0 until 40).toList(), indexesIn(seen, 1024))
+            release(out, route)
         }
 
     @Test
@@ -273,6 +301,7 @@ class CodecWriteTests {
             assertEquals(68, all.size)
             assertEquals(1, indexesIn(all.copyOfRange(0, 4), 4).single())
             assertEquals(2, indexesIn(all.copyOfRange(64, 68), 4).single())
+            release(out, route)
         }
 
     @Test
