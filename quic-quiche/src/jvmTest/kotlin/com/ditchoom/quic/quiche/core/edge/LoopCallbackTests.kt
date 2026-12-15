@@ -152,10 +152,28 @@ class LoopCallbackTests {
                 // ThreadMXBean on the loop thread measured trySend at 0 B (its gate, place and submit each 0 B) when called as a
                 // statement, and 16 B when its discarded Outcome was the value of an if-branch (the test's own boxing, fixed in the
                 // callback below); the 48 B at worst came before C2 compiled the path, hence WARM_UP.
-                failOnLoopAllocation(budgetBytes = 0) {
-                    index = 0
-                    withTimeout(120.seconds) { while (!finished) kotlinx.coroutines.delay(5) }
+                // Held to zero in the smallest of 8 measured windows, not in one: the loop thread that crosses a method's C2 threshold
+                // asks for the compile and is charged the request's constant-string resolution once (128 B and 272 B in one call on CI,
+                // about 1 run in 8, none under -Xbatch or C1). A real allocation per frame shows in every window.
+                var allocating = 0
+                var last: LoopAllocationError? = null
+                for (window in 0 until WINDOWS) {
+                    try {
+                        failOnLoopAllocation(budgetBytes = 0) {
+                            index = 0
+                            if (window > 0) {
+                                finished = false
+                                stream.send.trySend(PingView(), codec)
+                            }
+                            withTimeout(120.seconds) { while (!finished) kotlinx.coroutines.delay(5) }
+                        }
+                        break
+                    } catch (overrun: LoopAllocationError) {
+                        allocating++
+                        last = overrun
+                    }
                 }
+                assertTrue(allocating < WINDOWS, "every one of $WINDOWS windows allocated on the loop: $last")
                 client.connection.close(com.ditchoom.quic.QuicError.NoError)
             }
             assertTrue(onLoop.all { it }, "every callback ran on the client's loop thread")
@@ -284,5 +302,6 @@ class LoopCallbackTests {
     private companion object {
         const val WARM_UP = 20_000
         const val MEASURED = 100
+        const val WINDOWS = 8
     }
 }
