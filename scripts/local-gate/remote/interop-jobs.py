@@ -18,6 +18,9 @@ def split(default, serial):
     return [t for t in default if t not in serial], [t for t in default if t in serial]
 
 
+EXTRA_ALONE = {"our-client-migrating": "transfer", "our-server-raised-streams": "multiplexing"}
+
+
 def main(argv):
     peers_json, qdir, tests, serial, *cells = argv[1:]
     explicit = tests != ""
@@ -27,6 +30,12 @@ def main(argv):
         os.makedirs(os.path.join(qdir, q), exist_ok=True)
     for n, cell in enumerate(cells):
         direction, _, peer = cell.partition(":")
+        if direction in EXTRA_ALONE and peer:
+            # One extra run on its own (remote/interop-cells.sh): a single parallel job, its test list only a label.
+            job = f"{n:03d}p-{direction}-{peer}"
+            with open(os.path.join(qdir, "q-parallel", job), "w") as f:
+                f.write(f"{job} {cell} 0 {EXTRA_ALONE[direction]}\n")
+            continue
         if not peer or direction not in ("our-client", "our-server"):
             sys.exit(f"not a cell: {cell}")
         parallel, serialized = split(default, serial)

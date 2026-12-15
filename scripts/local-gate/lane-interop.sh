@@ -8,9 +8,10 @@
 #             only those cells (a filtered copy of the expectations), --stale=fail
 #   standard  peers quic-go, ngtcp2, quiche and picoquic, every test and CI's extra cells (retry, raised streams, migration);
 #             judged on those peers' cells
-#   full      every peer in peers.json; the whole judge, exactly CI's: --stale=fail
+#   full      every peer in peers.json but chrome and haproxy, judged on those cells: --stale=fail
 # Not mirrored: the peer `chrome` (a headless-Chrome client image) and the held haproxy image (ghcr.io/ditchoom/haproxy-qns,
-# pulled with CI's GITHUB_TOKEN). Both are left out of a full run, so a full run's judge reports their cells missing.
+# pulled with CI's GITHUB_TOKEN). Both are left out of a full run; the lane says "not run locally, CI covers these" and the judge
+# is given only the cells the lane planned (interop-judge-subset.py), so those two are not reported missing.
 # Shared hosts (all optional, from .local-gate.env): GATE_INTEROP_CPUS caps the runner and the cells' containers to that many cpus
 # in all; GATE_INTEROP_CLEAN_IMAGES=1 removes every image the run added; GATE_INTEROP_MIN_FREE_GB (default 10) refuses to start
 # when the host has less free; everything remote runs under `nice -n 10`. Nothing the lane did not create is touched.
@@ -98,31 +99,11 @@ if [ -s "$GATE_LANE_DIR/results/rig-fault.txt" ]; then
 fi
 "${SSH[@]}" "rm -rf $remote_out ~/ditchoom-gate/in/interop-src-$sha12.tgz" >/dev/null 2>&1
 
-# Judge. A partial run is judged on the cells it ran: a copy of the expectations with only those peers and tests.
+# Judge. Every mode judges the cells the lane planned (a copy of the expectations with only those, and the tests it ran); a
+# planned cell that left no result still fails as MISSING. What the lane never runs is named, not judged.
 exp=$GATE_SRC/test-harness/quic-interop/expectations.json
-judge_exp=$exp
-if [ "$GATE_MODE" != full ]; then
-  judge_exp=$GATE_LANE_DIR/expectations-subset.json
-  python3 -I - "$exp" "$judge_exp" "$tests" "$peers" "${GATE_INTEROP_CELLS:+$cells}" <<'PY'
-import json, sys
-exp, out, tests, peers, cells = sys.argv[1:6]
-keep_cells = set(cells.split())
-keep_tests = None if tests == "-" else set(tests.split(","))
-keep_peers = set(peers.split())
-e = json.load(open(exp))
-sub = {}
-for direction, by_peer in e.items():
-    # The extra cells (migrating client, raised streams) run only when every test does.
-    if keep_tests is not None and direction not in ("our-client", "our-server") and isinstance(by_peer, dict):
-        continue
-    if not isinstance(by_peer, dict):
-        sub[direction] = by_peer
-        continue
-    sub[direction] = {p: ({t: v for t, v in ts.items() if keep_tests is None or t in keep_tests} if isinstance(ts, dict) else ts)
-                      for p, ts in by_peer.items() if p in keep_peers and (not keep_cells or f"{direction}:{p}" in keep_cells)}
-json.dump(sub, open(out, "w"), indent=1)
-PY
-fi
+judge_exp=$GATE_LANE_DIR/expectations-subset.json
+python3 -I "$here/interop-judge-subset.py" "$exp" "$judge_exp" "$tests" "$cells" | tee -a "$GATE_LANE_DIR/lane.log"
 python3 "$GATE_SRC/.github/scripts/quic-interop-gate.py" judge "$judge_exp" "$GATE_LANE_DIR/results" --stale=fail > "$GATE_LANE_DIR/judge.md" 2>&1
 jrc=$?
 sed -n '1p;3p' "$GATE_LANE_DIR/judge.md" | tee -a "$GATE_LANE_DIR/lane.log"
