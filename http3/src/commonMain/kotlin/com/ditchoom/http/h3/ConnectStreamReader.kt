@@ -77,7 +77,12 @@ internal class ConnectStreamReader(
         when (at) {
             is Framing.Data -> {
                 val piece = minOf(at.left, lent.remaining().toLong()).toInt()
-                val copy = pool.allocate(piece.bytes)
+                // What an unfinished capsule holds moves into the new buffer, so it stays in one: a pooled buffer is far larger
+                // than a piece can be, and a peer chooses the pieces. At most a close capsule is held, so the move is small.
+                val held = capsules.available()
+                val copy = pool.allocate((held + piece).bytes)
+                for (i in 0 until held) copy.writeByte(capsules.peekByte(i))
+                capsules.skip(held)
                 val limit = lent.limit()
                 lent.setLimit(lent.position() + piece)
                 copy.write(lent)
