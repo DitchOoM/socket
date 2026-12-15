@@ -210,7 +210,10 @@ class AppleDescriptorReleaseTests {
     fun peerClosesAndClientReadsEndButNeverCloses() =
         scenario {
             withServer(closeAtOnce) { port ->
-                assertReleased("peer closes, client reads end, no close") {
+                // The peer's end ends reads only (the socket may still write), so the connection is released when the
+                // unclosed socket is collected, which runs its cleaner: the count is waited on with collections, not on
+                // the runtime's periodic one (about 10 s after the last, the length of SETTLE).
+                assertReleased("peer closes, client reads end, no close", collectWhileSettling = true) {
                     val socket = ClientSocket.allocate()
                     socket.open(port, "127.0.0.1")
                     drain(socket)
