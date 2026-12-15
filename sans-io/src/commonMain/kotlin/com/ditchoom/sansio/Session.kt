@@ -55,6 +55,13 @@ public interface Transport : LinkMemory {
     ) {
         clock.sleepUntil(until)
     }
+
+    /**
+     * What tells this transport's observer about the dial [session] is about to make: its link joined to the session, then
+     * its start and its end. The session asks before every [run]. The default is [LinkTurn.None]; a transport that has an
+     * observer answers a turn that tells, and nothing is allocated when it has none.
+     */
+    public fun link(session: Driven): LinkTurn = LinkTurn.None
 }
 
 /**
@@ -63,6 +70,12 @@ public interface Transport : LinkMemory {
  */
 @ExperimentalSansIoApi
 public abstract class Driven internal constructor() : Machine {
+    /** The session this runs, as its facts name it. */
+    public abstract val at: Where.Session
+
+    /** The dial under way, as the transport answered it ([Transport.link]); [LinkTurn.None] between dials. */
+    public abstract val turn: LinkTurn
+
     /** The link is up: [link] says what it offers, [wake] runs the pump's next turn. The first [onFlush] follows. */
     public abstract fun opened(
         link: LinkInfo,

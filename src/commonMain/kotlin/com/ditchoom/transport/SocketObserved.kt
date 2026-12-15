@@ -91,7 +91,7 @@ data class Connected internal constructor(
     }
 }
 
-/** The connect answered [failure] after [timing]: a [Level.Warning] when it may work later, else a [Level.Problem]. */
+/** The connect answered [failure] after [timing]: a [Level.Warning] when it may work later, else a [Level.Problem]; our own end of it ([End.ByUs]) is [Level.Info]. */
 @ConsistentCopyVisibility
 data class ConnectFailed internal constructor(
     val failure: Failure,
@@ -100,7 +100,13 @@ data class ConnectFailed internal constructor(
 ) : Fact(),
     SocketObserved,
     ConnectSummary {
-    override val level: Level get() = if (failure is Unavailable) Level.Warning else Level.Problem
+    override val level: Level
+        get() =
+            when (failure) {
+                is End.ByUs -> Level.Info
+                is Unavailable -> Level.Warning
+                else -> Level.Problem
+            }
 
     override fun write(out: FactWriter) {
         out.put("failure", failure)
