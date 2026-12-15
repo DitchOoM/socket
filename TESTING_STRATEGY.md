@@ -471,6 +471,24 @@ No container fixes a wall-clock assertion. The principle: **assert observable st
 
 ---
 
+### 5a. Enforced: a gating test does not depend on machine speed
+
+`scripts/CoreDefaultsCheck.java` rule X (run by `--rules=all`, in CI and `scripts/prepush.sh`) fails the build for a test that
+asserts on real time it measured (`elapsedNow()`, `measureTime`, `System.nanoTime()`, `currentTimeMillis()`), or that follows a bare
+real sleep (`Thread.sleep`, a real-time `delay`) with an exact `assertEquals`/`assertTrue`/`assertFalse`. A hang guard (`withTimeout`)
+is fine: it only stops a stuck test, and nothing asserts how long anything took. Classes the build already runs outside the gating
+lanes (`timingSensitive` in `build.gradle.kts`) and benchmark source sets are exempt; a file that defines its own `Clock` or uses
+virtual clocks reads time it drives and is skipped.
+
+Use instead: a clock the test drives, and an order the test forces. The example is `TcpFramePlacementTests` and
+`CoreDecodePlacementTests`: whether a decode overran its class is measured on the link's configured clock, so the test hands the link
+a clock that only the codec moves (`TransportConfig.withClocks`, `ServerConfig(clocks = ...)`), and "no decode overran" and "three
+overran, so the decoder is the reader's" are two tests with exact assertions, true on any machine. Existing hits are in
+`scripts/test-speed-baseline.txt`; a new hit fails, and a baseline line that no longer matches fails too, so the list only shrinks.
+What the rule cannot see: an exact count that depends on speed without a clock being read (the placement test's old
+`assertEquals(0L, placed.demoted)`), a time value that reaches an assertion through a function call, a sleep with its assertion more
+than two lines later, and a poll loop.
+
 ## 6. Migration path — phased, suite stays green throughout
 
 **Phase 0 — stop the bleeding (no harness, ~1 day). ✅ DONE — commit `5421d42`.** Pure assertion fixes, mergeable immediately:
