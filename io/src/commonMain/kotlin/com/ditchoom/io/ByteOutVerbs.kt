@@ -44,8 +44,9 @@ suspend inline fun ByteOut.write(
 ): Outcome<Unit> {
     val sends = scopedSends
     try {
+        var at = 0
         segments.forEachRun { run ->
-            var sent = sends.sendNow(run, policy)
+            var sent = sends.sendRunNow(segments, at++, run, policy)
             if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, run, policy)
             if (sent is Failure) return Outcome.failed(sent)
         }

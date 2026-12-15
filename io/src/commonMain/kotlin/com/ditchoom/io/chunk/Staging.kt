@@ -16,6 +16,15 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.io.InternalIoApi
 
 /**
+ * A factory whose buffers are runs of [pool]: staging takes and gives back through that pool itself, because a pool made over
+ * the factory would be handed runs of another pool and refuse to take them back.
+ */
+@InternalIoApi
+interface PoolBackedMemory {
+    val pool: BufferPool
+}
+
+/**
  * Buffers that never leave the library, shared by every link that was given the same [memory]: a value is encoded into
  * one to be sent, and a frame that spans reads is put together in one. Taken and given back on any thread. When [memory]
  * is a [BufferPool] the buffers go through its raw take and give-back (no wrapper, no allocation once warm); any other
@@ -27,6 +36,7 @@ import com.ditchoom.io.InternalIoApi
 ) {
     private val pool: BufferPool =
         memory as? BufferPool
+            ?: (memory as? PoolBackedMemory)?.pool
             ?: BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = STAGING_BYTES, factory = memory)
 
     /** A write-ready buffer of at least [size] bytes; back with [giveBack], once. */

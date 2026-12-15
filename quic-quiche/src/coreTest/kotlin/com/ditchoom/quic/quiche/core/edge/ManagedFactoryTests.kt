@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -153,6 +154,23 @@ class ManagedFactoryTests {
             }
         assertEquals(0L, copied)
         assertTrue(seen.tryReceive().getOrNull().let { true })
+    }
+
+    @Test
+    fun aBuilderWriteIsBuiltInTheConnectionsMemoryAndCopiesNothing_evenOnAManagedFactory() {
+        val (copied, got) =
+            withDrainingListener(BufferFactory.managed().strictNoManagedCopies(), expected = 2 * SENT) {
+                val staged = assertIs<StagedMemory>(bufferFactory, "a managed factory is staged in BufferPool.io")
+                val stream = openStream().orFail()
+                repeat(2) {
+                    stream.send
+                        .write { repeat(SENT) { writeByte(7) } }
+                        .orReturn { fail("not sent: $it") }
+                }
+                staged.copiedBytes
+            }
+        assertEquals(2 * SENT, got, "the listener received every byte the builder wrote")
+        assertEquals(0L, copied, "the runs the builder made are the connection's own: adopted, not copied")
     }
 
     private fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }

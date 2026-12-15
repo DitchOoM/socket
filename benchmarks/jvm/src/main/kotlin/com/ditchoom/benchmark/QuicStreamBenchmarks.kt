@@ -16,6 +16,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write
+import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
 import kotlinx.coroutines.runBlocking
 import org.openjdk.jmh.annotations.Benchmark
 import org.openjdk.jmh.annotations.BenchmarkMode
@@ -75,6 +76,51 @@ open class QuicLongLivedStreamRoundTrip {
         runBlocking {
             request.position(0)
             stream.send.writeBounded(request)
+            stream.receive.readExactly(size)
+        }
+}
+
+/**
+ * [QuicLongLivedStreamRoundTrip] with the request built by `write { }` in the connection's own memory, each op: the bytes the
+ * builder wrote are what the stream's queue sends (a 64 B run, or a 64 KiB request of several runs), where a plain write of a
+ * buffer copies them into the queue's own chunks. 64 and 65,536 bytes.
+ */
+@State(Scope.Benchmark)
+@BenchmarkMode(Mode.SampleTime)
+@OutputTimeUnit(TimeUnit.MICROSECONDS)
+open class QuicBuilderWriteRoundTrip {
+    @Param("64", "65536")
+    var size: Int = 0
+
+    private lateinit var loopback: QuicLoopback
+    private lateinit var stream: QuicStream
+
+    @Setup(Level.Trial)
+    fun setUp() {
+        assertQuicheBackend()
+        loopback = QuicLoopback()
+        stream = runBlocking { loopback.client.openBenchStream() }
+    }
+
+    @TearDown(Level.Trial)
+    fun tearDown() {
+        runBlocking { stream.send.finish() }
+        loopback.close()
+    }
+
+    @Benchmark
+    fun roundTrip(): Int =
+        runBlocking {
+            stream.send
+                .write {
+                    writeByte(ECHO_MARKER)
+                    var left = size - 1
+                    while (left >= 8) {
+                        writeLong(0x7272727272727272L)
+                        left -= 8
+                    }
+                    while (left-- > 0) writeByte('r'.code.toByte())
+                }.outcomeGetOrElse { error("not written: $it") }
             stream.receive.readExactly(size)
         }
 }

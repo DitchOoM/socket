@@ -94,6 +94,34 @@ internal class StreamOutbox(
         return sent
     }
 
+    override fun adopt(chunk: PlatformBuffer): Queued {
+        if (chunk.nativeMemoryAccess == null) return Queued.Part
+        val length = chunk.remaining()
+        when (val open = refusal(host)) {
+            is Queued.Ended -> return open
+            is SendOpen.Takes -> Unit
+        }
+        if (length == 0) return Queued.Part
+        when (enter(SENDER)) {
+            GateEntry.In -> Unit
+            GateEntry.Closed -> return closedRefusal(host)
+        }
+        // Whole or not at all, as a value is: it passes the bound by at most itself, and needs a slot of its own.
+        val taken =
+            try {
+                if (queued() >= OUTBOX_CAPACITY || slotsFree() == 0) {
+                    Queued.Part
+                } else {
+                    publish(chunk, length, ChunkKind.Own)
+                    Queued.All
+                }
+            } finally {
+                leaveFreeing(SENDER)
+            }
+        if (taken === Queued.All) schedule()
+        return taken
+    }
+
     /** Inside the gate: copies what the queue has room for of the [left] bytes at [from], into the open chunk first, then a new one. */
     private fun copyIn(
         bytes: ReadBuffer,

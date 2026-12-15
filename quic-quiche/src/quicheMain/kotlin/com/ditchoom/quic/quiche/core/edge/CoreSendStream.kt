@@ -1,10 +1,15 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalBufferApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.handleOf
+import com.ditchoom.buffer.pool.segmentsRunSlice
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Published
 import com.ditchoom.outcome.Busy
@@ -70,6 +75,45 @@ internal class CoreSendStream(
 
     /** Made once with the stream, so a write through it allocates nothing. */
     override val seam: QuicSendSeam = CoreSendSeam(this)
+
+    /**
+     * A run of segments the caller is about to close: native memory is kept as it is (the stream's queue holds a reference to its
+     * link, and sends from where it lies), so nothing is copied. A run the queue cannot take whole now, or memory quiche cannot
+     * read, is queued as [sendNow] does, and copied.
+     */
+    override fun sendRunNow(
+        segments: ByteSegments,
+        run: Int,
+        bytes: ReadBuffer,
+        policy: Deadline,
+    ): Any {
+        if (bytes.nativeMemoryAccess != null && adopted(segments, run, bytes)) {
+            bytes.position(bytes.limit())
+            return Unit
+        }
+        return sendNow(bytes, SendEnd.More)
+    }
+
+    /** Whether the stream's queue took run [run] of [segments], viewed by [bytes], without a copy. */
+    private fun adopted(
+        segments: ByteSegments,
+        run: Int,
+        bytes: ReadBuffer,
+    ): Boolean {
+        val length = bytes.remaining()
+        if (length == 0 || gate.claim() == SenderClaim.Busy) return false
+        try {
+            if (verdict.load() is Verdict.Failed) return false
+            // The run's address is read from the view the caller lent, before the hold is made.
+            val address = (bytes.nativeMemoryAccess ?: return false).nativeAddress + bytes.position()
+            val kept = AdoptedRun(segmentsRunSlice(handleOf(segments), run, 0, length), address, length.toLong())
+            if (outbox.adopt(kept) === Queued.All) return true
+            kept.freeNativeMemory()
+            return false
+        } finally {
+            gate.release()
+        }
+    }
 
     /** Queues [bytes] from their position, as [write] does, and moves them past what it took; one that must wait goes on holding the [gate]. */
     override fun sendNow(
