@@ -38,6 +38,19 @@ internal fun ConnParts.rearm(
 }
 
 /**
+ * Arms an ended connection that still holds quiche, for its close: quiche's timeout and the linger's wakes. The serve of an
+ * ended connection runs none of the other components' steps, so a wake of theirs would stay due, and be offered again at
+ * once, for as long as quiche is held.
+ */
+internal fun ConnParts.rearmEnded(
+    now: Nanos,
+    fire: Runnable,
+) {
+    life.offerWake(timer.sink)
+    timer.rearm(now, fire)
+}
+
+/**
  * The connection's deadline fell due at [now]: quiche's timeout runs, and is recorded, when quiche's own timer has fallen
  * due, and a client's silence watch then reads the expiries it left; while unconfirmed the handshake counts its PTO
  * expiries. A deadline armed from a turn's start falls due before quiche's timer does; a replay that ran its timer

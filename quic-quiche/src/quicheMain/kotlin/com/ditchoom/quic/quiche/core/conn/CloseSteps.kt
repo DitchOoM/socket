@@ -247,7 +247,7 @@ internal fun ConnParts.over(
     for (n in before until out.pending) flight.datagramOut(now, out.storage, out.offsetOf(n), out.lengthOf(n))
     if (linger.due(now)) life.settle()
     when (linger.holds()) {
-        Holding.Quiche -> rearm(now, fire)
+        Holding.Quiche -> rearmEnded(now, fire)
         Holding.Ids -> {
             linger.offerWake(timer.sink)
             timer.armOffered(fire)
