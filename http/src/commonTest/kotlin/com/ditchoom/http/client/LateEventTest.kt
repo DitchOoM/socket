@@ -2,11 +2,10 @@
 
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.readString
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -261,7 +260,6 @@ class LateEventTest {
             assertTrue(!r.stream.isEnded, "the next call's stream goes on")
             assertTrue(!r.isReusable, "and its turn is still the lane's")
         }
-
 }
 
 private fun ReadBuffer.text(): String = readString(remaining())

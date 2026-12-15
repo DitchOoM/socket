@@ -209,7 +209,8 @@ open class ScopedIoAllocationTest {
                 fill.put((MESSAGE - 2).toByte())
                 fill.position(fill.position() + MESSAGE - 2)
             }
-            val sent = leastPerRound({ peer.drainReady(drain) }) { repeat(OPS) { link.write(MESSAGE, Padding).fold({ }, { error("$it") }) } }
+            val sent =
+                leastPerRound({ peer.drainReady(drain) }) { repeat(OPS) { link.write(MESSAGE, Padding).fold({ }, { error("$it") }) } }
             val received =
                 leastPerRound({ peer.fill(fill) }) {
                     repeat(OPS) { link.read(Padding) { n: Int -> check(n == MESSAGE) }.fold({ }, { error("$it") }) }

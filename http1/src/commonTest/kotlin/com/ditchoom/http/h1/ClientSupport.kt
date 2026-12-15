@@ -1,6 +1,5 @@
 package com.ditchoom.http.h1
 
-import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -26,6 +25,7 @@ import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.conformance.Metering

@@ -2,13 +2,13 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.sansio.testkit.view
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.managed
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkReads
@@ -35,6 +35,7 @@ import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.testkit.view
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
@@ -569,6 +570,8 @@ internal class BoundedTransport(
     private val limits: Limits,
     private val chunkBytes: Int,
 ) : Transport {
+    override val memory: BufferFactory = BufferFactory.managed()
+
     override val clock: Clock get() = MonotonicClock
 
     override suspend fun run(session: Driven): Failure {
@@ -591,6 +594,8 @@ internal class BoundedTransport(
 private class ThrowingReaderTransport(
     private val bug: Throwable,
 ) : Transport {
+    override val memory: BufferFactory = BufferFactory.managed()
+
     override val clock: Clock get() = MonotonicClock
 
     override suspend fun run(session: Driven): Failure =

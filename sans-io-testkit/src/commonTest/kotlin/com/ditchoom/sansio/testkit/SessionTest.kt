@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
 import com.ditchoom.outcome.End
@@ -76,7 +77,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.buffer.pool.foreignByteSegments
 
 /**
  * The session core run on a scripted transport and a [VirtualClock]: ops on the lane, the lifecycle a watch sees, the
@@ -206,6 +206,8 @@ class SessionTest {
         override val clock: Clock,
         private val name: String,
     ) : Transport {
+        override val memory: BufferFactory = BufferFactory.managed()
+
         val dials = ArrayList<Dial>()
         val dial: Dial get() = dials.last()
 
@@ -790,6 +792,8 @@ class SessionTest {
         val session = session()
         val wrapped =
             object : Transport {
+                override val memory: BufferFactory = BufferFactory.managed()
+
                 override val clock: Clock = this@SessionTest.clock
 
                 override suspend fun run(session: Driven): Failure = transport.run(session.under(Handshake()))
@@ -811,6 +815,8 @@ class SessionTest {
         val tcp = Scripted(clock, "tcp")
         val wsOverHandshake =
             object : Transport {
+                override val memory: BufferFactory = BufferFactory.managed()
+
                 override val clock: Clock = this@SessionTest.clock
 
                 override suspend fun run(session: Driven): Failure = ws.run(session.under(Handshake()))
@@ -929,6 +935,8 @@ class SessionTest {
         val session = Session(factory, Limits.Default, Reconnect.Never)
         val copied =
             object : Transport {
+                override val memory: BufferFactory = BufferFactory.managed()
+
                 override val clock: Clock = this@SessionTest.clock
 
                 override suspend fun run(session: Driven): Failure = transport.run(session.under(Copying()))

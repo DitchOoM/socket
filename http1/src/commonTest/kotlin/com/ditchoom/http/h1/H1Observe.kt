@@ -1,6 +1,5 @@
 package com.ditchoom.http.h1
 
-import com.ditchoom.sansio.testkit.view
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.Method
@@ -11,6 +10,7 @@ import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.conformance.Metering
 import com.ditchoom.sansio.testkit.conformance.Step
+import com.ditchoom.sansio.testkit.view
 
 /** One message as a peer read it: its start line, its fields (`name: value`, name lower-cased) and its content. */
 internal data class WireMessage(

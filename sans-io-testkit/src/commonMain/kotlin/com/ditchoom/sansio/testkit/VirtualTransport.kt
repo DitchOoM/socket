@@ -1,5 +1,7 @@
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.LaneWake
@@ -35,9 +37,17 @@ public class VirtualTransport(
     private val info: LinkInfo,
     /** The most the layer below holds for the machine, and the output kept between takes, per link. */
     private val bound: Int,
+    /**
+     * Where the session's bytes are made: a test that holds a protocol to no copies passes a strict factory here, so an
+     * encode into any other memory shows.
+     */
+    override val memory: BufferFactory = BufferFactory.managed(),
 ) : Transport {
     /** A transport of [LinkInfo.ByteStream] links with a 64 KiB bound. */
     public constructor(clock: VirtualClock) : this(clock, LinkInfo.ByteStream, DEFAULT_BOUND)
+
+    /** A transport of [LinkInfo.ByteStream] links with a 64 KiB bound, whose bytes are made in [memory]. */
+    public constructor(clock: VirtualClock, memory: BufferFactory) : this(clock, LinkInfo.ByteStream, DEFAULT_BOUND, memory)
 
     private val dialling = ArrayDeque<Dial>()
     private var opened: Opened = Opened.Never

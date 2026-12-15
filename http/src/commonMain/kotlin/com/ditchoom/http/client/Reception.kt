@@ -2,15 +2,14 @@
 
 package com.ditchoom.http.client
 
-import com.ditchoom.sansio.ownedCopy
-import com.ditchoom.buffer.pool.runCountOf
-import com.ditchoom.buffer.pool.handleOf
-import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.handleOf
+import com.ditchoom.buffer.pool.runCountOf
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -25,6 +24,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Seq
+import com.ditchoom.sansio.ownedCopy
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletionHandler
 import kotlinx.coroutines.flow.FlowCollector
@@ -107,6 +107,7 @@ internal class Reception(
         private set
     private var offered = OFFER_NONE
     private var pieces = 0
+
     // The one piece of a content in one piece, held by its raw handle while [holding]: the caller reads it in place.
     private var held = 0L
     private var holding = false

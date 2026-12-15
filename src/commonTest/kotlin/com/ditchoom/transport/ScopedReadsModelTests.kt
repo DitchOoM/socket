@@ -6,7 +6,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.testkit.bufferOrNull
-import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import kotlinx.coroutines.test.runTest
 import kotlin.random.Random

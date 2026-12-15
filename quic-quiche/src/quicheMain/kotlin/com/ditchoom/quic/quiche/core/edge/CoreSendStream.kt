@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.io.Deadline
@@ -34,11 +35,14 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 @Published
 internal class CoreSendStream(
-    connection: CoreConnection,
+    private val connection: CoreConnection,
     private val half: SendHalf,
     val codes: QuicAbortCodes,
 ) : QuicSends(),
     QuicSendStream {
+    /** The connection's memory, where its packets are made. */
+    override val memory: BufferFactory get() = connection.bufferFactory
+
     /** The stream's send queue; its receive direction listens to it for room. */
     val outbox: SendOutbox = StreamOutbox(connection, half.id, SenderGate())
 

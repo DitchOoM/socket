@@ -1,6 +1,5 @@
 package com.ditchoom.http.h1
 
-import com.ditchoom.sansio.testkit.view
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -14,6 +13,7 @@ import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.sansio.testkit.view
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

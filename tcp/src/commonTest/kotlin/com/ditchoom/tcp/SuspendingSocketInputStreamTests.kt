@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
 import com.ditchoom.io.ByteIn
-import com.ditchoom.io.write
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScriptedChunks
 import com.ditchoom.transport.ScriptedIn

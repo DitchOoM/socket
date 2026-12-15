@@ -1,7 +1,5 @@
 package com.ditchoom.http.h2
 
-import com.ditchoom.sansio.testkit.view
-import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -23,8 +21,10 @@ import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.sansio.testkit.view
 
 // ── frames as a server writes them ─────────────────────────────────────────────────────────────────────────────────
 

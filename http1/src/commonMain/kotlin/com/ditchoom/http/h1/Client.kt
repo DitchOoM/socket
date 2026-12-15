@@ -2,11 +2,11 @@
 
 package com.ditchoom.http.h1
 
-import com.ditchoom.buffer.pool.handleOf
-import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
@@ -100,6 +100,7 @@ public class H1Client(
     private var declared = 0L
     private var offered = 0L
     private var chunkEndOwed = 0
+
     // The handle of the piece a full link left with us after its chunk size line went out: owned, closed when it is gone.
     private var pending = 0L
     private var hasPending = 0

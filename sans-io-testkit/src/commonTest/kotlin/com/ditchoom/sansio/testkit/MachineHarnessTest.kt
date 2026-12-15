@@ -2,6 +2,7 @@
 
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.buffer.writeString
@@ -17,7 +18,6 @@ import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 
 /** The harness as a host: probes reach a `Probe`, linked bodies are taken whole or not at all, marks arrive at their bytes. */
 class MachineHarnessTest {

@@ -1,5 +1,6 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.outcome.Failure
 import kotlin.concurrent.atomics.AtomicInt
 
@@ -16,6 +17,9 @@ public class Fallback private constructor(
 
     /** The one clock every rung shares. */
     override val clock: Clock = rungs[0].clock
+
+    /** The memory of the rung that last reached the machine: the one the session's next dial starts on. */
+    override val memory: BufferFactory get() = rungs[preferred.load()].memory
 
     override suspend fun run(session: Driven): Failure {
         val start = preferred.load()

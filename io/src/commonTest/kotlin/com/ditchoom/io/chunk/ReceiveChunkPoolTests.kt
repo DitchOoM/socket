@@ -2,9 +2,10 @@ package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.SegmentsGone
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
@@ -13,8 +14,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.pool.SegmentsGone
 
 /** Counts each chunk's allocation and frees (by identity), and refuses a free of memory a test still marks as lent. */
 internal class CountingChunkMemory : ChunkMemory {

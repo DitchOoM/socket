@@ -8,7 +8,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.read
-import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -49,6 +48,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
 
 /**
  * A managed factory works for QUIC: it used to be refused at setup. Native code cannot read its memory, so the connection stages

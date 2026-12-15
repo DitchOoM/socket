@@ -2,9 +2,6 @@
 
 package com.ditchoom.io
 
-import kotlin.test.assertFailsWith
-import com.ditchoom.buffer.pool.SegmentsGone
-import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -17,6 +14,10 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.pool.SegmentsGone
+import com.ditchoom.buffer.pool.foreignByteSegments
+import com.ditchoom.buffer.pool.openSegmentCount
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.chunk.EarlyRuns
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.SendBudget
@@ -31,6 +32,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -180,12 +182,61 @@ class CodecWriteTests {
         }
 
     @Test
+    fun aBuilderWriteIsBuiltInTheLinksMemoryAndWrittenWhereItWasBuilt() =
+        runTest {
+            val route = FakeRoute(takesAtOnce = true)
+            val memory = CountingFactory()
+            val out = link(route, scope = this, memory = memory)
+            assertTrue(out.memory === memory, "the link answers its own memory")
+            val open = openSegmentCount()
+            assertTrue(
+                out
+                    .write {
+                        writeInt(42)
+                        writeText("hi")
+                    }.isOk(),
+            )
+            assertEquals(listOf(listOf<Byte>(0, 0, 0, 42, 'h'.code.toByte(), 'i'.code.toByte())), route.calls.map { it.toList() })
+            assertEquals(1, route.seen.size)
+            // No copy: the buffer the link was handed is one of the link's own memory's runs, the one the builder wrote.
+            assertTrue(memory.made.any { it === route.seen[0] }, "handed over in place, from the link's memory")
+            assertEquals(open, openSegmentCount(), "the built segments were taken over and closed")
+        }
+
+    @Test
+    fun aBuilderThatThrowsSendsNothingAndGivesItsMemoryBack() =
+        runTest {
+            val route = FakeRoute(takesAtOnce = true)
+            val out = link(route, scope = this)
+            val open = openSegmentCount()
+            assertFailsWith<IllegalStateException> {
+                out.write {
+                    writeInt(1)
+                    error("refused")
+                }
+            }
+            assertTrue(route.calls.isEmpty())
+            assertEquals(open, openSegmentCount())
+        }
+
+    @Test
     fun segmentsAreWrittenInPlaceInOrderAndTakenOver() =
         runTest {
             val route = FakeRoute(takesAtOnce = true)
             val out = link(route, scope = this)
-            val first = BufferFactory.Default.allocate(3.bytes).apply { writeByte(1); writeByte(2); writeByte(3); resetForRead() }
-            val second = BufferFactory.Default.allocate(2.bytes).apply { writeByte(4); writeByte(5); resetForRead() }
+            val first =
+                BufferFactory.Default.allocate(3.bytes).apply {
+                    writeByte(1)
+                    writeByte(2)
+                    writeByte(3)
+                    resetForRead()
+                }
+            val second =
+                BufferFactory.Default.allocate(2.bytes).apply {
+                    writeByte(4)
+                    writeByte(5)
+                    resetForRead()
+                }
             var released = 0
             val segments = foreignByteSegments(listOf(first, second)) { released++ }
             assertTrue(out.write(segments).isOk())

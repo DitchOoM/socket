@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.drive
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Unavailable
@@ -44,6 +45,8 @@ private class AcceptedTransport(
     private val runs = AtomicInt(0)
 
     override val clock: Clock get() = config.clocks.monotonic
+
+    override val memory: BufferFactory get() = config.bufferFactory
 
     override suspend fun run(session: Driven): Failure {
         if (!runs.compareAndSet(0, 1)) return AcceptedOnce

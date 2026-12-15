@@ -177,7 +177,11 @@ open class NodeSocket(
 
     @InternalSocketApi
     override val scopedSends: ScopedSends =
-        ScopedSends(OrderedWrites(::writeAvailable, ::writeGathered, ::packerNow), linkReads, { config.sendBudget }) { config.bufferFactory }
+        ScopedSends(
+            OrderedWrites(::writeAvailable, ::writeGathered, ::packerNow),
+            linkReads,
+            { config.sendBudget },
+        ) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }

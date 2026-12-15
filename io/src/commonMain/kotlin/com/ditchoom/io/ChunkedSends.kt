@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.PendingRuns
@@ -33,20 +34,27 @@ open class ChunkedSends(
     private val route: WriteRoute,
     private val failures: ThrownFailures,
     /** Where staging and codec writes take memory from, read at the first one: the link's own factory, never a private allocator. */
-    private val memory: () -> BufferFactory = { BufferPool.io },
+    private val memoryOf: () -> BufferFactory = { BufferPool.io },
     /** How much a link may owe the peer from codec writes before a writer waits. */
     private val budget: () -> SendBudget = { SendBudget.Default },
     /** Where a value too large for a run is encoded. */
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) : ScopedSends() {
     // Read at the first write, as [memory] is: a transport hands its factory over before its config is set.
-    private val staging by lazy(LazyThreadSafetyMode.PUBLICATION) { Staging(memory()) }
+    private val staging by lazy(LazyThreadSafetyMode.PUBLICATION) { Staging(memoryOf()) }
+
+    final override val memory: BufferFactory get() = memoryOf()
+
+    // A builder's pool: the link's memory when it is a pool, else one pool over it, made at the first builder write.
+    private val builds by lazy(LazyThreadSafetyMode.PUBLICATION) { memoryOf().let { it as? BufferPool ?: BufferPool(factory = it) } }
+
+    final override fun chain(): ChainedWriteBuffer = ChainedWriteBuffer(builds)
 
     // Made by the first codec write: a link that never writes one holds nothing for it.
     private val pending = AtomicReference<PendingRuns?>(null)
 
     private fun runs(): PendingRuns =
-        pending.load() ?: PendingRuns(memory(), budget(), route, failures, worker, ::counted).let {
+        pending.load() ?: PendingRuns(memoryOf(), budget(), route, failures, worker, ::counted).let {
             if (pending.compareAndSet(null, it)) it else pending.load()!!
         }
 

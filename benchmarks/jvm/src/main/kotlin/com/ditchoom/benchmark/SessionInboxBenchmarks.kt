@@ -2,7 +2,6 @@
 
 package com.ditchoom.benchmark
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End

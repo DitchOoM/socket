@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.send
-import com.ditchoom.quic.write
 import com.ditchoom.testsuite.quic.QuicMalformedPacketTestSuite
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import java.net.InetSocketAddress

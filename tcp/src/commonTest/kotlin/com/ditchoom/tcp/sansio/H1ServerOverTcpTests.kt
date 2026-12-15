@@ -2,8 +2,6 @@
 
 package com.ditchoom.tcp.sansio
 
-import com.ditchoom.sansio.testkit.view
-import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -33,6 +31,8 @@ import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
+import com.ditchoom.sansio.testkit.ConstantBody
+import com.ditchoom.sansio.testkit.view
 import com.ditchoom.tcp.AcceptedOnce
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback

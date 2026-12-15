@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.send
-import com.ditchoom.quic.write
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.DatagramSendException
 import kotlin.coroutines.cancellation.CancellationException

@@ -2,12 +2,11 @@
 
 package com.ditchoom.http.h2
 
-import com.ditchoom.buffer.pool.handleOf
-import com.ditchoom.buffer.pool.byteSegmentsOf
-import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
@@ -22,6 +21,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import java.lang.management.ManagementFactory
@@ -101,6 +101,7 @@ class H2AllocationTest {
 
     // When set, pieces are held past their stream's end and released after the response: the credit-on-release path.
     private var holdPieces = false
+
     // Raw handles: an array of the value class would box each piece.
     private val held = LongArray(4)
     private var heldCount = 0

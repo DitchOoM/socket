@@ -1,9 +1,6 @@
 package com.ditchoom.http.h2
 
-import com.ditchoom.sansio.testkit.view
-import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.readString
@@ -30,6 +27,8 @@ import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.asEnd
+import com.ditchoom.sansio.testkit.ConstantBody
+import com.ditchoom.sansio.testkit.view
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.TransportConfig

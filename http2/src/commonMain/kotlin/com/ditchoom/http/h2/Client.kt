@@ -2,14 +2,14 @@
 
 package com.ditchoom.http.h2
 
-import com.ditchoom.buffer.pool.handleOf
-import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
@@ -1545,6 +1545,7 @@ private class Slot {
     var flow = Flow()
     var declared = -1L
     var offered = 0L
+
     // The handle of the content piece the windows hold back (owned: closed once sent, or when the stream goes), and how
     // much of it has gone ahead in frames already.
     var pending = 0L

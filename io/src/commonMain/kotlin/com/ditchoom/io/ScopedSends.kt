@@ -1,9 +1,12 @@
 package com.ditchoom.io
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.outcome.Failure
 import kotlin.coroutines.CoroutineContext
@@ -14,6 +17,15 @@ import kotlin.coroutines.CoroutineContext
  */
 @InternalIoApi
 abstract class ScopedSends protected constructor() {
+    /** Where this link's writes are built and its values encoded: the link's own memory ([ByteOut.memory]). */
+    abstract val memory: BufferFactory
+
+    /**
+     * A chain to build one write in, over the link's [memory], for [ByteOut.write] with a builder: sealed, its runs are
+     * handed over to the link as they are, so the bytes are written where they were built.
+     */
+    open fun chain(): ChainedWriteBuffer = ChainedWriteBuffer(memory as? BufferPool ?: BufferPool.io)
+
     /** Sends [bytes] now: [Unit], the [Failure] why not, or what [sendWaiting] goes on with, which must then be called. */
     abstract fun sendNow(
         bytes: ReadBuffer,

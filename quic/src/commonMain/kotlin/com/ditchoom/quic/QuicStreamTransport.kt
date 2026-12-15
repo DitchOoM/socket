@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -56,6 +57,9 @@ private class QuicStreamTransport(
     private val connection: QuicConnection,
     override val clock: Clock,
 ) : Transport {
+    /** The connection's: its streams' bytes are made where its packets are. */
+    override val memory: BufferFactory get() = connection.bufferFactory
+
     override suspend fun run(session: Driven): Failure =
         connection.openStream().fold(
             { stream -> drive(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES.bytes) },

@@ -2,6 +2,8 @@
 
 package com.ditchoom.transport.network
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -116,6 +118,8 @@ class NetworkRedialTests {
         private val redials: NetworkRedial,
         private val watch: Watch,
     ) : Transport {
+        override val memory: BufferFactory = BufferFactory.managed()
+
         val dialsAt = ArrayList<Long>()
         override val clock: Clock get() = clockOf
 
@@ -298,6 +302,8 @@ class NetworkRedialTests {
             val forever = CompletableDeferred<Failure>()
             val transport =
                 object : Transport {
+                    override val memory: BufferFactory = BufferFactory.managed()
+
                     override val clock: Clock get() = clock
 
                     override suspend fun idle(
@@ -383,6 +389,8 @@ class NetworkRedialTests {
         var dials = 0
         val transport =
             object : Transport {
+                override val memory: BufferFactory = BufferFactory.managed()
+
                 override val clock: Clock get() = clock
 
                 override suspend fun idle(

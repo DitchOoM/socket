@@ -2,10 +2,10 @@
 
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.pool.handleOf
-import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReceiveStream

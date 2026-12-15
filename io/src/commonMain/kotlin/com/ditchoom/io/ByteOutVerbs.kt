@@ -1,12 +1,14 @@
-@file:OptIn(InternalIoApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalIoApi::class)
 
 package com.ditchoom.io
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import kotlin.coroutines.coroutineContext
@@ -51,6 +53,31 @@ suspend inline fun ByteOut.write(
     } finally {
         segments.close()
     }
+}
+
+/**
+ * Builds one write in this link's own [memory][ByteOut.memory] and sends it whole: the bytes are written where [build]
+ * put them, nothing copied on the way to the operating system. On a datagram link it is one datagram, on a stream one
+ * write that no other caller's bytes interleave.
+ *
+ * ```
+ * socket.write { writeInt(42); writeText("hi") }.orReturn { why -> return why }
+ * ```
+ *
+ * What [build] throws is thrown unchanged, with nothing sent and the memory given back.
+ */
+suspend inline fun ByteOut.write(
+    policy: Deadline = writePolicy,
+    build: WriteBuffer.() -> Unit,
+): Outcome<Unit> {
+    val chain = scopedSends.chain()
+    try {
+        chain.build()
+    } catch (e: Throwable) {
+        chain.release()
+        throw e
+    }
+    return write(byteSegmentsOf(chain.sealHandle()), policy)
 }
 
 /**

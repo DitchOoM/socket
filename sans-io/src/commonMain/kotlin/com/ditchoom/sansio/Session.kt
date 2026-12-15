@@ -1,15 +1,28 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import kotlin.jvm.JvmInline
+
+/**
+ * Where a link's bytes are made: the memory its writes are built in and its codecs encode into, the same memory its
+ * transport hands to the operating system, so nothing is copied on the way out. Declared once, here: a [Transport] has
+ * it, and so do io's byte links (files, TCP, UDP, QUIC streams) and a WebSocket, each answering its own. There is no
+ * process-wide memory: code that encodes takes it from the link it encodes for.
+ */
+@ExperimentalSansIoApi
+public interface LinkMemory {
+    /** Where this link's bytes are made. A wrapper (a carrier stacked on another transport) answers its inner one's. */
+    public val memory: BufferFactory
+}
 
 /**
  * A way to reach one peer. Implemented by socket (tcp, tls, quic stream, …), by wrappers that stack a carrier, and by
  * the test kit.
  */
 @ExperimentalSansIoApi
-public interface Transport {
+public interface Transport : LinkMemory {
     /**
      * Dials one link and pumps [session] over it until that link ends. Answers why it is over: an [End] for a link that
      * was up, in the link's own codes; another [Failure] for one that was never made (unreachable, refused, untrusted).
