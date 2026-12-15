@@ -142,11 +142,15 @@ class TlsBulkReadTests {
             records.giveBack(held)
             val allocatedBefore = plaintexts.allocated
             val third = records.unwrap(Duration.INFINITE, Whose.Librarys) as PlatformBuffer
-            // The ciphertext room comes from the same pool, so the chunk given back may be the room and not the plaintext.
+            // The ciphertext room comes from the same pool, so the chunk given back may be the room and not the plaintext:
+            // what matters is that the read took the given-back chunk from the pool instead of allocating one.
             assertEquals(allocatedBefore, plaintexts.allocated, "a chunk given back is the next read's: the read allocated none")
+            // Only the two chunks the caller still holds are out of the pool: the connection keeps none between reads.
+            assertEquals(2, plaintexts.out(), "chunks out with two lent and none kept by the connection")
             for (i in 0 until HALF) assertEquals((2 + i).toByte(), third[i], "the reused buffer holds the third record")
             records.giveBack(second)
             records.giveBack(third)
+            assertEquals(0, plaintexts.out(), "chunks out once every lent chunk is given back")
             val made = plaintexts.allocated
             repeat(LIFETIME_READS - 3) { records.unwrap(Duration.INFINITE, Whose.Librarys).let(records::giveBack) }
             assertEquals(made, plaintexts.allocated, "chunks allocated by reads that gave each back")

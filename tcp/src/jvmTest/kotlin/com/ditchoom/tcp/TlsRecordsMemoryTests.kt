@@ -26,15 +26,6 @@ class TlsRecordsMemoryTests {
     private val engines =
         listOf("JSSE" to { SSLContext.getInstance("TLS") }, "Conscrypt" to { SSLContext.getInstance("TLS", Conscrypt.newProvider()) })
 
-    /** Buffers [source] has lent and not had back. */
-    private fun ReadBufferSource.out(): Int {
-        val had = allocated
-        val taken = List(had.toInt()) { takeRaw(1.byteCount) }
-        val missing = (allocated - had).toInt()
-        taken.forEach { giveBackRaw(it) }
-        return missing
-    }
-
     private fun everyEngine(block: (where: String, client: SSLEngine, server: SSLEngine) -> Unit) {
         for ((name, context) in engines) {
             for (version in listOf("TLSv1.2", "TLSv1.3")) {
@@ -157,4 +148,13 @@ class TlsRecordsMemoryTests {
         handshakeEngines(client, server)
         return client to server
     }
+}
+
+/** Buffers this source has lent and not had back: taking as many as it ever allocated makes each one still out a fresh allocation. */
+internal fun ReadBufferSource.out(): Int {
+    val had = allocated
+    val taken = List(had.toInt()) { takeRaw(1.byteCount) }
+    val missing = (allocated - had).toInt()
+    taken.forEach { giveBackRaw(it) }
+    return missing
 }
