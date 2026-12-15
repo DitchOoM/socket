@@ -661,7 +661,7 @@ public abstract class com/ditchoom/io/ScopedSends {
 	protected fun <init> ()V
 	public fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
 	public fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
+	public abstract fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
 	public fun closeAfterFlush (Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;)Z
 	public fun flushed (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
@@ -862,6 +862,7 @@ public final class com/ditchoom/io/chunk/LeaseTable {
 	public final fun isOpen (J)Z
 	public final fun lend (Lcom/ditchoom/buffer/ReadBuffer;ILcom/ditchoom/io/chunk/LentKeeper;)J
 	public static synthetic fun lend$default (Lcom/ditchoom/io/chunk/LeaseTable;Lcom/ditchoom/buffer/ReadBuffer;ILcom/ditchoom/io/chunk/LentKeeper;ILjava/lang/Object;)J
+	public final fun pin (J)V
 	public final fun retain-wlGDZ5Q (J)J
 	public final fun stripe ()I
 	public final fun unpin (J)V
