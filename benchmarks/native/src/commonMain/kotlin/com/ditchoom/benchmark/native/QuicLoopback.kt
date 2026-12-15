@@ -7,7 +7,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -29,10 +29,12 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.receiveEach
 import com.ditchoom.quic.send
 import com.ditchoom.quic.tuning.FlowControl
+import com.ditchoom.quic.write
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -46,7 +48,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.quic.handleStreams
 
 /** `--udp-batching Newest|PublicCallsOnly|WithoutSegments|OneDatagramPerCall`: the setting both ends of a diagnosis run with; read when [QuicLoopback.OPTIONS] is first used. */
 internal var udpBatchingOverride: com.ditchoom.quic.tuning.UdpBatching = com.ditchoom.quic.tuning.UdpBatching.Newest
@@ -139,10 +140,10 @@ internal class QuicLoopback(
 /** Opens a stream or stops the benchmark: a benchmark has nothing to do on a connection that opens none. */
 internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
 
-internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.ReadBuffer) = send(buffer, Deadline.Within(IO_TIMEOUT))
+internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.ReadBuffer) = write(buffer, Deadline.Within(IO_TIMEOUT))
 
 internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: com.ditchoom.buffer.ReadBuffer) =
-    send(buffer, SendEnd.Finish, Deadline.Within(IO_TIMEOUT))
+    write(buffer, SendEnd.Finish, Deadline.Within(IO_TIMEOUT))
 
 /** Reads until [expected] bytes have arrived; a stream that ends or stalls first stops the benchmark. */
 internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {
@@ -185,7 +186,7 @@ internal suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
                             first = false
                             echo = this[0] == ECHO_MARKER
                         }
-                        if (echo) send.send(unguarded(), Deadline.Within(IO_TIMEOUT))
+                        if (echo) send.write(unguarded(), Deadline.Within(IO_TIMEOUT))
                         skip()
                     }
                 if (read.fold({ false }, { true })) break

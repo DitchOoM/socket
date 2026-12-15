@@ -6,7 +6,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -53,7 +53,7 @@ class TlsTruncationTests {
                             }
                     try {
                         proxy.arm()
-                        client.send(bytesOf(REPLY)).fold({ }, { error("not sent: $it") })
+                        client.write(bytesOf(REPLY)).fold({ }, { error("not sent: $it") })
                         test(client)
                     } finally {
                         client.close()

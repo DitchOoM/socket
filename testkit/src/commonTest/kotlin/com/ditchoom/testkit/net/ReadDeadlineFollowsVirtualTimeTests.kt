@@ -8,7 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.bind
@@ -46,9 +46,9 @@ class ReadDeadlineFollowsVirtualTimeTests {
                     bound.complete(Unit)
                     serve {
                         delay(6.seconds)
-                        send(part("po"))
+                        write(part("po"))
                         delay(second - 6.seconds)
-                        send(part("ng"))
+                        write(part("ng"))
                     }
                 }
             }

@@ -8,7 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.ClientSocket
@@ -41,7 +41,7 @@ class FakeNetworkRealTimeTests {
                                 val reply = BufferFactory.Default.allocate(8.bytes)
                                 reply.writeString("pong")
                                 reply.resetForRead()
-                                send(reply)
+                                write(reply)
                             }
                         }
                     }
@@ -58,7 +58,7 @@ class FakeNetworkRealTimeTests {
                         val ping = BufferFactory.Default.allocate(8.bytes)
                         ping.writeString("ping")
                         ping.resetForRead()
-                        send(ping)
+                        write(ping)
                         var text = ""
                         read(atLeast = 4) { text = readString(4) }
                         text

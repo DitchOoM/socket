@@ -40,7 +40,7 @@ suspend fun copy(
                 val ceiling = bytes.limit()
                 bytes.setLimit(before + take)
                 try {
-                    to.send(bytes, policy).fold({}, { return Outcome.failed(it) })
+                    to.write(bytes, policy).fold({}, { return Outcome.failed(it) })
                 } finally {
                     moved += bytes.position() - before
                     bytes.setLimit(ceiling)

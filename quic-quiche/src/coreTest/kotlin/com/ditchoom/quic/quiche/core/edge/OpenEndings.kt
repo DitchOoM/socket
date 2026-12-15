@@ -11,8 +11,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.send
 import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.io.write
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicReceiveStream
@@ -23,6 +23,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.bytesOf
@@ -52,7 +53,7 @@ private val DEADLINE = Deadline.Within(20.milliseconds)
 private suspend fun OpenRun.put(
     send: QuicSendStream,
     end: SendEnd = SendEnd.More,
-): Boolean = send.send(bytesOf(TEXT), end).fold({ true }, { note("send failed", it).let { false } })
+): Boolean = send.write(bytesOf(TEXT), end).fold({ true }, { note("send failed", it).let { false } })
 
 /** One read that takes whatever the stream has; false, with how the stream ended noted, when it gave none. */
 private suspend fun OpenRun.take(receive: QuicReceiveStream): Boolean =
@@ -114,7 +115,7 @@ internal object OpenEndings {
 
     val decoder =
         symmetric("receive(decoder)", { s ->
-            s.send.send("hello", TextCodec, SendEnd.Finish).fold({ }, { note("send failed", it) })
+            s.send.write("hello", TextCodec, SendEnd.Finish).fold({ }, { note("send failed", it) })
             s.receive.read(TextCodec) { text: String -> text }.fold({ }, { note("receive ended", it) })
             s.receive.read(TextCodec) { text: String -> text }.fold({ note("a second message") }, { note("receive ended", it) })
         })
@@ -269,7 +270,7 @@ internal object OpenEndings {
                             big.position(BIG)
                             big.resetForRead()
                             try {
-                                s.send.send(big, SendEnd.More).fold({ note("the big send completed") }, { note("send failed", it) })
+                                s.send.write(big, SendEnd.More).fold({ note("the big send completed") }, { note("send failed", it) })
                             } finally {
                                 big.freeIfNeeded()
                             }

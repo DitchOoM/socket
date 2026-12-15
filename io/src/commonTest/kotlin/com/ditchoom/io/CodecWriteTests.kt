@@ -260,7 +260,7 @@ class CodecWriteTests {
                 val plain = BufferFactory.Default.allocate(4.bytes)
                 plain.writeInt(2)
                 plain.resetForRead()
-                assertTrue(out.send(plain).isOk())
+                assertTrue(out.write(plain).isOk())
             }
             while (true) {
                 advanceUntilIdle()

@@ -15,6 +15,7 @@ import com.ditchoom.quic.openStream
 import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** benchmarks/jvm's QuicLongLivedStreamRoundTrip: one open bidirectional stream, [size] bytes written and read back. */

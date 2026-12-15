@@ -22,7 +22,6 @@ import com.ditchoom.io.chunk.EarlyRuns
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
-import com.ditchoom.io.send
 import com.ditchoom.io.write
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
@@ -265,7 +264,7 @@ class CodecWriteAb {
         header.writeInt(if (burst == 1) -1 else size)
         header.writeInt(MAGIC)
         header.resetForRead()
-        v.link.send(header).fold({ }, { error("header: $it") })
+        v.link.write(header).fold({ }, { error("header: $it") })
         val acksBefore = localAcks.load()
         val calls0 = osCalls()
         val cpu0 = abProcessCpuNanos()
@@ -278,7 +277,7 @@ class CodecWriteAb {
                         scratch.resetForWrite()
                         codec.encode(scratch, i, EncodeContext.Empty)
                         scratch.resetForRead()
-                        v.link.send(scratch).fold({ }, { error("$it") })
+                        v.link.write(scratch).fold({ }, { error("$it") })
                     }
                 } else {
                     for (i in 0 until burst) v.link.write(i, codec).fold({ }, { error("$it") })
@@ -337,7 +336,7 @@ class CodecWriteAb {
             ack.resetForWrite()
             ack.writeByte(kind)
             ack.resetForRead()
-            peer.send(ack).fold({ }, { error("ack: $it") })
+            peer.write(ack).fold({ }, { error("ack: $it") })
             acksSent?.addAndFetch(1)
         }
         while (true) {

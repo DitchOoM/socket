@@ -8,8 +8,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import com.ditchoom.testsuite.quic.ImpairAction
 import com.ditchoom.testsuite.quic.ImpairDirection
 import com.ditchoom.testsuite.quic.ImpairingProxy

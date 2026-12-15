@@ -7,18 +7,12 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.io.InternalIoApi
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.quic.openStream
-import com.ditchoom.tcp.allocate
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicStream
@@ -26,10 +20,18 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
+import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.bind
+import com.ditchoom.tcp.connect
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.ConnectedDatagramChannel
@@ -39,16 +41,15 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.quic.handleStreams
 
 /**
  * Wire benchmarks: the client half of a pair whose server half is `knbench --serve` (any platform, another machine). The same

@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.receiveEach
 import com.ditchoom.quic.send
 import com.ditchoom.quic.session.QuicSessionStore
+import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ExperimentalDatagramApi

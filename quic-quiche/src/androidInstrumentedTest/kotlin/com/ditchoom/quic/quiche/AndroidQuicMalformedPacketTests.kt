@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import com.ditchoom.testsuite.quic.QuicMalformedPacketTestSuite
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import org.junit.runner.RunWith

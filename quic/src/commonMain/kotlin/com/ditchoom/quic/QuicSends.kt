@@ -69,7 +69,7 @@ abstract class QuicSends : ScopedSends() {
 }
 
 /** [send][com.ditchoom.io.send], saying whether the stream finishes after [bytes]: with [SendEnd.Finish] our FIN is in their last packet. */
-suspend inline fun QuicSendStream.send(
+suspend inline fun QuicSendStream.write(
     bytes: ReadBuffer,
     end: SendEnd,
     policy: Deadline = writePolicy,
@@ -81,7 +81,7 @@ suspend inline fun QuicSendStream.send(
 }
 
 /** [value] as [encoder] writes it, sent as [send] sends bytes. A value over 1 MiB is [com.ditchoom.outcome.TooLarge]. */
-suspend inline fun <T> QuicSendStream.send(
+suspend inline fun <T> QuicSendStream.write(
     value: T,
     encoder: Encoder<T>,
     end: SendEnd,

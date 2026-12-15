@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.delay
@@ -38,7 +39,7 @@ class StreamPerRequestSettleTests {
                     repeat(STREAMS) {
                         val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
                         payload.position(0)
-                        send.send(payload, SendEnd.Finish)
+                        send.write(payload, SendEnd.Finish)
                         // The echo and its FIN have both arrived when the read is made, so one read has them together.
                         delay(WAIT_MILLIS)
                         val read = (receive as CoreReceiveStream).read { skip() }

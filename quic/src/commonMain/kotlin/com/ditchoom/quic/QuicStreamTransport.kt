@@ -12,7 +12,7 @@ import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -112,7 +112,7 @@ internal class QuicStreamLink(
         to: LinkWrites,
     ) {
         for (i in segments.indices) {
-            stream.send.send(segments[i], Deadline.UntilClosed).orReturn { return to.ended(it.asEnd()) }
+            stream.send.write(segments[i], Deadline.UntilClosed).orReturn { return to.ended(it.asEnd()) }
         }
         to.written()
     }

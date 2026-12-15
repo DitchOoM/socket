@@ -17,7 +17,7 @@ import kotlin.coroutines.coroutineContext
  * The failure is the [com.ditchoom.outcome.End] the link came to, or [com.ditchoom.outcome.DeadlinePassed] once [policy]'s
  * bound passed, which closes the link: part of [bytes] may have gone.
  */
-suspend inline fun ByteOut.send(
+suspend inline fun ByteOut.write(
     bytes: ReadBuffer,
     policy: Deadline = writePolicy,
 ): Outcome<Unit> {
@@ -31,13 +31,13 @@ suspend inline fun ByteOut.send(
  * Sends the lent bytes of a read in place, as an echo or a proxy does (`readEach { send(this) }`): every remaining byte of
  * [lent], moved past; no copy of this function's own. They are still lent: valid only while the read's block runs.
  */
-suspend inline fun ByteOut.send(
+suspend inline fun ByteOut.write(
     lent: Lent,
     policy: Deadline = writePolicy,
-): Outcome<Unit> = send(lent.unguarded(), policy)
+): Outcome<Unit> = write(lent.unguarded(), policy)
 
 /** [value] as [encoder] writes it, sent as [send] sends bytes. What [encoder] throws is thrown unchanged, with nothing sent. */
-suspend inline fun <T> ByteOut.send(
+suspend inline fun <T> ByteOut.write(
     value: T,
     encoder: Encoder<T>,
     policy: Deadline = writePolicy,

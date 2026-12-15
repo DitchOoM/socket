@@ -15,11 +15,11 @@ import com.ditchoom.io.copy
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.send
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.testkit.MemoryByteIn
 import com.ditchoom.io.testkit.MemoryByteLink
 import com.ditchoom.io.testkit.MemoryByteOut
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -278,7 +278,7 @@ class SamplesOverFakeFileSystemTests {
                         frame.writeInt(publish.length)
                         frame.writeString(publish)
                         frame.resetForRead()
-                        appender.send(frame).fold({ }, { error("$it") })
+                        appender.write(frame).fold({ }, { error("$it") })
                         sync(Durability.Ordered).fold({ }, { error("$it") })
                     }
                     Outcome.Ok

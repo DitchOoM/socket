@@ -1,6 +1,6 @@
 package com.ditchoom.transport
 
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 
 /** The IP address family of a [SocketAddress]. */
 @ExperimentalDatagramApi

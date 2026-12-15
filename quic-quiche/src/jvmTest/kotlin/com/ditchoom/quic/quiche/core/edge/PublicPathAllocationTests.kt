@@ -7,9 +7,9 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.read
-import com.ditchoom.io.send
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
+import com.ditchoom.io.write
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
@@ -31,6 +31,7 @@ import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
@@ -711,7 +712,7 @@ private suspend fun publicRoundTrip(
     payload: PlatformBuffer,
 ) {
     payload.position(0)
-    stream.send.send(payload).orReturn { fail("the echo's write was not written: $it") }
+    stream.send.write(payload).orReturn { fail("the echo's write was not written: $it") }
     var received = 0
     while (received < payload.limit()) {
         received += stream.receive.read { remaining.also { skip() } }.getOrElse { fail("the echo ended early: $it") }
@@ -730,5 +731,5 @@ private suspend inline fun QuicSendStream.unmoved(
     end: SendEnd = SendEnd.More,
 ): Boolean {
     bytes.position(0)
-    return send(bytes, end).fold({ true }, { false })
+    return write(bytes, end).fold({ true }, { false })
 }

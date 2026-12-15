@@ -9,9 +9,9 @@ import com.ditchoom.io.Extent
 import com.ditchoom.io.OsCode
 import com.ditchoom.io.copy
 import com.ditchoom.io.readEach
-import com.ditchoom.io.send
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.testkit.FileCall
+import com.ditchoom.io.write
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -190,7 +190,7 @@ class FakeFileSystemFaultTests {
             fs
                 .write(path("/f")) {
                     val out = writer()
-                    val why = out.send("toolong".toReadBuffer()).fold({ error("sent") }, { it })
+                    val why = out.write("toolong".toReadBuffer()).fold({ error("sent") }, { it })
                     assertEquals(4.bytes, assertIs<FileFailure.NoSpace>(why).written)
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
