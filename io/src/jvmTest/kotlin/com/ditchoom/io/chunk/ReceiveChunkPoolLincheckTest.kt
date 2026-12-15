@@ -1,10 +1,14 @@
+@file:OptIn(InternalBufferApi::class)
+
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.isolateSegmentTable
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
@@ -32,6 +36,14 @@ import kotlin.test.assertFailsWith
  */
 @Param(name = "chunk", gen = IntGen::class, conf = "0:1")
 abstract class PoolModel {
+    // Every run keeps its slices in a segment table of its own. The process-wide table's free stack, stripe cells and slot
+    // generations are atomics a model checker does not rewind, so a table that outlived a run reached the next one half
+    // rewound and Lincheck reported "Non-determinism found" about buffer's code, not this model's. The table has its own
+    // model check in buffer (ByteSegmentsLincheckTest); here only the chunk pool's interleavings are checked.
+    init {
+        isolateSegmentTable()
+    }
+
     protected val frees = AtomicIntegerArray(CAPACITY)
     protected val holders = AtomicReferenceArray<Any?>(CAPACITY)
     protected val slices = AtomicReferenceArray<Any?>(CAPACITY)
