@@ -48,12 +48,13 @@ class Piece(
 /** How a model's loop records the bytes it hands quiche. */
 enum class LoopRecords { EveryByte, SkipsAnOwnChunkByte }
 
-/** How large the model's copy chunks are: all the same, or each new one smaller than the first. */
-enum class CopySizes { Same, Shrinking }
+/** How large the model's copy chunks are: all the same, each new one smaller than the first, or cycling through three sizes. */
+enum class CopySizes { Same, Shrinking, Varied }
 
 /**
- * [SendChunks] as a stream's send queue uses it: one sender hands chunks over whole and copies
- * bytes into the queue's own chunk; the loop takes what waits and closes the queue. The audit, after everything ran,
+ * [SendChunks] as a stream's send queue uses it: one sender hands chunks of one or two bytes over whole, some starting
+ * past the memory's first byte as an adopted run does, and copies one or two bytes at a time into the queue's own chunk,
+ * whose size varies; the loop takes what waits and closes the queue. The audit, after everything ran,
  * the loop took what was left and the queue closed: every chunk queued went back exactly once, no refused chunk went
  * back, nobody touched a chunk after it went back, and the loop handed quiche exactly the bytes queued, in order, each
  * from its own chunk, all of them unless the queue was closed first.
@@ -61,7 +62,7 @@ enum class CopySizes { Same, Shrinking }
 abstract class SendChunksModel(
     private val closeIgnoringTheGate: Boolean,
     private val records: LoopRecords = LoopRecords.EveryByte,
-    private val sizes: CopySizes = CopySizes.Same,
+    private val sizes: CopySizes = CopySizes.Varied,
 ) {
     private val ids = AtomicInteger()
     private val pieces = ConcurrentHashMap<Long, Piece>()
@@ -86,14 +87,16 @@ abstract class SendChunksModel(
 
     @Operation(nonParallelGroup = "sender")
     fun ownChunk() {
-        val piece = piece(position = 0, limit = 1)
+        val start = ids.get() % 2
+        val length = 1 + ids.get() % 2
+        val piece = piece(position = start, limit = start + length)
         if (q.enter(SendChunks.SENDER) == GateEntry.Closed) return refused.plusAssign(piece)
         if (q.slotsFree() == 0) {
             refused += piece
         } else {
             queued += piece
-            expected += byteOf(piece.id, 0)
-            q.publishOwn(piece, 1)
+            for (at in start until start + length) expected += byteOf(piece.id, at)
+            q.publishOwn(piece, length)
         }
         q.leaveFreeing(SendChunks.SENDER)
     }
@@ -104,9 +107,10 @@ abstract class SendChunksModel(
         if (q.openRoom() > 0) {
             val piece = q.openChunk() as Piece
             if (piece.frees.get() != 0) violations.incrementAndGet()
-            expected += byteOf(piece.id, piece.position())
-            piece.position(piece.position() + 1)
-            q.extend(1)
+            val joined = minOf(q.openRoom(), 1 + q.tailCount().toInt() % 2)
+            for (at in piece.position() until piece.position() + joined) expected += byteOf(piece.id, at)
+            piece.position(piece.position() + joined)
+            q.extend(joined)
         } else if (q.slotsFree() > 0) {
             val piece = piece(position = 1, limit = copyCapacity())
             queued += piece
@@ -172,6 +176,7 @@ abstract class SendChunksModel(
         when (sizes) {
             CopySizes.Same -> COPY_CAPACITY
             CopySizes.Shrinking -> if (queued.isEmpty()) COPY_CAPACITY else 1
+            CopySizes.Varied -> 1 + queued.size % 3
         }
 
     private fun piece(
