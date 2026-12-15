@@ -91,7 +91,8 @@ internal class FrameReceiver<T>(
             try {
                 val value =
                     try {
-                        decoder.decode(view, DecodeContext.Empty)
+                        // A codec that decoded to the view itself gets this frame's slice: the view is lent again next frame.
+                        view.valueOf(decoder.decode(view, DecodeContext.Empty))
                     } finally {
                         bytes.setLimit(limit)
                         bytes.position(start + declared.toInt())

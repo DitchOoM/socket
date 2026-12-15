@@ -17,6 +17,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** A one-byte length, then that many bytes of body, decoded to a view of the body: what a codec of raw payloads does. */
 private object BodyViewCodec : ViewCodec<ReadBuffer>, FrameDetector {
@@ -53,6 +54,27 @@ private object BodyViewCodec : ViewCodec<ReadBuffer>, FrameDetector {
         } else {
             FrameSize.declared(0, 1L + stream.peekByte(baseOffset))
         }
+}
+
+/** [BodyViewCodec]'s frames, decoded to the very buffer the decoder was given: a lazy view of the whole frame. */
+private object WholeFrameViewCodec : ViewCodec<ReadBuffer>, FrameDetector by BodyViewCodec {
+    override val wireSize: WireSize = WireSize.atLeast(1.bytes)
+
+    override fun encode(
+        buffer: WriteBuffer,
+        value: ReadBuffer,
+        context: EncodeContext,
+    ) = buffer.write(value)
+
+    override fun wireSize(
+        value: ReadBuffer,
+        context: EncodeContext,
+    ): WireSize = WireSize.exact(value.remaining().bytes)
+
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): ReadBuffer = buffer
 }
 
 /**
@@ -103,5 +125,25 @@ class FrameReceiverViewTests {
             })
         receiver.onBytes(frames("one", "two", "three"))
         assertEquals(listOf("one", "two", "three"), bodies)
+    }
+
+    @Test
+    fun aValueThatIsTheCodecsOwnBufferIsRefusedInALaterFramesCallback() {
+        val kept = ArrayList<ReadBuffer>()
+        val laterReads = ArrayList<Throwable?>()
+        val seen = ArrayList<String>()
+        val receiver =
+            FrameReceiver(WholeFrameViewCodec, WholeFrameViewCodec, 64.bytes, ScriptedStream().send, { frame: ReadBuffer, _ ->
+                // Before: the value was the receiver's one view, lent again for this frame, so the first frame's value read
+                // this frame's bytes here and nothing said so.
+                if (kept.isNotEmpty()) laterReads += runCatching { kept[0].readByte() }.exceptionOrNull()
+                kept += frame
+                seen += frame.slice().text()
+            })
+        receiver.onBytes(frames("ab", "cd"))
+        assertEquals(listOf("\u0002ab", "\u0002cd"), seen, "each value reads its own whole frame")
+        assertEquals(1, laterReads.size)
+        assertTrue(laterReads[0] is ViewGone, "the first frame's value, read in the second frame's callback: ${laterReads[0]}")
+        assertFailsWith<ViewGone> { kept[1].readByte() }
     }
 }
