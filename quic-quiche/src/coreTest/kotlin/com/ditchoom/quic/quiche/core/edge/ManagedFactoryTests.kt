@@ -38,7 +38,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.StagedMemory
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -47,7 +46,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
 
@@ -137,7 +135,6 @@ class ManagedFactoryTests {
                     }.also { it.resetForRead() },
                 SendEnd.More,
             )
-            delay(10.milliseconds)
         }
         assertEquals(SENT / 2, failed?.bytes, "the first copy is the failure")
     }

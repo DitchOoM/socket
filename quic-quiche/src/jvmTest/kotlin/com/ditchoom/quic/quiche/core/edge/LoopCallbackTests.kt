@@ -24,6 +24,7 @@ import com.ditchoom.quic.receiveFrames
 import com.ditchoom.testkit.flight.LoopAllocationError
 import com.ditchoom.testkit.flight.failOnLoopAllocation
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.trace.CallbackAllocated
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.LoopCallbackWatch
@@ -152,28 +153,18 @@ class LoopCallbackTests {
                 // ThreadMXBean on the loop thread measured trySend at 0 B (its gate, place and submit each 0 B) when called as a
                 // statement, and 16 B when its discarded Outcome was the value of an if-branch (the test's own boxing, fixed in the
                 // callback below); the 48 B at worst came before C2 compiled the path, hence WARM_UP.
-                // Held to zero in the smallest of 8 measured windows, not in one: the loop thread that crosses a method's C2 threshold
-                // asks for the compile and is charged the request's constant-string resolution once (128 B and 272 B in one call on CI,
-                // about 1 run in 8, none under -Xbatch or C1). A real allocation per frame shows in every window.
-                var allocating = 0
-                var last: LoopAllocationError? = null
-                for (window in 0 until WINDOWS) {
-                    try {
-                        failOnLoopAllocation(budgetBytes = 0) {
-                            index = 0
-                            if (window > 0) {
-                                finished = false
-                                stream.send.trySend(PingView(), codec)
-                            }
-                            withTimeout(120.seconds) { while (!finished) kotlinx.coroutines.delay(5) }
+                // Held to zero in the smallest of 8 measured windows (AllocationWindows): the loop thread that crosses a method's C2 threshold
+                // asks for the compile and is charged the request's constant-string resolution once. A real allocation per frame shows in every window.
+                AllocationWindows.holdsInSmallestOfSuspending { window ->
+                    failOnLoopAllocation(budgetBytes = 0) {
+                        index = 0
+                        if (window > 0) {
+                            finished = false
+                            stream.send.trySend(PingView(), codec)
                         }
-                        break
-                    } catch (overrun: LoopAllocationError) {
-                        allocating++
-                        last = overrun
+                        withTimeout(120.seconds) { while (!finished) kotlinx.coroutines.delay(5) }
                     }
                 }
-                assertTrue(allocating < WINDOWS, "every one of $WINDOWS windows allocated on the loop: $last")
                 client.connection.close(com.ditchoom.quic.QuicError.NoError)
             }
             assertTrue(onLoop.all { it }, "every callback ran on the client's loop thread")
@@ -210,20 +201,7 @@ class LoopCallbackTests {
                     withTimeout(60.seconds) { while (seen.get() < target) kotlinx.coroutines.delay(5) }
                 }
                 repeat(15) { roundOf(100) }
-                // Held to zero in the smallest of 8 measured rounds, not in one window: the loop thread that crosses a method's C2
-                // threshold asks for the compile and is charged its constant-string resolution once (128 B in one call, about
-                // 1 run in 8, base and new alike; none under -Xbatch or C1). A real allocation per frame shows in every round.
-                var allocating = 0
-                var last: LoopAllocationError? = null
-                repeat(8) {
-                    try {
-                        failOnLoopAllocation(budgetBytes = 0) { repeat(3) { roundOf(100) } }
-                    } catch (overrun: LoopAllocationError) {
-                        allocating++
-                        last = overrun
-                    }
-                }
-                assertTrue(allocating < 8, "every one of 8 rounds allocated on the loop: $last")
+                AllocationWindows.holdsInSmallestOfSuspending { failOnLoopAllocation(budgetBytes = 0) { repeat(3) { roundOf(100) } } }
                 assertTrue(sum > 0)
                 client.connection.close(com.ditchoom.quic.QuicError.NoError)
             }
@@ -315,6 +293,5 @@ class LoopCallbackTests {
     private companion object {
         const val WARM_UP = 20_000
         const val MEASURED = 100
-        const val WINDOWS = 8
     }
 }
