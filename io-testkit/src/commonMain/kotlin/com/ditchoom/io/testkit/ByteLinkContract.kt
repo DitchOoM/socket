@@ -7,7 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.InternalIoApi
@@ -71,7 +71,7 @@ abstract class ByteLinkContract {
                     assertTrue(reads.count in 1..room, "a read wrote ${reads.count} bytes into room for $room")
                     assertEquals(reads.count, into.position(), "the buffer's position moved past exactly the bytes written")
                     into.resetForRead()
-                    got.append(into.readString(reads.count))
+                    got.append(into.readText(reads.count))
                 }
                 assertEquals("hello world", got.toString(), "room $room")
                 rig.link.close()
@@ -155,7 +155,7 @@ abstract class ByteLinkContract {
                 if (reads.finished) break
                 assertEquals(null, reads.ended, "the read after our finish ended: ${reads.say()}")
                 into.resetForRead()
-                got.append(into.readString(reads.count))
+                got.append(into.readText(reads.count))
             }
             assertEquals("still there", got.toString())
             assertEquals("bye", rig.peerReceived())

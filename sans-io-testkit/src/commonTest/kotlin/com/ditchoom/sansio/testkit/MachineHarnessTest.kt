@@ -4,9 +4,9 @@ package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.pool.SegmentsGone
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Machine
@@ -43,7 +43,7 @@ class MachineHarnessTest {
         ): Want {
             val b = input.bytes
             seen
-                .append(b.readString(b.remaining()))
+                .append(b.readText(b.remaining()))
                 .append('<')
                 .append(mark)
                 .append('>')
@@ -58,7 +58,7 @@ class MachineHarnessTest {
                 if (bodyOwed == 0) {
                     val room = out.buffer()
                     if (owed == 0 || room.remaining() < 5) return Next.Idle
-                    room.writeString("PING\n")
+                    room.writeText("PING\n")
                     owed--
                     bodyOwed = 1
                 }

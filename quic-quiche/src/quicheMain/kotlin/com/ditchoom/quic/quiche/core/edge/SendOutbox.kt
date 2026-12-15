@@ -3,7 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
@@ -58,7 +57,7 @@ internal interface SendOutbox : RoomSource {
      * sent from where they lie: nothing is copied. [Queued.All] when queued (the queue frees [chunk] once quiche took it);
      * anything else when it was not, [chunk] untouched and still the caller's. The default queues nothing, so the bytes are copied.
      */
-    fun adopt(chunk: PlatformBuffer): Queued = Queued.Part
+    fun adopt(chunk: ReadBuffer): Queued = Queued.Part
 
     /** The count the next queued byte gets: moved only by the sender, so the sender reads what its queueing took. */
     fun queuedEver(): Long

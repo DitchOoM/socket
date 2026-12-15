@@ -8,7 +8,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.testkit.echo.DeviceSignals
@@ -1163,7 +1163,7 @@ private class QuicEchoStream(
     override suspend fun read(deadline: Duration): StreamReply =
         stream.receive
             .seam
-            .read(Deadline.Within(deadline)) { it.readString(it.remaining()) }
+            .read(Deadline.Within(deadline)) { it.readText(it.remaining()) }
             .fold(
                 { StreamReply.Echoed(it) },
                 { noData ->

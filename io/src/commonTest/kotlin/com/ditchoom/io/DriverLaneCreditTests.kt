@@ -8,7 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.chunk.FactoryChunkMemory
 import com.ditchoom.io.chunk.ReceiveChunkPool
 import com.ditchoom.outcome.EndCode
@@ -109,7 +109,7 @@ class DriverLaneCreditTests {
         text: String,
     ) {
         assertEquals(DriverLane.Grant.Go, lane.grantRead(Nanos(1)))
-        lane.readInto.writeString(text)
+        lane.readInto.writeText(text)
         lane.reads.bytes(text.length)
         lane.turn(DriverLane.READ, Nanos(1))
     }

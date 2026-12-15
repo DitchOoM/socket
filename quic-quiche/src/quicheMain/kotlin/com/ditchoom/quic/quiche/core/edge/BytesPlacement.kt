@@ -30,11 +30,11 @@ internal inline fun SendChunks.copyWhole(
         copyInto(bytes, from, own, rest)
         own.setLimit(rest)
         own.position(0)
-        publish(own, rest, ChunkKind.Own)
+        publishOwn(own, rest)
     } else if (rest > 0) {
         val chunk = fresh(rest)
         copyInto(bytes, from + joining, chunk, rest)
-        publish(chunk, rest, ChunkKind.Copies)
+        publishCopy(chunk, rest)
     }
     return Queued.All
 }

@@ -5,8 +5,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
@@ -85,7 +85,7 @@ class CoreListenerEarlyOfferTests {
                                 val (send, receive) = assertIs<QuicStream>(this)
                                 receive.markReplaySafe()
                                 val payload = StringBuilder()
-                                receive.seam.readEach { payload.append(it.readString(it.remaining())) }
+                                receive.seam.readEach { payload.append(it.readText(it.remaining())) }
                                 handled.send(receive.origin)
                                 send.seam.write(text("ack:$payload"), SendEnd.Finish)
                             }
@@ -173,7 +173,7 @@ class CoreListenerEarlyOfferTests {
     private suspend fun QuicByteStream.readToEnd(): String {
         val sb = StringBuilder()
         while (true) {
-            when (val chunk = read(STEP) { it.readString(it.remaining()) }) {
+            when (val chunk = read(STEP) { it.readText(it.remaining()) }) {
                 is ScopedReadResult.Data -> sb.append(chunk.value)
                 ScopedReadResult.End, ScopedReadResult.Reset -> return sb.toString()
             }
@@ -182,7 +182,7 @@ class CoreListenerEarlyOfferTests {
 
     private fun text(payload: String): ReadBuffer {
         val out = BufferFactory.deterministic().allocate(payload.length.bytes)
-        out.writeString(payload)
+        out.writeText(payload)
         out.resetForRead()
         return out
     }

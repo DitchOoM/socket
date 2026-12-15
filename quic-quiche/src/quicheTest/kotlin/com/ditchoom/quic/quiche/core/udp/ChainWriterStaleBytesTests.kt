@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -136,7 +136,7 @@ class ChainWriterStaleBytesTests {
     fun aStringWrittenAfterASeekLeavesZerosBefore() {
         val writer = writer()
         writer.position(3)
-        writer.writeString("hé")
+        writer.writeText("hé")
         assertEquals(zeros(3) + listOf<Byte>('h'.code.toByte(), 0xC3.toByte(), 0xA9.toByte()), sent(writer))
     }
 

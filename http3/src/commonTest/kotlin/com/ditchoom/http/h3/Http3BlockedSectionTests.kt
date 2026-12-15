@@ -3,7 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
@@ -151,7 +151,7 @@ class Http3BlockedSectionTests {
                     val r = c.request(get)
                     assertEquals(200, r.status)
                     val b = r.readFullBody()
-                    b.readString(b.remaining()).also { r.close() }
+                    b.readText(b.remaining()).also { r.close() }
                 }
             assertEquals("hello", body)
         }

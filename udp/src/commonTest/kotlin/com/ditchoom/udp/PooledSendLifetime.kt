@@ -5,8 +5,8 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.withTimeout
 import kotlin.test.assertEquals
@@ -35,7 +35,7 @@ internal suspend fun assertSendReturnsPooledChunkToPool() {
     // Control: acquire and release WITHOUT sending. Establishes that this pool recycles at all, so a
     // failure below is attributable to the send and not to the pool or the release call.
     val control = pool.allocate(64.bytes, ByteOrder.BIG_ENDIAN)
-    control.writeString("hello")
+    control.writeText("hello")
     control.resetForRead()
     control.freeNativeMemory()
     assertEquals(1, pool.stats().currentPoolSize, "control: an unsent buffer must return to the pool")
@@ -45,7 +45,7 @@ internal suspend fun assertSendReturnsPooledChunkToPool() {
     try {
         // Subject: same allocate, same release — the only difference is that it was sent.
         val subject = pool.allocate(64.bytes, ByteOrder.BIG_ENDIAN)
-        subject.writeString("hello")
+        subject.writeText("hello")
         subject.resetForRead()
         val before = subject.remaining()
 
@@ -57,7 +57,7 @@ internal suspend fun assertSendReturnsPooledChunkToPool() {
         val received = withTimeout(5_000) { receiver.receive() }
         val datagram = assertIs<DatagramReadResult.Received>(received).datagram
         val payload = datagram.payload
-        assertEquals("hello", payload.readString(payload.remaining()))
+        assertEquals("hello", payload.readText(payload.remaining()))
         payload.freeNativeMemory()
 
         subject.freeNativeMemory()

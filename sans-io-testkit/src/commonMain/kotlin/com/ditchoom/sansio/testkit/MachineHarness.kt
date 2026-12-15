@@ -10,7 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -299,7 +299,7 @@ public class MachineHarness(
     public fun written(): String {
         outBuf.position(0)
         outBuf.setLimit(outLen)
-        val text = outBuf.readString(outLen)
+        val text = outBuf.readText(outLen)
         discardOutput()
         return text
     }

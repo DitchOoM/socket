@@ -10,7 +10,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -321,7 +321,7 @@ abstract class QuicServerTestSuite {
                         val answered = assertIs<DatagramReadResult.Received>(withTimeout(5.seconds.scaled) { prober.receive() })
                         assertEquals(
                             "pong",
-                            answered.datagram.payload.readString(answered.datagram.payload.remaining()),
+                            answered.datagram.payload.readText(answered.datagram.payload.remaining()),
                             "the reply came back from the shared port",
                         )
                         answered.datagram.payload.freeIfNeeded()

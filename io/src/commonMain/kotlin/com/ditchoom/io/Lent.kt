@@ -7,7 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.io.chunk.Leases
 import kotlin.jvm.JvmInline
 
@@ -43,7 +43,7 @@ value class Lent
         fun readLong(): Long = use { it.readLong() }
 
         /** The next [length] bytes as UTF-8 text. */
-        fun readString(length: Int = remaining): String = use { it.readString(length) }
+        fun readString(length: Int = remaining): String = use { it.readText(length) }
 
         /** Copies as many bytes as [into] has room for, moving both; answers how many. */
         fun readInto(into: WriteBuffer): Int =

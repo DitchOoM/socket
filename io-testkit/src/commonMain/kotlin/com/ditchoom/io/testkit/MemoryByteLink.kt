@@ -7,8 +7,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ByteLink
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkReads
@@ -73,7 +73,7 @@ class MemoryByteLink : ByteLink {
     /** What the peer sends next, as one chunk: [text] in UTF-8. */
     fun peerSends(text: String) {
         val bytes = BufferFactory.managed().allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
-        bytes.writeString(text)
+        bytes.writeText(text)
         bytes.resetForRead()
         arrivals.trySend(Step.Chunk(bytes))
     }
@@ -115,7 +115,7 @@ class MemoryByteLink : ByteLink {
             chunk.position(at)
         }
         all.resetForRead()
-        return all.readString(total)
+        return all.readText(total)
     }
 
     override suspend fun read(

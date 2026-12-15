@@ -3,7 +3,7 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.sansio.FieldName
@@ -69,7 +69,7 @@ class HpackVectorTest {
         val f = decoder.fields
         return List(f.size) { i ->
             val v = f.value(i)
-            f.name(i).text to v.readString(v.remaining())
+            f.name(i).text to v.readText(v.remaining())
         }
     }
 

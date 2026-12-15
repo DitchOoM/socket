@@ -2,7 +2,7 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.UIntVar
@@ -116,7 +116,7 @@ class PosixUdpCloseNeverUnderAReaderTests {
         when (result) {
             is DatagramReadResult.Received -> {
                 val payload = result.datagram.payload
-                "Received(${payload.readString(payload.remaining())} from ${result.datagram.peer})"
+                "Received(${payload.readText(payload.remaining())} from ${result.datagram.peer})"
             }
             is DatagramReadResult.Closed -> "Closed(${result.reason})"
         }

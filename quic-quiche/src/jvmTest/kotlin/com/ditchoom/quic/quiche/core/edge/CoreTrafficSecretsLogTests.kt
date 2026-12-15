@@ -3,8 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -197,7 +197,7 @@ class CoreTrafficSecretsLogTests {
 
     private suspend fun CoreConnection.write(text: String) {
         val out = BufferPool.io.allocate(text.length.bytes)
-        out.writeString(text)
+        out.writeText(text)
         out.resetForRead()
         openStream().writeAvailable(out, 10.seconds)
     }
@@ -205,12 +205,12 @@ class CoreTrafficSecretsLogTests {
     private suspend fun CoreConnection.echo(): String {
         val stream = openStream()
         val out = BufferPool.io.allocate(PAYLOAD.length.bytes)
-        out.writeString(PAYLOAD)
+        out.writeText(PAYLOAD)
         out.resetForRead()
         stream.writeAvailable(out, 10.seconds)
         val back = stream.read(10.seconds)
         val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
-        return backBytes.readString(backBytes.remaining()).also { backBytes.freeIfNeeded() }
+        return backBytes.readText(backBytes.remaining()).also { backBytes.freeIfNeeded() }
     }
 
     /** The JVM's `QUIC_KEYLOG_DIR` seam: a process cannot set its own environment, the property is read first. */

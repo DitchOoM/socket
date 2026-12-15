@@ -6,8 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ByteSink
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
@@ -43,14 +43,14 @@ class EchoWriteFullyTests {
         ): WriteResult {
             val take = script.removeFirstOrNull() ?: awaitCancellation()
             val n = minOf(take, buffer.remaining())
-            received.append(buffer.readString(n))
+            received.append(buffer.readText(n))
             return WriteResult.Wrote.of(n, 0)
         }
     }
 
     private suspend fun ScriptedSink.echo(payload: String): EchoWrite {
         val out = BufferFactory.Default.allocate(payload.length.bytes)
-        out.writeString(payload)
+        out.writeText(payload)
         out.resetForRead()
         return writeEcho(out, 5.seconds)
     }

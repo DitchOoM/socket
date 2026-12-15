@@ -12,8 +12,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.withHttp3Connection
 import com.ditchoom.http.h3.server.withHttp3Server
@@ -177,7 +177,7 @@ class AndroidMainThreadSafetyTests {
                 server.send(text("pong"), to = request.datagram.peer)
                 request.datagram.payload.freeIfNeeded()
                 val reply = assertIs<DatagramReadResult.Received>(client.receive())
-                assertEquals("pong", reply.datagram.payload.let { it.readString(it.remaining()) })
+                assertEquals("pong", reply.datagram.payload.let { it.readText(it.remaining()) })
                 reply.datagram.payload.freeIfNeeded()
             } finally {
                 client.close()
@@ -235,7 +235,7 @@ class AndroidMainThreadSafetyTests {
 
     private fun text(s: String): PlatformBuffer =
         BufferFactory.deterministic().allocate((s.length.coerceAtLeast(1)).bytes).apply {
-            writeString(s)
+            writeText(s)
             resetForRead()
         }
 

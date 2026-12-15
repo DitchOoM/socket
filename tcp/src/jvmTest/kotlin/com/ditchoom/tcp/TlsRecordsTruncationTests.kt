@@ -2,7 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.io.LocalStall
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.SSLSocketException
@@ -102,7 +102,7 @@ class TlsRecordsTruncationTests {
                         ends += "end"
                     } else {
                         assertTrue(ends.isEmpty(), "data after $ends")
-                        text.append(read.readString(read.remaining()))
+                        text.append(read.readText(read.remaining()))
                     }
                 } catch (_: SocketTimeoutException) {
                     // Nothing yet: read on.

@@ -4,7 +4,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -115,7 +115,7 @@ class CoreStreamReadMemorySoakTests {
     /** One lock-step round trip: writes [PAYLOAD], reads it back through the scoped read, and returns how many bytes came back. */
     private suspend fun QuicByteStream.echoRound(out: PlatformBuffer): Int {
         out.resetForWrite()
-        out.writeString(PAYLOAD)
+        out.writeText(PAYLOAD)
         out.resetForRead()
         writeFully(out, OP_DEADLINE)
         var received = 0

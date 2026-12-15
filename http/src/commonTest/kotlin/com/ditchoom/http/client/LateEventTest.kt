@@ -6,7 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.foreignByteSegments
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
@@ -262,4 +262,4 @@ class LateEventTest {
         }
 }
 
-private fun ReadBuffer.text(): String = readString(remaining())
+private fun ReadBuffer.text(): String = readText(remaining())

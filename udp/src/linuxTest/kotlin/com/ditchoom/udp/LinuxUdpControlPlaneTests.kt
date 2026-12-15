@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -178,7 +178,7 @@ class LinuxUdpControlPlaneTests {
             assertEquals("::1", error.requestedHost)
 
             sender.send(payload("marker"), to = receiver.localAddress)
-            assertEquals("marker", receiver.recvDatagram().payload.readString(6))
+            assertEquals("marker", receiver.recvDatagram().payload.readText(6))
         }
 
     /**

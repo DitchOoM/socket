@@ -1,6 +1,6 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.HttpRejected
 import com.ditchoom.http.HttpUnavailable
 import com.ditchoom.http.Later
@@ -137,7 +137,7 @@ class PoolTest {
                     o.get("/a").value()
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/b")
-                    ex.readEach { got.append(it.readString(it.remaining())) }
+                    ex.readEach { got.append(it.readText(it.remaining())) }
                 }
             runCurrent()
             val first = o.open()

@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche.replay.conditions
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.MemoryHold
@@ -226,7 +226,7 @@ internal fun replayClient(
     val localAddress = local.encodeToNative(factory)
     val name =
         factory.allocate((SERVER_NAME.length + 1).bytes).apply {
-            writeString(SERVER_NAME)
+            writeText(SERVER_NAME)
             writeByte(0)
             resetForRead()
         }

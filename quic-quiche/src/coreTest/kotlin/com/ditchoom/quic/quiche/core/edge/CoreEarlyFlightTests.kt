@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
@@ -105,7 +105,7 @@ class CoreEarlyFlightTests {
                         repeat(STREAMS) { i ->
                             val stream = openStream().orFail()
                             val request = bufferFactory.allocate(REQUEST.bytes)
-                            request.writeString("$i:".padEnd(REQUEST, 'x'))
+                            request.writeText("$i:".padEnd(REQUEST, 'x'))
                             request.resetForRead()
                             stream.send.sendAndFinish(request, WAIT)
                             request.freeNativeMemory()

@@ -2,7 +2,7 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.HeadLimits
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,7 +28,7 @@ class HpackLifetimeTest {
         for (k in 0 until 5) block += indexedLiteral("x-${'b' + k}", filler)
         assertEquals(HpackDecoder.OK, decoder.decode(buffer(block), 0, block.size, HpackDecoder.RAW))
         val f = decoder.fields
-        val values = List(f.size) { i -> f.name(i).text + "=" + f.value(i).let { v -> v.readString(v.remaining()) } }
+        val values = List(f.size) { i -> f.name(i).text + "=" + f.value(i).let { v -> v.readText(v.remaining()) } }
         assertEquals("x-a=v1", values[0])
         assertEquals("x-a=v1", values[1], "the indexed field read before its entry was evicted and overwritten")
         assertEquals("x-f=$filler", values[6])

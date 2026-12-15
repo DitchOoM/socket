@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.Refused
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
@@ -55,7 +55,7 @@ class StreamTest {
         runTest {
             val o = Origin()
             val seen = ArrayList<String>()
-            val call = async { o.stream("/a") { chunk -> seen.add(chunk.readString(chunk.remaining())) } }
+            val call = async { o.stream("/a") { chunk -> seen.add(chunk.readText(chunk.remaining())) } }
             runCurrent()
             val link = o.open()
             assertEquals("GET /a HTTP/1.1", link.requestLine())

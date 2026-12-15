@@ -1,7 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.forHttp3Server
@@ -712,7 +712,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                         handleStreams {
                                             val (send, receive) = this as QuicStream
                                             val text = StringBuilder()
-                                            receive.seam.readEach { text.append(it.readString(it.remaining())) }
+                                            receive.seam.readEach { text.append(it.readText(it.remaining())) }
                                             val out = textBuffer("raw:$text")
                                             try {
                                                 send.seam.write(out, SendEnd.Finish)
@@ -739,7 +739,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                 val plain =
                                     try {
                                         val body = response.readFullBody()
-                                        val text = body.readString(body.remaining())
+                                        val text = body.readText(body.remaining())
                                         body.freeIfNeeded()
                                         response.status to text
                                     } finally {
@@ -778,7 +778,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                             ping.freeIfNeeded()
                                         }
                                         val text = StringBuilder()
-                                        receive.seam.readEach { text.append(it.readString(it.remaining())) }
+                                        receive.seam.readEach { text.append(it.readText(it.remaining())) }
                                         text.toString()
                                     }.getOrElse { fail("no raw stream: $it") }
                                 }.getOrElse { fail("raw QUIC client not connected: $it") }

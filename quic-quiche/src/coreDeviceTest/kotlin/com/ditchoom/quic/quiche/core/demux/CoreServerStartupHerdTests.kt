@@ -6,7 +6,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
@@ -144,7 +144,7 @@ class CoreServerStartupHerdTests {
         applyQuicOptions(coreTestOptions, ApiQuicConfigCalls(api, config), QuicRole.Client)
         val serverName =
             factory.allocate(10.bytes).apply {
-                writeString("localhost")
+                writeText("localhost")
                 writeByte(0)
                 resetForRead()
             }

@@ -9,8 +9,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.file.AppendScope
 import com.ditchoom.file.Create
 import com.ditchoom.file.Durability
@@ -171,7 +171,7 @@ class FakeFileSystem(
         text: String,
     ) {
         val bytes = BufferFactory.managed().allocate((text.length * 3).bytes)
-        bytes.writeString(text)
+        bytes.writeText(text)
         bytes.resetForRead()
         put(path, bytes)
     }
@@ -195,7 +195,7 @@ class FakeFileSystem(
         val bytes = file.bytes
         bytes.position(0)
         bytes.setLimit(file.size)
-        val text = bytes.readString(file.size)
+        val text = bytes.readText(file.size)
         bytes.setLimit(bytes.capacity)
         bytes.position(0)
         return text

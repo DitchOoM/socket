@@ -2,7 +2,6 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.buffer.readString
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi

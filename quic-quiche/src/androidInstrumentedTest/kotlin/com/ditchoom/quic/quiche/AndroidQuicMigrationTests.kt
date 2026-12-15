@@ -5,8 +5,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
@@ -176,7 +176,7 @@ class AndroidQuicMigrationTests {
     private suspend fun QuicStream.sendText(payload: String) {
         val out = BufferFactory.Default.allocate(payload.length.bytes)
         try {
-            out.writeString(payload)
+            out.writeText(payload)
             out.resetForRead()
             assertEquals<StreamWrite>(
                 StreamWrite.Written,
@@ -189,7 +189,7 @@ class AndroidQuicMigrationTests {
     }
 
     private suspend fun QuicStream.receiveText(deadline: Duration): ScopedRead<String> =
-        receive.seam.read(Deadline.Within(deadline)) { it.readString(it.remaining()) }
+        receive.seam.read(Deadline.Within(deadline)) { it.readText(it.remaining()) }
 
     private suspend fun QuicStream.assertEchoes(payload: String) {
         sendText(payload)

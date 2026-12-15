@@ -7,7 +7,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.DecodeRejected
 import com.ditchoom.io.DecoderFindsNoFrames
@@ -203,7 +203,7 @@ internal abstract class ScopedReceiveTests(
                     override fun decode(
                         buffer: ReadBuffer,
                         context: DecodeContext,
-                    ): String = buffer.readString(buffer.remaining() + 1)
+                    ): String = buffer.readText(buffer.remaining() + 1)
                 }
             assertIs<DecodeRejected>(link.read(greedy) { _: String -> error("received") }.failure())
             assertEquals("next", link.read(TextCodec) { text: String -> text }.value())

@@ -6,7 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -97,7 +97,7 @@ class AndroidCoreStreamReadMemorySoakTests {
     /** One lock-step round trip; loops until the whole payload is back, so a split read cannot desync. */
     private suspend fun QuicByteStream.echoRound(out: PlatformBuffer): Int {
         out.resetForWrite()
-        out.writeString(PAYLOAD)
+        out.writeText(PAYLOAD)
         out.resetForRead()
         writeFully(out, OP_DEADLINE)
         var received = 0

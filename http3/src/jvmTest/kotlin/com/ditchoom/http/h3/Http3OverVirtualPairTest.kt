@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.withHttp3
@@ -89,7 +89,7 @@ class Http3OverVirtualPairTest {
                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/hello"))
                 try {
                     val full = response.readFullBody()
-                    text = full.readString(full.remaining())
+                    text = full.readText(full.remaining())
                     status = response.status
                 } finally {
                     response.close()

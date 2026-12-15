@@ -5,7 +5,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
@@ -422,7 +422,7 @@ private fun requestOf(
     url: InteropUrl,
     factory: BufferFactory,
 ) = factory.allocate((url.path.length + REQUEST_FRAME).bytes).apply {
-    writeString("GET ${url.path}\r\n")
+    writeText("GET ${url.path}\r\n")
     resetForRead()
 }
 

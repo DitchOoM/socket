@@ -8,8 +8,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.foreignByteSegments
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Failure
@@ -133,7 +133,7 @@ class SessionTest {
             now: Nanos,
         ): Want {
             val b = input.bytes
-            if (b.readString(b.remaining()).contains("BYE")) bye = true
+            if (b.readText(b.remaining()).contains("BYE")) bye = true
             return Want.More
         }
 
@@ -143,7 +143,7 @@ class SessionTest {
         ): Next {
             while (owed.isNotEmpty() && out.buffer().remaining() >= owed.first().second.length) {
                 val (seq, text) = owed.removeFirst()
-                out.buffer().writeString(text)
+                out.buffer().writeText(text)
                 check(session.settle(seq, OpResult(text.length.toLong())) == Settle.Settled)
             }
             return Next.Idle
@@ -767,7 +767,7 @@ class SessionTest {
         ): Want {
             if (state == "open") return above.onBytes(input, mark, now)
             val b = input.bytes
-            state = if (b.readString(b.remaining()).startsWith("OK")) "open" else "refused"
+            state = if (b.readText(b.remaining()).startsWith("OK")) "open" else "refused"
             return Want.More
         }
 

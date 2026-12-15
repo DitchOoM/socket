@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.HeadLimits
 import okhttp3.internal.http2.Hpack
 import java.lang.management.ManagementFactory
@@ -38,7 +38,7 @@ class HpackComparisonTest {
                 theirs.readHeaders()
                 val okFields = theirs.getAndResetHeaderList().map { it.name.utf8() to it.value.utf8() }
                 val f = ours.fields
-                val ourFields = List(f.size) { j -> f.name(j).text to f.value(j).let { v -> v.readString(v.remaining()) } }
+                val ourFields = List(f.size) { j -> f.name(j).text to f.value(j).let { v -> v.readText(v.remaining()) } }
                 assertEquals(okFields, ourFields, "${story.first} case $i")
             }
         }

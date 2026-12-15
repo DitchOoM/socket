@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.quiche.LincheckBudget
@@ -72,11 +73,11 @@ abstract class SendChunksModel(
 
     /** The queue over model chunks; it starts with one slot, so the model grows it. */
     private class Pieces : SendChunks() {
-        override fun free(chunk: PlatformBuffer) {
+        override fun free(chunk: ReadBuffer) {
             (chunk as Piece).frees.incrementAndGet()
         }
 
-        override fun addressOf(chunk: PlatformBuffer): Long = (chunk as Piece).id shl SHIFT
+        override fun addressOf(chunk: ReadBuffer): Long = (chunk as Piece).id shl SHIFT
     }
 
     @Operation(nonParallelGroup = "sender")
@@ -88,7 +89,7 @@ abstract class SendChunksModel(
         } else {
             queued += piece
             expected += byteOf(piece.id, 0)
-            q.publish(piece, 1, ChunkKind.Own)
+            q.publishOwn(piece, 1)
         }
         q.leaveFreeing(SendChunks.SENDER)
     }
@@ -106,7 +107,7 @@ abstract class SendChunksModel(
             val piece = piece(position = 1, limit = COPY_CAPACITY)
             queued += piece
             expected += byteOf(piece.id, 0)
-            q.publish(piece, 1, ChunkKind.Copies)
+            q.publishCopy(piece, 1)
         }
         q.leaveFreeing(SendChunks.SENDER)
     }

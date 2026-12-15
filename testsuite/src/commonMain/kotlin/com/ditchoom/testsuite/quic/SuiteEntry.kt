@@ -6,7 +6,7 @@ import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Failure
@@ -153,7 +153,7 @@ internal enum class Finish { No, Yes }
 
 /** The text one read carried, or why the read had none. */
 internal suspend fun QuicReceiveStream.readText(policy: Deadline = readPolicy): ScopedRead<String> =
-    seam.read(policy) { it.readString(it.remaining()) }
+    seam.read(policy) { it.readText(it.remaining()) }
 
 /**
  * Reads until [length] characters of ASCII arrived (an echo may come back in several chunks) and answers them, or fails

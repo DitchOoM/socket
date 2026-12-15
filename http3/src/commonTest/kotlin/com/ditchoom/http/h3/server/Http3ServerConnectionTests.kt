@@ -8,7 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeSend
@@ -124,7 +124,7 @@ class Http3ServerConnectionTests {
 
     private fun asciiBuffer(text: String): ReadBuffer {
         val buf = FixtureBuffers.allocate((text.length.coerceAtLeast(1)).bytes)
-        buf.writeString(text)
+        buf.writeText(text)
         buf.resetForRead()
         return buf
     }

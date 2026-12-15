@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
@@ -66,16 +67,10 @@ class StreamOutboxAdoptTests {
     ): Queued {
         var length = 0
         var at = 0
-        var address = 0L
-        segments.forEachRun {
-            if (at++ == run) {
-                length = it.remaining()
-                address = it.nativeMemoryAccess!!.nativeAddress + it.position()
-            }
-        }
-        val kept = AdoptedRun(segmentsRunSlice(handleOf(segments), run, 0, length), address, length.toLong())
+        segments.forEachRun { if (at++ == run) length = it.remaining() }
+        val kept = segmentsRunSlice(handleOf(segments), run, 0, length)
         val queued = outbox.adopt(kept)
-        if (queued !== Queued.All) kept.freeNativeMemory()
+        if (queued !== Queued.All) kept.freeIfNeeded()
         return queued
     }
 

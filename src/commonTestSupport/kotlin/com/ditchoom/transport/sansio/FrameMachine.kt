@@ -8,7 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.foreignByteSegments
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
@@ -110,7 +110,7 @@ internal class FrameMachine(
             copy.write(view)
             copy.resetForRead()
             bytes.position(at + 4 + length)
-            when (val text = if (length <= 8) copy.slice().readString(length) else "") {
+            when (val text = if (length <= 8) copy.slice().readText(length) else "") {
                 "abort" -> abortOwed = true
                 "throw" -> throw MachineBug()
                 "stop" -> {

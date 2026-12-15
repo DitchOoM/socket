@@ -3,7 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
@@ -37,7 +37,7 @@ class AppleTcpInFlightOwnershipTests {
         return b
     }
 
-    private fun com.ditchoom.buffer.ReadBuffer.text(): String = readString(remaining())
+    private fun com.ditchoom.buffer.ReadBuffer.text(): String = readText(remaining())
 
     /** Reads until [wanted] bytes arrive or a read times out. */
     private suspend fun ClientSocket.readUpTo(

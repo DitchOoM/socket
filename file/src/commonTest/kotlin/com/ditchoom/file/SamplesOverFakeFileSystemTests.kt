@@ -6,8 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Extent
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.MonotonicClock
@@ -68,7 +68,7 @@ class SamplesOverFakeFileSystemTests {
                 val length = bytes.getInt(at)
                 if (bytes.remaining() < 4 + length) return Want.atLeast((4 + length).bytes)
                 bytes.position(at + 4)
-                frames += bytes.readString(length)
+                frames += bytes.readText(length)
             }
             if (mark == Mark.Finished) finishOwed = true
             return if (bytes.remaining() == 0) Want.More else Want.atLeast(4.bytes)
@@ -276,7 +276,7 @@ class SamplesOverFakeFileSystemTests {
                     for (publish in listOf("PUBLISH 1", "PUBLISH 2", "PUBLISH 3")) {
                         val frame = BufferFactory.Default.allocate((4 + publish.length).bytes)
                         frame.writeInt(publish.length)
-                        frame.writeString(publish)
+                        frame.writeText(publish)
                         frame.resetForRead()
                         appender.write(frame).fold({ }, { error("$it") })
                         sync(Durability.Ordered).fold({ }, { error("$it") })

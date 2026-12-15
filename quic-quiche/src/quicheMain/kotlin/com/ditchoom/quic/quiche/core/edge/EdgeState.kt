@@ -3,7 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.quic.NetworkAtClose
@@ -202,7 +202,7 @@ internal class EdgeState(
     private fun alpnOf(length: Int): ApplicationProtocol {
         alpn.position(0)
         alpn.setLimit(length)
-        return ApplicationProtocol(alpn.readString(length))
+        return ApplicationProtocol(alpn.readText(length))
     }
 
     /**

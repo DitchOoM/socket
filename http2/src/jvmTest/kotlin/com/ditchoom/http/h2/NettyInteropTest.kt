@@ -3,7 +3,7 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
@@ -267,7 +267,7 @@ class NettyInteropTest {
             val shown =
                 (0 until trailers.size).associate {
                     trailers.name(it).text to
-                        trailers.value(it).let { v -> v.readString(v.remaining()) }
+                        trailers.value(it).let { v -> v.readText(v.remaining()) }
                 }
             if (done.complete(Result(status, body.toString(), bytes, end, shown)) && seq.raw >= 0) {
                 session.settle(seq, OpResult(0)).let { }
@@ -281,7 +281,7 @@ class NettyInteropTest {
         override fun piece(content: ByteSegments) {
             val b = content.view()
             bytes += b.remaining()
-            if (body.length < 4096) body.append(b.slice().let { it.readString(it.remaining()) })
+            if (body.length < 4096) body.append(b.slice().let { it.readText(it.remaining()) })
             content.close()
         }
     }

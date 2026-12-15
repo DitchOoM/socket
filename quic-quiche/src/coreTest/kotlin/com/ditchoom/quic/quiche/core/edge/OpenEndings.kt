@@ -6,7 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.read
@@ -136,7 +136,7 @@ internal object OpenEndings {
 
     private suspend fun OpenRun.legacy(stream: QuicByteStream) {
         val request = BufferPool.io.allocate(TEXT.length.bytes)
-        request.writeString(TEXT)
+        request.writeText(TEXT)
         request.resetForRead()
         stream.writeAvailable(request, 10.seconds)
         request.freeIfNeeded()

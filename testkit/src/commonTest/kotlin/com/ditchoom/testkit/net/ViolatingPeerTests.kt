@@ -6,7 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Evidence
@@ -29,7 +29,7 @@ import kotlin.test.assertFailsWith
 
 private fun text(value: String): ReadBuffer {
     val out = BufferFactory.Default.allocate(8.bytes)
-    out.writeString(value)
+    out.writeText(value)
     out.resetForRead()
     return out
 }

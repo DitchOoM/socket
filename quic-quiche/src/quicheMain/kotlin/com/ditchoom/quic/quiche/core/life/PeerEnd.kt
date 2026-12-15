@@ -1,8 +1,9 @@
 package com.ditchoom.quic.quiche.core.life
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.quic.quiche.QuichePeerClose
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -45,7 +46,8 @@ private fun QuicheConnRef.reasonOf(
                 api.connPeerClose(handle, made.bytes.address, length)
                 buffer.position(0)
                 buffer.setLimit(length)
-                buffer.readString(length)
+                // The peer chose these bytes and the reason is only a diagnostic: an ill-formed one is repaired, never an error while closing.
+                buffer.readText(length, Utf8.Lenient)
             } finally {
                 made.bytes.free()
             }

@@ -47,10 +47,10 @@ internal class StreamOutbox(
     override fun listen(room: RoomListener) = listener.store(room)
 
     /** A chunk the queue is done with goes back to the pool it came from. */
-    override fun free(chunk: PlatformBuffer) = chunk.freeIfNeeded()
+    override fun free(chunk: ReadBuffer) = chunk.freeIfNeeded()
 
     /** Every chunk was checked for an address when it was queued. */
-    override fun addressOf(chunk: PlatformBuffer): Long = checkedAddress(stream, chunk)
+    override fun addressOf(chunk: ReadBuffer): Long = checkedAddress(stream, chunk)
 
     /**
      * The size of the chunk after the [tailSlots] queued so far, for [size] bytes or more: small for a stream's first,
@@ -100,7 +100,7 @@ internal class StreamOutbox(
         return sent
     }
 
-    override fun adopt(chunk: PlatformBuffer): Queued {
+    override fun adopt(chunk: ReadBuffer): Queued {
         if (chunk.nativeMemoryAccess == null) return Queued.Part
         val length = chunk.remaining()
         when (val open = refusal(host)) {
@@ -118,7 +118,7 @@ internal class StreamOutbox(
                 if (queued() >= OUTBOX_CAPACITY || slotsFree() == 0) {
                     Queued.Part
                 } else {
-                    publish(chunk, length, ChunkKind.Own)
+                    publishOwn(chunk, length)
                     Queued.All
                 }
             } finally {
@@ -154,7 +154,7 @@ internal class StreamOutbox(
             val chunk = host.chunkFactory.allocate(nextCopyChunk(rest).bytes)
             nativeOrFreed(chunk)
             copyInto(bytes, from + joined, chunk, rest)
-            publish(chunk, rest, ChunkKind.Copies)
+            publishCopy(chunk, rest)
         }
         return if (all) Queued.All else Queued.Part
     }

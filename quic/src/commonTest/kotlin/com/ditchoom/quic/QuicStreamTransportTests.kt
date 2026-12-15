@@ -9,9 +9,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InPlaceReads
 import com.ditchoom.io.LocalStall
@@ -179,8 +179,6 @@ class QuicStreamTransportTests {
             object : Transport {
                 override val memory: BufferFactory = BufferFactory.managed()
 
-                override fun chain(): ChainedWriteBuffer = throw UnsupportedOperationException()
-
                 override val clock: Clock get() = MonotonicClock
 
                 override suspend fun run(session: Driven): Failure =
@@ -205,7 +203,7 @@ class QuicStreamTransportTests {
             now: Nanos,
         ): Want {
             val b = input.bytes
-            text.append(b.readString(b.remaining()))
+            text.append(b.readText(b.remaining()))
             if (mark == Mark.Finished) finish = true
             if (text.endsWith("!abort")) abort = true
             if (text.endsWith("!stop")) {
@@ -221,7 +219,7 @@ class QuicStreamTransportTests {
         ): Next {
             if (abort) return Next.abort(RawCode(7))
             if (say.isNotEmpty()) {
-                out.buffer().writeString(say)
+                out.buffer().writeText(say)
                 say = ""
             }
             if (finish && !finished) {
@@ -267,11 +265,13 @@ internal class ScriptedStream : QuicStream {
             override val scopedSends: QuicSends get() = this
             override val seam: QuicSendSeam get() = throw UnsupportedOperationException()
 
+            override fun chain(): ChainedWriteBuffer = throw UnsupportedOperationException()
+
             override fun sendNow(
                 bytes: ReadBuffer,
                 end: SendEnd,
             ): Any {
-                this@ScriptedStream.sent.append(bytes.readString(bytes.remaining()))
+                this@ScriptedStream.sent.append(bytes.readText(bytes.remaining()))
                 return Unit
             }
 

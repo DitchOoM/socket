@@ -1,7 +1,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.client.whole.ConnectionCut
 import com.ditchoom.http.client.whole.Cut
@@ -221,4 +221,4 @@ internal class LaunchedCall(
     }
 }
 
-internal fun ReadBuffer.ascii(): String = readString(remaining())
+internal fun ReadBuffer.ascii(): String = readText(remaining())

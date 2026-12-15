@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.quic.quiche.sim.QuicheRandomPin
@@ -53,7 +53,7 @@ class SimLibrarySeedsQuicheTests {
         alpn.freeNativeMemory()
         val serverName = "localhost"
         val name = factory.allocate((serverName.length + 1).bytes)
-        name.writeString(serverName)
+        name.writeText(serverName)
         name.writeByte(0)
         name.resetForRead()
         val scid = testScid(factory, Random(1))

@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.quiche.core.udp.PastEndWriter
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,7 +27,7 @@ class PastEndWriterTests {
         repeat(ROOM - 1) { writer.writeByte(1) }
         writer.writeInt(7)
         writer.writeLong(9)
-        writer.writeString("abc")
+        writer.writeText("abc")
         writer.writeBytes(ByteArray(5), 0, 5)
         assertEquals(ROOM - 1 + Int.SIZE_BYTES + Long.SIZE_BYTES + 3 + 5, writer.needed())
         assertEquals(writer.needed(), writer.position())

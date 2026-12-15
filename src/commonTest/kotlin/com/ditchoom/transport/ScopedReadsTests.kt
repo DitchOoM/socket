@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
 import com.ditchoom.io.LentAfterScope
@@ -65,7 +65,7 @@ class ScopedReadsTests {
             var runs = 0
             kept.forEachRun {
                 assertSame(chunks.given[0], it, "the link's own buffer, handed over: no copy")
-                assertEquals("hello", it.readString(it.remaining()))
+                assertEquals("hello", it.readText(it.remaining()))
                 runs++
             }
             assertEquals(1, runs)
@@ -324,7 +324,7 @@ class ScopedReadsTests {
             chunks.send("abc")
             link.read { readByte() }.value()
             val kept = assertIs<ReadBuffer>(link.scopedReads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
-            assertEquals("bc", kept.readString(2))
+            assertEquals("bc", kept.readText(2))
             assertTrue(link.scopedReads.owned { Outcome.failed(End.PeerFinished) }.isPeerFinished())
         }
 
@@ -337,7 +337,7 @@ class ScopedReadsTests {
             val got = BufferFactory.Default.allocate(8.bytes)
             assertEquals(End.PeerFinished, link.readEach { readInto(got) })
             got.resetForRead()
-            assertEquals("abcd", got.readString(4))
+            assertEquals("abcd", got.readText(4))
             assertEquals(End.PeerFinished, link.read { }.failure())
         }
 

@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.testsuite.quic.recordMissingNativeLib
@@ -62,7 +62,7 @@ class JvmCallerClockTests {
 
         val serverName = "localhost"
         val serverNameBuf = bufferFactory.allocate((serverName.length + 1).bytes)
-        serverNameBuf.writeString(serverName)
+        serverNameBuf.writeText(serverName)
         serverNameBuf.writeByte(0)
         serverNameBuf.resetForRead()
         val scid = testScid(bufferFactory, Random(42))

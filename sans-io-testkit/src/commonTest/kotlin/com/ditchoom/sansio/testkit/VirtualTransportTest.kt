@@ -3,8 +3,8 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -60,7 +60,7 @@ class VirtualTransportTest {
         ): Want {
             val b = input.bytes
             while (b.remaining() >= 3) {
-                b.readString(3)
+                b.readText(3)
                 val _ = session.settle(sent.removeFirst(), OpResult(SETTLED))
             }
             return Want.atLeast(3.bytes)
@@ -73,12 +73,12 @@ class VirtualTransportTest {
             val b = out.buffer()
             if (!greeted) {
                 if (b.remaining() < 6) return Next.Idle
-                b.writeString("HELLO;")
+                b.writeText("HELLO;")
                 greeted = true
             }
             while (owed.isNotEmpty() && b.remaining() >= owed.first().second.length + 1) {
                 val (seq, text) = owed.removeFirst()
-                b.writeString("$text;")
+                b.writeText("$text;")
                 sent.addLast(seq)
                 val _ = session.reach(seq, OpResult(WRITTEN))
             }

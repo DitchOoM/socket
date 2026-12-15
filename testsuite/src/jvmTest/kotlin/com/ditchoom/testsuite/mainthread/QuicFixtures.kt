@@ -5,8 +5,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -41,7 +41,7 @@ internal object QuicFixtures {
 
     fun text(s: String): PlatformBuffer =
         BufferFactory.deterministic().allocate((s.length.coerceAtLeast(1)).bytes).apply {
-            writeString(s)
+            writeText(s)
             resetForRead()
         }
 
@@ -66,7 +66,7 @@ internal object QuicFixtures {
                 val stream = assertIs<QuicStream>(this)
                 val first =
                     stream.receive.seam
-                        .read { it.readString(it.remaining()) }
+                        .read { it.readText(it.remaining()) }
                         .getOrElse { return@handleStreams }
                 write(stream, "echo:$first")
                 stream.send.finish()
@@ -81,7 +81,7 @@ internal object QuicFixtures {
         if (checkThread) assertOnMainLike("stream write")
         val reply = StringBuilder()
         while (reply.length < "echo:hello".length) {
-            val read: ScopedRead<String> = stream.receive.seam.read { it.readString(it.remaining()) }
+            val read: ScopedRead<String> = stream.receive.seam.read { it.readText(it.remaining()) }
             reply.append(read.getOrElse { throw AssertionError("the echo ended after '$reply': $it") })
         }
         if (checkThread) assertOnMainLike("stream read")

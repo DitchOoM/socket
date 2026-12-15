@@ -6,7 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.utf8Size
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.Http3Connection
@@ -255,7 +255,7 @@ internal class Http3LoopbackServer(
             while (true) {
                 val frame = reader.nextFrame(config.readPolicy.toDuration()) ?: break
                 if (frame is Http3Frame.Data) {
-                    body.append(frame.payload.readString(frame.payload.remaining()))
+                    body.append(frame.payload.readText(frame.payload.remaining()))
                 }
             }
             val request =

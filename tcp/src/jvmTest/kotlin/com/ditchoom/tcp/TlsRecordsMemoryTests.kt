@@ -2,7 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.SocketClosedException
@@ -73,7 +73,7 @@ class TlsRecordsMemoryTests {
             )
         return runBlocking {
             val bytes = records.unwrap(Duration.INFINITE, Whose.Librarys)
-            val text = bytes.readString(bytes.remaining())
+            val text = bytes.readText(bytes.remaining())
             records.giveBack(bytes)
             // Idle after its echo: the read that waits for the next bytes holds nothing in either pool.
             assertFailsWith<SocketClosedException> { records.unwrap(Duration.INFINITE, Whose.Librarys) }

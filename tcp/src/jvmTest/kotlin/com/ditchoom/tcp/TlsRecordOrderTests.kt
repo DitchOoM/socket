@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.read
@@ -170,7 +170,7 @@ internal class InMemoryTlsPair {
     suspend fun clientReads(): String =
         try {
             val data = client.unwrap(10.seconds, Whose.Callers)
-            data.readString(data.remaining())
+            data.readText(data.remaining())
         } catch (e: SSLProtocolException) {
             "failed: ${e.message}"
         }

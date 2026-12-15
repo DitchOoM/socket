@@ -4,7 +4,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
@@ -36,7 +36,7 @@ suspend fun ByteIn.readString(
     deadline: Duration = defaultDeadline(),
 ): String {
     val buffer = readBuffer(deadline)
-    return buffer.readString(buffer.remaining()).also { buffer.freeNativeMemory() }
+    return buffer.readText(buffer.remaining()).also { buffer.freeNativeMemory() }
 }
 
 suspend fun ByteIn.readInto(

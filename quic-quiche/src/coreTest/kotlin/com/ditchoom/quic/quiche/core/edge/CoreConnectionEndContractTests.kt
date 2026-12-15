@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
@@ -195,7 +195,7 @@ class CoreConnectionEndContractTests {
 
     private fun text(content: String): ReadBuffer =
         BufferPool.io.allocate(content.length.bytes).apply {
-            writeString(content)
+            writeText(content)
             resetForRead()
         }
 

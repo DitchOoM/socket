@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -265,7 +265,7 @@ class CoreServerCheckVirtualTests {
                         stream.markReplaySafe()
                         val out = StringBuilder()
                         while (true) {
-                            when (val chunk = stream.read(REPLAY_DEADLINE) { it.readString(it.remaining()) }) {
+                            when (val chunk = stream.read(REPLAY_DEADLINE) { it.readText(it.remaining()) }) {
                                 is ScopedReadResult.Data -> out.append(chunk.value)
                                 ScopedReadResult.End, ScopedReadResult.Reset -> break
                             }
@@ -279,7 +279,7 @@ class CoreServerCheckVirtualTests {
 
     private fun text(payload: String): ReadBuffer {
         val out = BufferFactory.Default.allocate(payload.length.bytes)
-        out.writeString(payload)
+        out.writeText(payload)
         out.resetForRead()
         return out
     }

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
@@ -108,11 +109,10 @@ internal class CoreSendStream(
         if (length == 0 || gate.claim() == SenderClaim.Busy) return false
         try {
             if (verdict.load() is Verdict.Failed) return false
-            // The run's address is read from the view the caller lent, before the hold is made.
-            val address = (bytes.nativeMemoryAccess ?: return false).nativeAddress + bytes.position()
-            val kept = AdoptedRun(segmentsRunSlice(handleOf(segments), run, 0, length), address, length.toLong())
+            // The slice holds the run's memory out of its pool and answers the run's own native address and size.
+            val kept = segmentsRunSlice(handleOf(segments), run, 0, length)
             if (outbox.adopt(kept) === Queued.All) return true
-            kept.freeNativeMemory()
+            kept.freeIfNeeded()
             return false
         } finally {
             gate.release()

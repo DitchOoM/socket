@@ -46,7 +46,7 @@ public fun qpackEntrySize(
  * Decode [length] bytes at the cursor as a QPACK string, rejecting ill-formed UTF-8 as a typed
  * [DecodeException] attributed to [fieldPath].
  *
- * [Utf8.Strict] is what makes malformed wire input a *codec* error on every platform. `readString`
+ * [Utf8.Strict] is what makes malformed wire input a *codec* error on every platform. `readText`
  * reports it through whatever the host charset decoder raises — a `MalformedInputException` on the
  * JVM, a raw JS `TypeError` (a `Throwable` that is not a Kotlin `Exception`) on JS/wasmJs, nothing at
  * all on the targets that substitute U+FFFD instead — so a hostile peer could either crash the codec

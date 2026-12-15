@@ -5,7 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.testshared.FixtureBuffers
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -272,7 +272,7 @@ class QpackHuffmanTests {
             "本".let {
                 FixtureBuffers
                     .allocate(8.bytes)
-                    .apply { writeString(it) }
+                    .apply { writeText(it) }
                     .position()
             },
         )

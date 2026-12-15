@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.HarnessConfig
@@ -169,7 +169,7 @@ class SimpleSocketTests {
                         serverToClient.closeAfter {
                             acceptedSocket = serverToClient
                             val buffer = serverToClient.readBuffer(1.seconds)
-                            val dataReceivedFromClient = buffer.readString(buffer.remaining())
+                            val dataReceivedFromClient = buffer.readText(buffer.remaining())
                             assertEquals(text, dataReceivedFromClient)
                             serverToClientPort = serverToClient.localPort()
                             assertTrue(serverToClientPort > 0, "No port number: serverToClientPort")
@@ -236,7 +236,7 @@ class SimpleSocketTests {
                 } catch (e: SocketTimeoutException) {
                     throw AssertionError("the client's read timed out: $clientToServer; server: $server\n${accepts.describe()}", e)
                 }
-            val dataReceivedFromServer = buffer.readString(buffer.remaining())
+            val dataReceivedFromServer = buffer.readText(buffer.remaining())
             serverToClientMutex.lockWithTimeout()
             assertEquals(text, dataReceivedFromServer)
             val clientToServerPort = clientToServer.localPort()
@@ -283,10 +283,10 @@ class SimpleSocketTests {
         val inputStream = SuspendingSocketInputStream(1.seconds, clientToServer)
         var buffer = inputStream.ensureBufferSize(text.length)
         serverToClientMutex.lockWithTimeout()
-        val utf8 = buffer.readString(text.length)
+        val utf8 = buffer.readText(text.length)
         assertEquals(utf8, text)
         buffer = inputStream.ensureBufferSize(text2.length)
-        val utf8v2 = buffer.readString(text2.length)
+        val utf8v2 = buffer.readText(text2.length)
         assertEquals(utf8v2, text2)
         clientToServer.close()
         server.close()

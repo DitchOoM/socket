@@ -8,7 +8,6 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend

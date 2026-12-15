@@ -7,8 +7,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.ByteOut
 import com.ditchoom.io.ChunkedReads
@@ -74,7 +74,7 @@ class MemoryByteIn(
     /** The next chunk of the stream: [text] in UTF-8. */
     fun sends(text: String) {
         val bytes = BufferFactory.managed().allocate((text.length * MOST_UTF8_PER_CHAR).bytes)
-        bytes.writeString(text)
+        bytes.writeText(text)
         bytes.resetForRead()
         arrivals.trySend(Step.Chunk(bytes))
     }
@@ -136,7 +136,7 @@ class MemoryByteOut(
         get() {
             val total = chunks.sumOf { it.remaining() }
             val all = received
-            return all.readString(total)
+            return all.readText(total)
         }
 
     /** Everything sent so far, as one new buffer ready to read. */

@@ -1,6 +1,6 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.tcp.internal.seat.Whose
@@ -83,7 +83,7 @@ class TlsHandshakeReadAheadTests {
                             read += "failed: ${e.message}"
                             break
                         }
-                    read += data.readString(data.remaining())
+                    read += data.readText(data.remaining())
                 }
                 assertEquals(FIRST + SECOND, read.joinToString(""), "reads after the $protocol handshake: $read")
             }

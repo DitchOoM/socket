@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
@@ -311,14 +311,14 @@ class QuicHarnessIntegrationTests {
         text: String,
     ): ReadBuffer =
         connection.bufferFactory.allocate(text.length.bytes).apply {
-            writeString(text)
+            writeText(text)
             resetForRead()
         }
 
     /** Every byte of [receive] to its end, as text; a stream that ended any other way than the peer's FIN fails. */
     private suspend fun readAll(receive: QuicReceiveStream): String {
         val text = StringBuilder()
-        val end = withTimeoutOrNull(opTimeout) { receive.seam.readEach { text.append(it.readString(it.remaining())) } }
+        val end = withTimeoutOrNull(opTimeout) { receive.seam.readEach { text.append(it.readText(it.remaining())) } }
         assertEquals<ScopedRead.NoData?>(ScopedRead.End.PeerFinished, end, "the stream ended so after '$text'")
         return text.toString()
     }

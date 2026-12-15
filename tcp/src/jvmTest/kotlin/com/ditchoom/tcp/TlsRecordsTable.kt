@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
@@ -222,7 +222,7 @@ internal class TlsRecordsTable : ConformanceTable<StreamReads>("tls-records") {
                         ends += "end"
                     } else {
                         check(ends.isEmpty()) { "data after $ends" }
-                        text.append(read.readString(read.remaining()))
+                        text.append(read.readText(read.remaining()))
                     }
                 } catch (_: SocketTimeoutException) {
                     // nothing yet: read on

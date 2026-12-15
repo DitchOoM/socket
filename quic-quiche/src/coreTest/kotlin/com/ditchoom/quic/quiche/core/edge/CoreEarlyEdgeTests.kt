@@ -5,9 +5,9 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.use
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramReceive
@@ -119,7 +119,7 @@ class CoreEarlyEdgeTests {
                 val received =
                     coreDatagrams.receiveBatch { batch ->
                         val payload = StringBuilder()
-                        batch.forEach { payload.append(it.readString(it.remaining())) }
+                        batch.forEach { payload.append(it.readText(it.remaining())) }
                         SeenDatagram(payload.toString(), hold.holding, state.value)
                     }
                 when (received) {
@@ -393,13 +393,13 @@ class CoreEarlyEdgeTests {
 
     private fun text(payload: String): ReadBuffer {
         val out = BufferFactory.deterministic().allocate(payload.length.bytes)
-        out.writeString(payload)
+        out.writeText(payload)
         out.resetForRead()
         return out
     }
 
     private fun textOf(buffer: com.ditchoom.buffer.PlatformBuffer): String {
-        val text = buffer.readString(buffer.remaining())
+        val text = buffer.readText(buffer.remaining())
         buffer.freeNativeMemory()
         return text
     }
@@ -473,7 +473,7 @@ internal class EarlyDatagramApi(
 
     private fun queue(conn: QuicheConn) {
         val buffer = BufferPool.io.allocate(payload.length.bytes)
-        buffer.writeString(payload)
+        buffer.writeText(payload)
         when (val memory = NativeBytes.of(buffer)) {
             is Addressed.Native -> if (inner.connDgramSend(conn, memory.bytes.address, payload.length) == payload.length) queued.store(1)
             is Addressed.NotAddressable -> Unit

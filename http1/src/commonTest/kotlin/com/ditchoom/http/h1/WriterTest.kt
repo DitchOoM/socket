@@ -3,8 +3,8 @@ package com.ditchoom.http.h1
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.readString
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HeadLimits
@@ -29,7 +29,7 @@ class WriterTest {
         val out = factory.allocate(1024.bytes)
         assertEquals(Put.Taken, write(out))
         out.resetForRead()
-        return out.readString(out.remaining())
+        return out.readText(out.remaining())
     }
 
     private fun fields(vararg pairs: Pair<FieldName, String>): FieldList =
@@ -85,7 +85,7 @@ class WriterTest {
         val text =
             written {
                 H1Writer.writeChunkSizeLine(26, it)
-                it.writeString("abcdefghijklmnopqrstuvwxyz")
+                it.writeText("abcdefghijklmnopqrstuvwxyz")
                 H1Writer.writeChunkEnd(it)
                 H1Writer.writeLastChunk(fields(FieldNames.of("x-sum") to "ok"), it)
             }

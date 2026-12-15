@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,7 +23,7 @@ class TextWriteAllocationTests {
         val written =
             measured("chain writer text across links") {
                 writer.begun().links.beginIn(open, 0, FIRST, FIRST)
-                writer.writeString(TEXT)
+                writer.writeText(TEXT)
                 val needed = writer.needed()
                 writer.links.handedOn()
                 needed
@@ -38,7 +38,7 @@ class TextWriteAllocationTests {
         val written =
             measured("past-end writer text past the room") {
                 writer.restart(ROOM_PAST)
-                writer.writeString(TEXT)
+                writer.writeText(TEXT)
                 writer.needed()
             }
         assertEquals(TEXT.length, written)

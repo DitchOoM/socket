@@ -9,7 +9,7 @@ import com.ditchoom.buffer.crypto.Aead
 import com.ditchoom.buffer.crypto.AesGcmKey
 import com.ditchoom.buffer.crypto.CryptoCapabilities
 import com.ditchoom.buffer.crypto.aesGcm
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 
 /**
  * What a decode costs a byte, per [com.ditchoom.io.decode.DecodeCost] class, as a RELEASE binary runs it (a debug Kotlin/Native test
@@ -85,7 +85,7 @@ internal class DecodeString(
 
     override suspend fun op() {
         source.position(0)
-        length += source.readString(size).length
+        length += source.readText(size).length
     }
 }
 

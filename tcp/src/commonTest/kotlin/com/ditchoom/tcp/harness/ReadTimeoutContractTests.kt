@@ -2,7 +2,7 @@
 
 package com.ditchoom.tcp.harness
 
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.orReturn
@@ -112,7 +112,7 @@ class ReadTimeoutContractTests {
                                 "destructive (RFC Axis 2). Error: $it",
                         )
                     }
-                val received = buffer.readString(buffer.remaining())
+                val received = buffer.readText(buffer.remaining())
                 assertEquals(payload, received, "second read returned unexpected data")
             } finally {
                 client.close()
@@ -179,7 +179,7 @@ class ReadTimeoutContractTests {
                 val payload = "after-enclosing-deadline"
                 peer.send(payload)
                 val buffer = client.readBuffer(watchdog)
-                assertEquals(payload, buffer.readString(buffer.remaining()))
+                assertEquals(payload, buffer.readText(buffer.remaining()))
             } finally {
                 client.close()
                 peer.close()

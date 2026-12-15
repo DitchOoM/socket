@@ -19,9 +19,9 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
@@ -74,7 +74,7 @@ internal object NoteCodec : Codec<Note>, FrameDetector {
         val start = buffer.position()
         buffer.writeInt(0)
         buffer.writeInt(value.id)
-        buffer.writeString(value.text)
+        buffer.writeText(value.text)
         buffer[start] = (buffer.position() - start - HEADER)
     }
 
@@ -90,7 +90,7 @@ internal object NoteCodec : Codec<Note>, FrameDetector {
         val length = buffer.readInt()
         val id = buffer.readInt()
         if (id == REJECTED_ID) throw DecodeException("id", buffer.position(), "a usable id", "$id")
-        return Note(id, buffer.readString(length - Int.SIZE_BYTES))
+        return Note(id, buffer.readText(length - Int.SIZE_BYTES))
     }
 
     override fun frameSize(

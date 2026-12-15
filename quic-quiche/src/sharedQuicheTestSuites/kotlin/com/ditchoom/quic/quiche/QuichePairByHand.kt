@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.readString
+import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.IdleTimeout
@@ -546,7 +546,7 @@ internal class QuichePairByHand private constructor(
                     is QuichePeerClose.NotClosed -> 0
                 }
             buf.position(0)
-            return close to buf.readString(length)
+            return close to buf.readText(length)
         } finally {
             buf.freeNativeMemory()
         }
@@ -663,7 +663,7 @@ internal class QuichePairByHand private constructor(
                 ) {
                     is StreamRecvResult.Data -> {
                         buf.position(0)
-                        text.append(buf.readString(r.bytesRead))
+                        text.append(buf.readText(r.bytesRead))
                         if (r.fin) return text.toString() to true
                         if (r.bytesRead == 0) return text.toString() to false
                     }

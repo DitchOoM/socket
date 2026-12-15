@@ -10,7 +10,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.quiche.core.edge.StreamOutboxEncodeContract.Companion.FEW
 import com.ditchoom.quic.quiche.core.edge.StreamOutboxEncodeContract.Companion.FILL
@@ -149,7 +149,7 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
         ) {
             val start = buffer.position()
             buffer.writeShort(0)
-            buffer.writeString(text)
+            buffer.writeText(text)
             val end = buffer.position()
             midway()
             buffer.position(start)

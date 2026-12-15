@@ -7,7 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
@@ -58,7 +58,7 @@ internal object H3Wire {
     fun data(text: String): List<Int> {
         val buf = FixtureBuffers.allocate((text.length.coerceAtLeast(1)).bytes)
         try {
-            buf.writeString(text)
+            buf.writeText(text)
             buf.resetForRead()
             return frame(Http3Frame.Data(buf))
         } finally {

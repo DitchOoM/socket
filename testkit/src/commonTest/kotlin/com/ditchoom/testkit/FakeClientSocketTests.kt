@@ -3,7 +3,7 @@ package com.ditchoom.testkit
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -28,7 +28,7 @@ private suspend fun greet(
     name: String,
 ): Outcome<String> {
     val hello = BufferFactory.Default.allocate((name.length * 3 + 16).bytes)
-    hello.writeString("hello $name\n")
+    hello.writeText("hello $name\n")
     hello.resetForRead()
     socket.write(hello).fold({}, { return Outcome.failed(it) })
     return socket.read(atLeast = 3) { readString() }

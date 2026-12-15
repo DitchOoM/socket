@@ -5,7 +5,7 @@ package com.ditchoom.testkit.net
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.writeString
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -62,7 +62,7 @@ class ReadDeadlineFollowsVirtualTimeTests {
 
     private fun part(text: String) =
         BufferFactory.Default.allocate(8.bytes).also {
-            it.writeString(text)
+            it.writeText(text)
             it.resetForRead()
         }
 
