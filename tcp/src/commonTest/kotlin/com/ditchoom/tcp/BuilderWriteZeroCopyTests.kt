@@ -18,6 +18,7 @@ import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -70,15 +71,20 @@ class BuilderWriteZeroCopyTests {
             val peer = accepted.await()
             try {
                 assertTrue(client.memory === memory, "the link answers the memory it was given")
-                client
-                    .write {
-                        var left = size
-                        while (left >= 4) {
-                            writeInt(size - left)
-                            left -= 4
-                        }
-                        repeat(left) { writeByte(0) }
-                    }.getOrElse { error("not written: $it") }
+                // A write that finds the peer's window full waits for the peer to read (as it should), so the peer reads while
+                // the write runs: where the kernel's buffers are small (Windows loopback) a write first, read after, never ends.
+                val written =
+                    scope.async {
+                        client
+                            .write {
+                                var left = size
+                                while (left >= 4) {
+                                    writeInt(size - left)
+                                    left -= 4
+                                }
+                                repeat(left) { writeByte(0) }
+                            }.getOrElse { error("not written: $it") }
+                    }
                 var read = 0
                 while (read < size) {
                     val bytes = peer.readBuffer(10.seconds)
@@ -92,6 +98,7 @@ class BuilderWriteZeroCopyTests {
                     }
                     if (read < size && !bytes.hasRemaining()) continue
                 }
+                written.await()
                 assertEquals(size, read)
                 assertTrue(memory.allocations > 0, "the write was built from the link's own memory")
             } finally {
@@ -107,6 +114,12 @@ class BuilderWriteZeroCopyTests {
     @Test
     fun aSmallBuilderWriteIsBuiltInTheLinksMemoryAndCopiesNothing() {
         val memory = run(64)
+        assertEquals(0L, memory.copiedBytes)
+    }
+
+    @Test
+    fun aBuilderWriteLargerThanAnyKernelBufferIsReadWhileItIsWrittenAndCopiesNothing() {
+        val memory = run(16 * 1024 * 1024)
         assertEquals(0L, memory.copiedBytes)
     }
 
