@@ -37,6 +37,7 @@ private fun classifyStreamRejection(e: Throwable): BrowserStreamRejection {
     if (isNetworkErrorDomException(reason)) {
         return BrowserStreamRejection.PeerAbortedWithoutCode
     }
+    if (reason.source == "session") return BrowserStreamRejection.SessionEnded
     return BrowserStreamRejection.NotPeerAbort
 }
 
@@ -66,7 +67,7 @@ private suspend fun readChunk(
         } catch (t: TimeoutCancellationException) {
             throw t
         } catch (e: Throwable) {
-            return Outcome.failed(classifyStreamRejection(e).toReadEnd(sessionEnd))
+            return Outcome.failed(classifyStreamRejection(e).toReadEnd(sessionEnd, deadline))
         }
     if (chunk.done) return Outcome.failed(End.PeerFinished)
     return Outcome.ok((chunk.value.unsafeCast<Uint8Array>()).asReadBuffer())
@@ -90,7 +91,7 @@ private suspend fun writeChunk(
         when (val rejection = classifyStreamRejection(e)) {
             is BrowserStreamRejection.PeerAborted -> throw WebTransportStreamException(rejection.errorCode, e)
             BrowserStreamRejection.PeerAbortedWithoutCode -> throw WebTransportStreamAbortedWithoutCodeException(e)
-            BrowserStreamRejection.NotPeerAbort -> throw e
+            BrowserStreamRejection.NotPeerAbort, BrowserStreamRejection.SessionEnded -> throw e
         }
     }
     buffer.position(buffer.position() + n)

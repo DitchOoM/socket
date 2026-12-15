@@ -12,6 +12,8 @@ import com.ditchoom.outcome.WireCode
 import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
@@ -20,6 +22,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The browser stream wrappers' mapping of a rejected WHATWG read/write onto the neutral API, driven with
@@ -78,10 +81,22 @@ class BrowserStreamRejectionJsTest {
         }
 
     @Test
-    fun read_sessionClosedBeforeTheSessionEndIsKnown_isLostNotFinished() =
+    fun read_sessionClosedWithNoEndWithinTheDeadline_isLostNotFinished() =
         onEventLoop {
-            val end = readEndOf(readRejectedWith(sessionClosedError()))
+            val end = readEndOf(BrowserReceiveStream(rejectingReader(sessionClosedError())).read(50.milliseconds))
             assertTrue(end is End.Lost, "a rejected read is not the peer finishing: $end")
+        }
+
+    @Test
+    fun read_sessionClosedBeforeTheSessionEndIsKnown_waitsForTheSessionsEnd() =
+        onEventLoop {
+            val sessionEnd = End.PeerClosed(EndCode.None, PeerReason.None)
+            val ended = CompletableDeferred<End>()
+            coroutineScope {
+                val read = async { BrowserReceiveStream(rejectingReader(sessionClosedError()), ended).read() }
+                ended.complete(sessionEnd)
+                assertSame(sessionEnd, readEndOf(read.await()))
+            }
         }
 
     @Test
@@ -120,8 +135,8 @@ class BrowserStreamRejectionJsTest {
     fun bidiRead_afterAFailure_repeatsTheFailureNotFinished() =
         onEventLoop {
             val stream = BrowserBidiStream(bidiOf(rejectingReader(sessionClosedError())))
-            val first = readEndOf(stream.read())
-            val second = readEndOf(stream.read())
+            val first = readEndOf(stream.read(50.milliseconds))
+            val second = readEndOf(stream.read(50.milliseconds))
             assertTrue(second is End.Lost, "a read after a failure repeats it: $second")
             assertSame(first, second)
         }

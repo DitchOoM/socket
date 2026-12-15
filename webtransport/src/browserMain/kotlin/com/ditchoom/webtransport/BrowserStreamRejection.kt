@@ -9,6 +9,7 @@ package com.ditchoom.webtransport
  *    the remote server": its network service closed the stream's data pipe — on STOP_SENDING for the send
  *    side, on an end without FIN for the receive side — and the page saw the closed pipe before any
  *    code-carrying notification),
+ *  - a `WebTransportError` with `source === "session"` → [SessionEnded] (the session ended under the stream),
  *  - anything else → [NotPeerAbort].
  */
 internal sealed interface BrowserStreamRejection {
@@ -20,6 +21,9 @@ internal sealed interface BrowserStreamRejection {
     /** The peer aborted the stream and the browser did not report the code. */
     data object PeerAbortedWithoutCode : BrowserStreamRejection
 
-    /** Not a peer abort: a local abort or cancel, a session close, or a use of an already-closed stream. */
+    /** The session ended under the stream; the session's end says how. */
+    data object SessionEnded : BrowserStreamRejection
+
+    /** Not a peer abort: a local abort or cancel, or a use of an already-closed stream. */
     data object NotPeerAbort : BrowserStreamRejection
 }

@@ -40,6 +40,9 @@ private val DEFAULT_WRITE_POLICY = Deadline.Within(15.seconds)
 /** Whether [e] is a `WebTransportError` with `source === "stream"` and a numeric `streamErrorCode`. */
 private fun jsHasStreamErrorCode(e: JsAny): Boolean = js("e.source === 'stream' && typeof e.streamErrorCode === 'number'")
 
+/** Whether [e] is a `WebTransportError` with `source === "session"`. */
+private fun jsIsSessionSource(e: JsAny): Boolean = js("e.source === 'session'")
+
 /** The `streamErrorCode` of [e]; only meaningful when [jsHasStreamErrorCode] holds. */
 private fun jsStreamErrorCode(e: JsAny): Double = js("e.streamErrorCode")
 
@@ -87,6 +90,7 @@ private fun classifyStreamRejection(e: Throwable): BrowserStreamRejection {
         jsHasStreamErrorCode(reason) ->
             BrowserStreamRejection.PeerAborted(jsStreamErrorCode(reason).toLong().toUInt())
         jsIsNetworkErrorDomException(reason) -> BrowserStreamRejection.PeerAbortedWithoutCode
+        jsIsSessionSource(reason) -> BrowserStreamRejection.SessionEnded
         else -> BrowserStreamRejection.NotPeerAbort
     }
 }
@@ -102,7 +106,7 @@ private suspend fun readChunk(
         } catch (t: TimeoutCancellationException) {
             throw t
         } catch (e: Throwable) {
-            return Outcome.failed(classifyStreamRejection(e).toReadEnd(sessionEnd))
+            return Outcome.failed(classifyStreamRejection(e).toReadEnd(sessionEnd, deadline))
         }
     if (chunk.done) return Outcome.failed(End.PeerFinished)
     return Outcome.ok(chunk.value!!.uint8ArrayToReadBuffer())
@@ -124,7 +128,7 @@ private suspend fun writeChunk(
         when (val rejection = classifyStreamRejection(e)) {
             is BrowserStreamRejection.PeerAborted -> throw WebTransportStreamException(rejection.errorCode, e)
             BrowserStreamRejection.PeerAbortedWithoutCode -> throw WebTransportStreamAbortedWithoutCodeException(e)
-            BrowserStreamRejection.NotPeerAbort -> throw e
+            BrowserStreamRejection.NotPeerAbort, BrowserStreamRejection.SessionEnded -> throw e
         }
     }
     buffer.position(buffer.position() + n)
