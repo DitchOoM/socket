@@ -114,12 +114,17 @@ internal class Pacer(
     /** How far ahead of the loop's clock the datagram of the last [sent] was due; meaningful for [Due.Hold]. */
     fun aheadNanos(): Long = ahead
 
-    /** Offers the hold's time while holding; offers nothing otherwise. */
-    fun offerWake(sink: WakeSink) =
-        when (val p = phase) {
-            is Pace.Free -> Unit
-            is Pace.Holding -> sink.offer(Nanos(p.untilNanos))
-        }
+    /**
+     * Offers the hold's time while it lies ahead of [now]; a hold that is due offers nothing, as the next write frees it
+     * and a serve that wrote nothing (an ACK held for a reply, say) has its own wake.
+     */
+    fun offerWake(
+        sink: WakeSink,
+        now: Nanos,
+    ) = when (val p = phase) {
+        is Pace.Free -> Unit
+        is Pace.Holding -> if (p.untilNanos > now.value) sink.offer(Nanos(p.untilNanos)) else Unit
+    }
 
     companion object {
         /**

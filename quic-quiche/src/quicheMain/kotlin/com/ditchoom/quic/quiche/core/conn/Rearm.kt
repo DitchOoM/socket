@@ -26,7 +26,7 @@ internal fun ConnParts.rearm(
 ) {
     when (val pacing = slots.pacing) {
         is Pacing.Unpaced -> Unit
-        is Pacing.ByQuiche -> pacing.pacer.offerWake(timer.sink)
+        is Pacing.ByQuiche -> pacing.pacer.offerWake(timer.sink, now)
     }
     slots.keepAlive.offerWake(timer.sink)
     slots.ack.offerWake(timer.sink)
@@ -34,6 +34,19 @@ internal fun ConnParts.rearm(
     life.offerWake(timer.sink)
     slots.paths.offerWake(timer.sink, streams.reads.waiting, life.view())
     if (slots.ack.deadlineLeft() == Stale.Yes) timer.disarm()
+    timer.rearm(now, fire)
+}
+
+/**
+ * Arms an ended connection that still holds quiche, for its close: quiche's timeout and the linger's wakes. The serve of an
+ * ended connection runs none of the other components' steps, so a wake of theirs would stay due, and be offered again at
+ * once, for as long as quiche is held.
+ */
+internal fun ConnParts.rearmEnded(
+    now: Nanos,
+    fire: Runnable,
+) {
+    life.offerWake(timer.sink)
     timer.rearm(now, fire)
 }
 
