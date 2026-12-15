@@ -15,6 +15,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
+import com.ditchoom.io.decode.DecodeDemotions
 import com.ditchoom.io.receive
 import com.ditchoom.io.send
 import com.ditchoom.outcome.orReturn
@@ -28,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -115,6 +117,7 @@ class TcpFramePlacementTests {
             }
             withTimeout(20.seconds) { reader.await() }
             val reads = served.scopedReads as ChunkedReads
+            placed.overran = reads.arrivalDecodesOverran
             placed.atArrival = reads.framesDecodedAtArrival
             placed.byReader = reads.framesDecodedByReader
             placed.demoted = reads.decodersDemoted
@@ -132,6 +135,7 @@ class TcpFramePlacementTests {
         var atArrival = 0L
         var byReader = 0L
         var demoted = 0L
+        var overran = 0L
     }
 
     @Test
@@ -154,7 +158,20 @@ class TcpFramePlacementTests {
             val codec = BlobCodec(WireSize.exact(64.bytes), DecodeCost.Parse)
             val ids = exchange(codec, (1..5).map { Blob(it, 56) }, placed)
             assertEquals((1..5).toList(), ids)
-            assertEquals(if (framesArriveOnAThreadOfTheirOwn) 5L else 0L, placed.atArrival, "frames decoded where they arrived")
-            assertEquals(if (framesArriveOnAThreadOfTheirOwn) 0L else 5L, placed.byReader, "frames decoded by the reader")
+            assertEquals(5L, placed.atArrival + placed.byReader, "every frame decoded exactly once")
+            if (!framesArriveOnAThreadOfTheirOwn) {
+                assertEquals(0L, placed.atArrival, "frames decoded where they arrived")
+            } else if (placed.demoted == 0L) {
+                assertEquals(5L, placed.atArrival, "frames decoded where they arrived")
+            } else {
+                // The rule, not a device's speed: a cold decoder on a slow emulator may overrun its class three times in a row and is the
+                // reader's from then on (DecodeDemotions); the frames before the demotion were all decoded where they arrived.
+                assertEquals(1L, placed.demoted, "one decoder, demoted once")
+                assertTrue(placed.overran >= DecodeDemotions.STRIKES_TO_DEMOTE, "a demotion follows recorded overruns: ${placed.overran}")
+                assertTrue(
+                    placed.atArrival >= DecodeDemotions.STRIKES_TO_DEMOTE,
+                    "the strikes were decoded where they arrived: ${placed.atArrival}",
+                )
+            }
         }
 }

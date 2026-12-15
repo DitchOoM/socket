@@ -14,6 +14,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
+import com.ditchoom.io.decode.DecodeDemotions
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite
@@ -143,7 +144,19 @@ class CoreDecodePlacementTests {
                     assertIs<StreamWrite.Written>(send.seam.write(frame(it, 56)))
                 }
                 withTimeout(WAIT) { done.await() }
-                assertTrue(served.counts.framesDecodedInside >= ROUNDS - 1, "inside ${served.counts.framesDecodedInside}")
+                val inside = served.counts.framesDecodedInside
+                if (served.counts.decodersDemoted == 0L) {
+                    assertTrue(inside >= ROUNDS - 1, "inside $inside")
+                } else {
+                    // The rule, not a device's speed: a cold decoder on a slow emulator may overrun its class three times in a row and is
+                    // the reader's from then on (DecodeDemotions); the frames before the demotion were all decoded inside.
+                    assertEquals(1L, served.counts.decodersDemoted, "one decoder, demoted once")
+                    assertTrue(
+                        served.counts.decodeOverruns >= DecodeDemotions.STRIKES_TO_DEMOTE,
+                        "overruns ${served.counts.decodeOverruns}",
+                    )
+                    assertTrue(inside >= DecodeDemotions.STRIKES_TO_DEMOTE, "inside $inside before the demotion")
+                }
                 client.close()
             }
         }
