@@ -82,7 +82,7 @@ internal class OwnChunk(
  * bytes join while it is the last. One sender and the loop: the sender owns the tail, the loop the head, and each
  * [enter]s before it touches a chunk. The chunks go back once, by whichever of the [close] and the last side to leave
  * after it comes last; before that, the loop frees each chunk once quiche took all of it and nothing more can join it.
- * Lock-free: every shared word is one slot of an atomic array, changed by store or compare-and-set.
+ * Lock-free: the gate changes by compare-and-set, every other shared word has one writer.
  *
  * Counts are of bytes since the stream began. Each chunk carries its own memory, start, length and bound ([SendChunk]),
  * and the open chunk is the last one queued, so the loop reads a chunk only from the chunk it looks at. Only a queued
