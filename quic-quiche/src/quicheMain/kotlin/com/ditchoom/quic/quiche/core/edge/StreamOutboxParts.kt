@@ -139,6 +139,9 @@ internal const val OUTBOX_CAPACITY = 65_536
 /** The largest chunk the queue takes from the pool for copied bytes or a value by default: later small sends join it. */
 internal const val OUTBOX_COPY_CHUNK = 16_384
 
+/** The smallest run of a caller's segments the queue keeps as it is: a smaller one is cheaper to copy than the hold on it is to make. */
+internal const val ADOPT_FROM_BYTES = OUTBOX_COPY_CHUNK
+
 /**
  * The smallest: a stream's first chunk, so a stream that sends a request and finishes holds (and leaves in the pool) 2 KiB,
  * not 16; each chunk after it is twice the one before, up to [OUTBOX_COPY_CHUNK].

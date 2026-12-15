@@ -77,9 +77,10 @@ internal class CoreSendStream(
     override val seam: QuicSendSeam = CoreSendSeam(this)
 
     /**
-     * A run of segments the caller is about to close: native memory is kept as it is (the stream's queue holds a reference to its
-     * link, and sends from where it lies), so nothing is copied. A run the queue cannot take whole now, or memory quiche cannot
-     * read, is queued as [sendNow] does, and copied.
+     * A run of segments the caller is about to close: native memory of [ADOPT_FROM_BYTES] or more is kept as it is (the stream's queue holds a reference to its
+     * link, and sends from where it lies), so nothing is copied. A smaller run costs less to copy than the hold's three objects
+     * (about 300 B a send, measured), so it joins the queue's chunk as a copy does; so does a run the queue cannot take whole now, or memory quiche cannot
+     * read: queued as [sendNow] does, and copied.
      */
     override fun sendRunNow(
         segments: ByteSegments,
@@ -87,7 +88,7 @@ internal class CoreSendStream(
         bytes: ReadBuffer,
         policy: Deadline,
     ): Any {
-        if (bytes.nativeMemoryAccess != null && adopted(segments, run, bytes)) {
+        if (bytes.remaining() >= ADOPT_FROM_BYTES && bytes.nativeMemoryAccess != null && adopted(segments, run, bytes)) {
             bytes.position(bytes.limit())
             return Unit
         }

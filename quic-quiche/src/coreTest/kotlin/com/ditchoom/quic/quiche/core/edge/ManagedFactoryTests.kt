@@ -159,17 +159,17 @@ class ManagedFactoryTests {
     @Test
     fun aBuilderWriteIsBuiltInTheConnectionsMemoryAndCopiesNothing_evenOnAManagedFactory() {
         val (copied, got) =
-            withDrainingListener(BufferFactory.managed().strictNoManagedCopies(), expected = 2 * SENT) {
+            withDrainingListener(BufferFactory.managed().strictNoManagedCopies(), expected = 2 * BUILT) {
                 val staged = assertIs<StagedMemory>(bufferFactory, "a managed factory is staged in BufferPool.io")
                 val stream = openStream().orFail()
                 repeat(2) {
                     stream.send
-                        .write { repeat(SENT) { writeByte(7) } }
+                        .write { repeat(BUILT / 8) { writeLong(7L) } }
                         .orReturn { fail("not sent: $it") }
                 }
                 staged.copiedBytes
             }
-        assertEquals(2 * SENT, got, "the listener received every byte the builder wrote")
+        assertEquals(2 * BUILT, got, "the listener received every byte the builder wrote")
         assertEquals(0L, copied, "the runs the builder made are the connection's own: adopted, not copied")
     }
 
@@ -178,6 +178,9 @@ class ManagedFactoryTests {
     private companion object {
         const val LOOPBACK = "127.0.0.1"
         const val SENT = 200
+
+        /** A builder write over the size from which the queue keeps a run as it is. */
+        const val BUILT = 40_000
         val ALPN = Alpn("test")
         val WAIT = 10.seconds
         val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
