@@ -3579,7 +3579,7 @@ final class com.ditchoom.transport/SocketUnknownHostException : com.ditchoom.tra
         final fun <get-reason>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/SocketUnknownHostException.reason.<get-reason>|<get-reason>(){}[0]
 }
 
-final class com.ditchoom.transport/StagedMemory : com.ditchoom.buffer/BufferFactory, com.ditchoom.transport/BoundaryCopies { // com.ditchoom.transport/StagedMemory|null[0]
+final class com.ditchoom.transport/StagedMemory : com.ditchoom.buffer/BufferFactory, com.ditchoom.io.chunk/PoolBackedMemory, com.ditchoom.transport/BoundaryCopies { // com.ditchoom.transport/StagedMemory|null[0]
     constructor <init>(com.ditchoom.buffer/BufferFactory) // com.ditchoom.transport/StagedMemory.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
 
     final val allocatesNativeMemory // com.ditchoom.transport/StagedMemory.allocatesNativeMemory|{}allocatesNativeMemory[0]
@@ -3588,6 +3588,8 @@ final class com.ditchoom.transport/StagedMemory : com.ditchoom.buffer/BufferFact
         final fun <get-copiedBytes>(): kotlin/Long // com.ditchoom.transport/StagedMemory.copiedBytes.<get-copiedBytes>|<get-copiedBytes>(){}[0]
     final val injected // com.ditchoom.transport/StagedMemory.injected|{}injected[0]
         final fun <get-injected>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.transport/StagedMemory.injected.<get-injected>|<get-injected>(){}[0]
+    final val pool // com.ditchoom.transport/StagedMemory.pool|{}pool[0]
+        final fun <get-pool>(): com.ditchoom.buffer.pool/BufferPool // com.ditchoom.transport/StagedMemory.pool.<get-pool>|<get-pool>(){}[0]
 
     final fun allocate(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/StagedMemory.allocate|allocate(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteOrder){}[0]
     final fun copied(kotlin/Int) // com.ditchoom.transport/StagedMemory.copied|copied(kotlin.Int){}[0]

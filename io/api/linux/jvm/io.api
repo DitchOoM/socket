@@ -667,6 +667,7 @@ public abstract class com/ditchoom/io/ScopedSends {
 	public abstract fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 	public abstract fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public abstract fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
+	public fun sendRunNow-xMm7GQY (JILcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;)Ljava/lang/Object;
 	public abstract fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
 	public abstract fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -940,6 +941,10 @@ public abstract class com/ditchoom/io/chunk/PendingWrite : com/ditchoom/io/chunk
 	public final fun setNextInBatch (Lcom/ditchoom/io/chunk/PendingWrite;)V
 	public final fun watchOver ()Lkotlinx/coroutines/CompletableDeferred;
 	public abstract fun written ()V
+}
+
+public abstract interface class com/ditchoom/io/chunk/PoolBackedMemory {
+	public abstract fun getPool ()Lcom/ditchoom/buffer/pool/BufferPool;
 }
 
 public abstract class com/ditchoom/io/chunk/QueueTop {
