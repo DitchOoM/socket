@@ -156,6 +156,19 @@ internal suspend fun withLiveQuicConnection(
     attempts: Int = 4,
     reason: String = "connection never came up live (drain-storm wedge)",
     session: suspend (connection: QuicConnection, confirmLive: () -> Unit) -> Unit,
+) = withLiveAttempts(timeout, attempts, reason) { confirmLive ->
+    QuicConnection.connect(Quiche, hostname, port, TEST_ALPN, quicOptions, within(timeout)) { session(this, confirmLive) }
+}
+
+/**
+ * The attempt loop of [withLiveQuicConnection] for a connection [attempt] opens its own way (over a channel it holds, say):
+ * [attempt] runs the session and answers its connect, calling `confirmLive` once the connection is proven live.
+ */
+internal suspend fun withLiveAttempts(
+    timeout: Duration,
+    attempts: Int = 4,
+    reason: String,
+    attempt: suspend (confirmLive: () -> Unit) -> com.ditchoom.outcome.Outcome<Unit>,
 ) {
     var lastWedge: Any = "no attempt made"
     repeat(attempts) {
@@ -164,11 +177,7 @@ internal suspend fun withLiveQuicConnection(
         val confirmed = BooleanArray(1)
         try {
             val connected =
-                withTimeout(timeout) {
-                    QuicConnection.connect(Quiche, hostname, port, TEST_ALPN, quicOptions, within(timeout)) {
-                        session(this) { confirmed[0] = true }
-                    }
-                }
+                withTimeout(timeout) { attempt { confirmed[0] = true } }
             val why = connected.fold({ return }, { it })
             when ((why as? Unreachable)?.why) {
                 // The handshake's own bound ran out, or the connect's before it sent anything (a loaded host): the same

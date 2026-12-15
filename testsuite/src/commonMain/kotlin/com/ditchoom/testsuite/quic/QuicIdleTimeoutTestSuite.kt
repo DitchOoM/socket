@@ -1,10 +1,14 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCandidate
+import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
@@ -21,6 +25,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.quiche.connect
 import com.ditchoom.quic.read
 import com.ditchoom.quic.send
 import com.ditchoom.quic.session.QuicResumption
@@ -31,13 +36,21 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.IpFamily
+import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -59,7 +72,8 @@ import kotlin.time.TimeSource
  * idle timer, and a stalled handshake as a typed connect failure rather than the caller's cancellation.
  *
  * **Determinism.** The idle test asserts the *kind* of end, not a wall-clock value: if the idle timeout never fired,
- * the read would end at its own (longer) deadline instead, failing the test. The keepalive tests wait once for well
+ * the read would end at its own (longer) deadline instead, failing the test. It also forces which side's clock fires: the
+ * client is deaf to the server, so the client's idle timer cannot be beaten by the server's forgetting the connection. The keepalive tests wait once for well
  * over the idle timeout, so a slower runner only strengthens them.
  */
 abstract class QuicIdleTimeoutTestSuite {
@@ -81,45 +95,47 @@ abstract class QuicIdleTimeoutTestSuite {
      * no traffic the idle timer fires and the client's pending read ends with the connection's local idle timeout.
      * [ScopedRead.End.PeerFinished] would claim the peer finished the stream, which it never did; the read's own
      * deadline, [READ_TIMEOUT], is five idle timeouts away.
+     *
+     * **The client's clock is the one that fires, by construction.** Once the connection is proven live the client's
+     * channel is [deafened][DeafenableChannel.deafen]: nothing the server sends is delivered to the client again, so the
+     * client's last receipt is fixed at that moment. The client then sends a probe, which restarts its idle timer at the
+     * send (RFC 9000 §10.1) and reaches the server after it: the server's deadline is the probe's arrival plus the idle
+     * timeout, later than the client's by the probe's transit, whatever a stalled runner does to either clock. Left
+     * alone, the order was a race: a runner stall delayed the server's last reply 250 ms, the server idled out first and
+     * forgot the connection, and the client's next probe was answered with a stateless reset (RFC 9000 §10.3), which ends
+     * a connection as [QuicConnectionEnd.Network.NoErrorRecorded] (run 49559431540). That end is pinned where the
+     * server's silence is forced, by the core's `StatelessResetTests`.
      */
+    @OptIn(ExperimentalDatagramApi::class)
     @Test
     fun idleTimeoutFailsAPendingReadWithTheTypedClose() =
-        // Budget covers several withLiveQuicConnection attempts: a warmup probe retries a fresh connection that came up
-        // wedged before the real idle-out wait.
+        // Budget covers several attempts: a warmup probe retries a fresh connection that came up wedged before the real
+        // idle-out wait.
         runQuicTest(timeout = 50.seconds) {
             wrapTestBody {
                 val opts = options(IDLE_TIMEOUT)
                 withListener(testTlsConfig(), opts) { listener ->
                     val serving = launch { listener.serve { handleStreams(::echoStream) } }
                     try {
-                        withLiveQuicConnection(
-                            "127.0.0.1",
-                            listener.port,
-                            opts,
-                            timeout = (READ_TIMEOUT + 5.seconds).scaled,
-                            reason = "idle-timeout connection never came up live",
-                        ) { connection, confirmLive ->
-                            val (send, receive) = connection.openStream().orFail()
-                            // Warmup round-trip proves the connection isn't wedged; the idle-out assertion can only
-                            // surface after confirmLive() and is never retried.
-                            echoOnce(send, receive, "warmup").let { if (it != "warmup") retryConnection(it) }
-                            confirmLive()
-                            // Connection proven live — now go idle; the server never sends FIN.
-                            val noData =
-                                receive
-                                    .seam
-                                    .read(Deadline.Within(READ_TIMEOUT)) {
-                                        it.remaining()
-                                    }.fold({ throw AssertionError("a read pending across the idle timeout delivered $it bytes") }, { it })
-                            val ended =
-                                assertIs<ScopedRead.End.ConnectionEnded>(
-                                    noData,
-                                    "the pending read ends with the connection, within $READ_TIMEOUT",
+                        val connectBound = (READ_TIMEOUT + 5.seconds).scaled
+                        withLiveAttempts(connectBound, reason = "idle-timeout connection never came up live") { confirmLive ->
+                            val channel = DeafenableChannel(UdpSocket.bind("127.0.0.1"))
+                            try {
+                                val server = QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port)
+                                QuicConnection.connect(Quiche, channel, server, "localhost", TEST_ALPN, opts, connectBound).fold(
+                                    { connection ->
+                                        try {
+                                            idleOut(connection, channel, confirmLive)
+                                        } finally {
+                                            connection.close(QuicCloseChoice.Immediate())
+                                        }
+                                        Outcome.ok(Unit)
+                                    },
+                                    { Outcome.failed(it) },
                                 )
-                            assertIs<QuicConnectionEnd.TimedOut.Idle>(
-                                ended.end,
-                                "the pending read must end in the local idle timeout that ended the connection",
-                            )
+                            } finally {
+                                channel.close()
+                            }
                         }
                     } finally {
                         serving.cancel()
@@ -127,6 +143,40 @@ abstract class QuicIdleTimeoutTestSuite {
                 }
             }
         }
+
+    /** The body of [idleTimeoutFailsAPendingReadWithTheTypedClose] on a [connection] over [channel]. */
+    @OptIn(ExperimentalDatagramApi::class)
+    private suspend fun idleOut(
+        connection: QuicConnection,
+        channel: DeafenableChannel,
+        confirmLive: () -> Unit,
+    ) {
+        val (send, receive) = connection.openStream().orFail()
+        // Warmup round-trip proves the connection isn't wedged; the idle-out assertion can only
+        // surface after confirmLive() and is never retried.
+        echoOnce(send, receive, "warmup").let { if (it != "warmup") retryConnection(it) }
+        confirmLive()
+        // Connection proven live: from here the server's packets are not delivered, and the probe below is the last
+        // thing this side sends that restarts its idle timer. The server hears it, and answers into the void.
+        channel.deafen()
+        assertIs<StreamWrite.Written>(send.writeText("probe"), "the probe was not written")
+        val noData =
+            receive
+                .seam
+                .read(Deadline.Within(READ_TIMEOUT)) {
+                    it.remaining()
+                }.fold({ throw AssertionError("a read pending across the idle timeout delivered $it bytes") }, { it })
+        val ended =
+            assertIs<ScopedRead.End.ConnectionEnded>(
+                noData,
+                "the pending read ends with the connection, within $READ_TIMEOUT",
+            )
+        assertIs<QuicConnectionEnd.TimedOut.Idle>(
+            ended.end,
+            "the pending read must end in the local idle timeout that ended the connection",
+        )
+        assertTrue(channel.discarded > 0, "the server answered nothing the deaf client dropped, so the probe proved nothing")
+    }
 
     /**
      * Reactive keepalive (RFC 9000 §10.1.2): with [QuicOptions.keepAlive] set below the idle timeout, an
@@ -534,4 +584,33 @@ abstract class QuicIdleTimeoutTestSuite {
         // scaled by testTimeScale() — this margin is measured against that fixed value.
         private val STREAM_SILENCE_WAIT = 18.seconds
     }
+}
+
+/**
+ * A datagram channel that can be made deaf: after [deafen] every datagram it receives is dropped before its owner sees
+ * it, while its sends go on. The client's end of a link that has gone one-way, with its last receipt fixed at that moment.
+ */
+@OptIn(ExperimentalDatagramApi::class, ExperimentalAtomicApi::class)
+private class DeafenableChannel(
+    private val inner: AddressedDatagramChannel,
+) : AddressedDatagramChannel by inner {
+    private val deaf = AtomicBoolean(false)
+    private val dropped = AtomicInt(0)
+
+    /** The datagrams that arrived after [deafen] and were dropped. */
+    val discarded: Int get() = dropped.load()
+
+    /** From now on every datagram received is dropped; the channel keeps sending. */
+    fun deafen() = deaf.store(true)
+
+    override suspend fun receive(): DatagramReadResult {
+        while (true) {
+            val read = inner.receive()
+            if (read !is DatagramReadResult.Received || !deaf.load()) return read
+            dropped.incrementAndFetch()
+            read.datagram.payload.freeIfNeeded()
+        }
+    }
+
+    override suspend fun receiveBatch(max: Int): List<DatagramReadResult> = listOf(receive())
 }
