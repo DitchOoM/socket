@@ -2255,3 +2255,25 @@ write against the 256 B ceiling (256 on 673c35daa). `sendRecord` held both the p
 continuation of every send. It keeps the lease only and names the storage where it is used: 256 B again, the ceiling untouched. The same lane's
 `ScopeShapeAllocationTest.aBoundedReadThatWaitsAllocatesNothingOnTheProcessClock` (88 B a wait) also fails in `:io:jvmAllocationC1Test`, and fails identically on 673c35daa:
 not this branch's.
+
+## QUIC stream queue adopts a run of the connection's own memory (a7/segpass-quic-zc)
+
+`write { }` / `write(segments)` on a QUIC stream used to copy every run into the stream queue's own chunks. A native run of 16 KiB or more is now kept as it
+is: the queue holds the run's link (a retained slice, the run's own address) and quiche reads from where the builder wrote; a smaller run, a managed run and a
+full queue copy as before (counted by `copiedBytes` for managed memory). The first cut adopted every size: 64 B builder writes cost +300 B an op (the hold's three
+objects, 4,888 -> 5,211 B/op) for nothing, so the threshold is `ADOPT_FROM_BYTES` (= one copy chunk).
+
+New row `QuicBuilderWriteRoundTrip` (a new stream-less round trip: `write { }` of 64 B / 65,536 B in the connection's memory, echoed back); old = a835c6924 plus this row only.
+Mac Studio (load 7-15 from other sessions), JDK 21 launcher, FFM, `mainBenchmarkJar`, `-f 1 -wi 3 -i 5 -r 1s -prof gc`, 3 rounds alternating new/old, old/new, new/old.
+p50 us (round 1, 2, 3), then median; B/op in brackets.
+
+| row | old | new | verdict |
+|---|---|---|---|
+| builder 64 B | 41.8, 39.9, 40.0 (med 40.0; 4,888 B) | 40.8, 41.5, 40.9 (med 40.9; 4,891 B) | same path (below the threshold) |
+| builder 64 KiB | 158.0, 149.0, 153.1 (med 153.1; 5.4-5.7 kB) | 156.7, 230.7, 147.2 (med 156.7; 5.6 kB) | neutral: the copy saved (about 4 us) is under the loopback noise |
+| long-lived 64 B (control, not touched) | 40.8, 41.5, 40.3 (806-810 B) | 42.6, 41.0, 40.7 (807-811 B) | neutral |
+| long-lived 1 KiB (control) | 40.2, 42.2, 40.8 | 42.9, 48.6, 40.9 | neutral |
+
+An earlier set (all sizes adopted, 3 rounds, same rig): bulk 1,008 -> 941 MiB/s median with ranges overlapping (870-1,022 vs 888-1,011), builder 64 B 44.7 -> 46.5 us, 64 KiB 163 -> 157 us:
+noise-dominated. The reading rests on B/op: nothing the change touches moves it except the +300 B an adopted run, which only a run of 16 KiB or more pays.
+`coreAllocationTest` is unchanged (it sends buffers and values, not runs).

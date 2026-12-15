@@ -5,6 +5,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.Staging
@@ -34,6 +35,18 @@ abstract class ScopedSends protected constructor() {
         bytes: ReadBuffer,
         policy: Deadline,
     ): Any
+
+    /**
+     * Sends run [run] of [segments], which [bytes] views and the caller is about to close: as [sendNow], and a link that can use
+     * the run's memory as it is (a queue that sends from where the bytes lie) keeps it, so nothing is copied; what it answers is
+     * [sendNow]'s, and then [sendWaiting]. The default sends [bytes].
+     */
+    open fun sendRunNow(
+        segments: ByteSegments,
+        run: Int,
+        bytes: ReadBuffer,
+        policy: Deadline,
+    ): Any = sendNow(bytes, policy)
 
     /** After [sendNow] answered neither: the rest of it, waiting as [policy] allows. */
     abstract suspend fun sendWaiting(

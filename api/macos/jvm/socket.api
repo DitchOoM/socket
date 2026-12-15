@@ -1749,7 +1749,7 @@ public final class com/ditchoom/transport/SocketUnknownHostException : com/ditch
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 }
 
-public final class com/ditchoom/transport/StagedMemory : com/ditchoom/buffer/BufferFactory, com/ditchoom/transport/BoundaryCopies {
+public final class com/ditchoom/transport/StagedMemory : com/ditchoom/buffer/BufferFactory, com/ditchoom/io/chunk/PoolBackedMemory, com/ditchoom/transport/BoundaryCopies {
 	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
 	public fun allocate-pBctZPI (JLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public fun copied (I)V
@@ -1757,6 +1757,7 @@ public final class com/ditchoom/transport/StagedMemory : com/ditchoom/buffer/Buf
 	public fun getAllocatesNativeMemory ()Z
 	public final fun getCopiedBytes ()J
 	public final fun getInjected ()Lcom/ditchoom/buffer/BufferFactory;
+	public fun getPool ()Lcom/ditchoom/buffer/pool/BufferPool;
 	public fun toString ()Ljava/lang/String;
 	public fun wrap ([BLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
 }

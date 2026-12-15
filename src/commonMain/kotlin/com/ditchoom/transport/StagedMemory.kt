@@ -2,6 +2,8 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.PoolBackedMemory
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -28,11 +30,14 @@ interface BoundaryCopies {
  * names the pool for a factory that cannot serve native code (CoreDefaultsCheck rule U allows it by file name).
  */
 @InternalSocketApi
-@OptIn(ExperimentalAtomicApi::class)
+@OptIn(ExperimentalAtomicApi::class, InternalIoApi::class)
 class StagedMemory(
     val injected: BufferFactory,
 ) : BufferFactory by BufferPool.io,
-    BoundaryCopies {
+    BoundaryCopies,
+    PoolBackedMemory {
+    override val pool: BufferPool get() = BufferPool.io
+
     private val total = AtomicLong(0L)
 
     /** Bytes copied from managed buffers into native staging since this memory was made: the per-operation counter's total. */

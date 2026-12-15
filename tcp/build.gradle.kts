@@ -390,6 +390,8 @@ kotlin {
             implementation(project(":sans-io-testkit"))
             // The HTTP/1.1 server machine runs on accepted connections through the pump (H1ServerOverTcpTests).
             implementation(project(":http1"))
+            // A file goes out over a real socket and a socket's bytes go into a file (FileSocketZeroCopyTests).
+            implementation(project(":file"))
         }
         jsMain.dependencies {
             implementation(libs.kotlin.js)

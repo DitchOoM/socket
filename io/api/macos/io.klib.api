@@ -199,6 +199,11 @@ abstract interface com.ditchoom.io.chunk/GatherSink { // com.ditchoom.io.chunk/G
     abstract fun takenCancelled() // com.ditchoom.io.chunk/GatherSink.takenCancelled|takenCancelled(){}[0]
 }
 
+abstract interface com.ditchoom.io.chunk/PoolBackedMemory { // com.ditchoom.io.chunk/PoolBackedMemory|null[0]
+    abstract val pool // com.ditchoom.io.chunk/PoolBackedMemory.pool|{}pool[0]
+        abstract fun <get-pool>(): com.ditchoom.buffer.pool/BufferPool // com.ditchoom.io.chunk/PoolBackedMemory.pool.<get-pool>|<get-pool>(){}[0]
+}
+
 abstract interface com.ditchoom.io.chunk/WriteRoute { // com.ditchoom.io.chunk/WriteRoute|null[0]
     abstract suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration) // com.ditchoom.io.chunk/WriteRoute.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
     open fun now(com.ditchoom.buffer/ReadBuffer): kotlin/Any // com.ditchoom.io.chunk/WriteRoute.now|now(com.ditchoom.buffer.ReadBuffer){}[0]
@@ -992,6 +997,7 @@ abstract class com.ditchoom.io/ScopedSends { // com.ditchoom.io/ScopedSends|null
     open fun <#A1: kotlin/Any?> appendNow(com.ditchoom.buffer.codec/Codec<#A1>, #A1, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ScopedSends.appendNow|appendNow(com.ditchoom.buffer.codec.Codec<0:0>;0:0;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
     open fun chain(): com.ditchoom.buffer.pool/ChainedWriteBuffer // com.ditchoom.io/ScopedSends.chain|chain(){}[0]
     open fun closeAfterFlush(com.ditchoom.io/Deadline, kotlin.coroutines/SuspendFunction0<kotlin/Unit>): kotlin/Boolean // com.ditchoom.io/ScopedSends.closeAfterFlush|closeAfterFlush(com.ditchoom.io.Deadline;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+    open fun sendRunNow(com.ditchoom.buffer.pool/ByteSegments, kotlin/Int, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ScopedSends.sendRunNow|sendRunNow(com.ditchoom.buffer.pool.ByteSegments;kotlin.Int;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
     open suspend fun <#A1: kotlin/Any?> appendWaiting(com.ditchoom.buffer.codec/Codec<#A1>, #A1, com.ditchoom.io/Deadline, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ScopedSends.appendWaiting|appendWaiting(com.ditchoom.buffer.codec.Codec<0:0>;0:0;com.ditchoom.io.Deadline;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
     open suspend fun flushed(com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ScopedSends.flushed|flushed(com.ditchoom.io.Deadline){}[0]
 }
