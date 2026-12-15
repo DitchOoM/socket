@@ -47,7 +47,7 @@ private class UserApiImpl(
     val call = http.begin(route0_user)
     call.path("/users/")
     call.segment(id)
-    return call.receive(decoder0)
+    return call.read(decoder0)
   }
 
   override suspend fun search(
@@ -64,14 +64,14 @@ private class UserApiImpl(
     call.query("order", order.name)
     if (page != null) call.query("page", page.toLong())
     call.header(FieldName("x-trace"), trace)
-    return call.receive(decoder1)
+    return call.read(decoder1)
   }
 
   override suspend fun create(user: NewUser): Outcome<User> {
     val call = http.begin(route2_create)
     call.path("/users")
     call.body(encoder2, user)
-    return call.receive(decoder0)
+    return call.read(decoder0)
   }
 
   override suspend fun upload(path: String, content: ReadBuffer): Outcome<Unit> {
@@ -79,14 +79,14 @@ private class UserApiImpl(
     call.path("/files/")
     call.rawPath(path)
     call.body(Bodies.OctetStream, content)
-    return call.receive(Bodies.Discard)
+    return call.read(Bodies.Discard)
   }
 
   override suspend fun props(name: String): Outcome<String> {
     val call = http.begin(route4_props)
     call.path("/dav/")
     call.segment(name)
-    return call.receive(Bodies.Text)
+    return call.read(Bodies.Text)
   }
 
   override suspend fun delete(id: Long, key: String): Outcome<Unit> {
@@ -94,7 +94,7 @@ private class UserApiImpl(
     call.path("/users/")
     call.segment(id)
     call.header(FieldName("idempotency-key"), key)
-    return call.receive(Bodies.Discard)
+    return call.read(Bodies.Discard)
   }
 
   private companion object {

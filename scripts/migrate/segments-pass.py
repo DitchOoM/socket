@@ -126,7 +126,24 @@ class Tree:
 FUN_HEAD = r'(\bfun\s+(?:<[^>]*>\s*)?)'
 
 
+# Code generators emit the verbs as text (http-ksp's client generator and its golden files): renamed as text.
+GENERATED = [
+    ("http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Generator.kt", "call.receiveEach(", "call.readEach("),
+    ("http-ksp/src/main/kotlin/com/ditchoom/http/ksp/Generator.kt", "call.receive(", "call.read("),
+    ("http-ksp/src/test/golden/FeedApiClient.kt.txt", "call.receiveEach(", "call.readEach("),
+    ("http-ksp/src/test/golden/UserApiClient.kt.txt", "call.receive(", "call.read("),
+]
+
+
+def generated(tree):
+    for rel, old, new in GENERATED:
+        text = tree.read(rel)
+        if text is not None and old in text:
+            tree.write(rel, text, text.replace(old, new))
+
+
 def decls(tree):
+    generated(tree)
     by_file = defaultdict(list)
     for (f, recv, old, new) in VERBS:
         by_file[f].append((recv, old, new))
