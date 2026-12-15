@@ -6,7 +6,6 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameTooLargeException
-import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.DecoderFindsNoFrames
 import com.ditchoom.io.InternalIoApi
 import kotlin.coroutines.cancellation.CancellationException
@@ -33,32 +32,13 @@ import kotlin.coroutines.cancellation.CancellationException
         framing: FrameDetector,
         max: ByteCount,
     ): Next {
-        if (held.remaining() == 0) {
-            size = 1
-            return Next.Partial
-        }
-        return locate(HeldBytes(held), held.remaining(), framing, max)
-    }
-
-    /** As [find], over the runs a link holds in [stream], which holds [remaining] bytes: nothing is joined to look. */
-    fun find(
-        stream: StreamProcessor,
-        framing: FrameDetector,
-        max: ByteCount,
-    ): Next = locate(stream, stream.available(), framing, max)
-
-    private fun locate(
-        held: StreamProcessor,
-        remaining: Int,
-        framing: FrameDetector,
-        max: ByteCount,
-    ): Next {
+        val remaining = held.remaining()
         size = 1
         if (remaining == 0) return Next.Partial
         val most = max.inWholeBytes
         val framed =
             try {
-                framing.frameSize(held)
+                framing.frameSize(HeldBytes(held))
             } catch (_: FrameTooLargeException) {
                 return Next.TooLong
             } catch (refused: Exception) {

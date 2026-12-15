@@ -25,8 +25,7 @@ import com.ditchoom.io.InternalIoApi
 @InternalIoApi class Staging(
     private val memory: BufferFactory,
 ) {
-    /** The pool this memory is behind: where a stream over a link's held runs takes the copy it makes for a frame in two. */
-    internal val pool: BufferPool =
+    private val pool: BufferPool =
         memory as? BufferPool
             ?: BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = STAGING_BYTES, factory = memory)
 
@@ -34,14 +33,6 @@ import com.ditchoom.io.InternalIoApi
     fun take(size: Int): PlatformBuffer = pool.acquireRaw(size.bytes)
 
     fun giveBack(buffer: PlatformBuffer) = pool.releaseRaw(buffer)
-
-    /** [bytes] copied into a buffer of this memory that its holder frees with `freeNativeMemory`; [bytes] is read to its limit. */
-    fun owned(bytes: com.ditchoom.buffer.ReadBuffer): com.ditchoom.buffer.ReadBuffer {
-        val own = pool.acquire(bytes.remaining().bytes)
-        own.write(bytes)
-        own.resetForRead()
-        return own
-    }
 
     /** A chain over this memory to build one write in ([com.ditchoom.io.write] with a builder); sealed, its runs leave as they are. */
     fun chain(): ChainedWriteBuffer = ChainedWriteBuffer(pool)

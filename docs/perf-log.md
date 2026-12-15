@@ -2234,9 +2234,9 @@ continuation of every send. It keeps the lease only and names the storage where 
 `ScopeShapeAllocationTest.aBoundedReadThatWaitsAllocatesNothingOnTheProcessClock` (88 B a wait) also fails in `:io:jvmAllocationC1Test`, and fails identically on 673c35daa:
 not this branch's.
 
-## 2026-12-14: S6, a frame that spans reads is looked for across the held runs (`a7/segpass-s6`, base a835c6924)
+## 2026-12-14: S6 REJECTED, a frame that spans reads looked for across held runs in a StreamProcessor (`a7/segpass-s6`, base a835c6924)
 
-Change: `HeldChunk` keeps a second read's bytes as runs of a `StreamProcessor` (via `ChunkReads.handOver`) instead of copying
+Change (reverted, not merged): `HeldChunk` keeps a second read's bytes as runs of a `StreamProcessor` (via `ChunkReads.handOver`) instead of copying
 held + new into a staged buffer; `HeldFrames.find` peeks across the runs; a whole frame is taken as one buffer (the run
 itself, or one copy across runs). Single-run path unchanged.
 
@@ -2247,7 +2247,7 @@ the fix below; +16 B before it). TcpCodecRoundTrip (new bench, frames that strad
 knbench linuxX64 (alien, 3 rounds): tcpRoundTrip64 146 | 155 us (+5.8%, ranges overlap), objects/op 104.4 | 104.4; tcpGathered1024 158 | 144;
 tcpGathered65536 258 | 273 (+5.5%, overlap); tcpCodecEcho56 172 | 174, 99.5 | 99.5 objects/op; tcpCodecEcho65536 1104 | 1136 us (+2.9%),
 objects/op 174.7 | 200.3 (+14.6%).
-Verdict: not worth it on the TCP seat today. The seat's plain-link chunks are raw (no handle), so `handOver` copies each chunk into
+Verdict: REJECTED for the TCP seat today (transport commits reverted; kept: the bench codec fix, TcpCodecRoundTrip, the test). The seat's plain-link chunks are raw (no handle), so `handOver` copies each chunk into
 an owned run: the copy S6 removes comes back, with a segment handle per chunk. The win needs reads that arrive as runs (S7 Apple NW
 regions, S9 provided buffer rings). Rejected: a `Held.remaining` member on the held-state interface: it cost the bounded read +16 B under C2.
 Found on the way: `tcpCodecEcho65536` (native) never ran (its codec skipped the payload with `position`, which a chained write buffer
