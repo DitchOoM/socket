@@ -1,7 +1,6 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.io.loop.uring.IoUringManager
-import com.ditchoom.io.write
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TlsConfig

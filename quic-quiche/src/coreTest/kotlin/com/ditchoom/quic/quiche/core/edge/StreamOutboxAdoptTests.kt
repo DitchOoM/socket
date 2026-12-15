@@ -84,7 +84,7 @@ class StreamOutboxAdoptTests {
         val open = openSegmentCount()
         val segments = built(5_000)
         var source = 0L
-        segments.forEachRun { source = it.nativeMemoryAccess!!.nativeAddress.toLong() + it.position() }
+        segments.forEachRun { source = it.nativeMemoryAccess!!.nativeAddress + it.position() }
         assertSame(Queued.All, adopt(segments, 0))
         // The caller's write closes its segments: the queue's own reference keeps the memory.
         segments.close()

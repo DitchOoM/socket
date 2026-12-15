@@ -76,7 +76,7 @@ class FileSocketZeroCopyTests {
             fake.system
                 .readFile(path("/www/page.html")) {
                     val file = reader()
-                    while (file.forwardTo(socket).fold({ true }, { false })) Unit
+                    while (file.forwardTo(socket).fold({ true }, { false })) continue
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
             socket.close()
@@ -104,7 +104,7 @@ class FileSocketZeroCopyTests {
             fake.system
                 .write(path("/in/upload.bin"), Create.New) {
                     val file = writer()
-                    while (remote.forwardTo(file).fold({ true }, { false })) Unit
+                    while (remote.forwardTo(file).fold({ true }, { false })) continue
                     Outcome.Ok
                 }.fold({ }, { error("$it") })
             writing.join()
