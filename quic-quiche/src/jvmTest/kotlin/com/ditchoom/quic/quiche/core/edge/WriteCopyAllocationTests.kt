@@ -127,7 +127,7 @@ class WriteCopyAllocationTests {
                         val mine = BufferPool.io.allocate(size.bytes)
                         val w: suspend () -> Unit = {
                             fill(mine, source)
-                            while (mine.remaining() > 0) stream.write(mine, 10.seconds)
+                            while (mine.remaining() > 0) stream.writeAvailable(mine, 10.seconds)
                         }
                         w
                     }

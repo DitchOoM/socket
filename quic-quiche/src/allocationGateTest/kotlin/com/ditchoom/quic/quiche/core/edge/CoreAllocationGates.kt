@@ -22,9 +22,8 @@ import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.read
-import com.ditchoom.io.read
-import com.ditchoom.io.send
 import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.DatagramSupport
@@ -249,7 +248,7 @@ class CoreAllocationGates {
             val (send, receive) = this as QuicStream
             while (true) {
                 val tick = receive.read(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
-                send.send(tick, TickCodec)
+                send.write(tick, TickCodec)
             }
             send.finish()
         }
@@ -321,7 +320,7 @@ private suspend fun roundTrip(
     payload: PlatformBuffer,
 ) {
     payload.position(0)
-    stream.write(payload, 10.seconds)
+    stream.writeAvailable(payload, 10.seconds)
     var received = 0
     while (received < payload.limit()) {
         val result = stream.read(10.seconds)
@@ -338,7 +337,7 @@ private suspend fun publicRoundTrip(
     payload: PlatformBuffer,
 ) {
     payload.position(0)
-    send.send(payload).orReturn { fail("not sent: $it") }
+    send.write(payload).orReturn { fail("not sent: $it") }
     var received = 0
     while (received < payload.limit()) {
         received += receive.read { remaining.also { skip() } }.getOrElse { fail("the echo ended early: $it") }
@@ -350,7 +349,7 @@ private suspend fun valueSend(
     stream: QuicStream,
     source: PlatformBuffer,
 ) {
-    stream.send.send(source, WholeBuffer).orReturn { fail("not sent: $it") }
+    stream.send.write(source, WholeBuffer).orReturn { fail("not sent: $it") }
 }
 
 /** A buffer's bytes from zero to its limit, its size stated. */
@@ -390,7 +389,7 @@ private suspend fun frameEcho(
     receive: QuicReceiveStream,
     batch: Int,
 ) {
-    for (i in 0 until batch) send.send(Tick(i.toLong()), TickCodec).orReturn { fail("not sent: $it") }
+    for (i in 0 until batch) send.write(Tick(i.toLong()), TickCodec).orReturn { fail("not sent: $it") }
     for (i in 0 until batch) {
         if (receive.read(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { fail("no echo: $it") }.n !=
             i.toLong()

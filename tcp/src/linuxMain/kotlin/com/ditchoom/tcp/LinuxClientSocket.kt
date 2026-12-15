@@ -617,7 +617,11 @@ class LinuxClientSocket internal constructor(
 
     @InternalSocketApi
     override val scopedSends: ScopedSends =
-        ScopedSends(LinuxWrites(::write) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls }, linkReads, config.bufferFactory)
+        ScopedSends(
+            LinuxWrites(::writeAvailable, ::writeGathered, ::packerNow) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls },
+            linkReads,
+            { config.sendBudget },
+        ) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
@@ -750,7 +754,7 @@ class LinuxClientSocket internal constructor(
         throw ex
     }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult =
@@ -779,6 +783,9 @@ class LinuxClientSocket internal constructor(
         buffers.movedPastWritten()
         return Outcome.ok(BytesWritten(written))
     }
+
+    /** The writer for runs of codec writes: the descriptor's while it is open, never under TLS (its writes wrap through SSL). */
+    private fun packerNow(): PackingWriter? = if (ssl == null && descriptor.isOpen) packer.value else null
 
     /**
      * Plain writes on this socket: one goes out at once when the socket is free, and writes that arrive while one is
@@ -963,6 +970,12 @@ class LinuxClientSocket internal constructor(
     }
 
     override suspend fun close() {
+        // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
+        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
+        closeNow()
+    }
+
+    private suspend fun closeNow() {
         scopedReads.close()
         closeInternal()
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))

@@ -57,7 +57,7 @@ class WriteCancellationTests {
                     try {
                         while (true) {
                             big.position(0)
-                            stream.write(big, 30.seconds)
+                            stream.writeAvailable(big, 30.seconds)
                         }
                     } catch (ended: Throwable) {
                         outcome.complete(ended)
@@ -99,7 +99,7 @@ class WriteCancellationTests {
             val small = buffer(PAYLOAD)
             val caller = HeldDispatcher()
             CoroutineScope(caller + job).launch(start = CoroutineStart.UNDISPATCHED) {
-                outcome.complete(runCatching { stream.write(small, 10.seconds) })
+                outcome.complete(runCatching { stream.writeAvailable(small, 10.seconds) })
             }
             // The write enters the connection on the caller's thread only when the loop is not inside it; else the loop
             // takes it back and the caller resumes on its own dispatcher, whose tasks this test runs.
@@ -130,7 +130,7 @@ class WriteCancellationTests {
 
     private suspend fun assertEchoes(stream: QuicByteStream) {
         val payload = buffer(PAYLOAD)
-        stream.write(payload, 10.seconds)
+        stream.writeAvailable(payload, 10.seconds)
         val back = stream.read(10.seconds)
         val backBytes = back.bufferOrNull() ?: fail("the stream echoed nothing after a cancelled write: $back")
         assertEquals(PAYLOAD, backBytes.remaining())

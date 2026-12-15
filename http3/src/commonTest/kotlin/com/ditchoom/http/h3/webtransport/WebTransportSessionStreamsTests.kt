@@ -89,7 +89,7 @@ class WebTransportSessionStreamsTests {
             val send = assertIs<WebTransportStreamOpen.Opened<WebTransportSendStream>>(session.control.await().openSendStream()).stream
 
             assertEquals(emptyList(), peer.did, "nothing goes at the open")
-            assertEquals(WebTransportWrite.Written, send.send(0x0102, TwoBytes, SendEnd.Finish))
+            assertEquals(WebTransportWrite.Written, send.write(0x0102, TwoBytes, SendEnd.Finish))
             assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + listOf(1, 2), fin = true)), peer.did)
             assertEquals(0, session.core.streams.liveCount, "the finishing send took the stream's one direction out")
             session.connect.fin()
@@ -194,7 +194,7 @@ class WebTransportSessionStreamsTests {
             val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
 
             assertEquals(WebTransportNeverThis.TooLarge((max + 1).bytes, max.bytes), send.trySend(0x0102, TwoBytes))
-            assertEquals(WebTransportNeverThis.TooLarge((max + 1).bytes, max.bytes), send.send(0x0102, TwoBytes))
+            assertEquals(WebTransportNeverThis.TooLarge((max + 1).bytes, max.bytes), send.write(0x0102, TwoBytes))
             assertEquals(emptyList(), peer.did)
             assertEquals(WebTransportSend.Sent, send.trySend(buffer(7)))
             assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + 7, fin = false)), peer.did)

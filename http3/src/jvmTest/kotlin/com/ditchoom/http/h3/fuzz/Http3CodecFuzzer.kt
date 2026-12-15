@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3.fuzz
 
 import com.ditchoom.buffer.BufferFactory
@@ -81,7 +83,7 @@ object Http3CodecFuzzer {
             return Outcome.ok(source)
         }
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult = throw UnsupportedOperationException("read-only fuzz stream")

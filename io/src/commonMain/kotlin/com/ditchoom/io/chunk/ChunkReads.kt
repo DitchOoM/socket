@@ -70,20 +70,18 @@ class OwnedChunks(
     private val read: suspend (Duration) -> Outcome<ReadBuffer>,
     private val arrivals: Boolean = false,
 ) : ChunkReads {
-    private val asking = kotlin.concurrent.atomics.AtomicReference<AskedFrames>(NoFrameAsked)
+    // The ask itself, null when no receive is parked on frames: no wrapper is made for each wait, which a 64 KiB frame's chunks repeat.
+    private val asking = kotlin.concurrent.atomics.AtomicReference<LoopFrameAsk?>(null)
 
     override val placesFrames: Boolean get() = arrivals
 
     override fun placing(ask: LoopFrameAsk?) {
-        asking.store(if (ask == null) NoFrameAsked else AskedFrames.Wanted(ask))
+        asking.store(ask)
     }
 
     /** The thread that completed a read: [bytes] hold the read's, from their position. Offers them to the receive parked on them. */
     fun arrived(bytes: ReadBuffer) {
-        when (val wanted = asking.load()) {
-            is AskedFrames.Wanted -> wanted.ask.offer(bytes)
-            NoFrameAsked -> Unit
-        }
+        asking.load()?.offer(bytes)
     }
 
     /** As [arrived], for a buffer the transport filled to [received] bytes and has not yet flipped for reading. */
@@ -91,7 +89,7 @@ class OwnedChunks(
         bytes: ReadBuffer,
         received: Int,
     ) {
-        if (asking.load() !is AskedFrames.Wanted) return
+        if (asking.load() == null) return
         val position = bytes.position()
         val limit = bytes.limit()
         bytes.setLimit(position + received)
@@ -105,12 +103,3 @@ class OwnedChunks(
 
     override suspend fun next(deadline: Duration): Any = read(deadline).erased()
 }
-
-/** Whether a receive is parked on a link's [OwnedChunks] and asked to have its frame decoded where the bytes arrive. */
-private sealed interface AskedFrames {
-    class Wanted(
-        val ask: LoopFrameAsk,
-    ) : AskedFrames
-}
-
-private object NoFrameAsked : AskedFrames

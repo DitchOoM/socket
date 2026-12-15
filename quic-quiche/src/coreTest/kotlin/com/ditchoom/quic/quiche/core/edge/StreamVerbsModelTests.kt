@@ -3,7 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.transport.ByteVerbsModel
 import com.ditchoom.transport.ModelLink
@@ -62,7 +62,7 @@ class StreamVerbsModelTests {
         override val input = near.receive
         override val takes get() = TAKES
 
-        override suspend fun send(text: String) = far.send.send(bytesOf(text)).fold({ }, { throw AssertionError("not sent: $it") })
+        override suspend fun send(text: String) = far.send.write(bytesOf(text)).fold({ }, { throw AssertionError("not sent: $it") })
 
         override suspend fun end() = far.send.finish().fold({ }, { throw AssertionError("not finished: $it") })
 

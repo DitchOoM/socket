@@ -124,7 +124,7 @@ private suspend fun cell(
                     while (true) {
                         if (echo) {
                             val b = peer.readCopyOrNull() ?: break
-                            while (b.hasRemaining()) peer.write(b, Duration.INFINITE)
+                            while (b.hasRemaining()) peer.writeAvailable(b, Duration.INFINITE)
                             b.freeIfNeeded()
                         } else {
                             received.addAndGet(peer.read { consume() }.fold({ it }, { break }).toLong())
@@ -152,7 +152,7 @@ private suspend fun cell(
                         while (running.get()) {
                             msg.position(0)
                             msg.setLimit(size)
-                            while (msg.hasRemaining()) client.write(msg, Duration.INFINITE)
+                            while (msg.hasRemaining()) client.writeAvailable(msg, Duration.INFINITE)
                         }
                     } catch (_: Exception) {
                     }

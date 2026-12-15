@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
@@ -138,7 +140,7 @@ internal class ScriptedPeer(
                 is PeerEnd.Reset -> throw PeerStreamReset(e.code)
             }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {

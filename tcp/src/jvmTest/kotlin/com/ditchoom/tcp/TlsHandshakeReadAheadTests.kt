@@ -2,7 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.readString
 import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.TlsConfig

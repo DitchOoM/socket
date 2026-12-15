@@ -16,7 +16,7 @@ import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
@@ -109,7 +109,7 @@ class TcpFramePlacementTests {
             // The reader parks on its first receive before the first frame is sent.
             delay(200.milliseconds)
             for (blob in sends) {
-                client.send(blob, codec).fold({ }, { error("send failed: $it") })
+                client.write(blob, codec).fold({ }, { error("send failed: $it") })
                 // The reader parks again before the next frame arrives, so the thread that reads it is the transport's.
                 delay(100.milliseconds)
             }

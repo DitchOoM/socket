@@ -128,7 +128,7 @@ class CoreClosePointTests {
                 chunk.setLimit(CHUNK)
                 inWrite.store(1)
                 try {
-                    accepted.addAndFetch(stream.write(chunk, 10.seconds).wroteBytes().toLong())
+                    accepted.addAndFetch(stream.writeAvailable(chunk, 10.seconds).wroteBytes().toLong())
                 } catch (refused: QuicCloseException) {
                     return Written(accepted.load(), refused.circumstance)
                 } finally {

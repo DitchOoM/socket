@@ -13,7 +13,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.QuicError
@@ -132,7 +132,7 @@ class FrameReceiveAllocationTests {
                         val (send, receive) = this as QuicStream
                         while (true) {
                             val tick = receive.read(TickCodec, BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
-                            send.send(tick, TickCodec)
+                            send.write(tick, TickCodec)
                         }
                         send.finish()
                     }
@@ -203,7 +203,7 @@ class FrameReceiveAllocationTests {
         receive: QuicReceiveStream,
         batch: Int,
     ) {
-        for (i in 0 until batch) send.send(Tick(i.toLong()), TickCodec).orReturn { error("not sent: $it") }
+        for (i in 0 until batch) send.write(Tick(i.toLong()), TickCodec).orReturn { error("not sent: $it") }
         for (i in 0 until batch) {
             check(
                 receive.read(TickCodec, BOUND.bytes) { tick: Tick -> tick }.getOrElse { error("no echo: $it") }.n == i.toLong(),

@@ -44,6 +44,7 @@ import com.ditchoom.quic.quiche.connect
 import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip

@@ -20,7 +20,7 @@ suspend fun ByteSink.writeFully(
     var total = 0
     while (buffer.remaining() > 0) {
         val before = buffer.position()
-        when (val result = write(buffer, deadline)) {
+        when (val result = writeAvailable(buffer, deadline)) {
             is WriteResult.Wrote -> {
                 total += result.count
                 val resumeAt = before + result.count

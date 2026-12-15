@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
@@ -60,7 +62,7 @@ class BrowserStreamRejectionJsTest {
     fun read_sessionClosed_isEnd() = onEventLoop { assertTrue(readRejectedWith(sessionClosedError()).isPeerFinished()) }
 
     private suspend fun writeRejectedWith(reason: dynamic) {
-        BrowserSendStream(rejectingWriter(reason)).write("x".toReadBuffer())
+        BrowserSendStream(rejectingWriter(reason)).writeAvailable("x".toReadBuffer())
     }
 
     private suspend fun readRejectedWith(reason: dynamic): Outcome<ReadBuffer> = BrowserReceiveStream(rejectingReader(reason)).read()

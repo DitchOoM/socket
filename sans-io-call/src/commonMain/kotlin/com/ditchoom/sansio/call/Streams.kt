@@ -33,7 +33,7 @@ public interface ReceiveStream<out T> {
 @ExperimentalSansIoApi
 public interface SendStream<in T> {
     /** Sends [value]: taken, or not and why. An [End] is for good; after any other failure the stream is still open. */
-    public suspend fun send(value: T): Outcome<Unit>
+    public suspend fun write(value: T): Outcome<Unit>
 
     /** Finishes this side in order, with [trailers] ([Fields.Empty] for none). */
     public suspend fun finish(trailers: Fields): Outcome<Unit>

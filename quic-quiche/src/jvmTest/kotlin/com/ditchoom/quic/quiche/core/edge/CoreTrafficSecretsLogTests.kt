@@ -199,7 +199,7 @@ class CoreTrafficSecretsLogTests {
         val out = BufferPool.io.allocate(text.length.bytes)
         out.writeString(text)
         out.resetForRead()
-        openStream().write(out, 10.seconds)
+        openStream().writeAvailable(out, 10.seconds)
     }
 
     private suspend fun CoreConnection.echo(): String {
@@ -207,7 +207,7 @@ class CoreTrafficSecretsLogTests {
         val out = BufferPool.io.allocate(PAYLOAD.length.bytes)
         out.writeString(PAYLOAD)
         out.resetForRead()
-        stream.write(out, 10.seconds)
+        stream.writeAvailable(out, 10.seconds)
         val back = stream.read(10.seconds)
         val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
         return backBytes.readString(backBytes.remaining()).also { backBytes.freeIfNeeded() }

@@ -8,7 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.SpecRef
@@ -75,7 +75,7 @@ class ViolatingPeerTests {
                     .connect("peer.test", 9100, config) {
                         val heard = ArrayList<String>()
                         repeat(2) {
-                            send(text("hi"))
+                            write(text("hi"))
                             read(atLeast = 3) { heard += readString(3) }
                         }
                         heard

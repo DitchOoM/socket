@@ -193,7 +193,22 @@ ON_SEGMENTS = {"release": "close"}
 UNRESOLVED_ON = re.compile(r"Unresolved reference '(\w+)' on receiver of type 'ByteSegments'")
 
 
+# A seam the rename made @InternalIoApi (the partial write): its users and overriders opt in for the file.
+NEEDS_IO_OPT_IN = re.compile(r"This is a seam between socket's own modules")
+IO_OPT_IN = "com.ditchoom.io.InternalIoApi::class"
+
+
+def opt_in_file(text):
+    if IO_OPT_IN in text or 'OptIn(InternalIoApi::class' in text:
+        return text
+    m = re.match(r'@file:OptIn\(', text)
+    if m:
+        return text.replace('@file:OptIn(', '@file:OptIn(' + IO_OPT_IN + ', ', 1)
+    return '@file:OptIn(' + IO_OPT_IN + ')\n\n' + text
+
+
 def fix(tree, logs):
+    opt_ins = set()
     edits = defaultdict(set)  # path -> {(line, col, old)}
     overrides = defaultdict(set)
     shadowed = defaultdict(set)
@@ -207,6 +222,9 @@ def fix(tree, logs):
             if not path.startswith(tree.root):
                 continue
             rel = os.path.relpath(path, tree.root)
+            if NEEDS_IO_OPT_IN.search(m.group('msg')):
+                opt_ins.add(rel)
+                continue
             u = UNRESOLVED.search(m.group('msg'))
             on = UNRESOLVED_ON.search(m.group('msg'))
             if on and on.group(1) in ON_SEGMENTS:
@@ -221,6 +239,10 @@ def fix(tree, logs):
             o = OVERRIDES_NOTHING.search(m.group('msg'))
             if o and o.group(1) in OLD_TO_NEW:
                 overrides[rel].add((int(m.group('line')), o.group(1)))
+    for rel in sorted(opt_ins):
+        old_text = tree.read(rel)
+        if old_text is not None:
+            tree.write(rel, old_text, opt_in_file(old_text))
     for rel in sorted(set(edits) | set(overrides) | set(shadowed) | set(segs)):
         old_text = tree.read(rel)
         if old_text is None:
@@ -251,6 +273,29 @@ def fix(tree, logs):
         tree.write(rel, old_text, '\n'.join(lines))
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# 3. The partial write leaves the public API (owner 12-14, Q1): `ByteSink.write(buffer[, deadline]): WriteResult` takes what
+#    fits now. It becomes `writeAvailable`, @InternalIoApi, for the transports and packers; `write` is then only ever the
+#    whole write. Call sites and overrides follow from the compiler: `fix --map write=writeAvailable LOG...`.
+# ---------------------------------------------------------------------------------------------------------------------
+PARTIAL_FILE = "io/src/commonMain/kotlin/com/ditchoom/io/ByteStreams.kt"
+
+
+def partial(tree):
+    old_text = tree.read(PARTIAL_FILE)
+    if old_text is None or 'fun writeAvailable(' in old_text:
+        return
+    text = old_text.replace(
+        "    suspend fun write(\n        buffer: ReadBuffer,\n        deadline: Duration,\n    ): WriteResult\n",
+        "    @InternalIoApi\n    suspend fun writeAvailable(\n        buffer: ReadBuffer,\n        deadline: Duration,\n    ): WriteResult\n")
+    text = text.replace(
+        "    suspend fun write(buffer: ReadBuffer): WriteResult = write(buffer, writePolicy.toDuration())\n",
+        "    @InternalIoApi\n    suspend fun writeAvailable(buffer: ReadBuffer): WriteResult = writeAvailable(buffer, writePolicy.toDuration())\n")
+    text = text.replace("/** The deadline a [write] without one waits. */", "/** The deadline a [writeAvailable] without one waits. */")
+    text = text.replace("/** Writes [buffer] within [writePolicy]. */", "/** [writeAvailable] within [writePolicy]. */")
+    tree.write(PARTIAL_FILE, old_text, text)
+
+
 def kept(tree):
     for rel in tracked(tree.root):
         old_text = tree.read(rel)
@@ -274,7 +319,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--root', default=None)
     ap.add_argument('--dry-run', action='store_true')
-    ap.add_argument('step', choices=['decls', 'fix', 'kept', 'all'])
+    ap.add_argument('--map', action='append', default=[], help='fix only: old=new, replacing the verb table')
+    ap.add_argument('step', choices=['decls', 'fix', 'kept', 'partial', 'all'])
     ap.add_argument('logs', nargs='*')
     a = ap.parse_args()
     root = os.path.realpath(a.root or subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True, check=True).stdout.strip())
@@ -283,7 +329,12 @@ def main():
         decls(tree)
     if a.step in ('kept', 'all'):
         kept(tree)
+    if a.step == 'partial':
+        partial(tree)
     if a.step == 'fix':
+        if a.map:
+            OLD_TO_NEW.clear()
+            OLD_TO_NEW.update(dict(m.split('=', 1) for m in a.map))
         fix(tree, a.logs)
     print(f'# {tree.changed} files {"would change" if a.dry_run else "changed"}', file=sys.stderr)
 

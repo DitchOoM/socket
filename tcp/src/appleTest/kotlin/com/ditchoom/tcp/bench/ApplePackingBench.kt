@@ -116,7 +116,7 @@ class ApplePackingBench {
                     while (running) {
                         msg.position(0)
                         msg.setLimit(size)
-                        while (msg.hasRemaining()) client.write(msg, Duration.INFINITE)
+                        while (msg.hasRemaining()) client.writeAvailable(msg, Duration.INFINITE)
                     }
                 } catch (_: Exception) {
                 }

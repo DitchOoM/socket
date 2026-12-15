@@ -12,8 +12,7 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.chunk.outcomeOf
 import com.ditchoom.io.read
-import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.channels.Channel

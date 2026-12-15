@@ -79,6 +79,7 @@ import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
 import com.ditchoom.quic.trySend
+import com.ditchoom.quic.write
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.migration.PoolProbeHistory
 import com.ditchoom.testkit.migration.PoolRecoveryVerdict

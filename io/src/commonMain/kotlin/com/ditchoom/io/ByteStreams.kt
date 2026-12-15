@@ -32,22 +32,25 @@ interface ByteSource {
 interface ByteSink {
     val isOpen: Boolean
 
-    /** The deadline a [write] without one waits. */
+    /** The deadline a [writeAvailable] without one waits. */
     val writePolicy: Deadline
 
     /**
-     * Writes [buffer], waiting at most [deadline]. The sink borrows [buffer] for the call and never frees it, so a sink
+     * Writes what the sink takes of [buffer] now, waiting at most [deadline] for room: the transports' and packers' partial
+     * write, never the public verb (`write` always writes all of it). The sink borrows [buffer] for the call and never frees it, so a sink
      * that queues instead of transmitting copies. The cursor moves past the bytes taken: that is where a partial write's
      * remainder starts. A buffer with nothing remaining takes nothing and answers [WriteResult.NothingToWrite];
      * [writeFully] never writes one.
      */
-    suspend fun write(
+    @InternalIoApi
+    suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult
 
-    /** Writes [buffer] within [writePolicy]. */
-    suspend fun write(buffer: ReadBuffer): WriteResult = write(buffer, writePolicy.toDuration())
+    /** [writeAvailable] within [writePolicy]. */
+    @InternalIoApi
+    suspend fun writeAvailable(buffer: ReadBuffer): WriteResult = writeAvailable(buffer, writePolicy.toDuration())
 
     /**
      * Writes [buffers] in order within [deadline], each one whole before the next ([writeFully]): a partial write must

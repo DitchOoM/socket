@@ -121,7 +121,7 @@ class StreamHandlersTests {
                         server.handlers.observe { seen.add(it) }
                         val client = connectCore(server.port, loops = loops)
                         val failing = client.connection.openStream()
-                        failing.write(bufferOf(byteArrayOf(BOOM, 1, 2)), 10.seconds)
+                        failing.writeAvailable(bufferOf(byteArrayOf(BOOM, 1, 2)), 10.seconds)
                         val answer = failing.read(10.seconds)
                         assertTrue(answer.isPeerReset(), "$rule: the failed handler's stream is reset")
                         val other = client.connection.openStream()
@@ -214,12 +214,12 @@ class StreamHandlersTests {
                         server.handlers.observe { seen.add(it) }
                         val client = connectCore(server.port, loops = loops)
                         val failing = client.connection.openStream()
-                        failing.write(bufferOf(byteArrayOf(BOOM)), 10.seconds)
+                        failing.writeAvailable(bufferOf(byteArrayOf(BOOM)), 10.seconds)
                         assertTrue(failing.read(10.seconds).isPeerReset(), "the stream of a handler that threw an Error is reset")
                         assertIs<AssertionError>(assertIs<HandlerObservation.Failed>(seen.single()).thrown.throwable)
                         assertIs<AssertionError>(uncaught.single(), "an Error also reaches the thread's uncaught handler")
                         val other = client.connection.openStream()
-                        other.write(bufferOf(byteArrayOf(1)), 10.seconds)
+                        other.writeAvailable(bufferOf(byteArrayOf(1)), 10.seconds)
                         assertTrue(other.read(10.seconds).isPeerFinished(), "the connection and its other streams go on")
                         client.connection.close(QuicError.NoError)
                     }

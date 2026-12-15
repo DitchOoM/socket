@@ -9,7 +9,6 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
-import com.ditchoom.io.read
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.InternalSocketApi
@@ -78,7 +77,7 @@ class MockClientToServerSocket(
 
     private val reads = ScopedReads(OwnedChunks(::readOwned))
     override val scopedReads: ScopedReads get() = reads
-    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), reads)
+    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::writeAvailable), reads)
 
     private suspend fun readOwned(deadline: Duration): Outcome<ReadBuffer> =
         translateRead {
@@ -86,7 +85,7 @@ class MockClientToServerSocket(
             withTimeout(deadline) { readQueue.receive() }.getOrThrow()
         }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {

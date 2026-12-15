@@ -105,7 +105,7 @@ open class LinuxSocketWrapper : ClientSocket {
     override val scopedReads: ScopedReads get() = linkReads
 
     @InternalSocketApi
-    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads, config.bufferFactory)
+    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::writeAvailable, ::writeGathered, ::packerNow), linkReads, { config.sendBudget }) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
@@ -196,7 +196,7 @@ open class LinuxSocketWrapper : ClientSocket {
         throw ex
     }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = writePacked(buffer, deadline)
@@ -216,6 +216,9 @@ open class LinuxSocketWrapper : ClientSocket {
         buffers.movedPastWritten()
         return Outcome.ok(BytesWritten(written))
     }
+
+    /** The writer for runs of codec writes: the descriptor's, while it is open. */
+    private fun packerNow(): PackingWriter? = if (descriptor.isOpen) packer.value else null
 
     /**
      * Plain writes on this socket: one goes out at once when the socket is free, and writes that arrive while one is
@@ -257,6 +260,12 @@ open class LinuxSocketWrapper : ClientSocket {
     }
 
     override suspend fun close() {
+        // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
+        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
+        closeNow()
+    }
+
+    private suspend fun closeNow() {
         scopedReads.close()
         closeInternal()
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))

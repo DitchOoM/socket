@@ -41,7 +41,7 @@ class ChatShapeAllocationTest {
     private class OutcomeSend(
         val slot: Slot<Outcome<Unit>>,
     ) : SendStream<String> {
-        override suspend fun send(value: String): Outcome<Unit> = suspendCancellableCoroutine { c -> slot.waiting = c }
+        override suspend fun write(value: String): Outcome<Unit> = suspendCancellableCoroutine { c -> slot.waiting = c }
 
         override suspend fun finish(trailers: Fields): Outcome<Unit> = Outcome.Ok
 
@@ -140,7 +140,7 @@ class ChatShapeAllocationTest {
         var running = true
         if (sends) {
             start {
-                while (running) sink += out.send(TEXT).fold({ 1 }, { 0 })
+                while (running) sink += out.write(TEXT).fold({ 1 }, { 0 })
             }
         }
         if (receives) {
@@ -200,7 +200,7 @@ class ChatShapeAllocationTest {
         var running = true
         if (sends) {
             start {
-                while (running) sink += (if (cancellable) out!!.send(TEXT) else rawOut.send(TEXT)).fold({ 1 }, { 0 })
+                while (running) sink += (if (cancellable) out!!.write(TEXT) else rawOut.send(TEXT)).fold({ 1 }, { 0 })
             }
         }
         if (receives) {

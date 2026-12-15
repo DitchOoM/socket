@@ -87,7 +87,7 @@ class CodecWriteBurstTest {
             val codec = Message(64)
             repeat(3) { round ->
                 val before = osCalls()
-                repeat(100) { link.write(codec, it).fold({ }, { error("$it") }) }
+                repeat(100) { link.write(it, codec).fold({ }, { error("$it") }) }
                 link.flush().fold({ }, { error("$it") })
                 assertEquals(1L, osCalls() - before, "round $round: 100 messages, one OS call")
                 peer.expect(100, 64)
@@ -99,10 +99,35 @@ class CodecWriteBurstTest {
         withLink { link, peer ->
             val codec = Message(64)
             val before = osCalls()
-            repeat(1000) { link.write(codec, it).fold({ }, { error("$it") }) }
+            repeat(1000) { link.write(it, codec).fold({ }, { error("$it") }) }
             link.flush().fold({ }, { error("$it") })
             assertEquals(1L, osCalls() - before, "1000 messages (4 runs), one OS call")
             peer.expect(1000, 64)
+        }
+
+    @Test
+    fun aCloseInTheTurnOfTheWritesLosesNoByte() =
+        withLink { link, peer ->
+            val codec = Message(64)
+            repeat(1000) { link.write(it, codec).fold({ }, { error("$it") }) }
+            link.close() // no flush: close returns at once, a background flush finishes what was written
+            peer.expect(1000, 64)
+            val end = ByteBuffer.allocate(1)
+            assertEquals(-1, peer.read(end), "then the peer sees the close")
+        }
+
+    @Test
+    fun aCloseAfterAWriteWithNothingElseOwedClosesAtOnce() =
+        withLink { link, peer ->
+            val codec = Message(64)
+            link.write(7, codec).fold({ }, { error("$it") })
+            link.flush().fold({ }, { error("$it") })
+            peer.expect(0, 64)
+            link.close()
+            val seven = ByteBuffer.allocate(64)
+            while (seven.hasRemaining()) check(peer.read(seven) >= 0)
+            assertEquals(7, seven.getInt(0))
+            assertEquals(-1, peer.read(ByteBuffer.allocate(1)))
         }
 
     @Test
@@ -111,7 +136,7 @@ class CodecWriteBurstTest {
             val codec = Message(1024)
             val total = 20_000 // 20 MB: well past the loopback's socket buffers and the 256 KiB budget
             coroutineScope {
-                val writer = launch(Dispatchers.Default) { for (i in 0 until total) link.write(codec, i).fold({ }, { error("$it") }) }
+                val writer = launch(Dispatchers.Default) { for (i in 0 until total) link.write(i, codec).fold({ }, { error("$it") }) }
                 // The peer reads nothing until the writer is parked.
                 var waited = 0
                 while (waited++ < 50 && writer.isActive) Thread.sleep(100)

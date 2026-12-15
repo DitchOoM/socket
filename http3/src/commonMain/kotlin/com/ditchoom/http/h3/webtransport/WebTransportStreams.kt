@@ -147,7 +147,7 @@ class WebTransportSendStream internal constructor(
         }
 
     /** [trySend], waiting for room as [policy] allows. */
-    suspend inline fun <T> send(
+    suspend inline fun <T> write(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd = SendEnd.More,
@@ -578,12 +578,12 @@ data class WebTransportStream internal constructor(
     ): WebTransportSend = send.trySend(bytes, end)
 
     /** [WebTransportSendStream.send] on the sending direction. */
-    suspend inline fun <T> send(
+    suspend inline fun <T> write(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd = SendEnd.More,
         policy: Deadline = writePolicy,
-    ): WebTransportWrite = send.send(value, encoder, end, policy)
+    ): WebTransportWrite = send.write(value, encoder, end, policy)
 
     /** [WebTransportSendStream.write] on the sending direction. */
     suspend fun write(

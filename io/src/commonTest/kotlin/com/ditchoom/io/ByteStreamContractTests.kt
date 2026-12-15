@@ -37,7 +37,7 @@ class ByteStreamContractTests {
         override val isOpen: Boolean = true
         override val writePolicy: Deadline = Deadline.UntilClosed
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult =

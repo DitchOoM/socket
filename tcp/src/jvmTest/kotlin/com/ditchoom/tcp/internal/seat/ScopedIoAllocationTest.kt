@@ -17,8 +17,7 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.read
-import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
@@ -194,7 +193,7 @@ open class ScopedIoAllocationTest {
                 leastPerRound({ peer.drainReady(drain) }) {
                     repeat(OPS) {
                         bytes.resetForRead()
-                        link.send(bytes).fold({ }, { error("$it") })
+                        link.write(bytes).fold({ }, { error("$it") })
                     }
                 }
             nothing("send", rounds)
@@ -210,7 +209,7 @@ open class ScopedIoAllocationTest {
                 fill.put((MESSAGE - 2).toByte())
                 fill.position(fill.position() + MESSAGE - 2)
             }
-            val sent = leastPerRound({ peer.drainReady(drain) }) { repeat(OPS) { link.send(MESSAGE, Padding).fold({ }, { error("$it") }) } }
+            val sent = leastPerRound({ peer.drainReady(drain) }) { repeat(OPS) { link.write(MESSAGE, Padding).fold({ }, { error("$it") }) } }
             val received =
                 leastPerRound({ peer.fill(fill) }) {
                     repeat(OPS) { link.read(Padding) { n: Int -> check(n == MESSAGE) }.fold({ }, { error("$it") }) }

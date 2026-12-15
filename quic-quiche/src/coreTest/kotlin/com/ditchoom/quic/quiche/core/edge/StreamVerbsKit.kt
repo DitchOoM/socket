@@ -3,7 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IncomingStreams
@@ -41,7 +41,7 @@ internal class BothEnds(
     /** A client stream, opened by a byte sent on it. */
     suspend fun opened(): QuicStream {
         val near = client.openStream().getOrElse { throw AssertionError("not opened: $it") }
-        near.send.send(bytesOf("!")).fold({ }, { throw AssertionError("not sent: $it") })
+        near.send.write(bytesOf("!")).fold({ }, { throw AssertionError("not sent: $it") })
         return near
     }
 

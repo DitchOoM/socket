@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.read
+import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -26,6 +27,7 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
@@ -47,7 +49,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
 
 /**
  * A managed factory works for QUIC: it used to be refused at setup. Native code cannot read its memory, so the connection stages
@@ -110,7 +111,7 @@ class ManagedFactoryTests {
             withDrainingListener(BufferFactory.managed()) {
                 val staged = assertIs<StagedMemory>(bufferFactory, "a managed factory is staged in BufferPool.io")
                 val stream = openStream().orFail()
-                repeat(2) { stream.send.send(managedBuffer(SENT / 2), SendEnd.More).orReturn { fail("not sent: $it") } }
+                repeat(2) { stream.send.write(managedBuffer(SENT / 2), SendEnd.More).orReturn { fail("not sent: $it") } }
                 staged.copiedBytes
             }
         assertEquals(SENT, got, "the listener received every byte the managed buffers held")
@@ -125,9 +126,9 @@ class ManagedFactoryTests {
         var failed: ManagedCopyException? = null
         withDrainingListener(BufferFactory.managed().strictNoManagedCopies(), expected = SENT / 2) {
             val stream = openStream().orFail()
-            failed = assertFailsWith<ManagedCopyException> { stream.send.send(managedBuffer(SENT / 2), SendEnd.More) }
+            failed = assertFailsWith<ManagedCopyException> { stream.send.write(managedBuffer(SENT / 2), SendEnd.More) }
             // Not a failed test of the connection: it is still usable for what copies nothing.
-            stream.send.send(
+            stream.send.write(
                 BufferPool.io
                     .allocate((SENT / 2).bytes)
                     .apply {
@@ -147,7 +148,7 @@ class ManagedFactoryTests {
                 val stream = openStream().orFail()
                 val native = BufferPool.io.allocate(SENT.bytes).apply { repeat(SENT) { writeByte(1) } }
                 native.resetForRead()
-                stream.send.send(native, SendEnd.More).orReturn { fail("not sent: $it") }
+                stream.send.write(native, SendEnd.More).orReturn { fail("not sent: $it") }
                 (bufferFactory as? StagedMemory)?.copiedBytes ?: 0L
             }
         assertEquals(0L, copied)

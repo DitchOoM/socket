@@ -4,7 +4,7 @@ package com.ditchoom.testkit.net
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.readEach
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.sansio.Conformance
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Provocation
@@ -55,7 +55,7 @@ fun FakeNetwork.answers(
                     client.readEach {
                         if (turn < replies.size) {
                             val say = replies[turn++]
-                            launch { for (bytes in say) client.send(bytes.slice()) }
+                            launch { for (bytes in say) client.write(bytes.slice()) }
                         }
                     }
                 }

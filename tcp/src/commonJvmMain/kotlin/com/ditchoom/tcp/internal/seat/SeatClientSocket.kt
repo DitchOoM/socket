@@ -96,7 +96,7 @@ internal abstract class SeatClientSocket(
 
     final override val scopedReads = ScopedReads(SeatChunks(), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
-    final override val scopedSends = ScopedSends(SeatWrites(), scopedReads, config.bufferFactory)
+    final override val scopedSends = ScopedSends(SeatWrites(), scopedReads, { config.sendBudget }) { config.bufferFactory }
 
     private val endOfStream = ::eof
 
@@ -148,7 +148,7 @@ internal abstract class SeatClientSocket(
 
     /** Scoped sends: straight to the seat's writer when the link is free, else as any write. */
     private inner class SeatWrites : WriteRoute {
-        private val inOrder = OrderedWrites(this@SeatClientSocket::write)
+        private val inOrder = OrderedWrites(this@SeatClientSocket::writeAvailable)
 
         override fun now(bytes: ReadBuffer): Any {
             if (!isOpen || tlsHandler != null || onAndroidMainThread()) return NotNow
@@ -226,7 +226,7 @@ internal abstract class SeatClientSocket(
             }
         }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult =
@@ -300,6 +300,12 @@ internal abstract class SeatClientSocket(
 
     /** The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel, whatever the seat did. */
     override suspend fun close() {
+        // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
+        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
+        closeNow()
+    }
+
+    private suspend fun closeNow() {
         // The reset command owns the channel (it lingers zero, then closes): a graceful close here could win the race and send a FIN.
         if (reset) return
         try {

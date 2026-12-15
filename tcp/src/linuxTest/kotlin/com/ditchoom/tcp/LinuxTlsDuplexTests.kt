@@ -51,7 +51,7 @@ class LinuxTlsDuplexTests {
                                     message.resetForWrite()
                                     repeat(SIZE) { message.writeByte(7) }
                                     message.resetForRead()
-                                    while (message.hasRemaining()) socket.write(message, 30.seconds)
+                                    while (message.hasRemaining()) socket.writeAvailable(message, 30.seconds)
                                 }
                             }
                             assertEquals(MESSAGES * SIZE, echoed.await())

@@ -101,7 +101,7 @@ internal object EntropyProbe {
                 val stream = client.connection.openStream()
                 val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
                 payload.resetForRead()
-                stream.write(payload, 10.seconds)
+                stream.writeAvailable(payload, 10.seconds)
                 val back = stream.read(10.seconds)
                 val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
                 backBytes.freeIfNeeded()

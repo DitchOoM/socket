@@ -14,7 +14,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
@@ -39,6 +39,7 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
@@ -126,7 +127,7 @@ class MainActivity : Activity() {
                                             connection
                                                 .openStream {
                                                     small.position(0)
-                                                    send.send(small, SendEnd.Finish, Deadline.Within(TIMEOUT))
+                                                    send.write(small, SendEnd.Finish, Deadline.Within(TIMEOUT))
                                                     receive.drain(Int.MAX_VALUE)
                                                 }.getOrElse { error("no stream was opened: $it") }
                                         }
@@ -175,7 +176,7 @@ class MainActivity : Activity() {
             is QuicReceiveStream -> incoming.readEach { skip() }
             is QuicStream ->
                 incoming.receive.readEach {
-                    incoming.send.send(unguarded(), Deadline.Within(TIMEOUT))
+                    incoming.send.write(unguarded(), Deadline.Within(TIMEOUT))
                     skip()
                 }
         }
@@ -186,7 +187,7 @@ class MainActivity : Activity() {
         request: PlatformBuffer,
     ) {
         request.position(0)
-        stream.send.send(request, Deadline.Within(TIMEOUT))
+        stream.send.write(request, Deadline.Within(TIMEOUT))
         check(stream.receive.drain(request.limit()) == request.limit()) { "short echo" }
     }
 

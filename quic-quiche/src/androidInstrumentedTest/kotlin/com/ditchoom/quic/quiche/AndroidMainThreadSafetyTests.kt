@@ -33,6 +33,7 @@ import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
 import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.quic.write
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect

@@ -211,7 +211,7 @@ class CoreOpenAtLimitVirtualTests {
         var peerDone = false
         var ourDone = false
         launch {
-            stream.write(bytes(1), 1.hours)
+            stream.writeAvailable(bytes(1), 1.hours)
             stream.finishWriting()
         }
         launch {
@@ -254,7 +254,7 @@ class CoreOpenAtLimitVirtualTests {
     ) {
         var done = false
         launch {
-            stream.write(bytes(1), 1.hours)
+            stream.writeAvailable(bytes(1), 1.hours)
             done = true
         }
         pair.runUntil { done }

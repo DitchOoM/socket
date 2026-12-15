@@ -24,6 +24,7 @@ import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.receiveEach
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay

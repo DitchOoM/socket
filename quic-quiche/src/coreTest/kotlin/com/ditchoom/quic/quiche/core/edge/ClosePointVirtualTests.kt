@@ -110,7 +110,7 @@ class ClosePointVirtualTests {
             }
             pair.runUntil { returned }
             assertIs<EdgeEnd.Ended>(pair.client.connection.end(), "close returned: the connection has ended")
-            val after = assertFailsWith<QuicCloseException> { stream.write(bytes(1), 1.hours) }
+            val after = assertFailsWith<QuicCloseException> { stream.writeAvailable(bytes(1), 1.hours) }
             assertEquals<QuicCloseCircumstance>(
                 QuicCloseCircumstance.Ended,
                 after.circumstance,
@@ -331,7 +331,7 @@ class ClosePointVirtualTests {
         private suspend fun write(): Int {
             chunk.position(0)
             chunk.setLimit(CHUNK)
-            return stream.write(chunk, 1.hours).wroteBytes()
+            return stream.writeAvailable(chunk, 1.hours).wroteBytes()
         }
     }
 

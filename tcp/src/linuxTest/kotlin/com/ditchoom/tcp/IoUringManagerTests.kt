@@ -144,7 +144,7 @@ class IoUringManagerTests {
                                     while (client.isOpen) {
                                         val data = client.readBuffer(5.seconds)
                                         if (data.remaining() > 0) {
-                                            client.write(data, 5.seconds)
+                                            client.writeAvailable(data, 5.seconds)
                                         }
                                     }
                                 } catch (e: Exception) {
@@ -264,7 +264,7 @@ class IoUringManagerTests {
                         try {
                             server.bind(0, "127.0.0.1").serveEach { client ->
                                 val data = client.readBuffer(5.seconds)
-                                client.write(data, 5.seconds)
+                                client.writeAvailable(data, 5.seconds)
                             }
                         } catch (e: Exception) {
                             // Server closed

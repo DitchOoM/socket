@@ -42,7 +42,7 @@ class LinuxCancelledWriteTests {
                     val message = BufferFactory.deterministic().allocate(SIZE.bytes)
                     message.position(SIZE) // what it holds does not matter, and filling it took a debug build minutes
                     message.resetForRead()
-                    val write = launch(Dispatchers.Default) { client.write(message, Duration.INFINITE) }
+                    val write = launch(Dispatchers.Default) { client.writeAvailable(message, Duration.INFINITE) }
                     withTimeout(20.seconds) { while (client.parkedWriteUserDataForTest() == 0L) delay(2) }
                     write.cancelAndJoin()
                     // The caller is back, and may free `message` now: no send may still name it.

@@ -126,7 +126,7 @@ class WrapNodeErrorTests {
             val ex =
                 try {
                     repeat(100) {
-                        client.write(
+                        client.writeAvailable(
                             "x".repeat(8192).toReadBuffer(),
                             1.seconds,
                         )

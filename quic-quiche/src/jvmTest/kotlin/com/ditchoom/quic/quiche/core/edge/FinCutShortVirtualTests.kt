@@ -101,7 +101,7 @@ class FinCutShortVirtualTests {
             assertTrue(writer.isCancelled)
 
             assertSame(ScopedReadResult.Reset, endOf(pair, serverSide.acceptStream()), "the peer is told by a reset, never a FIN")
-            assertFailsWith<QuicStreamClosedException> { stream.write(bytes(REQUEST), 1.hours) }
+            assertFailsWith<QuicStreamClosedException> { stream.writeAvailable(bytes(REQUEST), 1.hours) }
         }
 
     @Test
@@ -153,7 +153,7 @@ class FinCutShortVirtualTests {
 
             assertSame(ScopedReadResult.End, end)
             assertEquals((WINDOW + REQUEST).toLong(), got[0])
-            assertFailsWith<QuicStreamClosedException> { stream.write(bytes(REQUEST), 1.hours) }
+            assertFailsWith<QuicStreamClosedException> { stream.writeAvailable(bytes(REQUEST), 1.hours) }
             closed(pair, stream)
         }
 

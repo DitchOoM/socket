@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ByteCount
@@ -211,7 +213,7 @@ class Http3InPlaceReadTests {
         override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
             queue.removeFirstOrNull()?.let { Outcome.ok(bufferOf(it)) } ?: end
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult = throw UnsupportedOperationException("read-only peer stream")
@@ -232,7 +234,7 @@ class Http3InPlaceReadTests {
         override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
             queue.removeFirstOrNull()?.let { Outcome.ok(bufferOf(it)) } ?: throw PeerStreamReset(code)
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult = throw UnsupportedOperationException("read-only peer stream")

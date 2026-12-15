@@ -10,9 +10,7 @@ import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.read
-import com.ditchoom.io.readEach
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
@@ -26,6 +24,7 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.send
 import com.ditchoom.quic.trySend
+import com.ditchoom.quic.write
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.framed
@@ -88,7 +87,7 @@ class StreamVerbsTests {
     fun aMessageLargerThanTheStreamsWindowIsReceived() =
         bothEnds { ends ->
             val (near, far) = ends.stream()
-            val sending = launch { far.send.send(big(BIG), SendEnd.Finish) }
+            val sending = launch { far.send.write(big(BIG), SendEnd.Finish) }
             val size = near.receive.read(Deadline.UntilClosed, BIG) { remaining.also { _ -> skip() } }
             assertEquals(BIG, size.getOrElse { throw AssertionError("$it") })
             sending.join()
@@ -98,7 +97,7 @@ class StreamVerbsTests {
     fun bytesNobodyUsesEndTheReadsOnceTheMostIsKept() =
         bothEnds { ends ->
             val (near, far) = ends.stream()
-            val sending = async { far.send.send(big(BIG * 4), SendEnd.Finish) }
+            val sending = async { far.send.write(big(BIG * 4), SendEnd.Finish) }
             val end = near.receive.readEach { }
             assertEquals(Limit.HeldBytes, assertIs<End.Overrun>(end).which)
             assertIs<End.PeerReset>(sending.await().failed())
@@ -109,7 +108,7 @@ class StreamVerbsTests {
         bothEnds(maxFrameBytes = BOUND.bytes) { ends ->
             val (near, far) = ends.stream()
             assertEquals(BOUND.bytes, near.receive.maxFrameBytes)
-            val sending = async { far.send.send(big(BIG * 4), SendEnd.Finish) }
+            val sending = async { far.send.write(big(BIG * 4), SendEnd.Finish) }
             val end = assertIs<End.Overrun>(near.receive.readEach { })
             assertEquals(Limit.HeldBytes, end.which)
             assertEquals(BOUND.toLong(), end.bound)
@@ -139,10 +138,10 @@ class StreamVerbsTests {
     fun theLastBytesAndTheFinishArriveTogether() =
         bothEnds { ends ->
             val (near, far) = ends.stream()
-            far.send.send("bye", TextCodec, SendEnd.Finish).getOrElse { throw AssertionError("$it") }
+            far.send.write("bye", TextCodec, SendEnd.Finish).getOrElse { throw AssertionError("$it") }
             assertEquals("bye", near.receive.text().getOrElse { throw AssertionError("$it") })
             assertSame<Failure>(End.PeerFinished, near.receive.text().failed())
-            assertSame<Failure>(End.WeFinished, far.send.send(bytesOf("late")).failed())
+            assertSame<Failure>(End.WeFinished, far.send.write(bytesOf("late")).failed())
         }
 
     @Test
@@ -234,7 +233,7 @@ class StreamVerbsTests {
                     launch(kotlinx.coroutines.Dispatchers.Default) {
                         repeat(
                             EACH,
-                        ) { near.send.send("$who:${"x".repeat(who * 100)}", TextCodec).getOrElse { throw AssertionError("$it") } }
+                        ) { near.send.write("$who:${"x".repeat(who * 100)}", TextCodec).getOrElse { throw AssertionError("$it") } }
                     }
                 }
             val finishing =
@@ -260,12 +259,12 @@ class StreamVerbsTests {
             val (near, far) = ends.stream()
             val ahead = launch(start = CoroutineStart.UNDISPATCHED) { near.send.untilFailed(Deadline.UntilClosed) }
             delay(SETTLE)
-            assertSays(DeadlinePassed(0), near.send.send(bytesOf("x"), Deadline.Within(SETTLE)).failed())
-            launch(start = CoroutineStart.UNDISPATCHED) { near.send.send(bytesOf("x")) }.cancelAndJoin()
+            assertSays(DeadlinePassed(0), near.send.write(bytesOf("x"), Deadline.Within(SETTLE)).failed())
+            launch(start = CoroutineStart.UNDISPATCHED) { near.send.write(bytesOf("x")) }.cancelAndJoin()
             assertSays(Busy(BusyKind.Sender), near.send.trySend(bytesOf("x")).failed())
             far.receive.stop(CODE)
             ahead.join()
-            assertSays(End.PeerReset(CODE), near.send.send(bytesOf("x")).failed())
+            assertSays(End.PeerReset(CODE), near.send.write(bytesOf("x")).failed())
         }
 
     /** Failures have no equality of their own; what one says has its every part. */
@@ -279,11 +278,11 @@ class StreamVerbsTests {
     private suspend fun QuicSendStream.put(
         text: String,
         end: SendEnd = SendEnd.More,
-    ) = send(bytesOf(text), end).getOrElse { throw AssertionError("not sent: $it") }
+    ) = write(bytesOf(text), end).getOrElse { throw AssertionError("not sent: $it") }
 
     /** Sends until it cannot: the peer reads nothing, so it waits. */
     private suspend fun QuicSendStream.untilFailed(policy: Deadline = Deadline.UntilClosed): Failure {
-        while (true) send(big(CHUNK), policy).fold({ }, { return it })
+        while (true) write(big(CHUNK), policy).fold({ }, { return it })
     }
 
     private fun big(size: Int): PlatformBuffer =

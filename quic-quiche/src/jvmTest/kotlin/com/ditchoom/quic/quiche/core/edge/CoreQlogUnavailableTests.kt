@@ -58,7 +58,7 @@ class CoreQlogUnavailableTests {
                     val stream = client.connection.openStream()
                     val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(7) } }
                     payload.resetForRead()
-                    stream.write(payload, 10.seconds)
+                    stream.writeAvailable(payload, 10.seconds)
                     val reply = stream.read(10.seconds)
                     val back = reply.bufferOrNull() ?: fail("the connection did not carry on after the qlog was unavailable")
                     back.freeIfNeeded()

@@ -11,6 +11,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -85,6 +86,9 @@ class TransportConfig private constructor(
     /** The clocks every deadline, age and expiry of what this config makes is read on ([withClocks]); the process's by default. */
     @property:InternalIoApi
     val clocks: Clocks,
+    /** How much a connection may owe its peer from `write(value, codec)` before a writer waits ([withSendBudget]). */
+    @property:InternalIoApi
+    val sendBudget: SendBudget,
 ) {
     /** Where sockets come from: the operating system, or a [SocketNetwork] a test supplied. */
     @InternalSocketApi
@@ -127,6 +131,7 @@ class TransportConfig private constructor(
         reach: Reach = this.reach,
         descriptorLimit: DescriptorLimitPolicy = this.descriptorLimit,
         clocks: Clocks = this.clocks,
+        sendBudget: SendBudget = this.sendBudget,
     ): TransportConfig =
         TransportConfig(
             bufferFactory,
@@ -146,6 +151,7 @@ class TransportConfig private constructor(
             reach,
             descriptorLimit,
             clocks,
+            sendBudget,
         )
 
     fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
@@ -240,6 +246,24 @@ class TransportConfig private constructor(
      */
     fun withDescriptorLimit(policy: DescriptorLimitPolicy): TransportConfig = with(descriptorLimit = policy)
 
+    /**
+     * This configuration letting a connection owe its peer [high] bytes from `write(value, codec)` before a writer waits,
+     * and resuming the waiting writers once it owes [low] or fewer; [run] is the size of one run of memory the writes
+     * are encoded into (a value larger than a run is written whole, off the caller's thread). The defaults
+     * ([SendBudget.Default]) were measured, see docs/perf-log.md.
+     *
+     * @throws IllegalArgumentException unless `0 <= low < high` and `run <= high`.
+     */
+    fun withSendBudget(
+        high: ByteCount,
+        low: ByteCount,
+        run: ByteCount = SendBudget.RUN_BYTES.bytes,
+    ): TransportConfig = with(sendBudget = SendBudget(high.inWholeBytes.toInt(), low.inWholeBytes.toInt(), run.inWholeBytes.toInt()))
+
+    /** This configuration with [budget], as it was made: for the measurement of a variant. */
+    @InternalIoApi
+    fun withSendBudget(budget: SendBudget): TransportConfig = with(sendBudget = budget)
+
     /** This configuration reading time on [clocks]: a simulation's virtual clocks. Production never sets it. */
     @InternalIoApi
     fun withClocks(clocks: Clocks): TransportConfig = with(clocks = clocks)
@@ -278,6 +302,7 @@ class TransportConfig private constructor(
             slowStep == other.slowStep &&
             descriptorLimit == other.descriptorLimit &&
             clocks === other.clocks &&
+            sendBudget == other.sendBudget &&
             reachKey() == other.reachKey()
 
     private fun reachKey(): Any =
@@ -303,6 +328,7 @@ class TransportConfig private constructor(
         h = 31 * h + slowStep.hashCode()
         h = 31 * h + descriptorLimit.hashCode()
         h = 31 * h + clocks.hashCode()
+        h = 31 * h + sendBudget.hashCode()
         return 31 * h + reachKey().hashCode()
     }
 
@@ -337,6 +363,7 @@ class TransportConfig private constructor(
                 reach = Reach.Os,
                 descriptorLimit = DescriptorLimitPolicy.RaiseToHard,
                 clocks = Clocks.System,
+                sendBudget = SendBudget.Default,
             )
     }
 }

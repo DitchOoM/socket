@@ -5,6 +5,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
+import com.ditchoom.quic.write
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress

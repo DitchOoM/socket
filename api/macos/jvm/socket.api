@@ -1725,11 +1725,12 @@ public final class com/ditchoom/transport/SocketSendsKt {
 	public static final fun ScopedSends (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/transport/SocketSends;
 	public static synthetic fun ScopedSends$default (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/transport/SocketSends;
 	public fun <init> (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;Lkotlin/jvm/functions/Function0;)V
+	public fun <init> (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
 }
 
 public final class com/ditchoom/transport/SocketSendsKt {
-	public static final fun ScopedSends (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/transport/SocketSends;
-	public static synthetic fun ScopedSends$default (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lcom/ditchoom/transport/SocketSends;
+	public static final fun ScopedSends (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/transport/SocketSends;
+	public static synthetic fun ScopedSends$default (Lcom/ditchoom/io/chunk/WriteRoute;Lcom/ditchoom/transport/SocketReads;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lcom/ditchoom/transport/SocketSends;
 }
 
 public final class com/ditchoom/transport/SocketTimeoutException : com/ditchoom/transport/SocketException, com/ditchoom/transport/ConnectionFailure {
@@ -2180,6 +2181,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun getReach ()Lcom/ditchoom/transport/TransportConfig$Reach;
 	public final fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
 	public final fun getRedialHints ()Lcom/ditchoom/transport/RedialHints;
+	public final fun getSendBudget ()Lcom/ditchoom/io/chunk/SendBudget;
 	public final fun getServerTls ()Lcom/ditchoom/transport/TlsServerConfig;
 	public final fun getSlowStep ()Lcom/ditchoom/transport/SlowStep;
 	public final fun getTls ()Lcom/ditchoom/transport/TlsConfig;
@@ -2201,6 +2203,9 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun withObserver (Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withReadPolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withRedialHints (Lcom/ditchoom/transport/RedialHints;)Lcom/ditchoom/transport/TransportConfig;
+	public final fun withSendBudget (Lcom/ditchoom/io/chunk/SendBudget;)Lcom/ditchoom/transport/TransportConfig;
+	public final fun withSendBudget-ixmxiEw (JJJ)Lcom/ditchoom/transport/TransportConfig;
+	public static synthetic fun withSendBudget-ixmxiEw$default (Lcom/ditchoom/transport/TransportConfig;JJJILjava/lang/Object;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withServerTls (Lcom/ditchoom/transport/TlsIdentity;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withServerTls (Lcom/ditchoom/transport/TlsServerConfig;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withSlowStep (Lcom/ditchoom/transport/SlowStep;)Lcom/ditchoom/transport/TransportConfig;
@@ -2375,14 +2380,17 @@ public final class com/ditchoom/transport/io/OneWriteAtATime : com/ditchoom/io/c
 	public fun <init> (Lkotlin/jvm/functions/Function3;)V
 	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
+	public fun nowRuns (Ljava/util/List;)Ljava/lang/Object;
 	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeGroup-8Mi8wO0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/transport/io/OrderedWrites : com/ditchoom/io/chunk/WriteRoute {
-	public fun <init> (Lkotlin/jvm/functions/Function3;)V
+	public fun <init> (Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
 	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
+	public fun nowRuns (Ljava/util/List;)Ljava/lang/Object;
 	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeGroup-8Mi8wO0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

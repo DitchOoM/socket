@@ -100,7 +100,7 @@ open class FakeClientSocket internal constructor(
 
     override val isOpen: Boolean get() = open
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = link.write(buffer, deadline)

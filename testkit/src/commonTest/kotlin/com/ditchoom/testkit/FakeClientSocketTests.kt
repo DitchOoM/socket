@@ -6,7 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -30,7 +30,7 @@ private suspend fun greet(
     val hello = BufferFactory.Default.allocate((name.length * 3 + 16).bytes)
     hello.writeString("hello $name\n")
     hello.resetForRead()
-    socket.send(hello).fold({}, { return Outcome.failed(it) })
+    socket.write(hello).fold({}, { return Outcome.failed(it) })
     return socket.read(atLeast = 3) { readString() }
 }
 
@@ -75,7 +75,7 @@ class FakeClientSocketTests {
             assertIs<End.PeerReset>(reset.read { error("more") }.failure())
             assertIs<End.PeerReset>(
                 reset
-                    .send(
+                    .write(
                         BufferFactory.Default
                             .allocate(1.bytes)
                             .also { it.writeByte(1) }
@@ -116,8 +116,8 @@ class FakeClientSocketTests {
                     .also { it.writeByte(7) }
                     .also { it.resetForRead() }
             }
-            assertIs<DeadlinePassed>(socket.send(bytes(), Deadline.Within(5.seconds)).failure())
-            val waiting = async { socket.send(bytes()) }
+            assertIs<DeadlinePassed>(socket.write(bytes(), Deadline.Within(5.seconds)).failure())
+            val waiting = async { socket.write(bytes()) }
             testScheduler.runCurrent()
             assertTrue(waiting.isActive)
             socket.resumeSends()
@@ -129,7 +129,7 @@ class FakeClientSocketTests {
     fun aWriteWithADeadlineWorks() =
         runTest {
             val socket = FakeClientSocket()
-            socket.write(
+            socket.writeAvailable(
                 BufferFactory.Default
                     .allocate(1.bytes)
                     .also { it.writeByte(65) }
@@ -164,7 +164,7 @@ class FakeClientSocketTests {
                 socket.enqueue("par") // a message of 10 bytes, cut after 3
                 socket.lose(kind)
                 assertEquals(kind, assertIs<End.Lost>(socket.read(atLeast = 10) { error("whole") }.failure()).why)
-                assertEquals(kind, assertIs<End.Lost>(socket.send(oneByte()).failure()).why)
+                assertEquals(kind, assertIs<End.Lost>(socket.write(oneByte()).failure()).why)
                 assertEquals("par", socket.read { readString() }.value(), "the cut part stays for a read that asks for less")
             }
         }
@@ -196,12 +196,12 @@ class FakeClientSocketTests {
                     .allocate(4.bytes)
                     .also { it.writeInt(1) }
                     .also { it.resetForRead() }
-            assertIs<DeadlinePassed>(socket.send(four, Deadline.Within(5.seconds)).failure())
+            assertIs<DeadlinePassed>(socket.write(four, Deadline.Within(5.seconds)).failure())
             assertEquals(2, socket.sent.remaining())
 
             val dropped = FakeClientSocket()
             dropped.stallSends()
-            val waiting = async { dropped.send(oneByte()) }
+            val waiting = async { dropped.write(oneByte()) }
             testScheduler.runCurrent()
             dropped.lose(LossKind.NetworkGone)
             assertEquals(LossKind.NetworkGone, assertIs<End.Lost>(waiting.await().failure()).why)
@@ -218,7 +218,7 @@ class FakeClientSocketTests {
 
             val sending = FakeClientSocket()
             sending.stallSends()
-            val send = async { sending.send(oneByte()) }
+            val send = async { sending.write(oneByte()) }
             testScheduler.runCurrent()
             sending.close()
             assertIs<End.WeClosed>(send.await().failure())

@@ -8,7 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.networkId
 import com.ditchoom.outcome.End
@@ -84,7 +84,7 @@ private class ChatClient(
                                 val bytes = BufferFactory.Default.allocate((line.length * 3 + 1).bytes)
                                 bytes.writeString("$line\n")
                                 bytes.resetForRead()
-                                send(bytes)
+                                write(bytes)
                             }
                         }
                     readEach { }
@@ -139,7 +139,7 @@ class FakeNetworkTests {
                                 val reply = BufferFactory.Default.allocate(8.bytes)
                                 reply.writeString("pong")
                                 reply.resetForRead()
-                                send(reply)
+                                write(reply)
                             }
                         }
                     }
@@ -152,7 +152,7 @@ class FakeNetworkTests {
                         val ping = BufferFactory.Default.allocate(8.bytes)
                         ping.writeString("ping")
                         ping.resetForRead()
-                        send(ping)
+                        write(ping)
                         var text = ""
                         read(atLeast = 4) { text = readString(4) }
                         text

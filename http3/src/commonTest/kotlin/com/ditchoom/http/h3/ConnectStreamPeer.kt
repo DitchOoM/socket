@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.Default
@@ -9,7 +11,6 @@ import com.ditchoom.http.h3.webtransport.WebTransportSessionControl
 import com.ditchoom.http.h3.webtransport.WebTransportSessionCore
 import com.ditchoom.http.h3.webtransport.WebTransportSessionEnd
 import com.ditchoom.http.h3.webtransport.WebTransportSessions
-import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.http.h3.webtransport.testSessions
 import com.ditchoom.http.h3.webtransport.trySend
@@ -124,7 +125,7 @@ internal class ConnectStreamPeer :
         }
     }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = throw UnsupportedOperationException("the fake core writes through PeerSees")

@@ -13,7 +13,6 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
-import com.ditchoom.io.send
 import com.ditchoom.io.write
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
@@ -28,7 +27,7 @@ import kotlin.test.Test
 
 /**
  * Old against new, same connection shape: `old` encodes into a buffer the caller owns and sends it ([send], what a user does
- * today); `new` is `write(codec, value)` and one `flush` per burst. Opt-in: `SOCKET_AB_CODECWRITE=<out file> in the environment`. Interleaved
+ * today); `new` is `write(value, codec)` and one `flush` per burst. Opt-in: `SOCKET_AB_CODECWRITE=<out file> in the environment`. Interleaved
  * rounds, old and new swapping who goes first; a burst is waited out to the peer's last byte, and the first message's latency is
  * the peer's own clock at its first byte.
  *
@@ -174,10 +173,10 @@ class CodecWriteAbMeasurement {
                     scratch.resetForWrite()
                     codec.encode(scratch, i, EncodeContext.Empty)
                     scratch.resetForRead()
-                    link.send(scratch).fold({ }, { error("$it") })
+                    link.write(scratch).fold({ }, { error("$it") })
                 }
             } else {
-                for (i in 0 until burst) link.write(codec, i).fold({ }, { error("$it") })
+                for (i in 0 until burst) link.write(i, codec).fold({ }, { error("$it") })
                 link.flush().fold({ }, { error("$it") })
             }
             var spins = 0

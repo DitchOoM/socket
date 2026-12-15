@@ -67,7 +67,7 @@ class ForeignReadBufferWriteTests {
             backing.setLimit(47)
             val foreign = ForeignReadBuffer(backing)
 
-            val written = client.write(foreign, 5.seconds).wroteBytes()
+            val written = client.writeAvailable(foreign, 5.seconds).wroteBytes()
             assertEquals(wanted, written)
             assertEquals(47, backing.position(), "position advances once, past the bytes written")
             assertEquals(47, backing.limit(), "the limit is never written")

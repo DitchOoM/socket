@@ -3,7 +3,10 @@
 package com.ditchoom.io
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -29,7 +32,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 /**
- * `write(codec, value)` on a link that batches: a burst is one operating-system call, a value over the room continues in a
+ * `write(value, codec)` on a link that batches: a burst is one operating-system call, a value over the room continues in a
  * fresh run, a large value is written whole in its place in the order, and a writer past the budget waits for the drain.
  */
 class CodecWriteTests {
@@ -107,12 +110,37 @@ class CodecWriteTests {
         route: WriteRoute,
         budget: SendBudget = SendBudget.Default,
         scope: TestScope,
+        memory: BufferFactory = BufferFactory.Default,
+        failures: ThrownFailures = ThrownFailures { throw it },
     ): ByteOut {
         val sends =
-            ChunkedSends(route, { throw it }, BufferFactory.Default, budget, StandardTestDispatcher(scope.testScheduler))
+            ChunkedSends(route, failures, { memory }, { budget }, StandardTestDispatcher(scope.testScheduler))
         return object : ByteOut {
             override val writePolicy: Deadline = Deadline.UntilClosed
             override val scopedSends: ScopedSends = sends
+        }
+    }
+
+    /** The default factory's runs, counting what is allocated and what is freed (a run's first free only). */
+    private class CountingFactory : BufferFactory by BufferFactory.Default {
+        val made = mutableListOf<Counted>()
+
+        override fun allocate(
+            size: ByteCount,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer = Counted(BufferFactory.Default.allocate(size, byteOrder)).also { made.add(it) }
+
+        val outstanding: Int get() = made.count { it.frees == 0 }
+
+        class Counted(
+            private val inner: PlatformBuffer,
+        ) : PlatformBuffer by inner {
+            var frees = 0
+
+            override fun freeNativeMemory() {
+                frees++
+                inner.freeNativeMemory()
+            }
         }
     }
 
@@ -135,7 +163,7 @@ class CodecWriteTests {
             val out = link(route, scope = this)
             val codec = Message(64)
             launch {
-                repeat(100) { assertTrue(out.write(codec, it).isOk()) }
+                repeat(100) { assertTrue(out.write(it, codec).isOk()) }
                 assertEquals(0, route.calls.size, "nothing leaves while the writer's turn runs")
             }
             advanceUntilIdle()
@@ -149,7 +177,7 @@ class CodecWriteTests {
             val route = FakeRoute(takesAtOnce = true)
             val out = link(route, scope = this)
             val codec = Message(5000)
-            launch { repeat(10) { assertTrue(out.write(codec, it).isOk()) } }
+            launch { repeat(10) { assertTrue(out.write(it, codec).isOk()) } }
             advanceUntilIdle()
             assertEquals(1, route.calls.size, "one gather for the runs")
             assertEquals((0 until 10).toList(), indexesIn(route.calls.single(), 5000))
@@ -163,9 +191,9 @@ class CodecWriteTests {
             val small = Message(64)
             val large = Message(200_000)
             launch {
-                repeat(3) { assertTrue(out.write(small, it).isOk()) }
-                assertTrue(out.write(large, 3).isOk())
-                repeat(3) { assertTrue(out.write(small, 4 + it).isOk()) }
+                repeat(3) { assertTrue(out.write(it, small).isOk()) }
+                assertTrue(out.write(3, large).isOk())
+                repeat(3) { assertTrue(out.write(4 + it, small).isOk()) }
                 assertTrue(out.flush().isOk())
             }
             // The large one is encoded on the worker and written by route.writeGroup/write, which the fake holds.
@@ -200,7 +228,7 @@ class CodecWriteTests {
             val writer =
                 launch {
                     repeat(40) {
-                        assertTrue(out.write(codec, it).isOk())
+                        assertTrue(out.write(it, codec).isOk())
                         written++
                     }
                 }
@@ -228,11 +256,11 @@ class CodecWriteTests {
             val out = link(route, scope = this)
             val codec = Message(64)
             launch {
-                assertTrue(out.write(codec, 1).isOk())
+                assertTrue(out.write(1, codec).isOk())
                 val plain = BufferFactory.Default.allocate(4.bytes)
                 plain.writeInt(2)
                 plain.resetForRead()
-                assertTrue(out.send(plain).isOk())
+                assertTrue(out.write(plain).isOk())
             }
             while (true) {
                 advanceUntilIdle()
@@ -243,6 +271,91 @@ class CodecWriteTests {
             assertEquals(68, all.size)
             assertEquals(1, indexesIn(all.copyOfRange(0, 4), 4).single())
             assertEquals(2, indexesIn(all.copyOfRange(64, 68), 4).single())
+        }
+
+    @Test
+    fun aCloseInTheTurnOfAWriteLeavesEveryByteBeforeTheLinkCloses() =
+        runTest {
+            val route = FakeRoute(takesAtOnce = true)
+            val memory = CountingFactory()
+            val out = link(route, scope = this, memory = memory)
+            val codec = Message(64)
+            var closedAfter = -1
+            var returned = false
+            launch {
+                repeat(100) { assertTrue(out.write(it, codec).isOk()) }
+                // The link's close, in the same turn as the writes: it returns at once, the flush finishes in the background.
+                assertTrue(out.scopedSends.closeAfterFlush(Deadline.UntilClosed) { closedAfter = route.calls.sumOf { it.size } })
+                returned = true
+                assertEquals(-1, closedAfter, "the close has not run yet: the link closes after the flush")
+            }
+            advanceUntilIdle()
+            assertTrue(returned)
+            assertEquals(100 * 64, closedAfter, "every byte was handed over before the link closed")
+            assertEquals((0 until 100).toList(), indexesIn(route.calls.fold(ByteArray(0)) { a, b -> a + b }, 64))
+            assertEquals(0, memory.outstanding, "every run went back")
+            assertFalse(out.write(1, codec).isOk(), "a write after the close fails")
+        }
+
+    @Test
+    fun aCloseWhileTheLinkIsSlowWaitsInTheBackgroundAndASecondCloseDoesNotWait() =
+        runTest {
+            val route = FakeRoute(takesAtOnce = false)
+            val memory = CountingFactory()
+            val out = link(route, scope = this, memory = memory)
+            val codec = Message(64)
+            var closes = 0
+            launch {
+                repeat(10) { assertTrue(out.write(it, codec).isOk()) }
+                assertTrue(out.scopedSends.closeAfterFlush(Deadline.UntilClosed) { closes++ })
+                assertFalse(out.scopedSends.closeAfterFlush(Deadline.UntilClosed) { closes++ }, "a second close closes at once")
+            }
+            runCurrent()
+            assertEquals(0, closes, "the write is still in flight: the link has not closed")
+            route.held.single().complete(Unit)
+            advanceUntilIdle()
+            assertEquals(1, closes)
+            assertEquals(0, memory.outstanding, "every run went back")
+        }
+
+    @Test
+    fun aFlushThatFailsAtCloseReportsItClosesTheLinkAndFreesEveryRun() =
+        runTest {
+            val boom = IllegalStateException("peer reset")
+            val route =
+                object : WriteRoute {
+                    override fun now(bytes: ReadBuffer): Any = boom
+
+                    override fun nowGroup(buffers: List<ReadBuffer>): Any = boom
+
+                    override suspend fun write(
+                        bytes: ReadBuffer,
+                        deadline: Duration,
+                    ) = throw boom
+                }
+            val memory = CountingFactory()
+            val reported = mutableListOf<Throwable>()
+            val out =
+                link(
+                    route,
+                    scope = this,
+                    memory = memory,
+                    failures =
+                        ThrownFailures {
+                            reported.add(it)
+                            LinkFailures.peerReset
+                        },
+                )
+            val codec = Message(64)
+            var closed = false
+            launch {
+                repeat(50) { assertTrue(out.write(it, codec).isOk()) }
+                out.scopedSends.closeAfterFlush(Deadline.UntilClosed) { closed = true }
+            }
+            advanceUntilIdle()
+            assertTrue(closed, "the link closed: no hang")
+            assertTrue(reported.isNotEmpty() && reported.all { it === boom }, "the failure was reported: $reported")
+            assertEquals(0, memory.outstanding, "no run leaked")
         }
 
     private fun com.ditchoom.outcome.Outcome<Unit>.isOk(): Boolean = fold({ true }, { false })

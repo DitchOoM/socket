@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -234,6 +233,40 @@ class CoreDecodePlacementTests {
                 assertTrue(served.counts.decodeOverruns >= 1, "overruns ${served.counts.decodeOverruns}")
                 val blocked = FlightEvidence.kept().filterIsInstance<BlockedLoop>()
                 assertTrue(blocked.any { "16-byte frame" in it.code && it.held >= 100.milliseconds }, "$blocked")
+                client.close()
+            }
+        }
+
+    @Test
+    fun aCodecThatOverrunsThreeTimesRunningIsTakenBackByTheReaderAsTcpDoes() =
+        recordedBlocking {
+            val codec = MsgCodec(WireSize.exact(16.bytes)) { spin(5.milliseconds) }
+            lateinit var served: CoreConnection
+            val done = CompletableDeferred<Unit>()
+            withCoreServer(onConnection = { core ->
+                served = core
+                core.public().handleStreams {
+                    val stream = this as QuicStream
+                    repeat(5) {
+                        stream.receive.seam
+                            .read(codec, codec, MAX) { it }
+                            .getOrElse { error("no frame") }
+                    }
+                    done.complete(Unit)
+                }
+            }) { server ->
+                val client = connect(server.port)
+                val (send, _) = client.openStream().getOrElse { error("no stream") }
+                for (id in 1..5) {
+                    assertIs<StreamWrite.Written>(send.seam.write(frame(id, 8)))
+                    // The reader parks again before the next frame arrives, so each is offered to the loop.
+                    kotlinx.coroutines.delay(300.milliseconds)
+                }
+                withTimeout(WAIT) { done.await() }
+                assertEquals(3L, served.counts.decodeOverruns, "the loop decoded three frames and overran each")
+                assertEquals(1L, served.counts.decodersDemoted)
+                assertEquals(3L, served.counts.framesDecodedInside, "the fourth and fifth frames are the reader's")
+                assertTrue(served.counts.framesDecodedByReader >= 2, "by the reader ${served.counts.framesDecodedByReader}")
                 client.close()
             }
         }

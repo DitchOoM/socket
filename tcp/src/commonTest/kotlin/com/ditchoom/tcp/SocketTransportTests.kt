@@ -15,7 +15,6 @@ import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
-import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -518,7 +517,7 @@ class SocketTransportTests {
 
     private suspend fun ClientSocket.writeFully(buffer: ReadBuffer) {
         while (buffer.hasRemaining()) {
-            write(buffer, Duration.INFINITE)
+            writeAvailable(buffer, Duration.INFINITE)
         }
     }
 

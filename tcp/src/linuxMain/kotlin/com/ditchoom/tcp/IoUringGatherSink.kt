@@ -13,7 +13,7 @@ import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_sendmsg
 import com.ditchoom.io.loop.uring.linux.iovec
 import com.ditchoom.io.loop.uring.linux.msghdr
-import com.ditchoom.io.send
+import com.ditchoom.io.write
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.SocketClosedException
 import kotlinx.cinterop.ByteVar
