@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.testkit.echo
 
 import com.ditchoom.buffer.ReadBuffer
@@ -30,7 +32,7 @@ public suspend fun ByteSink.writeEcho(
         withTimeout(deadline) {
             while (buffer.remaining() > 0 && !stalled) {
                 val before = buffer.position()
-                when (val result = write(buffer, deadline)) {
+                when (val result = writeAvailable(buffer, deadline)) {
                     is WriteResult.Wrote -> {
                         accepted += result.count
                         val resumeAt = before + result.count

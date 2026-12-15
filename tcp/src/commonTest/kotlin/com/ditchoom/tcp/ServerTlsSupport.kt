@@ -118,5 +118,5 @@ internal suspend fun ClientSocket.echoUntilEnd() {
 }
 
 internal suspend fun ClientSocket.writeAll(buffer: ReadBuffer) {
-    while (buffer.hasRemaining()) write(buffer, Duration.INFINITE)
+    while (buffer.hasRemaining()) writeAvailable(buffer, Duration.INFINITE)
 }

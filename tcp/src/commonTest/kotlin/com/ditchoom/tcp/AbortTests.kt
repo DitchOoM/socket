@@ -93,7 +93,7 @@ class AbortTests {
         withConnectedPair { client, _ ->
             client.abort()
             assertTrue(!client.isOpen)
-            assertFailsWith<SocketClosedException> { client.write(chunk(16), Duration.INFINITE) }
+            assertFailsWith<SocketClosedException> { client.writeAvailable(chunk(16), Duration.INFINITE) }
             val why = client.read(Deadline.Within(2.seconds)) { }.fold({ fail("a read after the abort returned $it") }, { it })
             assertEquals(LinkFailures.weClosed, why)
         }
@@ -135,7 +135,7 @@ class AbortTests {
                     launch(Dispatchers.Default) {
                         try {
                             while (true) {
-                                client.write(chunk(64 * 1024), Duration.INFINITE)
+                                client.writeAvailable(chunk(64 * 1024), Duration.INFINITE)
                                 completed++
                             }
                         } catch (e: Throwable) {

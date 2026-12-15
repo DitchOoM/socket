@@ -81,7 +81,7 @@ class PlacementAllocationTests {
 
                         suspend fun echo() {
                             payload.position(0)
-                            stream.write(payload, 10.seconds)
+                            stream.writeAvailable(payload, 10.seconds)
                             var received = 0
                             while (received < ECHO_BYTES) {
                                 val read = stream.read(10.seconds)
@@ -135,7 +135,7 @@ class PlacementAllocationTests {
                             val target = handled.get() + 1
                             val stream = client.connection.openStream()
                             payload.position(0)
-                            stream.write(payload, 10.seconds)
+                            stream.writeAvailable(payload, 10.seconds)
                             stream.close()
                             when (val awaited = awaitCount(handled, target, 15.seconds)) {
                                 is CountAwaited.Reached -> Unit

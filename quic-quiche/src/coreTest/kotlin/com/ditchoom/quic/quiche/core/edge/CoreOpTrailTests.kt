@@ -76,7 +76,7 @@ class CoreOpTrailTests {
                         writeBytes(ByteArray(PAYLOAD) { it.toByte() })
                         resetForRead()
                     }
-                stream.write(payload, READ_BOUND)
+                stream.writeAvailable(payload, READ_BOUND)
                 val got = assertIs<ReadBuffer>(read.await().bufferOrNull())
                 // The waker writes the wake after the read resumed: the trail shows the completion once it is written.
                 awaitStage<OpStage.Completed>(client, OpKind.Read)

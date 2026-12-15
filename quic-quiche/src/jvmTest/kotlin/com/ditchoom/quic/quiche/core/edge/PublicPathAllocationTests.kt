@@ -696,7 +696,7 @@ private suspend fun internalRoundTrip(
     payload: PlatformBuffer,
 ) {
     payload.position(0)
-    stream.write(payload, 10.seconds)
+    stream.writeAvailable(payload, 10.seconds)
     var received = 0
     while (received < payload.limit()) {
         val result = stream.read(10.seconds)

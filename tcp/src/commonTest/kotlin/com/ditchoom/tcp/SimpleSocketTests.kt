@@ -183,7 +183,7 @@ class SimpleSocketTests {
             val clientToServer = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             clientToServer.open(serverPort)
             accepts.client(clientToServer)
-            clientToServer.write(text.toReadBuffer(), 1.seconds)
+            clientToServer.writeAvailable(text.toReadBuffer(), 1.seconds)
             accepts.note("client wrote ${text.length} bytes: $clientToServer")
             try {
                 serverToClientMutex.lockWithTimeout()
@@ -565,7 +565,7 @@ class ClientCancellationTests {
                         // Write lots of data to fill the buffer and block
                         val largeData = "x".repeat(1024 * 1024).toReadBuffer()
                         repeat(100) {
-                            client.write(largeData, 30.seconds)
+                            client.writeAvailable(largeData, 30.seconds)
                             largeData.resetForRead()
                         }
                     } catch (_: kotlinx.coroutines.CancellationException) {

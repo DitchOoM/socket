@@ -69,7 +69,7 @@ class ReofferPumpTests {
                     launch {
                         try {
                             // The question and what follows it in one write; then silence until the client is done.
-                            client.write("?ab".toReadBuffer(), Duration.INFINITE)
+                            client.writeAvailable("?ab".toReadBuffer(), Duration.INFINITE)
                             serverDone.await()
                         } finally {
                             client.close()
@@ -118,7 +118,7 @@ class ReofferPumpTests {
                         try {
                             sessionEnded?.await()
                             try {
-                                client.write("xyz".toReadBuffer(), Duration.INFINITE)
+                                client.writeAvailable("xyz".toReadBuffer(), Duration.INFINITE)
                             } catch (_: SocketClosedException) {
                                 // The client ended first.
                             }

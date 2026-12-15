@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.buffer.BufferFactory
@@ -175,7 +177,7 @@ class Http3ConnectionTests {
 
         override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = reads.removeFirstOrNull() ?: endsWith.read()
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult {
@@ -1235,7 +1237,7 @@ class Http3ConnectionTests {
 
         override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = Outcome.failed(End.PeerFinished)
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult = throw UnsupportedOperationException("written through the 5.0 fake")

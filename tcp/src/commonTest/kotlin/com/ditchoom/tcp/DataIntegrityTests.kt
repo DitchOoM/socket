@@ -62,7 +62,7 @@ class DataIntegrityTests {
             val sendBuffer = BufferFactory.Default.allocate(binaryData.size.bytes)
             sendBuffer.writeBytes(binaryData)
             sendBuffer.resetForRead()
-            client.write(sendBuffer, 5.seconds)
+            client.writeAvailable(sendBuffer, 5.seconds)
             accepts.note("client wrote ${binaryData.size} bytes")
             client.close()
             accepts.note("client closed")
@@ -147,7 +147,7 @@ class DataIntegrityTests {
 
             var written = 0
             while (written < remaining) {
-                val w = client.write(chunk, 10.seconds).wroteBytes()
+                val w = client.writeAvailable(chunk, 10.seconds).wroteBytes()
                 if (w <= 0) break
                 written += w
             }
@@ -393,7 +393,7 @@ class DataIntegrityTests {
             val sendBuffer = BufferFactory.Default.allocate(dataWithNulls.size.bytes)
             sendBuffer.writeBytes(dataWithNulls)
             sendBuffer.resetForRead()
-            client.write(sendBuffer, 5.seconds)
+            client.writeAvailable(sendBuffer, 5.seconds)
             accepts.note("client wrote ${dataWithNulls.size} bytes")
             client.close()
             accepts.note("client closed")

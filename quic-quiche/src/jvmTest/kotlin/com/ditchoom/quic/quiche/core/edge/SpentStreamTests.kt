@@ -43,7 +43,7 @@ class SpentStreamTests {
                     repeat(STREAMS) {
                         val stream = client.connection.openStream()
                         payload.resetForRead()
-                        stream.write(payload, 10.seconds)
+                        stream.writeAvailable(payload, 10.seconds)
                         val back = stream.read(10.seconds)
                         val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
                         backBytes.freeIfNeeded()

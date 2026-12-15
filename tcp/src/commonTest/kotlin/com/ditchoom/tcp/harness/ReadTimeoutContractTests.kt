@@ -202,7 +202,7 @@ class ReadTimeoutContractTests {
 
                 val wrote =
                     withTimeoutOrNull(watchdog) {
-                        runCatching { client.write("ping-after-timeout".toReadBuffer(), 3.seconds) }
+                        runCatching { client.writeAvailable("ping-after-timeout".toReadBuffer(), 3.seconds) }
                     }
                 assertNotNull(wrote, "write after a read-timeout hung — connection unusable (RFC Axis 2)")
                 wrote.getOrElse {

@@ -58,7 +58,7 @@ private class MemoryByteStream(
             }
         }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {

@@ -91,7 +91,7 @@ class NioFullDuplexTests {
                 runBlocking { socket.connectTo(peer.port) }
                 val read = scope.async { socket.read(Deadline.Within(30.seconds)) { consume() } }
                 Thread.sleep(200) // the read is parked on OP_READ before the write starts
-                runBlocking { socket.write(payload(1, 1), 5.seconds) }
+                runBlocking { socket.writeAvailable(payload(1, 1), 5.seconds) }
                 assertTrue(clientWrote.await(5, TimeUnit.SECONDS), "the peer never received the client's byte")
                 val result = runBlocking { withTimeoutOrNull(5.seconds) { runCatching { read.await() } } }
                 assertNotNull(result, "the parked read did not complete within 5s of the peer's reply")
@@ -140,7 +140,7 @@ class NioFullDuplexTests {
                     }
                 val sent =
                     scope.async {
-                        repeat(messages) { socket.write(payload(size, it), 10.seconds) }
+                        repeat(messages) { socket.writeAvailable(payload(size, it), 10.seconds) }
                     }
                 val done = runBlocking { withTimeoutOrNull(60.seconds) { listOf(received, sent).awaitAll() } }
                 assertNotNull(done, "the duplex exchange did not finish")
@@ -168,7 +168,7 @@ class NioFullDuplexTests {
                     runBlocking { socket.connectTo(peer.port) }
                     val read = scope.async { socket.read(Deadline.Within(30.seconds)) { consume() } }
                     Thread.sleep(20.milliseconds.inWholeMilliseconds)
-                    runBlocking { socket.write(payload(1, 1), 5.seconds) }
+                    runBlocking { socket.writeAvailable(payload(1, 1), 5.seconds) }
                     val result = runBlocking { withTimeoutOrNull(5.seconds) { runCatching { read.await() } } }
                     assertNotNull(result, "round $round: the parked read was never woken")
                     val data = result.getOrThrow()

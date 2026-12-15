@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalWasmJsInterop::class)
+@file:OptIn(com.ditchoom.io.InternalIoApi::class, ExperimentalWasmJsInterop::class)
 
 package com.ditchoom.webtransport
 
@@ -64,7 +64,7 @@ class BrowserStreamRejectionWasmTest {
     fun read_sessionClosed_isEnd() = onEventLoop { assertTrue(readRejectedWith(sessionClosedError()).isPeerFinished()) }
 
     private suspend fun writeRejectedWith(reason: JsAny) {
-        BrowserSendStream(rejectingWriter(reason)).write("x".toReadBuffer())
+        BrowserSendStream(rejectingWriter(reason)).writeAvailable("x".toReadBuffer())
     }
 
     private suspend fun readRejectedWith(reason: JsAny): Outcome<ReadBuffer> = BrowserReceiveStream(rejectingReader(reason)).read()

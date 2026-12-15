@@ -148,7 +148,7 @@ internal abstract class SeatClientSocket(
 
     /** Scoped sends: straight to the seat's writer when the link is free, else as any write. */
     private inner class SeatWrites : WriteRoute {
-        private val inOrder = OrderedWrites(this@SeatClientSocket::write)
+        private val inOrder = OrderedWrites(this@SeatClientSocket::writeAvailable)
 
         override fun now(bytes: ReadBuffer): Any {
             if (!isOpen || tlsHandler != null || onAndroidMainThread()) return NotNow
@@ -226,7 +226,7 @@ internal abstract class SeatClientSocket(
             }
         }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult =

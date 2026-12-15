@@ -89,7 +89,7 @@ internal class CoreStream(
     // The half's answer is taken in this frame: a layer that only forwarded an Outcome would cost a frame and a box of its own.
     override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = resultOf(stream.receive.take(deadline), currentCoroutineContext())
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = stream.send.write(buffer, deadline)
@@ -129,7 +129,7 @@ internal class CoreSendOnlyStream(
 
     override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = absent(send.id, QuicStreamSide.Read)
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = send.write(buffer, deadline)
@@ -153,7 +153,7 @@ private class ReceiveOnlyByteStream(
 
     override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = receive.read(deadline)
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = absent(receive.id, QuicStreamSide.Write)

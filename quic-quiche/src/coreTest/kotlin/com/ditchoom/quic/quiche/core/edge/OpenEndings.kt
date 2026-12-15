@@ -137,7 +137,7 @@ internal object OpenEndings {
         val request = BufferPool.io.allocate(TEXT.length.bytes)
         request.writeString(TEXT)
         request.resetForRead()
-        stream.write(request, 10.seconds)
+        stream.writeAvailable(request, 10.seconds)
         request.freeIfNeeded()
         (stream as HalfCloseable).finishWriting()
         while (true) {

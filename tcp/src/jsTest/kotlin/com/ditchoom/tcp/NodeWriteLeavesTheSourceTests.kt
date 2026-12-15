@@ -60,7 +60,7 @@ class NodeWriteLeavesTheSourceTests {
                 backing.setLimit(START + WINDOW)
                 val source = Watched(backing)
 
-                assertEquals(WINDOW, client.write(source, 5.seconds).wroteBytes())
+                assertEquals(WINDOW, client.writeAvailable(source, 5.seconds).wroteBytes())
                 arrived.await()
 
                 assertEquals(List(WINDOW) { (START + it).toByte() }, received.take(WINDOW))

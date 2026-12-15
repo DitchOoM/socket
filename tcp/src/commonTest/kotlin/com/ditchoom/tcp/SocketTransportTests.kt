@@ -517,7 +517,7 @@ class SocketTransportTests {
 
     private suspend fun ClientSocket.writeFully(buffer: ReadBuffer) {
         while (buffer.hasRemaining()) {
-            write(buffer, Duration.INFINITE)
+            writeAvailable(buffer, Duration.INFINITE)
         }
     }
 

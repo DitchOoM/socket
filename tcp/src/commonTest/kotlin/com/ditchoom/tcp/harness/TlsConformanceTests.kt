@@ -105,7 +105,7 @@ class TlsConformanceTests {
                         val request =
                             "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
                                 .toReadBuffer()
-                        socket.write(request, 2.seconds)
+                        socket.writeAvailable(request, 2.seconds)
                         val firstChunk = socket.readBuffer(5.seconds)
                         buildString {
                             repeat(minOf(5, firstChunk.remaining())) {

@@ -129,7 +129,7 @@ class FakeClientSocketTests {
     fun aWriteWithADeadlineWorks() =
         runTest {
             val socket = FakeClientSocket()
-            socket.write(
+            socket.writeAvailable(
                 BufferFactory.Default
                     .allocate(1.bytes)
                     .also { it.writeByte(65) }

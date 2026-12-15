@@ -191,14 +191,14 @@ class UniStreamLifeVirtualTests {
             val server = pair.accept()
             val client = pair.client.connection
             val sendOnly = opened(pair) { client.openUniStream() }
-            launch { sendOnly.write(bytes(), 1.hours) }
+            launch { sendOnly.writeAvailable(bytes(), 1.hours) }
             val receiveOnly = opened(pair) { server.acceptStream() }
             var failures = emptyList<Throwable?>()
             launch {
                 failures =
                     listOf(
                         runCatching { sendOnly.read(1.hours) }.exceptionOrNull(),
-                        runCatching { receiveOnly.write(bytes(), 1.hours) }.exceptionOrNull(),
+                        runCatching { receiveOnly.writeAvailable(bytes(), 1.hours) }.exceptionOrNull(),
                         runCatching { receiveOnly.finishWriting() }.exceptionOrNull(),
                     )
             }

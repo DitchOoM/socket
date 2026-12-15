@@ -153,7 +153,7 @@ class CoreCarriedTests {
                     while (true) {
                         pair.client.connection
                             .openStream()
-                            .write(payload(), 1.seconds)
+                            .writeAvailable(payload(), 1.seconds)
                     }
                 }
             }

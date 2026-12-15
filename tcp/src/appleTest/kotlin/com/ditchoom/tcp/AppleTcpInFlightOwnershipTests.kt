@@ -68,9 +68,9 @@ class AppleTcpInFlightOwnershipTests {
             delay(300.milliseconds) // the receive is posted and waiting
             reader.cancelAndJoin()
 
-            peer.write(bytesOf("A"), 5.seconds)
+            peer.writeAvailable(bytesOf("A"), 5.seconds)
             delay(300.milliseconds) // "A" reaches the receive the cancelled reader left outstanding
-            peer.write(bytesOf("B"), 5.seconds)
+            peer.writeAvailable(bytesOf("B"), 5.seconds)
             delay(300.milliseconds)
 
             assertEquals("AB", client.readUpTo(2), "bytes collected by the cancelled reader's receive were lost")
@@ -96,7 +96,7 @@ class AppleTcpInFlightOwnershipTests {
             val big = BufferFactory.Default.allocate(size.bytes)
             big.position(size)
             big.resetForRead()
-            val writer = launch(Dispatchers.Default) { client.write(big, Duration.INFINITE) }
+            val writer = launch(Dispatchers.Default) { client.writeAvailable(big, Duration.INFINITE) }
             delay(500.milliseconds) // the peer reads nothing: the send is parked on back-pressure
             assertTrue(writer.isActive, "the write finished before the peer read anything; the test cannot park a send")
             writer.cancelAndJoin()
@@ -145,7 +145,7 @@ class AppleTcpInFlightOwnershipTests {
                 val buf = BufferFactory.Default.allocate(size.bytes)
                 buf.position(size)
                 buf.resetForRead()
-                client.write(buf, 30.seconds)
+                client.writeAvailable(buf, 30.seconds)
                 client.close()
                 assertEquals(size.toLong(), total.await(), "round $round: bytes lost between write() returning and close()")
                 server.close()

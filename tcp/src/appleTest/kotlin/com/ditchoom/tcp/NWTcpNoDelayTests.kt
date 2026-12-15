@@ -46,7 +46,7 @@ class NWTcpNoDelayTests {
                             try {
                                 while (true) {
                                     val buffer = connected.readBuffer(10.seconds)
-                                    connected.write(buffer, 10.seconds)
+                                    connected.writeAvailable(buffer, 10.seconds)
                                 }
                             } catch (_: Exception) {
                                 // client closed the connection — echo loop is done
@@ -73,7 +73,7 @@ class NWTcpNoDelayTests {
                 val sendBuffer = BufferFactory.Default.allocate(payloadSize.bytes)
                 sendBuffer.writeBytes(payload)
                 sendBuffer.resetForRead()
-                client.write(sendBuffer, 10.seconds)
+                client.writeAvailable(sendBuffer, 10.seconds)
 
                 var receivedThisRound = 0
                 while (receivedThisRound < payloadSize) {

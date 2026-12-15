@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.testkit.echo
 
 import com.ditchoom.buffer.BufferFactory
@@ -35,7 +37,7 @@ class EchoWriteFullyTests {
         override val isOpen: Boolean = true
         override val writePolicy: Deadline get() = error("unused")
 
-        override suspend fun write(
+        override suspend fun writeAvailable(
             buffer: ReadBuffer,
             deadline: Duration,
         ): WriteResult {

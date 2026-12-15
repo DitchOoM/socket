@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
@@ -123,7 +125,7 @@ internal class BrowserSendStream(
     override val isOpen: Boolean get() = open
     override val writePolicy: Deadline get() = DEFAULT_WRITE_POLICY
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = writeChunk(writer, buffer, deadline)
@@ -183,7 +185,7 @@ internal class BrowserBidiStream(
         return readChunk(reader, deadline)
     }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = writeChunk(writer, buffer, deadline)

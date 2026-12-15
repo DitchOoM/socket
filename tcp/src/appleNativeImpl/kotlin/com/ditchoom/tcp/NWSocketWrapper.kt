@@ -147,7 +147,7 @@ open class NWSocketWrapper(
 
     @InternalSocketApi
     override val scopedSends: ScopedSends =
-        ScopedSends(OrderedWrites(::write, ::writeGathered, ::packerNow), linkReads, { config.sendBudget }) { config.bufferFactory }
+        ScopedSends(OrderedWrites(::writeAvailable, ::writeGathered, ::packerNow), linkReads, { config.sendBudget }) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
@@ -284,7 +284,7 @@ open class NWSocketWrapper(
      * bytes are copied when the gather that carries them starts, so a cancelled caller's buffer is never read after
      * it gets the buffer back, and the connection stays open.
      */
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {

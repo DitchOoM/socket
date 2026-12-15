@@ -27,7 +27,7 @@ class QuicByteStreamLeakTests {
             factory.allocate(4.bytes).use { buf ->
                 buf.writeBytes("test".encodeToByteArray())
                 buf.resetForRead()
-                stream.write(buf, 5.seconds)
+                stream.writeAvailable(buf, 5.seconds)
             }
 
             // Read and free the received buffer
@@ -51,7 +51,7 @@ class QuicByteStreamLeakTests {
                 factory.allocate(1.bytes).use { buf ->
                     buf.writeByte(i.toByte())
                     buf.resetForRead()
-                    stream.write(buf, 5.seconds)
+                    stream.writeAvailable(buf, 5.seconds)
                 }
             }
 
@@ -77,7 +77,7 @@ class QuicByteStreamLeakTests {
             factory.allocate(4.bytes).use { buf ->
                 buf.writeBytes("lost".encodeToByteArray())
                 buf.resetForRead()
-                stream.write(buf, 5.seconds)
+                stream.writeAvailable(buf, 5.seconds)
             }
             // Our write buffer is freed by use{}. MemoryByteStreams made an
             // internal copy using our factory — that copy lives in the channel

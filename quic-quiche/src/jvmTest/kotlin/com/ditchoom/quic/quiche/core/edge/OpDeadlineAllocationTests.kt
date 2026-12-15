@@ -79,7 +79,7 @@ class OpDeadlineAllocationTests {
         coroutineScope {
             val read = async(start = CoroutineStart.UNDISPATCHED) { stream.read(bound) }
             payload.position(0)
-            stream.write(payload, 10.seconds)
+            stream.writeAvailable(payload, 10.seconds)
             val result = read.await()
             val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
             resultBytes.freeIfNeeded()

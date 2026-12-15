@@ -144,7 +144,7 @@ class CoreLeftDrainVirtualTests {
 
         suspend fun all(pair: VirtualPair) {
             val stream = pair.client.connection.openStream()
-            stream.write(
+            stream.writeAvailable(
                 BufferPool.io
                     .allocate(1.bytes)
                     .apply { writeByte(1) }
@@ -185,7 +185,7 @@ class CoreLeftDrainVirtualTests {
             val buffer = BufferPool.io.allocate(chunk.bytes)
             for (i in 0 until chunk) buffer.writeByte(((sent + i) % PATTERN).toByte())
             buffer.resetForRead()
-            while (buffer.remaining() > 0) stream.write(buffer, 5.seconds)
+            while (buffer.remaining() > 0) stream.writeAvailable(buffer, 5.seconds)
             sent += chunk
             pair.feedTimer.until(Nanos(pair.clock.at.value + PACE.inWholeNanoseconds))
         }
@@ -194,7 +194,7 @@ class CoreLeftDrainVirtualTests {
 
     private suspend fun echo(pair: VirtualPair): Int {
         val stream = pair.client.connection.openStream()
-        stream.write(payload(), 1.seconds)
+        stream.writeAvailable(payload(), 1.seconds)
         (stream as HalfCloseable).finishWriting()
         var got = 0
         while (true) {
@@ -213,7 +213,7 @@ class CoreLeftDrainVirtualTests {
         launch {
             while (true) {
                 when (val read = stream.read(2.seconds).bufferOrNull()) {
-                    is ReadBuffer -> stream.write(read, 1.seconds)
+                    is ReadBuffer -> stream.writeAvailable(read, 1.seconds)
                     else -> break
                 }
             }

@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.io.InternalIoApi::class)
+
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.Default
@@ -123,7 +125,7 @@ internal class ConnectStreamPeer :
         }
     }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult = throw UnsupportedOperationException("the fake core writes through PeerSees")

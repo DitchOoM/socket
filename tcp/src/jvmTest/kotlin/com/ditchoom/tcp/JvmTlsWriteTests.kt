@@ -45,7 +45,7 @@ open class JvmTlsWriteTests {
             LoopbackTlsServer(expectedBytes = payload.size).use { server ->
                 server.connectClient { socket ->
                     val buffer = payload.toReadBuffer()
-                    val written = socket.write(buffer).wroteBytes()
+                    val written = socket.writeAvailable(buffer).wroteBytes()
                     assertEquals(payload.size, written, "a TLS write must report plaintext bytes, not ciphertext")
                     assertEquals(payload.size, buffer.position())
                 }
@@ -73,7 +73,7 @@ open class JvmTlsWriteTests {
             LoopbackTlsServer(expectedBytes = payload.size).use { server ->
                 server.connectClient { socket ->
                     val buffer = payload.toReadBuffer()
-                    val written = socket.write(buffer).wroteBytes()
+                    val written = socket.writeAvailable(buffer).wroteBytes()
                     assertEquals(buffer.position(), written, "the reported count must equal the cursor advance")
                     socket.writeFully(buffer)
                 }

@@ -81,7 +81,7 @@ class ReadDeliveryAllocationTests {
         coroutineScope {
             val read = async(start = CoroutineStart.UNDISPATCHED) { stream.read(10.seconds) }
             payload.position(0)
-            stream.write(payload, 10.seconds)
+            stream.writeAvailable(payload, 10.seconds)
             release(read.await())
         }
         Thread.sleep(IDLE_MILLIS)
@@ -93,7 +93,7 @@ class ReadDeliveryAllocationTests {
         payload: PlatformBuffer,
     ) {
         payload.position(0)
-        stream.write(payload, 10.seconds)
+        stream.writeAvailable(payload, 10.seconds)
         Thread.sleep(IDLE_MILLIS)
         release(stream.read(10.seconds))
     }

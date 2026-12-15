@@ -77,7 +77,7 @@ class MockClientToServerSocket(
 
     private val reads = ScopedReads(OwnedChunks(::readOwned))
     override val scopedReads: ScopedReads get() = reads
-    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), reads)
+    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::writeAvailable), reads)
 
     private suspend fun readOwned(deadline: Duration): Outcome<ReadBuffer> =
         translateRead {
@@ -85,7 +85,7 @@ class MockClientToServerSocket(
             withTimeout(deadline) { readQueue.receive() }.getOrThrow()
         }
 
-    override suspend fun write(
+    override suspend fun writeAvailable(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
