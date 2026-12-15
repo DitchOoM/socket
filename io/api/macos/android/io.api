@@ -828,8 +828,12 @@ public final class com/ditchoom/io/chunk/HeldChunk {
 	public final fun drop ()V
 	public final fun dropIfRead ()V
 	public final fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun getInRuns ()Z
 	public final fun getRemaining ()I
+	public final fun getStream ()Lcom/ditchoom/buffer/stream/StreamProcessor;
 	public final fun handOver-ejUEn9I ()Lcom/ditchoom/buffer/pool/ByteSegments;
+	public final fun releaseFrame (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun takeFrame (I)Lcom/ditchoom/buffer/ReadBuffer;
 }
 
 public final class com/ditchoom/io/chunk/HeldFrames {
@@ -838,6 +842,7 @@ public final class com/ditchoom/io/chunk/HeldFrames {
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/Decoder;J)V
 	public final fun enter (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun find-7y6eFX0 (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/FrameDetector;J)Lcom/ditchoom/io/chunk/HeldFrames$Next;
+	public final fun find-7y6eFX0 (Lcom/ditchoom/buffer/stream/StreamProcessor;Lcom/ditchoom/buffer/codec/FrameDetector;J)Lcom/ditchoom/io/chunk/HeldFrames$Next;
 	public final fun getSize ()I
 	public final fun getValue ()Ljava/lang/Object;
 	public final fun leave (Lcom/ditchoom/buffer/ReadBuffer;)V
@@ -988,6 +993,7 @@ public final class com/ditchoom/io/chunk/Staging {
 	public final fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
 	public final fun encoded (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public final fun giveBack (Lcom/ditchoom/buffer/PlatformBuffer;)V
+	public final fun owned (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun take (I)Lcom/ditchoom/buffer/PlatformBuffer;
 }
 
