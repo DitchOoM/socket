@@ -6,7 +6,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.readBytes
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.BoundaryCopies
@@ -22,7 +25,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -48,6 +53,34 @@ internal class RecordingMemory(
 
     override fun copied(bytes: Int) {
         copiedBytes += bytes
+    }
+}
+
+/**
+ * Checks, piece by piece, that the bytes are the ones [BuilderWriteZeroCopyTests] writes: every four bytes the big-endian
+ * offset they start at, zeros after the last whole four. A link may end a piece anywhere, inside a number too.
+ */
+internal class CountedBytes(
+    private val size: Int,
+) {
+    private val numbers = size - size % 4
+
+    var read = 0
+        private set
+
+    fun accept(piece: ReadBuffer) {
+        while (piece.hasRemaining()) {
+            if (read % 4 == 0 && read + 4 <= numbers && piece.remaining() >= 4) {
+                val number = piece.readInt()
+                if (number != read) fail("in order at $read: $number")
+                read += 4
+            } else {
+                val expected = if (read < numbers) (read - read % 4 ushr 24 - 8 * (read % 4)).toByte() else 0
+                val byte = piece.readByte()
+                if (byte != expected) fail("in order at $read: byte $byte, expected $expected")
+                read++
+            }
+        }
     }
 }
 
@@ -85,21 +118,10 @@ class BuilderWriteZeroCopyTests {
                                 repeat(left) { writeByte(0) }
                             }.getOrElse { error("not written: $it") }
                     }
-                var read = 0
-                while (read < size) {
-                    val bytes = peer.readBuffer(10.seconds)
-                    while (bytes.remaining() >= 4 && read + 4 <= size - size % 4) {
-                        assertEquals(read, bytes.readInt(), "in order at $read")
-                        read += 4
-                    }
-                    while (bytes.hasRemaining() && read >= size - size % 4) {
-                        bytes.readByte()
-                        read++
-                    }
-                    if (read < size && !bytes.hasRemaining()) continue
-                }
+                val arrived = CountedBytes(size)
+                while (arrived.read < size) arrived.accept(peer.readBuffer(10.seconds))
                 written.await()
-                assertEquals(size, read)
+                assertEquals(size, arrived.read)
                 assertTrue(memory.allocations > 0, "the write was built from the link's own memory")
             } finally {
                 client.close()
@@ -109,6 +131,26 @@ class BuilderWriteZeroCopyTests {
             }
         }
         return memory
+    }
+
+    /** CI's red of 2026-12-16: a piece ended three bytes into a number, and the reader dropped those three. */
+    @Test
+    fun theReaderFollowsPiecesThatEndAnywhere() {
+        val size = 4099
+        for (cut in 1..13) {
+            val sent = BufferFactory.deterministic().allocate(size.bytes)
+            for (at in 0 until size - size % 4 step 4) sent.writeInt(at)
+            repeat(size % 4) { sent.writeByte(0) }
+            sent.resetForRead()
+            val arrived = CountedBytes(size)
+            while (sent.hasRemaining()) arrived.accept(sent.readBytes(minOf(cut, sent.remaining())))
+            assertEquals(size, arrived.read, "pieces of $cut")
+        }
+        val swapped = BufferFactory.deterministic().allocate(8.bytes)
+        swapped.writeInt(4)
+        swapped.writeInt(0)
+        swapped.resetForRead()
+        assertFailsWith<AssertionError> { CountedBytes(8).accept(swapped) }
     }
 
     @Test
