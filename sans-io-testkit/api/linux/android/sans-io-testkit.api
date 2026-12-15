@@ -316,6 +316,7 @@ public abstract class com/ditchoom/sansio/testkit/conformance/ConformanceTable {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun everyCaseHoldsAtEverySplit ()V
 	public abstract fun getCases ()Ljava/util/List;
+	public fun getHeldBudget ()Lcom/ditchoom/sansio/testkit/conformance/HeldBudget;
 	public final fun getName ()Ljava/lang/String;
 	public fun getSeed ()J
 	public fun getWorkBudget ()Lcom/ditchoom/sansio/testkit/conformance/WorkBudget;
@@ -474,6 +475,24 @@ public final class com/ditchoom/sansio/testkit/conformance/H2SpecGroup : java/la
 	public static fun values ()[Lcom/ditchoom/sansio/testkit/conformance/H2SpecGroup;
 }
 
+public final class com/ditchoom/sansio/testkit/conformance/HeldBudget {
+	public fun <init> (JJ)V
+	public final fun allowed (I)J
+	public final fun getBase ()J
+	public final fun getPerByte ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/conformance/HeldBuffers : com/ditchoom/buffer/BufferFactory {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun allocate-pBctZPI (JLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public fun decorate (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public fun getAllocatesNativeMemory ()Z
+	public fun wrap ([BLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
+}
+
 public final class com/ditchoom/sansio/testkit/conformance/Ledger {
 	public final fun check (Ljava/util/List;)V
 	public final fun getEntries ()Ljava/util/Map;
@@ -628,6 +647,8 @@ public final class com/ditchoom/sansio/testkit/conformance/Work {
 	public final fun getCharged ()J
 	public final fun getExaminedBytes ()J
 	public final fun getFlushes ()J
+	public final fun getHeldAtEnd ()J
+	public final fun getHeldPeak ()J
 	public final fun getOfferedBytes ()J
 	public final fun getOffers ()J
 	public final fun getSteps ()J

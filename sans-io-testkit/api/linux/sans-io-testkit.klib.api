@@ -394,6 +394,8 @@ abstract class <#A: kotlin/Any> com.ditchoom.sansio.testkit.conformance/Conforma
         abstract fun <get-cases>(): kotlin.collections/List<com.ditchoom.sansio.testkit.conformance/Case<#A>> // com.ditchoom.sansio.testkit.conformance/ConformanceTable.cases.<get-cases>|<get-cases>(){}[0]
     final val name // com.ditchoom.sansio.testkit.conformance/ConformanceTable.name|{}name[0]
         final fun <get-name>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/ConformanceTable.name.<get-name>|<get-name>(){}[0]
+    open val heldBudget // com.ditchoom.sansio.testkit.conformance/ConformanceTable.heldBudget|{}heldBudget[0]
+        open fun <get-heldBudget>(): com.ditchoom.sansio.testkit.conformance/HeldBudget // com.ditchoom.sansio.testkit.conformance/ConformanceTable.heldBudget.<get-heldBudget>|<get-heldBudget>(){}[0]
     open val seed // com.ditchoom.sansio.testkit.conformance/ConformanceTable.seed|{}seed[0]
         open fun <get-seed>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/ConformanceTable.seed.<get-seed>|<get-seed>(){}[0]
     open val workBudget // com.ditchoom.sansio.testkit.conformance/ConformanceTable.workBudget|{}workBudget[0]
@@ -525,6 +527,28 @@ final class com.ditchoom.sansio.testkit.conformance/ExaminedBuffer : com.ditchoo
     final fun take(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/ExaminedBuffer.take|take(){}[0]
 }
 
+final class com.ditchoom.sansio.testkit.conformance/HeldBudget { // com.ditchoom.sansio.testkit.conformance/HeldBudget|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.sansio.testkit.conformance/HeldBudget.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+    final val base // com.ditchoom.sansio.testkit.conformance/HeldBudget.base|{}base[0]
+        final fun <get-base>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/HeldBudget.base.<get-base>|<get-base>(){}[0]
+    final val perByte // com.ditchoom.sansio.testkit.conformance/HeldBudget.perByte|{}perByte[0]
+        final fun <get-perByte>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/HeldBudget.perByte.<get-perByte>|<get-perByte>(){}[0]
+
+    final fun allowed(kotlin/Int): kotlin/Long // com.ditchoom.sansio.testkit.conformance/HeldBudget.allowed|allowed(kotlin.Int){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio.testkit.conformance/HeldBudget.toString|toString(){}[0]
+}
+
+final class com.ditchoom.sansio.testkit.conformance/HeldBuffers : com.ditchoom.buffer/BufferFactory { // com.ditchoom.sansio.testkit.conformance/HeldBuffers|null[0]
+    constructor <init>(com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.sansio.testkit.conformance/HeldBuffers.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
+
+    final val allocatesNativeMemory // com.ditchoom.sansio.testkit.conformance/HeldBuffers.allocatesNativeMemory|{}allocatesNativeMemory[0]
+        final fun <get-allocatesNativeMemory>(): kotlin/Boolean // com.ditchoom.sansio.testkit.conformance/HeldBuffers.allocatesNativeMemory.<get-allocatesNativeMemory>|<get-allocatesNativeMemory>(){}[0]
+
+    final fun allocate(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.sansio.testkit.conformance/HeldBuffers.allocate|allocate(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteOrder){}[0]
+    final fun wrap(kotlin/ByteArray, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.sansio.testkit.conformance/HeldBuffers.wrap|wrap(kotlin.ByteArray;com.ditchoom.buffer.ByteOrder){}[0]
+}
+
 final class com.ditchoom.sansio.testkit.conformance/Ledger { // com.ditchoom.sansio.testkit.conformance/Ledger|null[0]
     final val entries // com.ditchoom.sansio.testkit.conformance/Ledger.entries|{}entries[0]
         final fun <get-entries>(): kotlin.collections/Map<com.ditchoom.sansio.testkit.conformance/CaseId, com.ditchoom.sansio.testkit.conformance/Disposition> // com.ditchoom.sansio.testkit.conformance/Ledger.entries.<get-entries>|<get-entries>(){}[0]
@@ -593,6 +617,10 @@ final class com.ditchoom.sansio.testkit.conformance/Work { // com.ditchoom.sansi
         final fun <get-examinedBytes>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.examinedBytes.<get-examinedBytes>|<get-examinedBytes>(){}[0]
     final var flushes // com.ditchoom.sansio.testkit.conformance/Work.flushes|{}flushes[0]
         final fun <get-flushes>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.flushes.<get-flushes>|<get-flushes>(){}[0]
+    final var heldAtEnd // com.ditchoom.sansio.testkit.conformance/Work.heldAtEnd|{}heldAtEnd[0]
+        final fun <get-heldAtEnd>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.heldAtEnd.<get-heldAtEnd>|<get-heldAtEnd>(){}[0]
+    final var heldPeak // com.ditchoom.sansio.testkit.conformance/Work.heldPeak|{}heldPeak[0]
+        final fun <get-heldPeak>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.heldPeak.<get-heldPeak>|<get-heldPeak>(){}[0]
     final var offeredBytes // com.ditchoom.sansio.testkit.conformance/Work.offeredBytes|{}offeredBytes[0]
         final fun <get-offeredBytes>(): kotlin/Long // com.ditchoom.sansio.testkit.conformance/Work.offeredBytes.<get-offeredBytes>|<get-offeredBytes>(){}[0]
     final var offers // com.ditchoom.sansio.testkit.conformance/Work.offers|{}offers[0]

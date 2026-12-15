@@ -46,6 +46,7 @@ public class HeldBuffers(
         return Held(buffer)
     }
 
+    @Suppress("NoByteArrayInProd") // BufferFactory.wrap's own signature: the caller's array, wrapped and not counted
     override fun wrap(
         array: ByteArray,
         byteOrder: ByteOrder,
