@@ -3,7 +3,6 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.InternalBufferApi
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
@@ -24,22 +23,20 @@ public fun ByteSegments.view(): ReadBuffer {
 }
 
 /**
- * A test's constant body, handed to an outlet as owned [ByteSegments] round after round with no copy and no allocation:
- * closing the segments frees nothing, the test keeps [bytes] for its whole life. A test whose offer comes back full closes
- * the segments it was given back.
+ * A test's constant body, handed to an outlet as owned [ByteSegments] round after round with no copy and no allocation.
+ * Closing the segments frees [bytes] the way a plain buffer is freed, which for a managed (heap) buffer is nothing, so give
+ * it a managed buffer: the test keeps it for its whole life. A test whose offer comes back full closes the segments it was
+ * given back. (A wrapper that ignored the free would lose the buffer's own fast copy path, and a copy is what the
+ * allocation gates catch.)
  */
 public class ConstantBody(
-    bytes: ReadBuffer,
+    private val bytes: ReadBuffer,
 ) {
     private val from = bytes.position()
-    private val kept: PlatformBuffer =
-        object : PlatformBuffer by bytes as PlatformBuffer {
-            override fun freeNativeMemory() = Unit
-        }
 
     /** Owned segments over the whole body, from its first byte. */
     public fun segments(): ByteSegments {
-        kept.position(from)
-        return byteSegmentsOfChunk(kept)
+        bytes.position(from)
+        return byteSegmentsOfChunk(bytes)
     }
 }

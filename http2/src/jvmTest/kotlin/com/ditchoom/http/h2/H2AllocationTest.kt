@@ -1,5 +1,9 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.pool.handleOf
+import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
@@ -84,7 +88,7 @@ class H2AllocationTest {
 
             override fun piece(content: ByteSegments) {
                 sink += content.size.inWholeBytes.toInt()
-                if (holdPieces) held[heldCount++] = content else content.close()
+                if (holdPieces) held[heldCount++] = handleOf(content) else content.close()
             }
 
             override fun ended(
@@ -97,13 +101,13 @@ class H2AllocationTest {
 
     // When set, pieces are held past their stream's end and released after the response: the credit-on-release path.
     private var holdPieces = false
-    private val held = arrayOfNulls<ByteSegments>(4)
+    // Raw handles: an array of the value class would box each piece.
+    private val held = LongArray(4)
     private var heldCount = 0
 
     private fun releaseHeld() {
         for (i in 0 until heldCount) {
-            held[i]!!.close()
-            held[i] = null
+            byteSegmentsOf(held[i]).close()
         }
         heldCount = 0
     }
