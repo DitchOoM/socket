@@ -74,6 +74,8 @@ def sibling(name):
 
 
 TRANSPORT_SPACE = "transport"  # the qlog's name for a CONNECTION_CLOSE of type 0x1c (quic-interop-evidence.py)
+PROTOCOL_VIOLATION = 10  # RFC 9000 section 20.1
+PEER_PATH_STATE_ERROR = "InvalidState"  # stock quiche's name for a path state it cannot go on from
 
 
 def qlog_whole(c):
@@ -805,7 +807,7 @@ class PeerOldPathDataNeverResent:
 
 class PeerClosedOnAnAddressWeHadLeft:
     """Our client's rebinding test ended with our idle timeout, and the peer server's own records say why nothing came:
-    its log shows it failing to process one of our packets, which quiche answers with a PROTOCOL_VIOLATION close, and
+    its log shows InvalidState, and no other error, for one of our packets, which quiche answers with a PROTOCOL_VIOLATION close, and
     its qlog shows exactly that one close; the peer's last datagram went to an address earlier than the newest one it
     had reached us on, one the simulator had stopped mapping (it dropped datagrams there), so the close never arrived
     and the peer, having dropped the connection, answered none of our later packets. We answered every challenge that
@@ -826,7 +828,9 @@ class PeerClosedOnAnAddressWeHadLeft:
             return NotMatched()
         failures, closes = test_evidence.get("peer_recv_failures", []), test_evidence.get("peer_sent_closes", [])
         destinations, wire = test_evidence.get("peer_new_destinations", []), test_evidence.get("wire_path_frames")
-        if len(failures) != 1 or len(closes) != 1 or closes[0]["space"] != TRANSPORT_SPACE or closes[0]["code"] == 0:
+        if failures != [{"error": PEER_PATH_STATE_ERROR}]:
+            return NotMatched()
+        if closes != [{"code": PROTOCOL_VIOLATION, "space": TRANSPORT_SPACE}]:
             return NotMatched()
         if not destinations or destinations[-1]["last_to"] or not destinations[-1]["first_delivered"]:
             return NotMatched()

@@ -1776,6 +1776,8 @@ for t in rebind-port rebind-addr; do
 done
 check_kind "no failed receive in the peer's log is another failure" "$closed" our-client "$(mut 't["peer_recv_failures"]=[]')" NotMatched
 check_kind "two failed receives are not the one the signature names" "$closed" our-client "$(mut 't["peer_recv_failures"]*=2')" NotMatched
+check_kind "a packet the peer could not parse may be ours" "$closed" our-client "$(mut 't["peer_recv_failures"][0]["error"]="InvalidFrame"')" NotMatched
+check_kind "a close for another reason may be ours" "$closed" our-client "$(mut 't["peer_sent_closes"][0]["code"]=7')" NotMatched
 check_kind "a close without the peer's qlog is another failure" "$closed" our-client "$(mut 't["peer_sent_closes"]=[]')" NotMatched
 check_kind "a NO_ERROR close is the peer's own timeout, not a complaint" "$closed" our-client "$(mut 't["peer_sent_closes"][0]["code"]=0')" NotMatched
 check_kind "an application close is not the transport's" "$closed" our-client "$(mut 't["peer_sent_closes"][0]["space"]="application"')" NotMatched
