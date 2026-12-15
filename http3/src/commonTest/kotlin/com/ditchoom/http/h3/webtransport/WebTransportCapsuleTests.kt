@@ -68,6 +68,24 @@ class WebTransportCapsuleTests {
     }
 
     @Test
+    fun aCloseReasonWithAnUnpairedSurrogateIsSizedAndWrittenAsItsReplacement() {
+        // Built from a char code: a lone surrogate written as a string literal can reach Kotlin/JS's output as '?'.
+        val reason = "bad" + Char(0xD800) + "end"
+        val close = (WebTransportClose.of(7u, reason) as WebTransportCloseOf.Made).close
+        val written = "bad\uFFFDend"
+        assertEquals(written.utf8Size().bytes, close.reasonBytes)
+
+        val size = WebTransportWire.closeSessionCapsuleSize(written.utf8Size())
+        val buffer = BufferFactory.deterministic().allocate(size.bytes)
+        WebTransportWire.writeCloseSessionCapsule(buffer, 7, close.reason, close.reasonBytes.toIntOrThrow())
+        assertEquals(size, buffer.position(), "the Length written first names the bytes that follow it")
+        buffer.resetForRead()
+        VarIntCodec.decode(buffer, DecodeContext.Empty)
+        val length = VarIntCodec.decode(buffer, DecodeContext.Empty).toInt()
+        assertEquals(WebTransportCloseInfo(7, written), WebTransportWire.readCloseSessionValue(buffer, length))
+    }
+
+    @Test
     fun readCloseSessionValue_rejectsTooShortValue() {
         // A value of fewer than the 4 code bytes is malformed.
         val buffer = BufferFactory.deterministic().allocate(4.bytes)
