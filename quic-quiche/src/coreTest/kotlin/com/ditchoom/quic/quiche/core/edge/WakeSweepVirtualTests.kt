@@ -126,6 +126,27 @@ class WakeSweepVirtualTests {
             pair.life()
         }
 
+    /**
+     * A server whose handshake ended at its bound, with the close it owes unsendable (RFC 9000 section 8.1: three times what
+     * the peer's address sent, and the client's address changed): nothing more is read for it, so nothing can change that,
+     * and quiche's connection is freed at once and not at its idle timeout.
+     */
+    @Test
+    fun aServerHandshakeThatEndedWithItsCloseUnsendableIsFreedAtOnce() {
+        val server = ServerConn()
+        VirtualPair.with(options, start = PairStart.Started, serverApi = { server.over(it) }) { pair ->
+            pair.runUntil { pair.sentBy(End.Server).isNotEmpty() }
+            pair.loseInFlight(End.Server)
+            val old = pair.clientAddress()
+            pair.unbound += old
+            pair.natSees = { old.copy(port = old.port + 7) }
+            pair.runFor(HANDSHAKE_BOUND + 2.seconds)
+            assertEquals(1, server.freed, "the server still holds the connection whose handshake ended at ${pair.now()} ns")
+            pair.life(30.seconds)
+            assertEquals(1, server.freed, "the late Initials of the client started or freed another connection")
+        }
+    }
+
     private class Fault {
         @Volatile var armed = false
 
@@ -148,6 +169,7 @@ class WakeSweepVirtualTests {
 
     private companion object {
         val LIFE = 60.seconds
+        val HANDSHAKE_BOUND = 10.seconds
         const val BUDGET_PER_SECOND = 1_000L
     }
 }
