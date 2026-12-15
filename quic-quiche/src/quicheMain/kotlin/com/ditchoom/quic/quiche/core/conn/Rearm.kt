@@ -26,7 +26,7 @@ internal fun ConnParts.rearm(
 ) {
     when (val pacing = slots.pacing) {
         is Pacing.Unpaced -> Unit
-        is Pacing.ByQuiche -> pacing.pacer.offerWake(timer.sink)
+        is Pacing.ByQuiche -> pacing.pacer.offerWake(timer.sink, now)
     }
     slots.keepAlive.offerWake(timer.sink)
     slots.ack.offerWake(timer.sink)
