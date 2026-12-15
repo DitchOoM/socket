@@ -151,10 +151,15 @@ def decls(tree):
         for pkg, names in VERB_IMPORTS.items():
             for o, n in names.items():
                 imp_old, imp_new = f'import {pkg}.{o}\n', f'import {pkg}.{n}\n'
-                if imp_old in text and imp_new not in text:
+                if imp_old not in text:
+                    continue
+                if pkg in SHARED_IMPORT_NAMES:
                     # quic's datagram verbs (QuicDatagrams.receive, QuicDatagramSender.send) share the import name: add
                     # the new import beside the old one there; ktlintFormat drops whichever stays unused.
-                    text = text.replace(imp_old, imp_old + imp_new if pkg in SHARED_IMPORT_NAMES else imp_new)
+                    if imp_new not in text:
+                        text = text.replace(imp_old, imp_old + imp_new)
+                else:
+                    text = text.replace(imp_old, '' if imp_new in text else imp_new)
         for (recv, o, n) in KDOC:
             text = re.sub(r'\[' + re.escape(recv) + r'\.' + re.escape(o) + r'\]', f'[{recv}.{n}]', text)
         if text != old_text:

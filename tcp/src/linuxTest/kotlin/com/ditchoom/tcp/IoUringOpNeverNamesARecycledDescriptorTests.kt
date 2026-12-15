@@ -8,7 +8,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.read
-import com.ditchoom.io.receive
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
