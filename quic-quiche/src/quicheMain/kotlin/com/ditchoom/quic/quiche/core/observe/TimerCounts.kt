@@ -17,6 +17,14 @@ internal class TimerCounts {
     var moves = 0L
         private set
 
+    /** Re-arms whose earliest wake was already due: the connection is served again at once, and each is a pass that may have nothing to do. */
+    var arrearsRearms = 0L
+        private set
+
+    fun overdue() {
+        arrearsRearms++
+    }
+
     fun served() {
         serves++
     }

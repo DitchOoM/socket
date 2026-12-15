@@ -15,6 +15,7 @@ import com.ditchoom.quic.quiche.core.edge.ClientFeed
 import com.ditchoom.quic.quiche.core.edge.ConnectionPhase
 import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.EdgeEnd
+import com.ditchoom.quic.quiche.core.edge.PassAllowance
 import com.ditchoom.quic.quiche.core.edge.acceptStream
 import com.ditchoom.quic.quiche.core.edge.feedNetwork
 import com.ditchoom.quic.quiche.core.edge.linkClassOf
@@ -146,7 +147,13 @@ internal class ConditionReplay(
         var now = ORIGIN
         var finish: Finish = Finish.Lived
         var nextDump = ORIGIN
+        var iterations = 0L
         while (true) {
+            iterations++
+            val allowed = PassAllowance.REPLAY.allowed(now - ORIGIN, link.moved + link.clientSends.size)
+            check(iterations <= allowed) {
+                "$iterations rounds in ${now - ORIGIN} ns of virtual time, at most $allowed (${PassAllowance.REPLAY.describe()})"
+            }
             advanceTo(api, now)
             while (nextEvent < events.size && ORIGIN + events[nextEvent].at.inWholeNanoseconds <= now) {
                 apply(events[nextEvent++], monitor, link)

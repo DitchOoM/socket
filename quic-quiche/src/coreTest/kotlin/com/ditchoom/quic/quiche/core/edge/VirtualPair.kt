@@ -371,14 +371,19 @@ internal class VirtualPair private constructor(
         from: Long = 0L,
     ): List<Sent> = sent.filter { it.from == end && it.at >= from }
 
-    /** Passes both loops, delivering what is due, until [done] holds; fails past [within] of virtual time. */
+    /**
+     * Passes both loops, delivering what is due, until [done] holds; fails past [within] of virtual time, and at once when
+     * the loops pass more than [PassAllowance.PAIR] allows, as when a wake stays due and time creeps forward by [MIN_STEP].
+     */
     suspend fun runUntil(
         within: Duration = 10.seconds,
         done: () -> Boolean,
     ) {
         val limit = now() + within.inWholeNanoseconds
+        val window = PassWindow()
         while (true) {
             val due = settle()
+            window.check(due)
             if (done()) return
             check(now() < limit) { "not done within $within of virtual time" }
             advanceTo(minOf(due, nextArrival(), feedTimer.due(), clock.at.value + limit - now()).coerceAtLeast(clock.at.value + MIN_STEP))
@@ -386,22 +391,33 @@ internal class VirtualPair private constructor(
     }
 
     /**
-     * Runs [length] of virtual time; fails at once when the loops make more than [passBudget] passes in it, as when a wake
+     * Runs [length] of virtual time; fails at once when the loops pass more than [PassAllowance.PAIR] allows, as when a wake
      * stays due and time creeps forward by [MIN_STEP] at a time.
      */
-    suspend fun runFor(
-        length: Duration,
-        passBudget: Long = Long.MAX_VALUE,
-    ) {
+    suspend fun runFor(length: Duration) {
         val until = clock.at.value + length.inWholeNanoseconds
-        val ceiling = if (passBudget == Long.MAX_VALUE) Long.MAX_VALUE else passes + passBudget
+        val window = PassWindow()
         while (true) {
             val due = settle()
-            check(passes <= ceiling) {
-                "more than $passBudget passes in $length of virtual time, at ${now()} ns; the next wake is due at ${due - ORIGIN} ns"
-            }
+            window.check(due)
             if (clock.at.value >= until) return
             advanceTo(minOf(due, nextArrival(), feedTimer.due(), until).coerceAtLeast(clock.at.value + MIN_STEP).coerceAtMost(until))
+        }
+    }
+
+    /** One run's start: the passes it may spend follow from the virtual time and the datagrams since. */
+    private inner class PassWindow {
+        private val passesAtStart = passes
+        private val startedAt = now()
+        private val sentAtStart = sent.size
+
+        fun check(due: Long) {
+            val spent = passes - passesAtStart
+            val allowed = PassAllowance.PAIR.allowed(now() - startedAt, (sent.size - sentAtStart).toLong())
+            check(spent <= allowed) {
+                "$spent passes in ${now() - startedAt} ns of virtual time with ${sent.size - sentAtStart} datagrams, at most $allowed " +
+                    "(${PassAllowance.PAIR.describe()}), at ${now()} ns; the next wake is due at ${due - ORIGIN} ns"
+            }
         }
     }
 

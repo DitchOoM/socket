@@ -216,7 +216,7 @@ class PacingCollapseTests {
 
     private fun holdEnd(pacer: Pacer): Long? {
         val sink = WakeSink()
-        pacer.offerWake(sink)
+        pacer.offerWake(sink, Nanos(0))
         return if (sink.state() == WakeState.Asked) sink.earliest().value else null
     }
 

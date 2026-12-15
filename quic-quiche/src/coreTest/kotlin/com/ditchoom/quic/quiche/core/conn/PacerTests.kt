@@ -23,10 +23,25 @@ class PacerTests {
         assertEquals(5 * ms, pacer.aheadNanos())
         assertEquals(PaceState.Holding, pacer.state(Nanos(3 * ms)))
         val sink = WakeSink()
-        pacer.offerWake(sink)
+        pacer.offerWake(sink, Nanos(0))
         assertEquals(WakeState.Asked, sink.state())
         assertEquals(Nanos(5 * ms), sink.earliest())
         assertEquals(PaceState.Free, pacer.state(Nanos(4 * ms + 1)))
+    }
+
+    /** A hold whose time came offers nothing: a serve that does not write cannot free it, and would be woken again at once. */
+    @Test
+    fun aHoldThatIsDueOffersNoWake() {
+        pacer.sent(atNanos = 5 * ms, now = Nanos(0))
+        val ahead = WakeSink()
+        pacer.offerWake(ahead, Nanos(5 * ms - 1))
+        assertEquals(WakeState.Asked, ahead.state())
+        val due = WakeSink()
+        pacer.offerWake(due, Nanos(5 * ms))
+        assertEquals(WakeState.NotAsked, due.state())
+        val past = WakeSink()
+        pacer.offerWake(past, Nanos(6 * ms))
+        assertEquals(WakeState.NotAsked, past.state())
     }
 
     /** A collapsed link's BBR2 paces seconds ahead: still pacing, so still held. */
@@ -36,7 +51,7 @@ class PacerTests {
         assertEquals(Due.Hold, pacer.sent(atNanos = hour, now = Nanos(0)))
         assertEquals(PaceState.Holding, pacer.state(Nanos(hour - 2 * ms)))
         val sink = WakeSink()
-        pacer.offerWake(sink)
+        pacer.offerWake(sink, Nanos(0))
         assertEquals(Nanos(hour), sink.earliest())
     }
 
