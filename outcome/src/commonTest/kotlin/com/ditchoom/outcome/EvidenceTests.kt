@@ -130,16 +130,16 @@ class EvidenceTests {
     fun theProcessCeilingTruncatesAFlood() {
         val owners = List(4) { EvidenceBudget(EvidenceLimits.Default.withPerFailureBytes(1_024).withTotalBytes(Long.MAX_VALUE / 8)) }
         var kept = 0L
-        val held = ArrayList<Evidence>()
+        var last: Evidence? = null
         try {
             val big = "x".repeat(1_024)
             repeat(EvidenceBudget.PROCESS_CEILING_BYTES.toInt() / 1_024 + 64) { i ->
                 val e = owners[i % 4].take(big)
                 kept += e.size
-                held.add(e)
+                last = e // only the last is read; holding all 64 MiB would not fit a 48 MB Android heap
             }
             assertTrue(kept <= EvidenceBudget.PROCESS_CEILING_BYTES, "kept $kept")
-            assertTrue(held.last().truncated)
+            assertTrue(last!!.truncated)
         } finally {
             owners.forEach { it.close() }
         }

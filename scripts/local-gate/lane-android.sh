@@ -119,6 +119,20 @@ for p in range(5584, 5680, 2):
   adb -s "$serial" shell settings put global window_animation_scale 0 >/dev/null 2>&1
   adb -s "$serial" shell settings put global transition_animation_scale 0 >/dev/null 2>&1
   adb -s "$serial" shell settings put global animator_duration_scale 0 >/dev/null 2>&1
+  # CI's API 29 image (x86_64 "default") sets no dalvik.vm.heapgrowthlimit, so an app's heap may grow to dalvik.vm.heapsize (512m,
+  # run 49568397947); the arm64 google_apis image used here sets 48m, and a process without largeHeap (:outcome, :http3 tests)
+  # then has a tenth of CI's. Match CI by clearing that property on this emulator (ours, wiped at the end) and restarting the
+  # framework so the zygote reads it. API 35/36 carry the same 192m limit as CI's and are left alone.
+  if [ -n "$(adb -s "$serial" shell getprop dalvik.vm.heapgrowthlimit 2>/dev/null | tr -d '\r')" ] && [ "$api" = 29 ]; then
+    adb -s "$serial" root >/dev/null 2>&1; sleep 2
+    adb -s "$serial" shell 'setprop dalvik.vm.heapgrowthlimit ""; stop; start' >/dev/null 2>&1
+    sleep 8
+    for _ in $(seq 1 90); do
+      [ "$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+      sleep 2
+    done
+    gate_log "API $api: dalvik.vm.heapgrowthlimit cleared to match CI's image (heap limit now dalvik.vm.heapsize)"
+  fi
   gate_log "booted in $((SECONDS - started))s (lane time)"
 
   rc=0
