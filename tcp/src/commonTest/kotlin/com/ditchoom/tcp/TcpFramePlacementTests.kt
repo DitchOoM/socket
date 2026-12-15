@@ -121,6 +121,7 @@ class TcpFramePlacementTests {
             placed.atArrival = reads.framesDecodedAtArrival
             placed.byReader = reads.framesDecodedByReader
             placed.demoted = reads.decodersDemoted
+            placed.restored = reads.decodersRestored
             return ids
         } finally {
             client.close()
@@ -135,6 +136,7 @@ class TcpFramePlacementTests {
         var atArrival = 0L
         var byReader = 0L
         var demoted = 0L
+        var restored = 0L
         var overran = 0L
     }
 
@@ -165,8 +167,10 @@ class TcpFramePlacementTests {
                 assertEquals(5L, placed.atArrival, "frames decoded where they arrived")
             } else {
                 // The rule, not a device's speed: a cold decoder on a slow emulator may overrun its class three times in a row and is the
-                // reader's from then on (DecodeDemotions); the frames before the demotion were all decoded where they arrived.
+                // reader's until a probe (DecodeDemotions: one frame on the loop after FIRST_REPROBE_FRAMES on the reader) finds it fast again; five
+                // frames never reach the first probe, so it is not restored here, and the frames before the demotion were all decoded where they arrived.
                 assertEquals(1L, placed.demoted, "one decoder, demoted once")
+                assertEquals(0L, placed.restored, "five frames end before the first probe")
                 assertTrue(placed.overran >= DecodeDemotions.STRIKES_TO_DEMOTE, "a demotion follows recorded overruns: ${placed.overran}")
                 assertTrue(
                     placed.atArrival >= DecodeDemotions.STRIKES_TO_DEMOTE,

@@ -8,12 +8,24 @@ import android.widget.TextView
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.FrameSize
+import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.decode.DeclaresDecodeCost
+import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
+import com.ditchoom.io.receive
 import com.ditchoom.io.send
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.getOrElse
@@ -94,10 +106,14 @@ class MainActivity : Activity() {
         coroutineScope {
             val tcpServer = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
             val tcpEcho = launch { tcpServer.serve { echo(this) } }
+            val codecServer = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            val codecEcho = launch { codecServer.serve { echoFrames(this) } }
+            val codecClient = ClientSocket.connect("127.0.0.1", codecServer.port).orReturn { error("no connection: $it") }
             val client = ClientSocket.connect("127.0.0.1", tcpServer.port).orReturn { error("no connection: $it") }
             val tcpRequest = filled(BufferFactory.Default, 64, ECHO)
             try {
                 roundTrip(client, tcpRequest)
+                framesRoundTrip(codecClient)
                 QuicListener
                     .bind(Quiche, 0, BENCH_ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
                         val listener = this
@@ -118,9 +134,12 @@ class MainActivity : Activity() {
                                     val large = filled(connection.bufferFactory, 1024, ECHO)
                                     try {
                                         roundTrip(stream, small)
+                                        framesRoundTrip(stream)
                                         firstRequestsDone()
                                         repeat(ROUNDS) {
                                             roundTrip(client, tcpRequest)
+                                            framesRoundTrip(codecClient)
+                                            framesRoundTrip(stream)
                                             roundTrip(stream, small)
                                             roundTrip(stream, large)
                                             connection
@@ -143,8 +162,11 @@ class MainActivity : Activity() {
             } finally {
                 tcpRequest.freeIfNeeded()
                 client.close()
+                codecClient.close()
                 tcpServer.close()
+                codecServer.close()
                 tcpEcho.cancel()
+                codecEcho.cancel()
             }
         }
 
@@ -179,6 +201,46 @@ class MainActivity : Activity() {
                     skip()
                 }
         }
+    }
+
+    /** A TCP peer that echoes whole frames through the codec: receive (decode placement), then send (encode). */
+    private suspend fun echoFrames(peer: ClientSocket) {
+        try {
+            while (true) {
+                var failed = false
+                peer
+                    .receive(FrameCodec, policy = Deadline.Within(TIMEOUT)) { frame: Frame ->
+                        peer.send(frame, FrameCodec, Deadline.Within(TIMEOUT)).fold({ }, { failed = true })
+                    }.fold({ }, { break })
+                if (failed) break
+            }
+        } catch (_: Exception) {
+            // The other side went away at the end of the workload.
+        } finally {
+            peer.close()
+        }
+    }
+
+    /** A frame sent and received through [FrameCodec] on a TCP link: the codec's encode, the placed decode, and the echo's both. */
+    private suspend fun framesRoundTrip(link: ClientSocket) {
+        link.send(Frame(1, FRAME_PAYLOAD), FrameCodec, Deadline.Within(TIMEOUT)).orReturn { error("frame not sent: $it") }
+        link
+            .receive(
+                FrameCodec,
+                policy = Deadline.Within(TIMEOUT),
+            ) { frame: Frame -> check(frame.payload == FRAME_PAYLOAD) { "short frame" } }
+            .orReturn { error("frame not echoed: $it") }
+    }
+
+    /** The same on a QUIC stream: the echo peer is [echoQuic]'s bytes, so the frame comes back as it went. */
+    private suspend fun framesRoundTrip(stream: QuicStream) {
+        stream.send.send(Frame(1, FRAME_PAYLOAD), FrameCodec, Deadline.Within(TIMEOUT)).orReturn { error("frame not sent: $it") }
+        stream.receive
+            .receive(
+                FrameCodec,
+                policy = Deadline.Within(TIMEOUT),
+            ) { frame: Frame -> check(frame.payload == FRAME_PAYLOAD) { "short frame" } }
+            .orReturn { error("frame not echoed: $it") }
     }
 
     private suspend fun roundTrip(
@@ -266,4 +328,54 @@ class MainActivity : Activity() {
                 ).withMigration(MigrationPolicy.Forbidden)
                 .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)))
     }
+}
+
+/** A frame: its id and its payload size; on the wire a 4-byte total, a 4-byte id, then the payload. */
+private class Frame(
+    val id: Int,
+    val payload: Int,
+)
+
+private const val FRAME_PAYLOAD = 56
+
+/** The codec the workload's frame round trips use: a length-prefixed frame, cheap to parse, so the decode is placed on the loop. */
+private object FrameCodec :
+    Codec<Frame>,
+    FrameDetector,
+    DeclaresDecodeCost {
+    private const val HEADER = 8
+
+    override val wireSize: WireSize = WireSize.atLeast(HEADER.bytes)
+    override val decodeCost: DecodeCost = DecodeCost.Parse
+
+    override fun encode(
+        buffer: WriteBuffer,
+        value: Frame,
+        context: EncodeContext,
+    ) {
+        buffer.writeInt(HEADER + value.payload)
+        buffer.writeInt(value.id)
+        repeat(value.payload) { buffer.writeByte(0) }
+    }
+
+    override fun wireSize(
+        value: Frame,
+        context: EncodeContext,
+    ): WireSize = WireSize.exact((HEADER + value.payload).bytes)
+
+    override fun decode(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+    ): Frame {
+        val total = buffer.readInt()
+        val id = buffer.readInt()
+        buffer.position(buffer.position() + total - HEADER)
+        return Frame(id, total - HEADER)
+    }
+
+    override fun frameSize(
+        stream: StreamProcessor,
+        baseOffset: Int,
+    ): FrameSize =
+        if (stream.available() < baseOffset + 4) FrameSize.NeedsMoreData else FrameSize.declared(0, stream.peekInt(baseOffset).toLong())
 }

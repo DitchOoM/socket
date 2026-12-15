@@ -89,6 +89,12 @@ open class ChunkedReads(
     /** How many decoders this link stopped placing on the transport's thread, after a run of overruns. */
     val decodersDemoted: Long get() = frameAsk?.demotions ?: 0L
 
+    /** How many demoted decoders a good probe gave back to the transport's thread (a demotion expires). */
+    val decodersRestored: Long get() = frameAsk?.restored ?: 0L
+
+    /** How many frames of a demoted decoder were placed on the transport's thread again as probes. */
+    val decodeReprobes: Long get() = frameAsk?.reprobes ?: 0L
+
     /** The lease of the read whose block runs; stale otherwise. */
     private var open = Lent(0)
 

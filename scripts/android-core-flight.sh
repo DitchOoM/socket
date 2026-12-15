@@ -38,17 +38,45 @@ core_flight_gather() { # <root> <out-dir>
 # run the lane stops mid-pull leaves the recordings without it. The device still holds the directory until the plugin
 # uninstalls the test app, so the lane reads it again before it gathers: <dest> is under a
 # connected_android_test_additional_output variant directory, where core_flight_gather looks. Never fails the job.
+#
+# The directory is found by name under both places the instrumentation's additional output lands: /sdcard/Android/media/<pkg>/
+# (API 30 and up) and /sdcard/Android/data/<pkg>/ (API 29 and below, where media is not the runner's output directory), so
+# an API 29 run's recordings are pulled as an API 35 run's are.
+core_flight_device_dirs() {
+  timeout 20 adb shell 'find /sdcard/Android/media /sdcard/Android/data -maxdepth 5 -type d -name core-flight 2>/dev/null' 2>/dev/null || true
+}
+
 core_flight_repull_device() { # <dest>
   local dest="$1" dir pkg
   while IFS= read -r dir; do
     dir="${dir%$'\r'}"
     [ -n "$dir" ] || continue
-    pkg="${dir#/sdcard/Android/media/}"
+    pkg="${dir#/sdcard/Android/}"
+    pkg="${pkg#*/}"
     pkg="${pkg%%/*}"
     mkdir -p "$dest/$pkg" || continue
     timeout 300 adb pull "$dir" "$dest/$pkg/" >/dev/null 2>&1 || true
-  done < <(timeout 20 adb shell 'ls -d /sdcard/Android/media/*/additional_test_output/core-flight 2>/dev/null' 2>/dev/null)
+  done < <(core_flight_device_dirs)
   return 0
+}
+
+#   core_flight_follow_device <dest> [interval-s]   every interval, core_flight_repull_device when the device's files changed
+#
+# The plugin uninstalls the test app, and with it the device's copy of the directory, when its connected task ends, which is
+# before the lane's single repull after the run: a failed test of an earlier module, or one the plugin's pull missed, was
+# gone by then (the API 29 red left only logcat and the XML). Run in the background beside the tests (the caller kills it
+# and runs one last repull); it pulls only when a listing of the device's flight files differs from the last pull's. Never
+# fails the job.
+core_flight_follow_device() { # <dest> [interval-s]
+  local dest="$1" interval="${2:-20}" seen="" now
+  while true; do
+    now=$(timeout 20 adb shell 'find /sdcard/Android/media /sdcard/Android/data -maxdepth 7 -path "*core-flight*" -type f -exec ls -l {} + 2>/dev/null' 2>/dev/null | cksum || true)
+    if [ -n "$now" ] && [ "$now" != "$seen" ]; then
+      seen="$now"
+      core_flight_repull_device "$dest" || true
+    fi
+    sleep "$interval"
+  done
 }
 
 # The analyzer the lane runs over the gathered heap dumps; a test swaps in its own.

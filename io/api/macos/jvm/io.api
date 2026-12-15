@@ -121,8 +121,10 @@ public class com/ditchoom/io/ChunkedReads : com/ditchoom/io/ScopedReads, com/dit
 	public final fun frameNow-IKPSbEI (Lcom/ditchoom/buffer/codec/Decoder;J)Ljava/lang/Object;
 	public final fun frameWaiting-bf4m0lg (Lcom/ditchoom/buffer/codec/Decoder;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getArrivalDecodesOverran ()J
+	public final fun getDecodeReprobes ()J
 	public final fun getDecoded ()Ljava/lang/Object;
 	public final fun getDecodersDemoted ()J
+	public final fun getDecodersRestored ()J
 	public final fun getFramesDecodedAtArrival ()J
 	public final fun getFramesDecodedByReader ()J
 	public final fun getLent-Qf91F-g ()J
@@ -1451,10 +1453,14 @@ public final class com/ditchoom/io/decode/DecodeCost : java/lang/Enum {
 
 public final class com/ditchoom/io/decode/DecodeDemotions {
 	public static final field Companion Lcom/ditchoom/io/decode/DecodeDemotions$Companion;
+	public static final field FIRST_REPROBE_FRAMES I
+	public static final field MAX_REPROBE_FRAMES I
 	public static final field STRIKES_TO_DEMOTE I
 	public fun <init> ()V
 	public final fun getDemotions ()J
 	public final fun getOverruns ()J
+	public final fun getReprobes ()J
+	public final fun getRestored ()J
 	public final fun place (Lcom/ditchoom/io/decode/DecodePolicy;Lcom/ditchoom/buffer/codec/Decoder;I)Lcom/ditchoom/io/decode/DecodePlace;
 	public final fun settle (Lcom/ditchoom/io/decode/DecodePolicy;Lcom/ditchoom/buffer/codec/Decoder;IJ)Z
 }
@@ -1519,6 +1525,8 @@ public final class com/ditchoom/io/decode/LoopFrameAsk {
 	public final fun getFrameBytes ()I
 	public final fun getOverruns ()J
 	public final fun getPlacement ()Lcom/ditchoom/io/decode/DecodeDemotions;
+	public final fun getReprobes ()J
+	public final fun getRestored ()J
 	public final fun offer (Lcom/ditchoom/buffer/ReadBuffer;)Z
 	public final fun takeFailure ()Ljava/lang/Exception;
 	public final fun takeValue ()Ljava/lang/Object;

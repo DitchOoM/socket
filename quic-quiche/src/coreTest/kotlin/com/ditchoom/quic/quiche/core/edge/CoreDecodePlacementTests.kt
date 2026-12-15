@@ -149,8 +149,10 @@ class CoreDecodePlacementTests {
                     assertTrue(inside >= ROUNDS - 1, "inside $inside")
                 } else {
                     // The rule, not a device's speed: a cold decoder on a slow emulator may overrun its class three times in a row and is
-                    // the reader's from then on (DecodeDemotions); the frames before the demotion were all decoded inside.
+                    // the reader's until a probe (DecodeDemotions) finds it fast again; the few rounds here end before the first probe, and the frames
+                    // before the demotion were all decoded inside.
                     assertEquals(1L, served.counts.decodersDemoted, "one decoder, demoted once")
+                    assertEquals(0L, served.counts.decodersRestored, "the rounds end before the first probe")
                     assertTrue(
                         served.counts.decodeOverruns >= DecodeDemotions.STRIKES_TO_DEMOTE,
                         "overruns ${served.counts.decodeOverruns}",

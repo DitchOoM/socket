@@ -175,7 +175,11 @@ cat >"$tmp/bin/adb" <<'STUB'
 #!/usr/bin/env bash
 case "$1" in
   pull) mkdir -p "$3" && cp -R "$FAKE_DEVICE$2" "$3" ;;
-  shell) ls -d "$FAKE_DEVICE"/sdcard/Android/media/*/additional_test_output/core-flight 2>/dev/null | sed "s|^$FAKE_DEVICE||" ;;
+  shell)
+    case "$2" in
+      *"-type f"*) find "$FAKE_DEVICE"/sdcard/Android -path '*core-flight*' -type f 2>/dev/null | sed "s|^$FAKE_DEVICE||" ;;
+      *) find "$FAKE_DEVICE"/sdcard/Android/media "$FAKE_DEVICE"/sdcard/Android/data -maxdepth 5 -type d -name core-flight 2>/dev/null | sed "s|^$FAKE_DEVICE||" ;;
+    esac ;;
 esac
 STUB
 rm -rf "$cut/core-flight"
@@ -186,6 +190,21 @@ if [ "$(wc -l <"$cut/core-flight/manifest.jsonl" 2>/dev/null | tr -d ' ')" = "1"
   ok "the device's directory is re-pulled: its manifest and the files the cut pull missed reach core-flight/"
 else
   bad "the re-pull did not complete the gather" "$out" "$(cd "$cut" && find . -type f 2>&1)"
+fi
+
+# API 29 and below: the instrumentation's output is under /sdcard/Android/data/<pkg>/files, not /sdcard/Android/media. The re-pull
+# finds it there, and the follower, running beside the tests, has pulled it before the plugin uninstalls the test app.
+old29="$tmp/old29"
+mkdir -p "$old29" "$device/sdcard/Android/data/com.example.old/files/core-flight/OldTests"
+echo 'v1 9 TIMER_FIRED' >"$device/sdcard/Android/data/com.example.old/files/core-flight/OldTests/red.server-1.trace"
+echo '{"test":"OldTests.red","lane":"local","files":["core-flight/OldTests/red.server-1.trace"]}' >"$device/sdcard/Android/data/com.example.old/files/core-flight/manifest.jsonl"
+out=$(cd "$old29" && export PATH="$tmp/bin:$PATH" FAKE_DEVICE="$device" &&
+  timeout 3 bash -c 'source "$1"; core_flight_follow_device build/outputs/connected_android_test_additional_output/repulled 1' _ "$here/../../../scripts/android-core-flight.sh" || true
+  core_flight_gather . core-flight)
+if [ -f "$old29/core-flight/OldTests/red.server-1.trace" ] && grep -qF '"OldTests.red"' "$old29/core-flight/manifest.jsonl"; then
+  ok "an API 29 device's /sdcard/Android/data output is followed and gathered before the test app is gone"
+else
+  bad "the API 29 output was not pulled" "$out" "$(cd "$old29" && find . -type f 2>&1)"
 fi
 
 echo "$pass passed, $fail failed"

@@ -138,6 +138,7 @@ ktlint {
 val libraryModules =
     listOf(
         ":",
+        ":io",
         ":network-monitor",
         ":transport-network",
         ":quic-quiche",
@@ -182,7 +183,11 @@ tasks.register("distributeBaselineProfile") {
         val byModule = libraryModules.associateWith { mutableListOf<String>() }
         val unplaced = mutableListOf<String>()
         profile.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
-            val owner = classesByModule.entries.firstOrNull { classOf(line) in it.value }?.key
+            // The buffer library's codec classes (decode and encode of a frame) are not in any AAR here, and io's receive and send
+            // verbs are what call them: they ship with :io's profile (a rule names a class, and the app's dex holds buffer's).
+            val owner =
+                classesByModule.entries.firstOrNull { classOf(line) in it.value }?.key
+                    ?: ":io".takeIf { classOf(line).startsWith("com/ditchoom/buffer/codec/") }
             if (owner != null) byModule.getValue(owner) += line else unplaced += line
         }
         for ((path, lines) in byModule) {

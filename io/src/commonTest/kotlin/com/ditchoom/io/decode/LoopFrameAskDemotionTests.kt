@@ -109,4 +109,32 @@ class LoopFrameAskDemotionTests {
         ask.disarm()
         assertEquals(1L, ask.demotions)
     }
+
+    @Test
+    fun aColdDecoderIsDemotedThenRestoredAndASlowOneStaysTheReaders() {
+        val clock = SteppedClock()
+        val ask = LoopFrameAsk(clock = clock)
+        val decoder = Eight()
+
+        fun offerOne(n: Int): Boolean {
+            ask.arm(decoder, decoder, 64)
+            val onLoop = ask.offer(frame(n))
+            if (onLoop) ask.takeValue()
+            ask.disarm()
+            return onLoop
+        }
+        // Cold: three overruns demote it.
+        clock.step = 1_000_000L
+        repeat(3) { assertTrue(offerOne(it)) }
+        assertEquals(1L, ask.demotions)
+        // Warm: it is the reader's for the wait, then the probe is decoded on the loop and, being fast, restores it.
+        clock.step = 0L
+        var onReader = 0
+        while (!offerOne(100 + onReader)) onReader++
+        assertEquals(DecodeDemotions.FIRST_REPROBE_FRAMES - 1, onReader, "frames on the reader before the probe")
+        assertEquals(1L, ask.reprobes)
+        assertEquals(1L, ask.restored)
+        assertTrue(offerOne(7), "restored: the loop's again")
+        assertEquals(1L, ask.demotions)
+    }
 }

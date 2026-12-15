@@ -30,6 +30,8 @@ internal class ConnCounts {
     private val byReader = Counter()
     private val overran = Counter()
     private val demoted = Counter()
+    private val restored = Counter()
+    private val reprobed = Counter()
     private val callbackBytes = Counter()
     private val callbackSampled = Counter()
     private val callbackCalls = Counter()
@@ -101,6 +103,12 @@ internal class ConnCounts {
     /** Decoders taken back from the loop after three overruns in a row: the reader's from then on, on this connection. */
     val decodersDemoted: Long get() = demoted.value()
 
+    /** Demoted decoders a good probe gave back to the loop (a demotion expires; see DecodeDemotions). */
+    val decodersRestored: Long get() = restored.value()
+
+    /** Frames of a demoted decoder placed on the loop again to see whether it had recovered. */
+    val decodeReprobes: Long get() = reprobed.value()
+
     /** Bytes the loop's callbacks allocated in the calls that were measured (JVM only; see [callbacksMeasured]). */
     val callbackAllocatedBytes: Long get() = callbackBytes.value()
 
@@ -133,6 +141,10 @@ internal class ConnCounts {
     fun decodeOverran() = overran.increment()
 
     fun decoderDemoted() = demoted.increment()
+
+    fun decoderRestored() = restored.increment()
+
+    fun decodeReprobed() = reprobed.increment()
 
     fun enteredInPlace() = entered.increment()
 

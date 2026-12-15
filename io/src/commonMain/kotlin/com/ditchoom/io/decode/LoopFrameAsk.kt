@@ -62,6 +62,12 @@ class LoopFrameAsk(
     /** How many decoders this link has stopped placing on the offering thread. */
     val demotions: Long get() = placement.demotions
 
+    /** How many demoted decoders a good probe gave back to the offering thread. */
+    val restored: Long get() = placement.restored
+
+    /** How many frames of a demoted decoder were offered to the offering thread again as probes. */
+    val reprobes: Long get() = placement.reprobes
+
     /** How many frames the offering thread decoded. */
     var decodedHere = 0L
         private set

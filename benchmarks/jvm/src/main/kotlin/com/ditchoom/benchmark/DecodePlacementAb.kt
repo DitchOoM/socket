@@ -52,7 +52,10 @@ import kotlin.concurrent.thread
 // "R arm cell p50us p99us cpuClientUsPerOp cpuServerUsPerOp" lines; CPU is the whole process's, JIT and GC included.
 // Run it twice, once from a build of the commit before placement and once after, and interleave the runs.
 
-/** Sixty-four bytes: its length, a sequence number, then filler. The decoded value is what a handler would see. */
+/** The frame size in bytes: 64 unless `-Dab.frame=N` (a multiple of 4, at least 12). */
+private val FRAME: Int = Integer.getInteger("ab.frame", 64)
+
+/** [FRAME] bytes (64 by default): its length, a sequence number, then filler. The decoded value is what a handler would see. */
 private class Ping(
     var seq: Long,
 )
@@ -60,22 +63,22 @@ private class Ping(
 private open class PingCodec :
     Codec<Ping>,
     FrameDetector {
-    override val wireSize: WireSize = WireSize.exact(64.bytes)
+    override val wireSize: WireSize = WireSize.exact(FRAME.bytes)
 
     override fun encode(
         buffer: WriteBuffer,
         value: Ping,
         context: EncodeContext,
     ) {
-        buffer.writeInt(64)
+        buffer.writeInt(FRAME)
         buffer.writeLong(value.seq)
-        repeat(13) { buffer.writeInt(0) }
+        repeat((FRAME - 12) / 4) { buffer.writeInt(0) }
     }
 
     override fun wireSize(
         value: Ping,
         context: EncodeContext,
-    ): WireSize = WireSize.exact(64.bytes)
+    ): WireSize = WireSize.exact(FRAME.bytes)
 
     override fun decode(
         buffer: ReadBuffer,
@@ -83,7 +86,7 @@ private open class PingCodec :
     ): Ping {
         buffer.readInt()
         val seq = buffer.readLong()
-        buffer.position(buffer.position() + 52)
+        buffer.position(buffer.position() + FRAME - 12)
         return Ping(seq)
     }
 
@@ -106,7 +109,7 @@ private class PingViewCodec :
     ): Ping {
         buffer.readInt()
         view.seq = buffer.readLong()
-        buffer.position(buffer.position() + 52)
+        buffer.position(buffer.position() + FRAME - 12)
         return view
     }
 }
@@ -190,7 +193,7 @@ private fun report(
 ) {
     lat.sort()
     println(
-        "R\t$arm\techo64\tp50us=${"%.1f".format(pct(lat, 0.5))}\tp99us=${"%.1f".format(pct(lat, 0.99))}" +
+        "R\t$arm\techo$FRAME\tp50us=${"%.1f".format(pct(lat, 0.5))}\tp99us=${"%.1f".format(pct(lat, 0.99))}" +
             "\tcpuClientUsPerOp=${"%.1f".format(cpuC / 1000.0 / lat.size)}\tcpuServerUsPerOp=${"%.1f".format(cpuS / 1000.0 / lat.size)}",
     )
 }

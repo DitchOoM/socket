@@ -572,9 +572,17 @@ if [ "$NETWORK_READY" = "1" ]; then
     -Pandroid.testInstrumentationRunnerArguments.netCtrlPort="$NET_CTRL_PORT" \
     ${REQUIRE_ALL_ARG} > >(tee "$GRADLE_OUT_FILE") 2>&1 &
   GRADLE_PID=$!
+  # The plugin uninstalls a test app, and the device's flight recordings with it, when its connected task ends; pull them
+  # as they are written, not once after the whole run (scripts/android-core-flight.sh).
+  # shellcheck source=scripts/android-core-flight.sh
+  source "$(dirname "${BASH_SOURCE[0]}")/android-core-flight.sh"
+  core_flight_follow_device build/outputs/connected_android_test_additional_output/repulled &
+  FLIGHT_FOLLOW_PID=$!
   watch_test_run "$GRADLE_PID"
   wait "$GRADLE_PID"
   TEST_EXIT=$?
+  kill "$FLIGHT_FOLLOW_PID" 2>/dev/null || true
+  wait "$FLIGHT_FOLLOW_PID" 2>/dev/null || true
   set -e
   echo "connectedAndroidTest build: $(grep -c 'FROM-CACHE$' "$GRADLE_OUT_FILE" || true) tasks FROM-CACHE, $(grep -cE '^> Task .*[a-zA-Z]$' "$GRADLE_OUT_FILE" || true) executed (Kotlin compiles executed: $(grep -cE '^> Task .*:compile[A-Za-z]*Kotlin[A-Za-z]*$' "$GRADLE_OUT_FILE" || true))"
 
