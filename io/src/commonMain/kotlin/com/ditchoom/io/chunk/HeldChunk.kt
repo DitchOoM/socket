@@ -20,8 +20,6 @@ import com.ditchoom.io.InternalIoApi
     private sealed interface Held {
         val bytes: ReadBuffer
 
-        val remaining: Int get() = bytes.remaining()
-
         data object Nothing : Held {
             override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
         }
@@ -40,8 +38,6 @@ import com.ditchoom.io.InternalIoApi
             private val owner: HeldChunk,
         ) : Held {
             override val bytes: ReadBuffer get() = owner.join()
-
-            override val remaining: Int get() = owner.runs!!.available()
         }
 
         /** The link's own buffer; one of these, reused for every buffer it answers. */
@@ -68,7 +64,7 @@ import com.ditchoom.io.InternalIoApi
 
     val bytes: ReadBuffer get() = held.bytes
 
-    val remaining: Int get() = held.remaining
+    val remaining: Int get() = if (held === inRunsHeld) runs!!.available() else held.bytes.remaining()
 
     /** Holds [chunk], which the link answered, after what is held already. */
     fun add(chunk: ReadBuffer) {

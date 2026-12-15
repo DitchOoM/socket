@@ -324,7 +324,10 @@ open class ChunkedReads(
         return lend()
     }
 
-    private fun lend(): Any = lend(held.bytes)
+    private fun lend(): Any {
+        open = Lent(leases.lend(held.bytes, stripe, keeper))
+        return this
+    }
 
     private fun lend(bytes: ReadBuffer): Any {
         open = Lent(leases.lend(bytes, stripe, keeper))
