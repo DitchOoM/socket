@@ -1720,7 +1720,13 @@ EOF
   printf '\x1e{"time":1,"name":"quic:packet_sent","data":{"header":{"packet_type":"1RTT","packet_number":2},"frames":[{"frame_type":"stream","stream_id":0,"offset":10,"raw":{"payload_length":20}}]}}\n'
   printf '\x1e{"time":2,"name":"quic:packet_sent","data":{"header":{"packet_type":"1RTT","packet_number":3},"frames":[{"frame_type":"stream","stream_id":0,"offset":30,"fin":true,"raw":{"payload_length":20}}]}}\n'
   printf '\x1e{"time":2,"name":"quic:packet_sent","data":{"header":{"packet_type":"1RTT","packet_number":4},"frames":[{"frame_type":"path_challenge"}]}}\n'
+  printf '\x1e{"time":5,"name":"quic:packet_sent","data":{"header":{"packet_type":"1RTT","packet_number":5},"frames":[{"frame_type":"connection_close","error_space":"transport","error":"unknown","error_code":10,"reason":""}]}}\n'
 } >"$d8/server/qlog/quiche-server-1.sqlog"
+cat >"$d8/server/log.txt" <<'EOF'
+[2026-12-15T22:35:15.637216967Z INFO  quiche_server] f18df4851060937892182c6bf8d1b8a789993d47 Connection migrated to ([::]:443, [::ffff:193.167.0.100]:47625)
+[2026-12-15T22:35:15.637966082Z ERROR quiche_server] f18df4851060937892182c6bf8d1b8a789993d47 recv failed: InvalidState
+[2026-12-15T22:35:16.155868206Z ERROR quiche_server] Packet is not Initial
+EOF
 python3 -I "$extract" "$tmp/logs8" our-client quiche "$tmp/ev8.json"
 expect_rc "the extractor reads a rebinding test with a gap in the response" $? 0
 ev="$(python3 -c '
@@ -1735,13 +1741,17 @@ expect "the extractor counts the simulator's moves and its drops to the old addr
 expect "the extractor counts our NEW_CONNECTION_IDs, the peer's retirements and the bytes of the unfinished request" "$ev" "1 0 [23]"
 expect "a gap of the response is the bytes sent once in packet 2 before the peer's challenge in packet 4, never received or acknowledged" "$ev" "[{'challenge_after_first_send': True, 'peer_sends': 1, 'peer_sends_after_that_challenge': 0, 'peer_sends_we_received_or_acked': 0, 'range': [10, 30], 'stream_id': 0}]"
 expect "the extractor keeps its private working facts out of the evidence" "$ev" "[]"
+expect "the extractor reads the peer's own failed receive and the close its qlog shows it sending" "$(python3 -c '
+import json,sys
+t=json.load(open(sys.argv[1]))["tests"]["rebind-port"]
+print(t["peer_recv_failures"], t["peer_sent_closes"])' "$tmp/ev8.json")" "[{'error': 'InvalidState'}] [{'code': 10, 'space': 'transport'}]"
 
 # The committed expectations name each of these failures by a signature the evidence must show.
 rb="$here/fixtures/quic-interop-rebind-evidence"
 old='{"kind":"peer-old-path-data-never-resent"}'
 for t in rebind-port rebind-addr; do
   check_kind "stock quiche, $t: the bytes sent to the old address were never sent again" "$old" our-client "$(cat "$rb/quiche-$t.evidence.json")" Matched
-  expect "our-client quiche $t expects the old-path signature" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["our-client"]["quiche"][sys.argv[2]]["known-failure"]["signature"]["kind"])' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "peer-old-path-data-never-resent"
+  expect "our-client quiche $t expects the old-path signature" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["quiche"][sys.argv[2]]["known-failure"]["signature"]; print(s["kind"] if s["kind"] != "any-of" else sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json" "$t")" "$([ "$t" = rebind-port ] && echo "['peer-closed-on-an-address-we-had-left', 'peer-old-path-data-never-resent']" || echo peer-old-path-data-never-resent)"
 done
 q="$rb/quiche-rebind-port.evidence.json"
 check_kind "a resend of the lost bytes after the challenge is another failure" "$old" our-client "$(sed 's/"peer_sends_after_that_challenge": 0/"peer_sends_after_that_challenge": 1/' "$q")" NotMatched
@@ -1753,6 +1763,44 @@ check_kind "a gap the peer's qlog does not explain is not the signature" "$old" 
 check_kind "a response with no gap is not the signature" "$old" our-client "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["connections"][0]["rx_stream_gaps"]=[]; print(json.dumps(t))' "$q")" NotMatched
 check_kind "a challenge that reached us and went unanswered on the wire is ours" "$old" our-client "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["wire_path_frames"]["our_responses"]=t["wire_path_frames"]["our_responses"][1:]; print(json.dumps(t))' "$q")" NotMatched
 check_kind "the signature is about the peer server" "$old" our-server "$(cat "$q")" NotMatched
+
+# Run 49661953276 (commit 330ec7129), the same cell in its other form: the stock server closed the connection itself on a
+# packet of ours (its log: InvalidState) and sent that close to the address we had left; our client idled out.
+closed='{"kind":"peer-closed-on-an-address-we-had-left","ended_by":"our-idle-timeout","idle_s":30}'
+cl="$rb/quiche-rebind-port-closed.evidence.json"
+mut() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); exec(sys.argv[2]); print(json.dumps(t))' "$cl" "$1"; }
+check_kind "stock quiche, rebind-port: it closed the connection itself and sent the close to the address we had left" "$closed" our-client "$(cat "$cl")" Matched
+check_kind "the old-path signature does not match the form where the peer closed" "$old" our-client "$(cat "$cl")" NotMatched
+for t in rebind-port rebind-addr; do
+  check_kind "the closed-on-an-old-address signature does not match the old-path form of $t" "$closed" our-client "$(cat "$rb/quiche-$t.evidence.json")" NotMatched
+done
+check_kind "no failed receive in the peer's log is another failure" "$closed" our-client "$(mut 't["peer_recv_failures"]=[]')" NotMatched
+check_kind "two failed receives are not the one the signature names" "$closed" our-client "$(mut 't["peer_recv_failures"]*=2')" NotMatched
+check_kind "a packet the peer could not parse may be ours" "$closed" our-client "$(mut 't["peer_recv_failures"][0]["error"]="InvalidFrame"')" NotMatched
+check_kind "a close for another reason may be ours" "$closed" our-client "$(mut 't["peer_sent_closes"][0]["code"]=7')" NotMatched
+check_kind "a close without the peer's qlog is another failure" "$closed" our-client "$(mut 't["peer_sent_closes"]=[]')" NotMatched
+check_kind "a NO_ERROR close is the peer's own timeout, not a complaint" "$closed" our-client "$(mut 't["peer_sent_closes"][0]["code"]=0')" NotMatched
+check_kind "an application close is not the transport's" "$closed" our-client "$(mut 't["peer_sent_closes"][0]["space"]="application"')" NotMatched
+check_kind "a close that went to the newest address reached us as far as the link goes" "$closed" our-client "$(mut 't["peer_new_destinations"][-1]["last_to"]=True')" NotMatched
+check_kind "a new address the peer's first datagram never reached is another failure" "$closed" our-client "$(mut 't["peer_new_destinations"][-1]["first_delivered"]=False')" NotMatched
+check_kind "no new address at all is not a move" "$closed" our-client "$(mut 't["peer_new_destinations"]=[]')" NotMatched
+check_kind "no datagram dropped for an old address is not the move" "$closed" our-client "$(mut 't["runner"]["sim_old_binding_drops"]=0')" NotMatched
+check_kind "no rebinding is not the move" "$closed" our-client "$(mut 't["runner"]["sim_rebindings"]=0')" NotMatched
+check_kind "a client that exited 0 is not stuck" "$closed" our-client "$(mut 't["exits"]["client"]=0')" NotMatched
+check_kind "a challenge that reached us and went unanswered on the wire is ours" "$closed" our-client "$(mut 't["wire_path_frames"]["our_responses"]=t["wire_path_frames"]["our_responses"][1:]')" NotMatched
+check_kind "no wire record of the challenges proves nothing" "$closed" our-client "$(mut 'del t["wire_path_frames"]')" NotMatched
+check_kind "a late probe of ours is ours" "$closed" our-client "$(mut 't["connections"][0]["late_probes"]=1')" NotMatched
+check_kind "a probe that left out a space is ours" "$closed" our-client "$(mut 't["connections"][0]["probes_missing_a_space"]=1')" NotMatched
+check_kind "a connection that sent nothing after its last receipt did not probe" "$closed" our-client "$(mut 't["connections"][0]["tx_after_last_rx"]=0')" NotMatched
+check_kind "a close that reached us is not lost" "$closed" our-client "$(mut 't["connections"][0]["peer_closes"]=[{"code":10}]')" NotMatched
+check_kind "a datagram of the peer's that reached us unchanged after our last receipt is not silence" "$closed" our-client "$(mut 't["connections"][0]["wire"]["peer_delivered_after_last_rx"]=1')" NotMatched
+check_kind "a packet we did not read is ours" "$closed" our-client "$(mut 't["connections"][0]["wire"]["peer_packets_unread"]=1')" NotMatched
+check_kind "a peer that sent us nothing after our last receipt did not close" "$closed" our-client "$(mut 't["connections"][0]["wire"]["peer_sent_after_last_rx"]=0')" NotMatched
+check_kind "a request that got its whole response is not the failure" "$closed" our-client "$(mut 't["connections"][0]["our_streams_unfinished"]=0')" NotMatched
+check_kind "a close of ours is not our idle timeout" "$closed" our-client "$(mut 't["connections"][0]["local_closes"]=[{"code":0}]')" NotMatched
+check_kind "a truncated qlog's last event is not the connection's end" "$closed" our-client "$(mut 't["connections"][0]["qlog_end"]="truncated"')" NotMatched
+check_kind "an idle timeout shorter than the signature's is another ending" "$closed" our-client "$(mut 't["connections"][0]["end_ms"]=20000')" NotMatched
+check_kind "the signature is about the peer server (closed)" "$closed" our-server "$(cat "$cl")" NotMatched
 
 noid='{"kind":"peer-no-spare-client-id-for-new-path"}'
 for t in rebind-port rebind-addr; do

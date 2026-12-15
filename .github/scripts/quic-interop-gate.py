@@ -73,6 +73,11 @@ def sibling(name):
     return module
 
 
+TRANSPORT_SPACE = "transport"  # the qlog's name for a CONNECTION_CLOSE of type 0x1c (quic-interop-evidence.py)
+PROTOCOL_VIOLATION = 10  # RFC 9000 section 20.1
+PEER_PATH_STATE_ERROR = "InvalidState"  # stock quiche's name for a path state it cannot go on from
+
+
 def qlog_whole(c):
     """Whether the connection's qlog was written out whole, so what it does not show did not happen and its last event
     is the connection's end. A truncated one (quic-interop-evidence.py's "qlog_end") proves no absence and no end time;
@@ -800,6 +805,51 @@ class PeerOldPathDataNeverResent:
         return NotMatched()
 
 
+class PeerClosedOnAnAddressWeHadLeft:
+    """Our client's rebinding test ended with our idle timeout, and the peer server's own records say why nothing came:
+    its log shows InvalidState, and no other error, for one of our packets, which quiche answers with a PROTOCOL_VIOLATION close, and
+    its qlog shows exactly that one close; the peer's last datagram went to an address earlier than the newest one it
+    had reached us on, one the simulator had stopped mapping (it dropped datagrams there), so the close never arrived
+    and the peer, having dropped the connection, answered none of our later packets. We answered every challenge that
+    reached us on the wire, our probes after our last receipt came on time, and nothing the peer sent after it reached
+    us. The stock quiche server gives the connection up on a path state of its own after a rebinding that reuses our
+    connection id (its log: the new path "failed validation" on a matching PATH_RESPONSE, then InvalidState)."""
+
+    kind = "peer-closed-on-an-address-we-had-left"
+
+    def __init__(self, fields):
+        self.ending = Ending(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        runner = test_evidence.get("runner", {})
+        if peer_role != "server" or test_evidence.get("exits", {}).get("client") != 1:
+            return NotMatched()
+        if not runner.get("sim_rebindings") or not runner.get("sim_old_binding_drops"):
+            return NotMatched()
+        failures, closes = test_evidence.get("peer_recv_failures", []), test_evidence.get("peer_sent_closes", [])
+        destinations, wire = test_evidence.get("peer_new_destinations", []), test_evidence.get("wire_path_frames")
+        if failures != [{"error": PEER_PATH_STATE_ERROR}]:
+            return NotMatched()
+        if closes != [{"code": PROTOCOL_VIOLATION, "space": TRANSPORT_SPACE}]:
+            return NotMatched()
+        if not destinations or destinations[-1]["last_to"] or not destinations[-1]["first_delivered"]:
+            return NotMatched()
+        if wire is None or not set(wire["challenges_reached_us"]) <= set(wire["our_responses"]):
+            return NotMatched()
+        for c in test_evidence.get("connections", []):
+            probed = c["tx_after_last_rx"] > 0 and c["late_probes"] == 0 and c["probes_missing_a_space"] == 0
+            if not (failed_here(c, peer_role) and probed and not c["peer_closes"] and nothing_reached_us_unread(c)):
+                continue
+            if c["wire"]["peer_sent_after_last_rx"] > 0 and self.ending.ended(c):
+                return Matched(
+                    f"{c['qlog']}: the peer's log shows {failures[0]['error']} while processing a packet of ours and its qlog one "
+                    f"close, code {closes[0]['code']}; its last datagram went to an address other than {destinations[-1]['to']}, "
+                    f"which it had reached us on; {c['tx_after_last_rx']} packet(s) of ours after our last receipt, every probe on "
+                    f"time, none answered; ended: {self.ending.ended_by.value}"
+                )
+        return NotMatched()
+
+
 class PeerNoSpareClientIdForNewPath:
     """The peer server's own log says it had no client connection id for a new path (a second rebinding), our client
     exited 1 after the peer answered with a stateless reset bearing a token it had given us, and we had given the
@@ -1451,6 +1501,7 @@ SIGNATURES = {
         PeerHandshakeTimedOutHearingNothing,
         PeerLeftARequestUnfinished,
         PeerOldPathDataNeverResent,
+        PeerClosedOnAnAddressWeHadLeft,
         PeerNoSpareClientIdForNewPath,
         PeerReboundBeforeOurHandshakeEnded,
         PeerRequestNeverArrived,
