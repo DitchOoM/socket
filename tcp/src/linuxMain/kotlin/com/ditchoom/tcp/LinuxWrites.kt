@@ -3,10 +3,10 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.WriteResult
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.io.OneWriteAtATime
 import com.ditchoom.transport.io.OrderedWrites

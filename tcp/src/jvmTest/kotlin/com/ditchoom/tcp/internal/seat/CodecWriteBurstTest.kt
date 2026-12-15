@@ -10,6 +10,8 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.io.chunk.EarlyRuns
+import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
 import com.ditchoom.io.write
@@ -31,20 +33,22 @@ import kotlin.test.assertTrue
 
 /** Codec writes over a real loopback connection on the owned loop: one operating-system call a burst, order kept, backpressure held. */
 class CodecWriteBurstTest {
-    private fun withLink(test: suspend (ClientSocket, SocketChannel) -> Unit) =
-        runBlocking {
-            WriteCounting.enable()
-            ServerSocketChannel.open().use { server ->
-                server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
-                val channel = SocketChannel.open(server.localAddress)
-                val link = SeatServerToClientSocket(channel, TransportConfig.Default)
-                try {
-                    server.accept().use { peer -> test(link, peer) }
-                } finally {
-                    link.close()
-                }
+    private fun withLink(
+        config: TransportConfig = TransportConfig.Default,
+        test: suspend (ClientSocket, SocketChannel) -> Unit,
+    ) = runBlocking {
+        WriteCounting.enable()
+        ServerSocketChannel.open().use { server ->
+            server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
+            val channel = SocketChannel.open(server.localAddress)
+            val link = SeatServerToClientSocket(channel, config)
+            try {
+                server.accept().use { peer -> test(link, peer) }
+            } finally {
+                link.close()
             }
         }
+    }
 
     private class Message(
         val size: Int,
@@ -96,7 +100,10 @@ class CodecWriteBurstTest {
 
     @Test
     fun aBurstOfOneThousandSmallWritesIsOneOsCall() =
-        withLink { link, peer ->
+        // The default lets a turn's first run leave early (two calls, EarlyRuns.FirstRun); every run in one gather is EarlyRuns.Never.
+        withLink(
+            TransportConfig.Default.withSendBudget(SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = EarlyRuns.Never)),
+        ) { link, peer ->
             val codec = Message(64)
             val before = osCalls()
             repeat(1000) { link.write(it, codec).fold({ }, { error("$it") }) }
