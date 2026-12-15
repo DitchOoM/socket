@@ -156,6 +156,37 @@ internal abstract class SeatClientSocket(
             return if (jvm is BaseJvmBuffer) seat.writer.writeNow(jvm) else NotNow
         }
 
+        override fun nowGroup(buffers: List<ReadBuffer>): Any {
+            if (!isOpen || tlsHandler != null || onAndroidMainThread() || !::seat.isInitialized) return NotNow
+            val direct = jvmBuffersOf(buffers) ?: return NotNow
+            return seat.writer.writeGroupNow(direct)
+        }
+
+        override suspend fun writeGroup(
+            buffers: List<ReadBuffer>,
+            deadline: Duration,
+        ) {
+            val direct =
+                if (buffers.size < 2 ||
+                    tlsHandler != null ||
+                    onAndroidMainThread() ||
+                    !::seat.isInitialized
+                ) {
+                    null
+                } else {
+                    jvmBuffersOf(buffers)
+                }
+            if (direct == null) {
+                for (i in 0 until buffers.size) write(buffers[i], deadline)
+                return
+            }
+            if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+            if (seat.writer.writeGroupWithin(direct, deadline) == WRITE_EXPIRED) {
+                close()
+                throw SocketTimeoutException(TimeoutContext.Write(deadline), seat.loop.stallNow())
+            }
+        }
+
         override suspend fun write(
             bytes: ReadBuffer,
             deadline: Duration,
