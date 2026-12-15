@@ -22,7 +22,7 @@ import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.read
-import com.ditchoom.io.receive
+import com.ditchoom.io.read
 import com.ditchoom.io.send
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.outcome.getOrElse
@@ -248,7 +248,7 @@ class CoreAllocationGates {
         connection.public().handleStreams {
             val (send, receive) = this as QuicStream
             while (true) {
-                val tick = receive.receive(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
+                val tick = receive.read(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { break }
                 send.send(tick, TickCodec)
             }
             send.finish()
@@ -392,7 +392,7 @@ private suspend fun frameEcho(
 ) {
     for (i in 0 until batch) send.send(Tick(i.toLong()), TickCodec).orReturn { fail("not sent: $it") }
     for (i in 0 until batch) {
-        if (receive.receive(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { fail("no echo: $it") }.n !=
+        if (receive.read(TickCodec, FRAME_BOUND.bytes) { tick: Tick -> tick }.getOrElse { fail("no echo: $it") }.n !=
             i.toLong()
         ) {
             fail("echo $i")

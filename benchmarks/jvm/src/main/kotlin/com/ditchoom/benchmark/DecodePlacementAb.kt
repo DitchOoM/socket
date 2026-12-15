@@ -207,7 +207,7 @@ private fun tcpServer(
             val peer = this
             try {
                 while (true) {
-                    val seq = peer.receive(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@serve })
+                    val seq = peer.read(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@serve })
                     peer.send(Ping(seq), codec).fold({ }, { return@serve })
                 }
             } catch (_: Exception) {
@@ -233,7 +233,7 @@ private fun tcpClient(
 
     suspend fun trip() {
         c.send(ping, codec).fold({ }, { error("send: $it") })
-        c.receive(codec) { echoed: Ping -> echoed.seq }.fold({ }, { error("echo ended: $it") })
+        c.read(codec) { echoed: Ping -> echoed.seq }.fold({ }, { error("echo ended: $it") })
     }
     repeat(warm) { trip() }
     val lat = LongArray(trips)
@@ -267,7 +267,7 @@ private fun quicServer(
                             awaitCancellation()
                         } else {
                             while (true) {
-                                val seq = stream.receive.receive(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@handleStreams })
+                                val seq = stream.receive.read(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@handleStreams })
                                 stream.send.send(Ping(seq), codec).fold({ }, { return@handleStreams })
                             }
                         }
@@ -304,7 +304,7 @@ private fun quicClient(
 
             suspend fun trip() {
                 stream.send.send(ping, codec).fold({ }, { error("send: $it") })
-                stream.receive.receive(codec) { echoed: Ping -> echoed.seq }.fold({ }, { error("echo ended: $it") })
+                stream.receive.read(codec) { echoed: Ping -> echoed.seq }.fold({ }, { error("echo ended: $it") })
             }
             repeat(warm) { trip() }
             val lat = LongArray(trips)
