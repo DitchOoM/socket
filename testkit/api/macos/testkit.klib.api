@@ -1707,6 +1707,13 @@ final class com.ditchoom.testkit/NetworkMonitorRecorder { // com.ditchoom.testki
     final object Companion // com.ditchoom.testkit/NetworkMonitorRecorder.Companion|null[0]
 }
 
+final class com.ditchoom.testkit/StrictSegmentsError : kotlin/AssertionError { // com.ditchoom.testkit/StrictSegmentsError|null[0]
+    final val leaked // com.ditchoom.testkit/StrictSegmentsError.leaked|{}leaked[0]
+        final fun <get-leaked>(): kotlin.collections/List<com.ditchoom.buffer/OpenedHere> // com.ditchoom.testkit/StrictSegmentsError.leaked.<get-leaked>|<get-leaked>(){}[0]
+    final val misuses // com.ditchoom.testkit/StrictSegmentsError.misuses|{}misuses[0]
+        final fun <get-misuses>(): kotlin.collections/List<kotlin/Throwable> // com.ditchoom.testkit/StrictSegmentsError.misuses.<get-misuses>|<get-misuses>(){}[0]
+}
+
 open class com.ditchoom.testkit/FakeClientSocket : com.ditchoom.transport/ClientSocket { // com.ditchoom.testkit/FakeClientSocket|null[0]
     constructor <init>(com.ditchoom.io/Deadline = ..., com.ditchoom.io/Deadline = ...) // com.ditchoom.testkit/FakeClientSocket.<init>|<init>(com.ditchoom.io.Deadline;com.ditchoom.io.Deadline){}[0]
     constructor <init>(com.ditchoom.io/Deadline, com.ditchoom.io/Deadline, com.ditchoom.io/Clocks) // com.ditchoom.testkit/FakeClientSocket.<init>|<init>(com.ditchoom.io.Deadline;com.ditchoom.io.Deadline;com.ditchoom.io.Clocks){}[0]
@@ -1740,7 +1747,7 @@ open class com.ditchoom.testkit/FakeClientSocket : com.ditchoom.transport/Client
     open suspend fun close() // com.ditchoom.testkit/FakeClientSocket.close|close(){}[0]
     open suspend fun localPort(): kotlin/Int // com.ditchoom.testkit/FakeClientSocket.localPort|localPort(){}[0]
     open suspend fun remotePort(): kotlin/Int // com.ditchoom.testkit/FakeClientSocket.remotePort|remotePort(){}[0]
-    open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io/WriteResult // com.ditchoom.testkit/FakeClientSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+    open suspend fun writeAvailable(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io/WriteResult // com.ditchoom.testkit/FakeClientSocket.writeAvailable|writeAvailable(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
 
 final object com.ditchoom.testkit.fault/FaultScheduleCodec { // com.ditchoom.testkit.fault/FaultScheduleCodec|null[0]
@@ -1806,6 +1813,7 @@ final fun com.ditchoom.testkit/weakestCapabilityFor(kotlin.collections/List<com.
 final suspend fun (com.ditchoom.io/ByteSink).com.ditchoom.testkit.echo/writeEcho(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.io.testkit.echo/EchoWrite // com.ditchoom.testkit.echo/writeEcho|writeEcho@com.ditchoom.io.ByteSink(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/failOnBlocking(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit.flight/failOnBlocking|failOnBlocking(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/failOnLoopAllocation(kotlin/Long = ..., kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit.flight/failOnLoopAllocation|failOnLoopAllocation(kotlin.Long;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit/strictSegments(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit/strictSegments|strictSegments(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 
 // Targets: [apple]
 sealed interface com.ditchoom.testkit.fixtures/TestCerts { // com.ditchoom.testkit.fixtures/TestCerts|null[0]

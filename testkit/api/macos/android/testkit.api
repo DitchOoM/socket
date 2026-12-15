@@ -25,8 +25,8 @@ public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/transport/Clie
 	public final fun stallReads ()V
 	public final fun stallSends-LRkh7Os (J)V
 	public static synthetic fun stallSends-LRkh7Os$default (Lcom/ditchoom/testkit/FakeClientSocket;JILjava/lang/Object;)V
-	public fun write (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeAvailable (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeAvailable-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeGathered-ZI32KNc (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeGathered-ogkYw7w (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -54,6 +54,15 @@ public final class com/ditchoom/testkit/NetworkMonitorRecorderKt {
 
 public final class com/ditchoom/testkit/StrictNativeMemoryKt {
 	public static final fun strictNoManagedCopies (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/BufferFactory;
+}
+
+public final class com/ditchoom/testkit/StrictSegmentsError : java/lang/AssertionError {
+	public final fun getLeaked ()Ljava/util/List;
+	public final fun getMisuses ()Ljava/util/List;
+}
+
+public final class com/ditchoom/testkit/StrictSegmentsKt {
+	public static final fun strictSegments (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/testkit/TestTimeScaleKt {
