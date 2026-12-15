@@ -197,6 +197,18 @@ private fun WebTransportStreamOpen.NotOpened.toException(): WebTransportExceptio
         WebTransportStreamOpen.DeadlinePassed -> WebTransportException("the peer's stream limit held the open past its deadline")
     }
 
+/** The draft-ietf-webtrans-http3 §9.5 stream error codes. */
+private const val WT_SESSION_GONE: Long = 0x170d7b68
+private const val WT_BUFFERED_STREAM_REJECTED: Long = 0x3994bd84
+
+private fun WebTransportStreamCode.toEndCode(): EndCode =
+    when (this) {
+        is WebTransportStreamCode.Application -> RawCode(code.value.toLong())
+        WebTransportStreamCode.SessionGone -> RawCode(WT_SESSION_GONE)
+        WebTransportStreamCode.BufferedStreamRejected -> RawCode(WT_BUFFERED_STREAM_REJECTED)
+        is WebTransportStreamCode.Other -> RawCode(wire)
+    }
+
 private fun WebTransportStreamCode.toException(): WebTransportException =
     when (this) {
         is WebTransportStreamCode.Application -> WebTransportStreamException(code.value)
@@ -216,7 +228,7 @@ private suspend fun WebTransportReceiveStream.readNeutral(deadline: Duration): O
         noData = {
             when (it) {
                 WebTransportRead.End.PeerFinished -> Outcome.failed(End.PeerFinished)
-                is WebTransportRead.End.PeerReset -> Outcome.failed(End.PeerReset(EndCode.None))
+                is WebTransportRead.End.PeerReset -> Outcome.failed(End.PeerReset(it.code.toEndCode()))
                 is WebTransportRead.End.SessionEnded ->
                     when (it.end) {
                         is WebTransportSessionEnd.ByPeer, is WebTransportSessionEnd.ByLocal -> Outcome.failed(End.PeerFinished)
