@@ -7,6 +7,7 @@ import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.TlsSide
 import com.ditchoom.tcp.internal.nio.util.openSocketChannel
+import com.ditchoom.tcp.nio.applyTcpOptions
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ClientToServerSocket
@@ -81,6 +82,7 @@ internal class SeatServerToClientSocket(
 ) : SeatClientSocket(config, adaptiveReads) {
     init {
         channel.configureBlocking(false)
+        channel.applyTcpOptions(config.io)
         seated(TcpSeat(channel, TcpSeat.loops.next(), if (config.serverTls == null) plainChunks() else tlsChunks()))
     }
 

@@ -20,6 +20,12 @@ interface WriteRoute {
     fun nowGroup(buffers: List<ReadBuffer>): Any = NotNow
 
     /**
+     * [now] for the runs a flush writes: one buffer as [now], two or more as [nowGroup]. A link whose plain sends must not
+     * change may take the runs without [now] taking them.
+     */
+    fun nowRuns(buffers: List<ReadBuffer>): Any = if (buffers.size == 1) now(buffers[0]) else nowGroup(buffers)
+
+    /**
      * Writes all of [buffers], in order, within [deadline], in one gather where the link can make one. The default writes
      * them one after another, which leaves a gap another caller's write may fall into: a link with a gather overrides it.
      */

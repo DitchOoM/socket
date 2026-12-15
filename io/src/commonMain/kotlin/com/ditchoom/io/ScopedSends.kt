@@ -74,6 +74,16 @@ abstract class ScopedSends protected constructor() {
         return if (bytes === Unit || bytes is Failure) bytes else valueWaiting(value, codec, policy)
     }
 
+    /**
+     * The link's close: when codec writes are still owed, true, and [then] closes the link once they have left (or failed, or
+     * [policy]'s bound passed) in the background, so the caller's close returns at once; false when nothing is owed, and the
+     * caller closes now. A second call is false. A link that does not batch is always false.
+     */
+    open fun closeAfterFlush(
+        policy: Deadline,
+        then: suspend () -> Unit,
+    ): Boolean = false
+
     /** Waits until every appended message has left, or the [Failure] one met; [Unit] at once for a link that does not batch. */
     open suspend fun flushed(policy: Deadline): Any = Unit
 }

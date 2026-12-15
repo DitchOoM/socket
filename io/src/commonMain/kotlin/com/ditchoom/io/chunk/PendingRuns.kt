@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.encodeIfFits
 import com.ditchoom.buffer.codec.encodeOwned
 import com.ditchoom.buffer.codec.shouldEncodeOffThread
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LinkFailures
@@ -19,6 +20,7 @@ import com.ditchoom.outcome.Failure
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -42,12 +44,25 @@ class SendBudget(
     val lowBytes: Int,
     /** The size of one run of memory taken from the link's buffer factory; a message that needs more than a whole run goes the owned way. */
     val runBytes: Int = RUN_BYTES,
+    /** Which run leaves as soon as it fills, while the writer goes on encoding the next; the rest leave in the gather at the end of the writer's turn. */
+    val early: EarlyRuns = EarlyRuns.FirstRun,
 ) {
     init {
         require(runBytes > 0 && lowBytes in 0 until highBytes && highBytes >= runBytes) {
             "a send budget needs 0 <= low < high and high >= run, got low=$lowBytes high=$highBytes run=$runBytes"
         }
     }
+
+    override fun equals(other: Any?): Boolean =
+        other is SendBudget &&
+            highBytes == other.highBytes &&
+            lowBytes == other.lowBytes &&
+            runBytes == other.runBytes &&
+            early == other.early
+
+    override fun hashCode(): Int = ((highBytes * 31 + lowBytes) * 31 + runBytes) * 31 + early.hashCode()
+
+    override fun toString(): String = "SendBudget(high=$highBytes, low=$lowBytes, run=$runBytes, early=$early)"
 
     companion object {
         /** One run: 16 KiB, a quarter of the pooled link, so a burst of small messages seals a run every few hundred. */
@@ -56,6 +71,20 @@ class SendBudget(
         /** 256 KiB high, 64 KiB low: sixteen runs in flight at most, roughly the socket send buffer, resumed at a quarter. */
         val Default = SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024)
     }
+}
+
+/**
+ * Which run of a turn's writes leaves the moment it fills. Measured (docs/perf-log.md): the first run alone ([FirstRun]) takes the
+ * first message's wait for a burst back to about a send's, at no loss of messages a second; every run leaving as it fills lost up to
+ * 31% of messages a second on a Mac for 512-byte messages in bursts of 1000 (32 operating-system calls a burst, against 2).
+ */
+@InternalIoApi
+enum class EarlyRuns {
+    /** None: every run leaves in the one gather at the end of the writer's turn. */
+    Never,
+
+    /** The first run of a turn: the first message is not held for the whole burst; the rest leave in one gather at the end. */
+    FirstRun,
 }
 
 /**
@@ -83,6 +112,9 @@ internal class PendingRuns(
 ) {
     private val lock = AtomicBoolean(false)
 
+    /** Runs kept for the next burst: as many as the budget lets be owed, so a burst up to the high mark takes none from the factory. */
+    private val maxSpare = (budget.highBytes / budget.runBytes).coerceAtLeast(1)
+
     // Under lock.
     private var open: PlatformBuffer? = null
     private val sealed = ArrayList<PlatformBuffer>(INITIAL_RUNS)
@@ -96,7 +128,16 @@ internal class PendingRuns(
     /** Bytes appended and not yet written, including the batch in flight. */
     private val owed = AtomicLong(0L)
     private val armed = AtomicBoolean(false)
+
+    /** A run left early in this turn already ([EarlyRuns.FirstRun]); cleared where the turn's tail is written. */
+    private val earlySent = AtomicBoolean(false)
     private val stuck = AtomicReference<Failure?>(null)
+
+    /** Set once by the link's close: no codec write is taken after it. */
+    private val closed = AtomicBoolean(false)
+
+    // Under lock: after the link's close, a run that comes back is freed, not kept.
+    private var released = false
 
     private var armedContext: CoroutineContext? = null
     private var armedDispatcher: CoroutineDispatcher? = null
@@ -123,6 +164,7 @@ internal class PendingRuns(
         context: CoroutineContext,
     ): Any {
         stuck.load()?.let { return it }
+        if (closed.load()) return LinkFailures.weClosed
         if (owed.load() >= budget.highBytes) return NotNow
         val dispatcher = if (armed.load()) null else dispatcherOf(context) ?: return NotNow
         if (codec.wireSize(value, EncodeContext.Empty).shouldEncodeOffThread()) return NotNow
@@ -174,6 +216,7 @@ internal class PendingRuns(
     private val flushTask =
         Runnable {
             armed.store(false)
+            earlySent.store(false)
             val batch = take()
             if (batch > 0) startWriting()
         }
@@ -185,6 +228,7 @@ internal class PendingRuns(
         deadline: Deadline,
         context: CoroutineContext,
     ): Any {
+        if (closed.load()) return LinkFailures.weClosed
         awaitRoom(deadline)?.let { return it }
         val dispatcher = dispatcherOf(context)
         val offThread = codec.wireSize(value, EncodeContext.Empty).shouldEncodeOffThread()
@@ -193,11 +237,13 @@ internal class PendingRuns(
             while (tries++ < 2) {
                 acquire()
                 val written: Long
+                var filled = false
                 try {
                     stuck.load()?.let { return it }
                     val run = open ?: takeRun().also { open = it }
                     written = encodeInto(run, codec, value)
                     if (written < 0) {
+                        filled = true
                         // It does not fit what is left: this run is sealed and the value continues in a fresh one.
                         if (run.position() > 0) sealed.add(run.also { it.resetForRead() }) else spare.add(run)
                         open = null
@@ -205,6 +251,8 @@ internal class PendingRuns(
                 } finally {
                     release()
                 }
+                // A run that has filled leaves now, while the writer goes on encoding the next one, when the budget says so.
+                if (filled && early() && take() > 0) startWriting()
                 if (written >= 0) {
                     owed.addAndFetch(written)
                     if (dispatcher != null) arm(context, dispatcher) else return flushNow(deadline) ?: Unit
@@ -291,6 +339,7 @@ internal class PendingRuns(
 
     /** Takes what is owed now and writes it, in this coroutine if no flush is in flight; null when written, queued behind the flush in flight, or nothing owed. */
     private suspend fun flushNow(deadline: Deadline): Failure? {
+        earlySent.store(false)
         val batch = take()
         if (batch == 0) return stuck.load()
         startWriting()
@@ -379,7 +428,7 @@ internal class PendingRuns(
         for (i in 0 until writing.size) handedOver(writing[i])
         val answer =
             try {
-                if (writing.size == 1) route.now(writing[0]) else route.nowGroup(writing)
+                route.nowRuns(writing)
             } catch (thrown: Throwable) {
                 thrown
             }
@@ -424,8 +473,12 @@ internal class PendingRuns(
             if (failed != null) stuck.store(failed)
             for (i in 0 until batch.size) {
                 val run = batch[i]
-                run.resetForWrite()
-                if (spare.size < MAX_SPARE) spare.add(run)
+                if (released || spare.size >= maxSpare) {
+                    run.freeIfNeeded()
+                } else {
+                    run.resetForWrite()
+                    spare.add(run)
+                }
             }
             if (batch === writing) writing.clear()
             inFlight = false
@@ -449,11 +502,65 @@ internal class PendingRuns(
         }
     }
 
+    // ---- close ------------------------------------------------------------------------------------------------------
+
+    /**
+     * The link's close. Nothing owed (or a flush that failed, which the writer was told): the runs are freed and false
+     * answers, the caller closes at once. Otherwise true: the caller returns, and in the background what is owed is
+     * written, then [then] closes the link, then the runs are freed. The wait ends when everything is written, when a write
+     * fails, when [deadline] passes (a bounded policy only), or when a second close finds the first still waiting (it
+     * answers false: the caller closes at once, which fails the write in flight). [then] runs once.
+     */
+    fun closeAfterFlush(
+        deadline: Deadline,
+        then: suspend () -> Unit,
+    ): Boolean {
+        if (!closed.compareAndSet(expectedValue = false, newValue = true)) return false
+        if (stuck.load() != null || !owes()) {
+            freeRuns()
+            return false
+        }
+        CoroutineScope(worker).launch {
+            try {
+                drained(deadline)
+            } finally {
+                withContext(NonCancellable) {
+                    try {
+                        then()
+                    } finally {
+                        freeRuns()
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    /** Frees every run held but the batch in flight, whose runs [completed] frees when the link is done with them. */
+    private fun freeRuns() {
+        acquire()
+        val held = ArrayList<PlatformBuffer>(spare.size + sealed.size + 1)
+        try {
+            released = true
+            open?.let { held.add(it) }
+            open = null
+            held.addAll(sealed)
+            sealed.clear()
+            held.addAll(spare)
+            spare.clear()
+        } finally {
+            release()
+        }
+        for (run in held) run.freeIfNeeded()
+    }
+
+    /** Whether the run that just filled leaves now, as [SendBudget.early] says; a first run only once a turn. */
+    private fun early(): Boolean = budget.early == EarlyRuns.FirstRun && earlySent.compareAndSet(expectedValue = false, newValue = true)
+
     private fun takeRun(): PlatformBuffer = spare.removeLastOrNull() ?: factory.allocate(budget.runBytes.bytes)
 
     private companion object {
         const val INITIAL_RUNS = 16
-        const val MAX_SPARE = 16
         val FOREVER = kotlin.time.Duration.INFINITE
     }
 }

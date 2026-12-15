@@ -28,7 +28,7 @@ import kotlin.test.Test
 
 /**
  * Old against new, same connection shape: `old` encodes into a buffer the caller owns and sends it ([send], what a user does
- * today); `new` is `write(codec, value)` and one `flush` per burst. Opt-in: `SOCKET_AB_CODECWRITE=<out file> in the environment`. Interleaved
+ * today); `new` is `write(value, codec)` and one `flush` per burst. Opt-in: `SOCKET_AB_CODECWRITE=<out file> in the environment`. Interleaved
  * rounds, old and new swapping who goes first; a burst is waited out to the peer's last byte, and the first message's latency is
  * the peer's own clock at its first byte.
  *
@@ -177,7 +177,7 @@ class CodecWriteAbMeasurement {
                     link.send(scratch).fold({ }, { error("$it") })
                 }
             } else {
-                for (i in 0 until burst) link.write(codec, i).fold({ }, { error("$it") })
+                for (i in 0 until burst) link.write(i, codec).fold({ }, { error("$it") })
                 link.flush().fold({ }, { error("$it") })
             }
             var spins = 0

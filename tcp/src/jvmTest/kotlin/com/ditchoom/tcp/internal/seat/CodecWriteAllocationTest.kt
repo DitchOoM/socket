@@ -90,7 +90,7 @@ class CodecWriteAllocationTest {
                 val before = threads.getThreadAllocatedBytes(id)
                 var i = 0
                 while (i < count) {
-                    link.write(Fixed, 1.toByte()).fold({ }, { error("$it") })
+                    link.write(1.toByte(), Fixed).fold({ }, { error("$it") })
                     i++
                 }
                 return threads.getThreadAllocatedBytes(id) - before
