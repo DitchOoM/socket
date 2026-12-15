@@ -2889,9 +2889,11 @@ final class com.ditchoom.transport.io/OneWriteAtATime : com.ditchoom.io.chunk/Wr
 }
 
 final class com.ditchoom.transport.io/OrderedWrites : com.ditchoom.io.chunk/WriteRoute { // com.ditchoom.transport.io/OrderedWrites|null[0]
-    constructor <init>(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.io/WriteResult>) // com.ditchoom.transport.io/OrderedWrites.<init>|<init>(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.io.WriteResult>){}[0]
+    constructor <init>(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.io/WriteResult>, kotlin.coroutines/SuspendFunction2<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration, com.ditchoom.outcome/Outcome<com.ditchoom.io/BytesWritten>>? = ..., kotlin/Function0<com.ditchoom.io.chunk/PackingWriter?>? = ...) // com.ditchoom.transport.io/OrderedWrites.<init>|<init>(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.io.WriteResult>;kotlin.coroutines.SuspendFunction2<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>,kotlin.time.Duration,com.ditchoom.outcome.Outcome<com.ditchoom.io.BytesWritten>>?;kotlin.Function0<com.ditchoom.io.chunk.PackingWriter?>?){}[0]
 
+    final fun nowRuns(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin/Any // com.ditchoom.transport.io/OrderedWrites.nowRuns|nowRuns(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
     final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration) // com.ditchoom.transport.io/OrderedWrites.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+    final suspend fun writeGroup(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, kotlin.time/Duration) // com.ditchoom.transport.io/OrderedWrites.writeGroup|writeGroup(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;kotlin.time.Duration){}[0]
 }
 
 final class com.ditchoom.transport.trace.net/TracedCapability { // com.ditchoom.transport.trace.net/TracedCapability|null[0]
@@ -3539,7 +3541,7 @@ final class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads { 
 }
 
 final class com.ditchoom.transport/SocketSends : com.ditchoom.io/ChunkedSends { // com.ditchoom.transport/SocketSends|null[0]
-    constructor <init>(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.buffer/BufferFactory>) // com.ditchoom.transport/SocketSends.<init>|<init>(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
+    constructor <init>(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.io.chunk/SendBudget>, kotlin/Function0<com.ditchoom.buffer/BufferFactory>) // com.ditchoom.transport/SocketSends.<init>|<init>(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
 }
 
 final class com.ditchoom.transport/SocketTimeoutException : com.ditchoom.transport/ConnectionFailure, com.ditchoom.transport/SocketException { // com.ditchoom.transport/SocketTimeoutException|null[0]
@@ -3696,6 +3698,8 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
         final fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.transport/TransportConfig.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     final val redialHints // com.ditchoom.transport/TransportConfig.redialHints|{}redialHints[0]
         final fun <get-redialHints>(): com.ditchoom.transport/RedialHints // com.ditchoom.transport/TransportConfig.redialHints.<get-redialHints>|<get-redialHints>(){}[0]
+    final val sendBudget // com.ditchoom.transport/TransportConfig.sendBudget|{}sendBudget[0]
+        final fun <get-sendBudget>(): com.ditchoom.io.chunk/SendBudget // com.ditchoom.transport/TransportConfig.sendBudget.<get-sendBudget>|<get-sendBudget>(){}[0]
     final val serverTls // com.ditchoom.transport/TransportConfig.serverTls|{}serverTls[0]
         final fun <get-serverTls>(): com.ditchoom.transport/TlsServerConfig? // com.ditchoom.transport/TransportConfig.serverTls.<get-serverTls>|<get-serverTls>(){}[0]
     final val slowStep // com.ditchoom.transport/TransportConfig.slowStep|{}slowStep[0]
@@ -3724,6 +3728,8 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
     final fun withObserver(com.ditchoom.sansio/Observer): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withObserver|withObserver(com.ditchoom.sansio.Observer){}[0]
     final fun withReadPolicy(com.ditchoom.io/Deadline): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withReadPolicy|withReadPolicy(com.ditchoom.io.Deadline){}[0]
     final fun withRedialHints(com.ditchoom.transport/RedialHints): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withRedialHints|withRedialHints(com.ditchoom.transport.RedialHints){}[0]
+    final fun withSendBudget(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withSendBudget|withSendBudget(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
+    final fun withSendBudget(com.ditchoom.io.chunk/SendBudget): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withSendBudget|withSendBudget(com.ditchoom.io.chunk.SendBudget){}[0]
     final fun withServerTls(com.ditchoom.transport/TlsIdentity): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withServerTls|withServerTls(com.ditchoom.transport.TlsIdentity){}[0]
     final fun withServerTls(com.ditchoom.transport/TlsServerConfig): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withServerTls|withServerTls(com.ditchoom.transport.TlsServerConfig){}[0]
     final fun withSlowStep(com.ditchoom.transport/SlowStep): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withSlowStep|withSlowStep(com.ditchoom.transport.SlowStep){}[0]
@@ -3892,7 +3898,7 @@ final fun (kotlin.coroutines/CoroutineContext).com.ditchoom.transport/attemptLog
 final fun com.ditchoom.transport.io/notTaken(kotlin.time/Duration): com.ditchoom.transport/SocketTimeoutException // com.ditchoom.transport.io/notTaken|notTaken(kotlin.time.Duration){}[0]
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount){}[0]
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable, com.ditchoom.buffer/ByteCount, com.ditchoom.sansio/Clock): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock){}[0]
-final fun com.ditchoom.transport/ScopedSends(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.buffer/BufferFactory> = ...): com.ditchoom.transport/SocketSends // com.ditchoom.transport/ScopedSends|ScopedSends(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
+final fun com.ditchoom.transport/ScopedSends(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.io.chunk/SendBudget> = ..., kotlin/Function0<com.ditchoom.buffer/BufferFactory> = ...): com.ditchoom.transport/SocketSends // com.ditchoom.transport/ScopedSends|ScopedSends(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
 final fun com.ditchoom.transport/certificateHost(kotlin/String): kotlin/String // com.ditchoom.transport/certificateHost|certificateHost(kotlin.String){}[0]
 final fun com.ditchoom.transport/dialEnd(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.transport/dialEnd|dialEnd(kotlin.Throwable){}[0]
 final fun com.ditchoom.transport/dnsNameOf(kotlin/String): kotlin/String // com.ditchoom.transport/dnsNameOf|dnsNameOf(kotlin.String){}[0]

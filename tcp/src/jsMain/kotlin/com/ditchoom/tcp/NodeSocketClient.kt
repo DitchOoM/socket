@@ -176,7 +176,8 @@ open class NodeSocket(
     override val scopedReads: ScopedReads get() = linkReads
 
     @InternalSocketApi
-    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads) { config.bufferFactory }
+    override val scopedSends: ScopedSends =
+        ScopedSends(OrderedWrites(::write, ::writeGathered, ::packerNow), linkReads, { config.sendBudget }) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
@@ -231,6 +232,12 @@ open class NodeSocket(
      */
     private var packer: PackingWriter? = null
     private var packedSocket: Socket? = null
+
+    /** The writer for runs of codec writes: the open socket's. */
+    private fun packerNow(): PackingWriter? {
+        val socket = netSocket
+        return if (socket == null || !isOpen) null else packerFor(socket)
+    }
 
     private fun packerFor(socket: Socket): PackingWriter {
         packer?.takeIf { packedSocket === socket }?.let { return it }
@@ -329,6 +336,12 @@ open class NodeSocket(
     }
 
     override suspend fun close() {
+        // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
+        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
+        closeNow()
+    }
+
+    private suspend fun closeNow() {
         scopedReads.close()
         val socket = netSocket ?: return
         cleanSocket(socket)

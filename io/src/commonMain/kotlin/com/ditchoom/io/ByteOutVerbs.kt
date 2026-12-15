@@ -66,8 +66,8 @@ suspend inline fun <T> ByteOut.send(
  * What [codec] throws is thrown unchanged, with nothing taken. On a link that does not batch this is [send].
  */
 suspend inline fun <T> ByteOut.write(
-    codec: Codec<T>,
     value: T,
+    codec: Codec<T>,
     policy: Deadline = writePolicy,
 ): Outcome<Unit> {
     val sends = scopedSends

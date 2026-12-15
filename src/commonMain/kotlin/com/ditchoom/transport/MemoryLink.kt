@@ -10,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.MonotonicClock
@@ -186,6 +187,12 @@ class MemoryLink(
 
     /** This side closes the link: reads and sends answer it. */
     fun close() {
+        // Codec writes still owed leave first, in the background; then the link closes.
+        if (scopedSends.closeAfterFlush(Deadline.UntilClosed) { closeNow() }) return
+        closeNow()
+    }
+
+    private fun closeNow() {
         linkReads.close()
         // What every link's read does when this side closes it.
         val closed = SocketClosedException.General("The link is closed.")

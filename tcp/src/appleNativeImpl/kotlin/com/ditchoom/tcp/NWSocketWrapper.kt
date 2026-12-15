@@ -145,7 +145,8 @@ open class NWSocketWrapper(
     override val scopedReads: ScopedReads get() = linkReads
 
     @InternalSocketApi
-    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads) { config.bufferFactory }
+    override val scopedSends: ScopedSends =
+        ScopedSends(OrderedWrites(::write, ::writeGathered, ::packerNow), linkReads, { config.sendBudget }) { config.bufferFactory }
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
@@ -239,6 +240,12 @@ open class NWSocketWrapper(
             }
         }
         return deferred
+    }
+
+    /** The writer for runs of codec writes: the connection's, once it is ready and while this side has not closed it. */
+    private fun packerNow(): PackingWriter? {
+        if (closedLocally || !connectionReady) return null
+        return connection?.let(::packerFor)
     }
 
     /**
@@ -360,6 +367,12 @@ open class NWSocketWrapper(
      * The drain holds the connection's release and the send sink, nothing of the caller or of this socket.
      */
     override suspend fun close() {
+        // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
+        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
+        closeNow()
+    }
+
+    private suspend fun closeNow() {
         scopedReads.close()
         val sending = packerCell.value
         val held = holding

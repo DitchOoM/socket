@@ -35,7 +35,7 @@ open class ChunkedSends(
     /** Where the memory of codec writes comes from, read at the first one: the link's own factory, never a private allocator. */
     private val memory: () -> BufferFactory = { BufferFactory.Default },
     /** How much a link may owe the peer from codec writes before a writer waits. */
-    private val budget: SendBudget = SendBudget.Default,
+    private val budget: () -> SendBudget = { SendBudget.Default },
     /** Where a value too large for a run is encoded. */
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) : ScopedSends() {
@@ -43,7 +43,7 @@ open class ChunkedSends(
     private val pending = AtomicReference<PendingRuns?>(null)
 
     private fun runs(): PendingRuns =
-        pending.load() ?: PendingRuns(memory(), budget, route, failures, worker, ::counted).let {
+        pending.load() ?: PendingRuns(memory(), budget(), route, failures, worker, ::counted).let {
             if (pending.compareAndSet(null, it)) it else pending.load()!!
         }
 
@@ -102,6 +102,11 @@ open class ChunkedSends(
             if (e is kotlinx.coroutines.CancellationException || e is RuntimeException && e !is IllegalStateException) throw e
             failures.failure(e)
         }
+
+    final override fun closeAfterFlush(
+        policy: Deadline,
+        then: suspend () -> Unit,
+    ): Boolean = pending.load()?.closeAfterFlush(policy, then) ?: false
 
     final override suspend fun flushed(policy: Deadline): Any = pending.load()?.drained(policy) ?: Unit
 
