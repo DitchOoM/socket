@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.quic.forEach
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -19,9 +19,15 @@ class RecvInfoLifecycleGuardTests {
         handles.forEach(RecvInfoLifecycleGuard::onNew)
         // One pass of the measured code loads and links what it touches (a fixed 944 B measured); both stay short of the
         // compiler that would remove a box, which would prove nothing of the interpreted code a short run executes.
-        allocatedBy { repeat(MEASURED_ROUNDS) { for (handle in handles) RecvInfoLifecycleGuard.onUse(handle) } }
-        val nothing = allocatedBy { }
-        val checked = allocatedBy { repeat(MEASURED_ROUNDS) { for (handle in handles) RecvInfoLifecycleGuard.onUse(handle) } }
+        AllocationWindows.bytesOf { repeat(MEASURED_ROUNDS) { for (handle in handles) RecvInfoLifecycleGuard.onUse(handle) } }
+        // A real allocation per check is in every window; a compile request's one-time charge is in one.
+        val nothing = AllocationWindows.smallestOf { }
+        val checked =
+            AllocationWindows.smallestOf {
+                repeat(
+                    MEASURED_ROUNDS,
+                ) { for (handle in handles) RecvInfoLifecycleGuard.onUse(handle) }
+            }
         assertEquals(nothing, checked, "checking ${MEASURED_ROUNDS * HANDLES} uses allocated $checked bytes, measuring nothing $nothing")
     }
 
@@ -48,15 +54,6 @@ class RecvInfoLifecycleGuardTests {
         RecvInfoLifecycleGuard.onFree(handle)
         RecvInfoLifecycleGuard.onNew(handle)
         RecvInfoLifecycleGuard.onUse(handle)
-    }
-
-    /** The bytes this thread allocated while running [block]. */
-    private inline fun allocatedBy(block: () -> Unit): Long {
-        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val id = Thread.currentThread().id
-        val before = threads.getThreadAllocatedBytes(id)
-        block()
-        return threads.getThreadAllocatedBytes(id) - before
     }
 
     private companion object {

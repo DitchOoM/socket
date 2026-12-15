@@ -634,6 +634,18 @@ allprojects {
     }
 }
 
+// The one way a JVM test measures a thread's allocation (test-shared/allocation-gate): the smallest of several windows, so a one-time
+// JIT compile-request charge never fails an exact-zero gate. Test sources only; every module with a jvmTest source set compiles it.
+allprojects {
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "jvmTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/allocation-gate/kotlin"))
+            }
+        }
+    }
+}
+
 ktlint {
     verbose.set(true)
     outputToConsole.set(true)

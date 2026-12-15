@@ -2576,6 +2576,12 @@ public class CoreDefaultsCheck {
         "\\belapsedNow\\s*\\(|\\bmeasureTime(?:dValue)?\\b|\\bnanoTime\\s*\\(|\\bcurrentTimeMillis\\s*\\(|\\bgetTimeMillis\\s*\\("
             + "|\\bperformance\\s*\\.\\s*now\\s*\\(");
 
+    /** A direct read of a thread's allocation counter: a test reads it through `AllocationWindows` (test-shared/allocation-gate), which holds the smallest of 8 windows. */
+    static final Pattern DIRECT_ALLOCATION_READ = Pattern.compile("\\bgetThreadAllocatedBytes\\s*\\(|\\bthreadAllocatedBytes\\s*\\(");
+
+    /** Measurement and benchmark classes by name: they publish numbers and gate nothing. */
+    static final Pattern MEASURING_CLASS = Pattern.compile(".*(?:Bench|Measure|Comparison).*");
+
     /** A test that defines or builds a clock it drives: its time readings are its own. */
     static final Pattern CONTROLLED_CLOCK = Pattern.compile("\\bVirtualClock\\w*|\\bvirtualClocks\\b|\\bTestTimeSource\\b|:\\s*Clock\\s*\\{|\\bTestCoroutineScheduler\\b");
 
@@ -2695,6 +2701,15 @@ public class CoreDefaultsCheck {
         for (Pattern p : exempt) if (p.matcher(cls).matches()) return out;
         String[] raw = source.split("\n", -1);
         String[] code = strip(source).split("\n", -1);
+        // A gate that reads a thread's allocation counter itself holds one window: a JIT compile request's one-time charge fails it.
+        if (!MEASURING_CLASS.matcher(cls.substring(cls.lastIndexOf('.') + 1)).matches()) {
+            for (int i = 0; i < code.length; i++) {
+                if (!code[i].stripLeading().startsWith("import ") && DIRECT_ALLOCATION_READ.matcher(code[i]).find()) {
+                    out.add(new Finding(path, i + 1, "X", "allocation read outside AllocationWindows: " + raw[i].strip()));
+                    break; // one entry a file: the file moves to the helper as a whole
+                }
+            }
+        }
         // A file with a clock of its own that the test drives reads time it controls, not the machine's.
         if (CONTROLLED_CLOCK.matcher(String.join("\n", code)).find()) return out;
         Set<String> timed = timeNames(code);
@@ -2810,6 +2825,7 @@ public class CoreDefaultsCheck {
         planted.put("val ran = since.elapsedNow()\nassertEquals(\n    2,\n    ran.inWholeSeconds,\n)", "io/src/androidInstrumentedTest/kotlin/C.kt");
         planted.put("Thread.sleep(100)\nassertEquals(3, count)", "tcp/src/commonJvmTest/kotlin/D.kt");
         planted.put("runBlocking {\n    delay(100)\n    assertEquals(3, count)\n}", test);
+        planted.put("val before = threads.getThreadAllocatedBytes(id)", "io/src/jvmTest/kotlin/com/ditchoom/io/FooAllocationTest.kt");
         planted.put("assertTrue(mark.elapsedNow() < 1.seconds)", "testsuite/src/commonMain/kotlin/com/ditchoom/E.kt");
         for (var entry : planted.entrySet()) {
             if (ruleSpeed(entry.getValue(), entry.getKey() + "\n", none).isEmpty()) {
@@ -2819,6 +2835,8 @@ public class CoreDefaultsCheck {
         }
         Map<String, String> clean = new LinkedHashMap<>();
         // A hang guard stops a stuck test; nothing reads how long anything took.
+        clean.put("val before = AllocationWindows.allocatedBytes()", "io/src/jvmTest/kotlin/com/ditchoom/io/FooAllocationTest.kt");
+        clean.put("val before = threads.getThreadAllocatedBytes(id)", "io/src/jvmTest/kotlin/com/ditchoom/io/FooBenchmark.kt");
         clean.put("class Steps : Clock {\n}\nassertEquals(5.seconds, mark.elapsedNow())", test);
         clean.put("withTimeout(10.seconds) { done.await() }\nassertEquals(3, count)", test);
         clean.put("val began = markNow()\nwork()\nassertEquals(3, count) // the mark is not asserted on", test);
