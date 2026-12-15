@@ -109,9 +109,18 @@ internal class ServerConn {
     /** quiche's own error, once it closed the connection itself; null while it has not. */
     fun localError() = conn?.let { api.connLocalError(it) }
 
+    /** How many times the core freed the server's quiche connection. */
+    @Volatile var freed = 0
+        private set
+
     fun over(inner: QuicheApi): QuicheApi {
         api = inner
         return object : QuicheApi by inner {
+            override fun connFree(conn: QuicheConn) {
+                freed++
+                inner.connFree(conn)
+            }
+
             override fun connRecv(
                 conn: QuicheConn,
                 buf: Long,

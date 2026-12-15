@@ -21,6 +21,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -58,6 +60,11 @@ class HandshakeRebindVirtualTests {
         val replied: List<VirtualPair.Hop>,
         val serverPaths: Int,
         val echoed: Int,
+        /** Passes both loops made, over [stalledFor] of virtual time once the handshake could no longer complete. */
+        val stalledPasses: Long,
+        val stalledFor: Duration,
+        /** How many times the server's quiche connection was freed by the end of the stalled window. */
+        val serverFreed: Int,
     ) {
         fun rx(at: PathKey) = received.filter { it.address == at }.sumOf { it.size }
 
@@ -67,7 +74,8 @@ class HandshakeRebindVirtualTests {
 
         override fun toString() =
             "established=$established rxOld=${rx(old)} rxNew=${rx(moved)}/${datagramsFrom(moved)} " +
-                "txOld=${tx(old)} txNew=${tx(moved)} serverPaths=$serverPaths echoed=$echoed"
+                "txOld=${tx(old)} txNew=${tx(moved)} serverPaths=$serverPaths echoed=$echoed " +
+                "stalledPasses=$stalledPasses/$stalledFor serverFreed=$serverFreed"
     }
 
     private fun run(
@@ -107,6 +115,11 @@ class HandshakeRebindVirtualTests {
                 pair.runUntil(within = 5.seconds) { echoed > 0 }
             }
             pair.runFor(1.seconds)
+            val passesBefore = pair.passes
+            val timeBefore = pair.now()
+            if (!established) pair.runFor(STALLED_LIFE, passBudget = MAX_PASSES_PER_STALLED_SECOND * STALLED_LIFE.inWholeSeconds)
+            val stalledFor = (pair.now() - timeBefore).nanoseconds
+            val stalledPasses = pair.passes - passesBefore
             seen =
                 Observed(
                     old,
@@ -116,6 +129,9 @@ class HandshakeRebindVirtualTests {
                     pair.repliedTo.toList(),
                     (0L until 4L).count { server.pathStats(it) != null },
                     echoed,
+                    stalledPasses,
+                    stalledFor,
+                    server.freed,
                 )
             accepted.cancel()
         }
@@ -132,6 +148,11 @@ class HandshakeRebindVirtualTests {
         assertEquals(1, seen.serverPaths, "$what: quiche made a path for a handshake packet from the new address: $seen")
         assertTrue(seen.tx(seen.old) <= 3 * seen.rx(seen.old), "$what: more than 3x what the old address sent went to it: $seen")
         assertFalse(seen.established, "$what: the client's handshake completed with no answer from the server: $seen")
+        assertTrue(
+            seen.stalledPasses <= MAX_PASSES_PER_STALLED_SECOND * seen.stalledFor.inWholeSeconds,
+            "$what: the loops kept passing while nothing could happen: $seen",
+        )
+        assertEquals(1, seen.serverFreed, "$what: the server's connection was not freed once its handshake ended: $seen")
     }
 
     @Test fun addressChangedAfterTheFirstInitialIsNotAnsweredAndDoesNotCompleteTheHandshake() =
@@ -203,5 +224,11 @@ class HandshakeRebindVirtualTests {
 
     private companion object {
         const val PAYLOAD = 600
+
+        /** The whole life of a handshake that never completes: its 10 s bound, then the server holds the connection to its 30 s idle timeout. */
+        val STALLED_LIFE = 45.seconds
+
+        /** A handshake in its last seconds probes a few times a second: a loop spinning on a due wake makes thousands. */
+        const val MAX_PASSES_PER_STALLED_SECOND = 2_000L
     }
 }

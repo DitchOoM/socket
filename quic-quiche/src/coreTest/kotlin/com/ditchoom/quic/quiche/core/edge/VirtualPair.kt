@@ -385,11 +385,21 @@ internal class VirtualPair private constructor(
         }
     }
 
-    /** Runs [length] of virtual time. */
-    suspend fun runFor(length: Duration) {
+    /**
+     * Runs [length] of virtual time; fails at once when the loops make more than [passBudget] passes in it, as when a wake
+     * stays due and time creeps forward by [MIN_STEP] at a time.
+     */
+    suspend fun runFor(
+        length: Duration,
+        passBudget: Long = Long.MAX_VALUE,
+    ) {
         val until = clock.at.value + length.inWholeNanoseconds
+        val ceiling = if (passBudget == Long.MAX_VALUE) Long.MAX_VALUE else passes + passBudget
         while (true) {
             val due = settle()
+            check(passes <= ceiling) {
+                "more than $passBudget passes in $length of virtual time, at ${now()} ns; the next wake is due at ${due - ORIGIN} ns"
+            }
             if (clock.at.value >= until) return
             advanceTo(minOf(due, nextArrival(), feedTimer.due(), until).coerceAtLeast(clock.at.value + MIN_STEP).coerceAtMost(until))
         }
