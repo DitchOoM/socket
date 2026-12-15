@@ -1,5 +1,8 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -245,9 +248,10 @@ class LateEventTest {
             assertTrue(r.isReusable)
             r.begin(conn, ex.lease, handler, NoPieceHandler)
             val before = o.pool.refusedLate
-            val late = Counted()
+            var released = 0
+            val late = foreignByteSegments(listOf(ReadBuffer.EMPTY_BUFFER)) { released++ }
             r.piece(over, late)
-            assertEquals(1, late.released)
+            assertEquals(1, released)
             r.settle(over, Reception.O_ANSWERED, End.PeerFinished)
             r.finish(over).let { }
             r.endStream(over, End.PeerFinished)
@@ -258,14 +262,6 @@ class LateEventTest {
             assertTrue(!r.isReusable, "and its turn is still the lane's")
         }
 
-    private class Counted : ByteSegments {
-        var released = 0
-        override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
-
-        override fun release() {
-            released++
-        }
-    }
 }
 
 private fun ReadBuffer.text(): String = readString(remaining())

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.sansio.testkit.view
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -37,9 +38,9 @@ class ClientServerTest {
             val body = StringBuilder()
             return object : RequestEvents {
                 override fun piece(content: ByteSegments) {
-                    val b = content.bytes
+                    val b = content.view()
                     while (b.hasRemaining()) body.append((b.readByte().toInt() and 0xFF).toChar())
-                    content.release()
+                    content.close()
                 }
 
                 override fun contentEnded(
@@ -177,7 +178,7 @@ class ClientServerTest {
                     serverAbove,
                 )
                 object : RequestEvents {
-                    override fun piece(content: ByteSegments) = content.release()
+                    override fun piece(content: ByteSegments) = content.close()
 
                     override fun contentEnded(
                         end: End,

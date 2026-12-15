@@ -307,9 +307,9 @@ private class H2Rig : WholeResponseRig {
             }
         }
 
-        private fun Kept.takeInto(to: StringBuilder) {
-            to.append(bytes.ascii())
-            release()
+        private fun ByteSegments.takeInto(to: StringBuilder) {
+            forEachRun { to.append(it.ascii()) }
+            close()
         }
 
         override fun ended(

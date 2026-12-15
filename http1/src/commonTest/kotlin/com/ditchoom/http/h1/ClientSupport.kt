@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -95,11 +96,11 @@ class ScriptedContent(
     ResponseContent {
     private var next = 0
     var finished = false
-    private val buffers = pieces.map { wire(it) }
+    private val buffers = pieces.map { ConstantBody(wire(it)) }
 
     override fun writeTo(out: ContentOutlet) {
         while (next < pieces.size) {
-            if (out.piece(buffers[next]) == Put.Full) return
+            if (!out.offer(buffers[next])) return
             next++
         }
         if (!finished && out.finish(trailers) == Put.Taken) finished = true
@@ -199,4 +200,12 @@ fun assertSameAtEverySplit(case: ClientCase): String {
     for (k in 1 until size) assertEquals(whole, runCase(case, intArrayOf(k, size)), "${case.name}: split at $k of $size")
     assertEquals(whole, runCase(case, IntArray(size) { it + 1 }), "${case.name}: byte by byte")
     return whole
+}
+
+// A constant body offered as owned segments; a full outlet hands them back, and they are closed.
+private fun ContentOutlet.offer(body: ConstantBody): Boolean {
+    val segments = body.segments()
+    if (piece(segments) == Put.Taken) return true
+    segments.close()
+    return false
 }

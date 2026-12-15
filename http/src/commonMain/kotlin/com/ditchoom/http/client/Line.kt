@@ -101,7 +101,7 @@ internal class Line(
         val r = serving
         if (r is Reception) return r.piece(servingTurn, content)
         pool.refuseLate()
-        content.release()
+        content.close()
     }
 
     override fun writeTo(out: ContentOutlet) {

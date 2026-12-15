@@ -1,5 +1,11 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.http.client
 
+import com.ditchoom.sansio.ownedCopy
+import com.ditchoom.buffer.pool.runCountOf
+import com.ditchoom.buffer.pool.handleOf
+import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -101,7 +107,9 @@ internal class Reception(
         private set
     private var offered = OFFER_NONE
     private var pieces = 0
-    private var held: ByteSegments = NoKept
+    // The one piece of a content in one piece, held by its raw handle while [holding]: the caller reads it in place.
+    private var held = 0L
+    private var holding = false
     private var assembled: PlatformBuffer = buffers.allocate(0.bytes)
 
     private val cancelled: CompletionHandler = { leave() }
@@ -194,13 +202,15 @@ internal class Reception(
     fun contentView(): ReadBuffer =
         when (pieces) {
             0 -> ReadBuffer.EMPTY_BUFFER
-            1 -> held.bytes
-            else -> {
-                assembled.position(0)
-                assembled.setLimit(received.toInt())
-                assembled
-            }
+            1 -> if (holding) byteSegmentsOf(held).onlyRun() else assembledView()
+            else -> assembledView()
         }
+
+    private fun assembledView(): ReadBuffer {
+        assembled.position(0)
+        assembled.setLimit(received.toInt())
+        return assembled
+    }
 
     /** Releases the content: by whoever the hand-over made it the content of. */
     fun releaseContent() {
@@ -251,37 +261,41 @@ internal class Reception(
         turn: Turn,
         content: ByteSegments,
     ) {
-        if (!admits(turn)) return content.release()
-        val n = content.bytes.remaining()
+        if (!admits(turn)) return content.close()
+        val n = content.size.inWholeBytes.toInt()
         if (streaming == ON_LANE) return handle(turn, content, n)
         if (streaming == ON_CALLER) {
             received += n
             if (stream.offer(turn, content) == Admission.Late) pool.refuseLate()
             return
         }
-        if (tooLarge != 0) return content.release()
+        if (tooLarge != 0) return content.close()
         if (received + n > maxContent) {
             tooLarge = 1
             releaseHeld()
-            return content.release()
+            return content.close()
         }
         received += n
         when (pieces) {
             0 -> {
                 pool.pause(Pool.BEFORE_HOLD)
-                held = content
-            }
-            1 -> {
-                ensureAssembled(received.toInt())
-                assembled.write(held.bytes)
-                releaseHeld()
-                assembled.write(content.bytes)
-                content.release()
+                if (content.runCountOf() == 1) {
+                    held = handleOf(content)
+                    holding = true
+                } else {
+                    ensureAssembled(received.toInt())
+                    content.forEachRun { assembled.write(it) }
+                    content.close()
+                }
             }
             else -> {
                 ensureAssembled(received.toInt())
-                assembled.write(content.bytes)
-                content.release()
+                if (holding) {
+                    assembled.write(byteSegmentsOf(held).onlyRun())
+                    releaseHeld()
+                }
+                content.forEachRun { assembled.write(it) }
+                content.close()
             }
         }
         pieces++
@@ -296,15 +310,15 @@ internal class Reception(
         n: Int,
     ) {
         received += n
-        if (laneHandled !== LaneHandled.Clean) return content.release()
+        if (laneHandled !== LaneHandled.Clean) return content.close()
         try {
-            onLane.piece(content.bytes)
+            content.forEachRun { onLane.piece(it) }
         } catch (e: Throwable) {
             laneHandled = LaneHandled.Threw(e)
             // The caller rethrows it now and ends the connection; the rest of the content is released as it comes.
             waiter.exchange(Answered).resume(Unit)
         } finally {
-            content.release()
+            content.close()
         }
     }
 
@@ -315,7 +329,13 @@ internal class Reception(
     ) {
         if (!admits(turn)) return
         if (offered == OFFER_NONE) {
-            if (out.piece(content) != Put.Taken) return
+            // The caller's content is borrowed and the connection may still hold the piece after the call returns (a
+            // response can come before the request content has left): it goes as an owned copy in this line's memory.
+            val owned = buffers.ownedCopy(content)
+            if (out.piece(owned) != Put.Taken) {
+                owned.close()
+                return
+            }
             offered = OFFER_PIECE
         }
         if (offered == OFFER_PIECE && out.finish(Fields.Empty) == Put.Taken) offered = OFFER_DONE
@@ -360,10 +380,9 @@ internal class Reception(
     }
 
     private fun releaseHeld() {
-        val h = held
-        if (h !== NoKept) {
-            held = NoKept
-            h.release()
+        if (holding) {
+            holding = false
+            byteSegmentsOf(held).close()
         }
     }
 
@@ -439,11 +458,4 @@ internal sealed interface LaneHandled {
     class Threw(
         val error: Throwable,
     ) : LaneHandled
-}
-
-/** No piece held. */
-private object NoKept : ByteSegments {
-    override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
-
-    override fun release() = Unit
 }

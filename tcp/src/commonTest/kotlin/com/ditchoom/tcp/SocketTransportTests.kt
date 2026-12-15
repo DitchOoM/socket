@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.sansio.testkit.view
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -195,17 +196,17 @@ class SocketTransportTests {
             // 4 chunks of 1 KiB: at most 4 KiB can be held at once.
             val transport = BoundedTransport(server.port(), Limits.Default.withMaxHeldBytes(4096.bytes), chunkBytes = 1024)
             val closed = async(Dispatchers.Default) { session.runOn(transport) }
-            val held = ArrayList<com.ditchoom.sansio.Kept>()
+            val held = ArrayList<com.ditchoom.buffer.pool.ByteSegments>()
             // Hold everything: the pump runs out of chunks and stops reading.
             while (withTimeoutOrNull(500.milliseconds) { frames.kept.receive() }?.also { held += it } != null) Unit
             assertTrue(held.size in 1..4, "with 4 KiB of chunks held, at most 4 frames of 1000 bytes are read; got ${held.size}")
             // Release them: reading resumes, and every frame arrives whole and in order.
             var next = 0
 
-            fun check(k: com.ditchoom.sansio.Kept) {
-                assertTrue(isPattern(k.bytes, 1000, next), "kept frame $next intact")
+            fun check(k: com.ditchoom.buffer.pool.ByteSegments) {
+                assertTrue(isPattern(k.view(), 1000, next), "kept frame $next intact")
                 next++
-                k.release()
+                k.close()
             }
             held.forEach(::check)
             while (next < count) check(withTimeout(10.seconds) { frames.kept.receive() })

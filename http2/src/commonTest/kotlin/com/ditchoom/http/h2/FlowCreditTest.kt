@@ -30,7 +30,7 @@ class FlowCreditTest {
         override fun head(response: ReceivedHead) = Unit
 
         override fun piece(content: ByteSegments) {
-            bytes += content.bytes.remaining()
+            bytes += content.size.inWholeBytes.toInt()
             pieces.add(content)
         }
 
@@ -43,7 +43,7 @@ class FlowCreditTest {
         }
 
         fun releaseAll() {
-            for (p in pieces) p.release()
+            for (p in pieces) p.close()
             pieces.clear()
         }
     }

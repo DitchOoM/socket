@@ -1,5 +1,9 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.pool.handleOf
+import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End
@@ -74,11 +78,11 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
     ): Admission {
         val now = word.load()
         if (now ushr TURN_SHIFT != turn.number || now and ENDED != 0L) {
-            piece.release()
+            piece.close()
             return Admission.Late
         }
         if (now and CLOSED != 0L) {
-            piece.release()
+            piece.close()
             return Admission.Left
         }
         if (tailAt == SEGMENT) {
@@ -87,15 +91,15 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
             tail = next
             tailAt = 0
         }
-        tail.items[tailAt] = piece
+        tail.items[tailAt] = handleOf(piece)
         tailAt++
         while (true) {
             val w = word.load()
             if (w and CLOSED != 0L) {
                 // Closed before it was counted: the caller's drain stopped short of it, so it is ours to release.
                 tailAt--
-                tail.items[tailAt] = NoPiece
-                piece.release()
+                tail.items[tailAt] = 0L
+                piece.close()
                 return Admission.Left
             }
             if (word.compareAndSet(w, w + ONE)) break
@@ -147,9 +151,9 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
                 if (count(w) > taken) {
                     val piece = take()
                     try {
-                        each.emit(piece.bytes)
+                        piece.forEachRun { each.emit(it) }
                     } finally {
-                        piece.release()
+                        piece.close()
                     }
                     continue
                 }
@@ -172,9 +176,9 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
                 if (count(w) > taken) {
                     val piece = take()
                     try {
-                        return Outcome.ok(block(piece.bytes))
+                        return Outcome.ok(block(piece.onlyRun()))
                     } finally {
-                        piece.release()
+                        piece.close()
                     }
                 }
                 if (w and ENDED != 0L) return Outcome.failed(ending)
@@ -200,7 +204,7 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
             if (word.compareAndSet(w, w or CLOSED)) break
         }
         val offered = count(w)
-        while (taken < offered) take().release()
+        while (taken < offered) take().close()
     }
 
     /** Open for [turn]: the lane [end]ed the last one, or never began. Caller only. */
@@ -244,8 +248,8 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
             used.next = ChainEnd
             spare.compareAndSet(ChainEnd, used).let { }
         }
-        val piece = head.items[headAt]
-        head.items[headAt] = NoPiece
+        val piece = byteSegmentsOf(head.items[headAt])
+        head.items[headAt] = 0L
         headAt++
         taken++
         return piece
@@ -281,7 +285,8 @@ private object ChainEnd : Chain
 
 /** A run of queued pieces; [next] is written by the producer before the count that reaches it is published. */
 private class Segment : Chain {
-    val items = Array<ByteSegments>(SEGMENT_SIZE) { NoPiece }
+    // Raw handles of the pieces: an array of the value class would box each one.
+    val items = LongArray(SEGMENT_SIZE)
     var next: Chain = ChainEnd
 }
 
@@ -292,11 +297,4 @@ private object Idle : Continuation<Unit> {
     override val context: CoroutineContext get() = EmptyCoroutineContext
 
     override fun resumeWith(result: Result<Unit>) = Unit
-}
-
-/** An empty place in a segment. */
-private object NoPiece : ByteSegments {
-    override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
-
-    override fun release() = Unit
 }

@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.sansio.testkit.view
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.Method
@@ -116,8 +117,8 @@ private class Builder(
     fun events() =
         object : RequestEvents {
             override fun piece(content: ByteSegments) {
-                body.append(text(content.bytes))
-                content.release()
+                body.append(text(content.view()))
+                content.close()
             }
 
             override fun contentEnded(
@@ -147,8 +148,8 @@ internal fun clientTrace(steps: List<Step>): WireTrace {
             }
 
             override fun piece(content: ByteSegments) {
-                messages.last().body.append(text(content.bytes))
-                content.release()
+                messages.last().body.append(text(content.view()))
+                content.close()
             }
 
             override fun ended(

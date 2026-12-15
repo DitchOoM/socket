@@ -1,5 +1,8 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
@@ -32,12 +35,6 @@ abstract class LateLane {
             context: CoroutineContext,
             block: Runnable,
         ) = Unit
-    }
-
-    private object Nothing : ByteSegments {
-        override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
-
-        override fun release() = Unit
     }
 
     /** An attempt the caller began. */
@@ -74,7 +71,7 @@ abstract class LateLane {
         first.reception.endStream(first.turn, END)
         resumed.set(1)
         val it = late(first)
-        it.reception.piece(it.turn, Nothing)
+        it.reception.piece(it.turn, foreignByteSegments(listOf(ReadBuffer.EMPTY_BUFFER)) {})
         it.reception.settle(it.turn, Reception.O_ENDED, END)
         it.reception.finish(it.turn).let { }
         it.reception.endStream(it.turn, END)

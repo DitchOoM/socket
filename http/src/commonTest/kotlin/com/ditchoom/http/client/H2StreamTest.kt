@@ -64,8 +64,8 @@ class H2StreamTest {
         override fun head(response: ReceivedHead) = Unit
 
         override fun piece(content: ByteSegments) {
-            bytes += content.bytes.remaining()
-            content.release()
+            bytes += content.size.inWholeBytes.toInt()
+            content.close()
         }
 
         override fun ended(

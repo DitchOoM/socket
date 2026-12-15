@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp.sansio
 
+import com.ditchoom.sansio.testkit.view
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -71,9 +73,9 @@ class H1ServerOverTcpTests {
                     val body = StringBuilder()
                     object : RequestEvents {
                         override fun piece(content: ByteSegments) {
-                            val b = content.bytes
+                            val b = content.view()
                             while (b.hasRemaining()) body.append((b.readByte().toInt() and 0xFF).toChar())
-                            content.release()
+                            content.close()
                         }
 
                         override fun contentEnded(
@@ -102,7 +104,7 @@ class H1ServerOverTcpTests {
         private var step = 0
 
         override fun writeTo(out: ContentOutlet) {
-            if (step == 0 && out.piece(piece) == Put.Taken) step = 1
+            if (step == 0 && out.offer(ConstantBody(piece))) step = 1
             if (step == 1 && out.finish(Fields.Empty) == Put.Taken) step = 2
         }
     }
@@ -235,7 +237,7 @@ class H1ServerOverTcpTests {
             server =
                 H1Server(H1ServerSettings.Default) { _, exchange ->
                     object : RequestEvents {
-                        override fun piece(content: ByteSegments) = content.release()
+                        override fun piece(content: ByteSegments) = content.close()
 
                         override fun contentEnded(
                             end: End,
@@ -298,4 +300,12 @@ private fun ascii(text: String): ReadBuffer {
     for (c in text) b.writeByte(c.code.toByte())
     b.resetForRead()
     return b
+}
+
+// A constant body offered as owned segments; a full outlet hands them back, and they are closed.
+private fun ContentOutlet.offer(body: ConstantBody): Boolean {
+    val segments = body.segments()
+    if (piece(segments) == Put.Taken) return true
+    segments.close()
+    return false
 }

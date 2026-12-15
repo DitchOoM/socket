@@ -1,5 +1,7 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.sansio.testkit.view
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -218,11 +220,11 @@ class Recorded(
     }
 
     override fun piece(content: ByteSegments) {
-        val b = content.bytes
+        val b = content.view()
         val text = latin1(b.slice())
         body.append(text)
         log.add("$name piece $text")
-        content.release()
+        content.close()
     }
 
     override fun ended(
@@ -246,13 +248,13 @@ class Scripted(
     pieces: List<String>,
     private val trailers: Fields = Fields.Empty,
 ) : RequestContent {
-    private val buffers = pieces.map { buffer(ascii(it)) }
+    private val buffers = pieces.map { ConstantBody(buffer(ascii(it))) }
     private var next = 0
     var finished = false
 
     override fun writeTo(out: ContentOutlet) {
         while (next < buffers.size) {
-            if (out.piece(buffers[next]) == Put.Full) return
+            if (!out.offer(buffers[next])) return
             next++
         }
         if (!finished && out.finish(trailers) == Put.Taken) finished = true
@@ -302,4 +304,12 @@ class Rig(
         frames: List<Frame>,
         stream: Int,
     ): Long = frames.firstOrNull { it.type == RST_STREAM && it.stream == stream }?.int(0) ?: -1
+}
+
+// A constant body offered as owned segments; a full outlet hands them back, and they are closed.
+private fun ContentOutlet.offer(body: ConstantBody): Boolean {
+    val segments = body.segments()
+    if (piece(segments) == Put.Taken) return true
+    segments.close()
+    return false
 }

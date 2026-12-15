@@ -1,5 +1,9 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.pool.handleOf
+import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -196,7 +200,6 @@ public class H2Client(
         slot.flow.connection = ConnCredit.OnRelease
         slot.declared = declared
         slot.offered = 0
-        slot.pending = ReadBuffer.EMPTY_BUFFER
         slot.hasPending = Owed.No
         slot.noContent = if (request.method == Method.Head) Owed.Yes else Owed.No
         slot.expected = -1
@@ -928,38 +931,48 @@ public class H2Client(
     }
 
     private fun drainPending(slot: Slot): Boolean {
-        val piece = slot.pending
-        while (piece.remaining() > 0) {
+        val piece = byteSegmentsOf(slot.pending)
+        val n = piece.size.inWholeBytes.toInt()
+        while (slot.pendingSent < n) {
             val allowed = allowed(slot)
             if (allowed == 0) return false
-            val n = piece.remaining()
-            if (n <= allowed) {
+            val left = n - slot.pendingSent
+            if (slot.pendingSent == 0 && left <= allowed) {
+                // Whole, by reference: the link owns the piece from here.
                 if (!linkData(slot, piece, 0)) return false
                 slot.hasPending = Owed.No
-                slot.pending = ReadBuffer.EMPTY_BUFFER
                 return true
             }
             val w = out.buffer()
-            val take = minOf(allowed, w.remaining() - FRAME_HEADER)
+            val take = minOf(allowed, left, w.remaining() - FRAME_HEADER)
             if (take <= 0) return false
             frameHeader(w, take, DATA, 0, slot.id)
-            val from = piece.position()
-            w.write(piece, from, take)
-            piece.position(from + take)
+            copyRange(piece, slot.pendingSent, take, w)
+            slot.pendingSent += take
             spend(slot, take)
         }
-        slot.hasPending = Owed.No
-        slot.pending = ReadBuffer.EMPTY_BUFFER
+        dropPending(slot)
         return true
+    }
+
+    // The piece the windows held back goes: closed, as every owned piece is once the stream is done with it.
+    private fun dropPending(slot: Slot) {
+        if (slot.hasPending == Owed.Yes) byteSegmentsOf(slot.pending).close()
+        slot.hasPending = Owed.No
+        slot.pending = 0L
+        slot.pendingSent = 0
     }
 
     private fun offerPiece(piece: ByteSegments): Put {
         val slot = writing
         if (slot === NoSlot) throw NoExchangeOutlet()
         if (slot.hasPending == Owed.Yes || slot.send != Send.Content) return Put.Full
-        val n = piece.remaining()
+        val n = piece.size.inWholeBytes.toInt()
         if (slot.declared >= 0 && slot.offered + n > slot.declared) throw ContentLengthMismatch(slot.declared, slot.offered + n)
-        if (n == 0) return Put.Taken
+        if (n == 0) {
+            piece.close()
+            return Put.Taken
+        }
         val allowed = allowed(slot)
         if (allowed == 0) return Put.Full
         if (n <= allowed) {
@@ -969,7 +982,8 @@ public class H2Client(
         }
         // Larger than the windows allow now: it is the stream's, sent as credit and room come.
         slot.offered += n
-        slot.pending = piece
+        slot.pending = handleOf(piece)
+        slot.pendingSent = 0
         slot.hasPending = Owed.Yes
         drainPending(slot).discard()
         return Put.Taken
@@ -1003,15 +1017,16 @@ public class H2Client(
         return minOf(window, peerMaxFrame.toLong()).toInt()
     }
 
-    // DATA framing [piece] whole, linked by reference after its header; false (nothing written) without room.
+    // DATA framing [piece] whole, linked by reference after its header (the link takes it over); false (nothing written,
+    // [piece] still the caller's) without room.
     private fun linkData(
         slot: Slot,
-        piece: ReadBuffer,
+        piece: ByteSegments,
         flags: Int,
     ): Boolean {
         val w = out.buffer()
         if (w.remaining() < FRAME_HEADER) return false
-        val n = piece.remaining()
+        val n = piece.size.inWholeBytes.toInt()
         val mark = w.position()
         frameHeader(w, n, DATA, flags, slot.id)
         if (out.link(piece, Mark.None) == Put.Full) {
@@ -1213,8 +1228,7 @@ public class H2Client(
         slot.content = RequestContent.None
         slot.events = NoEvents
         slot.request = NoRequest.head
-        slot.pending = ReadBuffer.EMPTY_BUFFER
-        slot.hasPending = Owed.No
+        dropPending(slot)
         active--
     }
 
@@ -1531,7 +1545,10 @@ private class Slot {
     var flow = Flow()
     var declared = -1L
     var offered = 0L
-    var pending: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+    // The handle of the content piece the windows hold back (owned: closed once sent, or when the stream goes), and how
+    // much of it has gone ahead in frames already.
+    var pending = 0L
+    var pendingSent = 0
     var hasPending = Owed.No
     var noContent = Owed.No
     var expected = -1L
@@ -1569,3 +1586,27 @@ private object NoRequest {
 
 /** A slot was asked for with every slot taken: send's own check failed (a bug here, never the caller's). */
 internal class NoFreeSlot : IllegalStateException()
+
+// [count] bytes of [segments] from byte [from] on, copied into [to]: a frame the windows cut out of a held-back piece.
+private fun copyRange(
+    segments: ByteSegments,
+    from: Int,
+    count: Int,
+    to: WriteBuffer,
+) {
+    var skip = from
+    var left = count
+    segments.forEachRun { run ->
+        if (left == 0) return@forEachRun
+        val size = run.remaining()
+        if (skip >= size) {
+            skip -= size
+            return@forEachRun
+        }
+        val start = run.position() + skip
+        val take = minOf(size - skip, left)
+        to.write(run, start, take)
+        skip = 0
+        left -= take
+    }
+}

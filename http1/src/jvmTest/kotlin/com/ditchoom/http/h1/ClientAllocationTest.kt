@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
@@ -64,16 +65,16 @@ class ClientAllocationTest {
     private val chunkedResponse =
         wire("HTTP/1.1 201 Created\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWiki\r\n5;ext=1\r\npedia\r\n0\r\nX-Sum: 9\r\n\r\n")
 
-    private val pieceA = wire("{\"name\":")
-    private val pieceB = wire("\"thing\"}")
+    private val pieceA = ConstantBody(wire("{\"name\":"))
+    private val pieceB = ConstantBody(wire("\"thing\"}"))
 
     private val content =
         object : RequestContent {
             var next = 0
 
             override fun writeTo(out: ContentOutlet) {
-                if (next == 0 && out.piece(pieceA) == Put.Taken) next = 1
-                if (next == 1 && out.piece(pieceB) == Put.Taken) next = 2
+                if (next == 0 && out.offer(pieceA)) next = 1
+                if (next == 1 && out.offer(pieceB)) next = 2
                 if (next == 2 && out.finish(Fields.Empty) == Put.Taken) next = 3
             }
         }
@@ -85,8 +86,8 @@ class ClientAllocationTest {
             }
 
             override fun piece(content: ByteSegments) {
-                sink += content.bytes.remaining()
-                content.release()
+                sink += content.size.inWholeBytes.toInt()
+                content.close()
             }
 
             override fun ended(
@@ -106,8 +107,6 @@ class ClientAllocationTest {
         h.discardOutput()
         lengthResponse.position(0)
         h.feed(lengthResponse)
-        pieceA.position(0)
-        pieceB.position(0)
         content.next = 0
         check(client.send(post, content, events) == Begun.Started)
         h.flush()
@@ -148,4 +147,12 @@ class ClientAllocationTest {
         const val ROUNDS = 8
         const val PER_ROUND = 1_000
     }
+}
+
+// A constant body offered as owned segments; a full outlet hands them back, and they are closed.
+private fun ContentOutlet.offer(body: ConstantBody): Boolean {
+    val segments = body.segments()
+    if (piece(segments) == Put.Taken) return true
+    segments.close()
+    return false
 }

@@ -1,7 +1,8 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.transport.sansio
 
+import com.ditchoom.buffer.pool.foreignByteSegments
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -152,7 +153,10 @@ internal class FrameMachine(
                     break
                 }
                 buffer.writeInt(size)
-                if (out.link(send.body.slice(), Mark.EndOfMessage) == Put.Full) {
+                // The test's own body for the test's whole life: lent to the link as foreign runs that release nothing.
+                val body = foreignByteSegments(listOf(send.body.slice())) {}
+                if (out.link(body, Mark.EndOfMessage) == Put.Full) {
+                    body.close()
                     buffer.position(buffer.position() - 4)
                     roomOut()
                     break

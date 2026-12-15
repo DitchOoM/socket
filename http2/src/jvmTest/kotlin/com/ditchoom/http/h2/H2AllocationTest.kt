@@ -1,5 +1,6 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
@@ -61,16 +62,16 @@ class H2AllocationTest {
         )
     private val trailers = fields("x-checksum" to "abc")
 
-    private val pieceA = buffer(ascii("{\"name\":"))
-    private val pieceB = buffer(ascii("\"thing\"}"))
+    private val pieceA = ConstantBody(buffer(ascii("{\"name\":")))
+    private val pieceB = ConstantBody(buffer(ascii("\"thing\"}")))
 
     private val content =
         object : RequestContent {
             var next = 0
 
             override fun writeTo(out: ContentOutlet) {
-                if (next == 0 && out.piece(pieceA) == Put.Taken) next = 1
-                if (next == 1 && out.piece(pieceB) == Put.Taken) next = 2
+                if (next == 0 && out.offer(pieceA)) next = 1
+                if (next == 1 && out.offer(pieceB)) next = 2
                 if (next == 2 && out.finish(trailers) == Put.Taken) next = 3
             }
         }
@@ -82,8 +83,8 @@ class H2AllocationTest {
             }
 
             override fun piece(content: ByteSegments) {
-                sink += content.bytes.remaining()
-                if (holdPieces) held[heldCount++] = content else content.release()
+                sink += content.size.inWholeBytes.toInt()
+                if (holdPieces) held[heldCount++] = content else content.close()
             }
 
             override fun ended(
@@ -101,7 +102,7 @@ class H2AllocationTest {
 
     private fun releaseHeld() {
         for (i in 0 until heldCount) {
-            held[i]!!.release()
+            held[i]!!.close()
             held[i] = null
         }
         heldCount = 0
@@ -138,8 +139,6 @@ class H2AllocationTest {
         h.feed(g)
         releaseHeld()
         stream += 2
-        pieceA.position(0)
-        pieceB.position(0)
         content.next = 0
         check(client.send(post, content, events).fold({ it.id }, { -1 }, { -2 }) == stream)
         h.flush()
@@ -204,4 +203,12 @@ class H2AllocationTest {
         const val ROUNDS = 8
         const val PER_ROUND = 500
     }
+}
+
+// A constant body offered as owned segments; a full outlet hands them back, and they are closed.
+private fun ContentOutlet.offer(body: ConstantBody): Boolean {
+    val segments = body.segments()
+    if (piece(segments) == Put.Taken) return true
+    segments.close()
+    return false
 }
