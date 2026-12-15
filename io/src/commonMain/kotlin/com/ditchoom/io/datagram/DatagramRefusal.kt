@@ -13,11 +13,19 @@ import com.ditchoom.io.InternalIoApi
  */
 @InternalIoApi
 sealed interface DatagramRefusal {
+    /**
+     * A refusal that is about one peer and not about the socket: the datagram for that peer is consumed with it, and the
+     * records for other peers go on (see [RecordOutcome.Refused]).
+     */
+    sealed interface PerPeer : DatagramRefusal
+
     /** The socket has no room or nothing to read now. Internal to a pass: it never reaches a suspending verb. */
     data object WouldBlock : DatagramRefusal
 
     /** The datagram is larger than the path takes, or a segmented send was refused by the device. */
-    sealed interface TooLarge : DatagramRefusal {
+    sealed interface TooLarge :
+        DatagramRefusal,
+        PerPeer {
         /** The limit is not known where the refusal was made. */
         data object LimitUnknown : TooLarge
 
@@ -31,17 +39,17 @@ sealed interface DatagramRefusal {
     sealed interface NoRoute : DatagramRefusal {
         data object Network : NoRoute
 
-        data object Host : NoRoute
+        data object Host : NoRoute, PerPeer
     }
 
     /** The peer answered an ICMP port unreachable, on a connected socket. */
-    data object PortUnreachable : DatagramRefusal
+    data object PortUnreachable : DatagramRefusal, PerPeer
 
     /** The system had no buffer space for the datagram. Transient. */
     data object NoBuffers : DatagramRefusal
 
     /** A firewall, a sandbox or a privacy setting does not allow it. */
-    data object NotPermitted : DatagramRefusal
+    data object NotPermitted : DatagramRefusal, PerPeer
 
     /** The socket is closed. */
     data object Closed : DatagramRefusal

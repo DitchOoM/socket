@@ -1,7 +1,10 @@
 package com.ditchoom.io.datagram
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
+import kotlin.jvm.JvmInline
 
 /**
  * One datagram socket as a loop passes over it: the datagram counterpart of [com.ditchoom.io.ByteLink]. A `ByteLink` is
@@ -18,6 +21,13 @@ interface DatagramLink {
 
     /** What the loop waits on to learn this link has something to do. */
     val waits: LinkWaits
+
+    /**
+     * The most payload one datagram to [peer] carries now: the path's MTU where the platform knows it for that peer, else
+     * the link's configured value. [PeerKey.Unknown] asks for the link-wide value. Read before building a datagram; like
+     * [capability] it only steps down.
+     */
+    fun maxPayload(peer: PeerKey): PayloadLimit
 
     /** Sends the datagrams of [records] in order, as many as the network takes this pass. Never blocks. */
     fun send(records: SendRecords): SendResult
@@ -89,13 +99,135 @@ sealed interface LinkWaits {
     data object Callbacks : LinkWaits
 }
 
-/** The explicit congestion notification bits of a datagram. */
+/**
+ * The explicit congestion notification bits of a datagram. [Unknown] is a receive-side answer only: the platform cannot
+ * report the bits of this datagram, which is not the same as [NotEct] (the sender did not mark it). On a send a link
+ * treats [Unknown] as [NotEct].
+ */
 @InternalIoApi
-enum class EcnMark { NotEct, Ect1, Ect0, CongestionExperienced }
+enum class EcnMark { NotEct, Ect1, Ect0, CongestionExperienced, Unknown }
+
+/** How much payload one datagram carries: a byte count, or [Unknown] where neither the path nor the link says. */
+@InternalIoApi
+@JvmInline
+value class PayloadLimit private constructor(
+    private val raw: Int,
+) {
+    /** Whether a limit is known. */
+    val isKnown: Boolean get() = raw != UNKNOWN_RAW
+
+    /** The limit. @throws IllegalStateException when [isKnown] is false. */
+    val bytes: ByteCount
+        get() {
+            check(isKnown) { "no payload limit is known" }
+            return raw.bytes
+        }
+
+    @InternalIoApi
+    companion object {
+        private const val UNKNOWN_RAW = -1
+
+        /** Neither the path nor the link reports a limit. */
+        val Unknown: PayloadLimit = PayloadLimit(UNKNOWN_RAW)
+
+        /** A limit of [bytes], which is at least one. */
+        fun of(bytes: Int): PayloadLimit {
+            require(bytes >= 1) { "a payload limit is at least one byte: $bytes" }
+            return PayloadLimit(bytes)
+        }
+    }
+}
+
+/**
+ * When a datagram arrived by the kernel's own stamp (`SO_TIMESTAMPNS`, `SO_TIMESTAMP`), as nanoseconds on the clock the
+ * link converts it to, or [Absent] where the platform stamps nothing and the loop's reading of its pass is all there is.
+ * Holds a bare `Long`, so a slot costs no object.
+ */
+@InternalIoApi
+@JvmInline
+value class KernelArrival private constructor(
+    private val raw: Long,
+) {
+    /** Whether the kernel stamped the datagram. */
+    val isStamped: Boolean get() = raw != ABSENT_RAW
+
+    /** The stamp in nanoseconds. @throws IllegalStateException when [isStamped] is false. */
+    val nanos: Long
+        get() {
+            check(isStamped) { "the kernel stamped no arrival time" }
+            return raw
+        }
+
+    @InternalIoApi
+    companion object {
+        private const val ABSENT_RAW = Long.MIN_VALUE
+
+        /** The platform stamped nothing. */
+        val Absent: KernelArrival = KernelArrival(ABSENT_RAW)
+
+        /** A stamp of [nanos], which is not negative. */
+        fun of(nanos: Long): KernelArrival {
+            require(nanos >= 0) { "an arrival stamp is not negative: $nanos" }
+            return KernelArrival(nanos)
+        }
+    }
+}
+
+/**
+ * The TTL or hop limit a datagram arrived with (RFC 791, RFC 8200), or [Absent] where the platform does not report it.
+ * Holds a bare `Int`, so a slot costs no object.
+ */
+@InternalIoApi
+@JvmInline
+value class ArrivedHopLimit private constructor(
+    private val raw: Int,
+) {
+    /** Whether the platform reported it. */
+    val isReported: Boolean get() = raw != ABSENT_RAW
+
+    /** The hop limit, 0 to 255. @throws IllegalStateException when [isReported] is false. */
+    val value: Int
+        get() {
+            check(isReported) { "the platform reported no hop limit" }
+            return raw
+        }
+
+    @InternalIoApi
+    companion object {
+        private const val ABSENT_RAW = -1
+
+        /** The platform reported none. */
+        val Absent: ArrivedHopLimit = ArrivedHopLimit(ABSENT_RAW)
+
+        /** A reported limit; [value] is an octet. */
+        fun of(value: Int): ArrivedHopLimit {
+            require(value in 0..255) { "a hop limit is 0..255: $value" }
+            return ArrivedHopLimit(value)
+        }
+    }
+}
+
+/** What happened to one record of a send pass, written by the link into the caller's storage with [SendRecords.settle]. */
+@InternalIoApi
+sealed interface RecordOutcome {
+    /** The network took the record. */
+    data object Sent : RecordOutcome
+
+    /** The socket had no room for the record now: it stays, and so does every record after it, for the next pass. */
+    data object WouldBlock : RecordOutcome
+
+    /**
+     * This peer will not take the record, for [reason]: the record is consumed (the caller does not retry it) and the
+     * records for other peers go on. It is the only outcome that allocates, and it is made when a peer is refused.
+     */
+    class Refused(
+        val reason: DatagramRefusal.PerPeer,
+    ) : RecordOutcome
+}
 
 /**
  * The datagrams a pass has to send, in order, in one block of [memory]: record `i` is [length] bytes at [offset].
- * Records the network did not take stay for the next pass.
+ * A pass settles each record it tries ([settle]); records it did not reach, and one that would block, stay for the next pass.
  */
 @InternalIoApi
 interface SendRecords {
@@ -118,6 +250,15 @@ interface SendRecords {
     fun source(index: Int): PeerKey
 
     fun mark(index: Int): EcnMark
+
+    /**
+     * The link says what became of record [index]. Records are settled in order, each at most once a pass, into storage the
+     * caller owns and reuses, so a pass allocates nothing for [RecordOutcome.Sent] and [RecordOutcome.WouldBlock].
+     */
+    fun settle(
+        index: Int,
+        outcome: RecordOutcome,
+    )
 }
 
 /** The slots a pass receives into: the link fills them in order and says how many. */
@@ -136,18 +277,24 @@ interface ReceiveRecords {
         peer: PeerKey,
         arrivedOn: PeerKey,
         mark: EcnMark,
+        arrival: KernelArrival,
+        hopLimit: ArrivedHopLimit,
     )
 }
 
 /** What a [DatagramLink.send] did. */
 @InternalIoApi
 sealed interface SendResult {
-    /** The network took the first [count] records. */
+    /**
+     * The first [count] records are consumed: each was settled [RecordOutcome.Sent] or [RecordOutcome.Refused], and the
+     * caller drops them all. A record after them, settled [RecordOutcome.WouldBlock] or not reached, stays. A refused
+     * record never holds up the ones after it, so on an unconnected socket one dead peer blocks no other.
+     */
     class Took(
         val count: Int,
     ) : SendResult
 
-    /** Nothing was taken: [refusal] says why. */
+    /** The call itself was refused, for the whole socket and not for one peer: nothing was consumed, and [refusal] says why. */
     class Refused(
         val refusal: DatagramRefusal,
     ) : SendResult
