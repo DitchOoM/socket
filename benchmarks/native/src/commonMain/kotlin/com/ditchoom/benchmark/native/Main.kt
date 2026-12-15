@@ -8,6 +8,7 @@ internal val ALL: List<() -> Bench> =
         { QuicDatagramRaw(64) },
         { QuicStreamPerRequest() },
         { QuicBulk() },
+        { QuicBulk(1024) },
         { TcpRoundTrip(64) },
         { TcpGatheredRoundTrip(1024) },
         { TcpGatheredRoundTrip(65536) },

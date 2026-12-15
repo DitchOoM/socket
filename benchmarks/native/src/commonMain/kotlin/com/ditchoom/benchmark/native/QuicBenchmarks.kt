@@ -84,8 +84,10 @@ internal class QuicStreamPerRequest : Bench("quicStreamPerRequest64", Bench.Kind
     }
 }
 
-/** benchmarks/jvm's QuicBulkThroughput: one stream per op carries 16 MiB client to server in 64 KiB writes, then FIN; the op ends at the server's FIN. */
-internal class QuicBulk : Bench("quicBulk", Bench.Kind.Throughput, unitsPerOp = BULK_MIB, unit = "MiB") {
+/** benchmarks/jvm's QuicBulkThroughput: one stream per op carries 16 MiB client to server in [chunkBytes] writes (64 KiB, or 1 KiB as quicBulk1k), then FIN; the op ends at the server's FIN. */
+internal class QuicBulk(
+    private val chunkBytes: Int = 64 * 1024,
+) : Bench(if (chunkBytes == 64 * 1024) "quicBulk" else "quicBulk1k", Bench.Kind.Throughput, unitsPerOp = BULK_MIB, unit = "MiB") {
     private lateinit var loopback: QuicLoopback
     private lateinit var client: QuicConnection
     private lateinit var chunk: PlatformBuffer
@@ -93,8 +95,8 @@ internal class QuicBulk : Bench("quicBulk", Bench.Kind.Throughput, unitsPerOp = 
     override suspend fun setUp(config: Config) {
         loopback = QuicLoopback(config.certDir)
         client = loopback.client()
-        chunk = client.bufferFactory.allocate(CHUNK.bytes)
-        repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
+        chunk = client.bufferFactory.allocate(chunkBytes.bytes)
+        repeat(chunkBytes) { chunk.writeByte('D'.code.toByte()) }
     }
 
     override suspend fun tearDown() {
@@ -105,9 +107,9 @@ internal class QuicBulk : Bench("quicBulk", Bench.Kind.Throughput, unitsPerOp = 
     override suspend fun op() {
         client
             .openStream { 
-                repeat(BULK_MIB * (1024 * 1024 / CHUNK)) {
+                repeat(BULK_MIB * (1024 * 1024 / chunkBytes)) {
                     chunk.position(0)
-                    chunk.setLimit(CHUNK)
+                    chunk.setLimit(chunkBytes)
                     send.writeBounded(chunk)
                 }
                 send.finish()
@@ -116,7 +118,6 @@ internal class QuicBulk : Bench("quicBulk", Bench.Kind.Throughput, unitsPerOp = 
     }
 
     private companion object {
-        const val CHUNK = 64 * 1024
         const val BULK_MIB = 16
     }
 }

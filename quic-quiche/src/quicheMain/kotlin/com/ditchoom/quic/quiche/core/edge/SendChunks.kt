@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.loop.Queue
+import com.ditchoom.quic.quiche.core.udp.ChainLinks
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -16,19 +17,130 @@ internal enum class GateEntry { In, Closed }
 /** What a side leaving, or the close, owes: nothing, or freeing the queue's chunks, which falls to exactly one of them. */
 internal enum class GateExit { Stay, FreeNow }
 
-/** Whether bytes may still join a chunk: the queue's own chunk, or one value's own chunk. */
-internal enum class ChunkKind { Copies, Own }
+/**
+ * One queued chunk: its memory and everything the loop needs to read its bytes, so the loop never asks the queue
+ * which chunk it is looking at. A [CopyChunk] is the queue's own memory that copied bytes join while it is the last
+ * chunk; an [OwnChunk] is memory sealed whole, adopted or filled by one value.
+ */
+internal abstract class SendChunk {
+    abstract val memory: ReadBuffer
+
+    /** The index in [memory] of the chunk's first byte. */
+    abstract val start: Int
+
+    /** Where the memory native code may read ends. */
+    abstract val bound: Int
+
+    /** The bytes the chunk holds now, from [start]. */
+    abstract fun length(): Int
+
+    /** Whether more bytes may still join the chunk, given whether it is the last one queued. */
+    abstract fun joinable(last: Boolean): Boolean
+}
+
+/** The queue's last chunk while copied bytes may join it, or none: what the sender asks of it, so the sender never meets a chunk it cannot join. */
+internal interface OpenChunk {
+    /** The bytes copies may still add. */
+    fun room(): Int
+
+    /** Copies [length] bytes of [from] at [at] after what the chunk holds, and publishes them; [length] is at most [room]. */
+    fun join(
+        from: ReadBuffer,
+        at: Int,
+        length: Int,
+    )
+
+    /** Publishes [length] bytes already written into the chunk's room. */
+    fun grew(length: Int)
+
+    /** Starts [chain] in the chunk's room, or in a fresh chunk when it has none. */
+    fun begin(
+        chain: ChainLinks,
+        hint: Int,
+    )
+
+    /** The last chunk is not one copies join: an own chunk, or none yet. */
+    data object None : OpenChunk {
+        override fun room(): Int = 0
+
+        override fun join(
+            from: ReadBuffer,
+            at: Int,
+            length: Int,
+        ) = Unit
+
+        override fun grew(length: Int) = Unit
+
+        override fun begin(
+            chain: ChainLinks,
+            hint: Int,
+        ) = chain.beginFresh(hint)
+    }
+}
+
+/** A chunk of the queue's own memory, from index zero: [written] is what the sender published of it; it is sealed once another chunk follows. */
+@Queue
+internal class CopyChunk(
+    override val memory: PlatformBuffer,
+    capacity: Int,
+    written: Int,
+) : SendChunk(),
+    OpenChunk {
+    @Volatile var written = written
+        private set
+
+    override val start: Int get() = 0
+    override val bound: Int = capacity
+
+    override fun length(): Int = written
+
+    override fun joinable(last: Boolean): Boolean = last
+
+    override fun room(): Int = bound - written
+
+    override fun join(
+        from: ReadBuffer,
+        at: Int,
+        length: Int,
+    ) {
+        copyInto(from, at, memory, length)
+        grew(length)
+    }
+
+    override fun grew(length: Int) {
+        written += length
+    }
+
+    override fun begin(
+        chain: ChainLinks,
+        hint: Int,
+    ) {
+        if (room() == 0) chain.beginFresh(hint) else chain.beginIn(memory, memory.position(), room(), hint)
+    }
+}
+
+/** Memory whose bytes are fixed when it is queued: a run from [start] of [length] bytes, native reads ending at [bound]. */
+internal class OwnChunk(
+    override val memory: ReadBuffer,
+    override val start: Int,
+    private val length: Int,
+    override val bound: Int,
+) : SendChunk() {
+    override fun length(): Int = length
+
+    override fun joinable(last: Boolean): Boolean = false
+}
 
 /**
  * A stream's send queue as chunks of memory in order: chunks sealed whole, and the queue's own chunk that copied
  * bytes join while it is the last. One sender and the loop: the sender owns the tail, the loop the head, and each
  * [enter]s before it touches a chunk. The chunks go back once, by whichever of the [close] and the last side to leave
  * after it comes last; before that, the loop frees each chunk once quiche took all of it and nothing more can join it.
- * Lock-free: every shared word is one slot of an atomic array, changed by store or compare-and-set.
+ * Lock-free: the gate changes by compare-and-set, every other shared word has one writer.
  *
- * Counts are of bytes since the stream began. A chunk's bytes are its own [position, limit) once sealed or handed
- * over; the open chunk's run from zero to the tail, its position being the sender's write offset. Only a queued place
- * is read: one off the queue still names its last chunk, already back in the pool, or the chunk that grew the array.
+ * Counts are of bytes since the stream began. Each chunk carries its own memory, start, length and bound ([SendChunk]),
+ * and the open chunk is the last one queued, so the loop reads a chunk only from the chunk it looks at. Only a queued
+ * place is read: one off the queue still names a chunk already back in the pool, or the one that grew the array.
  */
 @Queue
 internal abstract class SendChunks {
@@ -46,8 +158,6 @@ internal abstract class SendChunks {
     @Volatile private var slotTail = 0L
 
     @Volatile private var slotHead = 0L
-
-    @Volatile private var open = NONE_OPEN
 
     /** The slots, from none: a stream that never sends takes none, and one that does grows them by doubling from one. */
     private val slots = AtomicReference(NO_SLOTS)
@@ -132,65 +242,57 @@ internal abstract class SendChunks {
     /** The count the next queued byte gets. */
     fun tailCount(): Long = tail
 
+    /** Sender only: the last chunk queued while copies may join it, else none. */
+    private var copying: OpenChunk = OpenChunk.None
+
+    /** The last chunk queued, as the sender sees it. */
+    fun open(): OpenChunk = copying
+
     /** The bytes copies may still add to the queue's own chunk: zero when the last chunk is not one. */
-    fun openRoom(): Int = if (open == NONE_OPEN) 0 else openChunk().let { it.limit() - it.position() }
+    fun openRoom(): Int = copying.room()
 
-    /** The queue's own copy chunk that copies may still join; set by [publishCopy], read by the sender while [open] says one is. */
-    private var copying: Array<PlatformBuffer> = NO_COPY
+    /** Copies [length] bytes of [from] at [at] into the open chunk, after what it holds, and publishes them. */
+    fun joinOpen(
+        from: ReadBuffer,
+        at: Int,
+        length: Int,
+    ) {
+        copying.join(from, at, length)
+        tail = tail + length
+    }
 
-    /** The queue's own chunk copies join, its position the write offset; [openRoom] said it has room. An adopted run is never it. */
-    fun openChunk(): PlatformBuffer = copying[0]
+    private fun chunkAt(slot: Long): SendChunk = slots.load().let { it[(slot % it.size).toInt()] }
 
-    private fun chunkAt(slot: Long): ReadBuffer = slots.load().let { it[(slot % it.size).toInt()] }
-
-    /**
-     * Queues [length] bytes of [chunk] as the last slot, sealing the open chunk before it; [kind] says whether copied
-     * bytes may join it. The caller made sure a slot is free.
-     */
+    /** Queues [length] bytes of [chunk], from its start, as the last slot; copied bytes may join it. The caller made sure a slot is free. */
     fun publishCopy(
         chunk: PlatformBuffer,
         length: Int,
     ) {
-        sealOpen()
-        // After the old open chunk is sealed, before the slot is published: a loop that sees the slot reads this chunk as the open one.
-        if (copying.isEmpty()) copying = arrayOf(chunk) else copying[0] = chunk
-        publish(chunk, length, ChunkKind.Copies)
+        val queued = CopyChunk(chunk, chunk.capacity, length)
+        copying = queued
+        publish(queued)
     }
 
-    /** [publishCopy] for a chunk nothing joins: memory adopted, or a copy that fills its chunk. */
+    /** [publishCopy] for a chunk nothing joins: memory adopted, or a copy that fills its chunk; its bytes are [position, position + length). */
     fun publishOwn(
         chunk: ReadBuffer,
         length: Int,
     ) {
-        sealOpen()
-        publish(chunk, length, ChunkKind.Own)
+        copying = OpenChunk.None
+        publish(OwnChunk(chunk, chunk.position(), length, chunk.limit()))
     }
 
-    private fun sealOpen() {
-        if (open != NONE_OPEN) seal(openChunk())
-    }
-
-    private fun publish(
-        chunk: ReadBuffer,
-        length: Int,
-        kind: ChunkKind,
-    ) {
+    private fun publish(chunk: SendChunk) {
         val slot = slotTail
         val into = room(slot, chunk)
-        val at = (slot % into.size).toInt()
-        into[at] = chunk
-        // Set before the slot is published: a loop that sees the slot must not free a chunk copies still join.
-        open =
-            when (kind) {
-                ChunkKind.Copies -> slot + 1
-                ChunkKind.Own -> NONE_OPEN
-            }
+        into[(slot % into.size).toInt()] = chunk
         slotTail = slot + 1
-        tail = tail + length
+        tail = tail + chunk.length()
     }
 
     /** Publishes [length] more bytes copied into the open chunk. */
     fun extend(length: Int) {
+        copying.grew(length)
         tail = tail + length
     }
 
@@ -200,8 +302,8 @@ internal abstract class SendChunks {
      */
     private fun room(
         slot: Long,
-        chunk: ReadBuffer,
-    ): Array<ReadBuffer> {
+        chunk: SendChunk,
+    ): Array<SendChunk> {
         val now = slots.load()
         if (slot - slotHead < now.size) return now
         val grown = Array(maxOf(now.size * 2, 1)) { chunk }
@@ -218,34 +320,30 @@ internal abstract class SendChunks {
     /** The queue's counts now, read for a failure's report only. */
     internal fun counts(): String =
         "bytes queued $tail, taken $head, head chunk from $headStart; chunks " +
-            "queued $slotTail, freed $slotHead, open+1 $open, gate ${gate.load()}"
+            "queued $slotTail, freed $slotHead, gate ${gate.load()}"
 
     /**
      * Frees the chunks quiche took all of that nothing more can join, then answers the head chunk's bytes from the head.
-     * Only the open chunk ends at the tail, which may not count a new slot yet; any other ends at its own length. Native
-     * code reads the answer from the chunk's memory, so an answer that would pass the chunk's end raises
+     * The slots are read before any chunk's length: a chunk that is not the last is sealed, so its length is final.
+     * Native code reads the answer from the chunk's memory, so an answer that would pass the chunk's bound raises
      * [SendPastChunkEnd] instead.
      */
     fun waiting(): Int {
-        // The tail before the slots, and the slots before the array: a tail that counts a chunk's bytes comes with its slot.
-        val queued = tail
         val tail = slotTail
         val sent = head
         var first = slotHead
         while (first < tail) {
             val chunk = chunkAt(first)
-            val open = open == first + 1
-            val end = if (open) queued else headStart + lengthOf(chunk)
+            val end = headStart + chunk.length()
             if (sent < end) {
-                // The open chunk's bytes run from zero within its capacity; a sealed one's are its [position, limit).
-                val from = (if (open) 0 else chunk.position()) + (sent - headStart)
-                // Read from this chunk, never from [openChunk]: the sender may be copying into the next one already.
-                val bound = if (open && chunk is PlatformBuffer) chunk.capacity else chunk.limit()
-                if (from + (end - sent) > bound) sendPastChunkEnd(SendPastChunkEnd(first, from, end - sent, bound, queued, sent, headStart))
+                val from = chunk.start + (sent - headStart)
+                if (from + (end - sent) > chunk.bound) {
+                    sendPastChunkEnd(SendPastChunkEnd(first, from, end - sent, chunk.bound, this.tail, sent, headStart))
+                }
                 return (end - sent).toInt()
             }
-            if (open) return 0
-            free(drop(first))
+            if (chunk.joinable(last = first + 1 == tail)) return 0
+            free(chunk.memory)
             headStart = end
             first++
             slotHead = first
@@ -255,10 +353,8 @@ internal abstract class SendChunks {
 
     /** The address of the head byte; [waiting] answered more than zero. */
     fun headAddress(): Long {
-        val first = slotHead
-        val chunk = chunkAt(first)
-        val start = if (open == first + 1) 0 else chunk.position()
-        return addressOf(chunk) + start + (head - headStart)
+        val chunk = chunkAt(slotHead)
+        return addressOf(chunk.memory) + chunk.start + (head - headStart)
     }
 
     /** quiche took [length] bytes from the head. */
@@ -284,22 +380,9 @@ internal abstract class SendChunks {
     fun freeAll() {
         var first = slotHead
         val tail = slotTail
-        while (first < tail) free(drop(first++))
+        while (first < tail) free(chunkAt(first++).memory)
         slotHead = first
-        open = NONE_OPEN
     }
-
-    /** A sealed chunk's byte count. */
-    private fun lengthOf(chunk: ReadBuffer): Int = chunk.limit() - chunk.position()
-
-    /** The open chunk takes no more copies: its bytes become its [position, limit), from zero. */
-    private fun seal(chunk: ReadBuffer) {
-        chunk.setLimit(chunk.position())
-        chunk.position(0)
-    }
-
-    /** Takes the chunk at queued [slot] off the queue; its place is not read again until a chunk is queued there. */
-    private fun drop(slot: Long): ReadBuffer = chunkAt(slot)
 
     companion object {
         const val SENDER = 1L
@@ -307,8 +390,6 @@ internal abstract class SendChunks {
         private const val INSIDE = SENDER or LOOP
         private const val CLOSED = 4L
 
-        /** The OPEN word holds the open chunk's slot plus one, so its initial zero is "none open". */
-        private const val NONE_OPEN = 0L
         private const val FREED = 8L
 
         /** The gate word's bit for the stream's feed: handed to the loop and not yet picked up. */
@@ -317,6 +398,4 @@ internal abstract class SendChunks {
 }
 
 /** The slots of a queue that never queued a chunk: none, shared, never written. */
-private val NO_SLOTS: Array<ReadBuffer> = arrayOf()
-
-private val NO_COPY: Array<PlatformBuffer> = arrayOf()
+private val NO_SLOTS: Array<SendChunk> = arrayOf()

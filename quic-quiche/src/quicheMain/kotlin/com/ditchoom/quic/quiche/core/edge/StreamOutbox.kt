@@ -146,8 +146,7 @@ internal class StreamOutbox(
         if (all && end == WriteEnd.Finish) state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(tailCount() + taking))
         val joined = minOf(joining, taking)
         if (joined > 0) {
-            copyInto(bytes, from, openChunk(), joined)
-            extend(joined)
+            joinOpen(bytes, from, joined)
         }
         val rest = taking - joined
         if (rest > 0) {

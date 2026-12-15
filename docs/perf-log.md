@@ -37,6 +37,24 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-15: a queued send chunk carries its own memory, bounds and length (a7/send-queue; base `0fdfef921`, new `653a9fe46`)
+
+    Perf: QUIC stream writes, Kotlin/Native macOS (JVM), old -> new, medians of 10 interleaved rounds: 1 KiB writes (16 MiB a stream) 814 -> 822 MiB/s (975 -> 985), CPU 3.71 -> 3.60 ms/MiB (2.32 -> 2.20); 64 KiB writes 12 rounds 1,070 -> 1,059 MiB/s (1,196 -> 1,431), CPU 2.71 -> 2.71 ms/MiB (1.87 -> 1.56); 64 B echo p50 74.4 -> 73.3 us (53.6 -> 54.1), p99 120 -> 119 (144 -> 141); 1 KiB echo p50 77.5 -> 78.6 (44.5 -> 49.5), p99 138 -> 134 (128 -> 130); stream per request p50 157 -> 152 (108 -> 116); within noise
+    Perf: allocation: a write that joins the open chunk allocates 0 B more; one object (24 B on the JVM) is made for each chunk queued: 1 KiB writes +1,000 objects (+26 KB, +1.6%) in 16 MiB (16,384 writes, 1,024 chunks), 64 KiB writes +2% bytes, echo +0.1 objects (+0 to +3 B) an op, a stream that sends once 219.3 objects both; `coreAllocationTest` gates unmoved (159 tests)
+    Rig: Apple silicon Studio, JDK 25 FFM and K/N release, loopback, `knbench` through `scripts/native-bench/ab.sh` (new case `quicBulk1k`), arms alternate who goes first, load 3.6-22.9 from other agents; base `0fdfef921`, new `653a9fe46`
+
+Why: the open chunk was held in the slots and again in a plain array the sender wrote, with a word naming its slot; two races came of it (the
+wrong chunk sealed; a chunk bounded by the capacity of the one the sender had begun). Now a slot holds a `SendChunk` (`CopyChunk` or `OwnChunk`),
+the loop reads start, length and bound from the chunk it looks at, a chunk is sealed when another follows it, and the sender's open chunk is an
+`OpenChunk` (`None` when the last chunk is not one it can join). The loop no longer reads the chunk's position or limit or any open-chunk word.
+
+Range rule (`summary.py`): the only row it marks is K/N `quicBulk1k` objects/op, +1.8%, the per-chunk object above. Paired by round, the 64 KiB
+write rate was -2.4% in the first 10 rounds on both runtimes and then -0.7% (K/N) and +4.1% (JVM) in 12 more rounds of that case alone, so the first
+figure was the load of the other agents. Not measured: Linux, Android, Windows (a test matrix held the Linux box); the per-chunk object was not
+recycled (it would need a hand-off of a mutable entry between the sender and the loop).
+
+Re-measured, 24 interleaved rounds, JVM (JDK 25, FFM), fresh process each, order alternating, 3 s warm-up both sides, jars of `0fdfef921` and `653a9fe46` (docs only since), with an old-against-old control of 24 rounds. The 1 KiB echo p50 +11% above was noise: old 44.4 us, new 44.2 us, paired new-minus-old median -0.5 us (IQR -2.5..+3.0, new slower in 10 of 24 rounds, sign test p=0.54); the control's paired median is 0.0 us (IQR -2.2..+4.5, 12 of 24, p=1.0). 64 B echo p50 41.6 -> 43.4 us, paired median +0.1 (IQR -4.4..+4.4, 12 of 24); CPU an op 1 KiB 53.4 -> 54.3 us, 64 B 49.3 -> 51.4 us, paired medians -0.3 and +0.3. p99 spreads (one round in 24 reaches 0.6-1.2 ms on both sides) are wider than any difference. Raw: `scratchpad/a7sendq2/{on,oo}/runs.jsonl`.
+
 ## 2026-12-14: `Lent` reads go through the lease's strict pin (off: one static load); a value that is the view itself becomes this frame's slice (a7/segments-safety; base `03e4a96b7`)
 
     Perf: guarded 64 B Lent datagram read 9.07 -> 8.99 ns/op (median of 3; old 9.03-9.13, new 8.97-9.03), 0 B/op on C2 and C1; within noise
