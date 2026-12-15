@@ -1,5 +1,6 @@
 package com.ditchoom.http.h1
 
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HeadLimits
@@ -8,7 +9,6 @@ import com.ditchoom.http.RequestContent
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LimitOutOfRange
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
@@ -37,7 +37,7 @@ public fun interface Requests {
 @ExperimentalHttpApi
 public interface RequestEvents {
     /** Content of the request, kept without a copy. Release it once done; held pieces count against the link's bound. */
-    public fun piece(content: Kept)
+    public fun piece(content: ByteSegments)
 
     /**
      * The request content is over: [End.PeerFinished] when read whole (at once for a request without content), with its

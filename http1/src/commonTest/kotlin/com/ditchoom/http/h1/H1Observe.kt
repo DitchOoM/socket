@@ -1,11 +1,11 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.Method
 import com.ditchoom.http.valueText
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.conformance.Metering
@@ -115,7 +115,7 @@ private class Builder(
 
     fun events() =
         object : RequestEvents {
-            override fun piece(content: Kept) {
+            override fun piece(content: ByteSegments) {
                 body.append(text(content.bytes))
                 content.release()
             }
@@ -146,7 +146,7 @@ internal fun clientTrace(steps: List<Step>): WireTrace {
                     ResponseBuilder("${response.version.minor} ${response.status.code}", fieldLines(response.fields))
             }
 
-            override fun piece(content: Kept) {
+            override fun piece(content: ByteSegments) {
                 messages.last().body.append(text(content.bytes))
                 content.release()
             }

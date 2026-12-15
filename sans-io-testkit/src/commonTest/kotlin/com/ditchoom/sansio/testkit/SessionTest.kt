@@ -1,9 +1,12 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeString
 import com.ditchoom.outcome.End
@@ -26,7 +29,6 @@ import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.Fallback
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
@@ -74,6 +76,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.buffer.pool.foreignByteSegments
 
 /**
  * The session core run on a scripted transport and a [VirtualClock]: ops on the lane, the lifecycle a watch sees, the
@@ -836,7 +839,7 @@ class SessionTest {
     class Keeper(
         private val credit: Credit,
     ) : Machine {
-        val kept = ArrayList<Kept>()
+        val kept = ArrayList<ByteSegments>()
         var taken = 0L
 
         override fun onBytes(
@@ -897,20 +900,16 @@ class SessionTest {
         override val bytes: ReadBuffer,
         private val wake: LaneWake,
     ) : Inlet {
-        override fun keep(length: Int): Kept = keep(length, Credit())
+        override fun keep(length: Int): ByteSegments = keep(length, Credit())
 
         override fun keep(
             length: Int,
             credit: Credit,
-        ): Kept {
+        ): ByteSegments {
             val view = bytes.slice()
             view.setLimit(length)
             bytes.position(bytes.position() + length)
-            return object : Kept {
-                override val bytes: ReadBuffer = view
-
-                override fun release() = credit.released(length.bytes, wake)
-            }
+            return foreignByteSegments(listOf(view)) { credit.released(length.bytes, wake) }
         }
     }
 
@@ -938,7 +937,7 @@ class SessionTest {
         val link = transport.dial.open(clock)
         link.feed("12345")
         val wakes = transport.dial.wakes
-        keeper.kept.single().release()
+        keeper.kept.single().close()
         assertEquals(wakes + 1, transport.dial.wakes, "the release woke the link's lane")
         link.flush()
         assertEquals(5L, keeper.taken, "the machine above took its credit back")

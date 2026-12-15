@@ -6,13 +6,13 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.readString
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.MachineFactory
@@ -49,7 +49,7 @@ internal class Frames(
 ) : MachineFactory {
     val events = Channel<String>(Channel.UNLIMITED)
     val received = Channel<ReadBuffer>(Channel.UNLIMITED)
-    val kept = Channel<Kept>(Channel.UNLIMITED)
+    val kept = Channel<ByteSegments>(Channel.UNLIMITED)
     val ends = CompletableDeferred<Failure>()
     val built = AtomicInt(0)
     val zeroRoomSeen = CompletableDeferred<Unit>()

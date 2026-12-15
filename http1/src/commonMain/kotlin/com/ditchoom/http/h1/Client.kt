@@ -2,6 +2,7 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
@@ -21,11 +22,9 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
-import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -97,7 +96,7 @@ public class H1Client(
     private var declared = 0L
     private var offered = 0L
     private var chunkEndOwed = 0
-    private var pending: ChainedBytes = ReadBuffer.EMPTY_BUFFER
+    private var pending: ByteSegments = ReadBuffer.EMPTY_BUFFER
     private var hasPending = 0
     private var requestCloses = KEEP
     private var responseCloses = KEEP
@@ -112,7 +111,7 @@ public class H1Client(
 
     private val contentOutlet =
         object : ContentOutlet {
-            override fun piece(piece: ChainedBytes): Put = offerPiece(piece)
+            override fun piece(piece: ByteSegments): Put = offerPiece(piece)
 
             override fun finish(trailers: Fields): Put = offerFinish(trailers)
         }
@@ -497,7 +496,7 @@ public class H1Client(
         return Begun.Started
     }
 
-    private fun offerPiece(piece: ChainedBytes): Put {
+    private fun offerPiece(piece: ByteSegments): Put {
         if (hasPending != 0 || requestPhase != R_CONTENT) return Put.Full
         val n = piece.remaining()
         if (outFraming == OUT_LENGTH) {
@@ -629,7 +628,7 @@ internal fun tokenIs(
 private object NoEvents : ResponseEvents<ReceivedResponse> {
     override fun head(response: ReceivedResponse) = Unit
 
-    override fun piece(content: Kept) = content.release()
+    override fun piece(content: ByteSegments) = content.close()
 
     override fun ended(
         end: End,
@@ -644,12 +643,12 @@ internal class KeptFromNoBytes : IllegalArgumentException()
 internal object NoBytes : Inlet {
     override val bytes: ReadBuffer = ReadBuffer.EMPTY_BUFFER
 
-    override fun keep(length: Int): Kept = throw KeptFromNoBytes()
+    override fun keep(length: Int): ByteSegments = throw KeptFromNoBytes()
 
     override fun keep(
         length: Int,
         credit: Credit,
-    ): Kept = throw KeptFromNoBytes()
+    ): ByteSegments = throw KeptFromNoBytes()
 }
 
 internal object NoMachine : Machine {
@@ -676,7 +675,7 @@ internal object NoOutlet : Outlet {
     override fun cut(mark: Mark): Unit = throw NoExchangeOutlet()
 
     override fun link(
-        body: ChainedBytes,
+        body: ByteSegments,
         mark: Mark,
     ): Put = throw NoExchangeOutlet()
 }

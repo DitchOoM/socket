@@ -5,6 +5,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
@@ -29,11 +30,9 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
-import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -150,7 +149,7 @@ public class H2Client(
     private var writing: Slot = NoSlot
     private val contentOutlet =
         object : ContentOutlet {
-            override fun piece(piece: ChainedBytes): Put = offerPiece(piece)
+            override fun piece(piece: ByteSegments): Put = offerPiece(piece)
 
             override fun finish(trailers: Fields): Put = offerFinish(trailers)
         }
@@ -954,7 +953,7 @@ public class H2Client(
         return true
     }
 
-    private fun offerPiece(piece: ChainedBytes): Put {
+    private fun offerPiece(piece: ByteSegments): Put {
         val slot = writing
         if (slot === NoSlot) throw NoExchangeOutlet()
         if (slot.hasPending == Owed.Yes || slot.send != Send.Content) return Put.Full
@@ -1544,7 +1543,7 @@ private val NoSlot = Slot()
 private object NoEvents : ResponseEvents<ReceivedHead> {
     override fun head(response: ReceivedHead) = Unit
 
-    override fun piece(content: Kept) = content.release()
+    override fun piece(content: ByteSegments) = content.close()
 
     override fun ended(
         end: End,
@@ -1558,7 +1557,7 @@ private object NoOutlet : Outlet {
     override fun cut(mark: Mark): Unit = throw NoExchangeOutlet()
 
     override fun link(
-        body: ChainedBytes,
+        body: ByteSegments,
         mark: Mark,
     ): Put = throw NoExchangeOutlet()
 }

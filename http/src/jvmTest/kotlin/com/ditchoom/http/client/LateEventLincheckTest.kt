@@ -3,9 +3,9 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.Method
 import com.ditchoom.outcome.End
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
@@ -34,7 +34,7 @@ abstract class LateLane {
         ) = Unit
     }
 
-    private object Nothing : Kept {
+    private object Nothing : ByteSegments {
         override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
 
         override fun release() = Unit

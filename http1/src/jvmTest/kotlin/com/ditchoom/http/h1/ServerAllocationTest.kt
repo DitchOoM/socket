@@ -2,6 +2,7 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
@@ -11,7 +12,6 @@ import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.testkit.MachineHarness
 import java.lang.management.ManagementFactory
@@ -83,7 +83,7 @@ class ServerAllocationTest {
 
     private val events =
         object : RequestEvents {
-            override fun piece(content: Kept) {
+            override fun piece(content: ByteSegments) {
                 sink += content.bytes.remaining()
                 content.release()
             }

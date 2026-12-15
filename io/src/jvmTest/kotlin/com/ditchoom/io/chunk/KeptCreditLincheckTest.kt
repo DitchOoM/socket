@@ -5,9 +5,9 @@ package com.ditchoom.io.chunk
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -95,7 +95,7 @@ class RealKeptCreditModel : KeptCreditModel() {
         credit: Credit,
     ): Any = chunk.keep(0, length, credit, wake)
 
-    override fun release(slice: Any) = (slice as Kept).release()
+    override fun release(slice: Any) = (slice as ByteSegments).close()
 }
 
 /** The control: back on the spare list first, its credit and length read after. */

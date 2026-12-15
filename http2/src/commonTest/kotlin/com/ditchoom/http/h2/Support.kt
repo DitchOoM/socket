@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.readString
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
@@ -19,7 +20,6 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -217,7 +217,7 @@ class Recorded(
         log.add("$name head ${response.status} $rendered")
     }
 
-    override fun piece(content: Kept) {
+    override fun piece(content: ByteSegments) {
         val b = content.bytes
         val text = latin1(b.slice())
         body.append(text)

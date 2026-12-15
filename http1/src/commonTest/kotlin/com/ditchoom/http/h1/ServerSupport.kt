@@ -3,6 +3,7 @@ package com.ditchoom.http.h1
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.ResponseHead
@@ -11,7 +12,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -66,7 +66,7 @@ class LoggedRequests(
     private inner class Events(
         private val seq: Long,
     ) : RequestEvents {
-        override fun piece(content: Kept) = log.piece(content, Mark.None)
+        override fun piece(content: ByteSegments) = log.piece(content, Mark.None)
 
         override fun contentEnded(
             end: End,

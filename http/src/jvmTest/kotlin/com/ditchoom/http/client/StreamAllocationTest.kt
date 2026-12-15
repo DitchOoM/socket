@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
@@ -19,7 +20,6 @@ import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -125,7 +125,7 @@ class StreamAllocationTest {
                 object : ResponseEvents<ReceivedHead> {
                     override fun head(response: ReceivedHead) = Unit
 
-                    override fun piece(content: Kept) = body.offer(turn, content).let { }
+                    override fun piece(content: ByteSegments) = body.offer(turn, content).let { }
 
                     override fun ended(
                         end: End,

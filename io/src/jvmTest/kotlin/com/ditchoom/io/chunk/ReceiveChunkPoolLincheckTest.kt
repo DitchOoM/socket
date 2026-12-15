@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Kept
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -120,7 +120,7 @@ class ReceiveChunkPoolModel : PoolModel() {
 
     override fun releaseHolder(holder: Any) = (holder as ReceiveChunk).release()
 
-    override fun releaseSlice(slice: Any) = (slice as Kept).release()
+    override fun releaseSlice(slice: Any) = (slice as ByteSegments).close()
 
     override fun closePool() = pool.close()
 

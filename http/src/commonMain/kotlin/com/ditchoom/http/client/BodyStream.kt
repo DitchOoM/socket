@@ -1,9 +1,9 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.call.ReceiveStream
 import com.ditchoom.sansio.call.StreamState
 import kotlinx.coroutines.CompletionHandler
@@ -70,7 +70,7 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
      */
     fun offer(
         turn: Turn,
-        piece: Kept,
+        piece: ByteSegments,
     ): Admission {
         val now = word.load()
         if (now ushr TURN_SHIFT != turn.number || now and ENDED != 0L) {
@@ -235,7 +235,7 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
         currentCoroutineContext().ensureActive()
     }
 
-    private fun take(): Kept {
+    private fun take(): ByteSegments {
         if (headAt == SEGMENT) {
             val used = head
             // The producer linked the next segment before it published the count that brought us here.
@@ -281,7 +281,7 @@ private object ChainEnd : Chain
 
 /** A run of queued pieces; [next] is written by the producer before the count that reaches it is published. */
 private class Segment : Chain {
-    val items = Array<Kept>(SEGMENT_SIZE) { NoPiece }
+    val items = Array<ByteSegments>(SEGMENT_SIZE) { NoPiece }
     var next: Chain = ChainEnd
 }
 
@@ -295,7 +295,7 @@ private object Idle : Continuation<Unit> {
 }
 
 /** An empty place in a segment. */
-private object NoPiece : Kept {
+private object NoPiece : ByteSegments {
     override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
 
     override fun release() = Unit

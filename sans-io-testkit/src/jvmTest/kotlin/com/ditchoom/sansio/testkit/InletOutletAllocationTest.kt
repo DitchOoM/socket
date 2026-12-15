@@ -1,7 +1,7 @@
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Mark
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
@@ -20,11 +20,11 @@ class InletOutletAllocationTest {
         var bytes = 0L
 
         override fun piece(
-            kept: Kept,
+            kept: ByteSegments,
             mark: Mark,
         ) {
-            bytes += kept.bytes.remaining()
-            kept.release()
+            bytes += kept.size.inWholeBytes
+            kept.close()
         }
 
         override fun ended(end: Failure) {}

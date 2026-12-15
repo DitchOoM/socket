@@ -1,8 +1,8 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Mark
 
 /**
@@ -38,11 +38,12 @@ public class EventLog {
 
     /** A payload piece kept zero-copy: read like [piece], then released, as a consumer does when it is done. */
     public fun piece(
-        kept: Kept,
+        kept: ByteSegments,
         mark: Mark,
     ) {
-        piece(kept.bytes, mark)
-        kept.release()
+        kept.forEachRun { piece(it, Mark.None) }
+        piece(ReadBuffer.EMPTY_BUFFER, mark)
+        kept.close()
     }
 
     /** The end the machine reported. */

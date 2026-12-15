@@ -2,6 +2,7 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentLength
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
@@ -16,10 +17,8 @@ import com.ditchoom.http.valueBytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -103,7 +102,7 @@ public class H1Server(
     private var declared = 0L
     private var offered = 0L
     private var chunkEndOwed = 0
-    private var pending: ChainedBytes = ReadBuffer.EMPTY_BUFFER
+    private var pending: ByteSegments = ReadBuffer.EMPTY_BUFFER
     private var hasPending = NO
     private var closesAfter = NO
     private var rejectOwed = NO
@@ -124,7 +123,7 @@ public class H1Server(
 
     private val contentOutlet =
         object : ContentOutlet {
-            override fun piece(piece: ChainedBytes): Put = offerPiece(piece)
+            override fun piece(piece: ByteSegments): Put = offerPiece(piece)
 
             override fun finish(trailers: Fields): Put = offerFinish(trailers)
         }
@@ -782,7 +781,7 @@ public class H1Server(
 
     private fun slotOf(seq: Long): Int = (seq % ring).toInt()
 
-    private fun offerPiece(piece: ChainedBytes): Put {
+    private fun offerPiece(piece: ByteSegments): Put {
         if (hasPending != NO || writePhase != W_CONTENT) return Put.Full
         val n = piece.remaining()
         if (outFraming != OUT_CHUNKED) {
@@ -903,7 +902,7 @@ public class H1Server(
 }
 
 private object NoRequestEvents : RequestEvents {
-    override fun piece(content: Kept) = content.release()
+    override fun piece(content: ByteSegments) = content.close()
 
     override fun contentEnded(
         end: End,

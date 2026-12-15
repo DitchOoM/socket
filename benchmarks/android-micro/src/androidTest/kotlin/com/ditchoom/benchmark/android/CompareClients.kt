@@ -12,6 +12,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -37,7 +38,6 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -281,7 +281,7 @@ internal class OursH2Client(
             status = response.status.code
         }
 
-        override fun piece(content: Kept) {
+        override fun piece(content: ByteSegments) {
             bytes += content.bytes.remaining()
             content.release()
         }

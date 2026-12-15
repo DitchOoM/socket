@@ -1,11 +1,14 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.io.chunk
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.handleOf
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Kept
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,17 +37,18 @@ class TransportPoolAllocationTest {
     @Test
     fun aChunkLentKeptAndReturnedAllocatesNothing() {
         val pool = ReceiveChunkPool(chunkSize = 4096, capacity = 4, memory = FactoryChunkMemory(BufferFactory.Default))
-        val kept = arrayOfNulls<Kept>(KEEPS)
+        val kept = LongArray(KEEPS) // raw handles: an array of the value class would box each one
         var delivered = 0L
         val perRound =
             minBytesPerRound {
                 repeat(MESSAGES_PER_ROUND / KEEPS) {
                     val chunk = pool.acquire({ it }, { error("exhausted") }, { error("closed") })
-                    for (k in 0 until KEEPS) kept[k] = chunk.keep(k * 16, 16)
+                    for (k in 0 until KEEPS) kept[k] = handleOf(chunk.keep(k * 16, 16))
                     chunk.release()
                     for (k in 0 until KEEPS) {
-                        delivered += kept[k]!!.bytes.remaining()
-                        kept[k]!!.release()
+                        val segments = byteSegmentsOf(kept[k])
+                        delivered += segments.size.inWholeBytes
+                        segments.close()
                     }
                 }
             }

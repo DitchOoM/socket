@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
@@ -22,7 +23,6 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -70,7 +70,7 @@ class H1ServerOverTcpTests {
                 H1Server(H1ServerSettings.Default) { _, exchange ->
                     val body = StringBuilder()
                     object : RequestEvents {
-                        override fun piece(content: Kept) {
+                        override fun piece(content: ByteSegments) {
                             val b = content.bytes
                             while (b.hasRemaining()) body.append((b.readByte().toInt() and 0xFF).toChar())
                             content.release()
@@ -235,7 +235,7 @@ class H1ServerOverTcpTests {
             server =
                 H1Server(H1ServerSettings.Default) { _, exchange ->
                     object : RequestEvents {
-                        override fun piece(content: Kept) = content.release()
+                        override fun piece(content: ByteSegments) = content.release()
 
                         override fun contentEnded(
                             end: End,

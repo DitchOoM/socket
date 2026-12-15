@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalBufferApi::class)
 
 package com.ditchoom.io
 
@@ -6,6 +6,11 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.handleOf
+import com.ditchoom.buffer.pool.runCountOf
 import com.ditchoom.io.chunk.ChunkMemory
 import com.ditchoom.io.chunk.ReceiveChunk
 import com.ditchoom.io.chunk.ReceiveChunkPool
@@ -18,11 +23,9 @@ import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.SpecRef
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.render
-import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
@@ -182,6 +185,11 @@ internal class DriverLane(
     private var inFlight = ArrayList<ReadBuffer>()
     private var linkedQueued = 0L
     private var linkedInFlight = 0L
+
+    // The handles of the segments linked into [batch] and into the write in flight: closed once that write is done, or
+    // when the lane is released. Raw handles, so a link boxes nothing.
+    private var linkedHandles = Handles()
+    private var flightHandles = Handles()
     private var writing = Io.Idle
     private var ours = Ours.Open
 
@@ -198,7 +206,7 @@ internal class DriverLane(
         object : Inlet {
             override val bytes: ReadBuffer get() = rxView
 
-            override fun keep(length: Int): Kept {
+            override fun keep(length: Int): ByteSegments {
                 val at = keepAt(length)
                 return rx!!.keep(at, length).also { rxView.position(at + length) }
             }
@@ -206,7 +214,7 @@ internal class DriverLane(
             override fun keep(
                 length: Int,
                 credit: Credit,
-            ): Kept {
+            ): ByteSegments {
                 val at = keepAt(length)
                 return rx!!.keep(at, length, credit, wake).also { rxView.position(at + length) }
             }
@@ -232,18 +240,22 @@ internal class DriverLane(
             }
 
             override fun link(
-                body: ChainedBytes,
+                body: ByteSegments,
                 mark: Mark,
             ): Put {
                 if (ours != Ours.Open) throw WroteAfterFinished()
-                val size = body.remaining()
+                val size = body.size.inWholeBytes
                 val buffer = fill.buffer
                 if (size <= buffer.remaining()) {
-                    buffer.write(body)
+                    body.forEachRun { buffer.write(it) }
+                    body.close()
                 } else {
                     if (linkedQueued + linkedInFlight + size > bounds.maxQueuedSendBytes) return Put.Full
                     fill.cutInto(batch)
-                    batch.add(body)
+                    // A view of a run is re-pointed by the next one on the same link: two runs of one link need a view each.
+                    val shared = body.runCountOf() > 1
+                    body.forEachRun { batch.add(if (shared) it.slice() else it) }
+                    linkedHandles.add(handleOf(body))
                     linkedQueued += size
                 }
                 cut(mark)
@@ -316,6 +328,9 @@ internal class DriverLane(
             batch = list
             linkedInFlight = linkedQueued
             linkedQueued = 0
+            val handles = flightHandles
+            flightHandles = linkedHandles
+            linkedHandles = handles
             flight = fill
             fill = spare
             spare = flight
@@ -335,6 +350,8 @@ internal class DriverLane(
     fun release() {
         rx?.release()
         rx = null
+        flightHandles.closeAll()
+        linkedHandles.closeAll()
     }
 
     /** The bits the driver passes to [turn]. */
@@ -496,6 +513,7 @@ internal class DriverLane(
         } else {
             inFlight.clear()
             linkedInFlight = 0
+            flightHandles.closeAll()
             flight.reset()
         }
     }
@@ -659,4 +677,21 @@ internal fun wholeView(buffer: PlatformBuffer): PlatformBuffer {
     buffer.setLimit(limit)
     buffer.position(position)
     return view
+}
+
+/** Raw [ByteSegments] handles the lane owns until their write is done. Grows to the most linked in one write; never shrinks. */
+@OptIn(InternalBufferApi::class)
+private class Handles {
+    private var handles = LongArray(4)
+    private var count = 0
+
+    fun add(handle: Long) {
+        if (count == handles.size) handles = handles.copyOf(count * 2)
+        handles[count++] = handle
+    }
+
+    fun closeAll() {
+        for (i in 0 until count) byteSegmentsOf(handles[i]).close()
+        count = 0
+    }
 }

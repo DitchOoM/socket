@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
@@ -17,7 +18,6 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -59,7 +59,7 @@ class LoggedResponse(
 
     override fun head(response: ReceivedResponse) = log.event("head ${response.status} ${render(response.fields)} ${response.framing}")
 
-    override fun piece(content: Kept) = log.piece(content, Mark.None)
+    override fun piece(content: ByteSegments) = log.piece(content, Mark.None)
 
     override fun ended(
         end: End,

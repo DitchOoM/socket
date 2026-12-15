@@ -81,6 +81,8 @@ kotlin {
         commonMain.dependencies {
             // api: ReadBuffer and WriteBuffer are in the contract's signatures. buffer has no coroutines dependency.
             api(libs.buffer)
+            // api: ByteSegments (Inlet.keep, Outlet.link) is buffer-pool's owned bytes. buffer-pool has no coroutines either.
+            api(libs.buffer.pool)
             // api: End, Failure, EndCode and Limit are in the contract's signatures. Depends on the Kotlin stdlib only.
             api(project(":outcome"))
         }

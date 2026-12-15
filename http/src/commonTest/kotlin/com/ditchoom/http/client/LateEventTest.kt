@@ -3,11 +3,11 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.readString
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
@@ -258,7 +258,7 @@ class LateEventTest {
             assertTrue(!r.isReusable, "and its turn is still the lane's")
         }
 
-    private class Counted : Kept {
+    private class Counted : ByteSegments {
         var released = 0
         override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
 

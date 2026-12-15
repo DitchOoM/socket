@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -16,7 +17,6 @@ import com.ditchoom.http.h1.ReceivedResponse
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Seq
 import kotlinx.coroutines.CancellableContinuation
@@ -101,7 +101,7 @@ internal class Reception(
         private set
     private var offered = OFFER_NONE
     private var pieces = 0
-    private var held: Kept = NoKept
+    private var held: ByteSegments = NoKept
     private var assembled: PlatformBuffer = buffers.allocate(0.bytes)
 
     private val cancelled: CompletionHandler = { leave() }
@@ -249,7 +249,7 @@ internal class Reception(
     /** A piece of [turn]'s content. */
     fun piece(
         turn: Turn,
-        content: Kept,
+        content: ByteSegments,
     ) {
         if (!admits(turn)) return content.release()
         val n = content.bytes.remaining()
@@ -292,7 +292,7 @@ internal class Reception(
     /** A piece of a call handled on the lane, to its handler; once it threw (or the caller left), released unread. */
     private fun handle(
         turn: Turn,
-        content: Kept,
+        content: ByteSegments,
         n: Int,
     ) {
         received += n
@@ -442,7 +442,7 @@ internal sealed interface LaneHandled {
 }
 
 /** No piece held. */
-private object NoKept : Kept {
+private object NoKept : ByteSegments {
     override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
 
     override fun release() = Unit

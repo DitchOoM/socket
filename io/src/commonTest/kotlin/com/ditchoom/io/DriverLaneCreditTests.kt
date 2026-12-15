@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.writeString
 import com.ditchoom.io.chunk.FactoryChunkMemory
 import com.ditchoom.io.chunk.ReceiveChunkPool
@@ -15,7 +16,6 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Machine
@@ -35,7 +35,7 @@ class DriverLaneCreditTests {
     /** Keeps every byte offered, with [credit]; takes the credit in each flush. */
     private class Keeper : Machine {
         val credit = Credit()
-        val kept = ArrayList<Kept>()
+        val kept = ArrayList<ByteSegments>()
         var taken = 0L
         var flushes = 0
 
@@ -124,8 +124,8 @@ class DriverLaneCreditTests {
         deliver(l, "de")
         assertEquals(0, wakes, "nothing released yet")
         assertEquals(0L, m.taken)
-        m.kept[0].release()
-        m.kept[1].release()
+        m.kept[0].close()
+        m.kept[1].close()
         assertEquals(1, wakes, "one wake for both: the second release finds the first one's credit waiting")
         val before = m.flushes
         l.turn(DriverLane.WAKE, Nanos(2))

@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.readString
@@ -15,6 +17,7 @@ import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 
 /** The harness as a host: probes reach a `Probe`, linked bodies are taken whole or not at all, marks arrive at their bytes. */
 class MachineHarnessTest {
@@ -57,7 +60,7 @@ class MachineHarnessTest {
                     owed--
                     bodyOwed = 1
                 }
-                val put = out.link("BODY".toReadBuffer(), Mark.EndOfMessage)
+                val put = out.link(byteSegmentsOfChunk("BODY".toReadBuffer()), Mark.EndOfMessage)
                 puts.append(put)
                 if (put == Put.Full) return Next.Idle
                 bodyOwed = 0

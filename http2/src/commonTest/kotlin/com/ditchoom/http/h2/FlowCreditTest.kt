@@ -1,12 +1,12 @@
 package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -22,14 +22,14 @@ class FlowCreditTest {
 
     /** Keeps every piece until [releaseAll]. */
     private class Holding : ResponseEvents<ReceivedHead> {
-        val pieces = ArrayList<Kept>()
+        val pieces = ArrayList<ByteSegments>()
         var bytes = 0L
         var end: End = End.WeFinished
         var ended = 0
 
         override fun head(response: ReceivedHead) = Unit
 
-        override fun piece(content: Kept) {
+        override fun piece(content: ByteSegments) {
             bytes += content.bytes.remaining()
             pieces.add(content)
         }

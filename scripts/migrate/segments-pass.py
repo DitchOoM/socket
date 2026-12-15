@@ -151,10 +151,15 @@ def decls(tree):
         for pkg, names in VERB_IMPORTS.items():
             for o, n in names.items():
                 imp_old, imp_new = f'import {pkg}.{o}\n', f'import {pkg}.{n}\n'
-                if imp_old in text and imp_new not in text:
+                if imp_old not in text:
+                    continue
+                if pkg in SHARED_IMPORT_NAMES:
                     # quic's datagram verbs (QuicDatagrams.receive, QuicDatagramSender.send) share the import name: add
                     # the new import beside the old one there; ktlintFormat drops whichever stays unused.
-                    text = text.replace(imp_old, imp_old + imp_new if pkg in SHARED_IMPORT_NAMES else imp_new)
+                    if imp_new not in text:
+                        text = text.replace(imp_old, imp_old + imp_new)
+                else:
+                    text = text.replace(imp_old, '' if imp_new in text else imp_new)
         for (recv, o, n) in KDOC:
             text = re.sub(r'\[' + re.escape(recv) + r'\.' + re.escape(o) + r'\]', f'[{recv}.{n}]', text)
         if text != old_text:
@@ -183,10 +188,16 @@ OVERRIDES_NOTHING = re.compile(r"'(\w+)' overrides nothing")
 SHADOWED = re.compile(r"(?:Too many arguments|No value passed for parameter '\w+') for '(?:[\w ]+ )?fun (?:<[^>]*> )?(?:[\w.<>?]+\.)?(\w+)\(")
 
 
+# Members of the old sans-io Kept whose ByteSegments spelling differs: renamed where the compiler names that receiver.
+ON_SEGMENTS = {"release": "close"}
+UNRESOLVED_ON = re.compile(r"Unresolved reference '(\w+)' on receiver of type 'ByteSegments'")
+
+
 def fix(tree, logs):
     edits = defaultdict(set)  # path -> {(line, col, old)}
     overrides = defaultdict(set)
     shadowed = defaultdict(set)
+    segs = defaultdict(set)
     for log in logs:
         for raw in open(log, encoding='utf-8', errors='replace'):
             m = ERR.match(raw.rstrip('\n'))
@@ -197,6 +208,10 @@ def fix(tree, logs):
                 continue
             rel = os.path.relpath(path, tree.root)
             u = UNRESOLVED.search(m.group('msg'))
+            on = UNRESOLVED_ON.search(m.group('msg'))
+            if on and on.group(1) in ON_SEGMENTS:
+                segs[rel].add((int(m.group('line')), int(m.group('col')), on.group(1)))
+                continue
             name = u and (u.group(1) or u.group(2))
             if name in OLD_TO_NEW:
                 edits[rel].add((int(m.group('line')), int(m.group('col')), name))
@@ -206,7 +221,7 @@ def fix(tree, logs):
             o = OVERRIDES_NOTHING.search(m.group('msg'))
             if o and o.group(1) in OLD_TO_NEW:
                 overrides[rel].add((int(m.group('line')), o.group(1)))
-    for rel in sorted(set(edits) | set(overrides) | set(shadowed)):
+    for rel in sorted(set(edits) | set(overrides) | set(shadowed) | set(segs)):
         old_text = tree.read(rel)
         if old_text is None:
             continue
@@ -216,6 +231,11 @@ def fix(tree, logs):
             at = col - 1
             if line[at:at + len(old)] == old and (at + len(old) == len(line) or not (line[at + len(old)].isalnum() or line[at + len(old)] == '_')):
                 lines[ln - 1] = line[:at] + OLD_TO_NEW[old] + line[at + len(old):]
+        for (ln, col, old) in sorted(segs[rel], key=lambda e: (e[0], -e[1])):
+            line = lines[ln - 1]
+            at = col - 1
+            if line[at:at + len(old)] == old:
+                lines[ln - 1] = line[:at] + ON_SEGMENTS[old] + line[at + len(old):]
         for (ln, col, old) in sorted(shadowed[rel], key=lambda e: (e[0], -e[1])):
             line = lines[ln - 1]
             calls = [c for c in re.finditer(r'\b' + re.escape(old) + r'(?=\s*[({])', line) if c.start() < col - 1]

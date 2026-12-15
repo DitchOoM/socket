@@ -2,6 +2,7 @@ package com.ditchoom.sansio
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.Failure
 
 /**
@@ -58,32 +59,21 @@ public interface Inlet {
     public val bytes: ReadBuffer
 
     /**
-     * Keeps the next [length] lent bytes past this call without copying, and advances [bytes] over them. The slice counts
-     * against the session's held-bytes bound until it is released.
+     * Keeps the next [length] lent bytes past this call without copying, and advances [bytes] over them. The segments
+     * count against the session's held-bytes bound until they are closed or given away; whoever holds them does so
+     * exactly once, on any thread.
      */
-    public fun keep(length: Int): Kept
+    public fun keep(length: Int): ByteSegments
 
     /**
-     * As [keep], and when the slice is released its [length] is added to [credit] and the lane is woken, so the next
-     * [Machine.onFlush] can `take` it: for flow control that follows what the holder let go of, not what it was handed.
+     * As [keep], and when the segments' runs come back their [length] is added to [credit] and the lane is woken, so the
+     * next [Machine.onFlush] can `take` it: for flow control that follows what the holder let go of, not what it was
+     * handed.
      */
     public fun keep(
         length: Int,
         credit: Credit,
-    ): Kept
-}
-
-/**
- * A slice kept past the call that lent it. Whoever holds it releases it exactly once, on any thread; releasing gives the
- * link its room back, and the flow its [Credit] when it was kept with one. A second release is the holder's bug and
- * throws.
- */
-@ExperimentalSansIoApi
-public interface Kept {
-    /** The kept bytes. Valid until [release]. */
-    public val bytes: ReadBuffer
-
-    public fun release()
+    ): ByteSegments
 }
 
 /** Where [Machine.onFlush] writes. */
@@ -96,21 +86,15 @@ public interface Outlet {
     public fun cut(mark: Mark)
 
     /**
-     * Links sealed bytes behind what was written, by reference where the link can, and cuts with [mark]. [Put.Taken]
-     * passes the body to the outlet; [Put.Full] changes nothing. Never partial.
+     * Links owned bytes behind what was written, by reference where the link can, and cuts with [mark]. [Put.Taken]
+     * takes [body] over (the outlet closes it once the link is done with its runs); [Put.Full] changes nothing and
+     * leaves [body] with the caller. Never partial.
      */
     public fun link(
-        body: ChainedBytes,
+        body: ByteSegments,
         mark: Mark,
     ): Put
 }
-
-/**
- * Sealed bytes an [Outlet] links: placeholder for buffer 7.0's sealed chain, whose name and kind the contract takes
- * when it lands. Until then one sealed segment, read from position to limit.
- */
-@ExperimentalSansIoApi
-public typealias ChainedBytes = ReadBuffer
 
 /** A layer that carries another machine in its payload (WebSocket, later an HTTP tunnel body). A reusable value. */
 @ExperimentalSansIoApi

@@ -2,6 +2,7 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
@@ -15,7 +16,6 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -81,7 +81,7 @@ class H2AllocationTest {
                 sink += response.status.code + response.fields.size
             }
 
-            override fun piece(content: Kept) {
+            override fun piece(content: ByteSegments) {
                 sink += content.bytes.remaining()
                 if (holdPieces) held[heldCount++] = content else content.release()
             }
@@ -96,7 +96,7 @@ class H2AllocationTest {
 
     // When set, pieces are held past their stream's end and released after the response: the credit-on-release path.
     private var holdPieces = false
-    private val held = arrayOfNulls<Kept>(4)
+    private val held = arrayOfNulls<ByteSegments>(4)
     private var heldCount = 0
 
     private fun releaseHeld() {

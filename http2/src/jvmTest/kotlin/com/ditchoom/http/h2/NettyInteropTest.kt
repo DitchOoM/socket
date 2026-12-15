@@ -3,6 +3,7 @@ package com.ditchoom.http.h2
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.readString
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.Method
@@ -14,7 +15,6 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -277,7 +277,7 @@ class NettyInteropTest {
             status = response.status.code
         }
 
-        override fun piece(content: Kept) {
+        override fun piece(content: ByteSegments) {
             val b = content.bytes
             bytes += b.remaining()
             if (body.length < 4096) body.append(b.slice().let { it.readString(it.remaining()) })

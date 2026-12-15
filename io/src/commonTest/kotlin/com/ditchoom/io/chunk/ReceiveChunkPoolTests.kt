@@ -4,15 +4,17 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.SegmentsGone
 
 /** Counts each chunk's allocation and frees (by identity), and refuses a free of memory a test still marks as lent. */
 internal class CountingChunkMemory : ChunkMemory {
@@ -97,10 +99,10 @@ class ReceiveChunkPoolTests {
         val kept = a.keep(offset = 2, length = 3)
         a.release() // the link let go; the slice still holds it
         assertEquals("lent 1", outcome()) // chunk 0 is not back
-        assertEquals(3, kept.bytes.remaining())
-        assertEquals(2.toByte(), kept.bytes.readByte())
+        assertEquals(3L, kept.size.inWholeBytes)
+        kept.forEachRun { assertEquals(2.toByte(), it.readByte()) }
         memory.lent -= a.buffer
-        kept.release()
+        kept.close()
         assertEquals("lent 0", outcome())
     }
 
@@ -108,11 +110,16 @@ class ReceiveChunkPoolTests {
     fun aReleasedSliceIsReusedByTheNextKeep() {
         val a = take()
         val first = a.keep(0, 4)
-        first.release()
+        var firstRun: ReadBuffer? = null
+        first.forEachRun { firstRun = it }
+        first.close()
         val second = a.keep(4, 4)
-        assertSame<Kept>(first, second)
-        assertEquals(4, second.bytes.position())
-        second.release()
+        // The same pooled slice backs the second keep's run: nothing was allocated for it.
+        second.forEachRun {
+            assertSame(firstRun, it)
+            assertEquals(4, it.position())
+        }
+        second.close()
         a.letGo()
     }
 
@@ -127,7 +134,7 @@ class ReceiveChunkPoolTests {
         assertEquals(1, memory.totalFrees) // b only
         assertEquals("closed", outcome())
         memory.lent -= a.buffer
-        kept.release()
+        kept.close()
         memory.assertEachFreedOnce()
         assertEquals(0, pool.alive)
     }
@@ -148,8 +155,10 @@ class ReceiveChunkPoolTests {
         assertFailsWith<ReleasedTwice> { a.release() }
         val b = take()
         val kept = b.keep(0, 1)
-        kept.release()
-        assertFailsWith<ReleasedTwice> { kept.release() }
+        kept.close()
+        // ByteSegments: a second close of the same handle does nothing; any other use of it is refused.
+        kept.close()
+        assertFailsWith<SegmentsGone> { kept.size }
         b.letGo()
     }
 
@@ -177,10 +186,11 @@ class ReceiveChunkPoolTests {
         val wake = LaneWake { wakes++ }
         val kept = a.keep(2, 5, credit, wake)
         assertEquals(0, wakes, "nothing until the holder lets go")
-        kept.release()
+        kept.close()
         assertEquals(1, wakes)
-        assertFailsWith<ReleasedTwice> { kept.release() }
-        assertEquals(1, wakes, "a second release is refused before it credits anything")
+        kept.close()
+        assertEquals(1, wakes, "a second close of the same segments does nothing: it credits nothing")
+        assertFailsWith<SegmentsGone> { kept.size }
         assertEquals(5L.bytes, credit.take())
         a.letGo()
     }
@@ -192,10 +202,12 @@ class ReceiveChunkPoolTests {
         val second = Credit()
         val wake = LaneWake { }
         val kept = a.keep(0, 4, first, wake)
-        kept.release()
+        var keptRun: ReadBuffer? = null
+        kept.forEachRun { keptRun = it }
+        kept.close()
         val again = a.keep(4, 6, second, wake)
-        assertSame<Kept>(kept, again, "the released slice is the spare the next keep takes")
-        again.release()
+        again.forEachRun { assertSame(keptRun, it, "the released slice is the spare the next keep takes") }
+        again.close()
         assertEquals(4L.bytes, first.take())
         assertEquals(6L.bytes, second.take())
         a.letGo()
