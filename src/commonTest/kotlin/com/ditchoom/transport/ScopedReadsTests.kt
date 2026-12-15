@@ -12,8 +12,8 @@ import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.receive
-import com.ditchoom.io.receiveEach
+import com.ditchoom.io.read
+import com.ditchoom.io.readEach
 import com.ditchoom.io.send
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
@@ -124,13 +124,13 @@ class ScopedReadsTests {
             chunks.send(framed("one") + framed("two"))
             val kept = mutableListOf<ReadBuffer>()
             link
-                .receive(ViewCodec) { view: ReadBuffer ->
+                .read(ViewCodec) { view: ReadBuffer ->
                     kept += view
                     kept += view.slice()
                 }.value()
             for (view in kept) assertFailsWith<LentAfterScope> { view.get(0) }
             link
-                .receive(ViewCodec) { view: ReadBuffer ->
+                .read(ViewCodec) { view: ReadBuffer ->
                     for (old in kept) assertFailsWith<LentAfterScope> { old.get(0) }
                     assertEquals(5, view.remaining())
                 }.value()
@@ -153,7 +153,7 @@ class ScopedReadsTests {
                 }
             inBlock.await()
             assertFailsWith<ReadInProgress> { link.read { } }
-            assertFailsWith<ReadInProgress> { link.receive(TextCodec) { _: String -> } }
+            assertFailsWith<ReadInProgress> { link.read(TextCodec) { _: String -> } }
             assertFailsWith<ReadInProgress> { link.scopedReads.owned { Outcome.failed(End.PeerFinished) } }
             letGo.complete(Unit)
             assertEquals("abc", first.await().value())
@@ -300,7 +300,7 @@ class ScopedReadsTests {
         runTest {
             val idle = Deadline.Within(1.seconds)
             assertSame<Any>(LinkFailures.idle, link.readEach(idle) { })
-            assertSame<Any>(LinkFailures.idle, link.receiveEach(TextCodec, policy = idle) { _: String -> })
+            assertSame<Any>(LinkFailures.idle, link.readEach(TextCodec, policy = idle) { _: String -> })
             chunks.send("abc")
             assertEquals("abc", link.read { readString() }.value())
         }
@@ -310,7 +310,7 @@ class ScopedReadsTests {
         runTest {
             val bounded = ScriptedIn(chunks, Deadline.Within(1.seconds))
             assertIs<DeadlinePassed>(bounded.read { }.failure())
-            assertIs<DeadlinePassed>(bounded.receive(TextCodec) { _: String -> }.failure())
+            assertIs<DeadlinePassed>(bounded.read(TextCodec) { _: String -> }.failure())
             val got = mutableListOf<String>()
             val loop = async { bounded.readEach { got += readString() } }
             delay(60.seconds)
@@ -320,7 +320,7 @@ class ScopedReadsTests {
             assertEquals(End.PeerFinished, loop.await())
             assertEquals(listOf("abc"), got)
             val messages = ScriptedIn(readPolicy = Deadline.Within(1.seconds))
-            val receiving = async { messages.receiveEach(TextCodec) { text: String -> got += text } }
+            val receiving = async { messages.readEach(TextCodec) { text: String -> got += text } }
             delay(60.seconds)
             messages.chunks.send(framed("late"))
             messages.chunks.end(End.PeerFinished)

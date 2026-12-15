@@ -15,7 +15,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.ChunkedReads
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
-import com.ditchoom.io.receive
+import com.ditchoom.io.read
 import com.ditchoom.io.send
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
@@ -102,7 +102,7 @@ class TcpFramePlacementTests {
                 kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async {
                     repeat(sends.size) {
                         served
-                            .receive(codec) { blob: Blob -> ids += blob.id }
+                            .read(codec) { blob: Blob -> ids += blob.id }
                             .orReturn { error("receive failed: $it") }
                     }
                 }

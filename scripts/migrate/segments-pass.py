@@ -27,14 +27,11 @@ from collections import defaultdict
 # ---------------------------------------------------------------------------------------------------------------------
 VERBS = [
     # io: ByteOut / ByteIn
-    ("io/src/commonMain/kotlin/com/ditchoom/io/ByteOutVerbs.kt", "ByteOut", "send", "write"),
     ("io/src/commonMain/kotlin/com/ditchoom/io/ByteInVerbs.kt", "ByteIn", "receive", "read"),
     ("io/src/commonMain/kotlin/com/ditchoom/io/ByteInVerbs.kt", "ByteIn", "receiveEach", "readEach"),
     # quic streams
-    ("quic/src/commonMain/kotlin/com/ditchoom/quic/QuicSends.kt", "QuicSendStream", "send", "write"),
     ("quic/src/commonMain/kotlin/com/ditchoom/quic/QuicStreamSeam.kt", "QuicReadSeam", "receive", "read"),
     # webtransport streams
-    ("http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStreams.kt", "", "send", "write"),
     ("http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStreams.kt", "WebTransportReceiveStream", "receive", "read"),
     ("http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStreams.kt", "WebTransportReceiveStream", "receiveEach", "readEach"),
     ("http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStreams.kt", "WebTransportStream", "receive", "read"),
@@ -47,6 +44,18 @@ VERBS = [
     # sans-io-call streams
     ("sans-io-call/src/commonMain/kotlin/com/ditchoom/sansio/call/Streams.kt", "", "receive", "read"),
     ("sans-io-call/src/commonMain/kotlin/com/ditchoom/sansio/call/Streams.kt", "", "receiveEach", "readEach"),
+]
+
+# HELD (open question to the owner, 2026-12-14): `send` -> `write`. Every type that has the `send` verbs also has a member
+# `write` with a ReadBuffer first parameter whose other parameters default: `ByteSink.write(buffer): WriteResult` (a
+# partial write; ClientSocket is a ByteSink), `QuicSendSeam.write(bytes, end = More, policy = ...)`, the WebTransport
+# streams' `write(bytes, end, policy)`. A member beats an extension, so a renamed `socket.send(bytes)` would compile as
+# `socket.write(bytes)` and silently call the partial member. Plus io's batched `write(codec, value)` (a7/wiresize-write)
+# against `send(value, encoder)` renamed to `write(value, encoder)`. `--with-send` applies these rows once decided.
+SEND_VERBS = [
+    ("io/src/commonMain/kotlin/com/ditchoom/io/ByteOutVerbs.kt", "ByteOut", "send", "write"),
+    ("quic/src/commonMain/kotlin/com/ditchoom/quic/QuicSends.kt", "QuicSendStream", "send", "write"),
+    ("http3/src/commonMain/kotlin/com/ditchoom/http/h3/webtransport/WebTransportStreams.kt", "", "send", "write"),
     ("sans-io-call/src/commonMain/kotlin/com/ditchoom/sansio/call/Streams.kt", "", "send", "write"),
 ]
 
@@ -56,11 +65,16 @@ VERB_IMPORTS = {
     "com.ditchoom.quic": {"send": "write", "receive": "read"},
     "com.ditchoom.http.h3.webtransport": {"send": "write", "receive": "read", "receiveEach": "readEach"},
 }
+# Packages where another declaration keeps the old name, so the old import may still be needed.
+SHARED_IMPORT_NAMES = {"com.ditchoom.quic"}
 
-# KDoc links that name a renamed verb with its receiver.
-KDOC = [(r, o, n) for (_, r, o, n) in VERBS if r] + [
-    ("ByteOut", "send", "write"), ("ByteIn", "receive", "read"), ("ByteIn", "receiveEach", "readEach"),
-]
+if '--with-send' in sys.argv:
+    VERBS += SEND_VERBS
+    sys.argv.remove('--with-send')
+else:
+    for names in VERB_IMPORTS.values():
+        names.pop('send', None)
+KDOC = [(r, o, n) for (_, r, o, n) in VERBS if r] + [("ByteIn", "receive", "read"), ("ByteIn", "receiveEach", "readEach")]
 
 OLD_TO_NEW = {}
 for (_, _, o, n) in VERBS:
@@ -137,8 +151,10 @@ def decls(tree):
         for pkg, names in VERB_IMPORTS.items():
             for o, n in names.items():
                 imp_old, imp_new = f'import {pkg}.{o}\n', f'import {pkg}.{n}\n'
-                if imp_old in text:
-                    text = text.replace(imp_old, '' if imp_new in text else imp_new)
+                if imp_old in text and imp_new not in text:
+                    # quic's datagram verbs (QuicDatagrams.receive, QuicDatagramSender.send) share the import name: add
+                    # the new import beside the old one there; ktlintFormat drops whichever stays unused.
+                    text = text.replace(imp_old, imp_old + imp_new if pkg in SHARED_IMPORT_NAMES else imp_new)
         for (recv, o, n) in KDOC:
             text = re.sub(r'\[' + re.escape(recv) + r'\.' + re.escape(o) + r'\]', f'[{recv}.{n}]', text)
         if text != old_text:
@@ -161,13 +177,16 @@ def sort_imports(text):
 
 
 ERR = re.compile(r"^e: file://(?P<path>[^:]+):(?P<line>\d+):(?P<col>\d+) (?P<msg>.*)$")
-UNRESOLVED = re.compile(r"Unresolved reference '?(\w+)'?")
+UNRESOLVED = re.compile(r"Unresolved reference '?(\w+)'?|Candidate '(?:[\w ]+ )?fun (?:<[^>]*> )?[\w.<>?, ]+\.(\w+)\(.*receiver type mismatch")
 OVERRIDES_NOTHING = re.compile(r"'(\w+)' overrides nothing")
+# A renamed extension that a member of the old name now shadows: the error names the member and points at an argument.
+SHADOWED = re.compile(r"(?:Too many arguments|No value passed for parameter '\w+') for '(?:[\w ]+ )?fun (?:<[^>]*> )?(?:[\w.<>?]+\.)?(\w+)\(")
 
 
 def fix(tree, logs):
     edits = defaultdict(set)  # path -> {(line, col, old)}
     overrides = defaultdict(set)
+    shadowed = defaultdict(set)
     for log in logs:
         for raw in open(log, encoding='utf-8', errors='replace'):
             m = ERR.match(raw.rstrip('\n'))
@@ -178,12 +197,16 @@ def fix(tree, logs):
                 continue
             rel = os.path.relpath(path, tree.root)
             u = UNRESOLVED.search(m.group('msg'))
-            if u and u.group(1) in OLD_TO_NEW:
-                edits[rel].add((int(m.group('line')), int(m.group('col')), u.group(1)))
+            name = u and (u.group(1) or u.group(2))
+            if name in OLD_TO_NEW:
+                edits[rel].add((int(m.group('line')), int(m.group('col')), name))
+            sh = SHADOWED.search(m.group('msg'))
+            if sh and sh.group(1) in OLD_TO_NEW:
+                shadowed[rel].add((int(m.group('line')), int(m.group('col')), sh.group(1)))
             o = OVERRIDES_NOTHING.search(m.group('msg'))
             if o and o.group(1) in OLD_TO_NEW:
                 overrides[rel].add((int(m.group('line')), o.group(1)))
-    for rel in sorted(set(edits) | set(overrides)):
+    for rel in sorted(set(edits) | set(overrides) | set(shadowed)):
         old_text = tree.read(rel)
         if old_text is None:
             continue
@@ -193,6 +216,12 @@ def fix(tree, logs):
             at = col - 1
             if line[at:at + len(old)] == old and (at + len(old) == len(line) or not (line[at + len(old)].isalnum() or line[at + len(old)] == '_')):
                 lines[ln - 1] = line[:at] + OLD_TO_NEW[old] + line[at + len(old):]
+        for (ln, col, old) in sorted(shadowed[rel], key=lambda e: (e[0], -e[1])):
+            line = lines[ln - 1]
+            calls = [c for c in re.finditer(r'\b' + re.escape(old) + r'(?=\s*[({])', line) if c.start() < col - 1]
+            if calls:
+                c = calls[-1]
+                lines[ln - 1] = line[:c.start()] + OLD_TO_NEW[old] + line[c.end():]
         for (ln, old) in overrides[rel]:
             for k in range(ln - 1, min(ln + 6, len(lines))):
                 new_line = re.sub(r'(\bfun\s+(?:<[^>]*>\s*)?)' + re.escape(old) + r'(?=\s*\()', lambda m: m.group(1) + OLD_TO_NEW[old], lines[k])

@@ -22,7 +22,7 @@ import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.chunk.outcomeOf
-import com.ditchoom.io.receive
+import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome

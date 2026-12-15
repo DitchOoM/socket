@@ -139,7 +139,7 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
      * Runs [each] on every piece until the content ends, releasing each piece when [each] returns. What [each] throws,
      * or the caller's cancellation, closes the stream (every held piece released) and is rethrown.
      */
-    override suspend fun receiveEach(each: FlowCollector<ReadBuffer>): End {
+    override suspend fun readEach(each: FlowCollector<ReadBuffer>): End {
         val watch = watch()
         try {
             while (true) {
@@ -164,7 +164,7 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
         }
     }
 
-    override suspend fun <R> receive(block: suspend (ReadBuffer) -> R): Outcome<R> {
+    override suspend fun <R> read(block: suspend (ReadBuffer) -> R): Outcome<R> {
         val watch = watch()
         try {
             while (true) {

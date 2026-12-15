@@ -247,11 +247,11 @@ class WebTransportSessionStreamsTests {
             val peer = ConnectStreamPeer().apply { send(listOf(2, 0xA, 0xB, 1, 0xC, 9)) }
             val receive = receiveOf(core, FakeReceive(3, peer))
 
-            assertEquals(listOf(0xA, 0xB), receive.receive(LengthPrefixed, LengthPrefixed, 8.bytes) { it }.fold<Any>({ it }, { it }))
-            assertEquals(listOf(0xC), receive.receive(LengthPrefixed, 8.bytes).fold<Any>({ it }, { it }))
+            assertEquals(listOf(0xA, 0xB), receive.read(LengthPrefixed, LengthPrefixed, 8.bytes) { it }.fold<Any>({ it }, { it }))
+            assertEquals(listOf(0xC), receive.read(LengthPrefixed, 8.bytes).fold<Any>({ it }, { it }))
             assertEquals(
                 WebTransportRead.Broken(QuicFrameFailure.Oversized(10.bytes, 8.bytes)),
-                receive.receive(LengthPrefixed, LengthPrefixed, 8.bytes) { it }.fold<Any>({ it }, { it }),
+                receive.read(LengthPrefixed, LengthPrefixed, 8.bytes) { it }.fold<Any>({ it }, { it }),
             )
             assertEquals(0, core.streams.liveCount, "a broken frame ends the receiving direction")
             session.connect.fin()

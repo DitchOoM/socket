@@ -22,6 +22,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.BlockedLoop
@@ -112,7 +113,7 @@ class CoreDecodePlacementTests {
                     val stream = this as QuicStream
                     repeat(ROUNDS) {
                         stream.receive.seam
-                            .receive(codec, codec, MAX) { it }
+                            .read(codec, codec, MAX) { it }
                             .getOrElse { error("no frame") }
                     }
                     done.complete(Unit)
@@ -143,7 +144,7 @@ class CoreDecodePlacementTests {
                 core.public().handleStreams {
                     val stream = this as QuicStream
                     stream.receive.seam
-                        .receive(codec, codec, MAX) { it }
+                        .read(codec, codec, MAX) { it }
                         .getOrElse { error("no frame") }
                     done.complete(Unit)
                 }
@@ -182,7 +183,7 @@ class CoreDecodePlacementTests {
                     repeat(4) {
                         got.add(
                             stream.receive.seam
-                                .receive(codec, codec, MAX) { m: Msg -> m.id }
+                                .read(codec, codec, MAX) { m: Msg -> m.id }
                                 .getOrElse { error("no frame") },
                         )
                     }
@@ -218,7 +219,7 @@ class CoreDecodePlacementTests {
                     val stream = this as QuicStream
                     repeat(2) {
                         stream.receive.seam
-                            .receive(codec, codec, MAX) { it }
+                            .read(codec, codec, MAX) { it }
                             .getOrElse { error("no frame") }
                     }
                     done.complete(Unit)

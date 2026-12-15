@@ -33,6 +33,7 @@ import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -114,11 +115,11 @@ class WebTransportStreamAllocationTest {
                 var before = allocated()
                 repeat(
                     RECEIVES,
-                ) { raw.seam.receive(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
+                ) { raw.seam.read(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
                 if (round >= WARM_UP) cores += allocated() - before
                 before = allocated()
                 repeat(RECEIVES) {
-                    stream.receive.receive(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") })
+                    stream.receive.read(TickCodec, TickCodec, MAX_FRAME.bytes) { got += it as Int }.fold({ }, { fail("no frame: $it") })
                 }
                 if (round >= WARM_UP) ours += allocated() - before
             }

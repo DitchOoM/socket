@@ -20,10 +20,10 @@ public interface ReceiveStream<out T> {
      * (`receiveEach { show(it) }`): a [FlowCollector] lambda is not allocated per call as a suspend lambda's frame is
      * without C2. A handler that suspends allocates its own frame when it does.
      */
-    public suspend fun receiveEach(each: FlowCollector<T>): End
+    public suspend fun readEach(each: FlowCollector<T>): End
 
     /** Runs [block] on the next message and answers its result, or the [End] the stream ended with. */
-    public suspend fun <R> receive(block: suspend (T) -> R): Outcome<R>
+    public suspend fun <R> read(block: suspend (T) -> R): Outcome<R>
 
     /** Open, then ended for good. */
     public val state: StateFlow<StreamState>

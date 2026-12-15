@@ -3,7 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.http.h3.webtransport.receive
+import com.ditchoom.http.h3.webtransport.read
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 

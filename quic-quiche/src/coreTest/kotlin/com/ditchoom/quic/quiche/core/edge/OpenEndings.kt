@@ -11,7 +11,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.receive
+import com.ditchoom.io.read
 import com.ditchoom.io.send
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.QuicAppErrorCode
@@ -116,8 +116,8 @@ internal object OpenEndings {
     val decoder =
         symmetric("receive(decoder)", { s ->
             s.send.send("hello", TextCodec, SendEnd.Finish).fold({ }, { note("send failed", it) })
-            s.receive.receive(TextCodec) { text: String -> text }.fold({ }, { note("receive ended", it) })
-            s.receive.receive(TextCodec) { text: String -> text }.fold({ note("a second message") }, { note("receive ended", it) })
+            s.receive.read(TextCodec) { text: String -> text }.fold({ }, { note("receive ended", it) })
+            s.receive.read(TextCodec) { text: String -> text }.fold({ note("a second message") }, { note("receive ended", it) })
         })
 
     val each =

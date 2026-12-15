@@ -22,6 +22,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Job
@@ -102,7 +103,7 @@ class LoopTurnBudgetMeasureTests {
                         while (true) {
                             val more =
                                 stream.receive.seam
-                                    .receive(codec, codec, MAX) { it }
+                                    .read(codec, codec, MAX) { it }
                                     .fold({ true }, { false })
                             if (!more) break
                             if (stream.send.seam.write(frame()) !is StreamWrite.Written) break
@@ -112,7 +113,7 @@ class LoopTurnBudgetMeasureTests {
                     core.public().handleStreams {
                         val stream = this as QuicStream
                         // B's stream: the client's first frame opens it; then a frame every millisecond.
-                        stream.receive.seam.receive(codec, codec, MAX) { it }
+                        stream.receive.seam.read(codec, codec, MAX) { it }
                         while (stream.send.seam.write(frame()) is StreamWrite.Written) delay(1.milliseconds)
                     }
                 }
@@ -127,12 +128,12 @@ class LoopTurnBudgetMeasureTests {
                 val bReading: Job =
                     launch {
                         bSend.seam.write(frame())
-                        while (true) bReceive.seam.receive(spinning, spinning, MAX) { it }.getOrElse { return@launch }
+                        while (true) bReceive.seam.read(spinning, spinning, MAX) { it }.getOrElse { return@launch }
                     }
 
                 suspend fun roundTrip() {
                     aSend.seam.write(frame())
-                    aReceive.seam.receive(codec, codec, MAX) { it }.getOrElse { error("A's reply") }
+                    aReceive.seam.read(codec, codec, MAX) { it }.getOrElse { error("A's reply") }
                 }
                 println("LOOP-TURN-HEADER spinMicros p50us p99us p999us rounds")
                 for (repeat in 1..REPEATS) {

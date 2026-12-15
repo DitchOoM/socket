@@ -8,7 +8,7 @@ import com.ditchoom.io.Lent
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.receive
+import com.ditchoom.io.read
 import com.ditchoom.io.send
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
@@ -187,9 +187,9 @@ internal abstract class ScopedUnreadTests(
         runTest {
             rig.send(framed("one") + framed("two"))
             link.read { }.value()
-            assertEquals("one", link.receive(TextCodec) { text: String -> text }.value())
+            assertEquals("one", link.read(TextCodec) { text: String -> text }.value())
             link.read { assertEquals(5, remaining) }.value()
-            assertEquals("two", link.receive(TextCodec) { text: String -> text }.value())
+            assertEquals("two", link.read(TextCodec) { text: String -> text }.value())
         }
 
     @Test

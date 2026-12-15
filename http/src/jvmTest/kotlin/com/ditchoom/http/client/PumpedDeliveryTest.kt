@@ -103,13 +103,13 @@ class PumpedDeliveryTest {
     ): Outcome<Unit> {
         val ex = http.begin(route)
         ex.path("/")
-        return ex.receiveEach(PieceDelivery.ConnectionThread(each))
+        return ex.readEach(PieceDelivery.ConnectionThread(each))
     }
 
     private suspend fun getText(http: Http): Outcome<String> {
         val ex = http.begin(route)
         ex.path("/")
-        return ex.receive(Bodies.Text)
+        return ex.read(Bodies.Text)
     }
 
     /** A blocks in its handler on the first pump thread while B, pinned after it, goes through; then A finishes. */

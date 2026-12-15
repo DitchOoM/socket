@@ -20,6 +20,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.channels.Channel
@@ -127,7 +128,7 @@ class ValueSendTests {
         ): Frames {
             val values = mutableListOf<String>()
             while (true) {
-                val end = receive.seam.receive(Framed, maxFrameBytes).getOrElse { return Frames(values, it) }
+                val end = receive.seam.read(Framed, maxFrameBytes).getOrElse { return Frames(values, it) }
                 values.add(end)
             }
         }

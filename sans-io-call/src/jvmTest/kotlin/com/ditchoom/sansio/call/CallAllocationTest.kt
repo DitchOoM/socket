@@ -191,12 +191,12 @@ class CallAllocationTest {
     private class Repeating : ReceiveStream<String> {
         override val state: StateFlow<StreamState> = MutableStateFlow(StreamState.Open)
 
-        override suspend fun receiveEach(each: FlowCollector<String>): End {
+        override suspend fun readEach(each: FlowCollector<String>): End {
             for (i in 0 until CALLS) each.emit(ANSWER)
             return End.WeFinished
         }
 
-        override suspend fun <R> receive(block: suspend (String) -> R): Outcome<R> = Outcome.ok(block(ANSWER))
+        override suspend fun <R> read(block: suspend (String) -> R): Outcome<R> = Outcome.ok(block(ANSWER))
     }
 
     /**
@@ -211,7 +211,7 @@ class CallAllocationTest {
         suspend {
             repeat(WARMUPS + ROUNDS) {
                 val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
-                stream.receiveEach { sink += it.length }
+                stream.readEach { sink += it.length }
                 best = minOf(best, (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before) / CALLS)
             }
         }.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })

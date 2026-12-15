@@ -59,7 +59,7 @@ class LateEventTest {
                 ex: Exchange,
                 got: StringBuilder,
             ): Outcome<Unit> =
-                ex.receive(Bodies.Text).fold({
+                ex.read(Bodies.Text).fold({
                     got.append(it)
                     Outcome.Ok
                 }, { Outcome.failed(it) })
@@ -68,13 +68,13 @@ class LateEventTest {
             override suspend fun from(
                 ex: Exchange,
                 got: StringBuilder,
-            ): Outcome<Unit> = ex.receiveEach { got.append(it.text()) }
+            ): Outcome<Unit> = ex.readEach { got.append(it.text()) }
         },
         OnLane {
             override suspend fun from(
                 ex: Exchange,
                 got: StringBuilder,
-            ): Outcome<Unit> = ex.receiveEach(PieceDelivery.ConnectionThread { got.append(it.text()) })
+            ): Outcome<Unit> = ex.readEach(PieceDelivery.ConnectionThread { got.append(it.text()) })
         }, ;
 
         abstract suspend fun from(
@@ -148,7 +148,7 @@ class LateEventTest {
                     val ex = o.http.intercept(again).begin(Origin.POST)
                     ex.path("/")
                     ex.body(Bodies.PlainText, "the content")
-                    ex.receive(Bodies.Text)
+                    ex.read(Bodies.Text)
                 }
             runCurrent()
             assertTrue(o.open().written().endsWith("\r\n\r\nthe content"))
@@ -180,7 +180,7 @@ class LateEventTest {
                 async {
                     val ex = o.http.intercept(twice).begin(Origin.GET)
                     ex.path("/")
-                    ex.receive(Bodies.Text)
+                    ex.read(Bodies.Text)
                 }
             runCurrent()
             o.open().feed(Origin.ok("one"))
@@ -217,7 +217,7 @@ class LateEventTest {
             val o = Origin()
             val ex = o.http.begin(Origin.GET)
             ex.path("/a")
-            val call = async { ex.receive(Bodies.Text) }
+            val call = async { ex.read(Bodies.Text) }
             runCurrent()
             val conn = ex.conn as Conn
             val link = o.open()

@@ -90,7 +90,7 @@ class HttpsCutTest {
     private suspend fun get(http: Http): Outcome<String> {
         val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
         ex.path("/")
-        return withTimeout(20.seconds) { ex.receive(Bodies.Text) }
+        return withTimeout(20.seconds) { ex.read(Bodies.Text) }
     }
 
     private fun calls(

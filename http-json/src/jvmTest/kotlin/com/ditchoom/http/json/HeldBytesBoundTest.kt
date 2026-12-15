@@ -87,7 +87,7 @@ class HeldBytesBoundTest {
                 async(Dispatchers.Default) {
                     val ex = http.begin(GET)
                     ex.path("/")
-                    ex.receiveEach { piece ->
+                    ex.readEach { piece ->
                         gate.await()
                         read += piece.remaining()
                     }

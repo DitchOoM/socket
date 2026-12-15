@@ -265,7 +265,7 @@ suspend inline fun QuicReadSeam.readEach(block: (ReadBuffer) -> Unit): ScopedRea
  * @throws QuicStreamReadException with [QuicStreamReadError.ReadInProgress] for a read made while another is out.
  */
 @InternalQuicApi
-suspend inline fun <T, R> QuicReadSeam.receive(
+suspend inline fun <T, R> QuicReadSeam.read(
     decoder: Decoder<T>,
     framing: FrameDetector,
     maxFrameBytes: ByteCount,
@@ -284,11 +284,11 @@ suspend inline fun <T, R> QuicReadSeam.receive(
 }
 
 /** The stream's next whole frame as an owned value of [codec], which finds the frame's end too; see [receive]. */
-@InternalQuicApi suspend inline fun <T, C> QuicReadSeam.receive(
+@InternalQuicApi suspend inline fun <T, C> QuicReadSeam.read(
     codec: C,
     maxFrameBytes: ByteCount,
     policy: Deadline = readPolicy,
-): ScopedRead<T> where C : Decoder<T>, C : FrameDetector = receive(codec, codec, maxFrameBytes, policy) { it }
+): ScopedRead<T> where C : Decoder<T>, C : FrameDetector = read(codec, codec, maxFrameBytes, policy) { it }
 
 /**
  * What a write on a [QuicSendSeam] came to: [Written], or a reason grouped by what to do next ([Gone], [NotNow],

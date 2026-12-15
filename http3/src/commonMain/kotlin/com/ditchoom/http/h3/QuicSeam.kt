@@ -15,7 +15,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.webtransport.RawStream
 import com.ditchoom.http.h3.webtransport.StreamHandOver
 import com.ditchoom.http.h3.webtransport.read
-import com.ditchoom.http.h3.webtransport.receive
+import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Resettable
 import com.ditchoom.quic.Gone

@@ -10,8 +10,8 @@ import com.ditchoom.io.LentAfterScope
 import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.receive
-import com.ditchoom.io.receiveEach
+import com.ditchoom.io.read
+import com.ditchoom.io.readEach
 import com.ditchoom.io.send
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
@@ -69,7 +69,7 @@ class StreamVerbsTests {
         bothEnds { ends ->
             val (near, far) = ends.stream()
             far.send.put(framed("abc").dropLast(1), SendEnd.Finish)
-            val cut = assertIs<End.Truncated>(near.receive.receiveEach(TextCodec) { _: String -> })
+            val cut = assertIs<End.Truncated>(near.receive.readEach(TextCodec) { _: String -> })
             assertSays(cut, near.receive.text().failed())
         }
 
@@ -78,7 +78,7 @@ class StreamVerbsTests {
         bothEnds { ends ->
             val (near, far) = ends.stream()
             far.send.put(framed("x".repeat(40)))
-            val over = near.receive.receive(TextCodec, 16.bytes) { text: String -> text }.failed()
+            val over = near.receive.read(TextCodec, 16.bytes) { text: String -> text }.failed()
             assertEquals(Limit.MessageBytes, assertIs<End.Overrun>(over).which)
             assertSame(over, near.receive.read { skip() }.failed())
             assertIs<End.PeerReset>(far.send.untilFailed())
@@ -220,7 +220,7 @@ class StreamVerbsTests {
             far.send.put("abc")
             assertIs<DeadlinePassed>(near.receive.read(Deadline.Within(SETTLE), atLeast = 4) { skip() }.failed())
             launch(start = CoroutineStart.UNDISPATCHED) { near.receive.read(atLeast = 4) { skip() } }.cancelAndJoin()
-            launch(start = CoroutineStart.UNDISPATCHED) { near.receive.receive(TextCodec) { _: String -> } }.cancelAndJoin()
+            launch(start = CoroutineStart.UNDISPATCHED) { near.receive.read(TextCodec) { _: String -> } }.cancelAndJoin()
             far.send.put("d")
             assertEquals("abcd", near.receive.read(atLeast = 4) { readString(4) }.getOrElse { throw AssertionError("$it") })
         }
@@ -244,7 +244,7 @@ class StreamVerbsTests {
                 }
             val seen = IntArray(SENDERS)
             val end =
-                far.receive.receiveEach(TextCodec) { text: String ->
+                far.receive.readEach(TextCodec) { text: String ->
                     val who = text.substringBefore(':').toInt()
                     assertEquals("$who:${"x".repeat(who * 100)}", text)
                     seen[who]++
@@ -274,7 +274,7 @@ class StreamVerbsTests {
         got: Failure,
     ) = assertEquals(expected.toString(), got.toString())
 
-    private suspend fun QuicReceiveStream.text() = receive(TextCodec) { text: String -> text }
+    private suspend fun QuicReceiveStream.text() = read(TextCodec) { text: String -> text }
 
     private suspend fun QuicSendStream.put(
         text: String,

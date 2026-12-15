@@ -19,6 +19,7 @@ import com.ditchoom.quic.QuicReadSeam
 import com.ditchoom.quic.QuicVarInt
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.read
 import com.ditchoom.quic.readKeeping
 import com.ditchoom.quic.receive
 
@@ -51,7 +52,7 @@ internal class ConnectStreamReader(
                 Framing.Header -> {
                     val head =
                         receive
-                            .receive(Http3FrameHead, Http3FrameHead, MAX_HEAD_BYTES.bytes, Deadline.UntilClosed) { it }
+                            .read(Http3FrameHead, Http3FrameHead, MAX_HEAD_BYTES.bytes, Deadline.UntilClosed) { it }
                             .getOrElse { return ended(it) }
                     when (val next = framingFor(head)) {
                         is Framed.Next -> frame = next.framing

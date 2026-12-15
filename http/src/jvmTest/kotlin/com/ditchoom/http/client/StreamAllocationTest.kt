@@ -87,7 +87,7 @@ class StreamAllocationTest {
         val call: suspend () -> Any? = {
             val ex = http.begin(route)
             ex.path("/export")
-            ex.receiveEach(handler)
+            ex.readEach(handler)
         }
         call.startCoroutine(completion)
         val link = net.open()
@@ -133,7 +133,7 @@ class StreamAllocationTest {
                     ) = body.end(turn, end).let { }
                 },
             ).fold({ it }, { error("busy") }, { error("closed") })
-        val consume: suspend () -> Any? = { body.receiveEach(handler) }
+        val consume: suspend () -> Any? = { body.readEach(handler) }
         consume.startCoroutine(completion)
         h.feed(wire(frameHead(1, 0x1, 0x4, 1) + byteArrayOf(0x88.toByte())))
         val frame = BufferFactory.managed().allocate((9 + PIECE).bytes)

@@ -1,6 +1,6 @@
 package com.ditchoom.transport
 
-import com.ditchoom.io.receive
+import com.ditchoom.io.read
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers

@@ -6,8 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeString
+import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.receive
 import com.ditchoom.io.send
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn

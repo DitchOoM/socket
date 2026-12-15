@@ -93,7 +93,7 @@ suspend inline fun ByteIn.readEach(
  * @throws ReadInProgress when another read of this link, its block included, is running.
  * @throws DecoderFindsNoFrames when [decoder] cannot tell where a message ends.
  */
-suspend inline fun <T, D, R> ByteIn.receive(
+suspend inline fun <T, D, R> ByteIn.read(
     decoder: D,
     maxFrameBytes: ByteCount = this.maxFrameBytes,
     policy: Deadline = readPolicy,
@@ -125,13 +125,13 @@ suspend inline fun <T, D, R> ByteIn.receive(
  * }
  * ```
  */
-suspend inline fun <T, D> ByteIn.receiveEach(
+suspend inline fun <T, D> ByteIn.readEach(
     decoder: D,
     maxFrameBytes: ByteCount = this.maxFrameBytes,
     policy: Deadline = Deadline.UntilClosed,
     block: (T) -> Unit,
 ): Failure where D : Decoder<T>, D : FrameDetector {
-    while (true) receive(decoder, maxFrameBytes, policy, block).fold({ }, { return if (it is DecodeRejected) it else it.asLoopEnd() })
+    while (true) read(decoder, maxFrameBytes, policy, block).fold({ }, { return if (it is DecodeRejected) it else it.asLoopEnd() })
 }
 
 /** How a read loop that met this failure ended: its [End], or the idle bound it passed. */

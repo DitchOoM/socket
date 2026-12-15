@@ -70,13 +70,13 @@ class StreamsAndStatesTest {
         private val flow = MutableStateFlow<StreamState>(StreamState.Open)
         override val state: StateFlow<StreamState> get() = flow
 
-        override suspend fun receiveEach(each: FlowCollector<String>): End {
+        override suspend fun readEach(each: FlowCollector<String>): End {
             while (items.isNotEmpty()) each.emit(items.removeFirst())
             flow.value = StreamState.Ended(end)
             return end
         }
 
-        override suspend fun <R> receive(block: suspend (String) -> R): Outcome<R> {
+        override suspend fun <R> read(block: suspend (String) -> R): Outcome<R> {
             val next = items.removeFirstOrNull()
             if (next == null) {
                 flow.value = StreamState.Ended(end)
@@ -91,7 +91,7 @@ class StreamsAndStatesTest {
         val reset = End.PeerReset(RawCode(7))
         val seen = ArrayList<String>()
         val s = Listed(ArrayDeque(listOf("a", "b")), reset)
-        assertSame(reset, Started { s.receiveEach { seen += it } }.value)
+        assertSame(reset, Started { s.readEach { seen += it } }.value)
         assertEquals(listOf("a", "b"), seen)
         assertIs<StreamState.Ended>(s.state.value)
     }
@@ -99,9 +99,9 @@ class StreamsAndStatesTest {
     @Test
     fun receiveAnswersTheBlocksResultOrTheEnd() {
         val s = Listed(ArrayDeque(listOf("abc")), End.WeFinished)
-        val first = Started { s.receive { it.length } }.value
+        val first = Started { s.read { it.length } }.value
         assertEquals(3, first.fold({ it }, { error("$it") }))
-        val second = Started { s.receive { it.length } }.value
+        val second = Started { s.read { it.length } }.value
         assertSame<Any>(End.WeFinished, second.fold({ error("$it") }, { it }))
     }
 

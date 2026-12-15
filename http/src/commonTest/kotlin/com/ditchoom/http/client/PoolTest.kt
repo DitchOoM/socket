@@ -109,7 +109,7 @@ class PoolTest {
                 async {
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/a")
-                    ex.receiveEach(PieceDelivery.ConnectionThread { it.position(it.limit()) }).value()
+                    ex.readEach(PieceDelivery.ConnectionThread { it.position(it.limit()) }).value()
                     o.get("/b").value()
                 }
             runCurrent()
@@ -137,7 +137,7 @@ class PoolTest {
                     o.get("/a").value()
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/b")
-                    ex.receiveEach { got.append(it.readString(it.remaining())) }
+                    ex.readEach { got.append(it.readString(it.remaining())) }
                 }
             runCurrent()
             val first = o.open()
@@ -173,7 +173,7 @@ class PoolTest {
                     ex.segment("a b/ü")
                     ex.query("q", "x&y=z")
                     ex.query("n", 7)
-                    ex.receive(Bodies.Text)
+                    ex.read(Bodies.Text)
                 }
             runCurrent()
             val link = o.open()
@@ -549,7 +549,7 @@ class PoolTest {
                 async {
                     val ex = http.begin(Origin.GET)
                     ex.path("/a")
-                    ex.receive(Bodies.Text)
+                    ex.read(Bodies.Text)
                 }
             runCurrent()
             val link = o.open()
@@ -595,7 +595,7 @@ class PoolTest {
                 async {
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/a")
-                    ex.receive<String> { content, _ ->
+                    ex.read<String> { content, _ ->
                         content.readByte()
                         throw refused
                     }
@@ -620,7 +620,7 @@ class PoolTest {
                 async {
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/a")
-                    ex.receive<String> { _, _ -> throw bug }
+                    ex.read<String> { _, _ -> throw bug }
                 }
             runCurrent()
             o.open().feed(Origin.ok("{}"))

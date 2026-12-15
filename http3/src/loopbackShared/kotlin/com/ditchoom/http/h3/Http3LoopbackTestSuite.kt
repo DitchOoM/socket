@@ -13,7 +13,7 @@ import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.client.withHttp3Connection
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.h3.server.withHttp3Server
-import com.ditchoom.http.h3.webtransport.receive
+import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn

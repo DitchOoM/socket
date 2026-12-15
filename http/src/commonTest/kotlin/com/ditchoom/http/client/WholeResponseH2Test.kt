@@ -274,7 +274,7 @@ private class H2Rig : WholeResponseRig {
         private var leave: () -> Unit = {}
         private val streamed =
             LaunchedCall({ got ->
-                val end = body.receiveEach { got.append(it.ascii()) }
+                val end = body.readEach { got.append(it.ascii()) }
                 if (end == End.PeerFinished) Outcome.Ok else Outcome.failed(end)
             }, { if (taking == Taking.OnCaller) then() })
 

@@ -6,8 +6,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.receive
-import com.ditchoom.io.receiveEach
+import com.ditchoom.io.read
+import com.ditchoom.io.readEach
 import com.ditchoom.io.send
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -146,9 +146,9 @@ class TlsTruncationTests {
                     assertEquals(expected, client.read { }.fold({ error("read") }, { it }))
                 }
                 cutAt(cut) { client ->
-                    assertEquals(text, client.receive(TextCodec) { t: String -> t }.fold({ it }, { error("$it") }))
-                    assertEquals(expected, client.receive(TextCodec) { t: String -> t }.fold({ error(it) }, { it }))
-                    assertEquals(expected, client.receiveEach(TextCodec) { t: String -> error(t) })
+                    assertEquals(text, client.read(TextCodec) { t: String -> t }.fold({ it }, { error("$it") }))
+                    assertEquals(expected, client.read(TextCodec) { t: String -> t }.fold({ error(it) }, { it }))
+                    assertEquals(expected, client.readEach(TextCodec) { t: String -> error(t) })
                 }
             }
         }

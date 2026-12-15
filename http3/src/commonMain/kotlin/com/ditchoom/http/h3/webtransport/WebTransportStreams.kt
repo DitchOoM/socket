@@ -490,7 +490,7 @@ suspend inline fun WebTransportReceiveStream.readEach(
  * valid here and only here. The frame is held in one piece up to [maxFrameBytes]; a frame the core refuses is
  * [WebTransportRead.Broken], and the stream gives no more.
  */
-suspend inline fun <T, R> WebTransportReceiveStream.receive(
+suspend inline fun <T, R> WebTransportReceiveStream.read(
     decoder: Decoder<T>,
     framing: FrameDetector,
     maxFrameBytes: ByteCount,
@@ -519,24 +519,24 @@ suspend inline fun <T, R> WebTransportReceiveStream.receive(
 }
 
 /** The stream's next whole frame as an owned value of [codec], which finds the frame's end too; see [receive]. */
-suspend inline fun <T, C> WebTransportReceiveStream.receive(
+suspend inline fun <T, C> WebTransportReceiveStream.read(
     codec: C,
     maxFrameBytes: ByteCount,
     policy: Deadline = readPolicy,
-): WebTransportRead<T> where C : Decoder<T>, C : FrameDetector = receive(codec, codec, maxFrameBytes, policy) { it }
+): WebTransportRead<T> where C : Decoder<T>, C : FrameDetector = read(codec, codec, maxFrameBytes, policy) { it }
 
 /**
  * [receive] again and again until the stream gives no more, and answers why. The value is a decoded message, so [block] takes
  * it as a parameter, not a receiver.
  */
-suspend inline fun <T, R> WebTransportReceiveStream.receiveEach(
+suspend inline fun <T, R> WebTransportReceiveStream.readEach(
     decoder: Decoder<T>,
     framing: FrameDetector,
     maxFrameBytes: ByteCount,
     policy: Deadline = Deadline.UntilClosed,
     block: (T) -> R,
 ): WebTransportRead.NoData {
-    while (true) receive(decoder, framing, maxFrameBytes, policy, block).fold({ }, { return it })
+    while (true) read(decoder, framing, maxFrameBytes, policy, block).fold({ }, { return it })
 }
 
 /**
@@ -625,26 +625,26 @@ suspend inline fun WebTransportStream.readEach(
 ): WebTransportRead.NoData = receive.readEach(policy, block)
 
 /** [receive] on the stream's receiving direction. */
-suspend inline fun <T, R> WebTransportStream.receive(
+suspend inline fun <T, R> WebTransportStream.read(
     decoder: Decoder<T>,
     framing: FrameDetector,
     maxFrameBytes: ByteCount,
     policy: Deadline = readPolicy,
     block: (T) -> R,
-): WebTransportRead<R> = receive.receive(decoder, framing, maxFrameBytes, policy, block)
+): WebTransportRead<R> = receive.read(decoder, framing, maxFrameBytes, policy, block)
 
 /** [receive] of an owned value on the stream's receiving direction. */
-suspend inline fun <T, C> WebTransportStream.receive(
+suspend inline fun <T, C> WebTransportStream.read(
     codec: C,
     maxFrameBytes: ByteCount,
     policy: Deadline = readPolicy,
-): WebTransportRead<T> where C : Decoder<T>, C : FrameDetector = receive.receive(codec, maxFrameBytes, policy)
+): WebTransportRead<T> where C : Decoder<T>, C : FrameDetector = receive.read(codec, maxFrameBytes, policy)
 
 /** [receiveEach] on the stream's receiving direction. */
-suspend inline fun <T, R> WebTransportStream.receiveEach(
+suspend inline fun <T, R> WebTransportStream.readEach(
     decoder: Decoder<T>,
     framing: FrameDetector,
     maxFrameBytes: ByteCount,
     policy: Deadline = Deadline.UntilClosed,
     block: (T) -> R,
-): WebTransportRead.NoData = receive.receiveEach(decoder, framing, maxFrameBytes, policy, block)
+): WebTransportRead.NoData = receive.readEach(decoder, framing, maxFrameBytes, policy, block)

@@ -142,12 +142,12 @@ internal class H1Rig : WholeResponseRig {
         ex.path("/$number")
         return when (taking) {
             Taking.Whole ->
-                ex.receive(Bodies.Text).fold({
+                ex.read(Bodies.Text).fold({
                     got.append(it)
                     Outcome.Ok
                 }, { Outcome.failed(it) })
-            Taking.OnCaller -> ex.receiveEach { got.append(it.ascii()) }
-            Taking.OnLane -> ex.receiveEach(PieceDelivery.ConnectionThread { got.append(it.ascii()) })
+            Taking.OnCaller -> ex.readEach { got.append(it.ascii()) }
+            Taking.OnLane -> ex.readEach(PieceDelivery.ConnectionThread { got.append(it.ascii()) })
         }
     }
 
