@@ -15,7 +15,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
-import com.ditchoom.io.receive
+import com.ditchoom.io.read
 import com.ditchoom.io.send
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.BoundServer
@@ -100,13 +100,13 @@ internal class TcpCodecEcho(
 
     override suspend fun op() {
         client.send(message, BlobCodec).orReturn { error("send failed: $it") }
-        client.receive(BlobCodec) { it.payload }.orReturn { error("receive failed: $it") }
+        client.read(BlobCodec) { it.payload }.orReturn { error("receive failed: $it") }
     }
 
     private suspend fun echo(peer: ClientSocket) {
         try {
             while (true) {
-                val got = peer.receive(BlobCodec) { it }.fold({ it }, { break })
+                val got = peer.read(BlobCodec) { it }.fold({ it }, { break })
                 peer.send(got, BlobCodec).fold({ }, { break })
             }
         } catch (_: Exception) {
@@ -135,7 +135,7 @@ internal class WireTcpCodecEcho(
 
     override suspend fun op() {
         client.send(message, BlobCodec).orReturn { error("send failed: $it") }
-        client.receive(BlobCodec) { it.payload }.orReturn { error("receive failed: $it") }
+        client.read(BlobCodec) { it.payload }.orReturn { error("receive failed: $it") }
     }
 }
 
@@ -149,7 +149,7 @@ internal suspend fun serveCodecEcho(
         val peer = this
         try {
             while (true) {
-                val got = peer.receive(BlobCodec) { it }.fold({ it }, { break })
+                val got = peer.read(BlobCodec) { it }.fold({ it }, { break })
                 peer.send(got, BlobCodec).fold({ }, { break })
             }
         } finally {

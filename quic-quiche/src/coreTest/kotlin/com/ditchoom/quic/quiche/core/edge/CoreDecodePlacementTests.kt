@@ -249,7 +249,7 @@ class CoreDecodePlacementTests {
                     val stream = this as QuicStream
                     repeat(5) {
                         stream.receive.seam
-                            .receive(codec, codec, MAX) { it }
+                            .read(codec, codec, MAX) { it }
                             .getOrElse { error("no frame") }
                     }
                     done.complete(Unit)
