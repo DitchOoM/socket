@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
@@ -9,6 +10,7 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.ByteStream
@@ -138,6 +140,10 @@ internal class HeldView(
     override fun readLong(): Long = bytes.readLong()
 
     override fun readBuffer(size: Int): ReadBuffer = bytes.readBytes(size)
+
+    // A run over the held bytes themselves, no copy; its close frees the slice (a no-op unless the bytes are pooled).
+    @OptIn(InternalBufferApi::class)
+    override fun readSegments(size: Int): ByteSegments = byteSegmentsOfChunk(bytes.readBytes(size))
 
     override fun <T> readBufferScoped(
         size: Int,
