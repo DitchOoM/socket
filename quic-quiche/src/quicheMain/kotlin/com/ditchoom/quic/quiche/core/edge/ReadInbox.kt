@@ -284,7 +284,8 @@ internal class ReadInbox(
         if (total < 0) return false
         val decoder = ask.decoder()
         val policy = connection.decodePolicy
-        if (policy.place(decoder, total) != DecodePlace.Loop) return false
+        val placement = connection.decodePlacement
+        if (placement.place(policy, decoder, total) != DecodePlace.Loop) return false
         val clock = connection.clocks.monotonic
         val began = clock.now().raw
         val value =
@@ -294,8 +295,9 @@ internal class ReadInbox(
             }
         val took = clock.now().raw - began
         connection.counts.frameDecodedInside()
-        val cost = decoder.decodeCost()
-        if (policy.overran(cost, total, took)) overran(decoder, cost, total, took)
+        val demotedBefore = placement.demotions
+        if (placement.settle(policy, decoder, total, took)) overran(decoder, decoder.decodeCost(), total, took)
+        if (placement.demotions != demotedBefore) connection.counts.decoderDemoted()
         ask.decoded(decoder.keptAcross(value))
         return true
     }

@@ -29,8 +29,10 @@ internal class ConnCounts {
     private val onLoop = Counter()
     private val byReader = Counter()
     private val overran = Counter()
+    private val demoted = Counter()
     private val callbackBytes = Counter()
     private val callbackSampled = Counter()
+    private val callbackCalls = Counter()
     private val callbackOver = Counter()
 
     /** Times a caller entered a free connection and served it on its own thread. */
@@ -96,6 +98,9 @@ internal class ConnCounts {
     /** Loop decodes that took longer than their codec's cost class said they would: a codec that describes itself wrongly. */
     val decodeOverruns: Long get() = overran.value()
 
+    /** Decoders taken back from the loop after three overruns in a row: the reader's from then on, on this connection. */
+    val decodersDemoted: Long get() = demoted.value()
+
     /** Bytes the loop's callbacks allocated in the calls that were measured (JVM only; see [callbacksMeasured]). */
     val callbackAllocatedBytes: Long get() = callbackBytes.value()
 
@@ -119,7 +124,15 @@ internal class ConnCounts {
 
     fun callbackAllocationOverran() = callbackOver.increment()
 
+    /** A call was made on the loop: its running number, so one in every few is measured. Held here, not per stream, so no stream carries the count. */
+    fun callbackCalled(): Long {
+        callbackCalls.increment()
+        return callbackCalls.value()
+    }
+
     fun decodeOverran() = overran.increment()
+
+    fun decoderDemoted() = demoted.increment()
 
     fun enteredInPlace() = entered.increment()
 

@@ -12,6 +12,8 @@ internal val ALL: List<() -> Bench> =
         { TcpGatheredRoundTrip(1024) },
         { TcpGatheredRoundTrip(65536) },
         { TcpBurst() },
+        { TcpCodecEcho(56) },
+        { TcpCodecEcho(65536) },
         { UdpEcho(64) },
         { TcpUdpMixed(64) },
         { UdpEcho(64, "::1") },

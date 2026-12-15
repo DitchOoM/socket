@@ -115,6 +115,11 @@ internal class CoreConnection(
      */
     override val decodePolicy: DecodePolicy = DecodePolicy.Measured
 
+    /** The rule that takes a decoder back from the loop after a run of overruns: the one every transport's link uses. */
+    override val decodePlacement: com.ditchoom.io.decode.DecodeDemotions =
+        com.ditchoom.io.decode
+            .DecodeDemotions()
+
     /** The deadlines of this connection's operations that park with a bound, lent from inside. */
     internal val deadlines = OpDeadlines(conn)
 

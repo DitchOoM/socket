@@ -83,9 +83,6 @@ internal class StreamInbox(
     private var before = before
     private val deliver = Runnable { deliverOnLane() }
 
-    /** On the loop: how many calls were made on it, so one in every few is measured. */
-    private var called = 0
-
     /** The read-again work, queued at most once: the lane hands it after each call and the loop when send room is made. */
     private val again = QueuedOnce<ConnWork>(Again())
 
@@ -201,7 +198,7 @@ internal class StreamInbox(
      */
     private fun deliverOnLoop() {
         val clock = connection.clocks.monotonic
-        val measure = threadAllocationMeasured && ++called % LoopCallbackWatch.sampleEvery() == 0
+        val measure = threadAllocationMeasured && connection.counts.callbackCalled() % LoopCallbackWatch.sampleEvery() == 0L
         val began = clock.now().raw
         val allocatedBefore = if (measure) threadAllocatedBytes() else 0L
         userCode(failed = { thrown -> reportOnThisThread(thrown) }) { deliverOnLane() }
