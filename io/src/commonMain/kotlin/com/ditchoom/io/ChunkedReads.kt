@@ -340,7 +340,16 @@ open class ChunkedReads(
     ): Any where D : Decoder<*>, D : FrameDetector {
         while (true) {
             // Held in runs, a frame is looked for where the reads left it, and only a whole one is put in one piece.
-            val next = if (held.inRuns) frames.find(held.stream, decoder, maxFrameBytes) else frames.find(held.bytes, decoder, maxFrameBytes)
+            val next =
+                if (held.inRuns) {
+                    frames.find(
+                        held.stream,
+                        decoder,
+                        maxFrameBytes,
+                    )
+                } else {
+                    frames.find(held.bytes, decoder, maxFrameBytes)
+                }
             when (next) {
                 HeldFrames.Next.Whole -> return decode(decoder)
                 HeldFrames.Next.TooLong -> return unreadable(End.Overrun(Limit.MessageBytes, maxFrameBytes.inWholeBytes))
