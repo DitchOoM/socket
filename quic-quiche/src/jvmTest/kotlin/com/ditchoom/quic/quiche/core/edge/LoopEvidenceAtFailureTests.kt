@@ -10,6 +10,7 @@ import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -44,15 +45,20 @@ class LoopEvidenceAtFailureTests {
             assertFailsWith<RecordedFailure> {
                 recordedBlocking {
                     withCoreServer(onConnection = { }) { server ->
+                        // A client loop of another test, or of this one, that ended while the evidence was kept: its end is written too,
+                        // beside the loop that runs (run 49446333893, macOS: the previous test's loop ended in this one's window).
+                        val ended = LoopSet(1, stack = testNetStack)
+                        connectCore(server.port, loops = ended)
+                        ended.close()
                         connectCore(server.port, loops = loops)
                         throw IllegalStateException("planted while the client's loop runs")
                     }
                 }
             }
         val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
-        val client = paths.single { Regex("\\.${LoopSet.THREAD_PREFIX}-\\d+\\.loop$").containsMatchIn(it) }
-        val text = File(client).readText()
-        assertTrue(text.startsWith("running at the failure: read from its own thread\n"), text.take(300))
+        val clientLoops = paths.filter { Regex("\\.${LoopSet.THREAD_PREFIX}-\\d+\\.loop$").containsMatchIn(it) }.map { File(it).readText() }
+        val text = clientLoops.single { it.startsWith("running at the failure: read from its own thread\n") }
+        assertEquals(2, clientLoops.size, "the live loop and the one that ended: ${clientLoops.map { it.take(60) }}")
         assertTrue(Regex("^counts passes=[1-9]", RegexOption.MULTILINE).containsMatchIn(text), "the loop's counts: ${text.take(300)}")
         assertTrue(paths.any { it.endsWith(".$SERVER_THREAD.loop") }, "the server loop is written: $paths")
         assertTrue(
