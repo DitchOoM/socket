@@ -107,8 +107,8 @@ class StallWatchTests {
                 assertTrue("\"StallWatchTests/$method.stalled.$name\"" in line, "the manifest lists $name: $line")
             }
 
-            // Once per body: a second bound passes without a second capture.
-            delay(1.seconds)
+            // Once per body: the watch is given its next checks, with the body long past its bound, and writes nothing more.
+            repeat(3) { StallWatch.check() }
             assertEquals(1, manifest.readLines().size)
             hung.cancel()
         }
