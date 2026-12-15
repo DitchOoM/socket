@@ -313,9 +313,19 @@ def partial(tree):
     tree.write(PARTIAL_FILE, old_text, text)
 
 
+# Outlet.link takes owned segments: every Outlet's `link(body: ReadBuffer, mark: Mark)` override follows.
+LINK_OVERRIDE = re.compile(r'(override fun link\(\s*body: )ReadBuffer(,\s*mark: Mark,?\s*\))')
+
+
 def kept(tree):
     for rel in tracked(tree.root):
         old_text = tree.read(rel)
+        if old_text is not None and LINK_OVERRIDE.search(old_text) and 'Outlet' in old_text:
+            text = LINK_OVERRIDE.sub(lambda m: m.group(1) + 'ByteSegments' + m.group(2), old_text)
+            if 'import com.ditchoom.buffer.pool.ByteSegments' not in text:
+                text = text.replace('import com.ditchoom.buffer.ReadBuffer\n', 'import com.ditchoom.buffer.ReadBuffer\nimport com.ditchoom.buffer.pool.ByteSegments\n', 1)
+            tree.write(rel, old_text, sort_imports(text))
+            old_text = tree.read(rel) if not tree.dry else text
         if old_text is None or ('Kept' not in old_text and 'ChainedBytes' not in old_text):
             continue
         uses_sansio = ('import com.ditchoom.sansio.Kept' in old_text or 'import com.ditchoom.sansio.ChainedBytes' in old_text
