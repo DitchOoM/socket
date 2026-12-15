@@ -239,7 +239,8 @@ internal abstract class SendChunks {
             if (sent < end) {
                 // The open chunk's bytes run from zero within its capacity; a sealed one's are its [position, limit).
                 val from = (if (open) 0 else chunk.position()) + (sent - headStart)
-                val bound = if (open) openChunk().capacity else chunk.limit()
+                // Read from this chunk, never from [openChunk]: the sender may be copying into the next one already.
+                val bound = if (open && chunk is PlatformBuffer) chunk.capacity else chunk.limit()
                 if (from + (end - sent) > bound) sendPastChunkEnd(SendPastChunkEnd(first, from, end - sent, bound, queued, sent, headStart))
                 return (end - sent).toInt()
             }

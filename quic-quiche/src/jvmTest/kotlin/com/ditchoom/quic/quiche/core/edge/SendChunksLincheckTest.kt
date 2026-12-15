@@ -48,6 +48,9 @@ class Piece(
 /** How a model's loop records the bytes it hands quiche. */
 enum class LoopRecords { EveryByte, SkipsAnOwnChunkByte }
 
+/** How large the model's copy chunks are: all the same, or each new one smaller than the first. */
+enum class CopySizes { Same, Shrinking }
+
 /**
  * [SendChunks] as a stream's send queue uses it: one sender hands chunks over whole and copies
  * bytes into the queue's own chunk; the loop takes what waits and closes the queue. The audit, after everything ran,
@@ -58,6 +61,7 @@ enum class LoopRecords { EveryByte, SkipsAnOwnChunkByte }
 abstract class SendChunksModel(
     private val closeIgnoringTheGate: Boolean,
     private val records: LoopRecords = LoopRecords.EveryByte,
+    private val sizes: CopySizes = CopySizes.Same,
 ) {
     private val ids = AtomicInteger()
     private val pieces = ConcurrentHashMap<Long, Piece>()
@@ -104,7 +108,7 @@ abstract class SendChunksModel(
             piece.position(piece.position() + 1)
             q.extend(1)
         } else if (q.slotsFree() > 0) {
-            val piece = piece(position = 1, limit = COPY_CAPACITY)
+            val piece = piece(position = 1, limit = copyCapacity())
             queued += piece
             expected += byteOf(piece.id, 0)
             q.publishCopy(piece, 1)
@@ -163,6 +167,12 @@ abstract class SendChunksModel(
         check(queued.all { it.frees.get() == 1 }) { "a queued chunk went back ${queued.map { it.frees.get() }} times" }
         check(refused.all { it.frees.get() == 0 }) { "a refused chunk went back" }
     }
+
+    private fun copyCapacity(): Int =
+        when (sizes) {
+            CopySizes.Same -> COPY_CAPACITY
+            CopySizes.Shrinking -> if (queued.isEmpty()) COPY_CAPACITY else 1
+        }
 
     private fun piece(
         position: Int,
@@ -253,6 +263,31 @@ class SendChunksSealLincheckTest : SendChunksModel(closeIgnoringTheGate = false)
                     actor(SendChunksSealLincheckTest::copy)
                     actor(SendChunksSealLincheckTest::drain)
                 }
+            }.iterations(0)
+            .invocationsPerIteration(LincheckBudget.scaled(3_000))
+            .check(this::class)
+    }
+}
+
+/**
+ * While the loop looks at a full open chunk, the sender queues a smaller one after it. The loop bounds the bytes it
+ * hands on by the chunk that holds them, not by the one the sender now copies into.
+ */
+class SendChunksSmallerNextLincheckTest : SendChunksModel(closeIgnoringTheGate = false, sizes = CopySizes.Shrinking) {
+    @Test
+    fun aChunkIsBoundedByItsOwnMemoryWhileASmallerOneIsQueued() {
+        ModelCheckingOptions()
+            .sequentialSpecification(SendChunksSpec::class.java)
+            .addCustomScenario {
+                initial {
+                    actor(SendChunksSmallerNextLincheckTest::copy)
+                    actor(SendChunksSmallerNextLincheckTest::copy)
+                }
+                parallel {
+                    thread { actor(SendChunksSmallerNextLincheckTest::copy) }
+                    thread { actor(SendChunksSmallerNextLincheckTest::drain) }
+                }
+                post { actor(SendChunksSmallerNextLincheckTest::drain) }
             }.iterations(0)
             .invocationsPerIteration(LincheckBudget.scaled(3_000))
             .check(this::class)
