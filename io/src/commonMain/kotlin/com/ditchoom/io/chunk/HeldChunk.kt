@@ -78,6 +78,11 @@ import com.ditchoom.io.InternalIoApi
             held = fromLink
             return
         }
+        addToHeld(chunk)
+    }
+
+    /** More bytes after those held: runs when the source lets its buffers be runs, else one staged copy. Off the path of a read that holds nothing. */
+    private fun addToHeld(chunk: ReadBuffer) {
         val now = held
         if (now === fromLink) {
             if (startRuns(chunk)) return
@@ -171,13 +176,15 @@ import com.ditchoom.io.InternalIoApi
         return kept
     }
 
+    private fun dropRuns() = runs!!.skip(runs!!.available())
+
     /** Holds nothing more; the buffer goes back where it came from. */
     fun drop() {
         val was = held
         held = Held.Nothing
         when (was) {
             Held.Nothing -> Unit
-            is Held.Runs -> runs!!.skip(runs!!.available())
+            is Held.Runs -> dropRuns()
             is Held.Staged -> staging.giveBack(was.bytes)
             is Held.Joined -> (was.bytes as? PlatformBuffer)?.freeNativeMemory()
             is Held.FromLink -> {
