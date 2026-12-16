@@ -180,13 +180,12 @@ object IoUringManager {
     internal var loopRunning = false
 
     /** The loop's own state for a failure report: is it turning, what it holds and has not yet picked up. */
-    private fun loopLine(): String {
-        return "loop: running=$loopRunning turns=$loopTurns lastWaitResult=$lastWaitResult " +
+    private fun loopLine(): String =
+        "loop: running=$loopRunning turns=$loopTurns lastWaitResult=$lastWaitResult " +
             "pendingOperations=$pendingOperations submissionsIssued=${nextUserDataCounter.value - 1} " +
             "prepared=$submissionsPrepared queueEmpty=$submissionQueueIsEmpty " +
             "wakeups(written=${wakeupsWritten.value} drained=$wakeupsDrained) cqOverflow=$completionsOverflowed " +
             "(best-effort: counters the loop thread stores, read without ordering)"
-    }
 
     private fun loopLineOrWhyNot(): String =
         try {
