@@ -144,8 +144,11 @@ class ListenerGivesBuffersBackTests {
         val sender = UdpSocket.bind(localHost = client)
         try {
             sender.send(probe(), UdpSocket.resolve(dialled, server.localAddress.port))
-            val got = withTimeoutOrNull(2.seconds) { server.receive() }
-            (got as? DatagramReadResult.Received)?.datagram?.payload?.freeIfNeeded() ?: return null
+            val got = withTimeoutOrNull(2.seconds) { server.receive() } as? DatagramReadResult.Received ?: return null
+            got.datagram.payload.freeIfNeeded()
+            server.send(probe(), got.datagram.peer)
+            val back = withTimeoutOrNull(2.seconds) { sender.receive() } as? DatagramReadResult.Received ?: return null
+            back.datagram.payload.freeIfNeeded()
             return client to dialled
         } finally {
             server.close()
