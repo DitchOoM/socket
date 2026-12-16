@@ -3,6 +3,7 @@ package com.ditchoom.http.h1
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentLengthMismatch
+import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
@@ -13,12 +14,15 @@ import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -143,6 +147,15 @@ class ClientTest {
             h.written(),
         )
         assertTrue(body.finished)
+    }
+
+    @Test
+    fun contentThatThrowsMidBodyNeverWritesTheLastChunkSoTheServerSeesACutMessage() {
+        val bug = IllegalStateException("the upload source failed")
+        client.send(requestHead(Method.Post, "/up", "Host" to "h"), ThrowsAfterOnePiece("Wiki", bug), events)
+        val thrown = runCatching { h.room(Int.MAX_VALUE) }.exceptionOrNull()
+        assertSame(bug, thrown, "the source's own failure ends the connection, which is how HTTP/1.1 cuts a message")
+        assertEquals("POST /up HTTP/1.1\r\nhost: h\r\ntransfer-encoding: chunked\r\n\r\n4\r\nWiki", h.written())
     }
 
     @Test
@@ -363,5 +376,20 @@ class ClientTest {
         val end = log.lastEnd
         assertEquals<Any>(code, end)
         assertEquals(exchangeEnded, events.ends)
+    }
+
+    /** Content that offers [piece] once and throws [bug] when asked again. */
+    private class ThrowsAfterOnePiece(
+        piece: String,
+        private val bug: Throwable,
+    ) : RequestContent {
+        private val body = ConstantBody(wire(piece))
+        private var offered = false
+
+        override fun writeTo(out: ContentOutlet) {
+            if (offered) throw bug
+            val segments = body.segments()
+            if (out.piece(segments) == Put.Taken) offered = true else segments.close()
+        }
     }
 }

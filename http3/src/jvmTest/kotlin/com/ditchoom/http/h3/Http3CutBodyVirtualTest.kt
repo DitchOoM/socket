@@ -1,0 +1,226 @@
+package com.ditchoom.http.h3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
+import com.ditchoom.http.h3.client.Http3Request
+import com.ditchoom.http.h3.client.withHttp3
+import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.core.edge.VirtualPair
+import com.ditchoom.quic.quiche.core.edge.public
+import com.ditchoom.transport.ApplicationProtocol
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A message body cut half way never looks complete to the peer, and the one request that failed ends only its own stream.
+ * Over real quiche on a virtual clock, each test asserts what the PEER saw: its typed end of the stream, not our own state.
+ */
+class Http3CutBodyVirtualTest {
+    private val options =
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol.Http3),
+            peerVerification = PeerVerification.Skipped,
+            idleTimeout = IdleTimeout.After(120.seconds),
+            pmtuDiscovery = PmtuDiscovery.Off,
+            incomingStreams = IncomingStreams.Accept(),
+        )
+
+    private fun chunk(text: String) =
+        BufferFactory.deterministic().allocate(text.length.bytes).also {
+            it.writeText(text, Utf8.Strict)
+            it.resetForRead()
+        }
+
+    /** What a client's read of a response body ended as. */
+    private sealed interface BodyEnd {
+        data class Complete(
+            val text: String,
+        ) : BodyEnd
+
+        data class Failed(
+            val error: Throwable,
+        ) : BodyEnd
+    }
+
+    @Test
+    fun aHandlerThatThrowsAfterAPartialBodyEndsTheResponseByResetNotByFin() = handlerEnds(throwing = true)
+
+    @Test
+    fun aHandlerThatIsCancelledAfterAPartialBodyEndsTheResponseByResetNotByFin() = handlerEnds(throwing = false)
+
+    // The handler sends the head and a part of the body, then fails (or is cancelled): the client reads the body.
+    private fun handlerEnds(throwing: Boolean) =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            val accepted = async { pair.accept() }
+            pair.runUntil(within = 60.seconds) { accepted.isCompleted }
+            val server = accepted.await().public()
+            val client = pair.client.connection.public()
+            val bug = IllegalStateException("the handler failed after a partial body")
+            val partWritten = CompletableDeferred<Unit>()
+            val fail = CompletableDeferred<Unit>()
+            var reported: Throwable? = null
+            var okServed = false
+            val serving =
+                launch {
+                    server.serveHttp3 {
+                        if (request.path == "/ok") {
+                            response.send(200, body = chunk("fine"))
+                            okServed = true
+                            return@serveHttp3
+                        }
+                        response.sendHeaders(200)
+                        val part = chunk("half of a bo")
+                        response.writeBody(part)
+                        part.freeIfNeeded()
+                        partWritten.complete(Unit)
+                        try {
+                            fail.await()
+                            if (throwing) throw bug
+                            kotlinx.coroutines.awaitCancellation()
+                        } catch (t: Throwable) {
+                            reported = t
+                            throw t
+                        }
+                    }
+                }
+            var end: BodyEnd? = null
+            var headRead = false
+            var second: String? = null
+            val requesting =
+                launch {
+                    client.withHttp3 {
+                        val response = request(Http3Request("GET", "localhost", "/cut"))
+                        headRead = true
+                        end =
+                            try {
+                                val full = response.readFullBody()
+                                BodyEnd.Complete(full.readText(full.remaining()).also { full.freeIfNeeded() })
+                            } catch (t: Throwable) {
+                                BodyEnd.Failed(t)
+                            } finally {
+                                response.close()
+                            }
+                        val ok = request(Http3Request("GET", "localhost", "/ok"))
+                        val full = ok.readFullBody()
+                        second = full.readText(full.remaining())
+                        full.freeIfNeeded()
+                        ok.close()
+                    }
+                }
+            try {
+                // A reset discards what the reader has not taken: the client has the head before the handler fails.
+                pair.runUntil(within = 30.seconds) { partWritten.isCompleted && headRead }
+                if (throwing) {
+                    fail.complete(Unit)
+                } else {
+                    serving.cancel()
+                }
+                pair.runUntil(within = 30.seconds) { end != null }
+                val failed = assertIs<BodyEnd.Failed>(end, "a cut body must not read as complete: $end")
+                val stream = assertIs<Http3StreamException>(failed.error)
+                val reset = assertIs<Http3Violation.StreamResetByPeer>(stream.violation)
+                val expected = if (throwing) Http3ErrorCode.INTERNAL_ERROR else Http3ErrorCode.REQUEST_CANCELLED
+                assertEquals(expected, reset.resetCode, "the peer's typed end of the stream")
+                if (throwing) {
+                    assertSame(bug, reported, "the handler's own exception reaches the place that reports it")
+                    pair.runUntil(within = 30.seconds) { second != null }
+                    assertEquals("fine", second, "the other requests on the connection go on")
+                    assertEquals(true, okServed)
+                }
+            } finally {
+                requesting.cancel()
+                serving.cancel()
+            }
+        }
+
+    @Test
+    fun aRequestBodyThatThrowsResetsTheRequestAndTheServerSeesRequestCancelledNotAFin() =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            val accepted = async { pair.accept() }
+            pair.runUntil(within = 60.seconds) { accepted.isCompleted }
+            val server = accepted.await().public()
+            val client = pair.client.connection.public()
+            val bug = IllegalStateException("the upload source failed")
+            val serverSaw = CompletableDeferred<BodyEnd>()
+            val responseRefusal = CompletableDeferred<Throwable?>()
+            val handlerStarted = CompletableDeferred<Unit>()
+            val cutNow = CompletableDeferred<Unit>()
+            val serving =
+                launch {
+                    server.serveHttp3 {
+                        if (request.path == "/ok") {
+                            response.send(200, body = chunk("fine"))
+                            return@serveHttp3
+                        }
+                        handlerStarted.complete(Unit)
+                        val result =
+                            try {
+                                val full = request.readFullBody()
+                                BodyEnd.Complete(full.readText(full.remaining()).also { full.freeIfNeeded() })
+                            } catch (t: Throwable) {
+                                BodyEnd.Failed(t)
+                            }
+                        serverSaw.complete(result)
+                        responseRefusal.complete(runCatching { response.send(200) }.exceptionOrNull())
+                    }
+                }
+            var callerGot: Throwable? = null
+            var second: String? = null
+            val requesting =
+                launch {
+                    client.withHttp3 {
+                        callerGot =
+                            runCatching {
+                                request("POST", "localhost", "/up", headers = emptyList()) {
+                                    val part = chunk("half of an upl")
+                                    write(part)
+                                    part.freeIfNeeded()
+                                    cutNow.await()
+                                    throw bug
+                                }
+                            }.exceptionOrNull()
+                        val ok = request(Http3Request("GET", "localhost", "/ok"))
+                        val full = ok.readFullBody()
+                        second = full.readText(full.remaining())
+                        full.freeIfNeeded()
+                        ok.close()
+                    }
+                }
+            try {
+                // A reset discards what the reader has not taken: the handler is reading the upload before it is cut.
+                pair.runUntil(within = 30.seconds) { handlerStarted.isCompleted }
+                cutNow.complete(Unit)
+                pair.runUntil(within = 30.seconds) { serverSaw.isCompleted }
+                val failed = assertIs<BodyEnd.Failed>(serverSaw.await(), "a cut upload must not read as complete")
+                val stream = assertIs<Http3StreamException>(failed.error)
+                val reset = assertIs<Http3Violation.StreamResetByPeer>(stream.violation)
+                assertEquals(Http3ErrorCode.REQUEST_CANCELLED, reset.resetCode, "the server's typed end of the request")
+                pair.runUntil(within = 30.seconds) { responseRefusal.isCompleted }
+                val refused = assertIs<Http3TransportException>(responseRefusal.await(), "the response is not wanted")
+                assertIs<Http3TransportFailure.Gone.PeerStopped>(refused.failure, "the client's STOP_SENDING for the response")
+                assertSame(bug, callerGot, "the caller gets its own exception")
+                pair.runUntil(within = 30.seconds) { second != null }
+                assertEquals("fine", second, "the other requests on the connection go on")
+            } finally {
+                requesting.cancel()
+                serving.cancel()
+            }
+        }
+}

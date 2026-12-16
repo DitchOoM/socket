@@ -3,16 +3,20 @@ package com.ditchoom.http.h1
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentLengthMismatch
+import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Status
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.EventLog
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The server connection's behaviour, request by request, on the scripted link. */
@@ -68,6 +72,40 @@ class ServerTest {
                 "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n4\r\nWiki\r\n5\r\npedia\r\n0\r\nx-sum: 9\r\n\r\n",
             rig.h.written(),
         )
+    }
+
+    @Test
+    fun responseContentThatThrowsMidBodyNeverWritesTheLastChunkSoTheClientSeesACutMessage() {
+        val rig = ServerRig()
+        rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\n\r\n")
+        val bug = IllegalStateException("the response source failed")
+        val thrown =
+            runCatching {
+                rig.server.respond(rig.requests.exchanges[0], responseHead(Status.Ok), ThrowsAfterOnePiece("Wiki", bug))
+                rig.h.flush()
+                rig.h.flush()
+            }.exceptionOrNull()
+        assertSame(bug, thrown, "the source's own failure ends the connection, which is how HTTP/1.1 cuts a message")
+        assertEquals("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n4\r\nWiki", rig.h.written())
+    }
+
+    @Test
+    fun responseContentThatThrowsShortOfItsContentLengthWritesNoMore() {
+        val rig = ServerRig()
+        rig.h.feed("GET / HTTP/1.1\r\nHost: h\r\n\r\n")
+        val bug = IllegalStateException("the response source failed")
+        val thrown =
+            runCatching {
+                rig.server.respond(
+                    rig.requests.exchanges[0],
+                    responseHead(Status.Ok, "Content-Length" to "8"),
+                    ThrowsAfterOnePiece("Wiki", bug),
+                )
+                rig.h.flush()
+                rig.h.flush()
+            }.exceptionOrNull()
+        assertSame(bug, thrown)
+        assertEquals("HTTP/1.1 200 OK\r\ncontent-length: 8\r\n\r\nWiki", rig.h.written())
     }
 
     @Test
@@ -404,6 +442,21 @@ class ServerTest {
             )
         assertTrue(out.contains("content 0 Failure/End/ByUs/WeFinished"), out)
         assertTrue(out.contains("connection: close"), out)
+    }
+
+    /** Content that offers [piece] once and throws [bug] when asked again. */
+    private class ThrowsAfterOnePiece(
+        piece: String,
+        private val bug: Throwable,
+    ) : ResponseContent {
+        private val body = ConstantBody(wire(piece))
+        private var offered = false
+
+        override fun writeTo(out: ContentOutlet) {
+            if (offered) throw bug
+            val segments = body.segments()
+            if (out.piece(segments) == Put.Taken) offered = true else segments.close()
+        }
     }
 }
 

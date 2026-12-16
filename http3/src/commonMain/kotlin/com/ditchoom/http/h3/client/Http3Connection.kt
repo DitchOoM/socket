@@ -81,6 +81,7 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
@@ -94,6 +95,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
@@ -361,7 +363,7 @@ class Http3Connection private constructor(
                 request.headers,
                 if (body == null) SendEnd.Finish else SendEnd.More,
             )
-        if (body != null) Http3StreamWriter.writeBody(stream, body, Http3DataPiece(), SendEnd.Finish)
+        if (body != null) cancelOnThrow(stream) { Http3StreamWriter.writeBody(stream, body, Http3DataPiece(), SendEnd.Finish) }
         return readResponse(stream, request.method)
     }
 
@@ -381,9 +383,27 @@ class Http3Connection private constructor(
         body: suspend Http3RequestBody.() -> Unit,
     ): Http3Response {
         val stream = openRequestStream(method, scheme, authority, path, headers, SendEnd.More)
-        Http3RequestBody(stream).body()
+        cancelOnThrow(stream) { Http3RequestBody(stream).body() }
         stream.finish()
         return readResponse(stream, method)
+    }
+
+    /**
+     * Runs [write], a request body going out on [stream]; when it throws, or its coroutine is cancelled, the request is
+     * cancelled as [Http3Response.cancel] cancels one (RFC 9114 §4.1): RESET_STREAM and STOP_SENDING with
+     * `H3_REQUEST_CANCELLED`, so the server never sees a FIN that makes the cut body look complete, and the stream's
+     * response direction is let go. The caller gets what [write] threw; the connection and its other requests go on.
+     */
+    private suspend inline fun cancelOnThrow(
+        stream: H3Stream,
+        write: () -> Unit,
+    ) {
+        try {
+            write()
+        } catch (t: Throwable) {
+            withContext(NonCancellable) { stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED) }
+            throw t
+        }
     }
 
     /**

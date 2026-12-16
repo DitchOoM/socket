@@ -68,9 +68,11 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 
@@ -636,23 +638,32 @@ class Http3ServerConnection internal constructor(
             if (!replaySafety.isReplaySafe(request)) awaitHandshakeConfirmed(stream)
             try {
                 exchange.onRequest()
-            } finally {
-                // Draining an unread body can surface a connection-level violation the handler never
-                // read (a reserved-HTTP2 / unexpected frame ⇒ FRAME_UNEXPECTED, or a malformed trailing
-                // field section ⇒ QPACK_DECOMPRESSION_FAILED). Route it through reactToRequestError rather
-                // than swallowing it, so the connection still aborts (RFC 9114 §7.1 / RFC 9204 §2.2);
-                // a benign teardown failure (peer reset, connection already gone) is ignored.
-                try {
-                    request.drain()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Http3StreamException) {
-                    reactToRequestError(stream, e)
-                } catch (_: Http3TransportException) {
-                    // The stream or the connection ended, or its read deadline passed, under a body nobody reads.
-                }
-                runCatching { response.finish() }
+            } catch (e: CancellationException) {
+                cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED)
+                throw e
+            } catch (e: Http3StreamException) {
+                // A violation the handler met reading the request: answered below as reactToRequestError says, which also
+                // ends the response by reset or by the connection's end.
+                throw e
+            } catch (e: Throwable) {
+                cutShort(stream, Http3ErrorCode.INTERNAL_ERROR)
+                throw e
             }
+            // The handler returned: the response is complete. Draining an unread body can surface a connection-level
+            // violation the handler never read (a reserved-HTTP2 / unexpected frame ⇒ FRAME_UNEXPECTED, or a malformed
+            // trailing field section ⇒ QPACK_DECOMPRESSION_FAILED). Route it through reactToRequestError rather
+            // than swallowing it, so the connection still aborts (RFC 9114 §7.1 / RFC 9204 §2.2);
+            // a benign teardown failure (peer reset, connection already gone) is ignored.
+            try {
+                request.drain()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Http3StreamException) {
+                reactToRequestError(stream, e)
+            } catch (_: Http3TransportException) {
+                // The stream or the connection ended, or its read deadline passed, under a body nobody reads.
+            }
+            runCatching { response.finish() }
         } catch (e: Http3TransportException) {
             // readRequestHeaders waiting for HEADERS that never come: a client that opens a stream and says
             // nothing must not be waited on forever. The stall is named and told to the client (RESET_STREAM +
@@ -668,6 +679,19 @@ class Http3ServerConnection internal constructor(
             reader.release()
         }
     }
+
+    /**
+     * Ends a request whose handler did not return: the response's sending side is reset with [errorCode], so the client
+     * sees the cut and never a FIN that makes the partial body look complete (RFC 9114 §4.1, §8.1), and the request's
+     * receiving side is stopped with it, so the client stops sending a body nobody reads (§4.1). A response already
+     * finished keeps its FIN. [errorCode] is `H3_INTERNAL_ERROR` for a handler that threw and `H3_REQUEST_CANCELLED` for a
+     * handler whose coroutine was cancelled, which is the request being abandoned, not this server failing. Runs to its end
+     * when the handler was cancelled.
+     */
+    private suspend fun cutShort(
+        stream: H3Stream,
+        errorCode: Long,
+    ) = withContext(NonCancellable) { stream.resetQuietly(errorCode) }
 
     /**
      * Hold a request that arrived as 0-RTT until the handshake is confirmed (RFC 8470 §3); raises the
@@ -851,6 +875,7 @@ class Http3ServerConnection internal constructor(
                 pushResponse.respond()
                 pushResponse.finish()
             } catch (e: CancellationException) {
+                cutShort(pushStream, Http3ErrorCode.REQUEST_CANCELLED)
                 throw e
             } catch (e: Throwable) {
                 // The client stopped the push or the connection is gone: nothing to report. Anything else (the app's
