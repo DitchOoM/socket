@@ -12,6 +12,8 @@ import platform.posix.stderr
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicLong
 import kotlin.concurrent.AtomicReference
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.system.getTimeNanos
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -151,6 +153,48 @@ object IoUringManager {
      */
     internal val idleReleaseGranted = AtomicReference<(PollerState.Running) -> Unit> { }
 
+    /**
+     * What the loop thread publishes for a failure report, none of it ordering anything: plain counters and stamps the loop
+     * stores once per turn (one writer each), read here from any thread. A best-effort look, never a consistent cut.
+     */
+    internal val loopTurns = AtomicLong(0L)
+
+    /** The loop's clock (nanoseconds) when it last returned from its wait, 0 before the first. */
+    internal val lastWaitReturnedNanos = AtomicLong(0L)
+
+    /** What the last wait returned: 0 or a CQE, `-ETIME`, or another `-errno`. */
+    internal val lastWaitResult = AtomicInt(0)
+
+    /** Operations the loop holds on the ring, as of its last turn. */
+    internal val pendingOperations = AtomicInt(0)
+
+    /** Submissions the loop has taken off its queue; compare with [nextUserDataCounter] (every submission and cancel draws one). */
+    internal val submissionsPrepared = AtomicLong(0L)
+
+    /** Wake-ups the loop has drained from the eventfd. */
+    internal val wakeupsDrained = AtomicLong(0L)
+
+    /** Wake-ups written to the eventfd by submitters, only while the loop was marked asleep. */
+    internal val wakeupsWritten = AtomicLong(0L)
+
+    /** Completions the kernel dropped to its overflow list, as the loop last read the ring's counter. */
+    internal val completionsOverflowed = AtomicInt(0)
+
+    /** 1 while an event loop is running its turns. */
+    internal val loopRunning = AtomicInt(0)
+
+    /** The loop's own state for a failure report: is it turning, when it last woke, what it holds and has not yet picked up. */
+    @OptIn(ExperimentalNativeApi::class)
+    private fun loopLine(): String {
+        val last = lastWaitReturnedNanos.value
+        val age = if (last == 0L) "never" else "${(getTimeNanos() - last) / 1_000_000} ms ago"
+        return "loop: running=${loopRunning.value} turns=${loopTurns.value} lastWaitReturned=$age lastWaitResult=${lastWaitResult.value} " +
+            "pendingOperations=${pendingOperations.value} submissionsIssued=${nextUserDataCounter.value - 1} " +
+            "prepared=${submissionsPrepared.value} queueEmpty=$submissionQueueIsEmpty " +
+            "wakeups(written=${wakeupsWritten.value} drained=${wakeupsDrained.value}) cqOverflow=${completionsOverflowed.value} " +
+            "(best-effort: counters the loop thread stores, read without ordering)"
+    }
+
     /** This manager's state plus the host's, for a failure report. Failure path only. */
     fun diagnosticSnapshot(): String =
         buildString {
@@ -163,6 +207,7 @@ object IoUringManager {
                 "  poller: ${state.value} sleeping=${pollerSleeping.value} " +
                     "workersCreated=${pollerDispatchersCreated.value} activeSockets=${activeSocketCount.value}",
             )
+            appendLine("  ${try { loopLine() } catch (e: Throwable) { "loop: unreadable ($e)" }}")
             append(ioUringHostReport())
         }
 
@@ -202,7 +247,10 @@ object IoUringManager {
         val fd = wakeupFd.value
         // eventfd_write takes the value itself, so a wake-up allocates nothing (a memScoped here cost a MemScope and its
         // arena objects on the submitting thread each time the loop was asleep, which depends on timing).
-        if (fd >= 0) eventfd_write(fd, 1u)
+        if (fd >= 0) {
+            eventfd_write(fd, 1u)
+            wakeupsWritten.incrementAndGet()
+        }
     }
 
     /** The running loop's life, starting one if there is none. */

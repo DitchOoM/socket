@@ -85,7 +85,10 @@ internal fun IoUringManager.setupEventfd(ring: CPointer<io_uring>) {
 /** Resets the eventfd counter after a wakeup. On the event loop thread. */
 internal fun IoUringManager.drainEventfd(buf: CPointer<eventfd_tVar>) {
     val fd = wakeupFd.value
-    if (fd >= 0) eventfd_read(fd, buf)
+    if (fd >= 0) {
+        eventfd_read(fd, buf)
+        wakeupsDrained.value = wakeupsDrained.value + 1
+    }
 }
 
 /**
@@ -176,8 +179,10 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
     val drained = nativeHeap.alloc<eventfd_tVar>()
 
     val exit = AtomicReference<LoopExit>(LoopExit.Stopped)
+    loopRunning.value = 1
     try {
         while (state.value === life) {
+            loopTurns.value = loopTurns.value + 1
             // 0. A last-socket close asked this life to release its ring if idle. What is queued
             //    now was sent before the question, so it is taken in before the answer.
             when (val asked = life.idleRelease.getAndSet(IdleReleaseSlot.None)) {
@@ -213,6 +218,7 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
             ts.tv_nsec = ((timeout.inWholeMilliseconds % 1000) * 1_000_000)
             val waitRet = io_uring_wait_cqe_timeout(ring, cqePtr.ptr, ts.ptr)
             pollerSleeping.value = 0
+            publishTurn(ring, pendingOps.size, waitRet)
 
             // 5. Cancel whatever expired.
             if (processExpiredOperations(ring, pendingOps)) {
@@ -264,6 +270,7 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
             } while (io_uring_peek_cqe(ring, cqePtr.ptr) >= 0)
         }
     } finally {
+        loopRunning.value = 0
         nativeHeap.free(ts)
         nativeHeap.free(drained)
         nativeHeap.free(cqePtr)
@@ -294,6 +301,22 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
             }
         }
     }
+}
+
+/** Stores what a failure report reads about the loop (see [IoUringManager.loopTurns]): three stores and a read of the ring's overflow count. */
+@OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+private fun IoUringManager.publishTurn(
+    ring: CPointer<io_uring>,
+    pending: Int,
+    waitResult: Int,
+) {
+    lastWaitReturnedNanos.value = kotlin.system.getTimeNanos()
+    lastWaitResult.value = waitResult
+    pendingOperations.value = pending
+    ring.pointed.cq.koverflow
+        ?.pointed
+        ?.value
+        ?.let { completionsOverflowed.value = it.toInt() }
 }
 
 /** Time until the earliest live deadline, or [DEFAULT_POLL_TIMEOUT]. On the event loop thread. */
@@ -369,6 +392,7 @@ internal fun IoUringManager.drainSubmissionChannel(
         // Already completed (e.g. its caller was cancelled): nothing to submit.
         if (request.deferred.isCompleted) continue
 
+        submissionsPrepared.value = submissionsPrepared.value + 1
         pendingOps[request.userData] = PendingOperation(request.userData, request.deferred, request.expiry, request.onCompleted)
 
         val sqe = io_uring_get_sqe(ring)
