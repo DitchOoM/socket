@@ -123,6 +123,20 @@ internal class ReadInbox(
 
     override fun inHand(): InHand = buffer.inHand()
 
+    override fun waitsForBytes(): Boolean = buffer.now() is ReadHold.Waiting
+
+    /**
+     * Inside: the stream gave its end to a read (its bytes came with the FIN or a reset, or the end was answered): the end is the
+     * stream's answer to every read after, and a stop would replace it with ours.
+     */
+    fun endGiven(): Boolean =
+        when (buffer.now()) {
+            is ReadHold.LentLast, is ReadHold.Spent, is ReadHold.SpentLent -> true
+            is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,
+            is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left,
+            -> end is ReadEnd.Ended
+        }
+
     fun holdNow(): ReadHold = buffer.now()
 
     fun schedule(place: CallerPlace) {
