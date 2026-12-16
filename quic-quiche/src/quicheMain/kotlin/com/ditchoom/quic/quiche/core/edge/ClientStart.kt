@@ -50,7 +50,7 @@ internal class StartedClient(
     /** Ends a connection whose connect failed or was cancelled after it started; the server's chain is let go. */
     fun abandon() {
         check.letGo()
-        client.connection.closeNow(QuicError.NoError)
+        client.connection.abandon(QuicError.NoError)
     }
 
     /** Lets go of the server's chain of a connection never started. */
