@@ -7,10 +7,11 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.webtransport.read
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
+import org.jetbrains.lincheck.Lincheck
 import org.jetbrains.lincheck.LincheckAssertionError
+import org.jetbrains.lincheck.LincheckSettings
 import org.jetbrains.lincheck.datastructures.DSLScenarioBuilder
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -19,6 +20,7 @@ import org.jetbrains.lincheck.datastructures.forClasses
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
@@ -142,23 +144,6 @@ private fun section(): ReadBuffer {
     return section
 }
 
-/** Sections that need the first insert, and that insert. */
-class DecoderDriverModel {
-    private val driver = QpackDecoderDriver(QpackDecoder(4096), RecordingQpackDecoderStream())
-
-    init {
-        atStart { driver.applyEncoderInstruction(QpackEncoderInstruction.SetCapacity(4096)) }
-    }
-
-    @Operation
-    suspend fun insert() = driver.applyEncoderInstruction(QpackEncoderInstruction.InsertWithLiteralName("x", "1"))
-
-    @Operation
-    suspend fun decode(): String =
-        // Unconfined, so the wait's own coroutines run on the model's threads.
-        withContext(Dispatchers.Unconfined) { driver.decodeSection(section(), Http3StreamId(0), null).toString() }
-}
-
 /** Control: the waiter is registered after it was found blocked, with no second look, so an insert between is missed. */
 class MissedInsertModel {
     private val decoder = QpackDecoder(4096).also { it.receive(QpackEncoderInstruction.SetCapacity(4096)) }
@@ -188,15 +173,26 @@ class MissedInsertModel {
     }
 }
 
+/**
+ * A section that needs the first insert, and that insert, each on a thread of its own with its coroutines in a loop the
+ * other thread wakes. As checked operations, a decode that waited would be resumed on the thread of the insert that wakes
+ * it, which the checker's per-thread call stacks do not follow.
+ */
+private fun decoderDriverRun() {
+    val driver = QpackDecoderDriver(QpackDecoder(4096), RecordingQpackDecoderStream())
+    runBlocking { driver.applyEncoderInstruction(QpackEncoderInstruction.SetCapacity(4096)) }
+    var decoded: List<QpackHeaderField>? = null
+    val decoder = thread { decoded = runBlocking { driver.decodeSection(section(), Http3StreamId(0), null) } }
+    val inserter =
+        thread { runBlocking { driver.applyEncoderInstruction(QpackEncoderInstruction.InsertWithLiteralName("x", "1")) } }
+    decoder.join()
+    inserter.join()
+    check(decoded == listOf(QpackHeaderField("x", "1"))) { "decoded $decoded" }
+}
+
 class QpackDecoderDriverLincheckTest {
     @Test
-    fun noSectionMissesItsInsert() =
-        named {
-            parallel {
-                thread { actor(DecoderDriverModel::decode) }
-                thread { actor(DecoderDriverModel::insert) }
-            }
-        }.check(DecoderDriverModel::class.java)
+    fun noSectionMissesItsInsert() = Lincheck.runConcurrentTest(1_000, LincheckSettings { modelChecking() }) { decoderDriverRun() }
 
     @Test
     fun theControlMissesAnInsertAndIsCaught() {
