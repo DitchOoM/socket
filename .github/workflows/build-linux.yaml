@@ -2182,6 +2182,11 @@ jobs:
   # job's 34 minutes (run 48041404889), and on an EPYC 7763 runner, where the same tests take 2-3x as long
   # (run 48051550910: 1209 ms against 503 ms for one test), the step was cut at its 45-minute lid. The checks are
   # plain Kotlin state: no harness peers, no quiche natives beyond what the module configuration needs.
+  # Three shards of about equal time. One "modules" shard ran 20 to 31 minutes against its 35-minute hang dump, so it is split in
+  # two. Minutes of each module's lincheckTest, summed from the test-result XMLs of one local run (the CI runner takes 1.2 to 1.8x as
+  # long): root 0.5 + tcp 13.2 | testkit 0.1 + io 5.8 + io-loop 1.8 + udp 0.1 + sans-io 1.1 + sans-io-call 0.0 = 8.9 | http 1.8 +
+  # http3 6.6 = 8.4. tcp alone is 13 of the root shard's 14, so it cannot be split further by module. A new module with a
+  # lincheckTest task goes into the shortest shard.
   lincheck:
     name: "Lincheck (${{ matrix.shard.name }})"
     needs: natives
@@ -2194,8 +2199,10 @@ jobs:
         shard:
           - name: "root"
             tasks: ":lincheckTest :tcp:lincheckTest"
-          - name: "modules"
-            tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest :http:lincheckTest :http3:lincheckTest"
+          - name: "modules-io"
+            tasks: ":testkit:lincheckTest :io:lincheckTest :io-loop:lincheckTest :udp:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest"
+          - name: "modules-http"
+            tasks: ":http:lincheckTest :http3:lincheckTest"
     steps:
       - uses: actions/checkout@v7
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.
