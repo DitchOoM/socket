@@ -24,8 +24,11 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.DatagramSendError
+import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -156,7 +159,7 @@ class ListenerGivesBuffersBackTests {
         val server = UdpSocket.bind(localHost = dialled)
         val sender = UdpSocket.bind(localHost = client)
         try {
-            sender.send(probe(), UdpSocket.resolve(dialled, server.localAddress.port))
+            if (!sender.reaches(UdpSocket.resolve(dialled, server.localAddress.port))) return null
             val got = withTimeoutOrNull(2.seconds) { server.receive() } as? DatagramReadResult.Received ?: return null
             got.datagram.payload.freeIfNeeded()
             server.send(probe(), got.datagram.peer)
@@ -203,8 +206,8 @@ class ListenerGivesBuffersBackTests {
             val server = UdpSocket.bind(localHost = host)
             val sender = UdpSocket.bind(localHost = "127.0.0.1")
             try {
-                sender.send(probe(), UdpSocket.resolve(host, server.localAddress.port))
-                val got = withTimeoutOrNull(5.seconds) { server.receive() }
+                val reached = sender.reaches(UdpSocket.resolve(host, server.localAddress.port))
+                val got = if (reached) withTimeoutOrNull(5.seconds) { server.receive() } else null
                 (got as? DatagramReadResult.Received)?.datagram?.payload?.freeIfNeeded()
                 step("received")
             } finally {
@@ -269,6 +272,16 @@ class ListenerGivesBuffersBackTests {
                 step("socketClosed")
             }
             step("listenerClosed")
+        }
+
+    /** Sends a probe; false when this host has no path there (Windows refuses loopback to an interface address). */
+    private suspend fun AddressedDatagramChannel.reaches(to: SocketAddress): Boolean =
+        try {
+            send(probe(), to)
+            true
+        } catch (refused: DatagramSendException) {
+            if (refused.error !is DatagramSendError.Unreachable) throw refused
+            false
         }
 
     private fun probe() =
