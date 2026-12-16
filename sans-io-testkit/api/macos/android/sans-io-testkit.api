@@ -179,6 +179,7 @@ public final class com/ditchoom/sansio/testkit/VirtualTransport : com/ditchoom/s
 	public fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun setAtIdle (Lkotlin/jvm/functions/Function1;)V
 	public fun toString ()Ljava/lang/String;
+	public fun trace ()Lcom/ditchoom/sansio/Trace;
 }
 
 public final class com/ditchoom/sansio/testkit/VirtualTransportKt {

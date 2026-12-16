@@ -409,6 +409,7 @@ abstract interface com.ditchoom.transport/DialTarget { // com.ditchoom.transport
 abstract interface com.ditchoom.transport/LinkCounts { // com.ditchoom.transport/LinkCounts|null[0]
     abstract fun received(kotlin/Long) // com.ditchoom.transport/LinkCounts.received|received(kotlin.Long){}[0]
     abstract fun sent(kotlin/Long) // com.ditchoom.transport/LinkCounts.sent|sent(kotlin.Long){}[0]
+    open fun halfClosed() // com.ditchoom.transport/LinkCounts.halfClosed|halfClosed(){}[0]
 
     final object Off : com.ditchoom.transport/LinkCounts { // com.ditchoom.transport/LinkCounts.Off|null[0]
         final fun received(kotlin/Long) // com.ditchoom.transport/LinkCounts.Off.received|received(kotlin.Long){}[0]
@@ -2438,7 +2439,7 @@ sealed interface com.ditchoom.transport/SlowStep { // com.ditchoom.transport/Slo
     }
 }
 
-sealed interface com.ditchoom.transport/SocketObserved : com.ditchoom.sansio/Observed // com.ditchoom.transport/SocketObserved|null[0]
+sealed interface com.ditchoom.transport/SocketObserved : com.ditchoom.sansio/Observed, com.ditchoom.transport/TcpTraced // com.ditchoom.transport/SocketObserved|null[0]
 
 sealed interface com.ditchoom.transport/StepSite { // com.ditchoom.transport/StepSite|null[0]
     final class Stream : com.ditchoom.transport/StepSite { // com.ditchoom.transport/StepSite.Stream|null[0]
@@ -2546,6 +2547,8 @@ sealed interface com.ditchoom.transport/SystemTrustFailure { // com.ditchoom.tra
         final fun toString(): kotlin/String // com.ditchoom.transport/SystemTrustFailure.RefusedWithoutError.toString|toString(){}[0]
     }
 }
+
+sealed interface com.ditchoom.transport/TcpTraced : com.ditchoom.sansio/Traced // com.ditchoom.transport/TcpTraced|null[0]
 
 sealed interface com.ditchoom.transport/TimeoutContext { // com.ditchoom.transport/TimeoutContext|null[0]
     abstract fun describe(): kotlin/String // com.ditchoom.transport/TimeoutContext.describe|describe(){}[0]
@@ -3304,6 +3307,16 @@ final class com.ditchoom.transport/Ended : com.ditchoom.sansio/Fact, com.ditchoo
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Ended.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
+final class com.ditchoom.transport/HalfClosed : com.ditchoom.sansio/TraceFact, com.ditchoom.transport/TcpTraced { // com.ditchoom.transport/HalfClosed|null[0]
+    final val at // com.ditchoom.transport/HalfClosed.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/HalfClosed.at.<get-at>|<get-at>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/HalfClosed.component1|component1(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/HalfClosed.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/HalfClosed.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/HalfClosed.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.transport/HandshakeRefused : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/HandshakeRefused|null[0]
     constructor <init>(kotlin/Int, com.ditchoom.transport/SSLSocketException, com.ditchoom.sansio/Where) // com.ditchoom.transport/HandshakeRefused.<init>|<init>(kotlin.Int;com.ditchoom.transport.SSLSocketException;com.ditchoom.sansio.Where){}[0]
 
@@ -3499,6 +3512,19 @@ final class com.ditchoom.transport/ReadBufferSource { // com.ditchoom.transport/
     final fun takeRaw(com.ditchoom.buffer/ByteCount): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/ReadBufferSource.takeRaw|takeRaw(com.ditchoom.buffer.ByteCount){}[0]
 }
 
+final class com.ditchoom.transport/Received : com.ditchoom.sansio/TraceFact, com.ditchoom.transport/TcpTraced { // com.ditchoom.transport/Received|null[0]
+    final val at // com.ditchoom.transport/Received.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/Received.at.<get-at>|<get-at>(){}[0]
+    final val bytes // com.ditchoom.transport/Received.bytes|{}bytes[0]
+        final fun <get-bytes>(): kotlin/Long // com.ditchoom.transport/Received.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/Received.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // com.ditchoom.transport/Received.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Received.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/Received.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Received.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.transport/ResolvedAddress { // com.ditchoom.transport/ResolvedAddress|null[0]
     constructor <init>(kotlin/String, com.ditchoom.transport/IpFamily) // com.ditchoom.transport/ResolvedAddress.<init>|<init>(kotlin.String;com.ditchoom.transport.IpFamily){}[0]
 
@@ -3530,6 +3556,19 @@ final class com.ditchoom.transport/SSLProtocolException : com.ditchoom.transport
         final fun <get-reason>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/SSLProtocolException.reason.<get-reason>|<get-reason>(){}[0]
 }
 
+final class com.ditchoom.transport/Sent : com.ditchoom.sansio/TraceFact, com.ditchoom.transport/TcpTraced { // com.ditchoom.transport/Sent|null[0]
+    final val at // com.ditchoom.transport/Sent.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/Sent.at.<get-at>|<get-at>(){}[0]
+    final val bytes // com.ditchoom.transport/Sent.bytes|{}bytes[0]
+        final fun <get-bytes>(): kotlin/Long // com.ditchoom.transport/Sent.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/Sent.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // com.ditchoom.transport/Sent.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Sent.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/Sent.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Sent.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.transport/ServerCertificateRejectedException : com.ditchoom.transport/SSLSocketException { // com.ditchoom.transport/ServerCertificateRejectedException|null[0]
     constructor <init>(com.ditchoom.transport/PeerCertificateRejection) // com.ditchoom.transport/ServerCertificateRejectedException.<init>|<init>(com.ditchoom.transport.PeerCertificateRejection){}[0]
 
@@ -3549,6 +3588,7 @@ final class com.ditchoom.transport/SocketIOException : com.ditchoom.transport/So
 }
 
 final class com.ditchoom.transport/SocketLinkTurn : com.ditchoom.sansio/LinkTurn, com.ditchoom.transport/LinkCounts { // com.ditchoom.transport/SocketLinkTurn|null[0]
+    final fun halfClosed() // com.ditchoom.transport/SocketLinkTurn.halfClosed|halfClosed(){}[0]
     final fun negotiated(com.ditchoom.transport/Tls) // com.ditchoom.transport/SocketLinkTurn.negotiated|negotiated(com.ditchoom.transport.Tls){}[0]
     final fun over(com.ditchoom.outcome/Failure) // com.ditchoom.transport/SocketLinkTurn.over|over(com.ditchoom.outcome.Failure){}[0]
     final fun received(kotlin/Long) // com.ditchoom.transport/SocketLinkTurn.received|received(kotlin.Long){}[0]
@@ -3756,6 +3796,8 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
         final fun <get-slowStep>(): com.ditchoom.transport/SlowStep // com.ditchoom.transport/TransportConfig.slowStep.<get-slowStep>|<get-slowStep>(){}[0]
     final val tls // com.ditchoom.transport/TransportConfig.tls|{}tls[0]
         final fun <get-tls>(): com.ditchoom.transport/TlsConfig? // com.ditchoom.transport/TransportConfig.tls.<get-tls>|<get-tls>(){}[0]
+    final val trace // com.ditchoom.transport/TransportConfig.trace|{}trace[0]
+        final fun <get-trace>(): com.ditchoom.sansio/Trace // com.ditchoom.transport/TransportConfig.trace.<get-trace>|<get-trace>(){}[0]
     final val watch // com.ditchoom.transport/TransportConfig.watch|{}watch[0]
         final fun <get-watch>(): com.ditchoom.sansio/Watch // com.ditchoom.transport/TransportConfig.watch.<get-watch>|<get-watch>(){}[0]
     final val writePolicy // com.ditchoom.transport/TransportConfig.writePolicy|{}writePolicy[0]
@@ -3787,6 +3829,7 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
     final fun withShownQuery(kotlin/Array<out kotlin/String>...): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withShownQuery|withShownQuery(kotlin.Array<out|kotlin.String>...){}[0]
     final fun withSlowStep(com.ditchoom.transport/SlowStep): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withSlowStep|withSlowStep(com.ditchoom.transport.SlowStep){}[0]
     final fun withTls(com.ditchoom.transport/TlsConfig): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withTls|withTls(com.ditchoom.transport.TlsConfig){}[0]
+    final fun withTrace(com.ditchoom.sansio/TraceLayers, com.ditchoom.sansio/Recorder<*>): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withTrace|withTrace(com.ditchoom.sansio.TraceLayers;com.ditchoom.sansio.Recorder<*>){}[0]
     final fun withWritePolicy(com.ditchoom.io/Deadline): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withWritePolicy|withWritePolicy(com.ditchoom.io.Deadline){}[0]
     final fun withoutTls(): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withoutTls|withoutTls(){}[0]
 
@@ -3922,7 +3965,8 @@ final object com.ditchoom.transport/LinkNames { // com.ditchoom.transport/LinkNa
     final fun next(kotlin/String): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/LinkNames.next|next(kotlin.String){}[0]
 }
 
-final object com.ditchoom.transport/ObserverDrains : com.ditchoom.sansio/DrainStart { // com.ditchoom.transport/ObserverDrains|null[0]
+final object com.ditchoom.transport/ObserverDrains : com.ditchoom.sansio/DrainStart, com.ditchoom.sansio/RecorderWorker { // com.ditchoom.transport/ObserverDrains|null[0]
+    final fun run(kotlin/Function0<kotlin/Unit>) // com.ditchoom.transport/ObserverDrains.run|run(kotlin.Function0<kotlin.Unit>){}[0]
     final fun start(com.ditchoom.sansio/ObserverLane) // com.ditchoom.transport/ObserverDrains.start|start(com.ditchoom.sansio.ObserverLane){}[0]
 }
 
@@ -3933,6 +3977,11 @@ final object com.ditchoom.transport/SocketEvents { // com.ditchoom.transport/Soc
     final fun lost(com.ditchoom.outcome/Failure): com.ditchoom.transport/AttemptResult // com.ditchoom.transport/SocketEvents.lost|lost(com.ditchoom.outcome.Failure){}[0]
     final fun stepHeld(com.ditchoom.transport/StepSite, kotlin.time/Duration, kotlin.time/Duration, com.ditchoom.sansio/Where): com.ditchoom.sansio/Fact // com.ditchoom.transport/SocketEvents.stepHeld|stepHeld(com.ditchoom.transport.StepSite;kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.sansio.Where){}[0]
     final fun stream(kotlin/Long): com.ditchoom.transport/StepSite // com.ditchoom.transport/SocketEvents.stream|stream(kotlin.Long){}[0]
+}
+
+final object com.ditchoom.transport/Tcp { // com.ditchoom.transport/Tcp|null[0]
+    final val Everything // com.ditchoom.transport/Tcp.Everything|{}Everything[0]
+        final fun <get-Everything>(): com.ditchoom.sansio/TraceOf<com.ditchoom.transport/TcpTraced> // com.ditchoom.transport/Tcp.Everything.<get-Everything>|<get-Everything>(){}[0]
 }
 
 final const val com.ditchoom.transport/LOW_DESCRIPTOR_LIMIT // com.ditchoom.transport/LOW_DESCRIPTOR_LIMIT|{}LOW_DESCRIPTOR_LIMIT[0]
