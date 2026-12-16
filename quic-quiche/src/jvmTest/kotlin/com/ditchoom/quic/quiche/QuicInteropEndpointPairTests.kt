@@ -3,10 +3,8 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.forEach
-import com.ditchoom.quic.quiche.core.testing.PoolOutTrace
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -28,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
  * compares them byte for byte; `resumption` and `zerortt` say how the second handshake went, and the migrating
  * transfer makes every one of its moves.
  */
-open class QuicInteropEndpointPairTests {
+class QuicInteropEndpointPairTests {
     @Test
     fun handshakeDownloadsItsFile() {
         pair("handshake", sizes = listOf(1_000))
@@ -92,7 +90,7 @@ open class QuicInteropEndpointPairTests {
                 )
             val printed = ByteArrayOutputStream()
             val served =
-                serveQuicOnCore(0, "127.0.0.1", platformTlsConfig(), options, PoolOutTrace.transport().bufferFactory) { listener ->
+                serveQuicOnCore(0, "127.0.0.1", platformTlsConfig(), options) { listener ->
                     val serving =
                         launch {
                             listener.serve {
@@ -166,8 +164,6 @@ open class QuicInteropEndpointPairTests {
                 override fun close() = out.close()
             }
         }
-
-        override fun transport(): TransportConfig = PoolOutTrace.transport()
 
         override fun reportError(line: String) = System.err.println(line)
 

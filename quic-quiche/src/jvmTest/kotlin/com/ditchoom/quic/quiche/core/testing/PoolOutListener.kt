@@ -52,6 +52,12 @@ import kotlin.time.Duration.Companion.seconds
  * with its count. The strict gate for the library's own connections is `EndingsGiveRunsBackTests`, which fails on one run kept per
  * connection.
  *
+ * What the count leaves out: the bank of idle read buffers ([IdleReadBank]) and the copy slots the process's shared client loops made on use
+ * ([PoolRuns.sharedLoopCopyRuns]). A loop keeps those for its life, at most [com.ditchoom.quic.quiche.core.conn.LoopMemory.COPY_CAP] of
+ * them, so that a burst of datagrams never allocates twice: they are the loop's, not a connection's, and a class that makes a burst
+ * on a shared loop grows them and nothing gives them back. A class that left runs says, with its count, where the new runs sit and
+ * how many copy slots the loops keep.
+ *
  * `quiche.poolOut.report` names a file that gets one line per class (runs out, direct memory reserved, direct memory used)
  * and, at the end of the run, the peak direct memory. `quiche.poolOut.sites` set to `true` also checks each test method and
  * names the methods that left runs out and the threads then alive. The pool offers no allocation hook, so the test method
@@ -212,14 +218,12 @@ class PoolOutListener : TestExecutionListener {
     private fun started(testIdentifier: TestIdentifier) {
         if (classId == null && testIdentifier.isContainer && testIdentifier.source.orElse(null) is ClassSource) {
             classId = testIdentifier.uniqueId
-            PoolOutTrace.currentClass = (testIdentifier.source.orElse(null) as ClassSource).className
+            PoolOutEvidence.currentClass = (testIdentifier.source.orElse(null) as ClassSource).className
             classBefore = outWithoutTheBank()
             classBeforeByClass = PoolRuns.outByClass()
             if (sites) threadsBefore = aliveThreads()
-            if (sites) {
-                loopsBefore = sharedLoops()
-                runsBefore = PoolOutTrace.outRuns()
-            }
+            runsBefore = PoolOutEvidence.outRuns()
+            if (sites) loopsBefore = sharedLoops()
             methodLeaks.clear()
         } else if (sites && testIdentifier.isTest) {
             methodBefore = PoolRuns.out()
@@ -239,11 +243,14 @@ class PoolOutListener : TestExecutionListener {
         val settleStart = System.nanoTime()
         var after = settle(classBefore + CLASS_LIMIT)
         // A traced run names the holders of what a class leaves: wait a short bound for the runs that are only closing, so what is named is held.
-        if ((PoolOutTrace.enabled || sites) && after > classBefore) after = settleTo(classBefore, traceSettleNanos)
+        if ((PoolTap.enabled || sites) && after > classBefore) after = settleTo(classBefore, sitesSettleNanos)
         val settledMs = (System.nanoTime() - settleStart) / 1_000_000
         // A class that never settles waited out the whole bound: that wait is its failing, not the cost of the check.
-        if (settledMs * 1_000_000 >= settleNanos) waitedOnViolators += settledMs
-        else if (PoolOutTrace.enabled || sites) waitedOnViolators += settledMs
+        if (settledMs * 1_000_000 >= settleNanos) {
+            waitedOnViolators += settledMs
+        } else if (PoolTap.enabled || sites) {
+            waitedOnViolators += settledMs
+        }
         val grew =
             PoolRuns.outByClass().mapNotNull { (k, v) ->
                 (v - classBeforeByClass.getValue(k)).takeIf { it != 0 }?.let { "$k ${if (it > 0) "+" else ""}$it" }
@@ -255,16 +262,19 @@ class PoolOutListener : TestExecutionListener {
         val grewBy = after - classBefore
         val sitesDetail =
             if (sites) "; methods: ${methodLeaks.joinToString()}; threads before: $threadsBefore; after: ${aliveThreads()}" else ""
-        // The holders of the runs out, by the stack that took each, when the run traces (-PpoolOutTrace); a class that left none says nothing.
-        val holders = if (PoolRuns.out() > 0 && PoolOutTrace.enabled && grewBy > 0) "\n" + PoolOutTrace.holders(name, PoolRuns.out()) else ""
-        val loopsNote =
-            if (sites && grewBy > 0) {
-                "\nSHARED LOOPS before: $loopsBefore after: ${sharedLoops()}\nRUNS NEWLY OUT: ${PoolOutTrace.describeNew(runsBefore)}"
+        // What a class that left runs says about them, from the pool's slabs: where the new runs sit, and what the shared loops keep
+        // for their own (left out of the count above). With -PpoolTapJar the stack that took each run still out follows.
+        val loopsNote = if (sites && grewBy > 0) "\nSHARED LOOPS before: $loopsBefore after: ${sharedLoops()}" else ""
+        val evidence =
+            if (grewBy > 0) {
+                "\nRUNS NEWLY OUT: ${PoolOutEvidence.describeNew(
+                    runsBefore,
+                )}; shared loops' copy slots (not counted): ${PoolRuns.sharedLoopCopyRuns()}"
             } else {
                 ""
             }
         val tapNote = if (PoolTap.enabled && grewBy > 0) "\n" + PoolTap.holders(name) else ""
-        val detail = sitesDetail + holders + loopsNote + tapNote
+        val detail = sitesDetail + loopsNote + evidence + tapNote
         if (grewBy > CLASS_LIMIT) {
             System.err.println(
                 "POOL-OUT VIOLATION $name began with $classBefore runs out and ended with $after by size class: $grew$detail",
@@ -352,9 +362,9 @@ class PoolOutListener : TestExecutionListener {
         reportFile?.appendText(line + "\n")
     }
 
-    /** How long a traced or sited class is waited for to give its runs back, so the holders named are held and the time to return is read. */
-    private val traceSettleNanos: Long =
-        (System.getProperty("quiche.poolOut.trace.seconds")?.toLongOrNull() ?: DEFAULT_TRACE_SETTLE_SECONDS) * 1_000_000_000L
+    /** How long a class run with `-PpoolOutSites` or `-PpoolTapJar` is waited for to give its runs back, so what is named is held and the time to return is read. */
+    private val sitesSettleNanos: Long =
+        (System.getProperty("quiche.poolOut.sites.seconds")?.toLongOrNull() ?: DEFAULT_SITES_SETTLE_SECONDS) * 1_000_000_000L
 
     /** The most a class that is still stopping its loops is waited for. */
     private val settleNanos: Long =
@@ -373,8 +383,8 @@ class PoolOutListener : TestExecutionListener {
          */
         const val DEFAULT_SETTLE_SECONDS = 60L
 
-        /** Seconds a traced or sited class is waited for to give its runs back before the holders of the rest are named. */
-        const val DEFAULT_TRACE_SETTLE_SECONDS = 5L
+        /** Seconds a class run with `-PpoolOutSites` or `-PpoolTapJar` is waited for to give its runs back before the rest is named. */
+        const val DEFAULT_SITES_SETTLE_SECONDS = 5L
 
         /** The most runs a class may leave out, whichever class: the kind of leftover that ran a JDK 21 test JVM out of direct memory. */
         const val CLASS_LIMIT = 256

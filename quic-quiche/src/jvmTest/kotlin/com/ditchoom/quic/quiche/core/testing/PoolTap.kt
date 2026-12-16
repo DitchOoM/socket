@@ -35,7 +35,7 @@ object PoolTap {
     fun taken(run: Any?) {
         if (!enabled || run == null || run.javaClass.simpleName != "IoRun") return
         val size = (run as? PlatformBuffer)?.capacity ?: -1
-        out[Key(run)] = Rec(size, Thread.currentThread().name, PoolOutTrace.currentClass, System.nanoTime(), Throwable())
+        out[Key(run)] = Rec(size, Thread.currentThread().name, PoolOutEvidence.currentClass, System.nanoTime(), Throwable())
     }
 
     /** Called by the patched pool with every run given back. */
@@ -51,11 +51,16 @@ object PoolTap {
         val recs = out.values.toList()
         val groups = recs.groupBy { r -> frames(r).take(KEY_FRAMES).joinToString("|") + "#" + r.size }
         val sb = StringBuilder("TAP ${recs.size} runs out by take site ($endedClass ended)\n")
-        for ((_, g) in groups.entries.sortedByDescending { e -> e.value.count { it.takenIn == endedClass } * 100000 + e.value.size }.take(MAX_GROUPS)) {
+        for ((_, g) in groups.entries
+            .sortedByDescending { e ->
+                e.value.count { it.takenIn == endedClass } * 100000 + e.value.size
+            }.take(MAX_GROUPS)) {
             val first = g.first()
             sb.append(
                 "  x${g.size} (taken during $endedClass: ${g.count { it.takenIn == endedClass }}) size=${first.size} " +
-                    "threads=${g.map { it.thread }.distinct().take(3)} classes=${g.map { it.takenIn.substringAfterLast('.') }.distinct().take(4)} " +
+                    "threads=${g.map { it.thread }.distinct().take(
+                        3,
+                    )} classes=${g.map { it.takenIn.substringAfterLast('.') }.distinct().take(4)} " +
                     "oldest=${g.maxOf { now - it.at } / 1_000_000}ms\n",
             )
             frames(first).forEach { sb.append("      at ").append(it).append('\n') }
