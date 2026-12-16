@@ -10283,7 +10283,7 @@ afterEvaluate {
 
         // --- Pool-out gate -------------------------------------------------------
         // PoolOutListener (src/jvmTest) reads the I/O pool's runs out at the start and end of every test class; a class that
-        // ends with more out than it began with is written to the violations file, and the run fails by class name and count
+        // ends with more out than the limit above where it began, or a run that ends over its total, is written to the violations file, and the run fails by class name and count
         // when the tests are done. `-PpoolOutSites` also names the test methods that left runs out and the threads then alive.
         val poolOutDir =
             layout.buildDirectory
@@ -10297,7 +10297,7 @@ afterEvaluate {
         if (providers.gradleProperty("poolOutSites").isPresent) systemProperty("quiche.poolOut.sites", "true")
         // `-PpoolOutSettleSeconds=N` lets a class wait up to N seconds for its runs to come back (60 by default), to tell a slow return from a hold.
         providers.gradleProperty("poolOutSettleSeconds").orNull?.let { systemProperty("quiche.poolOut.settle.seconds", it) }
-        // `-PpoolOutPlant` makes PoolOutPlantedLeakTests leak one run: the proof the gate fails a leaking class by its name.
+        // `-PpoolOutPlant` makes PoolOutPlantedLeakTests leak more runs than the class limit: the proof the gate fails a leaking class by its name.
         if (providers.gradleProperty("poolOutPlant").isPresent) systemProperty("quiche.poolOut.plant", "true")
         doFirst {
             poolOutDir.mkdirs()
@@ -10308,7 +10308,7 @@ afterEvaluate {
             if (poolOutViolations.exists()) {
                 val lines = poolOutViolations.readLines().filter { it.isNotBlank() }
                 throw GradleException(
-                    "${lines.size} test class(es) ended with more I/O pool runs out than they began with " +
+                    "${lines.size} pool-out violation(s): a class left more I/O pool runs out than the limit, or the run ended with too many " +
                         "(rerun with -PpoolOutSites for the methods):\n" + lines.joinToString("\n") { "  $it" },
                 )
             }

@@ -36,7 +36,9 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.quiche.core.demux.AddressValidation
 import com.ditchoom.quic.quiche.core.demux.AdmissionBounds
+import com.ditchoom.quic.quiche.core.demux.FutureTokens
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.session.QuicResumption
@@ -88,11 +90,11 @@ class EndingsGiveRunsBackTests {
             val only = System.getenv("ENDINGS_ONLY")
             val rows =
                 listOf(false, true).flatMap { dg ->
-                    endings(Env(dg)).filter { only == null || it.name.contains(only) }.map { measure(it) }
+                    endings(Env(dg)).filter { only == null || only.split('|').any { o -> it.name.contains(o) } }.map { measured(it) }
                 }
             println("ENDINGS n=$N: ending | out after warm-up | after n | after 4n | after the server stopped")
             rows.forEach { println("ENDINGS ${it.line()}") }
-            val grew = rows.filter { it.after4n > it.afterN }
+            val grew = rows.filter { it.after4n > it.afterN || it.error != null }
             assertTrue(grew.isEmpty(), "endings that kept more runs after ${4 * N} connections than after $N: ${grew.map { it.line() }}")
         }
 
@@ -104,9 +106,21 @@ class EndingsGiveRunsBackTests {
         val afterN: Int,
         val after4n: Int,
         val stopped: Int?,
+        val error: String? = null,
     ) {
-        fun line() = "$name | $warm | $afterN | $after4n | ${stopped ?: "-"}"
+        fun line() = "$name | $warm | $afterN | $after4n | ${stopped ?: "-"}${error?.let { " | $it" } ?: ""}"
     }
+
+    /** An ending that threw is a row of its own, so one failing ending does not hide the numbers of the rest. */
+    private suspend fun measured(ending: Ending): Row =
+        try {
+            measure(ending)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (System.getenv("ENDINGS_RETHROW") != null) throw e
+            Row(ending.name, 0, 0, 0, null, "threw ${e.message?.take(200)}")
+        }
 
     private suspend fun measure(ending: Ending): Row {
         println("ENDINGS start ${ending.name}")
@@ -194,11 +208,12 @@ class EndingsGiveRunsBackTests {
             options: QuicOptions,
             handler: suspend QuicConnection.() -> Unit,
             host: String = LOOPBACK,
+            port: Int = 0,
             tls: QuicTlsConfig = platformTlsConfig(),
             block: suspend (QuicListener) -> R,
         ): R =
             QuicListener
-                .bind(Quiche, 0, ALPN, tls, options, host) {
+                .bind(Quiche, port, ALPN, tls, options, host) {
                     val listener = this
                     coroutineScope {
                         val serving = launch { serve(handler) }
@@ -267,6 +282,12 @@ class EndingsGiveRunsBackTests {
         while (got < count) {
             got += read { remaining.also { skip() } }.orReturn { return }
         }
+    }
+
+    /** A connection the peer or the idle timeout ended is still the caller's to close, which gives back what it still holds. */
+    private suspend fun QuicConnection.endsAndCloses() {
+        withTimeout(WAIT) { awaitEnd() }
+        close().let { }
     }
 
     private suspend fun <S> StreamOpen<S>.opened(): S = getOrElse { fail("no stream: $it") }
@@ -353,13 +374,13 @@ class EndingsGiveRunsBackTests {
                 val c = env.dial(port)
                 env.unread(c)
                 c.openStream { sayAnyway(PAYLOAD) }.let { }
-                withTimeout(WAIT) { c.awaitEnd() }
+                c.endsAndCloses()
             },
             onServer("handler throws", handler = env.throws) { port, _ ->
                 val c = env.dial(port)
                 env.unread(c)
                 c.openStream { sayAnyway(PAYLOAD) }.let { }
-                withTimeout(WAIT) { c.awaitEnd() }
+                c.endsAndCloses()
             },
             onServer("caller cancelled while connecting") { port, i ->
                 val job = launch { QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options()) { awaitCancellation() } }
@@ -447,7 +468,7 @@ class EndingsGiveRunsBackTests {
                     env.unread(c)
                     c.echoOnce()
                     proxy.silence()
-                    withTimeout(WAIT) { c.awaitEnd() }
+                    c.endsAndCloses()
                 }
             },
             Ending.OnServer("peer's socket closes, idle timeout ends it", env, shortIdle, env.echo) { port, _ ->
@@ -456,13 +477,13 @@ class EndingsGiveRunsBackTests {
                 env.unread(c)
                 c.echoOnce()
                 proxy.close()
-                withTimeout(WAIT) { c.awaitEnd() }
+                c.endsAndCloses()
             },
             Ending.Alone("server stopped with connections open", env) { _ ->
                 env.serving(serverOptions, env.echo) { listener ->
                     val cs = List(3) { env.dial(listener.port).also { c -> env.unread(c); c.echoOnce() } }
                     listener.close()
-                    cs.forEach { withTimeout(WAIT) { it.awaitEnd() } }
+                    cs.forEach { it.endsAndCloses() }
                 }
             },
             Ending.Alone("server stopped while connections linger", env) { _ ->
@@ -475,7 +496,7 @@ class EndingsGiveRunsBackTests {
                         proxy.silence()
                         released.complete(Unit)
                         listener.close()
-                        withTimeout(WAIT) { c.awaitEnd() }
+                        c.endsAndCloses()
                     }
                 }
             },
@@ -487,6 +508,77 @@ class EndingsGiveRunsBackTests {
             Ending.Alone("stream: client stops, server resets after", env) { _ -> streamEnds(env, StreamFirst.ClientStops) },
             Ending.Alone("0-RTT accepted", env) { _ -> zeroRtt(env, ServerEarlyData.Accepted) },
             Ending.Alone("0-RTT rejected", env) { _ -> zeroRtt(env, ServerEarlyData.Refused) },
+            onServer("bulk transfer cut off in the middle", options = shortIdle) { port, _ ->
+                val c = env.dial(port)
+                env.unread(c)
+                val s = c.openStream().opened()
+                val heard = CompletableDeferred<Unit>()
+                val reader = launch { s.hear(Int.MAX_VALUE) }
+                val writer =
+                    launch {
+                        repeat(BULK_CHUNKS) {
+                            s.sayAnyway(WRITE_CHUNK)
+                            if (it == 2) heard.complete(Unit)
+                        }
+                    }
+                heard.await()
+                c.close(QuicCloseChoice.Immediate())
+                writer.cancelAndJoin()
+                reader.cancelAndJoin()
+            },
+            onServer("bulk transfer cut off, server idle 30 s") { port, _ ->
+                val c = env.dial(port)
+                env.unread(c)
+                val s = c.openStream().opened()
+                val heard = CompletableDeferred<Unit>()
+                val reader = launch { s.hear(Int.MAX_VALUE) }
+                val writer =
+                    launch {
+                        repeat(BULK_CHUNKS) {
+                            s.sayAnyway(WRITE_CHUNK)
+                            if (it == 2) heard.complete(Unit)
+                        }
+                    }
+                heard.await()
+                c.close(QuicCloseChoice.Immediate())
+                writer.cancelAndJoin()
+                reader.cancelAndJoin()
+            },
+            Ending.Alone("retry and a new token", env) { _ -> retried(env, AddressValidation.Retry(), FutureTokens.Issued()) },
+            Ending.Alone("retry only", env) { _ -> retried(env, AddressValidation.Retry(), FutureTokens.NotIssued) },
+            Ending.Alone("new token only", env) { _ -> retried(env, AddressValidation.Off, FutureTokens.Issued()) },
+            Ending.Alone("retry only, datagrams on the server alone", env) { _ ->
+                retried(env, AddressValidation.Retry(), FutureTokens.NotIssued, serverDatagrams = true, clientDatagrams = false)
+            },
+            Ending.Alone("retry only, datagrams on the client alone", env) { _ ->
+                retried(env, AddressValidation.Retry(), FutureTokens.NotIssued, serverDatagrams = false, clientDatagrams = true)
+            },
+            Ending.Alone("a server that lost its state answers with a stateless reset", env) { _ ->
+                val first = CompletableDeferred<Int>()
+                var serverPort = 0
+                val gone = CompletableDeferred<Unit>()
+                val c =
+                    coroutineScope {
+                        val restarted =
+                            launch {
+                                env.serving(env.options(), env.echo) { listener ->
+                                    first.complete(listener.port)
+                                    gone.await()
+                                }
+                            }
+                        serverPort = first.await()
+                        val c = env.dial(serverPort, env.options(idle = 5.seconds))
+                        env.unread(c)
+                        c.echoOnce()
+                        gone.complete(Unit)
+                        restarted.join()
+                        c
+                    }
+                env.serving(env.options(), env.echo, port = serverPort) { _ ->
+                    c.openStream { sayAnyway(PAYLOAD) }.let { }
+                    c.endsAndCloses()
+                }
+            },
             Ending.Alone("server over its admission limit", env, width = 1) { _ ->
                 withCoreServer(
                     config = ServerConfig(admission = AdmissionBounds(perPass = 1, inProgress = 1)),
@@ -510,6 +602,27 @@ class EndingsGiveRunsBackTests {
                 }
             },
         )
+    }
+
+    private suspend fun retried(
+        env: Env,
+        validation: AddressValidation,
+        tokens: FutureTokens,
+        serverDatagrams: Boolean = env.datagrams,
+        clientDatagrams: Boolean = env.datagrams,
+    ) {
+        val dg = DatagramSupport.Enabled(DatagramOptions())
+        withCoreServer(
+            config = ServerConfig(addressValidation = validation, futureTokens = tokens),
+            options = env.options { it.copy(datagrams = if (serverDatagrams) dg else DatagramSupport.Disabled) },
+            onConnection = { core -> core.public().handleStreams { if (this is QuicStream) readEach { write(this).let { } } } },
+        ) { server ->
+            repeat(2) {
+                val c = env.dial(server.port, env.options { it.copy(datagrams = if (clientDatagrams) dg else DatagramSupport.Disabled) })
+                c.echoOnce()
+                c.close()
+            }
+        }
     }
 
     private suspend fun bothClose(
@@ -693,6 +806,7 @@ class EndingsGiveRunsBackTests {
         const val PAYLOAD = 1000
         const val WRITE_CHUNK = 16_384
         const val DATAGRAMS = 5
+        const val BULK_CHUNKS = 16
         const val ADMISSION_CLIENTS = 6
         const val PACKET = 2048
         val WAIT = 60.seconds
