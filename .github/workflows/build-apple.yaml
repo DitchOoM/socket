@@ -733,6 +733,7 @@ jobs:
           # the one module that failed (test-reports-linux missed :http3's XML this way).
           path: |
             **/build/reports/tests/
+            **/build/reports/pool-out/
             **/build/test-results/
             **/build/core-flight/
             **/build/jvm-logs/
@@ -1034,6 +1035,7 @@ jobs:
           name: test-reports-apple-jvm-${{ matrix.backend.slug }}
           path: |
             **/build/reports/tests/
+            **/build/reports/pool-out/
             **/build/test-results/
             **/build/core-flight/
             **/build/jvm-logs/

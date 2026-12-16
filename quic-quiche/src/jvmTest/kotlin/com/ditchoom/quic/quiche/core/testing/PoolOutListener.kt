@@ -67,6 +67,8 @@ class PoolOutListener : TestExecutionListener {
     private var classBeforeByClass: Map<String, Int> = emptyMap()
     private var methodBefore = 0
     private var threadsBefore = ""
+    private var loopsBefore = ""
+    private var runsBefore: Set<String> = emptySet()
     private val methodLeaks = ArrayList<String>()
 
     private val peak = AtomicLong()
@@ -214,6 +216,10 @@ class PoolOutListener : TestExecutionListener {
             classBefore = outWithoutTheBank()
             classBeforeByClass = PoolRuns.outByClass()
             if (sites) threadsBefore = aliveThreads()
+            if (sites) {
+                loopsBefore = sharedLoops()
+                runsBefore = PoolOutTrace.outRuns()
+            }
             methodLeaks.clear()
         } else if (sites && testIdentifier.isTest) {
             methodBefore = PoolRuns.out()
@@ -250,7 +256,13 @@ class PoolOutListener : TestExecutionListener {
             if (sites) "; methods: ${methodLeaks.joinToString()}; threads before: $threadsBefore; after: ${aliveThreads()}" else ""
         // The holders of the runs out, by the stack that took each, when the run traces (-PpoolOutTrace); a class that left none says nothing.
         val holders = if (PoolRuns.out() > 0 && PoolOutTrace.enabled && grewBy > 0) "\n" + PoolOutTrace.holders(name, PoolRuns.out()) else ""
-        val detail = sitesDetail + holders
+        val loopsNote =
+            if (sites && grewBy > 0) {
+                "\nSHARED LOOPS before: $loopsBefore after: ${sharedLoops()}\nRUNS NEWLY OUT: ${PoolOutTrace.describeNew(runsBefore)}"
+            } else {
+                ""
+            }
+        val detail = sitesDetail + holders + loopsNote
         if (grewBy > CLASS_LIMIT) {
             System.err.println(
                 "POOL-OUT VIOLATION $name began with $classBefore runs out and ended with $after by size class: $grew$detail",
@@ -298,6 +310,18 @@ class PoolOutListener : TestExecutionListener {
         }
         return now
     }
+
+    /** The process's shared client loops, one entry per started loop: what a replaced or restarted loop changes between two reads. */
+    private fun sharedLoops(): String =
+        try {
+            recordedBlocking {
+                OnSetupLane.run { sharedSets() }.joinToString(" ") { set ->
+                    "${set.datagrams}[${set.countsOfStarted().joinToString(",") { Integer.toHexString(System.identityHashCode(it)) }}]"
+                }
+            }
+        } catch (e: Throwable) {
+            "unreadable: $e"
+        }
 
     /** Waits, to [boundNanos], until no more than [allowed] runs are out; answers the count then. */
     private fun settleTo(
