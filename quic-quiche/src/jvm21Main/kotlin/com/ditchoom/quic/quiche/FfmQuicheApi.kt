@@ -1202,7 +1202,7 @@ internal class FfmQuicheApi private constructor(
         peerAddr: Long,
         peerAddrLen: Int,
         config: QuicheConfig,
-    ): QuicheConn {
+    ): QuicheAccept {
         val result =
             ServerCalls.hAccept.invokeExact(
                 scidAddr,
@@ -1215,7 +1215,7 @@ internal class FfmQuicheApi private constructor(
                 peerAddrLen,
                 config.handle,
             ) as Long
-        return QuicheConn(result)
+        return QuicheAccept.of(result)
     }
 
     override fun negotiateVersion(

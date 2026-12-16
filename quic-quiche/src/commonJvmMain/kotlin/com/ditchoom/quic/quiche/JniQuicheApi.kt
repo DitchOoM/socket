@@ -830,8 +830,8 @@ internal object JniQuicheApi : QuicheApi {
         peerAddr: Long,
         peerAddrLen: Int,
         config: QuicheConfig,
-    ): QuicheConn =
-        QuicheConn(
+    ): QuicheAccept =
+        QuicheAccept.of(
             nAccept(
                 scidAddr,
                 scidLen,

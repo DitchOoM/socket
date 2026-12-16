@@ -1019,7 +1019,7 @@ internal interface QuicheApi {
         peerAddr: Long,
         peerAddrLen: Int,
         config: QuicheConfig,
-    ): QuicheConn
+    ): QuicheAccept
 
     fun negotiateVersion(
         scidAddr: Long,
