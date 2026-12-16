@@ -514,7 +514,11 @@ public class Session internal constructor(
         mark: Mark,
         now: Nanos,
     ): Want {
-        observing.load().tell(Sessions, Level.Debug, passes) { BytesIn(Where.Session("session#$serial"), input.bytes.remaining().bytes, mark) }
+        observing.load().tell(
+            Sessions,
+            Level.Debug,
+            passes,
+        ) { BytesIn(Where.Session("session#$serial"), input.bytes.remaining().bytes, mark) }
         return machine(now).onBytes(input, mark, now)
     }
 

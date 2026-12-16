@@ -13,7 +13,6 @@ import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
-import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.testkit.atDescriptorLimit

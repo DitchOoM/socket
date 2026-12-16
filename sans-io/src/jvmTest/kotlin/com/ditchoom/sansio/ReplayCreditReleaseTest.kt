@@ -1,8 +1,8 @@
 package com.ditchoom.sansio
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -49,7 +49,13 @@ class ReplayCreditReleaseTest {
     }
 
     private class WordInlet : Inlet {
-        override val bytes: PlatformBuffer = BufferFactory.managed().allocate(WORD.bytes).also { it.writeInt(0x4b4b4b4b) }.also { it.resetForRead() }
+        override val bytes: PlatformBuffer =
+            BufferFactory
+                .managed()
+                .allocate(WORD.bytes)
+                .also {
+                    it.writeInt(0x4b4b4b4b)
+                }.also { it.resetForRead() }
 
         override fun keep(length: Int): ByteSegments = throw UnsupportedOperationException()
 
@@ -58,7 +64,8 @@ class ReplayCreditReleaseTest {
             credit: Credit,
         ): ByteSegments {
             bytes.position(bytes.position() + length)
-            return com.ditchoom.buffer.pool.byteSegmentsOf(0L)
+            return com.ditchoom.buffer.pool
+                .byteSegmentsOf(0L)
         }
     }
 

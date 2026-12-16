@@ -2,11 +2,10 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
-import com.ditchoom.sansio.ObserverLane
+import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable

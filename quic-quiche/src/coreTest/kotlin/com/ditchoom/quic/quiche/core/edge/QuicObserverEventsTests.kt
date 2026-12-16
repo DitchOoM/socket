@@ -84,7 +84,10 @@ class QuicObserverEventsTests {
                     assertEquals(listOf(attempt, handshake), connected.timing.phases)
                     val ended = seen.expect<Ended>()
                     assertIs<End.WeClosed>(ended.end, "the block returned: we closed")
-                    assertTrue(ended.totals.bytesIn.inWholeBytes > 0 && ended.totals.bytesOut.inWholeBytes > 0, "the handshake alone moves bytes: ${ended.totals}")
+                    assertTrue(
+                        ended.totals.bytesIn.inWholeBytes > 0 && ended.totals.bytesOut.inWholeBytes > 0,
+                        "the handshake alone moves bytes: ${ended.totals}",
+                    )
                     assertEquals(connected.at, ended.at)
                     serving.cancel()
                 }.orReturn { fail("not bound: $it") }
@@ -96,7 +99,15 @@ class QuicObserverEventsTests {
             val seen = Seen()
             val bug = IllegalStateException("handler bug")
             QuicListener
-                .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK, TransportConfig.Default.observe(AllLayers.Info, seen.observer)) {
+                .bind(
+                    Quiche,
+                    0,
+                    ALPN,
+                    platformTlsConfig(),
+                    options,
+                    LOOPBACK,
+                    TransportConfig.Default.observe(AllLayers.Info, seen.observer),
+                ) {
                     val serving = launch { serve { throw bug } }
                     QuicConnection
                         .connect(

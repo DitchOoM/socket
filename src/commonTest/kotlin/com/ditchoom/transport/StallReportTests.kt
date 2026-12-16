@@ -2,12 +2,11 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
-import com.ditchoom.sansio.ObserverLane
+import com.ditchoom.sansio.Watch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext

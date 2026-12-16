@@ -177,7 +177,12 @@ data class StreamsLeftUnread internal constructor(
 
     override fun write(out: FactWriter) {
         out.put("streams", streams)
-        out.put("ids", Shown(ids.take(MAX_IDS).joinToString(", ") { it.id.toString() } + if (ids.size > MAX_IDS) ", +${ids.size - MAX_IDS} more" else ""))
+        out.put(
+            "ids",
+            Shown(
+                ids.take(MAX_IDS).joinToString(", ") { it.id.toString() } + if (ids.size > MAX_IDS) ", +${ids.size - MAX_IDS} more" else "",
+            ),
+        )
     }
 
     private companion object {

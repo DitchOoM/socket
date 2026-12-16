@@ -25,8 +25,8 @@ import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.Replaying
-import com.ditchoom.sansio.ShowsSecrets
 import com.ditchoom.sansio.Selection
+import com.ditchoom.sansio.ShowsSecrets
 import com.ditchoom.sansio.Watch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -324,8 +324,7 @@ class TransportConfig private constructor(
     @ExperimentalSansIoApi
     fun withSecretsShown(): TransportConfig = withDisclosure(Disclosure.Everything)
 
-    private fun withDisclosure(next: Disclosure): TransportConfig =
-        with(disclosure = next, watch = watch.disclosing(next))
+    private fun withDisclosure(next: Disclosure): TransportConfig = with(disclosure = next, watch = watch.disclosing(next))
 
     /** This configuration reporting a dispatcher step as [StepHeld] as [slowStep] says. */
     fun withSlowStep(slowStep: SlowStep): TransportConfig = with(slowStep = slowStep)

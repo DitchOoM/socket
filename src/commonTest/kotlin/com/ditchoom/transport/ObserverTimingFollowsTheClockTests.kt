@@ -2,12 +2,12 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.sansio.Watch
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.testkit.VirtualClock
 import kotlin.test.Test
 import kotlin.test.assertEquals

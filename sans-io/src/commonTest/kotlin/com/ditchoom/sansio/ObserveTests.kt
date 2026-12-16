@@ -27,7 +27,12 @@ class ObserveTests {
         recorder: Recorder<*>,
         disclosure: Disclosure = Disclosure.Default,
     ): Watch.On =
-        Watch.of(listOf(Observation.Kept(selection, recorder)), DrainStart { error("nothing is delivered live") }, clock, disclosure) as Watch.On
+        Watch.of(
+            listOf(Observation.Kept(selection, recorder)),
+            DrainStart { error("nothing is delivered live") },
+            clock,
+            disclosure,
+        ) as Watch.On
 
     private class Words(
         val text: Secret,
@@ -101,7 +106,11 @@ class ObserveTests {
 
     @Test
     fun aLayerNamedTwiceMeansTheMoreDetailedLevel() {
-        for (selection in listOf(ToyLayer.Info + ToyLayer.Debug, ToyLayer.Debug + ToyLayer.Info, ToyLayer.Debug + ToyLayer.Debug + ToyLayer.Warning)) {
+        for (selection in listOf(
+            ToyLayer.Info + ToyLayer.Debug,
+            ToyLayer.Debug + ToyLayer.Info,
+            ToyLayer.Debug + ToyLayer.Debug + ToyLayer.Warning,
+        )) {
             assertEquals(Level.Debug, selection.levelOf(ToyLayer), "$selection")
             assertTrue(selection.admits(Tick(1)), "$selection")
             assertEquals("Toy.Debug", selection.toString(), "named once, as the more detailed")
@@ -174,7 +183,11 @@ class ObserveTests {
     @Test
     fun aHiddenSecretIsNeverInARecording_aShownOneIs() {
         val recorder = Recorder(1.MiB, WhenFull.Stop)
-        watch(ToyLayer.Debug, recorder, Disclosure.Default).tell(ToyLayer, Level.Debug) { Words(secret("hunter2"), Foreign("reason hunter2")) }
+        watch(
+            ToyLayer.Debug,
+            recorder,
+            Disclosure.Default,
+        ).tell(ToyLayer, Level.Debug) { Words(secret("hunter2"), Foreign("reason hunter2")) }
         val line =
             recorder
                 .recording()
@@ -185,7 +198,11 @@ class ObserveTests {
         assertTrue(line.contains("<secret>"), line)
 
         val everything = Recorder(1.MiB, WhenFull.Stop)
-        watch(ToyLayer.Debug, everything, Disclosure.Everything).tell(ToyLayer, Level.Debug) { Words(secret("hunter2"), Foreign("reason hunter2")) }
+        watch(
+            ToyLayer.Debug,
+            everything,
+            Disclosure.Everything,
+        ).tell(ToyLayer, Level.Debug) { Words(secret("hunter2"), Foreign("reason hunter2")) }
         assertTrue(
             everything
                 .recording()

@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
@@ -16,6 +15,7 @@ import com.ditchoom.http.h3.closeCapsule
 import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.drainCapsule
 import com.ditchoom.http.h3.utf8
+import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level

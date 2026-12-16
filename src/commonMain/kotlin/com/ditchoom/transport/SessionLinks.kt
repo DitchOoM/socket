@@ -10,8 +10,8 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Joined
-import com.ditchoom.sansio.LinkTurn
 import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.LinkTurn
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where

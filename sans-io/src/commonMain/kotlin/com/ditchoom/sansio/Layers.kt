@@ -114,8 +114,7 @@ public class Selection private constructor(
         return best
     }
 
-    override fun toString(): String =
-        layers.indices.joinToString(" + ") { i -> "${layers[i] ?: "AllLayers"}.${levels[i]}" }
+    override fun toString(): String = layers.indices.joinToString(" + ") { i -> "${layers[i] ?: "AllLayers"}.${levels[i]}" }
 
     internal companion object {
         fun of(

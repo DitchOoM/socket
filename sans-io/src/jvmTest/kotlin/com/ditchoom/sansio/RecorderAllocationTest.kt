@@ -37,8 +37,7 @@ class RecorderAllocationTest {
         assertEquals(0L, perEvent { aboveDebug.tell(ToyLayer, Level.Debug) { Tick(1) } })
 
     @Test
-    fun aRouteThatDoesNotNameTheLayerAllocatesNothing() =
-        assertEquals(0L, perEvent { elsewhere.tell(ToyLayer, Level.Debug) { Tick(1) } })
+    fun aRouteThatDoesNotNameTheLayerAllocatesNothing() = assertEquals(0L, perEvent { elsewhere.tell(ToyLayer, Level.Debug) { Tick(1) } })
 
     @Test
     fun aRouteThatDoesNotCoverANotableFactAllocatesNothing() = assertEquals(0L, perEvent { elsewhere.offer(fact) })

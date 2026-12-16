@@ -1,8 +1,8 @@
 package com.ditchoom.sansio
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -49,7 +49,13 @@ class ReplayCreditTests {
 
     /** An inlet over a buffer of [WORD] bytes that keeps what it is asked to keep as a segment of nothing. */
     private class WordInlet : Inlet {
-        override val bytes: PlatformBuffer = BufferFactory.managed().allocate(WORD.bytes).also { it.writeInt(0x4b4b4b4b) }.also { it.resetForRead() }
+        override val bytes: PlatformBuffer =
+            BufferFactory
+                .managed()
+                .allocate(WORD.bytes)
+                .also {
+                    it.writeInt(0x4b4b4b4b)
+                }.also { it.resetForRead() }
 
         override fun keep(length: Int): ByteSegments = throw UnsupportedOperationException()
 
@@ -58,7 +64,8 @@ class ReplayCreditTests {
             credit: Credit,
         ): ByteSegments {
             bytes.position(bytes.position() + length)
-            return com.ditchoom.buffer.pool.byteSegmentsOf(0L)
+            return com.ditchoom.buffer.pool
+                .byteSegmentsOf(0L)
         }
     }
 
@@ -75,7 +82,12 @@ class ReplayCreditTests {
         for (credit in machine.credits) credit.released(WORD.bytes, LaneWake { })
         val numbers = machine.credits.indices.map { lane.numbered(machine.credits[it]) }
         assertEquals((0 until STREAMS).toList(), numbers, "a credit asked again keeps its number")
-        val released = recorder.recording().of(Replay).map { it.fact }.filterIsInstance<Released>()
+        val released =
+            recorder
+                .recording()
+                .of(Replay)
+                .map { it.fact }
+                .filterIsInstance<Released>()
         assertEquals((0 until STREAMS).toList(), released.map { it.credit })
     }
 

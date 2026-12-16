@@ -13,22 +13,22 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Flushed
 import com.ditchoom.sansio.Joined
-import com.ditchoom.sansio.Pass
+import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Pass
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionChanged
 import com.ditchoom.sansio.Sessions
-import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Watch
-import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.WhenFull
+import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.testkit.VirtualClock
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Accepted
+import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.Defect
@@ -41,9 +41,9 @@ import com.ditchoom.transport.PhaseEnded
 import com.ditchoom.transport.PhaseStarted
 import com.ditchoom.transport.Received
 import com.ditchoom.transport.Sent
+import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketEvents
 import com.ditchoom.transport.SocketObserved
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.StepHeld
 import com.ditchoom.transport.StillWaiting
 import com.ditchoom.transport.Tcp
@@ -199,7 +199,15 @@ class TcpObserveTests {
             virtual.advance(5_000_000_000L)
             val on = config.watch as Watch.On
             on.offer(SocketEvents.defect(IllegalStateException("x"), Where.Pool("test")))
-            assertEquals(5.seconds.inWholeNanoseconds, recorder.recording().all.single().at.raw, "order $order")
+            assertEquals(
+                5.seconds.inWholeNanoseconds,
+                recorder
+                    .recording()
+                    .all
+                    .single()
+                    .at.raw,
+                "order $order",
+            )
         }
     }
 
@@ -224,7 +232,11 @@ class TcpObserveTests {
     fun severalCallsAddUp() {
         val a = Recorder(1.MiB, WhenFull.Stop)
         val b = Recorder(1.MiB, WhenFull.Stop)
-        val config = TransportConfig.Default.observe(Tcp.Debug, a).observe(Sessions.Info, b).observe(AllLayers.Problem, Observer { })
+        val config =
+            TransportConfig.Default
+                .observe(Tcp.Debug, a)
+                .observe(Sessions.Info, b)
+                .observe(AllLayers.Problem, Observer { })
         assertEquals(3, config.observing.size)
         assertTrue(config.watch is Watch.On)
     }

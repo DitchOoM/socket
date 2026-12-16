@@ -7,6 +7,7 @@ import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
+import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3Setting
 import com.ditchoom.http.h3.Http3SettingId
@@ -15,11 +16,10 @@ import com.ditchoom.http.h3.OpenCriticalStream
 import com.ditchoom.http.h3.ToldFacts
 import com.ditchoom.http.h3.Waiting
 import com.ditchoom.http.h3.WaitingFor
-import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicError
-import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.QuicError
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Where
@@ -151,7 +151,10 @@ class WebTransportToldFactsTests {
             val config = told.config
             val first = ConnectStreamPeer()
             assertIs<SessionAdmit.Admitted>(table.admitConnect(H3Stream.both(FakeStream(0, first), FixtureBuffers, config)))
-            assertSame(SessionAdmit.OverLimit, table.admitConnect(H3Stream.both(FakeStream(4, ConnectStreamPeer()), FixtureBuffers, config)))
+            assertSame(
+                SessionAdmit.OverLimit,
+                table.admitConnect(H3Stream.both(FakeStream(4, ConnectStreamPeer()), FixtureBuffers, config)),
+            )
             val fact = told.next<SessionRefusedByUs>()
             assertEquals(WebTransportServerRefusal.OverSessionLimit(1u), fact.why)
             assertEquals(Level.Warning, fact.level)

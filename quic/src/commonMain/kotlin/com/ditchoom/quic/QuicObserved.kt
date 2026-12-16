@@ -6,8 +6,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
-import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Layer
+import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
