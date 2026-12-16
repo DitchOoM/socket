@@ -97,4 +97,5 @@ ServerSocket.bind(7000) {                  // this: BoundServer; unbound when th
 - [Server Socket](./core-concepts/server-socket) — Server bind and accept
 - [TLS](./core-concepts/tls) — Encrypted connections
 - [Socket Options](./core-concepts/socket-options) — TCP tuning
+- [Memory: who owns a buffer](./core-concepts/memory-ownership) — which calls free a buffer for you and which leave it to you
 - [Recipe: Building a Protocol Client](./guides/building-a-protocol) — Full-stack example

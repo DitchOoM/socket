@@ -141,20 +141,20 @@ ClientSocket.connect(host, port, TransportConfig.Default.withTls(TlsConfig.Defau
 }.orReturn { return it }
 ```
 
-### Scatter-Gather I/O
+### Header and Payload
 
-When your protocol has a header + payload pattern, use `writeGathered()` to write multiple buffers in a single operation:
+When your protocol has a header + payload pattern, build both in one `write { }`. The bytes are written in the socket's own
+memory and sent as one write, so no other caller's bytes land between the header and the payload:
 
 ```kotlin
-val header = BufferFactory.Default.allocate(8)
-header.writeInt(messageType)
-header.writeInt(payload.remaining())
-header.resetForRead()
-
-socket.writeGathered(listOf(header, payload))
+socket.write {
+    writeInt(messageType)
+    writeInt(payload.remaining())
+    write(payload) // copies the payload's remaining bytes; you still own `payload`
+}.orReturn { return it }
 ```
 
-On JVM this maps to `GatheringByteChannel`, on Linux to `writev` -- avoiding the overhead of copying buffers together before writing.
+`payload` is yours to free afterwards. See [Memory: who owns a buffer](../core-concepts/memory-ownership).
 
 ### Internal Buffer Allocation
 
@@ -179,15 +179,16 @@ SocketConnection.connect(
         maxPoolSize = 64,
     ),
 ) { conn ->
-    // Write compressed frames with pooled buffers
+    // Write compressed frames: the compressed buffer is yours, so free it in `finally`.
     sensorReadings.collect { reading ->
-        conn.withBuffer { buf ->
-            val payload = reading.toJson().toReadBuffer()
-            val compressed = compress(payload, CompressionAlgorithm.Gzip).getOrThrow()
-            buf.writeInt(compressed.remaining())
-            buf.write(compressed)
-            buf.resetForRead()
-            conn.write(buf)
+        val compressed = compress(reading.toJson().toReadBuffer(), CompressionAlgorithm.Gzip).getOrThrow()
+        try {
+            conn.write {
+                writeInt(compressed.remaining())
+                write(compressed)
+            }.orReturn { return@collect }
+        } finally {
+            compressed.freeIfNeeded()
         }
     }
 }

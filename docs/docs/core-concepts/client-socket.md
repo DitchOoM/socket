@@ -20,29 +20,23 @@ val text = ClientSocket.connect("example.com", 80, config) { readString() }.orRe
 
 ## Reading
 
+A read lends you the socket's own bytes, valid only inside the block. Read what you need there, or `copy()` it; see
+[Memory: who owns a buffer](./memory-ownership).
+
 ```kotlin
-// Read raw bytes as a PlatformBuffer
-val buffer = socket.read()
-buffer.resetForRead()
+// One read: wait for 4 bytes, decode them in place.
+val length = socket.read(atLeast = 4) { readInt() }.orReturn { return it }
 
-// Read as a string (UTF-8 default)
-val text = socket.readString()
-
-// Stream reads as a Flow
-socket.readFlow().collect { buffer ->
-    buffer.resetForRead()
-    // process buffer
+// Keep bytes past the block: copy() gives you a buffer you own and must free.
+val kept = socket.read { copy() }.orReturn { return it }
+try {
+    process(kept)
+} finally {
+    kept.freeIfNeeded()
 }
 
-// Stream string reads
-socket.readFlowString().collect { value ->
-    // process string
-}
-
-// Stream complete lines (handles \n and \r\n, splits across chunks)
-socket.readFlowLines().collect { line ->
-    // process line
-}
+// Read until the stream ends.
+val end = socket.readEach { readInto(file) }
 ```
 
 ## Streaming Patterns
@@ -108,17 +102,22 @@ ClientSocket.connect(host, port) {
 ## Writing
 
 ```kotlin
-// Write a buffer
-val bytesWritten = socket.write(buffer)
+// Build a message in place: the library owns the memory and frees it.
+socket.write { writeInt(42); writeText("hello") }.orReturn { return it }
 
-// Write a string (UTF-8 default)
-val bytesWritten = socket.writeString("Hello, server!")
+// Send a typed value; nothing to free.
+socket.write(value, encoder).orReturn { return it }
 
-// Write multiple buffers at once (scatter-gather I/O)
-val totalWritten = socket.writeGathered(listOf(headerBuffer, payloadBuffer))
+// Send a buffer you own: it is borrowed until the call returns, then you free it.
+try {
+    socket.write(buffer).orReturn { return it }
+} finally {
+    buffer.freeNativeMemory()
+}
 ```
 
-The `writeGathered()` method writes multiple buffers in a single operation. On platforms that support it (e.g., `GatheringByteChannel` on JVM NIO, `writev` on Linux), this maps to true scatter-gather I/O for better performance. On other platforms it falls back to sequential writes.
+Each call sends all of its bytes whole, and may be called from many coroutines. See
+[Memory: who owns a buffer](./memory-ownership) for which calls free for you.
 
 ## Buffer Factory
 
@@ -213,15 +212,27 @@ It supports Gzip and Deflate and works with any `PlatformBuffer`:
 ```kotlin
 import com.ditchoom.buffer.compression.*
 
-// Compress before writing
+// Compress before writing: the compressed buffer is yours, and write(buffer) only borrows it.
 val payload = "Hello, World!".toReadBuffer()
 val compressed = compress(payload, CompressionAlgorithm.Gzip).getOrThrow()
-socket.write(compressed)
+try {
+    socket.write(compressed).orReturn { return it }
+} finally {
+    compressed.freeIfNeeded()
+}
 
-// Decompress after reading
-val received = socket.read()
-received.resetForRead()
-val decompressed = decompress(received, CompressionAlgorithm.Gzip).getOrThrow()
+// Decompress what you read: copy the bytes out of the block, then free both buffers.
+val received = socket.read { copy() }.orReturn { return it }
+try {
+    val decompressed = decompress(received, CompressionAlgorithm.Gzip).getOrThrow()
+    try {
+        process(decompressed)
+    } finally {
+        decompressed.freeIfNeeded()
+    }
+} finally {
+    received.freeIfNeeded()
+}
 ```
 
 This works with any socket configuration (plaintext, TLS, pooled connections).

@@ -59,9 +59,11 @@ val response = request(
     path = "/upload",
 ) {
     // `this` is an Http3RequestBody — each write() sends one DATA frame, in order.
+    // A write only borrows its buffer until it returns: you still own `part1` and `part2` and free them.
     write(part1)
     write(part2)
 }
+response.close() // the response's reader holds buffers until you close it
 ```
 
 ## Server
