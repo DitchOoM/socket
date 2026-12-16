@@ -10,8 +10,8 @@ import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.HandshakePolicy
-import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
@@ -35,7 +35,9 @@ class CoreRetryDatagramsPublicTests {
         coreTestOptions.copy(
             datagrams = if (on) DatagramSupport.Enabled(DatagramOptions()) else DatagramSupport.Disabled,
             handshakePolicy = HandshakePolicy.Bounded(5.seconds),
-            idleTimeout = com.ditchoom.quic.IdleTimeout.After(30.seconds),
+            idleTimeout =
+                com.ditchoom.quic.IdleTimeout
+                    .After(30.seconds),
         )
 
     private fun retried(
@@ -70,10 +72,13 @@ class CoreRetryDatagramsPublicTests {
             onConnection = { core -> core.public().handleStreams { if (this is QuicStream) readEach { write(this).let { } } } },
         ) { server ->
             repeat(2) {
-                val c = QuicConnection.connect(Quiche, "127.0.0.1", server.port, Alpn("test"), options(clientDatagrams)).orReturn {
-                    val k = server.counts
-                    fail("not connected: $it; accepted=${k.accepted} unknown=${k.droppedUnknown} adm=${k.droppedAdmission} backlog=${k.droppedBacklog}/${k.backlogged} token=${k.droppedToken} proven=${k.tokensProven} retries=${k.retriesSent} routed=${k.routed}")
-                }
+                val c =
+                    QuicConnection.connect(Quiche, "127.0.0.1", server.port, Alpn("test"), options(clientDatagrams)).orReturn {
+                        val k = server.counts
+                        fail(
+                            "not connected: $it; accepted=${k.accepted} unknown=${k.droppedUnknown} adm=${k.droppedAdmission} backlog=${k.droppedBacklog}/${k.backlogged} token=${k.droppedToken} proven=${k.tokensProven} retries=${k.retriesSent} routed=${k.routed}",
+                        )
+                    }
                 val s = c.openStream().getOrElse { fail("no stream: $it") }
                 s.write { repeat(1000) { writeByte(1) } }.orReturn { fail("write: $it") }
                 var got = 0

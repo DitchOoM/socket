@@ -2,11 +2,13 @@
 
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.io.Clocks
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.AddressTokenMemory
 import com.ditchoom.quic.quiche.core.conn.ClientTokens
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
@@ -15,8 +17,6 @@ import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.io.Clocks
-import com.ditchoom.quic.quiche.AddressTokenMemory
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
