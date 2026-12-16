@@ -1,0 +1,168 @@
+package com.ditchoom.sansio
+
+/** The kinds of fact a file's body holds: the number is the file's, and never changes for the kind it names. */
+internal object FactKind {
+    const val LINK_OPENED = 1
+    const val ARRIVED = 2
+    const val FLUSH_BEGAN = 3
+    const val ROOM_GIVEN = 4
+    const val LINK_ANSWERED = 5
+    const val LINK_ENDED = 6
+    const val DIAL_ANSWERED = 7
+    const val RESERVED = 8
+    const val SUBMITTED = 9
+    const val ABANDONED = 10
+    const val CLOSE_ASKED = 11
+    const val RELEASED = 12
+    const val WANTED = 13
+    const val FLUSH_ENDED = 14
+}
+
+/** The cases of a [Want]. */
+internal object WantCase {
+    const val MORE = 0
+    const val AT_LEAST = 1
+    const val HOLD = 2
+    const val STOP = 3
+}
+
+/** The cases of a [Next]. */
+internal object NextCase {
+    const val IDLE = 0
+    const val WAKE_AT = 1
+    const val REOFFER = 2
+    const val ABORT = 3
+}
+
+/**
+ * The facts of a recording as a file's body: each is its time, its kind, its session (a number: the first time a session
+ * is named its name follows) and the fields of its kind, as [RecordingReader] reads them back.
+ */
+internal class Body(
+    private val sink: FileSink,
+) {
+    private val sessions = HashMap<String, Int>()
+
+    fun facts(list: List<Recorded<Observed>>) {
+        for (r in list) fact(r)
+    }
+
+    private fun fact(r: Recorded<Observed>) {
+        val f = r.fact as ReplayFact
+        sink.varint(r.at.raw)
+        sink.byte(kindOf(f))
+        session(f.at)
+        when (f) {
+            is LinkOpened -> {
+                sink.varint(f.now.raw)
+                sink.text(f.rung.text)
+            }
+            is Arrived -> {
+                sink.varint(f.now.raw)
+                sink.varint(f.mark.raw.toLong())
+                sink.varint(f.kept.toLong())
+                sink.varint(f.size.toLong())
+                sink.content(f.size) { f.writeTo(it) }
+            }
+            is FlushBegan -> sink.varint(f.now.raw)
+            is RoomGiven -> sink.varint(f.room.toLong())
+            is LinkAnswered -> {
+                sink.varint(f.size)
+                sink.byte(f.answer.raw)
+            }
+            is LinkEnded -> {
+                sink.varint(f.now.raw)
+                FailureCodec.write(sink, f.end)
+            }
+            is DialAnswered -> {
+                sink.varint(f.now.raw)
+                FailureCodec.write(sink, f.end)
+            }
+            is Reserved -> sink.varint(f.seq)
+            is Submitted -> submitted(f)
+            is Abandoned -> {
+                sink.varint(f.seq)
+                sink.byte(f.settle.raw)
+            }
+            is CloseAsked -> {
+                sink.varint(f.within.inWholeNanoseconds)
+                sink.endCode(f.code)
+            }
+            is Released -> {
+                sink.varint(f.credit.toLong())
+                sink.varint(f.bytes)
+            }
+            is Wanted -> want(f.want)
+            is FlushEnded -> {
+                sink.varint(f.wrote.toLong())
+                sink.varint(f.cuts.toLong())
+                sink.varint(f.links.toLong())
+                sink.fixed64(f.hash)
+                next(f.next)
+            }
+        }
+    }
+
+    private fun session(at: Where.Session) {
+        val known = sessions[at.name]
+        if (known != null) {
+            sink.varint(known.toLong())
+            return
+        }
+        sink.varint(sessions.size.toLong())
+        sessions[at.name] = sessions.size
+        sink.text(at.name)
+    }
+
+    private fun submitted(f: Submitted) {
+        val call = f.call
+        sink.varint(f.seq)
+        sink.text(call.kind)
+        sink.varint(call.numberCount.toLong())
+        for (i in 0 until call.numberCount) sink.varint(call.number(i))
+        sink.varint(call.partCount.toLong())
+        for (i in 0 until call.partCount) {
+            val size = call.partSize(i)
+            sink.varint(size.toLong())
+            sink.content(size) { call.writePartTo(i, it) }
+        }
+    }
+
+    private fun want(want: Want) {
+        want.fold({ sink.byte(WantCase.MORE) }, {
+            sink.byte(WantCase.AT_LEAST)
+            sink.varint(it.inWholeBytes)
+        }, { sink.byte(WantCase.HOLD) }, {
+            sink.byte(WantCase.STOP)
+            sink.endCode(it)
+        })
+    }
+
+    private fun next(next: Next) {
+        next.fold({ sink.byte(NextCase.IDLE) }, {
+            sink.byte(NextCase.WAKE_AT)
+            sink.varint(it.raw)
+        }, { sink.byte(NextCase.REOFFER) }, {
+            sink.byte(NextCase.ABORT)
+            sink.endCode(it)
+        })
+    }
+
+    private fun kindOf(f: ReplayFact): Int =
+        when (f) {
+            is LinkOpened -> FactKind.LINK_OPENED
+            is Arrived -> FactKind.ARRIVED
+            is FlushBegan -> FactKind.FLUSH_BEGAN
+            is RoomGiven -> FactKind.ROOM_GIVEN
+            is LinkAnswered -> FactKind.LINK_ANSWERED
+            is LinkEnded -> FactKind.LINK_ENDED
+            is DialAnswered -> FactKind.DIAL_ANSWERED
+            is Reserved -> FactKind.RESERVED
+            is Submitted -> FactKind.SUBMITTED
+            is Abandoned -> FactKind.ABANDONED
+            is CloseAsked -> FactKind.CLOSE_ASKED
+            is Released -> FactKind.RELEASED
+            is Wanted -> FactKind.WANTED
+            is FlushEnded -> FactKind.FLUSH_ENDED
+        }
+}

@@ -1,0 +1,414 @@
+@file:OptIn(InternalBufferApi::class)
+
+package com.ditchoom.sansio
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.readText
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.RawCode
+import kotlin.time.Duration.Companion.nanoseconds
+
+/** The file is wrong in a way its checksum did not tell: [why]. */
+internal class Damage(
+    val why: String,
+) : RuntimeException(why)
+
+/** The file's own sizes are past what the reader may hold. */
+internal class TooBig(
+    val what: String,
+) : RuntimeException(what)
+
+/** A reader of a file's bytes at [at], never past [end], however a file lies. */
+internal class Cursor(
+    val buf: ReadBuffer,
+    var at: Int,
+    val end: Int,
+) {
+    fun remaining(): Int = end - at
+
+    fun byte(): Int {
+        if (at >= end) throw Damage("a fact ends past the end of the body")
+        return buf[at++].toInt() and 0xff
+    }
+
+    fun varint(): Long {
+        var shift = 0
+        var result = 0L
+        while (true) {
+            val b = byte()
+            result = result or ((b and 0x7f).toLong() shl shift)
+            if (b and 0x80 == 0) return result
+            shift += 7
+            if (shift > 63) throw Damage("a number longer than ten bytes")
+        }
+    }
+
+    fun int(): Int {
+        val v = varint()
+        if (v < 0 || v > Int.MAX_VALUE) throw Damage("a number out of range: $v")
+        return v.toInt()
+    }
+
+    /** A length of bytes that follow: never more than are left. */
+    fun size(): Int {
+        val v = int()
+        if (v > remaining()) throw Damage("a size of $v with ${remaining()} bytes left")
+        return v
+    }
+
+    /** A count of things that each take at least one byte: never more than bytes are left. */
+    fun count(): Int = size()
+
+    fun fixed64(): Long {
+        var r = 0L
+        for (i in 0 until 8) r = r or (byte().toLong() shl (8 * i))
+        return r
+    }
+
+    fun text(): String {
+        val n = size()
+        if (n > MAX_TEXT) throw TooBig("a text of $n bytes")
+        if (n == 0) return ""
+        val s = buf.slice(at, n).readText(n)
+        at += n
+        return s
+    }
+
+    fun wire(): Long {
+        val v = varint()
+        if (v !in 0..RawCode.MAX) throw Damage("a code out of range: $v")
+        return v
+    }
+
+    fun endCode(): EndCode =
+        when (val tag = byte()) {
+            0 -> EndCode.None
+            1 -> RawCode(wire())
+            else -> throw Damage("an end code of kind $tag")
+        }
+
+    companion object {
+        const val MAX_TEXT = 64 * 1024
+    }
+}
+
+/**
+ * Reads a file ([RecordingFile.read]): first the lines of text, then the end mark and checksum (so a cut or damaged file is
+ * refused before a fact is made), then the facts, each size checked against what is left. A recording that is made is given
+ * back whole when any later fact is wrong.
+ */
+internal class RecordingReader(
+    private val bytes: ReadBuffer,
+    private val memory: BufferFactory,
+    private val limits: ReadLimits,
+) {
+    private val start = bytes.position()
+    private val end = bytes.limit()
+    private var at = start
+
+    fun read(): ReadBack =
+        try {
+            readFile()
+        } catch (e: Damage) {
+            ReadBack.Unreadable((at - start).toLong(), ReadFailure.Damaged(e.why))
+        } catch (e: TooBig) {
+            ReadBack.Unreadable((at - start).toLong(), ReadFailure.TooLarge(e.what))
+        } catch (e: Exception) {
+            // Whatever else a wrong file did to a decoder (a text that was not text): a file that is wrong, not a crash.
+            ReadBack.Unreadable((at - start).toLong(), ReadFailure.Damaged("${e::class.simpleName}"))
+        }
+
+    private fun readFile(): ReadBack {
+        val first = line(RecordingFile.MAX_LINE) ?: return notOrCut(start)
+        if (!first.startsWith(RecordingFile.PREFIX)) return ReadBack.Unreadable(0, ReadFailure.NotARecording)
+        val rest = first.removePrefix(RecordingFile.PREFIX)
+        val version = rest.substringBefore(' ')
+        if (version != RecordingFile.VERSION.toString()) return ReadBack.Unreadable(0, ReadFailure.UnknownVersion(version.take(MAX_VERSION)))
+        val label = rest.substringAfter(' ', "")
+        val known = RecordingLabel.entries.firstOrNull { it.line == label } ?: throw Damage("the first line names no label")
+        return when (known) {
+            RecordingLabel.Facts -> facts()
+            RecordingLabel.RealBytes, RecordingLabel.Scrubbed -> real(known)
+        }
+    }
+
+    /** No end of the first line: a cut file if what is there is the start of a recording's, else not one. */
+    private fun notOrCut(from: Int): ReadBack {
+        val have = minOf(end - from, RecordingFile.PREFIX.length)
+        for (i in 0 until have) if (bytes[from + i].toInt().toChar() != RecordingFile.PREFIX[i]) return ReadBack.Unreadable(0, ReadFailure.NotARecording)
+        return if (end - from < RecordingFile.MAX_LINE) ReadBack.Unreadable(0, ReadFailure.CutShort) else ReadBack.Unreadable(0, ReadFailure.NotARecording)
+    }
+
+    /** The text up to a newline within [max] bytes, moving past it; null when there is none. */
+    private fun line(max: Int): String? {
+        val limit = minOf(end, at + max + 1)
+        var i = at
+        while (i < limit && bytes[i] != NEWLINE) i++
+        if (i >= limit) return null
+        val text = if (i == at) "" else bytes.slice(at, i - at).readText(i - at)
+        at = i + 1
+        return text
+    }
+
+    private fun mustLine(): String = line(RecordingFile.MAX_LINE) ?: throw Cut()
+
+    private class Cut : RuntimeException()
+
+    // ── facts files ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun facts(): ReadBack {
+        val lines = ArrayList<String>()
+        while (true) {
+            val text = line(MAX_FACT_LINE) ?: return if (end - at >= MAX_FACT_LINE) throw TooBig("a line of ${end - at} bytes") else ReadBack.Unreadable((at - start).toLong(), ReadFailure.CutShort)
+            if (text.startsWith("end ") && text.length < END_LINE_MAX) {
+                val n = text.substring(4).toLongOrNull() ?: throw Damage("the end line")
+                if (n != lines.size.toLong()) throw Damage("the end line counts $n lines, there are ${lines.size}")
+                if (at != end) throw Damage("bytes after the end line")
+                return ReadBack.ForReading(lines)
+            }
+            if (lines.size >= limits.maxLines) throw TooBig("more than ${limits.maxLines} lines")
+            lines.add(unescape(text))
+        }
+    }
+
+    private fun unescape(text: String): String {
+        if ('\\' !in text) return text
+        val out = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val c = text[i++]
+            if (c != '\\') {
+                out.append(c)
+                continue
+            }
+            if (i >= text.length) throw Damage("a line ends inside an escape")
+            when (text[i++]) {
+                '\\' -> out.append('\\')
+                'n' -> out.append('\n')
+                'r' -> out.append('\r')
+                else -> throw Damage("an escape of a line")
+            }
+        }
+        return out.toString()
+    }
+
+    // ── real bytes ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun real(label: RecordingLabel): ReadBack {
+        val machine: String
+        val header: Header
+        try {
+            val machineLine = mustLine()
+            if (!machineLine.startsWith("machine ")) throw Damage("no machine line")
+            machine = machineLine.removePrefix("machine ")
+            if (machine.isEmpty()) throw Damage("an empty machine name")
+            header = Header.of(mustLine(), mustLine())
+            if (mustLine() != RecordingWriter.SEPARATOR) throw Damage("no separator after the header")
+        } catch (e: Cut) {
+            return ReadBack.Unreadable((at - start).toLong(), ReadFailure.CutShort)
+        }
+        val tail = RecordingWriter.CHECKSUM_BYTES + RecordingWriter.END_MARK.length
+        if (end - at < tail) return ReadBack.Unreadable((end - start).toLong(), ReadFailure.CutShort)
+        val mark = end - RecordingWriter.END_MARK.length
+        for (i in RecordingWriter.END_MARK.indices) {
+            if (bytes[mark + i].toInt().toChar() != RecordingWriter.END_MARK[i]) return ReadBack.Unreadable((end - start).toLong(), ReadFailure.CutShort)
+        }
+        val bodyEnd = end - tail
+        var hash = RecordingWriter.FNV_BASIS
+        for (i in start until bodyEnd) hash = RecordingWriter.fold(hash, bytes[i].toInt())
+        var written = 0L
+        for (i in 0 until 8) written = written or ((bytes[bodyEnd + i].toLong() and 0xff) shl (8 * i))
+        if (written != hash) throw Damage("the checksum is wrong")
+        val body = bodyEnd - at
+        if (header.facts > limits.maxFacts) throw TooBig("${header.facts} facts")
+        if (header.facts.toLong() * MIN_FACT > body) throw Damage("${header.facts} facts do not fit $body bytes")
+        if (header.held > body) throw Damage("${header.held} held bytes do not fit $body bytes")
+        if (header.sessions > header.facts) throw Damage("more sessions than facts")
+        val budget = header.facts.toLong() * Recorder.ENTRY_BYTES + header.held
+        // A recorder's budget is a whole number of entries: rounded up, so the last fact has room.
+        val recorder = Recorder.readBack(((budget + Recorder.ENTRY_BYTES - 1) / Recorder.ENTRY_BYTES * Recorder.ENTRY_BYTES).bytes, header.cut)
+        try {
+            val c = Cursor(bytes, at, bodyEnd)
+            val names = ArrayList<Where.Session>()
+            for (i in 0 until header.facts) {
+                val time = Nanos(c.varint())
+                val fact = fact(c, c.byte(), names)
+                recorder.add(time, fact)
+            }
+            if (c.at != bodyEnd) throw Damage("${bodyEnd - c.at} bytes after the last fact")
+            if (names.size != header.sessions) throw Damage("${names.size} sessions, the header says ${header.sessions}")
+            val kept = recorder.recording()
+            if (kept.all.size != header.facts || recorder.used.inWholeBytes != budget) throw Damage("the facts do not add up to the header: ${kept.all.size} of ${header.facts}, ${recorder.used.inWholeBytes} of $budget bytes")
+            if (header.cut != null) recorder.refuse(header.cut.time)
+            return ReadBack.Replayable(machine, label, recorder)
+        } catch (e: Throwable) {
+            recorder.release()
+            throw e
+        }
+    }
+
+    private class Header(
+        val facts: Int,
+        val held: Long,
+        val sessions: Int,
+        val cut: Handed.CutAt?,
+    ) {
+        companion object {
+            fun of(
+                counts: String,
+                cut: String,
+            ): Header {
+                val p = counts.split(' ')
+                if (p.size != 6 || p[0] != "facts" || p[2] != "bytes" || p[4] != "sessions") throw Damage("the counts line")
+                val facts = p[1].toIntOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of facts")
+                val held = p[3].toLongOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of bytes")
+                val sessions = p[5].toIntOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of sessions")
+                if (cut == "cut none") return Header(facts, held, sessions, null)
+                val c = cut.split(' ', limit = 3)
+                if (c.size != 3 || c[0] != "cut") throw Damage("the cut line")
+                val time = c[1].toLongOrNull()?.takeIf { it >= 0 } ?: throw Damage("the time of the cut")
+                return Header(facts, held, sessions, Handed.CutAt(Nanos(time), CutWhy.ReadBack(c[2])))
+            }
+        }
+    }
+
+    private fun fact(
+        c: Cursor,
+        kind: Int,
+        names: MutableList<Where.Session>,
+    ): ReplayFact {
+        val at = session(c, names)
+        return when (kind) {
+            FactKind.LINK_OPENED -> LinkOpened(at, Nanos(c.varint()), RungName(c.text()))
+            FactKind.ARRIVED -> arrived(c, at)
+            FactKind.FLUSH_BEGAN -> FlushBegan(at, Nanos(c.varint()))
+            FactKind.ROOM_GIVEN -> RoomGiven(at, c.int())
+            FactKind.LINK_ANSWERED -> LinkAnswered(at, c.varint(), put(c.byte()))
+            FactKind.LINK_ENDED -> LinkEnded(at, Nanos(c.varint()), FailureCodec.read(c))
+            FactKind.DIAL_ANSWERED -> DialAnswered(at, Nanos(c.varint()), FailureCodec.read(c))
+            FactKind.RESERVED -> Reserved(at, c.varint())
+            FactKind.SUBMITTED -> submitted(c, at)
+            FactKind.ABANDONED -> Abandoned(at, c.varint(), settle(c.byte()))
+            FactKind.CLOSE_ASKED -> CloseAsked(at, c.varint().nanoseconds, c.endCode())
+            FactKind.RELEASED -> Released(at, c.int(), c.varint())
+            FactKind.WANTED -> Wanted(at, want(c))
+            FactKind.FLUSH_ENDED -> FlushEnded(at, c.int(), c.int(), c.int(), c.fixed64(), next(c))
+            else -> throw Damage("a fact of kind $kind")
+        }
+    }
+
+    private fun session(
+        c: Cursor,
+        names: MutableList<Where.Session>,
+    ): Where.Session {
+        val index = c.int()
+        if (index < names.size) return names[index]
+        if (index != names.size) throw Damage("a session numbered $index before $index sessions were named")
+        val named = Where.Session(c.text())
+        names.add(named)
+        return named
+    }
+
+    private fun arrived(
+        c: Cursor,
+        at: Where.Session,
+    ): Arrived {
+        val now = Nanos(c.varint())
+        val mark = mark(c.int())
+        val kept = c.int()
+        val size = c.size()
+        if (size == 0) return Arrived(at, now, mark, kept, EMPTY, 0)
+        val copy = copy(c, size)
+        return Arrived(at, now, mark, kept, copy, size)
+    }
+
+    private fun submitted(
+        c: Cursor,
+        at: Where.Session,
+    ): Submitted {
+        val seq = c.varint()
+        val kind = c.text()
+        val numbers = ArrayList<Long>(minOf(c.remaining(), SMALL))
+        repeat(c.count()) { numbers.add(c.varint()) }
+        val parts = ArrayList<ByteSegments>(minOf(c.remaining(), SMALL))
+        try {
+            repeat(c.count()) { parts.add(copy(c, c.size())) }
+        } catch (e: Throwable) {
+            for (p in parts) p.close()
+            throw e
+        }
+        val call = if (kind.isEmpty() && numbers.isEmpty() && parts.isEmpty()) CallParts.None else CallParts(kind, numbers, parts)
+        return Submitted(at, seq, call)
+    }
+
+    /** [size] bytes of the file from the cursor, copied into this reader's memory; they were checked to be there. */
+    private fun copy(
+        c: Cursor,
+        size: Int,
+    ): ByteSegments {
+        val copy = memory.allocate(size.bytes)
+        copy.write(c.buf, c.at, size)
+        copy.resetForRead()
+        c.at += size
+        return byteSegmentsOfChunk(copy)
+    }
+
+    private fun mark(raw: Int): Mark =
+        when (raw) {
+            Mark.None.raw -> Mark.None
+            Mark.EndOfMessage.raw -> Mark.EndOfMessage
+            Mark.Finished.raw -> Mark.Finished
+            else -> throw Damage("a mark of $raw")
+        }
+
+    private fun put(raw: Int): Put =
+        when (raw) {
+            Put.Taken.raw -> Put.Taken
+            Put.Full.raw -> Put.Full
+            else -> throw Damage("a put of $raw")
+        }
+
+    private fun settle(raw: Int): Settle =
+        when (raw) {
+            Settle.Settled.raw -> Settle.Settled
+            Settle.AlreadySettled.raw -> Settle.AlreadySettled
+            Settle.Superseded.raw -> Settle.Superseded
+            else -> throw Damage("a settle of $raw")
+        }
+
+    private fun want(c: Cursor): Want =
+        when (val case = c.byte()) {
+            WantCase.MORE -> Want.More
+            WantCase.AT_LEAST -> Want.atLeast(c.varint().also { if (it < 1 || it > RawCode.MAX) throw Damage("a want of $it bytes") }.bytes)
+            WantCase.HOLD -> Want.Hold
+            WantCase.STOP -> Want.stop(c.endCode())
+            else -> throw Damage("a want of kind $case")
+        }
+
+    private fun next(c: Cursor): Next =
+        when (val case = c.byte()) {
+            NextCase.IDLE -> Next.Idle
+            NextCase.WAKE_AT -> Next.wakeAt(Nanos(c.varint()))
+            NextCase.REOFFER -> Next.Reoffer
+            NextCase.ABORT -> Next.abort(c.endCode())
+            else -> throw Damage("a next of kind $case")
+        }
+
+    private companion object {
+        const val NEWLINE: Byte = 10
+        const val MAX_FACT_LINE = 64 * 1024
+        const val END_LINE_MAX = 32
+        const val MAX_VERSION = 16
+        const val MIN_FACT = 3
+        const val SMALL = 16
+
+        /** What an arrival of no new bytes holds: no segments (a size of 0 never reads or closes it). */
+        val EMPTY: ByteSegments = byteSegmentsOf(0L)
+    }
+}

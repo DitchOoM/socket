@@ -64,6 +64,9 @@ public class VirtualTransport(
     private val dialling = ArrayDeque<Dial>()
     private var opened: Opened = Opened.Never
 
+    /** Every link opened and not yet ended: a pool's connections all live at once, and time passes for each. */
+    private val live = ArrayList<MachineHarness>()
+
     /** How many times the session has dialled. */
     public var dials: Int = 0
         private set
@@ -123,7 +126,11 @@ public class VirtualTransport(
         val dial = take()
         val h = MachineHarness(dial.driven, clock, bound, bound)
         opened = Opened.Link(h)
-        h.onEnded = { end -> dial.done.resume(end) }
+        live.add(h)
+        h.onEnded = { end ->
+            live.remove(h)
+            dial.done.resume(end)
+        }
         dial.driven.opened(info, LaneWake { h.wakeTurn() }, clock.now())
         h.room(room)
         return h
@@ -139,12 +146,21 @@ public class VirtualTransport(
     }
 
     /**
-     * Moves the clock by [nanos]: a sleeping session wakes (and may dial), and a live link whose machine asked to be
-     * woken by then has its turn.
+     * Moves the clock by [nanos]: a sleeping session wakes (and may dial), and every live link whose machine asked to be
+     * woken by then has its turn, the oldest first.
      */
     public fun advance(nanos: Long) {
-        val o = opened
-        if (o is Opened.Link && !o.harness.isEnded) o.harness.advance(nanos) else clock.advance(nanos)
+        clock.advance(nanos)
+        for (h in live.toList()) h.wakeIfDue()
+    }
+
+    /**
+     * Takes the oldest waiting dial as a link the replay drives call by call, as a pump does (not turn by turn, as [open]): the
+     * session's [Driven] is called with what the recording says, and the dial answers when the replay says.
+     */
+    internal fun takeReplayLink(): ReplayLink {
+        val dial = take()
+        return ReplayLink(dial.driven, clock, memory, dial.done)
     }
 
     private fun take(): Dial = dialling.removeFirstOrNull() ?: throw NoDialWaiting()

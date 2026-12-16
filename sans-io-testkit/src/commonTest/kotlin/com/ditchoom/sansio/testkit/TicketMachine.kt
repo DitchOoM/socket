@@ -1,0 +1,156 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+
+package com.ditchoom.sansio.testkit
+
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
+import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.CallBuilder
+import com.ditchoom.sansio.Describes
+import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkAttempt
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.MachineFactory
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Op
+import com.ditchoom.sansio.OpResult
+import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.Player
+import com.ditchoom.sansio.PlayedCall
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.RecordedCall
+import com.ditchoom.sansio.Seq
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.Where
+
+/**
+ * An app's own session machine, with a bug that can be planted. The peer sends lines, `TICKET 12` or a bare number; the
+ * machine adds them up and writes `OK` for each; the app asks [Total] once, and the machine answers it when the peer has
+ * finished.
+ *
+ * The planted bug: a line the read cut in two is counted as it stands. `TICKET 12` then `34` adds 12 and 34 where the peer
+ * meant 1234. The fixed machine waits for the end of the line.
+ */
+class TicketMachine(
+    private val session: Session,
+    private val bug: Boolean,
+) : Machine {
+    private var sum = 0L
+    private var owed = 0
+    private var asked: Seq? = null
+    private var peerFinished = false
+    private var answered = false
+
+    fun ask(seq: Seq) {
+        asked = seq
+    }
+
+    override fun onBytes(
+        input: Inlet,
+        mark: Mark,
+        now: Nanos,
+    ): Want {
+        val b = input.bytes
+        while (b.remaining() > 0) {
+            var end = -1
+            for (i in b.position() until b.limit()) {
+                if (b[i] == '\n'.code.toByte()) {
+                    end = i
+                    break
+                }
+            }
+            val length = if (end >= 0) end - b.position() else if (bug) b.remaining() else break
+            val line = b.readText(length)
+            if (end >= 0) b.position(b.position() + 1)
+            val value = line.substringAfter("TICKET ").trim().toLongOrNull() ?: continue
+            sum += value
+            owed++
+        }
+        if (mark == Mark.Finished) peerFinished = true
+        return Want.More
+    }
+
+    override fun onFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next {
+        while (owed > 0 && out.buffer().remaining() >= OK.length) {
+            out.buffer().writeText(OK)
+            out.cut(Mark.EndOfMessage)
+            owed--
+        }
+        val seq = asked
+        if (peerFinished && owed == 0 && !answered && seq != null) {
+            answered = true
+            val _ = session.settle(seq, OpResult(sum))
+        }
+        if (peerFinished && owed == 0) out.cut(Mark.Finished)
+        return Next.Idle
+    }
+
+    override fun onEnd(
+        end: Failure,
+        now: Nanos,
+    ) = Unit
+
+    private companion object {
+        const val OK = "OK\n"
+    }
+}
+
+/** The sessions of a [TicketMachine], and what the app was told. */
+class Tickets(
+    private val bug: Boolean,
+) : MachineFactory,
+    Player {
+    lateinit var current: TicketMachine
+        private set
+    private val told = ArrayList<PlayedCall>()
+
+    override fun machine(
+        session: Session,
+        link: LinkAttempt,
+    ): Machine = TicketMachine(session, bug).also { current = it }
+
+    override fun verdict(end: Failure): Failure = end
+
+    fun session(): Session = Session(this, Limits.Default, Reconnect.Never)
+
+    /** The app's one call: what the peer's tickets add up to. */
+    inner class Total(
+        private val session: Where.Session,
+        private val place: Seq,
+    ) : Op(),
+        Describes {
+        override fun run(now: Nanos) = current.ask(place)
+
+        override fun settled(outcome: OpResult) {
+            told += PlayedCall(session, place.raw, outcome.raw)
+        }
+
+        override fun ended(end: Failure) {
+            told += PlayedCall(session, place.raw, "Failed($end)")
+        }
+
+        override fun describe(into: CallBuilder) {
+            into.kind("total")
+        }
+    }
+
+    // ── Player ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+    override val machine: String get() = "tickets/1"
+
+    override fun session(at: Where.Session): Session = session()
+
+    override fun again(
+        session: Session,
+        call: RecordedCall,
+    ): Op = Total(session.driven.at, call.seq)
+
+    override fun answers(): List<PlayedCall> = told
+}
