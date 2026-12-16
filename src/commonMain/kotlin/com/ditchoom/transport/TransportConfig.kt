@@ -348,7 +348,18 @@ class TransportConfig private constructor(
     @InternalIoApi
     fun withClocks(clocks: Clocks): TransportConfig {
         val next = trace.timedBy(clocks.monotonic)
-        return with(clocks = clocks, trace = next, watch = if (next === trace) watch else Watch.of(observer, ObserverDrains, disclosure, next))
+        return with(
+            clocks = clocks,
+            trace = next,
+            watch =
+                if (next ===
+                    trace
+                ) {
+                    watch
+                } else {
+                    Watch.of(observer, ObserverDrains, disclosure, next)
+                },
+        )
     }
 
     /**

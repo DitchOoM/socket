@@ -60,7 +60,8 @@ class TraceTests {
     @Test
     fun aNotableFactIsKeptWhenItsLayerIsNamed_andNotOtherwise() {
         val recorder = Recorder(1.MiB, WhenFull.Stop)
-        val lane = ObserverLane(Observer.None, DrainStart { error("nothing to deliver") }, trace = Trace.of(Sessions.Everything, recorder, clock))
+        val lane =
+            ObserverLane(Observer.None, DrainStart { error("nothing to deliver") }, trace = Trace.of(Sessions.Everything, recorder, clock))
         lane.offer(Numbered(1))
         assertTrue(recorder.recording().all.isEmpty(), "Numbered is no session fact")
         lane.offer(SessionChanged(SessionState.Idle, Where.Session("session#1")))
@@ -72,20 +73,37 @@ class TraceTests {
         val recorder = Recorder(1.MiB, WhenFull.Stop)
         val production = Trace.of(ToyLayer, recorder, clock, Disclosure.Default)
         production.tell(ToyLayer) { Words(secret("hunter2"), Foreign("reason hunter2")) }
-        val line = recorder.recording().all.single().toString()
+        val line =
+            recorder
+                .recording()
+                .all
+                .single()
+                .toString()
         assertFalse(line.contains("hunter2"), line)
         assertTrue(line.contains("<secret>"), line)
 
         val everything = Recorder(1.MiB, WhenFull.Stop)
         Trace.of(ToyLayer, everything, clock, Disclosure.Everything).tell(ToyLayer) { Words(secret("hunter2"), Foreign("reason hunter2")) }
-        assertTrue(everything.recording().all.single().toString().contains("hunter2"))
+        assertTrue(
+            everything
+                .recording()
+                .all
+                .single()
+                .toString()
+                .contains("hunter2"),
+        )
     }
 
     @Test
     fun peerTextAndMessagesAreSizesOnly_underTheDefault() {
         val recorder = Recorder(1.MiB, WhenFull.Stop)
         Trace.of(ToyLayer, recorder, clock).tell(ToyLayer) { Words(secret("x"), Foreign("a host name example.org")) }
-        val line = recorder.recording().all.single().toString()
+        val line =
+            recorder
+                .recording()
+                .all
+                .single()
+                .toString()
         assertFalse(line.contains("example.org"), line)
         assertTrue(line.contains("<23 B>"), line)
     }

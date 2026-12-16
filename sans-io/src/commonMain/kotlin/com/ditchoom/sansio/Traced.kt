@@ -85,16 +85,18 @@ private fun TraceLayers.partsOf(): List<TraceOf<*>> =
  * [traceOf], held by the layer (`Tcp.Everything`, `Sessions.Everything`), compared by identity.
  */
 @ExperimentalSansIoApi
-public class TraceOf<T : Traced> @PublishedApi internal constructor(
-    private val name: String,
-    private val covered: (Traced) -> Boolean,
-) : TraceLayers {
-    override fun covers(fact: Traced): Boolean = covered(fact)
+public class TraceOf<T : Traced>
+    @PublishedApi
+    internal constructor(
+        private val name: String,
+        private val covered: (Traced) -> Boolean,
+    ) : TraceLayers {
+        override fun covers(fact: Traced): Boolean = covered(fact)
 
-    override fun includes(of: TraceOf<*>): Boolean = of === this
+        override fun includes(of: TraceOf<*>): Boolean = of === this
 
-    override fun toString(): String = "TraceOf($name)"
-}
+        override fun toString(): String = "TraceOf($name)"
+    }
 
 private class Several(
     val all: List<TraceOf<*>>,

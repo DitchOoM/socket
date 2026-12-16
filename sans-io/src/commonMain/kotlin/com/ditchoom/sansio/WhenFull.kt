@@ -1,6 +1,5 @@
 package com.ditchoom.sansio
 
-
 /** What a [Recorder] kept: from its start ([FromStart]), all of it ([HandedOver]), or only the latest ([Latest]). */
 @ExperimentalSansIoApi
 public sealed interface Kept
@@ -98,4 +97,3 @@ public sealed interface Handed {
         override fun toString(): String = "Handed.CutAt(${time.raw} ns, $why)"
     }
 }
-

@@ -51,7 +51,9 @@ class RecorderAllocationTest {
             // before it is full: 1M entries hold WARM + 8 windows of PER_ROUND
             val bytes = perEventWindows(on)
             val ns = nanosPerEvent(on)
-            println("TRACE-COST $name $bytes B/event, $ns ns/event over ${AllocationWindows.WINDOWS} windows of $PER_ROUND (${System.getProperty("java.vm.name")} ${System.getProperty("java.version")}, ${System.getProperty("os.name")} ${System.getProperty("os.arch")})")
+            val vm = "${System.getProperty("java.vm.name")} ${System.getProperty("java.version")}"
+            val machine = "${System.getProperty("os.name")} ${System.getProperty("os.arch")}"
+            println("TRACE-COST $name $bytes B/event, $ns ns/event over ${AllocationWindows.WINDOWS} windows of $PER_ROUND ($vm, $machine)")
         }
     }
 

@@ -6,23 +6,23 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.BytesIn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Flushed
+import com.ditchoom.sansio.Joined
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Recorder
-import com.ditchoom.sansio.SessionChanged
 import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.SessionChanged
 import com.ditchoom.sansio.Sessions
-import com.ditchoom.sansio.Joined
-import com.ditchoom.sansio.BytesIn
-import com.ditchoom.sansio.Flushed
 import com.ditchoom.sansio.Trace
 import com.ditchoom.sansio.TraceFact
-import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Connected
@@ -105,7 +105,9 @@ class TcpTraceTests {
             val told = ArrayList<Observed>()
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
             // either order: the observer set after the trace keeps it
-            roundTrip(TransportConfig.Default.withTrace(Tcp.Everything, recorder).withObserver(Observer { synchronized(told) { told += it } }))
+            roundTrip(
+                TransportConfig.Default.withTrace(Tcp.Everything, recorder).withObserver(Observer { synchronized(told) { told += it } }),
+            )
             val seen = synchronized(told) { told.toList() }
             assertTrue(seen.any { it is Connected }, "$seen")
             assertTrue(seen.none { it is TraceFact }, "$seen")
@@ -118,11 +120,13 @@ class TcpTraceTests {
         val virtual = VirtualClock()
         val recorder = Recorder(1.MiB, WhenFull.Stop)
         val clocks = Clocks(virtual, kotlin.time.Clock.System)
-        for (config in
-            listOf(
-                TransportConfig.Default.withClocks(clocks).withTrace(Tcp.Everything, recorder),
-                TransportConfig.Default.withTrace(Tcp.Everything, recorder).withClocks(clocks),
-            )) {
+        for (
+        config in
+        listOf(
+            TransportConfig.Default.withClocks(clocks).withTrace(Tcp.Everything, recorder),
+            TransportConfig.Default.withTrace(Tcp.Everything, recorder).withClocks(clocks),
+        )
+        ) {
             val on = config.trace as Trace.On
             assertSame(virtual as Clock, on.clock)
         }
