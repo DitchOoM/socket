@@ -213,14 +213,15 @@ class PoolOutListener : TestExecutionListener {
                 "settled in ${settledMs}ms"
         report(line)
         val grewBy = after - classBefore
+        val detail =
+            if (sites) "; methods: ${methodLeaks.joinToString()}; threads before: $threadsBefore; after: ${aliveThreads()}" else ""
         if (grewBy > CLASS_LIMIT) {
-            val detail = if (sites) "; methods: ${methodLeaks.joinToString()}; threads before: $threadsBefore; after: ${aliveThreads()}" else ""
             System.err.println("POOL-OUT VIOLATION $name began with $classBefore runs out and ended with $after$detail")
             violationsFile?.appendText(
                 "$name began with $classBefore runs out and ended with $after (+$grewBy, over $CLASS_LIMIT) by size class: $grew$detail\n",
             )
         } else if (grewBy > 0) {
-            report("LEFT $name +$grewBy by size class: $grew${if (sites) "; methods: ${methodLeaks.joinToString()}; threads before: $threadsBefore; after: ${aliveThreads()}" else ""}")
+            report("LEFT $name +$grewBy by size class: $grew$detail")
         }
     }
 
