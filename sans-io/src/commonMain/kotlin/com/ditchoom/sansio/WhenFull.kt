@@ -82,6 +82,11 @@ public sealed interface CutWhy {
         override fun toString(): String = "SinkTooSlow"
     }
 
+    /** The recorder was released ([Recorder.release]): what it kept is given back, so it is empty. */
+    public object Released : CutWhy {
+        override fun toString(): String = "Released"
+    }
+
     /** The sink threw [cause]. */
     public class SinkFailed(
         public val cause: Throwable,

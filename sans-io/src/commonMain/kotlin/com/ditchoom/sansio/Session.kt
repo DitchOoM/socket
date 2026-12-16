@@ -50,6 +50,12 @@ public interface Transport : LinkMemory {
     public fun trace(): Trace = Trace.Off
 
     /**
+     * Whether the sessions run on this transport keep every input of their machines in a recorder, to replay them: its config's
+     * `withReplay` ([Replaying.Off] by default: one check at each input, nothing built). A wrapper answers its inner transport's.
+     */
+    public fun replay(): Replaying = Replaying.Off
+
+    /**
      * Waits for the session's next dial, due at [until] on [clock]: returns then, or earlier when [redial] was told something
      * (arm it, and disarm when this returns) or may return early for no reason; the session looks again. A transport that
      * knows its network overrides this to feed [redial]. The default sleeps until [until], so the session redials on its

@@ -20,7 +20,10 @@ import com.ditchoom.sansio.LimitOutOfRange
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Redial
+import com.ditchoom.sansio.Replayable
+import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.ShowsSecrets
 import com.ditchoom.sansio.Trace
 import com.ditchoom.sansio.TraceLayers
@@ -82,6 +85,9 @@ class TransportConfig private constructor(
     /** What keeps this config's facts in a recorder ([withTrace]); [Trace.Off] by default. */
     @property:ExperimentalSansIoApi
     val trace: Trace,
+    /** What keeps this config's sessions' replay inputs, real bytes included ([withReplay]); [Replaying.Off] by default. */
+    @property:ExperimentalSansIoApi
+    val replay: Replaying,
     /** [observer]'s delivery lane, made once per [withObserver] or [withTrace]: what connections offer their events to. */
     @property:InternalSocketApi
     val watch: Watch,
@@ -139,6 +145,7 @@ class TransportConfig private constructor(
         maxFrameBytes: ByteCount = this.maxFrameBytes,
         observer: Observer = this.observer,
         trace: Trace = this.trace,
+        replay: Replaying = this.replay,
         watch: Watch = this.watch,
         disclosure: Disclosure = this.disclosure,
         slowStep: SlowStep = this.slowStep,
@@ -161,6 +168,7 @@ class TransportConfig private constructor(
             maxFrameBytes,
             observer,
             trace,
+            replay,
             watch,
             disclosure,
             slowStep,
@@ -170,7 +178,7 @@ class TransportConfig private constructor(
             sendBudget,
         )
 
-    fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
+    fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory, replay = replay.copyingInto(factory))
 
     fun withReadPolicy(policy: Deadline): TransportConfig = with(readPolicy = policy)
 
@@ -265,6 +273,28 @@ class TransportConfig private constructor(
     }
 
     /**
+     * This configuration keeping every input of its sessions in [recorder], to replay them: the bytes each machine is
+     * offered, what the app asks of it (calls, cancels, closes), the room it is given, the time of every turn and how each
+     * link ends. The bytes are REAL (passwords, tokens, messages) and are copied into this config's [bufferFactory] at the
+     * moment of this call (a later [withBufferFactory] moves them), counted exactly in [recorder]'s budget, and given back
+     * with [Recorder.release]. A recorder that does not keep the start cannot replay, so it does not compile here. Nothing is
+     * written or sent anywhere by itself; the recording is yours to save or drop. With no replay set (the default) a session
+     * does one check at each input and nothing else.
+     *
+     * ```
+     * val recorder = Recorder(16.MiB, WhenFull.Stop)
+     * @OptIn(RecordsRealBytes::class)
+     * val config = TransportConfig.Default.withReplay(recorder)
+     * ```
+     */
+    @RecordsRealBytes
+    @ExperimentalSansIoApi
+    fun withReplay(recorder: Recorder<out Replayable>): TransportConfig {
+        recorder.runsOn(ObserverDrains)
+        return with(replay = Replaying.of(recorder, clocks.monotonic, bufferFactory))
+    }
+
+    /**
      * This configuration whose facts show the values of the query parameters [names] (`?page=2`); every other query value
      * is told by its size, and credentials (`token`, `password`, ...) are never shown. Where everything is already shown
      * ([withSecretsShown], a simulated network) it changes nothing.
@@ -351,6 +381,7 @@ class TransportConfig private constructor(
         return with(
             clocks = clocks,
             trace = next,
+            replay = replay.timedBy(clocks.monotonic),
             watch =
                 if (next ===
                     trace
@@ -455,6 +486,7 @@ class TransportConfig private constructor(
                 maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
                 observer = Observer.None,
                 trace = Trace.Off,
+                replay = Replaying.Off,
                 watch = Watch.Off,
                 disclosure = Disclosure.Default,
                 slowStep = SlowStep.Over(100.milliseconds),

@@ -119,10 +119,17 @@ public class Session internal constructor(
     /** What keeps this session's facts: the trace of the transport it runs on ([Transport.trace]), [Trace.Off] until then. */
     private val tracing = AtomicReference<Trace>(Trace.Off)
 
+    /** What keeps this session's replay inputs: [ReplayLane.Off] until [runOn] finds its transport replays. */
+    private val replay = AtomicReference<ReplayLane>(ReplayLane.Off)
+
     /** The number this session's events name it by. */
     internal val serial = SessionNumbers.fetchAndIncrement()
 
     internal val table: InFlightTable = InFlightTable(limits.maxInFlightOps, pause)
+
+    /** Where the replay recording of this session's link is kept; [ReplayLane.Off] when it keeps none. */
+    internal fun replayLane(): ReplayLane = replay.load()
+
     private val life = AtomicReference<Life>(Life.Running)
     private val runs = AtomicInt(0)
     private val wakeNow = AtomicReference<LaneWake>(Quiet)
@@ -176,7 +183,14 @@ public class Session internal constructor(
     }
 
     @PublishedApi
-    internal fun reservePlace(op: Op): Long = table.reserve(op)
+    internal fun reservePlace(op: Op): Long {
+        val place = table.reserve(op)
+        if (place >= 0) {
+            val lane = replay.load()
+            if (lane !== ReplayLane.Off) lane.reserved(place)
+        }
+        return place
+    }
 
     @PublishedApi
     internal fun isFull(place: Long): Boolean = place == InFlightTable.FULL
@@ -199,7 +213,12 @@ public class Session internal constructor(
     public fun slot(seq: Seq): Int = table.slotOf(seq.raw)
 
     /** Queues the reserved place for the lane and wakes it. */
-    public fun submit(seq: Seq): Submit = table.submit(seq.raw, laneWake)
+    public fun submit(seq: Seq): Submit {
+        // Told before it is queued: once queued, the lane may run it, and what it does must come after this in the recording.
+        val lane = replay.load()
+        if (lane !== ReplayLane.Off) lane.submitted(seq.raw, table.opAt(seq.raw))
+        return table.submit(seq.raw, laneWake)
+    }
 
     /**
      * The caller stopped waiting. A place not yet submitted is freed now; a submitted one stays until the protocol
@@ -207,7 +226,12 @@ public class Session internal constructor(
      * to come, so an abandoned op goes back to no pool; a milestone being told as the caller leaves may finish its one
      * call). [Settle.AlreadySettled] means the op was or is being called.
      */
-    public fun abandon(seq: Seq): Settle = table.abandon(seq.raw)
+    public fun abandon(seq: Seq): Settle {
+        val settle = table.abandon(seq.raw)
+        val lane = replay.load()
+        if (lane !== ReplayLane.Off) lane.abandoned(seq.raw, settle)
+        return settle
+    }
 
     /**
      * Asks the session to end: no reconnect after the current link. The protocol first submits its own orderly close
@@ -218,6 +242,8 @@ public class Session internal constructor(
         within: Duration,
         code: EndCode,
     ) {
+        val lane = replay.load()
+        if (lane !== ReplayLane.Off) lane.closeAsked(within, code)
         while (true) {
             val l = life.load()
             if (l !is Life.Running) return
@@ -287,6 +313,12 @@ public class Session internal constructor(
         val held = watching.load()
         if (held is Watch.On) watching.store(held.disclosing(transport.disclosure(held.disclosure)))
         tracing.store(transport.trace())
+        replay.store(
+            when (val kept = transport.replay()) {
+                is Replaying.Off -> ReplayLane.Off
+                is Replaying.On -> Keeping(kept, Where.Session("session#$serial"))
+            },
+        )
         try {
             return loop(transport)
         } catch (e: Throwable) {
@@ -349,6 +381,7 @@ public class Session internal constructor(
             dial.over(linkEnd)
             wakeNow.store(Quiet)
             val now = clock.now()
+            replay.load().let { if (it !== ReplayLane.Off) it.dialAnswered(linkEnd, now) }
             val lived = phase is Phase.Up || phase is Phase.Over
             val seen = closeLink(linkEnd, now)
             val end = machines.verdict(seen)
@@ -599,6 +632,7 @@ private class Stack(
             layers.add(m)
         }
         bottom = m
+        session.replayLane().opened(link.rung, now)
         session.linkOpened(link, wake, layers)
     }
 
@@ -616,17 +650,27 @@ private class Stack(
         input: Inlet,
         mark: Mark,
         now: Nanos,
-    ): Want = bottom.onBytes(input, mark, now)
+    ): Want {
+        val lane = session.replayLane()
+        return if (lane === ReplayLane.Off) bottom.onBytes(input, mark, now) else lane.bytes(bottom, input, mark, now)
+    }
 
     override fun onFlush(
         out: Outlet,
         now: Nanos,
-    ): Next = bottom.onFlush(out, now)
+    ): Next {
+        val lane = session.replayLane()
+        return if (lane === ReplayLane.Off) bottom.onFlush(out, now) else lane.flush(bottom, out, now)
+    }
 
     override fun onEnd(
         end: Failure,
         now: Nanos,
-    ) = bottom.onEnd(end, now)
+    ) {
+        val lane = session.replayLane()
+        if (lane !== ReplayLane.Off) lane.ended(end, now)
+        bottom.onEnd(end, now)
+    }
 }
 
 /** Numbers sessions for their events, process-wide. */

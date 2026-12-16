@@ -50,7 +50,7 @@ internal fun factsOf(
 internal class ClientTable : ConformanceTable<ClientFacts>("h1-client") {
     override val workBudget get() = WorkBudget(base = 14, perByte = 7)
 
-    private class Row(
+    internal class Row(
         val section: String,
         val rule: String,
         val case: ClientCase,
@@ -65,7 +65,7 @@ internal class ClientTable : ConformanceTable<ClientFacts>("h1-client") {
     private val hello = "Hello World! My content includes a trailing CRLF.\r\n"
     private val small = H1Settings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(64.bytes).withMaxFields(4))
 
-    private val rows =
+    internal val rows =
         listOf(
             Row(
                 "9110 3.9",

@@ -111,6 +111,9 @@ internal class InFlightTable(
         }
     }
 
+    /** The operation placed at [seq], for whoever reserved it and has not submitted it yet. Any thread. */
+    fun opAt(seq: Long): Op = ops[(seq and mask).toInt()]
+
     /** [seq]'s slot: `0 until size`, held by no other live place, fixed for the place's life. Any thread. */
     fun slotOf(seq: Long): Int = (seq and mask).toInt()
 

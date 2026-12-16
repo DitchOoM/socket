@@ -9,6 +9,7 @@ import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Trace
 import com.ditchoom.sansio.Transport
 import com.ditchoom.transport.ClientSocket
@@ -55,6 +56,8 @@ private class AcceptedTransport(
     }
 
     override fun trace(): Trace = config.trace
+
+    override fun replay(): Replaying = config.replay
 
     override fun toString(): String = "AcceptedTransport($socket)"
 }

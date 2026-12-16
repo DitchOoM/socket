@@ -1,6 +1,7 @@
 package com.ditchoom.sansio
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import kotlin.concurrent.atomics.AtomicReference
 
 /** A fact a [Recorder] kept, with [at], the config clock's reading when it was recorded, and its order [seq]. */
@@ -36,13 +37,17 @@ public class Recorder<K : Kept>(
     /** How many facts the budget holds: at least 2. */
     public val capacity: Int = (budget.inWholeBytes / ENTRY_BYTES).coerceIn(2L, MAX_CAPACITY.toLong()).toInt()
 
+    /** What the budget counts: [capacity] facts of [ENTRY_BYTES]. A fact that holds bytes ([HoldsBytes]) costs those too. */
+    private val budgetBytes: Long = capacity.toLong() * ENTRY_BYTES
+
     private val worker = AtomicReference(RecorderWorker.None)
 
     private val slots: Slots =
         when (whenFull) {
-            is WhenFull.Stop -> Ordered(capacity, capacity, RecordingSink.None, CutWhy.BudgetSpent)
+            is WhenFull.Stop -> Ordered(capacity, budgetBytes, capacity, RecordingSink.None, CutWhy.BudgetSpent)
             is WhenFull.DropOldest -> LatestSlots(capacity)
-            is WhenFull.HandOver -> Ordered(capacity, maxOf(1, capacity / PARTS), whenFull.to, CutWhy.SinkTooSlow) { worker.load() }
+            is WhenFull.HandOver ->
+                Ordered(capacity, budgetBytes, maxOf(1, capacity / PARTS), whenFull.to, CutWhy.SinkTooSlow) { worker.load() }
         }
 
     /** Keeps [fact] as told at [at]. Any thread; a full recorder does what [whenFull] says. */
@@ -66,8 +71,36 @@ public class Recorder<K : Kept>(
         this.worker.compareAndSet(RecorderWorker.None, worker)
     }
 
+    /**
+     * Whether a fact that holds [bytes] more would be kept now: false once the recording is cut, finished or released, or when
+     * the budget could not take them. A cheap look, so a copy of real bytes is not made for a recording that will not keep it;
+     * the answer is not a promise, [add] decides.
+     */
+    @PublishedApi
+    internal fun admits(bytes: Int): Boolean = slots.admits(bytes)
+
+    /** A fact that held [at] bytes more than the budget has room for was not kept: the recording stops here, for its cut. */
+    @PublishedApi
+    internal fun refuse(at: Nanos): Unit = slots.refuse(at)
+
     /** Nothing more is kept; what a sink has not taken is handed (here, or by the worker already handing). */
     internal fun end(): Handed = slots.end()
+
+    /**
+     * What the budget counts now: [ENTRY_BYTES] for each fact kept, and the bytes the facts hold ([HoldsBytes]). Never above
+     * the budget. Zero once everything was given back.
+     */
+    public val used: ByteCount get() = slots.used().bytes
+
+    /**
+     * Gives back everything kept: every fact's bytes are returned to the factory they came from, and nothing more is
+     * recorded. [recording] is empty after it and says it was cut ([CutWhy.Released]), so it can never look whole. The facts of
+     * a [Recording] read before are gone with it: do not read them after. A [WhenFull.HandOver] recorder gives back each part
+     * once its sink has returned, so it holds only what the sink has not taken. Any thread, any number of times.
+     */
+    public fun release() {
+        slots.drop()
+    }
 
     override fun toString(): String = "Recorder($capacity facts, $whenFull)"
 
@@ -100,12 +133,34 @@ public class Recording<K : Kept> internal constructor(
     override fun toString(): String = "Recording(${all.size} facts, dropped=$droppedOldest, handed=$handed)"
 }
 
+/**
+ * A fact that holds bytes of the memory a factory lent (a copy of what arrived): the [Recorder] counts them in its budget,
+ * exactly, and calls [release] once the fact is no longer kept (dropped, handed to a sink that returned, or the recorder
+ * released). [release] may be called more than once; only the first gives the bytes back.
+ */
+@ExperimentalSansIoApi
+public interface HoldsBytes {
+    /** The bytes this fact holds, counted in the budget besides [Recorder.ENTRY_BYTES]. Fixed while it is kept. */
+    public val held: ByteCount
+
+    /** Gives the bytes back. */
+    public fun release()
+}
+
 /** The ring a [Recorder] writes into. */
 internal sealed interface Slots {
     fun add(
         at: Nanos,
         fact: Traced,
     )
+
+    fun admits(bytes: Int): Boolean
+
+    fun refuse(at: Nanos)
+
+    fun used(): Long
+
+    fun drop()
 
     fun <K : Kept> recording(): Recording<K>
 
