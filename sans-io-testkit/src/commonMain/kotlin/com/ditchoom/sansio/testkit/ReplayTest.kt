@@ -6,6 +6,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.Player
 import com.ditchoom.sansio.ReadBack
 import com.ditchoom.sansio.RecordingFile
+import kotlin.time.Duration
 
 /**
  * Where a test gets the bytes of a recording file: a resource, a file it reads, a string in the test. The kit reads no file
@@ -33,6 +34,7 @@ public fun replayTest(
     file: RecordingSource,
     player: Player,
     memory: BufferFactory = BufferFactory.managed(),
+    tail: Duration = Duration.ZERO,
     check: (Played) -> Unit = {},
 ) {
     val bytes = file.bytes()
@@ -43,7 +45,7 @@ public fun replayTest(
             is ReadBack.ForReading -> throw ReplayRefused.NotPlayable()
             is ReadBack.Replayable -> {
                 try {
-                    val played = play(read, player, memory)
+                    val played = play(read, player, memory, tail)
                     try {
                         check(played)
                     } finally {

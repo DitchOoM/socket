@@ -122,8 +122,15 @@ internal class ReplayLink(
         }
     }
 
+    /** How the link ended, once it has: told to the machine, as a pump does. */
+    var ended: Failure? = null
+        private set
+
     /** The pump tells the machine its link ended with [end]. */
-    fun end(end: Failure) = driven.onEnd(end, clock.now())
+    fun end(end: Failure) {
+        ended = end
+        driven.onEnd(end, clock.now())
+    }
 
     /** `run` answers [end]: the dial is over. */
     fun answer(end: Failure) {

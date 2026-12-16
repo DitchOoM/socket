@@ -47,7 +47,9 @@ import com.ditchoom.sansio.Wanted
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
 import kotlin.time.Duration.Companion.nanoseconds
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import kotlin.time.Duration
 
 /** The most room a replayed turn of output is given: a recorded room past it (a file may say anything) is played as this. */
 private const val MAX_ROOM = 8 * 1024 * 1024
@@ -57,7 +59,9 @@ private const val MAX_ROOM = 8 * 1024 * 1024
  * calls, cancels, releases and link ends come to the new code at the times they were recorded, on one thread, with nothing
  * sleeping. What the machines answer is compared with what the recording says they answered ([Played.course]).
  *
- * The recording is not consumed: play it again as often as you like. [Played.close] gives back what the replay took.
+ * The recording is not consumed: play it again as often as you like. [Played.close] gives back what the replay took. Time
+ * stops at the last recorded input; say [tail] to let it go on, so a session that waits to redial does, and finds nobody
+ * to answer ([Course.Stuck]).
  *
  * @throws ReplayRefused.OtherMachine when [player] plays another machine than the one that made the recording.
  */
@@ -65,9 +69,10 @@ public fun play(
     recording: ReadBack.Replayable,
     player: Player,
     memory: BufferFactory = BufferFactory.managed(),
+    tail: Duration = Duration.ZERO,
 ): Played {
     if (recording.machine != player.machine) throw ReplayRefused.OtherMachine(recording.machine, player.machine)
-    return play(recording.recorder.recording(), player, memory)
+    return play(recording.recorder.recording(), player, memory, tail)
 }
 
 /** Plays what [recording] holds, as [play] does a file; the machine is not checked (it was made here, by the player's own code). */
@@ -75,13 +80,15 @@ public fun play(
     recording: Recording<out Replayable>,
     player: Player,
     memory: BufferFactory = BufferFactory.managed(),
-): Played = Playing(recording, player, memory).run()
+    tail: Duration = Duration.ZERO,
+): Played = Playing(recording, player, memory, tail).run()
 
 /** One replay: the lanes (one per recorded session), the clock they share, and what differs. */
 private class Playing(
     private val recording: Recording<out Replayable>,
     private val player: Player,
     private val memory: BufferFactory,
+    private val tail: Duration,
 ) {
     private val facts = recording.all.filter { it.fact is ReplayFact }
     private val first = facts.firstOrNull()?.at ?: Nanos(0)
@@ -144,9 +151,11 @@ private class Playing(
         } finally {
             for (lane in lanes.values) lane.link?.dispose()
         }
+        val last = facts.lastOrNull()?.at ?: Nanos(0)
+        // Time goes on after the last input, as far as the test says: a session that waits to redial may dial, and nobody answers.
+        if (tail > Duration.ZERO) clock.advanceTo(Nanos(last.raw + tail.inWholeNanoseconds))
         compareAnswers()
         waitingDials()
-        val last = facts.lastOrNull()?.at ?: Nanos(0)
         return Played(
             course(),
             numbered.lastOrNull() ?: 0,
@@ -193,6 +202,17 @@ private class Playing(
         return j
     }
 
+    /** Whether the last answer the recording holds for the session of the fact at [index] was a turn that aborted. */
+    private fun abortedBefore(index: Int): Boolean {
+        val at = (facts[index].fact as ReplayFact).at
+        for (j in index - 1 downTo 0) {
+            val f = facts[j].fact
+            if (f is FlushEnded && f.at == at) return f.next.fold({ false }, { false }, { false }, { true })
+            if (f is Wanted && f.at == at) return false
+        }
+        return false
+    }
+
     /** One input: counted, and a failure of the new code to take it is a difference, never a crash of the replay. */
     private inline fun step(
         index: Int,
@@ -232,12 +252,21 @@ private class Playing(
             is LinkEnded -> {
                 clock.advanceTo(f.now)
                 val link = lane.link ?: return refuse(index, "link ended with ${f.end}", "no link is open")
-                link.end(f.end)
+                val ours = link.ended
+                when {
+                    // The end the pump makes of a machine's abort: the replay made it already, when the new code aborted.
+                    ours != null -> if ("$ours" != "${f.end}") differ(index, "link ended with ${f.end}", "link ended with $ours")
+                    f.end is End.WeReset && abortedBefore(index) -> refuse(index, "link ended with ${f.end}: the machine aborted", "the machine did not abort")
+                    else -> link.end(f.end)
+                }
             }
             is DialAnswered -> {
                 clock.advanceTo(f.now)
                 val link = lane.link
-                if (link != null) {
+                if (link != null && link.ended == null) {
+                    // A dial is over when its link is: the new code's link is still up, so the dial is not answered.
+                    refuse(index, "dial answered with ${f.end}", "the link is still up")
+                } else if (link != null) {
                     link.answer(f.end)
                     lane.link = null
                 } else if (lane.transport.waiting > 0) {
@@ -324,7 +353,9 @@ private class Playing(
             val lane = lane(began.at, facts[i].at)
             clock.advanceTo(began.now)
             val link = lane.link ?: return@step refuse(i, "a turn to write", "no link is open")
-            val _ = link.flush(room.coerceIn(0, MAX_ROOM), puts)
+            val next = link.flush(room.coerceIn(0, MAX_ROOM), puts)
+            // A pump ends the link of a machine that aborts, telling it so.
+            next.fold({ }, { }, { }) { code -> if (link.ended == null) link.end(End.WeReset(code)) }
         }
         // The room and the answers to linked bodies are inputs of the turn: delivered with it.
         for (k in i + 1 until j) if (facts[k].fact is RoomGiven || facts[k].fact is LinkAnswered) deliveredInputs.add(numbered[k])
