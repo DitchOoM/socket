@@ -62,6 +62,7 @@ class PoolOutListener : TestExecutionListener {
     private var classBefore = 0
     private var classBeforeByClass: Map<String, Int> = emptyMap()
     private var methodBefore = 0
+    private var threadsBefore = ""
     private val methodLeaks = ArrayList<String>()
 
     private val peak = AtomicLong()
@@ -181,6 +182,7 @@ class PoolOutListener : TestExecutionListener {
             classId = testIdentifier.uniqueId
             classBefore = outWithoutTheBank()
             classBeforeByClass = PoolRuns.outByClass()
+            if (sites) threadsBefore = aliveThreads()
             methodLeaks.clear()
         } else if (sites && testIdentifier.isTest) {
             methodBefore = PoolRuns.out()
@@ -212,13 +214,13 @@ class PoolOutListener : TestExecutionListener {
         report(line)
         val grewBy = after - classBefore
         if (grewBy > CLASS_LIMIT) {
-            val detail = if (sites) "; methods: ${methodLeaks.joinToString()}; threads: ${aliveThreads()}" else ""
+            val detail = if (sites) "; methods: ${methodLeaks.joinToString()}; threads before: $threadsBefore; after: ${aliveThreads()}" else ""
             System.err.println("POOL-OUT VIOLATION $name began with $classBefore runs out and ended with $after$detail")
             violationsFile?.appendText(
                 "$name began with $classBefore runs out and ended with $after (+$grewBy, over $CLASS_LIMIT) by size class: $grew$detail\n",
             )
         } else if (grewBy > 0) {
-            report("LEFT $name +$grewBy by size class: $grew${if (sites) "; methods: ${methodLeaks.joinToString()}; threads: ${aliveThreads()}" else ""}")
+            report("LEFT $name +$grewBy by size class: $grew${if (sites) "; methods: ${methodLeaks.joinToString()}; threads before: $threadsBefore; after: ${aliveThreads()}" else ""}")
         }
     }
 
