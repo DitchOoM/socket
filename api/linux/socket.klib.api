@@ -1,5 +1,6 @@
 // Klib ABI Dump
 // Targets: [js, linuxArm64, linuxX64, wasmJs]
+// Alias: linux => [linuxArm64, linuxX64]
 // Rendering settings:
 // - Signature version: 2
 // - Show manifest properties: true
@@ -4055,6 +4056,14 @@ final suspend fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readString
 final suspend fun (com.ditchoom.transport/NameResolution).com.ditchoom.transport/candidatesFor(kotlin/String): kotlin.collections/List<com.ditchoom.transport/ResolvedAddress> // com.ditchoom.transport/candidatesFor|candidatesFor@com.ditchoom.transport.NameResolution(kotlin.String){}[0]
 final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/connectRace(kotlin.collections/List<#A>, com.ditchoom.transport/ConnectPacing, kotlin/Function1<kotlin/Throwable, com.ditchoom.transport/AttemptVerdict>, kotlin.coroutines/SuspendFunction1<#B, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<#A, #B>): #B // com.ditchoom.transport/connectRace|connectRace(kotlin.collections.List<0:0>;com.ditchoom.transport.ConnectPacing;kotlin.Function1<kotlin.Throwable,com.ditchoom.transport.AttemptVerdict>;kotlin.coroutines.SuspendFunction1<0:1,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.transport/reportingStall(com.ditchoom.transport/WaitKind, kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.transport/reportingStall|reportingStall(com.ditchoom.transport.WaitKind;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
+
+// Targets: [linux]
+final class com.ditchoom.transport/IoUringUnavailableException : kotlin/RuntimeException { // com.ditchoom.transport/IoUringUnavailableException|null[0]
+    constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.transport/IoUringUnavailableException.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+
+    final val errno // com.ditchoom.transport/IoUringUnavailableException.errno|{}errno[0]
+        final fun <get-errno>(): kotlin/Int // com.ditchoom.transport/IoUringUnavailableException.errno.<get-errno>|<get-errno>(){}[0]
+}
 
 // Targets: [js]
 final val com.ditchoom.transport/isNodeJs // com.ditchoom.transport/isNodeJs|{}isNodeJs[0]

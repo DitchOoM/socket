@@ -156,12 +156,16 @@ class QuicFactsVirtualTests {
     /** What one run of an unconfirmed server's close showed: the facts told, and what the link carried from the server around the ask. */
     private class CloseRun(
         val facts: List<Observed>,
-        /** Server datagrams on the link when the close was asked. */
-        val wireBefore: Int,
         /** Server datagrams on the link when the run ended. */
         val wireTotal: Int,
     ) {
-        val leftAfterTheAsk: Int get() = wireTotal - wireBefore
+        val asked: Boolean get() = facts.any { it is CloseAsked }
+
+        /**
+         * What the link carried beyond the datagrams told before the ask. Counted in the facts' own order and not as the observer
+         * hears of the ask: it hears on a thread of its own, after the link may already have carried the close.
+         */
+        val leftAfterTheAsk: Int get() = wireTotal - facts.takeWhile { it !is CloseAsked }.count { it is DatagramSent }
     }
 
     /**
@@ -169,37 +173,29 @@ class QuicFactsVirtualTests {
      * to close with the handshake never confirmed: the only datagrams the close could ride are the ones the link carried after the ask.
      */
     private fun unconfirmedServerClosing(tls: QuicTlsConfig = platformTlsConfig()): CloseRun {
-        var wireBefore = -1
         var wireTotal = 0
-        lateinit var wire: () -> Int
-        val asked =
-            Observer { fact ->
-                if (fact is CloseAsked && wireBefore < 0) wireBefore = wire()
-                seen.trySend(fact)
-            }
         VirtualPair.with(
             options.copy(keepAlive = KeepAlivePolicy.Every(2.seconds)),
             tls = tls,
-            serverConfig = ServerConfig(observe = TransportConfig.Default.observe(AllLayers.Debug, asked).watch),
+            serverConfig = ServerConfig(observe = watch()),
             start = PairStart.Started,
         ) { pair ->
-            wire = { pair.sentBy(End.Server).size }
             pair.runUntil { pair.sentBy(End.Server).isNotEmpty() }
             // The client's address goes dark: the server's first flight is all it may send (RFC 9000 section 8.1).
             pair.defaultDark = true
             pair.unbound += pair.clientAddress()
             pair.runFor(60.seconds)
-            wireTotal = wire()
+            wireTotal = pair.sentBy(End.Server).size
         }
         val facts = told { it is CloseNotSent || it is CloseDatagramSent }
-        println("CLOSE COULD NOT LEAVE (server datagrams: $wireBefore at the ask, $wireTotal at the end)\n" + facts.joinToString("\n"))
-        return CloseRun(facts, wireBefore, wireTotal)
+        println("CLOSE COULD NOT LEAVE (server datagrams on the link: $wireTotal)\n" + facts.joinToString("\n"))
+        return CloseRun(facts, wireTotal)
     }
 
     @Test
     fun aCloseOfAServerWhoseHandshakeNeverConfirmedIsToldSentExactlyWhenADatagramLeftAfterTheAsk() {
         val run = unconfirmedServerClosing()
-        assertTrue(run.wireBefore >= 0, "the close was asked: ${run.facts}")
+        assertTrue(run.asked, "the close was asked: ${run.facts}")
         val outcome = run.facts.filter { it is CloseNotSent || it is CloseDatagramSent }
         assertEquals(1, outcome.size, "the close is told once, sent or not: ${run.facts}")
         if (run.leftAfterTheAsk > 0) {
@@ -223,7 +219,7 @@ class QuicFactsVirtualTests {
         val path = scratchDirectory("quic-facts-chain") + "/chain.crt"
         writeTestText(path, chain.repeat(40))
         val run = unconfirmedServerClosing(QuicTlsConfig(certChainPath = path, privKeyPath = own.privKeyPath))
-        assertTrue(run.wireBefore >= 0, "the close was asked: ${run.facts}")
+        assertTrue(run.asked, "the close was asked: ${run.facts}")
         assertEquals(0, run.leftAfterTheAsk, "nothing could leave once the credit was spent: ${run.facts}")
         val outcome = run.facts.filter { it is CloseNotSent || it is CloseDatagramSent }
         val notSent = assertIs<CloseNotSent>(outcome.single(), "told once, as not sent: ${run.facts}")

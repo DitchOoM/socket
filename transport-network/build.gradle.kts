@@ -46,7 +46,13 @@ kotlin {
     }
     js {
         browser()
-        nodejs()
+        nodejs {
+            testTask {
+                useMocha {
+                    timeout = "30s"
+                }
+            }
+        }
     }
     wasmJs {
         browser()

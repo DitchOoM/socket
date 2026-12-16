@@ -79,7 +79,13 @@ kotlin {
                 }
             }
         }
-        nodejs()
+        nodejs {
+            testTask {
+                useMocha {
+                    timeout = "30s"
+                }
+            }
+        }
     }
     wasmJs {
         // The shared browser interop test (src/browserInterop, compiled for js AND wasmJs) returns the

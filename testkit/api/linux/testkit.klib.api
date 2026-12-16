@@ -6,69 +6,6 @@
 // - Show manifest properties: true
 // - Show declarations: true
 
-final class com.ditchoom.testkit.flight/RecordingFileUnreadable : kotlin/IllegalStateException { // com.ditchoom.testkit.flight/RecordingFileUnreadable|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.testkit.flight/RecordingFileUnreadable.<init>|<init>(kotlin.String){}[0]
-
-    final val path // com.ditchoom.testkit.flight/RecordingFileUnreadable.path|{}path[0]
-        final fun <get-path>(): kotlin/String // com.ditchoom.testkit.flight/RecordingFileUnreadable.path.<get-path>|<get-path>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.testkit.flight/RecordingFileUnreadable.toString|toString(){}[0]
-}
-
-final class com.ditchoom.testkit.flight/ReplayEvidence { // com.ditchoom.testkit.flight/ReplayEvidence|null[0]
-    constructor <init>(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>, com.ditchoom.sansio/Protocol, com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/RealBytesOnCi = ...) // com.ditchoom.testkit.flight/ReplayEvidence.<init>|<init>(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>;com.ditchoom.sansio.Protocol;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.RealBytesOnCi){}[0]
-
-    final val recorder // com.ditchoom.testkit.flight/ReplayEvidence.recorder|{}recorder[0]
-        final fun <get-recorder>(): com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable> // com.ditchoom.testkit.flight/ReplayEvidence.recorder.<get-recorder>|<get-recorder>(){}[0]
-}
-
-final class com.ditchoom.testkit.flight/ReplayRecorded : kotlin/AssertionError { // com.ditchoom.testkit.flight/ReplayRecorded|null[0]
-    final val saved // com.ditchoom.testkit.flight/ReplayRecorded.saved|{}saved[0]
-        final fun <get-saved>(): com.ditchoom.testkit.flight/ReplaySaved // com.ditchoom.testkit.flight/ReplayRecorded.saved.<get-saved>|<get-saved>(){}[0]
-}
-
-sealed interface com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved|null[0]
-    open val note // com.ditchoom.testkit.flight/ReplaySaved.note|{}note[0]
-        open fun <get-note>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.note.<get-note>|<get-note>(){}[0]
-
-    final class Saved : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.Saved|null[0]
-        final val line // com.ditchoom.testkit.flight/ReplaySaved.Saved.line|{}line[0]
-            final fun <get-line>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.line.<get-line>|<get-line>(){}[0]
-        final val path // com.ditchoom.testkit.flight/ReplaySaved.Saved.path|{}path[0]
-            final fun <get-path>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.path.<get-path>|<get-path>(){}[0]
-
-        final fun component1(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.component1|component1(){}[0]
-        final fun component2(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., kotlin/String = ...): com.ditchoom.testkit.flight/ReplaySaved.Saved // com.ditchoom.testkit.flight/ReplaySaved.Saved.copy|copy(kotlin.String;kotlin.String){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.Saved.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.Saved.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.toString|toString(){}[0]
-    }
-
-    final class Unwritable : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.Unwritable|null[0]
-        final val directory // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.directory|{}directory[0]
-            final fun <get-directory>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.directory.<get-directory>|<get-directory>(){}[0]
-
-        final fun component1(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.testkit.flight/ReplaySaved.Unwritable // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.copy|copy(kotlin.String){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.toString|toString(){}[0]
-    }
-
-    final object NothingRecorded : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.NothingRecorded|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.NothingRecorded.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.NothingRecorded.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.NothingRecorded.toString|toString(){}[0]
-    }
-
-    final object RealBytesOnCi : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.RealBytesOnCi|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.RealBytesOnCi.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.RealBytesOnCi.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.RealBytesOnCi.toString|toString(){}[0]
-    }
-}
-
 // Library unique name: <com.ditchoom:testkit>
 sealed interface com.ditchoom.testkit.fault/Fault { // com.ditchoom.testkit.fault/Fault|null[0]
     final class Corrupt : com.ditchoom.testkit.fault/Fault { // com.ditchoom.testkit.fault/Fault.Corrupt|null[0]
@@ -331,6 +268,48 @@ sealed interface com.ditchoom.testkit.flight/EvidenceWritten { // com.ditchoom.t
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/EvidenceWritten.NoConnections.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/EvidenceWritten.NoConnections.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.testkit.flight/EvidenceWritten.NoConnections.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved|null[0]
+    open val note // com.ditchoom.testkit.flight/ReplaySaved.note|{}note[0]
+        open fun <get-note>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.note.<get-note>|<get-note>(){}[0]
+
+    final class Saved : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.Saved|null[0]
+        final val line // com.ditchoom.testkit.flight/ReplaySaved.Saved.line|{}line[0]
+            final fun <get-line>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.line.<get-line>|<get-line>(){}[0]
+        final val path // com.ditchoom.testkit.flight/ReplaySaved.Saved.path|{}path[0]
+            final fun <get-path>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.path.<get-path>|<get-path>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ...): com.ditchoom.testkit.flight/ReplaySaved.Saved // com.ditchoom.testkit.flight/ReplaySaved.Saved.copy|copy(kotlin.String;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.Saved.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.Saved.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.toString|toString(){}[0]
+    }
+
+    final class Unwritable : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.Unwritable|null[0]
+        final val directory // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.directory|{}directory[0]
+            final fun <get-directory>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.directory.<get-directory>|<get-directory>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.testkit.flight/ReplaySaved.Unwritable // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.toString|toString(){}[0]
+    }
+
+    final object NothingRecorded : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.NothingRecorded|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.NothingRecorded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.NothingRecorded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.NothingRecorded.toString|toString(){}[0]
+    }
+
+    final object RealBytesOnCi : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.RealBytesOnCi|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.RealBytesOnCi.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.RealBytesOnCi.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.RealBytesOnCi.toString|toString(){}[0]
     }
 }
 
@@ -1336,6 +1315,27 @@ final class com.ditchoom.testkit.flight/LoopBlockedError : kotlin/AssertionError
 final class com.ditchoom.testkit.flight/RecordedFailure : kotlin/AssertionError { // com.ditchoom.testkit.flight/RecordedFailure|null[0]
     final val evidence // com.ditchoom.testkit.flight/RecordedFailure.evidence|{}evidence[0]
         final fun <get-evidence>(): com.ditchoom.testkit.flight/EvidenceWritten // com.ditchoom.testkit.flight/RecordedFailure.evidence.<get-evidence>|<get-evidence>(){}[0]
+}
+
+final class com.ditchoom.testkit.flight/RecordingFileUnreadable : kotlin/IllegalStateException { // com.ditchoom.testkit.flight/RecordingFileUnreadable|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.testkit.flight/RecordingFileUnreadable.<init>|<init>(kotlin.String){}[0]
+
+    final val path // com.ditchoom.testkit.flight/RecordingFileUnreadable.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.testkit.flight/RecordingFileUnreadable.path.<get-path>|<get-path>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.testkit.flight/RecordingFileUnreadable.toString|toString(){}[0]
+}
+
+final class com.ditchoom.testkit.flight/ReplayEvidence { // com.ditchoom.testkit.flight/ReplayEvidence|null[0]
+    constructor <init>(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>, com.ditchoom.sansio/Protocol, com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/RealBytesOnCi = ...) // com.ditchoom.testkit.flight/ReplayEvidence.<init>|<init>(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>;com.ditchoom.sansio.Protocol;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.RealBytesOnCi){}[0]
+
+    final val recorder // com.ditchoom.testkit.flight/ReplayEvidence.recorder|{}recorder[0]
+        final fun <get-recorder>(): com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable> // com.ditchoom.testkit.flight/ReplayEvidence.recorder.<get-recorder>|<get-recorder>(){}[0]
+}
+
+final class com.ditchoom.testkit.flight/ReplayRecorded : kotlin/AssertionError { // com.ditchoom.testkit.flight/ReplayRecorded|null[0]
+    final val saved // com.ditchoom.testkit.flight/ReplayRecorded.saved|{}saved[0]
+        final fun <get-saved>(): com.ditchoom.testkit.flight/ReplaySaved // com.ditchoom.testkit.flight/ReplayRecorded.saved.<get-saved>|<get-saved>(){}[0]
 }
 
 final class com.ditchoom.testkit.flight/ResumeTrailEvents : kotlin.coroutines/AbstractCoroutineContextElement { // com.ditchoom.testkit.flight/ResumeTrailEvents|null[0]
