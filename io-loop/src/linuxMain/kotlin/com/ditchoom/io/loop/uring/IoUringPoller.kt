@@ -1,15 +1,13 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.io.loop.uring
 
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.loop.uring.linux.*
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
-import platform.posix.CLOCK_MONOTONIC
 import platform.posix.EBUSY
-import platform.posix.clock_gettime
-import platform.posix.timespec
 import platform.posix.usleep
 import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration
@@ -180,7 +178,6 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
     val cqePtr = nativeHeap.alloc<CPointerVar<io_uring_cqe>>()
     val ts = nativeHeap.alloc<__kernel_timespec>()
     val drained = nativeHeap.alloc<eventfd_tVar>()
-    val clock = nativeHeap.alloc<timespec>()
 
     val exit = AtomicReference<LoopExit>(LoopExit.Stopped)
     loopRunning.value = 1
@@ -222,7 +219,7 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
             ts.tv_nsec = ((timeout.inWholeMilliseconds % 1000) * 1_000_000)
             val waitRet = io_uring_wait_cqe_timeout(ring, cqePtr.ptr, ts.ptr)
             pollerSleeping.value = 0
-            publishTurn(ring, clock, pendingOps.size, waitRet)
+            publishTurn(ring, pendingOps.size, waitRet)
 
             // 5. Cancel whatever expired.
             if (processExpiredOperations(ring, pendingOps)) {
@@ -277,7 +274,6 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
         loopRunning.value = 0
         nativeHeap.free(ts)
         nativeHeap.free(drained)
-        nativeHeap.free(clock)
         nativeHeap.free(cqePtr)
 
         // Empty on an idle exit: the release was granted only with nothing in flight.
@@ -308,20 +304,13 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
     }
 }
 
-/** CLOCK_MONOTONIC in nanoseconds, read into [into] (the loop's own, so a turn allocates nothing). */
-internal fun monotonicNanos(into: timespec): Long {
-    clock_gettime(CLOCK_MONOTONIC, into.ptr)
-    return into.tv_sec * 1_000_000_000L + into.tv_nsec
-}
-
 /** Stores what a failure report reads about the loop (see [IoUringManager.loopTurns]): three stores and a read of the ring's overflow count. */
 private fun IoUringManager.publishTurn(
     ring: CPointer<io_uring>,
-    clock: timespec,
     pending: Int,
     waitResult: Int,
 ) {
-    lastWaitReturnedNanos.value = monotonicNanos(clock)
+    lastWaitReturnedNanos.value = MonotonicClock.now().raw
     lastWaitResult.value = waitResult
     pendingOperations.value = pending
     ring.pointed.cq.koverflow

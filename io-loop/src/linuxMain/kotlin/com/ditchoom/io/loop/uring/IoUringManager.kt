@@ -3,13 +3,13 @@
 package com.ditchoom.io.loop.uring
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.loop.uring.linux.*
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*
 import platform.posix.EINVAL
 import platform.posix.fputs
 import platform.posix.stderr
-import platform.posix.timespec
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicLong
 import kotlin.concurrent.AtomicReference
@@ -185,7 +185,7 @@ object IoUringManager {
     /** The loop's own state for a failure report: is it turning, when it last woke, what it holds and has not yet picked up. */
     private fun loopLine(): String {
         val last = lastWaitReturnedNanos.value
-        val age = if (last == 0L) "never" else "${(memScoped { monotonicNanos(alloc<timespec>()) } - last) / 1_000_000} ms ago"
+        val age = if (last == 0L) "never" else "${(MonotonicClock.now().raw - last) / 1_000_000} ms ago"
         return "loop: running=${loopRunning.value} turns=${loopTurns.value} lastWaitReturned=$age lastWaitResult=${lastWaitResult.value} " +
             "pendingOperations=${pendingOperations.value} submissionsIssued=${nextUserDataCounter.value - 1} " +
             "prepared=${submissionsPrepared.value} queueEmpty=$submissionQueueIsEmpty " +
