@@ -2267,6 +2267,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun getReach ()Lcom/ditchoom/transport/TransportConfig$Reach;
 	public final fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
 	public final fun getRedialHints ()Lcom/ditchoom/transport/RedialHints;
+	public final fun getReplay ()Lcom/ditchoom/sansio/Replaying;
 	public final fun getSendBudget ()Lcom/ditchoom/io/chunk/SendBudget;
 	public final fun getServerTls ()Lcom/ditchoom/transport/TlsServerConfig;
 	public final fun getSlowStep ()Lcom/ditchoom/transport/SlowStep;
@@ -2290,6 +2291,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun withObserver (Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withReadPolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withRedialHints (Lcom/ditchoom/transport/RedialHints;)Lcom/ditchoom/transport/TransportConfig;
+	public final fun withReplay (Lcom/ditchoom/sansio/Recorder;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withSecretsShown ()Lcom/ditchoom/transport/TransportConfig;
 	public final fun withSendBudget (Lcom/ditchoom/io/chunk/SendBudget;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withSendBudget-ixmxiEw (JJJ)Lcom/ditchoom/transport/TransportConfig;
