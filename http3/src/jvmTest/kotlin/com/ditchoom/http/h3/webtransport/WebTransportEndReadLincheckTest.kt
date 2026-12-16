@@ -38,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  * What is a MODEL: the QUIC stream under it, [EndReadStream]. quic-quiche's `StreamTable`, `StreamEntry` and `ReadInbox` are
  * `@Confined` to one loop thread and cannot be driven from several threads, so the stream is a small model that takes the real
  * order of their operations, each step of the loop under one lock (the loop's turn): a read's `begin` (take what is held, else
- * park, then look at `lookThen`: `ReadInbox.run`), `looked` (`StreamTable.looked`: keep `lookThen`, wake the parked read to
+ * park, then look at `stopAsked`, the real `StreamEntry.stopAfterLooking`: `ReadInbox.run`), `looked` (`StreamTable.looked`: keep `stopAsked`, wake the parked read to
  * look, stop only when it is still parked), and `stopAfterLooking`'s hand to the loop (`CoreReceiveStream.stopAfterLooking`).
  * A stop is applied where it is decided (the real `half.stop` hands a StopWork to the same loop; what arrives between is later
  * than the look).
@@ -67,7 +67,7 @@ internal class EndReadStream(
     private var heldBytes = false
     private var heldFin = false
     private var parked: Continuation<Any>? = null
-    private var lookThen: Runnable? = null
+    private var stopAsked: Runnable? = null
 
     // Bytes that came before the end's look found the stream empty are owed an answer; those after it are not (the look was made).
     @Volatile var arrivedOpen = false
@@ -171,10 +171,10 @@ internal class EndReadStream(
             return answer(cont, pending, ScopedRead.DeadlinePassed)
         }
         parked = cont
-        val stopAsked = lookThen
-        if (stopAsked != null) {
-            lookThen = null
-            stopAsked.run()
+        val asked = stopAsked
+        if (asked != null) {
+            stopAsked = null
+            asked.run()
         }
         flush(pending)
     }
@@ -186,12 +186,12 @@ internal class EndReadStream(
     ) {
         if (!open) return nothing.run()
         if (forgetsAsk && parked == null) return
-        lookThen = nothing
+        stopAsked = nothing
         if (parked == null) return
         wake(pending)
         if (parked != null) {
             foundEmpty = true
-            lookThen = null
+            stopAsked = null
             nothing.run()
         }
         flush(pending)

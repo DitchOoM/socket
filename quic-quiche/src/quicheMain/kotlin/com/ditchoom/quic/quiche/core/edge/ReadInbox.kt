@@ -21,6 +21,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.stream.InHand
+import com.ditchoom.quic.quiche.core.stream.NoStop
 import com.ditchoom.quic.quiche.core.stream.Retry
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.stream.Streams
@@ -178,9 +179,9 @@ internal class ReadInbox(
                         -> Unit
                     }
                     // A session's end asked for a stop once the stream was found empty: this read just found it so.
-                    val stopAsked = entry.lookThen
-                    if (stopAsked != null && buffer.now() is ReadHold.Waiting) {
-                        entry.lookThen = null
+                    val stopAsked = entry.stopAfterLooking
+                    if (stopAsked !== NoStop && buffer.now() is ReadHold.Waiting) {
+                        entry.stopAfterLookingDone()
                         stopAsked.run()
                     }
                 }
