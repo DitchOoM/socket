@@ -30,6 +30,7 @@ import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.LoopCallbackWatch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -273,7 +274,9 @@ class LoopCallbackTests {
                         .public()
                         .openStream()
                         .getOrElse { error("no stream") }
+                val ranOn = java.util.concurrent.CopyOnWriteArrayList<String>()
                 strictStream.receiveFrames(codec) { ping: PingView, reply: QuicSendStream ->
+                    ranOn += Thread.currentThread().name
                     kept.add(ByteArray(4096))
                     if (++calls < 2) reply.trySend(ping, codec) else again.complete(Unit)
                 }
@@ -281,7 +284,12 @@ class LoopCallbackTests {
                     assertFailsWith<LoopAllocationError> {
                         failOnLoopAllocation {
                             strictStream.send.trySend(PingView(), codec)
-                            withTimeout(30.seconds) { again.await() }
+                            // A callback that never ran and one whose reply never left look the same from here: say which.
+                            withTimeoutOrNull(30.seconds) { again.await() }
+                                ?: error(
+                                    "no second callback in 30 s: calls=$calls, ran on $ranOn, " +
+                                        "overruns ${client.connection.counts.callbackAllocationOverruns}",
+                                )
                         }
                     }
                 assertTrue(failed.allocated.isNotEmpty(), "$failed")

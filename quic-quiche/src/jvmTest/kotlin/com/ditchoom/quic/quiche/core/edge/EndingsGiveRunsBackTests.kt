@@ -124,7 +124,8 @@ class EndingsGiveRunsBackTests {
             if (together == null && bad.isEmpty()) return@recordedBlocking
             fail(
                 "endings that kept more runs after ${4 * N} connections than after $N, or threw. Together: ${together?.line()}; " +
-                    "the ones that did not throw, together: ${restTogether?.line()}; one at a time: ${bad.map { it.line() }}",
+                    "the ones that did not throw, together: ${restTogether?.line()}; one at a time: ${bad.map { it.line() }}; " +
+                    "the pool now: ${PoolRuns.describe()}",
             )
         }
 
