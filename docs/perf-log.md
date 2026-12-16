@@ -37,6 +37,24 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-15 a7/direct-memory: QUIC send path, setup and close (7df66d131 -> 018417138)
+
+Change under test: a settled writer's queue is remembered on its stream entry (`StreamTable.queueHeld`, one map lookup), certificate and token copies at connection setup, the linger's close copy.
+`knbench` JVM (FFM, JDK 25), Mac Studio shared with other work (load 4 to 56), 12 rounds of old / new / old-control interleaved with the order rotated, one JVM a run, 3 s warm-up + 5 x 1 s; median [min..max].
+
+| row | old | new | control | paired new-old |
+|---|---|---|---|---|
+| echo 64 B p50 us | 43.8 [41.4..128] | 44.2 [42.5..115] | 45.5 [41.1..88.5] | +1.1% |
+| echo 1 KiB p50 us | 46.3 [42.9..155] | 45.4 [40.7..131] | 48.6 [42.9..164] | -0.6% |
+| 64 x 64 B writes + 4 KiB echo, ops/s | 17,445 [10,452..18,822] | 18,168 [10,298..21,007] | 16,462 [10,573..18,925] | +8.3% |
+| bulk 1 MiB, MiB/s | 1,245 [796..1,588] | 1,504 [836..1,562] | 1,414 [757..1,567] | +14% (control +11%) |
+| bulk 64 MiB, MiB/s | 1,347 [891..1,594] | 1,305 [722..1,460] | 1,398 [879..1,620] | -3.2% |
+| stream open+close, ops/s | 9,167 [3,688..9,513] | 8,631 [783..9,381] | 6,767 [1,542..9,485] | -0.8% |
+| connect+echo+close, ops/s | 1,037 [260..1,754] | 893 [274..1,814] | 1,045 [402..1,816] | +1.2% |
+
+Allocation per op (bytes): echo 64 B 624.8 -> 624.8, echo 1 KiB 631.3 -> 631.3, stream per request 6,013 -> 6,013, connect+echo+close 129,737 -> 128,703, bulk 64 MiB 760 KB -> 731 KB.
+Result: no row outside the control's noise. The machine was loaded, so the two connection-rate rows can only rule out a large change: their unpaired medians moved 6% and 14%, inside the control's own range, and the paired medians moved about 1%.
+
 ## 2026-12-15: timer and pacing changes (137075eaf to 330ec7129), old, new and old again, 12 interleaved rounds, JVM, Mac Studio under load
 
 Question: does the wake sweep (a due pacing hold offers no wake, one more compare in `ConnTimer.rearm`, `rearmEnded`, the send queue) lose a wake or slow a path? No row is outside the control's noise, and there is no stall.
