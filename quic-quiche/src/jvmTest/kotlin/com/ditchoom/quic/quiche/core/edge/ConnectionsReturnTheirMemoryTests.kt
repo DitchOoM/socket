@@ -8,8 +8,11 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
+import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.loop.RunningLoop
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
@@ -138,7 +141,11 @@ class ConnectionsReturnTheirMemoryTests {
     }
 }
 
-/** What the I/O pool's classes have out: live slabs' runs less the idle ones, read from the pool itself. */
+/**
+ * What the I/O pool's classes have out: live slabs' runs less the idle ones, read from the pool itself, less what the
+ * process's shared client loops keep as their own: the copy slots they made on use (see [sharedLoopCopyRuns]), which stay
+ * until the loop stops and are at most [LoopMemory.COPY_CAP] a loop. [rawOut] is the pool's count with them.
+ */
 internal object PoolRuns {
     private class Counts(
         val slabs: Int,
@@ -175,10 +182,79 @@ internal object PoolRuns {
             larges.mapIndexed { i, p -> "large$i" to counts(p!!, 8) }
     }
 
-    fun out(): Int = classes().sumOf { it.second.out }
+    /** The runs out that are not a process loop's own cache. */
+    fun out(): Int = outByClass().values.sum()
 
-    /** What each of the pool's classes has out, by the class's name. */
-    fun outByClass(): Map<String, Int> = classes().associate { (name, c) -> name to c.out }
+    /** The pool's own count of runs out, a loop's cache included. */
+    fun rawOut(): Int = classes().sumOf { it.second.out }
 
-    fun describe(): String = classes().joinToString { (name, c) -> "$name out=${c.out} slabs=${c.slabs} idle=${c.idle}" }
+    /** What each of the pool's classes has out, by the class's name, less the shared loops' copy slots in it. */
+    fun outByClass(): Map<String, Int> {
+        val cache = sharedLoopCopyRuns()
+        return classes().associate { (name, c) -> name to (c.out - minOf(c.out, cache[name] ?: 0)) }
+    }
+
+    fun describe(): String {
+        val cache = sharedLoopCopyRuns()
+        return classes().joinToString { (name, c) -> "$name out=${c.out} slabs=${c.slabs} idle=${c.idle}" } +
+            "; the shared loops' copy slots made on use, by class: $cache"
+    }
+
+    /**
+     * The runs the process's shared client loops hold as copy slots made on use, by the pool class of one slot. A burst of
+     * datagrams past a loop's own [LoopMemory.COPY_SLOTS] makes slots, each a pool run, and the loop keeps them for its life
+     * (at most [LoopMemory.COPY_CAP] less its own slots a loop): they are not a connection's and no connection ends them.
+     * Read from the loops' slot tables, which only the loop thread writes: quiet loops are exact, a busy one may be a slot behind.
+     */
+    fun sharedLoopCopyRuns(): Map<String, Int> {
+        val sets = sharedSets()
+        val made = HashMap<String, Int>()
+        for (set in sets) {
+            val slots = runningLoopsOf(set).sumOf { it.shared.slots.madeOnUse() }
+            if (slots > 0) made.merge(poolClassOfSlot(set.datagrams), slots, Int::plus)
+        }
+        return made
+    }
+
+    /** The process's shared sets, one a datagram class, asked of the setup lane until every class has one: a set, once made, is kept. */
+    @Volatile private var known: List<LoopSet> = emptyList()
+
+    private fun sharedSets(): List<LoopSet> {
+        val now = known
+        if (now.size >= DatagramClass.entries.size) return now
+        return try {
+            recordedBlocking { OnSetupLane.run { sharedSets() } }.also { known = it }
+        } catch (e: Exception) {
+            now
+        }
+    }
+
+    private fun runningLoopsOf(set: LoopSet): List<RunningLoop> {
+        val table =
+            LoopSet::class.java
+                .getDeclaredField("slots")
+                .also { it.isAccessible = true }
+                .get(set)
+        // On the JVM Kotlin's AtomicArray is the JDK's.
+        val array = table as? java.util.concurrent.atomic.AtomicReferenceArray<*> ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            val slot = array.get(i) ?: return@mapNotNull null
+            if (slot.javaClass.simpleName != "Running") return@mapNotNull null
+            slot.javaClass
+                .getDeclaredField("running")
+                .also { it.isAccessible = true }
+                .get(slot) as RunningLoop
+        }
+    }
+
+    /** The pool class a slot of this datagram class is a run of: a request is rounded up to 2 KiB, then to the smallest of 4 KiB, 16 KiB. */
+    private fun poolClassOfSlot(datagrams: DatagramClass): String =
+        when {
+            datagrams.bytes <= SMALL2_BYTES -> "small2"
+            datagrams.bytes <= SMALL3_BYTES -> "small3"
+            else -> "run"
+        }
+
+    private const val SMALL2_BYTES = 4 * 1024
+    private const val SMALL3_BYTES = 16 * 1024
 }
