@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
@@ -242,9 +243,14 @@ class WebTransportSendStream internal constructor(
         header.store(HeaderDue.Clear)
         // A view of the rest, so [bytes] stay where the caller left them.
         val rest = bytes.slice(bytes.position() + piece, bytes.remaining() - piece)
-        return when (val written = quic.write(rest, end, policy)) {
-            is Gone.DeadlinePassed -> Gone.DeadlinePassed(piece + written.bytesTaken)
-            else -> written
+        try {
+            return when (val written = quic.write(rest, end, policy)) {
+                is Gone.DeadlinePassed -> Gone.DeadlinePassed(piece + written.bytesTaken)
+                else -> written
+            }
+        } finally {
+            // The view holds a share of the caller's run if it is pooled; the write only borrowed it.
+            rest.freeIfNeeded()
         }
     }
 

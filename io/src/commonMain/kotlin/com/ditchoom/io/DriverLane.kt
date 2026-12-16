@@ -7,6 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.buffer.pool.handleOf
@@ -152,6 +153,7 @@ internal class DriverLane(
 
     // ── inbound ────────────────────────────────────────────────────────────────────────────────────────────────────
     private var rx: ReceiveChunk? = null
+    private var viewsLoose = false
     private lateinit var rxView: PlatformBuffer
     private lateinit var rxReadView: PlatformBuffer
     private val laneViews = arrayOfNulls<PlatformBuffer>(pool.capacity)
@@ -183,6 +185,11 @@ internal class DriverLane(
     private var flight: Staging = spare
     private var batch = ArrayList<ReadBuffer>()
     private var inFlight = ArrayList<ReadBuffer>()
+
+    // The views taken of a linked body's runs, one for each run of a body with several (a view is re-pointed by the next
+    // one on the same link): each holds a share of a pooled run, and goes back when the write that carried it is done.
+    private var batchViews = ArrayList<ReadBuffer>()
+    private var flightViews = ArrayList<ReadBuffer>()
     private var linkedQueued = 0L
     private var linkedInFlight = 0L
 
@@ -254,7 +261,15 @@ internal class DriverLane(
                     fill.cutInto(batch)
                     // A view of a run is re-pointed by the next one on the same link: two runs of one link need a view each.
                     val shared = body.runCountOf() > 1
-                    body.forEachRun { batch.add(if (shared) it.slice() else it) }
+                    body.forEachRun {
+                        if (shared) {
+                            val view = it.slice()
+                            batchViews.add(view)
+                            batch.add(view)
+                        } else {
+                            batch.add(it)
+                        }
+                    }
                     linkedHandles.add(handleOf(body))
                     linkedQueued += size
                 }
@@ -326,6 +341,9 @@ internal class DriverLane(
             val list = inFlight
             inFlight = batch
             batch = list
+            val views = flightViews
+            flightViews = batchViews
+            batchViews = views
             linkedInFlight = linkedQueued
             linkedQueued = 0
             val handles = flightHandles
@@ -350,6 +368,18 @@ internal class DriverLane(
     fun release() {
         rx?.release()
         rx = null
+        freeAll(flightViews)
+        freeAll(batchViews)
+        // Every view of a chunk's or a staging buffer's memory holds a share of its run: they go back before the memory does.
+        for (i in laneViews.indices) {
+            laneViews[i]?.freeNativeMemory()
+            laneViews[i] = null
+            readViews[i]?.freeNativeMemory()
+            readViews[i] = null
+        }
+        freeLooseViews()
+        fill.free()
+        spare.free()
         flightHandles.closeAll()
         linkedHandles.closeAll()
     }
@@ -512,6 +542,7 @@ internal class DriverLane(
             bothFinished(now)
         } else {
             inFlight.clear()
+            freeAll(flightViews)
             linkedInFlight = 0
             flightHandles.closeAll()
             flight.reset()
@@ -563,6 +594,7 @@ internal class DriverLane(
         chunk: ReceiveChunk,
         pooled: Boolean,
     ) {
+        freeLooseViews()
         val i = chunk.index
         if (pooled && viewOwners[i] === chunk) {
             rxView = laneViews[i]!!
@@ -571,11 +603,27 @@ internal class DriverLane(
         }
         rxView = wholeView(chunk.buffer)
         rxReadView = wholeView(chunk.buffer)
+        viewsLoose = !pooled
         if (pooled) {
             laneViews[i] = rxView
             readViews[i] = rxReadView
             viewOwners[i] = chunk
         }
+    }
+
+    /** The views of a chunk that is not the pool's (one-off) are made for it alone: they go back when the lane moves off it. */
+    private fun freeLooseViews() {
+        if (!viewsLoose) return
+        viewsLoose = false
+        rxView.freeNativeMemory()
+        rxReadView.freeNativeMemory()
+    }
+
+    // An index loop: this runs once a write, and an iterator is an allocation each time.
+    private fun freeAll(views: ArrayList<ReadBuffer>) {
+        if (views.isEmpty()) return
+        for (i in views.indices) views[i].freeIfNeeded()
+        views.clear()
     }
 
     /** A staging buffer and the segments of it already cut into a batch. */
@@ -600,6 +648,13 @@ internal class DriverLane(
             view.position(cutAt)
             batch.add(view)
             cutAt = end
+        }
+
+        /** Gives back the share of the buffer's run each view holds. */
+        fun free() {
+            for (view in views) view.freeNativeMemory()
+            views.clear()
+            used = 0
         }
 
         fun reset() {

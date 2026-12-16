@@ -37,11 +37,10 @@ internal fun LeafCert.toPublic(): QuicPeerLeaf =
         is LeafCert.NotPresented -> QuicPeerLeaf.NotPresented
         is LeafCert.Copied -> {
             // Apple's digest reads its input by address: the DER is hashed from native memory, freed at once.
-            val view = der.slice()
-            val native = BufferFactory.deterministic().allocate(view.remaining().bytes)
+            val native = BufferFactory.deterministic().allocate(der.remaining().bytes)
             val digest = BufferFactory.managed().allocate(SHA256_BYTES.bytes)
             try {
-                native.write(view)
+                der.copyRemainingTo(native)
                 native.resetForRead()
                 sha256Into(native, digest)
             } finally {
