@@ -216,7 +216,7 @@ internal class ServerSetup(
         moved(SetupOwner.Built(loop, socketIo.io))
         val sendPort = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
         val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
-        val handlers = ServerHandlers(config.handlers, driver, loop, config.handlerStallBound)
+        val handlers = ServerHandlers(config.handlers, driver, loop, config.handlerStallBound, clock)
         val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, handlers.seats, config.clocks)
         val parts =
             ServerParts(

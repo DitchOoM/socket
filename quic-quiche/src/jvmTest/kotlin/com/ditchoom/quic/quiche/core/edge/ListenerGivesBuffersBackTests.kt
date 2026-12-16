@@ -6,6 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.PeerVerification
@@ -18,7 +20,12 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.bind
 import com.ditchoom.quic.quiche.connect
+import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.loop.Placement
+import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
@@ -36,8 +43,12 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
+import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -247,6 +258,82 @@ class ListenerGivesBuffersBackTests {
             } finally {
                 socket.close()
                 silent.close()
+                step("closed")
+            }
+        }
+
+    /** Loop work that holds the loop thread where the test says, so what happens meanwhile is queued in a known order. */
+    private class HoldLoop(
+        private val entered: CountDownLatch,
+        private val open: CountDownLatch,
+    ) : LoopWork() {
+        override fun run(port: LoopPort<LoopWork, ConnEnd>) {
+            entered.countDown()
+            open.await(30, TimeUnit.SECONDS)
+        }
+
+        override fun gone(end: ConnEnd) = Unit
+    }
+
+    /**
+     * A connect over a caller's channel, cancelled and then its socket closed while its loop is busy, so both reach the loop
+     * in the same pass: the close is handed to quiche, the dead socket ends the connection, and the loop must still serve
+     * the ended connection once, or its io is never closed and its pump's slots stay out.
+     */
+    @Test
+    fun aConnectCancelledWhileItsSocketClosesAndItsLoopIsBusyGivesBack() {
+        // The loops outlive the check: closing them would end the connection and hide a pump nobody closed.
+        val loops = LoopSet(1, stack = testNetStack)
+        try {
+            // Started before the count begins: a loop's own memory is not what a connection leaves.
+            recordedBlocking {
+                val warm = OnSetupLane.run { loops.place(BufferPool.io, quicheApi) as Placement.Placed }
+                warm.running.loop.seatGivenBack()
+            }
+            cancelledWhileBusy(loops)
+        } finally {
+            loops.close()
+        }
+    }
+
+    private fun cancelledWhileBusy(loops: LoopSet) =
+        scenario("lent-cancelled-socket-closed-loop-busy") { step ->
+            val silent = UdpSocket.bind(localHost = "127.0.0.1")
+            val socket = UdpSocket.bind(localHost = "127.0.0.1")
+            val entered = CountDownLatch(1)
+            val open = CountDownLatch(1)
+            try {
+                val dialling =
+                    launch(Dispatchers.IO) {
+                        connectOverLent(
+                            socket,
+                            QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), silent.localAddress.port),
+                            "localhost",
+                            options(),
+                            ConnectDeadline.after(30.seconds),
+                            BufferPool.io,
+                            loops,
+                        )
+                    }
+                // The connection is on its loop and its first flight is out.
+                val first = withTimeoutOrNull(10.seconds) { silent.receive() } as? DatagramReadResult.Received ?: fail("no first flight")
+                first.datagram.payload.freeIfNeeded()
+                val placed =
+                    OnSetupLane.run { loops.place(BufferPool.io, quicheApi) as Placement.Placed }
+                placed.running.loop.port
+                    .submit(HoldLoop(entered, open))
+                assertTrue(withContext(Dispatchers.IO) { entered.await(10, TimeUnit.SECONDS) }, "the loop was never held")
+                // Queued behind the held loop, in this order: the close the cancel hands to quiche, and the socket's end.
+                dialling.cancel()
+                dialling.join()
+                socket.close()
+                step("cancelledAndClosed")
+                placed.running.loop.seatGivenBack()
+                open.countDown()
+            } finally {
+                open.countDown()
+                silent.close()
+                socket.close()
                 step("closed")
             }
         }

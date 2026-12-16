@@ -171,6 +171,9 @@ internal class Conn(
                     Entry.Busy -> Unit
                 }
         }
+        // An end that leaves a close to send or a linger to keep is served once more, so the loop writes or drops the close, arms
+        // the linger and the endpoint can leave; with the loop out of passes, nothing else would ever serve the ended connection.
+        if (turn.life() is Life.Lingering) scheduleServe()
     }
 
     /** Inside, as the loop, with nothing left to send: runs what is queued and leaves. */
