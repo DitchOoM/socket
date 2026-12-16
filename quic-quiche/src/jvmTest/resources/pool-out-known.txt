@@ -4,72 +4,72 @@
 # Every holder traced so far was a test buffer written with write(...) and never freed, or a fixture that ended a connection
 # without the server's own teardown (the plain pair, the server rig, and the process's idle-read bank, which the gate counts
 # out, are done). A line says so when its class is still not traced; none is known to be product code.
-com.ditchoom.quic.quiche.core.conn.ConnCloseTests	7	test-owned or fixture memory, measured +5 [small2 +5]; not yet traced to its line
-com.ditchoom.quic.quiche.core.conn.EgressDatagramFeedTests	12	test-owned or fixture memory, measured +10 [small2 +10]; not yet traced to its line
-com.ditchoom.quic.quiche.core.conn.MoveAskedTests	4	test-owned or fixture memory, measured +2 [small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.conn.MoveWaitingTests	4	test-owned or fixture memory, measured +2 [small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.conn.PromotionMigratedSeqTests	8	test-owned or fixture memory, measured +6 [small2 +6]; not yet traced to its line
-com.ditchoom.quic.quiche.core.conn.RebindLadderTests	18	test-owned or fixture memory, measured +16 [small2 +16]; not yet traced to its line
-com.ditchoom.quic.quiche.core.demux.StatelessResetTests	4	test-owned or fixture memory, measured +2 [small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CloseLingerVirtualTests	5	test-owned or fixture memory, measured +3 [run +2, small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.ClosePointVirtualTests	11	test-owned or fixture memory, measured +9 [small2 +7, small3 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreCandidateRaceTests	6	test-owned or fixture memory, measured +4 [small2 +4]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreClientMemoryTests	16	test-owned or fixture memory, measured +14 [small2 +14]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreClosePointTests	6	test-owned or fixture memory, measured +4 [small2 +4]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreCloseTests	9	test-owned or fixture memory, measured +7 [small2 +5, small3 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreDatagramProbeVirtualTests	4	test-owned or fixture memory, measured +2 [small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreDispatcherTests	4	test-owned or fixture memory, measured +2 [run +1, small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreEndedAtConnectVirtualTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreEntryTests	7	test-owned or fixture memory, measured +5 [small2 +3, small3 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreFailureTierTests	7	test-owned or fixture memory, measured +5 [small2 +5]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreFirstReadSizeTests	3	test-owned or fixture memory, measured +1 [large0 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreLeftDrainVirtualTests	4	test-owned or fixture memory, measured +2 [small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreLentClaimTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreLentPeerTests	5	test-owned or fixture memory, measured +3 [run +2, small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreLentSendFaultTests	4	test-owned or fixture memory, measured +2 [run +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreListenerHandlerIsolationTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreLoopWritesTests	3	test-owned or fixture memory, measured +1 [run +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreObservationTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreOpTrailTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CorePeerClosesAtOnceTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CorePeerResetCodeVirtualTests	4	test-owned or fixture memory, measured +2 [small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CorePemBindTests	6	test-owned or fixture memory, measured +4 [small2 +4]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CorePublicSurfaceTests	5	test-owned or fixture memory, measured +3 [run +1, small3 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreQlogUnavailableTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreReceiverTests	9	test-owned or fixture memory, measured +7 [small2 +5, small3 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreResetOnAReusedAddressTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreSenderGateTests	14	test-owned or fixture memory, measured +12 [small2 +6, small3 +6]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreServerCheckVirtualTests	7	test-owned or fixture memory, measured +5 [small2 +5]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreSharedPortDatagramTests	55	test-owned or fixture memory, measured +50 [small2 +50]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreSharedPortTests	7	test-owned or fixture memory, measured +5 [small2 +5]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreStopAfterLookingVirtualTests	4	test-owned or fixture memory, measured +2 [small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreTrafficSecretsLogTests	5	test-owned or fixture memory, measured +3 [small2 +3]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreUniStreamTests	4	test-owned or fixture memory, measured +2 [small3 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.CoreUnreadAtCloseTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.EarlyDataReplayVirtualTests	7	test-owned or fixture memory, measured +5 [small2 +5]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.EdgeEndOrderTests	5	test-owned or fixture memory, measured +3 [small2 +3]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.EdgeUnreadAtEndTests	6	test-owned or fixture memory, measured +4 [small2 +4]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.FinWithDataVirtualTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.FrameReceiveTests	30	test-owned or fixture memory, measured +28 [small2 +27, large0 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.HandedWorkTakebackVirtualTests	9	test-owned or fixture memory, measured +7 [run +2, small2 +5]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.LostCloseVirtualTests	4	test-owned or fixture memory, measured +2 [small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.ManagedFactoryTests	4	test-owned or fixture memory, measured +2 [small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.OneBufferOutboxContractTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.OutboxFeedSettlesTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.PastEndWriterTests	5	test-owned or fixture memory, measured +3 [small2 +3]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.PublicFinWithDataTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.QuicViolationEndToEndTests	4	test-owned or fixture memory, measured +2 [small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.ReadHoldCellTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.ReceiverBackpressureTests	6	test-owned or fixture memory, measured +4 [small2 +2, small3 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.ReplyAtCloseVirtualTests	5	test-owned or fixture memory, measured +3 [small2 +3]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.SpentStreamTests	4	test-owned or fixture memory, measured +2 [small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.StreamInboxAgainTests	4	test-owned or fixture memory, measured +2 [run +1, small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.StreamOutboxContractTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.StreamPerRequestSettleTests	3	test-owned or fixture memory, measured +1 [small2 +1]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.UniStreamLifeVirtualTests	9	test-owned or fixture memory, measured +7 [small2 +7]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.UniStreamVirtualTests	10	test-owned or fixture memory, measured +8 [small2 +8]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.WriteCancellationTests	5	test-owned or fixture memory, measured +3 [small2 +3]; not yet traced to its line
-com.ditchoom.quic.quiche.core.edge.ZeroRttLimitsVirtualTests	5	test-owned or fixture memory, measured +3 [run +1, small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.life.ConnLifeTests	4	test-owned or fixture memory, measured +2 [small2 +2]; not yet traced to its line
-com.ditchoom.quic.quiche.core.path.ServerPathsSprayedAddressesTests	18	test-owned or fixture memory, measured +16 [small2 +16]; not yet traced to its line
-com.ditchoom.quic.quiche.core.ready.NativePollerTests	7	test-owned or fixture memory, measured +5 [small2 +5]; not yet traced to its line
+com.ditchoom.quic.quiche.core.conn.ConnCloseTests	7	not traced: test or library unknown, measured +5 [small2 +5]
+com.ditchoom.quic.quiche.core.conn.EgressDatagramFeedTests	12	not traced: test or library unknown, measured +10 [small2 +10]
+com.ditchoom.quic.quiche.core.conn.MoveAskedTests	4	not traced: test or library unknown, measured +2 [small2 +2]
+com.ditchoom.quic.quiche.core.conn.MoveWaitingTests	4	not traced: test or library unknown, measured +2 [small2 +2]
+com.ditchoom.quic.quiche.core.conn.PromotionMigratedSeqTests	8	not traced: test or library unknown, measured +6 [small2 +6]
+com.ditchoom.quic.quiche.core.conn.RebindLadderTests	18	not traced: test or library unknown, measured +16 [small2 +16]
+com.ditchoom.quic.quiche.core.demux.StatelessResetTests	4	not traced: test or library unknown, measured +2 [small2 +2]
+com.ditchoom.quic.quiche.core.edge.CloseLingerVirtualTests	5	not traced: test or library unknown, measured +3 [run +2, small2 +1]
+com.ditchoom.quic.quiche.core.edge.ClosePointVirtualTests	11	not traced: test or library unknown, measured +9 [small2 +7, small3 +2]
+com.ditchoom.quic.quiche.core.edge.CoreCandidateRaceTests	6	not traced: test or library unknown, measured +4 [small2 +4]
+com.ditchoom.quic.quiche.core.edge.CoreClientMemoryTests	16	not traced: test or library unknown, measured +14 [small2 +14]
+com.ditchoom.quic.quiche.core.edge.CoreClosePointTests	6	not traced: test or library unknown, measured +4 [small2 +4]
+com.ditchoom.quic.quiche.core.edge.CoreCloseTests	9	not traced: test or library unknown, measured +7 [small2 +5, small3 +2]
+com.ditchoom.quic.quiche.core.edge.CoreDatagramProbeVirtualTests	4	not traced: test or library unknown, measured +2 [small2 +2]
+com.ditchoom.quic.quiche.core.edge.CoreDispatcherTests	4	not traced: test or library unknown, measured +2 [run +1, small2 +1]
+com.ditchoom.quic.quiche.core.edge.CoreEndedAtConnectVirtualTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.CoreEntryTests	7	not traced: test or library unknown, measured +5 [small2 +3, small3 +2]
+com.ditchoom.quic.quiche.core.edge.CoreFailureTierTests	7	not traced: test or library unknown, measured +5 [small2 +5]
+com.ditchoom.quic.quiche.core.edge.CoreFirstReadSizeTests	3	not traced: test or library unknown, measured +1 [large0 +1]
+com.ditchoom.quic.quiche.core.edge.CoreLeftDrainVirtualTests	4	not traced: test or library unknown, measured +2 [small2 +2]
+com.ditchoom.quic.quiche.core.edge.CoreLentClaimTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.CoreLentPeerTests	5	not traced: test or library unknown, measured +3 [run +2, small2 +1]
+com.ditchoom.quic.quiche.core.edge.CoreLentSendFaultTests	4	not traced: test or library unknown, measured +2 [run +2]
+com.ditchoom.quic.quiche.core.edge.CoreListenerHandlerIsolationTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.CoreLoopWritesTests	3	not traced: test or library unknown, measured +1 [run +1]
+com.ditchoom.quic.quiche.core.edge.CoreObservationTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.CoreOpTrailTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.CorePeerClosesAtOnceTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.CorePeerResetCodeVirtualTests	4	not traced: test or library unknown, measured +2 [small2 +2]
+com.ditchoom.quic.quiche.core.edge.CorePemBindTests	6	not traced: test or library unknown, measured +4 [small2 +4]
+com.ditchoom.quic.quiche.core.edge.CorePublicSurfaceTests	5	not traced: test or library unknown, measured +3 [run +1, small3 +2]
+com.ditchoom.quic.quiche.core.edge.CoreQlogUnavailableTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.CoreReceiverTests	9	not traced: test or library unknown, measured +7 [small2 +5, small3 +2]
+com.ditchoom.quic.quiche.core.edge.CoreResetOnAReusedAddressTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.CoreSenderGateTests	14	not traced: test or library unknown, measured +12 [small2 +6, small3 +6]
+com.ditchoom.quic.quiche.core.edge.CoreServerCheckVirtualTests	7	not traced: test or library unknown, measured +5 [small2 +5]
+com.ditchoom.quic.quiche.core.edge.CoreSharedPortDatagramTests	55	not traced: test or library unknown, measured +50 [small2 +50]
+com.ditchoom.quic.quiche.core.edge.CoreSharedPortTests	7	not traced: test or library unknown, measured +5 [small2 +5]
+com.ditchoom.quic.quiche.core.edge.CoreStopAfterLookingVirtualTests	4	not traced: test or library unknown, measured +2 [small2 +2]
+com.ditchoom.quic.quiche.core.edge.CoreTrafficSecretsLogTests	5	not traced: test or library unknown, measured +3 [small2 +3]
+com.ditchoom.quic.quiche.core.edge.CoreUniStreamTests	4	not traced: test or library unknown, measured +2 [small3 +2]
+com.ditchoom.quic.quiche.core.edge.CoreUnreadAtCloseTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.EarlyDataReplayVirtualTests	7	not traced: test or library unknown, measured +5 [small2 +5]
+com.ditchoom.quic.quiche.core.edge.EdgeEndOrderTests	5	not traced: test or library unknown, measured +3 [small2 +3]
+com.ditchoom.quic.quiche.core.edge.EdgeUnreadAtEndTests	6	not traced: test or library unknown, measured +4 [small2 +4]
+com.ditchoom.quic.quiche.core.edge.FinWithDataVirtualTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.FrameReceiveTests	30	not traced: test or library unknown, measured +28 [small2 +27, large0 +1]
+com.ditchoom.quic.quiche.core.edge.HandedWorkTakebackVirtualTests	9	not traced: test or library unknown, measured +7 [run +2, small2 +5]
+com.ditchoom.quic.quiche.core.edge.LostCloseVirtualTests	4	not traced: test or library unknown, measured +2 [small2 +2]
+com.ditchoom.quic.quiche.core.edge.ManagedFactoryTests	4	not traced: test or library unknown, measured +2 [small2 +2]
+com.ditchoom.quic.quiche.core.edge.OneBufferOutboxContractTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.OutboxFeedSettlesTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.PastEndWriterTests	5	not traced: test or library unknown, measured +3 [small2 +3]
+com.ditchoom.quic.quiche.core.edge.PublicFinWithDataTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.QuicViolationEndToEndTests	4	not traced: test or library unknown, measured +2 [small2 +2]
+com.ditchoom.quic.quiche.core.edge.ReadHoldCellTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.ReceiverBackpressureTests	6	not traced: test or library unknown, measured +4 [small2 +2, small3 +2]
+com.ditchoom.quic.quiche.core.edge.ReplyAtCloseVirtualTests	5	not traced: test or library unknown, measured +3 [small2 +3]
+com.ditchoom.quic.quiche.core.edge.SpentStreamTests	4	not traced: test or library unknown, measured +2 [small2 +2]
+com.ditchoom.quic.quiche.core.edge.StreamInboxAgainTests	4	not traced: test or library unknown, measured +2 [run +1, small2 +1]
+com.ditchoom.quic.quiche.core.edge.StreamOutboxContractTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.StreamPerRequestSettleTests	3	not traced: test or library unknown, measured +1 [small2 +1]
+com.ditchoom.quic.quiche.core.edge.UniStreamLifeVirtualTests	9	not traced: test or library unknown, measured +7 [small2 +7]
+com.ditchoom.quic.quiche.core.edge.UniStreamVirtualTests	10	not traced: test or library unknown, measured +8 [small2 +8]
+com.ditchoom.quic.quiche.core.edge.WriteCancellationTests	5	not traced: test or library unknown, measured +3 [small2 +3]
+com.ditchoom.quic.quiche.core.edge.ZeroRttLimitsVirtualTests	5	not traced: test or library unknown, measured +3 [run +1, small2 +2]
+com.ditchoom.quic.quiche.core.life.ConnLifeTests	4	not traced: test or library unknown, measured +2 [small2 +2]
+com.ditchoom.quic.quiche.core.path.ServerPathsSprayedAddressesTests	18	not traced: test or library unknown, measured +16 [small2 +16]
+com.ditchoom.quic.quiche.core.ready.NativePollerTests	7	not traced: test or library unknown, measured +5 [small2 +5]
