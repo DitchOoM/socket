@@ -114,7 +114,7 @@ internal fun buildConn(
             address,
             memory,
             // Its ring records what the parts below hand quiche, so the recorder is made first and handed to each.
-            ConnFlight(flight, memory.shared.arena, address.peerKey, capture, flightOrigin(capture, clock.now()), clock),
+            ConnFlight(flight, memory.shared.arena, address.peerKey, capture, flightOrigin(capture, clock.now()), clock, counts.facts),
             qlog,
             port,
             socket,
@@ -228,8 +228,15 @@ private fun composed(
                     memory.factory,
                     flight.actions,
                 ) { ConnEnd.IdleTimeout(port.localStall(clock.now())) },
-            handshake = Handshake(q, rules.handshake, clock.now().value, memory.alpn, side.chainSource(), memory.factory),
-            streams = StreamTable(q, StreamIo(q, rules.writeCut, flight.actions), side.role(), memory.shared.drains, side.earlyCopy()),
+            handshake = Handshake(q, rules.handshake, clock.now().value, memory.alpn, side.chainSource(), memory.factory, counts.facts),
+            streams =
+                StreamTable(
+                    q,
+                    StreamIo(q, rules.writeCut, flight.actions, counts.facts),
+                    side.role(),
+                    memory.shared.drains,
+                    side.earlyCopy(),
+                ),
             timer = ConnTimer(q, port, WakeSink(), counts.timer),
             ingress = Ingress(q, memory.shared, memory.factory, counts, turnClock),
             egress = Egress(q, counts, turnClock),
@@ -246,7 +253,7 @@ private fun composed(
                     is ConnSide.Client -> side.access
                     is ConnSide.Server -> SendsAccess.NeverDenied
                 },
-            endHold = EndHold(StreamIo(q, rules.writeCut, flight.actions), memory.factory),
+            endHold = EndHold(StreamIo(q, rules.writeCut, flight.actions, counts.facts), memory.factory),
         )
     return Conn(Turn(parts, turnClock, port), port, socket, turnClock, loopEntrant, counts)
 }

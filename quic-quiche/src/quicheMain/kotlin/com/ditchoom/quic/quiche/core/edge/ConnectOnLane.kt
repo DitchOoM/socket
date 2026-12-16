@@ -43,6 +43,8 @@ import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.wireClientConnectivityTap
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.encodeToNative
@@ -80,6 +82,9 @@ internal suspend fun OnSetupLane.connectOnLane(
     radios: RadioSource,
     handlers: HandlerChoice,
     maxFrameBytes: ByteCount,
+    /** Who the connection tells its facts to, and the name they carry: the observed connect's, read where its context is. */
+    observe: Watch,
+    link: Where.Link,
 ): UnstartedClient {
     val memory = EdgeMemory(factory)
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
@@ -188,6 +193,8 @@ internal suspend fun OnSetupLane.connectOnLane(
                         sight = sight,
                         handlers = handlers,
                         maxFrameBytes = maxFrameBytes,
+                        observe = observe,
+                        link = link,
                     ),
                     peerSockAddr,
                     localSockAddr,

@@ -1,12 +1,17 @@
 package com.ditchoom.quic.quiche.core.observe
 
 import com.ditchoom.io.loop.Counter
+import com.ditchoom.quic.DropReason
+import com.ditchoom.quic.Dropped
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicDatagramDrops
 import com.ditchoom.quic.QuicStatsRead
 
 /** What a connection did with the threads and datagrams that reached it: any thread counts, tests read. */
-internal class ConnCounts {
+internal class ConnCounts(
+    /** What the connection tells its observer: nothing, unless it was built under a watch. */
+    val facts: ConnFacts = ConnFacts.Off,
+) {
     /** What its timer did: counted only by whoever is inside, so plain fields; a test reads them between operations. */
     val timer = TimerCounts()
 
@@ -154,31 +159,69 @@ internal class ConnCounts {
 
     fun datagramCopied() = copied.increment()
 
-    fun datagramDropped() = dropped.increment()
+    /** A datagram was dropped without a connection answer; [why] says where, and the flight's own record names its path. */
+    fun datagramDropped(why: DropReason = DropReason.CopyRefusedAtEnd) {
+        dropped.increment()
+        if (why != DropReason.NoSocketForPath &&
+            why != DropReason.TooManyPeerAddresses
+        ) {
+            facts.leveled(why.level) { Dropped(it, why, null, null) }
+        }
+    }
 
-    fun lateDatagram() = late.increment()
+    fun lateDatagram() {
+        late.increment()
+        facts.debug { Dropped(it, DropReason.AfterConnectionEnded, null, null) }
+    }
 
     fun closeResent() = resent.increment()
 
-    fun datagramsOverflowed(count: Long) = overflowed.add(count)
+    fun datagramsOverflowed(count: Long) {
+        overflowed.add(count)
+        facts.leveled(DropReason.MessagesOverflowed.level) { Dropped(it, DropReason.MessagesOverflowed, null, null) }
+    }
 
-    fun datagramRefusedQueueFull() = refused.increment()
+    fun datagramRefusedQueueFull() {
+        refused.increment()
+        facts.leveled(DropReason.MessageQueueFull.level) { Dropped(it, DropReason.MessageQueueFull, null, null) }
+    }
 
     fun pacingClockMismatch() = mismatched.increment()
 
-    fun datagramEvicted() = evicted.increment()
+    fun datagramEvicted() {
+        evicted.increment()
+        facts.leveled(DropReason.MessageEvicted.level) { Dropped(it, DropReason.MessageEvicted, null, null) }
+    }
 
-    fun datagramExpiredOutgoing() = expiredOut.increment()
+    fun datagramExpiredOutgoing() {
+        expiredOut.increment()
+        facts.leveled(DropReason.MessageExpiredOutgoing.level) { Dropped(it, DropReason.MessageExpiredOutgoing, null, null) }
+    }
 
-    fun datagramDroppedUnsendable() = unsendable.increment()
+    fun datagramDroppedUnsendable() {
+        unsendable.increment()
+        facts.leveled(DropReason.MessageUnsendable.level) { Dropped(it, DropReason.MessageUnsendable, null, null) }
+    }
 
-    fun datagramExpiredIncoming() = expiredIn.increment()
+    fun datagramExpiredIncoming() {
+        expiredIn.increment()
+        facts.leveled(DropReason.MessageExpiredIncoming.level) { Dropped(it, DropReason.MessageExpiredIncoming, null, null) }
+    }
 
-    fun datagramDroppedAtClose() = droppedAtClose.increment()
+    fun datagramDroppedAtClose() {
+        droppedAtClose.increment()
+        facts.leveled(DropReason.MessagesDroppedAtClose.level) { Dropped(it, DropReason.MessagesDroppedAtClose, null, null) }
+    }
 
-    fun datagramsDroppedAtClose(count: Int) = droppedAtClose.add(count)
+    fun datagramsDroppedAtClose(count: Int) {
+        droppedAtClose.add(count)
+        if (count > 0) facts.leveled(DropReason.MessagesDroppedAtClose.level) { Dropped(it, DropReason.MessagesDroppedAtClose, null, null) }
+    }
 
-    fun datagramsUnheldAtEnd(count: Int) = unheld.add(count)
+    fun datagramsUnheldAtEnd(count: Int) {
+        unheld.add(count)
+        if (count > 0) facts.leveled(DropReason.MessagesUnreadAtEnd.level) { Dropped(it, DropReason.MessagesUnreadAtEnd, null, null) }
+    }
 
     /** Every count, read now. */
     fun seen(): CountsSeen =

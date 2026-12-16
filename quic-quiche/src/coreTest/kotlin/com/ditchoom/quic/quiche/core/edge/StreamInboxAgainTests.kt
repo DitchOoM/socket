@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.WorkInbox
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReceiver
@@ -104,6 +105,7 @@ class StreamInboxAgainTests {
         override fun stopReading(
             stream: QuicStreamId,
             code: QuicAppErrorCode,
+            why: AbortWhy,
         ) = Unit
 
         override fun receiverLeft() = Unit

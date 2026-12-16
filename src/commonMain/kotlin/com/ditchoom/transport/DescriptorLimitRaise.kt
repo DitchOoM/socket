@@ -99,9 +99,10 @@ class DescriptorBudget
             policy: DescriptorLimitPolicy,
             watch: Watch,
             at: Where.Server,
+            facts: LinkFacts = LinkFacts.OfTcp,
         ) {
-            if (warm.load()) return report(policy, watch, at)
-            withContext(blockingWork + NonCancellable) { report(policy, watch, at) }
+            if (warm.load()) return report(policy, watch, at, facts)
+            withContext(blockingWork + NonCancellable) { report(policy, watch, at, facts) }
             warm.store(true)
         }
 
@@ -109,13 +110,14 @@ class DescriptorBudget
             policy: DescriptorLimitPolicy,
             watch: Watch,
             at: Where.Server,
+            facts: LinkFacts,
         ) {
             val raise =
                 when (policy) {
                     DescriptorLimitPolicy.LeaveAsIs -> DescriptorRaise.Declined
                     DescriptorLimitPolicy.RaiseToHard -> raisedOnce()
                 }
-            warnIfLow(readDescriptorLimit(), ::readDescriptorCeiling, raise, watch, at)
+            warnIfLow(readDescriptorLimit(), ::readDescriptorCeiling, raise, watch, at, facts)
         }
 
         private fun raisedOnce(): DescriptorRaise {
@@ -139,8 +141,9 @@ internal fun warnIfLow(
     raise: DescriptorRaise,
     watch: Watch,
     at: Where.Server,
+    facts: LinkFacts = LinkFacts.OfTcp,
 ) {
     if (soft is DescriptorLimit.Soft && soft.descriptors < LOW_DESCRIPTOR_LIMIT) {
-        watch.tell { DescriptorLimitLow(DescriptorLimits(soft, hard()), raise, LOW_DESCRIPTOR_LIMIT, at) }
+        watch.tell { facts.descriptorLimitLow(DescriptorLimits(soft, hard()), raise, LOW_DESCRIPTOR_LIMIT, at) }
     }
 }

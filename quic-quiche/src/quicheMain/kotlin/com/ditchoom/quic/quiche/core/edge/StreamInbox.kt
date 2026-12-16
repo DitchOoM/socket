@@ -9,6 +9,7 @@ import com.ditchoom.io.decode.threadAllocatedBytes
 import com.ditchoom.io.decode.threadAllocationMeasured
 import com.ditchoom.io.loop.Queue
 import com.ditchoom.io.loop.reportOnThisThread
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamReceiver
@@ -18,6 +19,7 @@ import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.observe.deliveredOnLane
 import com.ditchoom.quic.quiche.core.sched.HandlerSite
 import com.ditchoom.quic.quiche.core.sched.QueuedOnce
 import com.ditchoom.quic.quiche.core.stream.Retry
@@ -287,12 +289,13 @@ internal class StreamInbox(
                     InboxReturned.Yes -> Unit
                     InboxReturned.No -> {
                         // A receiver that throws gives the stream up: the peer is told to stop, and nothing more is called.
-                        connection.stopReading(stream, failedCode)
+                        connection.stopReading(stream, failedCode, AbortWhy.ReceiverThrew)
                         letGo()
                     }
                 }
             }
             val taken = (lent.position() - start).coerceIn(0, length)
+            connection.counts.facts.deliveredOnLane(stream.id, taken, false)
             held = length - taken
             start = if (held == 0) 0 else start + taken
             // Room made during a call that took nothing turned InCall into RoomInCall: the held bytes move.
@@ -301,6 +304,7 @@ internal class StreamInbox(
         when (val now = ending) {
             is InboxEnding.With ->
                 if (held == 0) {
+                    if (now.end == ScopedRead.End.PeerFinished) connection.counts.facts.deliveredOnLane(stream.id, 0, true)
                     receiver.onEnd(now.end.asEnd())
                     return letGo()
                 }

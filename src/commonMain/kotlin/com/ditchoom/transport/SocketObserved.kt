@@ -47,6 +47,16 @@ interface ConnectSummary : Observed {
     val timing: ConnectTiming
 }
 
+/**
+ * A link's end, as every layer tells it: [end] (the one every waiter on it got), after [lifetime] and [totals]. TCP's is [Ended]
+ * and QUIC's is `QuicEnded`, each in its own layer; `is EndSummary` takes both.
+ */
+interface EndSummary : Observed {
+    val end: End
+    val totals: LinkTotals
+    val lifetime: Duration
+}
+
 /** A connect phase of kind [phase] began at [startedAt]. */
 @ConsistentCopyVisibility
 data class PhaseStarted internal constructor(
@@ -158,12 +168,13 @@ data class HandshakeRefused
  */
 @ConsistentCopyVisibility
 data class Ended internal constructor(
-    val end: End,
-    val totals: LinkTotals,
-    val lifetime: Duration,
+    override val end: End,
+    override val totals: LinkTotals,
+    override val lifetime: Duration,
     override val at: Where,
 ) : Fact(),
-    SocketObserved {
+    SocketObserved,
+    EndSummary {
     override val level: Level get() = levelOf(end)
 
     override fun write(out: FactWriter) {
@@ -408,7 +419,8 @@ sealed interface SlowStep {
     data object Allowed : SlowStep
 }
 
-internal fun levelOf(end: End): Level =
+@InternalSocketApi
+fun levelOf(end: End): Level =
     when (end) {
         is End.Threw, is End.Violated -> Level.Problem
         is End.Broke -> Level.Warning

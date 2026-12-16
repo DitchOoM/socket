@@ -499,12 +499,13 @@ public final class com/ditchoom/transport/ConnectRaceKt {
 
 public final class com/ditchoom/transport/ConnectRecorder : kotlin/coroutines/AbstractCoroutineContextElement, com/ditchoom/transport/AttemptLog {
 	public static final field Key Lcom/ditchoom/transport/ConnectRecorder$Key;
-	public fun <init> (Lcom/ditchoom/sansio/Watch$On;Lcom/ditchoom/sansio/Where$Link;IZLcom/ditchoom/io/Clocks;)V
-	public synthetic fun <init> (Lcom/ditchoom/sansio/Watch$On;Lcom/ditchoom/sansio/Where$Link;IZLcom/ditchoom/io/Clocks;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/sansio/Watch$On;Lcom/ditchoom/sansio/Where$Link;IZLcom/ditchoom/io/Clocks;Lcom/ditchoom/transport/LinkFacts;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Watch$On;Lcom/ditchoom/sansio/Where$Link;IZLcom/ditchoom/io/Clocks;Lcom/ditchoom/transport/LinkFacts;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun connected (Lcom/ditchoom/transport/Tls;)V
 	public fun ended (Ljava/lang/Object;Lcom/ditchoom/transport/AttemptResult;)V
 	public final fun failed (Lcom/ditchoom/outcome/Failure;)V
 	public final fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public final fun getTold ()Lcom/ditchoom/sansio/Watch$On;
 	public final fun handshook ()V
 	public final fun resolved-SxA4cEA (Ljava/lang/String;Ljava/util/List;J)V
 	public final fun resolving-5sfh64U (Ljava/lang/String;)J
@@ -711,7 +712,8 @@ public final class com/ditchoom/transport/Defect : com/ditchoom/sansio/Fact, com
 public final class com/ditchoom/transport/DescriptorBudget {
 	public static final field Companion Lcom/ditchoom/transport/DescriptorBudget$Companion;
 	public fun <init> ()V
-	public final fun onServerBind (Lcom/ditchoom/transport/DescriptorLimitPolicy;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Server;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun onServerBind (Lcom/ditchoom/transport/DescriptorLimitPolicy;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/transport/LinkFacts;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun onServerBind$default (Lcom/ditchoom/transport/DescriptorBudget;Lcom/ditchoom/transport/DescriptorLimitPolicy;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Server;Lcom/ditchoom/transport/LinkFacts;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/transport/DescriptorBudget$Companion {
@@ -764,17 +766,23 @@ public abstract interface class com/ditchoom/transport/DialTarget {
 	public abstract fun getDialPort ()I
 }
 
-public final class com/ditchoom/transport/Ended : com/ditchoom/sansio/Fact, com/ditchoom/transport/SocketObserved {
+public abstract interface class com/ditchoom/transport/EndSummary : com/ditchoom/sansio/Observed {
+	public abstract fun getEnd ()Lcom/ditchoom/outcome/End;
+	public abstract fun getLifetime-UwyO8pc ()J
+	public abstract fun getTotals ()Lcom/ditchoom/transport/LinkTotals;
+}
+
+public final class com/ditchoom/transport/Ended : com/ditchoom/sansio/Fact, com/ditchoom/transport/EndSummary, com/ditchoom/transport/SocketObserved {
 	public final fun component1 ()Lcom/ditchoom/outcome/End;
 	public final fun component2 ()Lcom/ditchoom/transport/LinkTotals;
 	public final fun component3-UwyO8pc ()J
 	public final fun component4 ()Lcom/ditchoom/sansio/Where;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun getEnd ()Lcom/ditchoom/outcome/End;
 	public fun getLevel-al5wPf0 ()I
-	public final fun getLifetime-UwyO8pc ()J
-	public final fun getTotals ()Lcom/ditchoom/transport/LinkTotals;
+	public fun getLifetime-UwyO8pc ()J
+	public fun getTotals ()Lcom/ditchoom/transport/LinkTotals;
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
@@ -961,9 +969,31 @@ public final class com/ditchoom/transport/LinkCounts$Off : com/ditchoom/transpor
 }
 
 public final class com/ditchoom/transport/LinkEnd {
-	public fun <init> (Lkotlin/time/TimeSource;)V
+	public fun <init> (Lkotlin/time/TimeSource;Lcom/ditchoom/transport/LinkFacts;)V
+	public synthetic fun <init> (Lkotlin/time/TimeSource;Lcom/ditchoom/transport/LinkFacts;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun arm (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;)V
 	public final fun end (Lcom/ditchoom/outcome/End;JJ)V
+}
+
+public abstract interface class com/ditchoom/transport/LinkFacts {
+	public abstract fun connected (Lcom/ditchoom/transport/ConnectTiming;Lcom/ditchoom/transport/Tls;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+	public abstract fun descriptorLimitLow (Lcom/ditchoom/io/DescriptorLimits;Lcom/ditchoom/io/DescriptorRaise;JLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+	public abstract fun ended-exY8QGI (Lcom/ditchoom/outcome/End;Lcom/ditchoom/transport/LinkTotals;JLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+	public abstract fun failed (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/transport/ConnectTiming;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+	public abstract fun phaseEnded (Lcom/ditchoom/transport/ConnectPhase;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+	public abstract fun phaseStarted (Lcom/ditchoom/transport/PhaseKind;Lkotlin/time/Instant;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+	public abstract fun stillWaiting--oR9lek (IJLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+}
+
+public final class com/ditchoom/transport/LinkFacts$OfTcp : com/ditchoom/transport/LinkFacts {
+	public static final field INSTANCE Lcom/ditchoom/transport/LinkFacts$OfTcp;
+	public fun connected (Lcom/ditchoom/transport/ConnectTiming;Lcom/ditchoom/transport/Tls;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+	public fun descriptorLimitLow (Lcom/ditchoom/io/DescriptorLimits;Lcom/ditchoom/io/DescriptorRaise;JLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+	public fun ended-exY8QGI (Lcom/ditchoom/outcome/End;Lcom/ditchoom/transport/LinkTotals;JLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+	public fun failed (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/transport/ConnectTiming;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+	public fun phaseEnded (Lcom/ditchoom/transport/ConnectPhase;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+	public fun phaseStarted (Lcom/ditchoom/transport/PhaseKind;Lkotlin/time/Instant;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
+	public fun stillWaiting--oR9lek (IJLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
 }
 
 public final class com/ditchoom/transport/LinkNames {
@@ -1727,11 +1757,8 @@ public final class com/ditchoom/transport/SocketController$DefaultImpls {
 
 public final class com/ditchoom/transport/SocketEvents {
 	public static final field INSTANCE Lcom/ditchoom/transport/SocketEvents;
-	public final fun accepted (ILcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
 	public final fun defect (Ljava/lang/Throwable;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
-	public final fun ended-zkXUZaI (Lcom/ditchoom/outcome/End;JJJLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
 	public final fun lost (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/transport/AttemptResult;
-	public final fun stepHeld-vLdBGDU (Lcom/ditchoom/transport/StepSite;JJLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
 	public final fun stream (J)Lcom/ditchoom/transport/StepSite;
 }
 
@@ -1786,6 +1813,10 @@ public final class com/ditchoom/transport/SocketNetwork$DefaultImpls {
 }
 
 public abstract interface class com/ditchoom/transport/SocketObserved : com/ditchoom/sansio/Observed {
+}
+
+public final class com/ditchoom/transport/SocketObservedKt {
+	public static final fun levelOf (Lcom/ditchoom/outcome/End;)I
 }
 
 public final class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads {

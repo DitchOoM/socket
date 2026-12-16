@@ -10,6 +10,7 @@ import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
+import com.ditchoom.sansio.PassCounter
 
 /**
  * Every piece of native memory one client connection, or one server, holds from the caller's factory, freed together
@@ -59,12 +60,13 @@ internal class EdgeMemory(
     fun loopMemory(
         arenaBytes: Int,
         datagrams: DatagramClass,
+        passes: PassCounter = PassCounter(),
     ): LoopMemory =
         LoopMemory(
             List(LoopMemory.COPY_SLOTS) { native(datagrams.bytes) },
             List(LoopMemory.DRAIN_SLOTS) { native(LoopMemory.DRAIN_BYTES) },
             FlightArena(native(arenaBytes)),
-        ) { factory.nativeBytes(datagrams.bytes) }.also { shared -> alsoReleases(shared::close) }
+        ) { factory.nativeBytes(datagrams.bytes) }.countedBy(passes).also { shared -> alsoReleases(shared::close) }
 
     fun freeAll() {
         for (bytes in owned) bytes.free()

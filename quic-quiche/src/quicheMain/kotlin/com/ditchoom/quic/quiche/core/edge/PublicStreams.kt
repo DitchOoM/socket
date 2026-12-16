@@ -23,11 +23,13 @@ import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ScopedRead
+import com.ditchoom.quic.StopSkippedWhy
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.observe.stopSkipped
 import com.ditchoom.sansio.Clock
 import com.ditchoom.transport.ScopedReads
 import kotlinx.coroutines.Runnable
@@ -216,7 +218,16 @@ internal class CoreReceiveStream(
         if (!half.isOpen()) return
         // Inside, once the stream was looked at: a stream that already gave its end keeps it (the app's next read gets the peer's end,
         // not ours), whatever order the session's end and that read came in.
-        connection.lookThenStop(id, Runnable { if (!endGiven()) stop(code) })
+        connection.lookThenStop(
+            id,
+            Runnable {
+                if (endGiven()) {
+                    connection.counts.facts.stopSkipped(id.id, StopSkippedWhy.EndAlreadyGiven)
+                } else {
+                    stop(code)
+                }
+            },
+        )
     }
 
     override fun receive(receiver: QuicStreamReceiver): StreamReceive {

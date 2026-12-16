@@ -21,6 +21,7 @@ import com.ditchoom.quic.quiche.core.loop.Readiness
 import com.ditchoom.quic.quiche.core.loop.Route
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
+import com.ditchoom.quic.quiche.core.observe.ServerFacts
 import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.CallerSend
@@ -49,6 +50,9 @@ import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SharedOnly
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
+import com.ditchoom.sansio.PassCounter
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
 import com.ditchoom.udp.EncodedSockAddr
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.Volatile
@@ -152,6 +156,8 @@ internal class ServerRig(
     unencodable: Set<PathKey> = emptySet(),
     /** The key the server derives its stateless reset tokens from. */
     key: ResetKey = ResetKey.PerServer,
+    /** Who the server's facts are told to: nobody unless a test watches. */
+    observe: Watch = Watch.Off,
 ) {
     private val resets = ResetTokens(key, SystemEntropy.shared)
 
@@ -159,7 +165,7 @@ internal class ServerRig(
     val io = BoundedIo(kernelBuffer)
     val poller = FakePoller()
     val loop = loopOver(poller, clock)
-    val counts = ServerCounts()
+    val counts = ServerCounts(ServerFacts.of(observe, Where.Server(LOCAL.port), PassCounter()))
     val sinks = ArrayList<RecordingSink>()
 
     /** Every connection accepted, in order. */

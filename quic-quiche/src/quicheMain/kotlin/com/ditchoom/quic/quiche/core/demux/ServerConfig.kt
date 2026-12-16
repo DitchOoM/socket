@@ -8,6 +8,7 @@ import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
 import com.ditchoom.quic.quiche.core.udp.SocketBounds
 import com.ditchoom.quic.quiche.core.udp.SocketChoice
+import com.ditchoom.sansio.Watch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -82,4 +83,6 @@ internal class ServerConfig(
     val socketBounds: SocketBounds = SocketBounds.Default,
     /** The clocks every accepted connection's ages, traces and notes read: the process's unless a simulation drives its own. */
     val clocks: Clocks = Clocks.System,
+    /** Who the server's connections and the server itself tell their facts to: nobody unless an observer asked. */
+    val observe: Watch = Watch.Off,
 )

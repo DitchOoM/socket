@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.ConnWork
@@ -30,7 +31,7 @@ internal fun StreamTable.resetBothWays(
     code: QuicAppErrorCode,
 ) {
     stopReading(stream, code)
-    io.shutdown(stream, ShutdownSide.Write, code.value)
+    io.shutdown(stream, ShutdownSide.Write, code.value, AbortWhy.AppAsked)
     sendReset(stream, code)
 }
 
@@ -54,7 +55,7 @@ internal class ResetSendWork(
     private val code: QuicAppErrorCode,
 ) : ConnWork() {
     override fun run(inside: Inside) {
-        inside.streams.io.shutdown(stream, ShutdownSide.Write, code.value)
+        inside.streams.io.shutdown(stream, ShutdownSide.Write, code.value, AbortWhy.AppAsked)
         inside.streams.sendReset(stream, code)
     }
 
@@ -65,8 +66,9 @@ internal class ResetSendWork(
 internal class StopWork(
     private val stream: QuicStreamId,
     private val code: QuicAppErrorCode,
+    private val why: AbortWhy = AbortWhy.AppAsked,
 ) : ConnWork() {
-    override fun run(inside: Inside) = inside.streams.stopReading(stream, code)
+    override fun run(inside: Inside) = inside.streams.stopReading(stream, code, why)
 
     override fun gone(end: ConnEnd) = Unit
 }

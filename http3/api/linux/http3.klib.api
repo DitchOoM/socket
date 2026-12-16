@@ -3523,6 +3523,21 @@ final class com.ditchoom.http.h3/Http3TransportException : kotlin/Exception { //
         final fun <get-failure>(): com.ditchoom.http.h3/Http3TransportFailure // com.ditchoom.http.h3/Http3TransportException.failure.<get-failure>|<get-failure>(){}[0]
 }
 
+final class com.ditchoom.http.h3/Joined : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/Joined|null[0]
+    final val at // com.ditchoom.http.h3/Joined.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/Joined.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3/Joined.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/Joined.level.<get-level>|<get-level>(){}[0]
+    final val on // com.ditchoom.http.h3/Joined.on|{}on[0]
+        final fun <get-on>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/Joined.on.<get-on>|<get-on>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/Joined.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/Joined.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Joined.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Joined.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/Joined.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.http.h3/QpackAcknowledgments { // com.ditchoom.http.h3/QpackAcknowledgments|null[0]
     constructor <init>() // com.ditchoom.http.h3/QpackAcknowledgments.<init>|<init>(){}[0]
 

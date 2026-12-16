@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.OpPlace
+import com.ditchoom.quic.quiche.core.observe.delivered
 import com.ditchoom.quic.quiche.core.stream.InHand
 import com.ditchoom.quic.quiche.core.stream.NoStop
 import com.ditchoom.quic.quiche.core.stream.Retry
@@ -254,10 +255,17 @@ internal class ReadInbox(
             return when (met) {
                 // A full buffer cannot happen here: a read needs no more than the buffer's room, grown by its caller.
                 is ReadEnd.Open -> Retry.Again
-                is ReadEnd.Ended -> if (length == 0) answered(met.answer) else unmet(met)
+                is ReadEnd.Ended ->
+                    if (length == 0) {
+                        if (met.finished()) connection.counts.facts.delivered(stream.id, 0, true)
+                        answered(met.answer)
+                    } else {
+                        unmet(met)
+                    }
             }
         }
         letLeaseGo()
+        connection.counts.facts.delivered(stream.id, length, met is ReadEnd.Ended && met.finished())
         val decoded = decodeOnLoop(from, until)
         return when (buffer.lend(waiting, from, until, lentAs(waiting.want.unread, met), decoded)) {
             Landed.First -> settledOr()
@@ -415,4 +423,10 @@ internal class ReadInbox(
         scheduled.store(0)
         connectionEnded(end)
     }
+}
+
+/** Whether this end is the peer's FIN, which came with the bytes a read was lent or after the last of them. */
+private fun ReadEnd.Ended.finished(): Boolean {
+    val ended = answer
+    return ended is ReadNext.Ended && ended.end == ScopedRead.End.PeerFinished
 }

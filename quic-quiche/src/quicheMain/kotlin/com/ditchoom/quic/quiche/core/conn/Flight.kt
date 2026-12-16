@@ -3,16 +3,29 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.DatagramReceived
+import com.ditchoom.quic.DatagramSent
+import com.ditchoom.quic.Dropped
+import com.ditchoom.quic.NetworkChangeKind
+import com.ditchoom.quic.NetworkTold
+import com.ditchoom.quic.PathLabel
+import com.ditchoom.quic.PathMoveStep
+import com.ditchoom.quic.PathStepTaken
+import com.ditchoom.quic.TimerFired
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.errorCode
 import com.ditchoom.quic.quiche.core.life.flightCode
+import com.ditchoom.quic.quiche.core.observe.ConnFacts
 import com.ditchoom.quic.quiche.core.observe.DriverActions
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.OpRecord
 import com.ditchoom.quic.quiche.core.observe.OpTrail
+import com.ditchoom.quic.quiche.core.observe.debug
+import com.ditchoom.quic.quiche.core.observe.leveled
+import com.ditchoom.quic.quiche.core.observe.pathLabel
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.trace.TraceCapture
@@ -56,7 +69,14 @@ internal class ConnFlight(
     private val capture: TraceCapture,
     private val originNanos: Long,
     clock: LoopClock,
+    /** What the connection tells its observer of what it records here; off, each place below reads one flag. */
+    val facts: ConnFacts = ConnFacts.Off,
 ) {
+    /** The peer's address as a fact names it, made on first use: a connection nobody watches never makes it. */
+    private val peerLabelLazy: PathLabel by lazy(LazyThreadSafetyMode.NONE) { pathLabel(peer.family, peer.port, peer.hi, peer.lo) }
+
+    fun peerLabel(): PathLabel = peerLabelLazy
+
     /** Any thread: the stages of the operations callers hand the connection, which this writes among its records. */
     val ops = OpLog(OpTrail(size.ops), clock)
     private val ring = FlightRing(size.records)
@@ -89,7 +109,10 @@ internal class ConnFlight(
         bytes: NativeBytes,
         offset: Int,
         length: Int,
-    ) = datagram(FlightKind.DatagramIn, now, bytes, offset, length)
+    ) {
+        facts.debug { DatagramReceived(it, length.bytes, peerLabelLazy) }
+        datagram(FlightKind.DatagramIn, now, bytes, offset, length)
+    }
 
     fun datagramOut(
         now: Nanos,
@@ -98,6 +121,7 @@ internal class ConnFlight(
         length: Int,
     ) {
         passOut++
+        facts.debug { DatagramSent(it, length.bytes, peerLabelLazy) }
         datagram(FlightKind.DatagramOut, now, bytes, offset, length)
     }
 
@@ -105,7 +129,10 @@ internal class ConnFlight(
     fun network(
         now: Nanos,
         code: Int,
-    ) = ring.event(FlightKind.NetworkEvent, now.value, code, 0, peerId, 0L, 0L)
+    ) {
+        facts.leveled(NetworkChangeKind.entries[code].level) { NetworkTold(it, NetworkChangeKind.entries[code]) }
+        ring.event(FlightKind.NetworkEvent, now.value, code, 0, peerId, 0L, 0L)
+    }
 
     /** A datagram of [length] bytes, for or from the address [family]/[port]/[hi]/[lo], was dropped for [why]. */
     fun dropped(
@@ -116,7 +143,10 @@ internal class ConnFlight(
         port: Int,
         hi: Long,
         lo: Long,
-    ) = ring.put(FlightKind.DatagramDropped, now.value, why.ordinal, ring.bindAddress(family, port, hi, lo), peerId, length, 0L, 0L)
+    ) {
+        facts.leveled(why.reason.level) { Dropped(it, why.reason, length.bytes, pathLabel(family, port, hi, lo)) }
+        ring.put(FlightKind.DatagramDropped, now.value, why.ordinal, ring.bindAddress(family, port, hi, lo), peerId, length, 0L, 0L)
+    }
 
     /** The first datagram was stamped [offsetNanos] off the loop's clock at [now] (ahead when positive): another clock's. */
     fun pacingClockMismatch(
@@ -125,7 +155,10 @@ internal class ConnFlight(
     ) = ring.event(FlightKind.PacingClockMismatch, now.value, 0, 0, peerId, offsetNanos, 0L)
 
     /** The connection's deadline fell due and quiche's timeout runs at [now]. */
-    fun timerFired(now: Nanos) = ring.event(FlightKind.TimerFire, now.value, 0, 0, peerId, 0L, 0L)
+    fun timerFired(now: Nanos) {
+        facts.debug { TimerFired(it) }
+        ring.event(FlightKind.TimerFire, now.value, 0, 0, peerId, 0L, 0L)
+    }
 
     /**
      * A write-out pass ended as [wrote]: recorded after its datagrams, with how many, at the newest record's time. One that
@@ -148,7 +181,10 @@ internal class ConnFlight(
     fun path(
         now: Nanos,
         mark: PathMark,
-    ) = ring.event(FlightKind.QuichePathEvent, now.value, mark.ordinal, 0, peerId, 0L, 0L)
+    ) {
+        facts.leveled(PathMoveStep.entries[mark.ordinal].level) { PathStepTaken(it, PathMoveStep.entries[mark.ordinal]) }
+        ring.event(FlightKind.QuichePathEvent, now.value, mark.ordinal, 0, peerId, 0L, 0L)
+    }
 
     /** The connection ended as [end]: recorded with its codes, and written to the trace as an error line naming it. */
     fun ended(

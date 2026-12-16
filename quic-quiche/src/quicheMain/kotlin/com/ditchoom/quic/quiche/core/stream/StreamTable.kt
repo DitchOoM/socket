@@ -5,12 +5,18 @@ import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.LongObjectMap
 import com.ditchoom.io.loop.pool.LongQueue
 import com.ditchoom.io.loop.pool.LongSet
+import com.ditchoom.quic.AbortKind
+import com.ditchoom.quic.AbortWhy
+import com.ditchoom.quic.DiscardWhy
+import com.ditchoom.quic.Doer
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheStreamIter
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
+import com.ditchoom.quic.quiche.core.observe.abortedWithoutCode
+import com.ditchoom.quic.quiche.core.observe.opened
 import kotlinx.coroutines.Runnable
 
 /**
@@ -90,19 +96,25 @@ internal class StreamTable(
      * The peer told us to stop sending on [id]: our side ended. quiche answered the STOP_SENDING with the RESET_STREAM
      * RFC 9000 §3.5 asks for when it read it, so nothing is sent here.
      */
-    fun stopped(id: QuicStreamId) = sendEnded(id, Side.Stopped)
+    fun stopped(id: QuicStreamId) {
+        if (entries.getOrDefault(id.id, absent).sent is Side.Open) {
+            io.facts.abortedWithoutCode(id.id, AbortKind.Stop, Doer.Peer, AbortWhy.PeerAsked)
+        }
+        sendEnded(id, Side.Stopped)
+    }
 
     /** Stops reading [id] with [code]: what arrived is dropped, and the peer, unless its side ended, is told to stop. */
     fun stopReading(
         id: QuicStreamId,
         code: QuicAppErrorCode,
+        why: AbortWhy = AbortWhy.AppAsked,
     ) {
         val entry = entries.getOrDefault(id.id, absent)
         if (entry === absent || entry.received !is Side.Open) return
-        when (val side = drain.drop(id)) {
+        when (val side = drain.drop(id, DiscardWhy.ReadingStopped)) {
             is Side.Ended -> entry.receiveEnded(side)
             is Side.Open, is Side.Abandoned -> {
-                io.shutdown(id, ShutdownSide.Read, code.value)
+                io.shutdown(id, ShutdownSide.Read, code.value, why)
                 entry.receiveEnded(Side.Stopped)
             }
         }
@@ -234,6 +246,7 @@ internal class StreamTable(
         if (send.send(QuicStreamId(lane.next), 0L, 0, WriteEnd.More).code() == QUICHE_ERR_STREAM_LIMIT) return Opened.AtLimit
         val id = lane.spend()
         entry(id)
+        io.facts.opened(id.id, Doer.Us)
         opened = id.id
         return Opened.Opened
     }
@@ -288,12 +301,13 @@ internal class StreamTable(
             entry !== absent -> arrived(entry)
             peerOpened.firstSight(id) == Sight.First -> {
                 entry(id)
+                io.facts.opened(id.id, Doer.Peer)
                 incoming.addLast(id.id)
                 handedUp++
             }
             // A spent stream quiche still holds: what arrived after its entry went (the peer's reset after we stopped
             // reading it) is read, so quiche lets it go.
-            else -> drain.drop(id)
+            else -> drain.drop(id, DiscardWhy.NobodyReads)
         }
         return true
     }
@@ -302,7 +316,7 @@ internal class StreamTable(
     private fun arrived(entry: StreamEntry) {
         if (entry.reader !== Nobody) handedUp++
         if (entry.reader !== Nobody || entry.received is Side.Open) return entry.wakeReader(this)
-        when (val side = drain.drop(entry.id)) {
+        when (val side = drain.drop(entry.id, if (entry.received is Side.Abandoned) DiscardWhy.Abandoned else DiscardWhy.NobodyReads)) {
             is Side.Ended -> entry.receiveEnded(side)
             is Side.Open, is Side.Abandoned -> Unit
         }

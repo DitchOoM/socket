@@ -2,11 +2,13 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.core.stream.DrainSlot
 import com.ditchoom.quic.quiche.core.udp.MadeMemory
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
+import com.ditchoom.sansio.PassCounter
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -17,12 +19,20 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * carries, whatever the number of connections. The [copies] are the first copy slots; [more] makes another slot's
  * memory the first time every earlier one is in use, up to [COPY_CAP], and [close] frees what it made.
  */
+@Confined
 internal class LoopMemory(
     copies: List<NativeBytes>,
     drains: List<NativeBytes>,
     val arena: FlightArena,
     more: () -> MadeMemory,
 ) {
+    /** The count of the passes of the loop this memory belongs to: what a fact made on the loop carries. */
+    var passes: PassCounter = PassCounter()
+        private set
+
+    /** This memory belongs to the loop that counts its passes in [counter]. */
+    fun countedBy(counter: PassCounter): LoopMemory = also { passes = counter }
+
     val slots = CopySlots(copies, COPY_CAP, more)
 
     val drains = FixedPool(drains.size) { DrainSlot(it, drains[it].address, drains[it].capacity) }

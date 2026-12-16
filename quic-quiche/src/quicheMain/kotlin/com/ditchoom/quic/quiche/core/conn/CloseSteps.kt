@@ -1,7 +1,19 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.CloseAsked
+import com.ditchoom.quic.CloseDatagramSent
+import com.ditchoom.quic.CloseHow
+import com.ditchoom.quic.CloseNotSent
+import com.ditchoom.quic.CloseNotSentWhy
+import com.ditchoom.quic.CloseReceived
+import com.ditchoom.quic.CloseWent
+import com.ditchoom.quic.ConnectionOver
+import com.ditchoom.quic.PathLabel
+import com.ditchoom.quic.PeerCloseKind
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.CloseChoice
@@ -15,10 +27,16 @@ import com.ditchoom.quic.quiche.core.life.LifeStep
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.Refusal
 import com.ditchoom.quic.quiche.core.life.refusalOf
+import com.ditchoom.quic.quiche.core.observe.info
+import com.ditchoom.quic.quiche.core.observe.leveled
+import com.ditchoom.quic.quiche.core.observe.warning
 import com.ditchoom.quic.quiche.core.path.Outgoing
+import com.ditchoom.quic.quiche.core.stream.Nobody
 import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.sansio.Foreign
+import com.ditchoom.sansio.Level
 import kotlinx.coroutines.Runnable
 
 /** Retries the streams quiche lets go on, and hands up the ones the peer opened, as [arrival]. */
@@ -35,7 +53,15 @@ internal fun ConnParts.close(
     choice: CloseChoice,
     end: ConnEnd,
     now: Nanos,
-) = life.close(choice, end, now, streams::closePoint)
+) {
+    flight.facts.info {
+        when (choice) {
+            is CloseChoice.Graceful -> CloseAsked(it, QuicError.NoError, CloseHow.Graceful)
+            is CloseChoice.Immediate -> CloseAsked(it, choice.error, CloseHow.Immediate)
+        }
+    }
+    life.close(choice, end, now, streams::closePoint)
+}
 
 /** quiche refused what the peer sent and holds the CONNECTION_CLOSE that says why: the close point, and it leaves in the next write. */
 internal fun ConnParts.quicheCloses() {
@@ -61,6 +87,7 @@ internal fun ConnParts.ending(
     when (ending) {
         is Ending.First -> {
             timer.disarm()
+            tellPeerClose(end)
             recordEnd(now, end)
         }
         is Ending.Already -> Unit
@@ -79,6 +106,10 @@ internal fun ConnParts.ended(
             is QuicStatsRead.Read -> sink.totals(read.stats.bytesReceived, read.stats.bytesSent)
             is QuicStatsRead.Ended -> Unit
         }
+    }
+    flight.facts.info {
+        val unread = held.unread()
+        ConnectionOver(it, outcome.went(), unread.bytes.toInt().bytes, unread.streams, unsentStreams(), unread.messages)
     }
     sink.ended(end, held, outcome, handshake.fate())
     inbox.shut(end) { work ->
@@ -223,6 +254,7 @@ internal fun ConnParts.keepClose(
     }
     when (egress.last()) {
         LastOut.Kept -> {
+            flight.facts.info { CloseDatagramSent(it, egress.lastSize().bytes, pathLabelOf(flight)) }
             val confirmation = handshake.confirmation()
             val address =
                 when (confirmation) {
@@ -232,7 +264,10 @@ internal fun ConnParts.keepClose(
                 }
             life.linger.closeOut(out, egress.closeDatagrams(out, confirmation), now, until, address)
         }
-        LastOut.Dropped, LastOut.None -> life.linger.silent(until)
+        LastOut.Dropped, LastOut.None -> {
+            flight.facts.warning { CloseNotSent(it, notSentWhy()) }
+            life.linger.silent(until)
+        }
     }
     return CloseSent.Yes
 }
@@ -290,7 +325,16 @@ internal fun ConnParts.writeClose(
     // Nothing more is served: a refused write leaves no close to keep, which is all a refusal changes here.
     egress.write(out, paths, flight, Datagrams.Off)
     return keepClose(now, out).also {
-        if (it == CloseSent.No && (life.quicheClosed() || closeCannotLeave())) life.linger.done()
+        if (it == CloseSent.No) {
+            // The close quiche holds never left, and never will: told, with why, before the linger lets go of it.
+            if (closeCannotLeave()) {
+                flight.facts.warning { CloseNotSent(it, CloseNotSentWhy.AmplificationLimit) }
+                life.linger.done()
+            } else if (life.quicheClosed()) {
+                flight.facts.warning { CloseNotSent(it, CloseNotSentWhy.AlreadyClosed) }
+                life.linger.done()
+            }
+        }
     }
 }
 
@@ -334,3 +378,50 @@ internal class EndDelivery(
 }
 
 private enum class ReadOut { Pending, Done }
+
+/** How a close asked of the connection went, as its fact names it. */
+private fun CloseOutcome.went(): CloseWent =
+    when (this) {
+        is CloseOutcome.Drained -> CloseWent.Drained
+        is CloseOutcome.LimitReached -> CloseWent.LimitReached
+        is CloseOutcome.Immediate -> CloseWent.Immediate
+        is CloseOutcome.EndedFirst -> CloseWent.EndedFirst
+        is CloseOutcome.NotAsked -> CloseWent.NotAsked
+    }
+
+/** How many streams still had a writer parked for room or an open send side with bytes owed, when the connection ended: told once. */
+private fun ConnParts.unsentStreams(): Long {
+    var count = 0L
+    streams.forEachEntry { entry -> if (entry.sent is Side.Open && entry.writer !== Nobody) count++ }
+    return count
+}
+
+/** Why the close quiche holds did not leave: where the write ended up decides it. */
+private fun ConnParts.notSentWhy(): CloseNotSentWhy =
+    when (egress.last()) {
+        LastOut.Dropped -> CloseNotSentWhy.NoSocketForPath
+        LastOut.Kept -> CloseNotSentWhy.AlreadyClosed
+        LastOut.None ->
+            if (role == QuicRole.Server && handshake.confirmation() == Confirmation.Pending) {
+                CloseNotSentWhy.AmplificationLimit
+            } else {
+                CloseNotSentWhy.NothingWritten
+            }
+    }
+
+private fun pathLabelOf(flight: ConnFlight): PathLabel = flight.peerLabel()
+
+/** The close the peer sent, when the end is one: a clean code is Info, any other a Warning. */
+private fun ConnParts.tellPeerClose(end: ConnEnd) {
+    if (end is ConnEnd.ByPeerTransport) {
+        flight.facts.leveled(
+            levelOfCode(end.error.code),
+        ) { CloseReceived(it, PeerCloseKind.Transport, end.error.code, Foreign(end.reason)) }
+    } else if (end is ConnEnd.ByPeerApplication) {
+        flight.facts.leveled(
+            levelOfCode(end.code.value),
+        ) { CloseReceived(it, PeerCloseKind.Application, end.code.value, Foreign(end.reason)) }
+    }
+}
+
+private fun levelOfCode(code: Long): Level = if (code == 0L) Level.Info else Level.Warning

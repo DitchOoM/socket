@@ -27,7 +27,11 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.resolveNetworkMonitor
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
+import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.certificateHost
+import kotlinx.coroutines.currentCoroutineContext
 
 /**
  * Connects to [host]:[port] (an address literal) on the run-to-completion core and returns once the handshake
@@ -66,6 +70,11 @@ internal suspend fun coreConnect(
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.
     verdictOn(options, radios = radios).orRefuse()
     ride.pinVerdict(options.migration).orRefuse()
+    // An observed connect names its connection and says who watches it: its recorder rides this coroutine's context, which the
+    // setup lane's thread does not see.
+    val recorder = currentCoroutineContext()[ConnectRecorder]
+    val observe = recorder?.told ?: Watch.Off
+    val linkName = recorder?.at ?: Where.Link("quic")
     val peerHost = peerHostFor(host)
     // What the certificate is matched on, and what the session is kept under: the address without brackets or zone.
     val certificateHost = certificateHost(serverName)
@@ -110,6 +119,8 @@ internal suspend fun coreConnect(
                         radios,
                         handlers,
                         maxFrameBytes,
+                        observe,
+                        linkName,
                     )
                 }
         ) {

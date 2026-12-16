@@ -10,6 +10,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -238,9 +239,10 @@ internal class CoreConnection(
     override fun stopReading(
         stream: QuicStreamId,
         code: QuicAppErrorCode,
+        why: AbortWhy,
     ) {
         edge.letGo(stream)
-        conn.submit(StopWork(stream, code), CallerPlace.HandToLoop)
+        conn.submit(StopWork(stream, code, why), CallerPlace.HandToLoop)
     }
 
     /** [StreamTable.looked] for [stream] inside the connection: [nothing] runs there when the stream held nothing for its parked read. */

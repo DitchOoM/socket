@@ -78,6 +78,9 @@ public annotation class ShowsSecrets
  */
 @ExperimentalSansIoApi
 public sealed class Disclosure {
+    /** What a fact made under this holds: one for each disclosure, shared by every such fact. */
+    internal val under: Made.Under = Made.Under(this)
+
     /** [text] as a credential: [Secret.Hidden], or [Secret.Revealed] where everything is shown. */
     public abstract fun secret(text: String): Secret
 

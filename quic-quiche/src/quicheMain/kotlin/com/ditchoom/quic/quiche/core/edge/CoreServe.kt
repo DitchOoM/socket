@@ -8,6 +8,7 @@ import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.ServeWatch
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
@@ -34,6 +35,7 @@ import com.ditchoom.quic.tuning.UdpBatching
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.onSuccess
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.withContext
@@ -244,6 +246,7 @@ private suspend fun coreServe(
             mismatch,
             sends,
             starter,
+            currentCoroutineContext()[ServeWatch]?.watch ?: config.observe,
         ).start()
     }
 }

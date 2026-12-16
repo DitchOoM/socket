@@ -25,6 +25,7 @@ import com.ditchoom.quic.quiche.core.conn.nameQlog
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
+import com.ditchoom.quic.quiche.core.observe.ConnFacts
 import com.ditchoom.quic.quiche.core.sched.Entrant
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.sched.SendPort
@@ -35,6 +36,10 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.nameTrafficSecretsLog
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.sansio.PassCounter
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
+import com.ditchoom.transport.LinkNames
 import com.ditchoom.udp.EncodedSockAddr
 import kotlinx.coroutines.Runnable
 
@@ -87,6 +92,9 @@ internal class ServerParts(
     val localKey: PathKey,
     /** The clocks the server's connections read: their ages, traces and notes. */
     val clocks: Clocks,
+    /** Who the server's connections tell their facts to, and the loop's pass count those facts carry. */
+    val observe: Watch = Watch.Off,
+    val passes: PassCounter = PassCounter(),
 )
 
 /**
@@ -106,6 +114,9 @@ internal class ConnBuild(
     /** Whether the connection's handshake completed, for the demux once it ended. */
     val handshake = HandshakeMark()
 
+    /** The name the connection's facts, and what runs on it, share. */
+    val link: Where.Link = if (parts.observe is Watch.On) LinkNames.next("quic") else Where.Link("quic")
+
     /** Names the connection's TLS key log before quiche reads its first datagram. */
     fun nameTrafficSecretsLog(
         capture: TraceCapture,
@@ -118,8 +129,9 @@ internal class ConnBuild(
         sink: ConnSink,
         capture: TraceCapture,
         session: QuicSessionId,
-    ): Conn =
-        buildConn(
+    ): Conn {
+        val facts = ConnFacts.of(parts.observe, link, parts.passes)
+        return buildConn(
             rules = parts.rules,
             q = q,
             side = ConnSide.Server,
@@ -134,8 +146,9 @@ internal class ConnBuild(
             time = parts.time,
             sink = HandshakeSink(sink, inProgress, handshake),
             loopEntrant = parts.loopEntrant,
-            counts = ConnCounts(),
+            counts = ConnCounts(facts),
         )
+    }
 }
 
 /**

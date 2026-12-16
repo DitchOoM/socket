@@ -16,12 +16,13 @@ import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.SlowStep
-import com.ditchoom.transport.SocketEvents
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -129,6 +130,7 @@ private class QuicDial(
             },
             tlsFollows = false,
             clocks = config.clocks,
+            facts = QuicLinkFacts,
         )
 
     /** The handshake completed on [connection]: its phase and [QuicConnected]; its path changes and end from now on. */
@@ -166,7 +168,8 @@ suspend fun QuicListener.Companion.bind(
     options: QuicOptions = QuicOptions.Default,
     host: String = ANY_ADDRESS,
     config: TransportConfig = TransportConfig.Default,
-): Outcome<QuicListener> = engine.serve(port, host, tls, options.offering(alpn)).answer(port).observedBy(config)
+): Outcome<QuicListener> =
+    withContext(config.serveContext()) { engine.serve(port, host, tls, options.offering(alpn)) }.answer(port).observedBy(config)
 
 /** [bind], then [block] with the listener as its receiver; the listener closes when [block] ends. */
 suspend fun <R> QuicListener.Companion.bind(
@@ -178,7 +181,17 @@ suspend fun <R> QuicListener.Companion.bind(
     host: String = ANY_ADDRESS,
     config: TransportConfig = TransportConfig.Default,
     block: @IoDsl suspend QuicListener.() -> R,
-): Outcome<R> = engine.serve(port, host, tls, options.offering(alpn)) { it.observedBy(config).block() }.answer(port)
+): Outcome<R> =
+    withContext(
+        config.serveContext(),
+    ) { engine.serve(port, host, tls, options.offering(alpn)) { it.observedBy(config).block() } }.answer(port)
+
+/** The context a serve runs in: it carries the watch, when there is one, so the server's connections tell their facts to it. */
+private fun TransportConfig.serveContext(): CoroutineContext =
+    when (val on = watch) {
+        Watch.Off -> EmptyCoroutineContext
+        is Watch.On -> ServeWatch(on)
+    }
 
 /** This listener, telling [config]'s observer, when it has one, of each connection it accepts and how each ended. */
 private suspend fun Outcome<QuicListener>.observedBy(config: TransportConfig): Outcome<QuicListener> =
@@ -186,7 +199,7 @@ private suspend fun Outcome<QuicListener>.observedBy(config: TransportConfig): O
 
 /** A bound listener: the process's descriptor limit is raised and checked ([DescriptorBudget]), then [config]'s watch applies. */
 private suspend fun QuicListener.observedBy(config: TransportConfig): QuicListener {
-    DescriptorBudget.Process.onServerBind(config.descriptorLimit, config.watch, Where.Server(port))
+    DescriptorBudget.Process.onServerBind(config.descriptorLimit, config.watch, Where.Server(port), QuicLinkFacts)
     return when (val watch = config.watch) {
         Watch.Off -> this
         is Watch.On -> ObservedListener(this, watch, config.slowStep)
@@ -227,8 +240,9 @@ private class ObservedListener(
 
     private fun accepted(connection: QuicConnection) {
         if (connection !is ObservableQuicLink) return
-        val at = LinkNames.next("quic")
-        watch.offer(SocketEvents.accepted(connection.remotePort, at))
+        val named = connection.name
+        val at = if (named is QuicName.Named) named.link else LinkNames.next("quic")
+        watch.offer(QuicAccepted(connection.remotePort, at))
         connection.observe(watch, at, slowStep)
     }
 

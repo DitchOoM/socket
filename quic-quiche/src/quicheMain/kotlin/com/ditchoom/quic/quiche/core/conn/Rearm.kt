@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.quiche.core.path.PathRead
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import kotlinx.coroutines.Runnable
 
@@ -65,6 +66,12 @@ internal fun ConnParts.expired(
             slots.ack.mustWrite()
             flight.timerFired(now)
             timer.expire()
+            if (flight.facts.info) {
+                when (val read = paths.read()) {
+                    is PathRead.Read -> flight.facts.lossesSeen(read.lost, read.probes)
+                    is PathRead.Unread -> Unit
+                }
+            }
             paths.timerFired(now)
         }
         TimerDue.NotYet -> Unit

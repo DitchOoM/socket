@@ -36,6 +36,21 @@ sealed interface Http3Observed : Observed
 /** The layer of an HTTP/3 connection's facts: `config.observe(Http3.Warning, logger)`; add `Quic.Warning` for the layer below. */
 object Http3 : Layer<Http3Observed>("Http3", { it is Http3Observed })
 
+/**
+ * This HTTP/3 connection [at] runs on the QUIC connection [on], whose own facts are told [at] that name: told once, as the
+ * HTTP/3 connection begins. A QUIC connection nobody named (its config had no observer) is not joined: no fact is told.
+ */
+@ConsistentCopyVisibility
+data class Joined internal constructor(
+    override val at: Where.Link,
+    val on: Where.Link,
+) : Fact(),
+    Http3Observed {
+    override val level: Level get() = Level.Info
+
+    override fun write(out: FactWriter) = out.put("on", Shown(on.toString()))
+}
+
 /** Which end of the connection a fact is about. */
 enum class H3Role {
     /** The end that sent the request. */

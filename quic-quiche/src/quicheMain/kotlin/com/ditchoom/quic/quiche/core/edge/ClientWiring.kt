@@ -28,6 +28,8 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CoroutineScope
 
 /** The quiche handle a connect made, kept with what it needs to be built on the loop. */
@@ -86,4 +88,7 @@ internal class ClientWiring(
     val handlers: HandlerChoice = HandlerChoice.Auto,
     /** What the connection's streams keep unread, and the largest message their `receive` takes by default. */
     val maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
+    /** Who the connection tells its facts to, and the name they carry: nobody, unless the connect was observed. */
+    val observe: Watch = Watch.Off,
+    val link: Where.Link = Where.Link("quic"),
 )

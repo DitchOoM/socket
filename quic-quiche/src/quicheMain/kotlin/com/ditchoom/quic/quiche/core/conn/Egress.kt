@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.quiche.core.life.CloseDatagram
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
@@ -65,6 +66,9 @@ internal class Egress(
 
     /** What became of the last datagram quiche wrote in the last write. */
     fun last(): LastOut = last
+
+    /** The size of the datagram the last write left, for the close's fact. */
+    fun lastSize(): Int = lastLength
 
     /**
      * The datagrams of the close the last write ended with, while [last] is [LastOut.Kept]: its last, and before the
@@ -264,7 +268,7 @@ internal class Egress(
         flight: ConnFlight,
     ) {
         last = LastOut.Dropped
-        counts.datagramDropped()
+        counts.datagramDropped(DropReason.NoSocketForPath)
         val api = q.api
         val family = api.sockAddrFamily(address)
         val port = api.sockAddrPort(address)
