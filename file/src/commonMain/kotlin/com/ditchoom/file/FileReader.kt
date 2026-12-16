@@ -4,6 +4,7 @@ package com.ditchoom.file
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -151,11 +152,20 @@ internal object ScratchChunks {
     ): PlatformBuffer {
         val reusable = length <= SCRATCH_BYTES
         val chunk =
-            (if (reusable) slot.exchange(null) else null) ?: memory.allocate((if (reusable) SCRATCH_BYTES else length).bytes)
+            (if (reusable) slot.exchange(null) else null) ?: (if (reusable) resident(memory) else memory).allocate(
+                (if (reusable) SCRATCH_BYTES else length).bytes,
+            )
         chunk.resetForWrite()
         chunk.setLimit(length)
         return chunk
     }
+
+    /**
+     * Where the kept chunk comes from. A run of the shared pool that is never given back holds the whole slab it came from for
+     * good (a megabyte for these 64 KiB) and keeps the pool from ever shrinking past it, so the chunk that outlives its read is
+     * not one of the shared pool's; any other [memory] is the caller's own.
+     */
+    private fun resident(memory: BufferFactory): BufferFactory = if (memory === BufferPool.io) BufferFactory.Default else memory
 
     /** Keeps [chunk] for the next read if it is the reusable size and none is kept; frees it otherwise. */
     fun giveBack(chunk: PlatformBuffer) {
