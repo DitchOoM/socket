@@ -56,12 +56,9 @@ private class Both(
  * `NetworkObserved`, [SessionObserved]), so an app's `when` matches the layer it cares about.
  */
 @ExperimentalSansIoApi
-public interface Observed {
+public interface Observed : Traced {
     /** How much it matters: derived from the fact, never stored beside it. */
     public val level: Level
-
-    /** What it happened to. */
-    public val at: Where
 }
 
 /** How much an [Observed] fact matters. */
@@ -176,7 +173,9 @@ public class Dropped internal constructor(
 
 /** What a session's observer sees. */
 @ExperimentalSansIoApi
-public sealed interface SessionObserved : Observed
+public sealed interface SessionObserved :
+    Observed,
+    SessionTraced
 
 /** The session's [state] changed. A session that ended for good is a [Level.Warning] when it gave up, else [Level.Info]. */
 @ExperimentalSansIoApi
@@ -198,8 +197,8 @@ public class SessionChanged internal constructor(
 }
 
 /**
- * Whether a connection, server or session tells an observer anything: [Off] (no observer, one type check at each edge)
- * or [On], offering to the config's [ObserverLane]. Runtimes read it; apps use `withObserver`.
+ * Whether a connection, server or session tells an observer or a trace anything: [Off] (neither, one type check at each
+ * edge) or [On], offering to the config's [ObserverLane]. Runtimes read it; apps use `withObserver` and `withTrace`.
  */
 @ExperimentalSansIoApi
 public sealed class Watch {
@@ -224,12 +223,21 @@ public sealed class Watch {
         }
 
     public companion object {
-        /** [observer]'s watch: [Off] for [Observer.None], else a new lane started by [drains]. */
+        /**
+         * [observer]'s watch: [Off] for [Observer.None] and no [trace], else a new lane started by [drains] that also keeps
+         * the notable facts of [trace]'s layers.
+         */
         public fun of(
             observer: Observer,
             drains: DrainStart,
             disclosure: Disclosure = Disclosure.Default,
-        ): Watch = if (observer === Observer.None) Off else On(ObserverLane(observer, drains), disclosure)
+            trace: Trace = Trace.Off,
+        ): Watch =
+            if (observer === Observer.None && trace === Trace.Off) {
+                Off
+            } else {
+                On(ObserverLane(observer, drains, trace = trace), disclosure)
+            }
     }
 }
 

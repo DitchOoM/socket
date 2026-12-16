@@ -44,6 +44,12 @@ public interface Transport : LinkMemory {
     public fun disclosure(chosen: Disclosure): Disclosure = chosen
 
     /**
+     * What keeps the facts of a session run on this transport: its config's trace ([Trace.Off] by default, one type check
+     * at each trace point). A wrapper answers its inner transport's.
+     */
+    public fun trace(): Trace = Trace.Off
+
+    /**
      * Waits for the session's next dial, due at [until] on [clock]: returns then, or earlier when [redial] was told something
      * (arm it, and disarm when this returns) or may return early for no reason; the session looks again. A transport that
      * knows its network overrides this to feed [redial]. The default sleeps until [until], so the session redials on its

@@ -116,6 +116,9 @@ public class Session internal constructor(
     /** Where this session's facts go; made as the transport it runs on says ([Transport.disclosure]). */
     private val watching = AtomicReference<Watch>(watch)
 
+    /** What keeps this session's facts: the trace of the transport it runs on ([Transport.trace]), [Trace.Off] until then. */
+    private val tracing = AtomicReference<Trace>(Trace.Off)
+
     /** The number this session's events name it by. */
     internal val serial = SessionNumbers.fetchAndIncrement()
 
@@ -147,6 +150,7 @@ public class Session internal constructor(
     private fun changed(state: SessionState) {
         states.entered(state)
         watching.load().tell { SessionChanged(state, Where.Session("session#$serial")) }
+        tracing.load().tell(Sessions.Everything) { SessionChanged(state, Where.Session("session#$serial")) }
     }
 
     // ── callers, any thread ─────────────────────────────────────────────────────────────────────────────────────────
@@ -282,6 +286,7 @@ public class Session internal constructor(
         if (!runs.compareAndSet(0, 1)) throw SessionAlreadyRunning()
         val held = watching.load()
         if (held is Watch.On) watching.store(held.disclosing(transport.disclosure(held.disclosure)))
+        tracing.store(transport.trace())
         try {
             return loop(transport)
         } catch (e: Throwable) {
@@ -471,7 +476,10 @@ public class Session internal constructor(
         input: Inlet,
         mark: Mark,
         now: Nanos,
-    ): Want = machine(now).onBytes(input, mark, now)
+    ): Want {
+        tracing.load().tell(Sessions.Everything) { BytesIn(Where.Session("session#$serial"), input.bytes.remaining(), mark) }
+        return machine(now).onBytes(input, mark, now)
+    }
 
     internal fun topFlush(
         out: Outlet,
@@ -488,6 +496,7 @@ public class Session internal constructor(
             if (now.raw >= closeAt) return Next.abort(l.code)
         }
         val next = m.onFlush(out, now)
+        tracing.load().tell(Sessions.Everything) { Flushed(Where.Session("session#$serial"), next) }
         if (closeAt == Long.MAX_VALUE) return next
         // A re-offer is always followed by another flush, which comes back here for the deadline.
         return next.fold({ Next.wakeAt(Nanos(closeAt)) }, { Next.wakeAt(Nanos(minOf(it.raw, closeAt))) }, { next }, { next })
